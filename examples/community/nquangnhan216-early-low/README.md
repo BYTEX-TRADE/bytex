@@ -2,13 +2,15 @@
 
 A C# strategy for one question: **if a week has already made its low on Monday, is the rest of it worth holding?**
 
-It is not, on six years of BTC/USDT. The run loses 14.45%, and the weeks the rule picks do no better than the weeks it
-skips. The rules were written down before any price was looked at and nothing was changed afterwards, so this is a
-result about the idea and not the best of several attempts. It is here because the test is complete and can be repeated.
+It is not, on six years of BTC/USDT. The run loses 14.45%. The hunch behind it is true: weeks that rise do set their
+low on Monday far more often than weeks that fall, 61% against 10%. It is no use on Thursday: price was higher at the
+end of the week in 48% of the weeks the rule picks and in 49% of the weeks it skips.
+
+The rules were written down before any price was looked at and were not changed afterwards.
 
 ## The idea
 
-A week that is going to close well above where it began has little room to make its low late, so its low tends to come
+A week that is going to close well above where it began has little room to make its low late, so its low should come
 early. The strategy turns that around: when Monday's low has survived to Thursday and price is in the upper half of the
 week's range, it treats the week as an up week and holds it. Monday's low is also where the idea is plainly wrong, which
 makes it the stop.
@@ -21,8 +23,8 @@ makes it the stop.
 | Input | One-hour candles stamped with their close. Weeks run Monday 00:00 to Monday 00:00 UTC |
 | Decision | Once a week, on the candle that closes Thursday 00:00 UTC |
 | Entry | Market buy when both hold: Tuesday and Wednesday did not trade below Monday's low, and the close is above the middle of the week's range so far |
-| Stop | Stop-market at Monday's low, sent as soon as the entry fills |
-| Exit | Market sell on the candle that ends the week, if the stop has not been hit |
+| Stop | Stop-market at Monday's low, sent for each part of the entry as it fills |
+| Exit | Market sell on the candle that closes Monday 00:00 UTC, if the stop has not been hit. If that candle is missing, on the next one |
 | Size | The smaller of: 1% of the account divided by the distance from the close to the stop, and 98% of the account |
 | Exposure | One position at most, no leverage, no adding, flat from Monday to Thursday |
 | Skipped | A week whose first candle is missing (its low is unknown) or whose Thursday 00:00 candle is missing |
@@ -44,6 +46,15 @@ dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog-early-
 dotnet run --project src/Bytex.Cli -- --plugins examples/community/nquangnhan216-early-low/bin/Debug/net10.0 backtest --config examples/community/nquangnhan216-early-low/backtest.json --output ./reports
 python examples/community/nquangnhan216-early-low/verify.py btcusdt-1h.csv reports/early-low-btcusdt/result.json
 ```
+
+The control and the unit tests:
+
+```sh
+dotnet run --project src/Bytex.Cli -- --plugins examples/community/nquangnhan216-early-low/bin/Debug/net10.0 backtest --config examples/community/nquangnhan216-early-low/backtest-control.json --output ./reports
+dotnet test examples/community/nquangnhan216-early-low/tests
+```
+
+Import the candles once, into a catalog that does not exist yet.
 
 **Data.** Binance's public archive at `data.binance.vision`, spot, monthly files, January 2021 to November 2026. No
 account is needed. `fetch_data.py` checks every month against the SHA-256 Binance publishes with it. The CSV has 51,826
@@ -76,7 +87,7 @@ A second run gives the same file apart from `runStarted`, `runFinished` and `ela
 
 `verify.py` works the trades out again from the CSV without the engine and without the strategy's code: entry and exit
 time, size and both prices of every position, and the ending balance to the last digit. It prints `OK` or the first
-differences, and this table:
+differences. It also prints the tables below.
 
 | Year (of exit) | Trades | Stopped | P&L |
 |---|---:|---:|---:|
@@ -87,11 +98,37 @@ differences, and this table:
 | 2025 | 16 | 3 | -196.79 |
 | 2026 | 17 | 5 | -598.27 |
 
+## Why it loses
+
+**The premise holds and the forecast does not.** Whole weeks only, BTC and ETH:
+
+| | BTC | ETH |
+|---|---:|---:|
+| Weeks that rose with their low on Monday | 93 of 153 (61%) | 85 of 149 (57%) |
+| Weeks that fell with their low on Monday | 15 of 155 (10%) | 13 of 159 (8%) |
+| Price higher on Sunday night than on Thursday, weeks the rule picks | 55 of 115 (48%) | 59 of 112 (53%) |
+| Price higher on Sunday night than on Thursday, weeks it skips | 95 of 193 (49%) | 94 of 196 (48%) |
+
+The first two rows look like a signal, but they sort weeks by how they ended. The last two ask what was knowable on
+Thursday, and there the difference is gone.
+
+**Where the money goes.** Average per BTC trade, in basis points (0.01%) of the decision close:
+
+| | |
+|---|---:|
+| Price move from the decision to the exit, stop included | -23.5 |
+| Candle fills (half the distance to the high or the low) | -33.7 |
+| Fees, 0.1% each way | -20.0 |
+| **Net** | **-77.2** |
+
+The price move is negative before anything is paid, so cheaper trading does not rescue it. With fees set to zero the
+same run still loses 10.86%.
+
 ## Is it the rule or the market?
 
-A losing rule can still be a useful filter. To see whether it is one, set `requireSignal` to `false`: the strategy then
-enters **every** week with the same stop, size and exit. ETH/USDT was run with the BTC rules unchanged
-(`ethusdt.json` is the instrument).
+A losing rule can still be a useful filter. `backtest-control.json` sets `requireSignal` to `false`: it enters
+**every** week at the same time, with the same sizing and exit, and stops at the week's low so far, which is Monday's
+low in every week the rule would pick. ETH/USDT was run with the BTC rules unchanged (`ethusdt.json` is the instrument).
 
 | Run | Trades | Ending balance | Max drawdown | Average return per trade, after costs |
 |---|---:|---:|---:|---:|
@@ -106,12 +143,37 @@ returned 0.11 points less per trade than the weeks it skipped on BTC (standard e
 
 Holding BTC over the same period, before costs, returned 106%, and ETH 126%.
 
-## What to take from it
+## What was run
 
-- **Do not trade this.** There is no evidence of an edge in it.
-- An early low being common in up weeks does not make it a forecast. By Thursday the part of the move that made the low
-  early has already happened, and the entry pays for it.
-- About 0.2% per round trip goes to fees and more to the candle fill assumption, on a holding period of three to four
-  days. A rule in this shape has to clear that first.
-- Changing the weekday, the hour or the range filter until the curve rises would be fitting 115 trades. Anyone who tries
-  it should keep a period back that they have not looked at.
+So that the result can be discounted fairly, this is everything:
+
+1. The rule on BTC, and the control on BTC. The rule and the control on ETH.
+2. After seeing those: the rule on BTC with zero fees, and with `barExecution` set to `highFirst` and to `lowFirst`.
+   The last two give the submitted figures to the last digit, so the result does not rest on which extreme of a candle
+   came first.
+3. The premise table and the cost table, computed from the same trades and candles.
+
+No other weekday, hour, range filter, stop or size was tried.
+
+## Limits
+
+- One exchange and two coins that move together. ETH is a second look, not independent evidence.
+- 115 trades are enough to show there is no large edge, not enough to rule out a small one.
+- The standard errors treat trades as independent.
+- The candle fill is an estimate, and here it costs more than the fees. A real order of this size would usually pay less.
+- A loss can exceed 1% of the account: fees, the entry fill and a gap through the stop come on top. The unit tests
+  include that case.
+
+This is research, not a strategy to trade.
+
+## Files
+
+| File | |
+|---|---|
+| `EarlyLowStrategy.cs`, `EarlyLow.csproj` | The strategy, its settings and the plugin |
+| `backtest.json`, `result.json` | The submitted run and the engine's unedited result |
+| `backtest-control.json` | The same run without the signal |
+| `btcusdt.json`, `ethusdt.json` | Instrument definitions |
+| `fetch_data.py` | Downloads and verifies the candles |
+| `verify.py` | Recomputes every trade without the engine, and prints the tables above |
+| `tests/` | One or two weeks of candles per test, with the outcome worked out by hand: entry, stop, gap, sizing, missing candles, control |

@@ -6,6 +6,11 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
+  <!-- The tests are a project of their own. -->
+  <ItemGroup>
+    <Compile Remove="tests/**" />
+  </ItemGroup>
+
   <!-- The CLI already holds the engine. Copying it beside the plugin would load it twice. -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" Private="false" ExcludeAssets="runtime" />
