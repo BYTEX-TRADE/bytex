@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "gyubinh001-vwap-band-mfi-reversion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "VWAP-band money-flow reversion",
+      "payload": { "documentPath": "./examples/community/gyubinh001-vwap-band-mfi-reversion/strategy.json", "strategyId": "VwapBandMfiReversion-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
