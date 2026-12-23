@@ -3,8 +3,9 @@
 
 The batch configuration is generated in a temporary file rather than committed:
 extra hand-written JSON under examples/ is currently parsed by the engine's
-shipped-example tests as example input. The CSV produced here is the compact,
-reviewable record of the runs.
+shipped-example tests as example input. The CSVs produced here are the
+compact, reviewable record of the runs: sensitivity.csv crosses the entry threshold
+and holding period, stop_sensitivity.csv varies only the pair stop.
 """
 
 from __future__ import annotations
@@ -28,6 +29,9 @@ RESULT_NAME = "funding-spread-study"
 
 THRESHOLDS = ["0.01", "0.0125", "0.015", "0.0175", "0.02"]
 HOLD_BARS = ["12", "18", "24", "30"]
+PAIR_STOPS = ["2", "3", "4", "5", "6", "8", "10"]
+GRID_SWEEPS = {"entrySpreadPct": THRESHOLDS, "holdBars": HOLD_BARS}
+STOP_SWEEPS = {"pairStopPct": PAIR_STOPS}
 PERIODS = [
     {
         "start": "2024-01-01T00:00:00Z",
@@ -50,8 +54,11 @@ FIELDS = [
     "period",
     "entrySpreadPct",
     "holdBars",
+    "pairStopPct",
     "pairs",
     "pairWinners",
+    "stoppedPairs",
+    "worstPairPnl",
     "openLegs",
     "endingBalance",
     "economicEquity",
@@ -104,6 +111,8 @@ def summarize_result(path: Path) -> dict[str, str]:
     return {
         "pairs": str(len(grouped)),
         "pairWinners": str(sum(1 for pnl in pair_pnls if pnl > 0)),
+        "stoppedPairs": str(sum(1 for legs in grouped.values() if legs[0].get("exitReason") == "close")),
+        "worstPairPnl": format(min(pair_pnls), "f"),
         "openLegs": str(sum(1 for position in result["positions"] if position["side"] != "flat")),
         "endingBalance": format(ending, "f"),
         "economicEquity": format(economic_equity, "f"),
@@ -116,7 +125,7 @@ def summarize_result(path: Path) -> dict[str, str]:
     }
 
 
-def run_study(args: argparse.Namespace) -> list[dict[str, str]]:
+def run_study(args: argparse.Namespace, sweeps: dict[str, list[str]]) -> list[dict[str, str]]:
     catalog = STRATEGY_DIR / "catalog"
     if not catalog.is_dir():
         raise SystemExit(
@@ -125,14 +134,15 @@ def run_study(args: argparse.Namespace) -> list[dict[str, str]]:
 
     base = json.loads((STRATEGY_DIR / "backtest.json").read_text())
     base["engine"]["runId"] = RESULT_NAME
+    document = json.loads((STRATEGY_DIR / "strategy.json").read_text())
+    defaults = {item["name"]: item["value"] for item in document["parameters"]}
     base.pop("outputDirectory", None)
 
     batch = {
         "run": base,
         "periods": PERIODS,
         "sweeps": [
-            {"path": "parameterOverrides.entrySpreadPct", "values": THRESHOLDS},
-            {"path": "parameterOverrides.holdBars", "values": HOLD_BARS},
+            {"path": f"parameterOverrides.{name}", "values": values} for name, values in sweeps.items()
         ],
         "maxParallel": args.max_parallel,
         "reportName": RESULT_NAME,
@@ -194,7 +204,7 @@ def run_study(args: argparse.Namespace) -> list[dict[str, str]]:
                     raise SystemExit(
                         f"batch run {batch_row['RunId']} failed: {batch_row['Failure']}"
                     )
-                parameters = parse_parameter_text(batch_row["Parameters"])
+                parameters = {**defaults, **parse_parameter_text(batch_row["Parameters"])}
                 result_path = reports / batch_row["RunId"] / "result.json"
                 summary = summarize_result(result_path)
                 rows.append(
@@ -202,6 +212,7 @@ def run_study(args: argparse.Namespace) -> list[dict[str, str]]:
                         "period": batch_row["Period"],
                         "entrySpreadPct": parameters["entrySpreadPct"],
                         "holdBars": parameters["holdBars"],
+                        "pairStopPct": parameters["pairStopPct"],
                         "runId": batch_row["RunId"],
                         **summary,
                     }
@@ -213,6 +224,7 @@ def run_study(args: argparse.Namespace) -> list[dict[str, str]]:
                 period_order[row["period"]],
                 Decimal(row["entrySpreadPct"]),
                 int(row["holdBars"]),
+                Decimal(row["pairStopPct"]),
             )
         )
         return rows
@@ -224,10 +236,10 @@ def run_study(args: argparse.Namespace) -> list[dict[str, str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--output",
+        "--output-dir",
         type=Path,
-        default=STRATEGY_DIR / "sensitivity.csv",
-        help="CSV to write (default: sensitivity.csv beside the strategy)",
+        default=STRATEGY_DIR,
+        help="directory for sensitivity.csv and stop_sensitivity.csv (default: beside the strategy)",
     )
     parser.add_argument("--max-parallel", type=int, default=4)
     parser.add_argument("--timeout", type=int, default=900, help="batch timeout in seconds")
@@ -239,30 +251,24 @@ def main() -> int:
     parser.add_argument("--dotnet", default=shutil.which("dotnet") or "dotnet")
     args = parser.parse_args()
 
-    rows = run_study(args)
-    if len(rows) != len(PERIODS) * len(THRESHOLDS) * len(HOLD_BARS):
-        raise SystemExit(f"expected 60 study rows, got {len(rows)}")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    keep_reports = args.keep_reports
+    for name, sweeps in (("sensitivity", GRID_SWEEPS), ("stop_sensitivity", STOP_SWEEPS)):
+        args.keep_reports = keep_reports / name if keep_reports else None
+        rows = run_study(args, sweeps)
+        expected = len(PERIODS)
+        for values in sweeps.values():
+            expected *= len(values)
+        if len(rows) != expected:
+            raise SystemExit(f"expected {expected} {name} rows, got {len(rows)}")
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-
-    chosen = next(
-        row
-        for row in rows
-        if row["period"] == "full-sample"
-        and row["entrySpreadPct"] == "0.015"
-        and row["holdBars"] == "12"
-    )
-    print(
-        "wrote "
-        f"{len(rows)} rows to {args.output}; full-sample default end "
-        f"{Decimal(chosen['endingBalance']):.2f} USDT, pairs {chosen['pairs']}"
-    )
+        output = args.output_dir / f"{name}.csv"
+        with output.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"wrote {len(rows)} rows to {output}")
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -109,28 +109,38 @@ def document_parameter(document, name):
     fail(f"strategy document has no parameter {name}")
 
 
-def replicate_signals(btc, eth, threshold_pct: Decimal, hold_bars: int):
+def replicate_signals(btc, eth, threshold_pct: Decimal, hold_bars: int, stop_pct: Decimal):
     """Replay the documented state machine on close-stamped primary bars.
 
     At a primary bar close the latest funding row with timestamp <= that close is
-    visible. While flat, an extreme spread opens the pair. The close is triggered
+    visible. While flat, an extreme spread opens the pair. The time exit is triggered
     hold_bars primary bars after the entry signal bar; re-entry is impossible on
-    that same close because the exit order is only placed then.
+    that same close because the exit order is only placed then. Before that, the pair
+    stop closes both legs when their combined adverse move, measured close to close,
+    reaches stop_pct, and no new pair opens until hold_bars bars after the stop.
     """
     funding_times = btc["funding_times"]
     btc_rates = btc["funding_rates"]
     eth_rates = eth["funding_rates"]
+    btc_closes = [Decimal(row["close"]) for row in btc["bars"]]
+    eth_closes = [Decimal(row["close"]) for row in eth["bars"]]
     expected = []
     open_index = None
-    direction = None
+    blocked_until = -1
 
     for index, close_ms in enumerate(btc["bar_times"]):
-        if open_index is not None and index == open_index + hold_bars:
-            open_index = None
-            direction = None
+        if open_index is not None:
+            btc_move = (btc_closes[index] / btc_closes[open_index] - 1) * 100
+            eth_move = (eth_closes[index] / eth_closes[open_index] - 1) * 100
+            pair_move = eth_move - btc_move if expected[-1]["direction"] == "btc-short" else btc_move - eth_move
+            stopped = index < open_index + hold_bars and -pair_move >= stop_pct
+            if stopped or index == open_index + hold_bars:
+                expected[-1].update(closed_ms=close_ms, stopped=stopped)
+                open_index = None
+                blocked_until = index + hold_bars if stopped else index
             continue
 
-        if open_index is not None:
+        if index <= blocked_until:
             continue
 
         funding_index = bisect.bisect_right(funding_times, close_ms) - 1
@@ -144,7 +154,7 @@ def replicate_signals(btc, eth, threshold_pct: Decimal, hold_bars: int):
         else:
             continue
         open_index = index
-        expected.append((close_ms, direction))
+        expected.append({"opened_ms": close_ms, "direction": direction})
 
     return expected
 
@@ -157,6 +167,7 @@ def main() -> int:
     parser.add_argument("--result", type=Path, default=strategy_dir / "result.json")
     parser.add_argument("--backtest", type=Path, default=strategy_dir / "backtest.json")
     parser.add_argument("--document", type=Path, default=strategy_dir / "strategy.json")
+    parser.add_argument("--pair-stop-pct", type=Decimal, help="override for a run made with a different pairStopPct")
     args = parser.parse_args()
 
     root = args.strategy_dir
@@ -175,6 +186,7 @@ def main() -> int:
     result = json.loads(args.result.read_text(encoding="utf-8"))
     threshold = document_parameter(document, "entrySpreadPct")
     hold_bars = int(document_parameter(document, "holdBars"))
+    stop_pct = args.pair_stop_pct or document_parameter(document, "pairStopPct")
     latency_ms = parse_latency_ms(backtest["venues"][0].get("latency", "00:00:00"))
 
     if result.get("faultedStrategies"):
@@ -213,10 +225,9 @@ def main() -> int:
             fail(f"entry group at {opened_ns} is not market-relative: {btc_leg['entrySide']}/{eth_leg['entrySide']}")
         if btc_leg["tsClosed"] != eth_leg["tsClosed"]:
             fail(f"legs opened at {opened_ns} close at different times")
-        held_ns = btc_leg["tsClosed"] - btc_leg["tsOpened"]
-        expected_held_ns = hold_bars * 4 * 3600 * NANOS_PER_SECOND
-        if abs(held_ns - expected_held_ns) > 60 * NANOS_PER_SECOND:
-            fail(f"pair opened at {opened_ns} held {held_ns / NANOS_PER_SECOND / 3600}h, expected about {hold_bars * 4}h")
+        stopped = btc_leg["exitReason"] == "close"
+        if stopped != (eth_leg["exitReason"] == "close"):
+            fail(f"legs opened at {opened_ns} have different exit reasons")
 
         btc_notional = Decimal(btc_leg["peakQuantity"]) * Decimal(str(btc_leg["avgPxOpen"]))
         eth_notional = Decimal(eth_leg["peakQuantity"]) * Decimal(str(eth_leg["avgPxOpen"]))
@@ -226,11 +237,18 @@ def main() -> int:
             fail(f"pair opened at {opened_ns} has imbalanced entry notional ratio {ratio}")
 
         decision_ms = ns_to_ms(opened_ns) - latency_ms
-        actual_signals.append((decision_ms, "btc-" + btc_leg["entrySide"]))
+        actual_signals.append(
+            {
+                "opened_ms": decision_ms,
+                "direction": "btc-" + btc_leg["entrySide"],
+                "closed_ms": ns_to_ms(btc_leg["tsClosed"]) - latency_ms,
+                "stopped": stopped,
+            }
+        )
         pair_count += 1
 
-    actual_signals.sort()
-    expected_signals = replicate_signals(btc, eth, threshold, hold_bars)
+    actual_signals.sort(key=lambda pair: pair["opened_ms"])
+    expected_signals = replicate_signals(btc, eth, threshold, hold_bars, stop_pct)
     if actual_signals != expected_signals:
         fail(
             "independent signal replay differs from the engine result: "
@@ -238,7 +256,8 @@ def main() -> int:
             f"first mismatch at {next((i for i, x in enumerate(zip(expected_signals, actual_signals)) if x[0] != x[1]), 'count')}"
         )
     print(
-        f"PASS pair structure and independent signal replay: {pair_count} pairs, exact entry times/directions, "
+        f"PASS pair structure and independent signal replay: {pair_count} pairs "
+        f"({sum(pair['stopped'] for pair in actual_signals)} stopped), exact entry and exit times and directions, "
         f"entry-notional ratio {min(notional_ratios):.4f}..{max(notional_ratios):.4f}"
     )
 
