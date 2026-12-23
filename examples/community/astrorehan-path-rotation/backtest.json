@@ -1,0 +1,78 @@
+{
+  "engine": {
+    "runId": "path-test",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2023-09-23T00:00:00Z",
+  "end": "2026-11-30T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-path-rotation/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-path-rotation/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-path-rotation/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-path-rotation/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-path-rotation/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-path-rotation/obj/cat15",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.PathRotation.Rotation",
+      "payload": {
+        "strategyId": "Path-001",
+        "series": [
+          "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider",
+          "bx-candle:v2/BINANCE/BNBUSDT/day/1/last/provider",
+          "bx-candle:v2/BINANCE/LTCUSDT/day/1/last/provider",
+          "bx-candle:v2/BINANCE/XRPUSDT/day/1/last/provider",
+          "bx-candle:v2/BINANCE/ADAUSDT/day/1/last/provider",
+          "bx-candle:v2/BINANCE/LINKUSDT/day/1/last/provider"
+        ],
+        "firstSignal": "2024-01-01T00:00:00Z",
+        "liquidateAt": "2026-11-30T00:00:00Z",
+        "ticket": 1500,
+        "requiredPositive": 3
+      }
+    }
+  ]
+}
