@@ -107,6 +107,13 @@ public sealed class BarBuilder
 
     public void Reset()
     {
+        // A bar that is dropped rather than built still traded: its close is the last price there was, and an empty
+        // interval after it repeats that price as it would after a bar that was built.
+        if (_open is not null)
+        {
+            _lastClose = _close;
+        }
+
         _open = null;
         _high = 0m;
         _low = 0m;
