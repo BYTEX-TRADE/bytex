@@ -1,0 +1,402 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry: while price holds above the trend EMA, buy when the fast EMA reclaims the mid EMA and on-balance volume is rising. The position is protected by a stop under the recent range low, targets 2R, trails to breakeven after 1R, closes early if price crosses back under the trend EMA, and waits out a cooldown after every close before entering again.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaMid:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "obv:value",
+      "to": "obvSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "emaMid:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "obvSlope:value",
+      "to": "volumeOk:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "volumeOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendBreak:value"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendBreak:reference"
+    },
+    {
+      "from": "trendBreak:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "id": "marwankickup-ema-volume-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.10.0",
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "volume"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "EMA reclaim with OBV confirmation",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "emaFast",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaMid",
+      "params": {
+        "period": {
+          "$param": "mid"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaTrend",
+      "params": {
+        "period": {
+          "$param": "trend"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv"
+    },
+    {
+      "id": "obvSlope",
+      "params": {
+        "lookback": {
+          "$param": "obvSlopeBars"
+        }
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "volumeOk",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "trendBreak",
+      "params": {
+        "confirm": "barClose",
+        "direction": "below"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA",
+      "max": "100",
+      "min": "2",
+      "name": "fast",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    },
+    {
+      "label": "Mid EMA",
+      "max": "200",
+      "min": "3",
+      "name": "mid",
+      "step": "1",
+      "type": "int",
+      "value": "26"
+    },
+    {
+      "label": "Trend EMA",
+      "max": "400",
+      "min": "5",
+      "name": "trend",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "OBV slope lookback (bars)",
+      "max": "100",
+      "min": "1",
+      "name": "obvSlopeBars",
+      "step": "1",
+      "type": "int",
+      "value": "10"
+    },
+    {
+      "label": "Range lookback for the stop (bars)",
+      "max": "400",
+      "min": "5",
+      "name": "rangeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Stop buffer under the range low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "atrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "Position size (% of free balance)",
+      "max": "50",
+      "min": "1",
+      "name": "sizePct",
+      "step": "1",
+      "type": "decimal",
+      "value": "5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "1000",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "240"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendOk",
+        "reclaim",
+        "volumeOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "trendBreak"
+      ]
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    },
+    {
+      "from": "manage",
+      "on": "exit:filled",
+      "to": "entry"
+    }
+  ]
+}
