@@ -169,7 +169,7 @@ public static class ArchiveSnapshot
                 throw new InvalidDataException("Unrecognised or unfinished archive object requires review: " + key);
             }
 
-            await using Stream stream = File.OpenRead(Path.Combine(root, key));
+            await using Stream stream = LocalObjectStore.OpenPublishedFile(Path.Combine(root, key));
             result.Add(new Entry(key, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false))));
         }
         if (migrationStarted != migrationComplete) { throw new InvalidDataException("Archive migration is incomplete."); }

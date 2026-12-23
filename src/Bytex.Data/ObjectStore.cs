@@ -142,19 +142,23 @@ public sealed class LocalObjectStore : IObjectStore
 
     public string ReadText(string key)
     {
-        string path = Resolve(key);
-        if (!key.EndsWith(".json", StringComparison.Ordinal)
+        using FileStream stream = OpenPublishedFile(Resolve(key));
+        using StreamReader reader = new(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
+    internal static FileStream OpenPublishedFile(string path)
+    {
+        if (!path.EndsWith(".json", StringComparison.Ordinal)
             || Path.GetFileName(Path.GetDirectoryName(path)) != "commits"
             || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
         {
-            return File.ReadAllText(path);
+            return File.OpenRead(path);
         }
 
         // A completed, immutable commit can be visible on Windows before the rename handle
         // closes. Share its DELETE access, but never admit an in-place writer.
-        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        using StreamReader reader = new(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
     }
 
     public Task WriteTextAsync(string key, string text, CancellationToken ct = default) =>
@@ -166,7 +170,7 @@ public sealed class LocalObjectStore : IObjectStore
         }, ct);
 
     public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
-        Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
+        Task.FromResult<Stream>(OpenPublishedFile(Resolve(key)));
 
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
