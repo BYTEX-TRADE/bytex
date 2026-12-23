@@ -37,6 +37,25 @@ public sealed class RedisDeliveryTests
     }
 
     [Fact]
+    public async Task Redis_counts_undeliverable_JSON_messages_before_queueing_and_keeps_the_next_message()
+    {
+        List<Exception> errors = [];
+        MessageBus bus = new(Owner, onHandlerError: (error, _, _) => errors.Add(error));
+        MemoryRedisStore store = new();
+        RedisBusStream stream = new(Config, bus, store);
+
+        bus.Publish("events", new { Signal = double.NaN });
+        bus.Publish("events", new { Details = default(System.Text.Json.JsonElement) });
+        bus.Publish("events", "next");
+        await stream.DisposeAsync();
+
+        Assert.Equal(2, stream.Dropped);
+        Assert.Equal(1, stream.Published);
+        Assert.Empty(errors);
+        Assert.Equal("\"next\""u8.ToArray(), Assert.Single(store.Streams["bytex:TESTER-001:stream:events"])["payload"]);
+    }
+
+    [Fact]
     public async Task A_cancelled_write_counts_one_drop_and_does_not_stop_the_writer()
     {
         int count = 0;
