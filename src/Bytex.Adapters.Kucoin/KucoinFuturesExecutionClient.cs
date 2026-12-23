@@ -612,7 +612,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                     .ConfigureAwait(false);
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
                 e is KucoinApiException { Msg.Length: > 0 } api ? api.Msg : e.Message, Clock.Timestamp);
