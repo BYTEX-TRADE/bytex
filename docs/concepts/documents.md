@@ -246,8 +246,8 @@ reverse, and `bars` and `position` connect only to themselves.
 
 | Family | Types |
 |---|---|
-| Data (7) | bars, quotes, trades, book, mark price, funding, position |
-| Indicators (20) | every engine indicator, plus slope, distance, z-score |
+| Data (8) | bars, quotes, trades, book, mark price, funding, position, price |
+| Indicators (28) | every engine indicator, plus slope, distance, z-score |
 | Levels (9) | range, swing points, session levels, VWAP bands, Fibonacci, pinned price, previous bar, regression channel, round numbers |
 | Conditions (14) | cross, compare, inside band, hold for N bars, pin bar, engulfing, divergence, time window, session phase, after N bars, all of, any of, not, once |
 | Actions (13) | place order, bracket, ladder, safety orders, grid, cancel, close, modify, trail, move stop, scale out, publish signal, note |
