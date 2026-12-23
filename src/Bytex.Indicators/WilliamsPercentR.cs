@@ -13,16 +13,26 @@ public sealed class WilliamsPercentR : Indicator
     private readonly RollingWindow _lows;
 
     public WilliamsPercentR(int period = 14)
-        : base(period)
+        : base($"WILLR({period})")
     {
+        Period = Guard.Period(period);
         _highs = new RollingWindow(period);
         _lows = new RollingWindow(period);
     }
 
-    protected override void OnBar(Bar bar)
+    public int Period { get; }
+
+    public decimal Value { get; private set; }
+
+    protected override void UpdateRaw(decimal value) => UpdateBar(value, value, value);
+
+    public override void Update(Bar bar) => UpdateBar(bar.High, bar.Low, bar.Close);
+
+    private void UpdateBar(decimal high, decimal low, decimal close)
     {
-        _highs.Add(bar.High);
-        _lows.Add(bar.Low);
+        HasInputs = true;
+        _highs.Add(high);
+        _lows.Add(low);
         if (!_highs.IsFull)
         {
             return;
@@ -33,13 +43,15 @@ public sealed class WilliamsPercentR : Indicator
         var range = highestHigh - lowestLow;
         Value = range == 0m
             ? -50m
-            : -100m * (highestHigh - bar.Close) / range;
-        IsReady = true;
+            : -100m * (highestHigh - close) / range;
+        IsInitialized = true;
     }
 
-    protected override void OnReset()
+    public override void Reset()
     {
+        base.Reset();
         _highs.Reset();
         _lows.Reset();
+        Value = 0m;
     }
 }
