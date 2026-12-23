@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "2.0",
+  "id": "volatility-ignition",
+  "name": "Volatility ignition",
+  "description": "A 4-hour bar that moves at least 1.5 ATR from the previous close and closes in the top 40% of its range is a volatility regime shift to the upside. Above the 200-bar EMA it is bought. The trade ends when the close loses the 50-bar EMA, at a 2 ATR protective stop, or after 48 bars. One position at a time, 1% risk with a 25% notional ceiling, and a cooldown after a losing close.",
+  "metadata": { "template": false, "tags": ["volatility", "regime", "momentum", "single-position"], "difficulty": "intermediate", "runMode": "constant", "marketRegime": "any" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/SOLUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "expansionAtr", "type": "decimal", "label": "Expansion (x ATR14)", "value": "1.5", "min": "1", "max": "4", "step": "0.1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR14)", "value": "2", "min": "0.5", "max": "6", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "48", "min": "4", "max": "500", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after a loss (bars)", "value": "12", "min": "0", "max": "100", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "prevBar", "type": "level.prevBar", "params": { "back": 1 } },
+    { "id": "atr14", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "ema200", "type": "ind.ema", "params": { "period": 200 } },
+    { "id": "ema50", "type": "ind.ema", "params": { "period": 50 } },
+
+    { "id": "barRange", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "move", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "expansionMin", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "expansionAtr" } } },
+    { "id": "expansion", "type": "cond.compare", "params": { "op": "gt" } },
+
+    { "id": "closePart", "type": "ind.math", "params": { "op": "multiply", "value": "0.6" } },
+    { "id": "strongCloseLevel", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "strongClose", "type": "cond.compare", "params": { "op": "gt" } },
+
+    { "id": "trendOk", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+
+    { "id": "entry1", "type": "cond.all" },
+    { "id": "entry2", "type": "cond.all" },
+
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopLevel", "type": "ind.math", "params": { "op": "subtract" } },
+
+    { "id": "buy", "type": "act.order", "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25", "maxNotional": "25000" },
+        "onlyWhenFlat": true } },
+
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" } } },
+
+    { "id": "lostMean", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "closePos", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "atr14:bars" },
+    { "from": "bars:bars", "to": "ema200:bars" },
+    { "from": "bars:bars", "to": "ema50:bars" },
+    { "from": "bars:bars", "to": "prevBar:bars" },
+
+    { "from": "bars:high", "to": "barRange:a" },
+    { "from": "bars:low", "to": "barRange:b" },
+    { "from": "bars:close", "to": "move:a" },
+    { "from": "prevBar:close", "to": "move:b" },
+    { "from": "atr14:value", "to": "expansionMin:a" },
+    { "from": "move:value", "to": "expansion:a" },
+    { "from": "expansionMin:value", "to": "expansion:b" },
+
+    { "from": "barRange:value", "to": "closePart:a" },
+    { "from": "closePart:value", "to": "strongCloseLevel:a" },
+    { "from": "bars:low", "to": "strongCloseLevel:b" },
+    { "from": "bars:close", "to": "strongClose:a" },
+    { "from": "strongCloseLevel:value", "to": "strongClose:b" },
+
+    { "from": "bars:close", "to": "trendOk:a" },
+    { "from": "ema200:value", "to": "trendOk:b" },
+
+    { "from": "expansion:out", "to": "entry1:a" },
+    { "from": "strongClose:out", "to": "entry1:b" },
+    { "from": "trendOk:out", "to": "entry1:c" },
+    { "from": "entry1:out", "to": "entry2:a" },
+    { "from": "maxPos:ok", "to": "entry2:b" },
+    { "from": "cooldown:ok", "to": "entry2:c" },
+
+    { "from": "entry2:out", "to": "buy:trigger" },
+    { "from": "atr14:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopLevel:a" },
+    { "from": "stopDist:value", "to": "stopLevel:b" },
+    { "from": "stopLevel:value", "to": "buy:stop" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopLevel:value", "to": "protect:stopLevel" },
+
+    { "from": "bars:close", "to": "lostMean:a" },
+    { "from": "ema50:value", "to": "lostMean:b" },
+    { "from": "lostMean:out", "to": "closePos:trigger" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
