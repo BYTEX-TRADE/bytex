@@ -3,8 +3,8 @@
  * Independent Accounting, Provenance & Order-Lifecycle Verifier (Zero BYTEX Engine Code)
  *
  * Verifies independently from raw Binance Vision ZIPs + manifest.sha256 + unedited result.json:
- *   1. SHA-256 of every SOLUSDT raw ZIP archive matches manifest.sha256
- *   2. Every fill timestamp maps to an actual 1h candle in the raw ZIPs
+ *   1. SHA-256 of ALL 177 pinned raw ZIP archives (59 SOLUSDT + 59 ETHUSDT + 59 BTCUSDT) matches manifest.sha256
+ *   2. Every SOLUSDT fill timestamp in result.json maps to an actual 1h candle in the raw SOLUSDT ZIPs
  *   3. Every fill price lies strictly within [bar.low, bar.high]
  *   4. Every fill commission matches lastQty * lastPx * 0.001 (fixed-point BigInt 1e-8)
  *   5. Every fill references a valid order in result.json with consistent side & cumulative quantity
@@ -93,34 +93,43 @@ function loadExpectedManifest(filePath) {
 function loadSolBarsAndVerifyManifest() {
   const expectedManifest = loadExpectedManifest(manifestPath);
   const barsByCloseIso = new Map();
-  const zipFiles = fs.readdirSync(rawDir).filter(f => f.startsWith('SOLUSDT-1h-') && f.endsWith('.zip')).sort();
-  if (zipFiles.length !== 59) {
-    throw new Error(`Expected 59 SOLUSDT-1h ZIP archives in ${rawDir}, found ${zipFiles.length}`);
+  if (expectedManifest.size !== 177) {
+    throw new Error(`Expected 177 pinned archives in manifest.sha256 (59 SOL + 59 ETH + 59 BTC), found ${expectedManifest.size}`);
   }
   let manifestVerified = 0;
-  for (const f of zipFiles) {
-    const buf = fs.readFileSync(path.join(rawDir, f));
+  let solArchives = 0;
+  for (const [fileName, expectedSha] of [...expectedManifest.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const fullPath = path.join(rawDir, fileName);
+    if (!fs.existsSync(fullPath)) {
+      throw new Error(`Missing raw archive listed in manifest.sha256: ${fileName}`);
+    }
+    const buf = fs.readFileSync(fullPath);
     const actualSha = crypto.createHash('sha256').update(buf).digest('hex');
-    const expectedSha = expectedManifest.get(f);
-    if (!expectedSha || actualSha !== expectedSha) {
-      throw new Error(`Manifest SHA-256 mismatch for ${f}: expected=${expectedSha} actual=${actualSha}`);
+    if (actualSha !== expectedSha) {
+      throw new Error(`Manifest SHA-256 mismatch for ${fileName}: expected=${expectedSha} actual=${actualSha}`);
     }
     manifestVerified++;
-    const csv = extractFirstCsvFromZip(buf);
-    for (const line of csv.split(/\r?\n/)) {
-      if (!line || !/^\d/.test(line)) continue;
-      const cols = line.split(',');
-      const openRaw = Number(cols[0]);
-      const openMs = openRaw > 1e14 ? Math.trunc(openRaw / 1000) : openRaw;
-      const closeIso = new Date(openMs + 3_600_000).toISOString();
-      barsByCloseIso.set(closeIso, {
-        open: toDec8(cols[1]),
-        high: toDec8(cols[2]),
-        low: toDec8(cols[3]),
-        close: toDec8(cols[4]),
-        volume: toDec8(cols[5]),
-      });
+    if (fileName.startsWith('SOLUSDT-1h-') && fileName.endsWith('.zip')) {
+      solArchives++;
+      const csv = extractFirstCsvFromZip(buf);
+      for (const line of csv.split(/\r?\n/)) {
+        if (!line || !/^\d/.test(line)) continue;
+        const cols = line.split(',');
+        const openRaw = Number(cols[0]);
+        const openMs = openRaw > 1e14 ? Math.trunc(openRaw / 1000) : openRaw;
+        const closeIso = new Date(openMs + 3_600_000).toISOString();
+        barsByCloseIso.set(closeIso, {
+          open: toDec8(cols[1]),
+          high: toDec8(cols[2]),
+          low: toDec8(cols[3]),
+          close: toDec8(cols[4]),
+          volume: toDec8(cols[5]),
+        });
+      }
     }
+  }
+  if (solArchives !== 59) {
+    throw new Error(`Expected 59 SOLUSDT-1h ZIP archives in manifest, found ${solArchives}`);
   }
   return { barsByCloseIso, manifestVerified };
 }
@@ -255,7 +264,7 @@ const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
 const report = verifyResult(result, barsByCloseIso);
 
 console.log('=== INDEPENDENT ACCOUNTING, PROVENANCE & LIFECYCLE VERIFICATION (ZERO BYTEX CODE) ===');
-console.log(`Manifest SHA-256 ZIPs:  ${manifestVerified} / 59 verified (${barsByCloseIso.size} hourly bars)`);
+console.log(`Manifest SHA-256 ZIPs:  ${manifestVerified} / 177 verified (59 SOL + 59 ETH + 59 BTC; ${barsByCloseIso.size} SOL hourly bars)`);
 console.log(`Fills audited:          ${report.fillsCount} / ${result.fills.length} (100% inside raw [Low, High], linked to orders)`);
 console.log(`Closed positions:       ${report.closedRoundTrips} (matches trades.closedPositions=${result.trades.closedPositions})`);
 console.log(`Independent Ending USDT:${fmtDec8(report.usdtCash)} | BYTEX: ${fmtDec8(report.reportedEnd)} | diff=${fmtDec8(report.endDiff)}`);

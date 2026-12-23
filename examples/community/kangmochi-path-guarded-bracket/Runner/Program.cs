@@ -26,12 +26,14 @@ internal static class Program
     private static readonly DateTimeOffset DevStart = new(2022, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset DevEnd = new(2024, 12, 31, 23, 59, 59, TimeSpan.Zero);
     private static readonly DateTimeOffset HoldoutStart = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
-    private static readonly DateTimeOffset HoldoutEnd = new(2026, 11, 30, 23, 59, 59, TimeSpan.Zero);
+    // Bars are stamped at candle close time; the final 2026-11 bar closes at 2026-12-01T00:00:00Z.
+    private static readonly DateTimeOffset HoldoutEnd = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
     private sealed record AssetSpec(string SymbolName, string BaseCode, byte SizePrecision, decimal SizeIncrement);
 
     private static readonly AssetSpec SolSpec = new("SOLUSDT", "SOL", 3, 0.001m);
     private static readonly AssetSpec EthSpec = new("ETHUSDT", "ETH", 4, 0.0001m);
+    private static readonly AssetSpec BtcSpec = new("BTCUSDT", "BTC", 5, 0.00001m);
 
     private static async Task<int> Main(string[] args)
     {
@@ -127,14 +129,14 @@ internal static class Program
 
         List<string> manifestLines =
         [
-            "# SHA-256 checksums for official Binance Vision SOLUSDT & ETHUSDT 1h spot monthly archives (2022-01..2026-11)",
+            "# SHA-256 checksums for official Binance Vision SOLUSDT, ETHUSDT & BTCUSDT 1h spot monthly archives (2022-01..2026-11)",
             "# Source: https://data.binance.vision/data/spot/monthly/klines/<SYMBOL>/1h/",
         ];
 
         int downloaded = 0;
         int cached = 0;
         bool manifestUpdated = false;
-        foreach (AssetSpec spec in new[] { SolSpec, EthSpec })
+        foreach (AssetSpec spec in new[] { SolSpec, EthSpec, BtcSpec })
         {
             string baseUrl = $"https://data.binance.vision/data/spot/monthly/klines/{spec.SymbolName}/1h";
             foreach ((int year, int month) in AllMonths())
@@ -199,14 +201,17 @@ internal static class Program
 
         CurrencyPair sol = CreateInstrument(SolSpec);
         CurrencyPair eth = CreateInstrument(EthSpec);
+        CurrencyPair btc = CreateInstrument(BtcSpec);
         List<Bar> solBars = LoadBarsFromZips(rawDir, SolSpec, sol);
         List<Bar> ethBars = LoadBarsFromZips(rawDir, EthSpec, eth);
-        Console.WriteLine($"Parsed {solBars.Count} SOLUSDT 1h bars and {ethBars.Count} ETHUSDT 1h bars.");
+        List<Bar> btcBars = LoadBarsFromZips(rawDir, BtcSpec, btc);
+        Console.WriteLine($"Parsed {solBars.Count} SOLUSDT, {ethBars.Count} ETHUSDT, and {btcBars.Count} BTCUSDT 1h bars.");
 
         MarketArchive archive = new(catalogDir);
-        await archive.WriteInstrumentsAsync([sol, eth]).ConfigureAwait(false);
+        await archive.WriteInstrumentsAsync([sol, eth, btc]).ConfigureAwait(false);
         await archive.WriteBarsAsync(solBars).ConfigureAwait(false);
         await archive.WriteBarsAsync(ethBars).ConfigureAwait(false);
+        await archive.WriteBarsAsync(btcBars).ConfigureAwait(false);
 
         string revision = await ArchiveSnapshot.CreateAsync(catalogDir, snapshotDir).ConfigureAwait(false);
         Console.WriteLine($"Created local snapshot at: {snapshotDir}");
@@ -420,7 +425,7 @@ internal static class Program
         StringBuilder summaryLog = new();
         StringBuilder paretoLog = new();
 
-        foreach (AssetSpec spec in new[] { SolSpec, EthSpec })
+        foreach (AssetSpec spec in new[] { SolSpec, EthSpec, BtcSpec })
         {
             MarketKey key = new(new Symbol(spec.SymbolName), BinanceVenue);
             CurrencyPair instrument = (CurrencyPair)(archive.Instrument(key)
@@ -440,6 +445,11 @@ internal static class Program
 
             List<Bar> devBars = allBars.Where(b => b.EventTime >= devStartNs && b.EventTime <= devEndNs).ToList();
             List<Bar> holdBars = allBars.Where(b => b.EventTime >= holdStartNs && b.EventTime <= holdEndNs).ToList();
+            if (devBars.Count + holdBars.Count != allBars.Count)
+            {
+                throw new InvalidOperationException(
+                    $"Split partition invariant violated for {spec.SymbolName}: Dev({devBars.Count}) + Holdout({holdBars.Count}) != Full({allBars.Count}).");
+            }
 
             Console.WriteLine($"\n=== ASSET: {spec.SymbolName} (All={allBars.Count} | Dev={devBars.Count} | Holdout={holdBars.Count}) ===");
             foreach ((string splitName, List<Bar> splitBars) in new[] { ("Development", devBars), ("Holdout", holdBars), ("Full", allBars) })
@@ -575,35 +585,25 @@ internal static class Program
                         PrintRow(feeRow);
                     }
 
-                    // TRUE Engine FillModel Adverse Stop, Limit-Touch & Market Slippage Stress
-                    ScenarioRow slip1Tick = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage",
-                        "Guarded-StopSlip-1Tick",
-                        instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
-                        FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
-                        probLimit: 1m, probStop: 0m, probSlip: 1m, FillModel.DefaultSeed,
-                        defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
-                    rows.Add(slip1Tick);
-                    PrintRow(slip1Tick);
-
-                    ScenarioRow strictTouchSlip = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage",
-                        "Guarded-StrictTouch-StopSlip",
-                        instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
-                        FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
-                        probLimit: 0m, probStop: 0m, probSlip: 1m, FillModel.DefaultSeed,
-                        defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
-                    rows.Add(strictTouchSlip);
-                    PrintRow(strictTouchSlip);
-
-                    foreach (int seed in new[] { 42, 101 })
+                    // TRUE Engine FillModel Adverse Slippage & Strict-Touch Stress — ISOLATED channels + combined
+                    foreach ((string sLbl, decimal pLim, decimal pStop, decimal pSlip, int seed) in new[]
                     {
-                        ScenarioRow probRow = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage",
-                            string.Create(CultureInfo.InvariantCulture, $"Guarded-ProbStopSlip-Seed{seed}"),
+                        ("Guarded-StopSlipOnly",         1m,    0m,    0m,    FillModel.DefaultSeed),
+                        ("Guarded-MarketSlipOnly",       1m,    1m,    1m,    FillModel.DefaultSeed),
+                        ("Guarded-StrictTouchOnly",      0m,    1m,    0m,    FillModel.DefaultSeed),
+                        ("Guarded-StopSlip-1Tick",       1m,    0m,    1m,    FillModel.DefaultSeed),
+                        ("Guarded-StrictTouch-StopSlip", 0m,    0m,    1m,    FillModel.DefaultSeed),
+                        ("Guarded-ProbStopSlip-Seed42",  0.50m, 0.50m, 0.50m, 42),
+                        ("Guarded-ProbStopSlip-Seed101", 0.50m, 0.50m, 0.50m, 101),
+                    })
+                    {
+                        ScenarioRow slipRow = Execute(spec.SymbolName, splitName, "Treatment-AdverseSlippage", sLbl,
                             instrument, series, splitBars, true, true, BarExecutionMode.TickSizePath,
                             FillSizing.AvailableSize, 0.10m, 10_000, 0.001m, 0,
-                            probLimit: 0.50m, probStop: 0.50m, probSlip: 0.50m, seed,
+                            probLimit: pLim, probStop: pStop, probSlip: pSlip, seed,
                             defaults.MinStopToRecentShockRange, defaults.MinStopToMedianRange);
-                        rows.Add(probRow);
-                        PrintRow(probRow);
+                        rows.Add(slipRow);
+                        PrintRow(slipRow);
                     }
 
                     // Execution Latency Stress (500ms, 2000ms)
