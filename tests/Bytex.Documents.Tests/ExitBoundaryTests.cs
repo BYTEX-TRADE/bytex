@@ -22,6 +22,13 @@ public sealed class ExitBoundaryTests
         return h;
     }
 
+    private static void MarkSubmitted(NodeHarness h, Order order, AccountId? accountId)
+    {
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, accountId, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+    }
+
     [Fact]
     public void Restart_preserves_the_original_time_stop_deadline()
     {
@@ -109,6 +116,81 @@ public sealed class ExitBoundaryTests
         Assert.Equal(3, h.Orders.Count);
         Assert.Equal(5m, h.Orders[^1].Quantity.Value);
         Assert.Same(order, Assert.Single(h.Canceled));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_refused_exit_replacement_keeps_the_original_protection_until_acceptance(bool stop)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        var observer = (IOrderEventObserver)exit;
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Order original = h.Orders[stop ? 0 : 1];
+        h.Change(position, 1m, 100m, exit);
+
+        void RefuseResize() => observer.OnOrderEvent(new OrderModifyRejected(original.ModuleHostId,
+            original.StrategyId, original.MarketKey, original.ClientOrderId, original.VenueOrderId,
+            null, "resize refused", Guid.NewGuid(), default, default));
+
+        h.OnSubmit = replacement =>
+        {
+            replacement.Apply(new OrderRejected(replacement.ModuleHostId, replacement.StrategyId, replacement.MarketKey,
+                replacement.ClientOrderId, position.AccountId, "replacement refused", Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(replacement);
+            observer.OnOrderEvent(replacement.LastEvent);
+        };
+        RefuseResize();
+        Assert.Equal(OrderStatus.Rejected, h.Orders[^1].Status);
+        Assert.Empty(h.Canceled);
+
+        h.OnSubmit = order => MarkSubmitted(h, order, position.AccountId);
+        h.Eval(exit, 2);
+        RefuseResize();
+        RefuseResize();
+        Assert.Equal(4, h.Orders.Count);
+        Assert.Empty(h.Canceled);
+        Order pending = h.Orders[^1];
+        Accept(h, pending);
+        observer.OnOrderEvent(pending.LastEvent);
+        observer.OnOrderEvent(pending.LastEvent);
+        Assert.Same(original, Assert.Single(h.Canceled));
+        Assert.Equal(2m, pending.Quantity.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_late_replacement_ack_keeps_the_exit_resized_for_a_second_scale_in(bool stop)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        var observer = (IOrderEventObserver)exit;
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Order original = h.Orders[stop ? 0 : 1];
+        h.Change(position, 1m, 100m, exit);
+        h.OnSubmit = order => MarkSubmitted(h, order, position.AccountId);
+        observer.OnOrderEvent(new OrderModifyRejected(original.ModuleHostId, original.StrategyId, original.MarketKey,
+            original.ClientOrderId, original.VenueOrderId, null, "resize refused", Guid.NewGuid(), default, default));
+        Order pending = h.Orders[^1];
+        Assert.Equal(2m, pending.LeavesQuantity.Value);
+
+        h.Change(position, 1m, 100m, exit);
+        var resize = h.Modified.Last(request => request.Order == original);
+        original.Apply(new OrderUpdated(original.ModuleHostId, original.StrategyId, original.MarketKey, original.ClientOrderId,
+            original.VenueOrderId, original.AccountId, resize.Quantity!.Value, null, null, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(original);
+        Assert.Equal(3m, original.LeavesQuantity.Value);
+        Accept(h, pending);
+        observer.OnOrderEvent(pending.LastEvent);
+        Assert.Same(pending, Assert.Single(h.Canceled));
+
+        h.Modified.Clear();
+        h.Change(position, -1m, 100m, exit);
+        Assert.Contains(h.Modified, request => request.Order == original && request.Quantity?.Value == 2m);
     }
 
     [Theory]

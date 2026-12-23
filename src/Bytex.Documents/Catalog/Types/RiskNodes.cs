@@ -180,6 +180,7 @@ internal static class RiskNodes
         private decimal? _target;
         private ClientOrderId? _stopOrder;
         private ClientOrderId? _targetOrder;
+        private readonly Dictionary<ClientOrderId, ClientOrderId> _pendingReplacements = new();
         private long _openedAt;
         private bool _pendingClosed;
         private bool _trailing;
@@ -254,6 +255,11 @@ internal static class RiskNodes
         {
             if (e is not OrderModifyRejected rejected)
             {
+                if (_pendingReplacements.ContainsKey(e.ClientOrderId) && Services.Cache.Order(e.ClientOrderId) is { } replacement)
+                {
+                    ResolveReplacement(replacement);
+                }
+
                 return;
             }
 
@@ -282,7 +288,8 @@ internal static class RiskNodes
         /// </summary>
         private void ReplaceUndersizedExit(ClientOrderId rejectedId, bool stop, string reason)
         {
-            if (Services.Cache.Order(rejectedId) is not { IsOpen: true } order
+            if (_pendingReplacements.ContainsValue(rejectedId)
+                || Services.Cache.Order(rejectedId) is not { IsOpen: true } order
                 || _managed is not { } positionId
                 || Services.Cache.Position(positionId) is not { IsOpen: true } position
                 || Services.Cache.Instrument(order.MarketKey) is not { } instrument)
@@ -318,9 +325,53 @@ internal static class RiskNodes
                 replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, limit, reduceOnly: true, tags: tags);
             }
 
-            Services.SubmitOrder(replacement);
+            Services.Log.LogWarning(
+                "Node {Node} could not resize the {Which} {Refused} to {Wanted} ({Reason}). Requesting replacement {Replacement}",
+                NodeId,
+                stop ? "stop" : "target",
+                rejectedId.Value,
+                F(wanted.Value),
+                reason,
+                replacement.ClientOrderId.Value);
 
-            if (stop)
+            // Submission can deliver the acknowledgement inline or return while it is still pending.
+            _pendingReplacements.Add(replacement.ClientOrderId, rejectedId);
+            Services.SubmitOrder(replacement);
+            ResolveReplacement(replacement);
+        }
+
+        private void ResolveReplacement(Order replacement)
+        {
+            bool accepted = replacement.Status is OrderStatus.Accepted or OrderStatus.Triggered or OrderStatus.PartiallyFilled or OrderStatus.Filled;
+            if ((!accepted && !replacement.IsClosed) || !_pendingReplacements.Remove(replacement.ClientOrderId, out ClientOrderId original))
+            {
+                return;
+            }
+
+            if (!accepted)
+            {
+                Services.Log.LogWarning("Node {Node} replacement {Replacement} ended as {Status}. Keeping exit {Original}",
+                    NodeId, replacement.ClientOrderId, replacement.Status, original);
+                return;
+            }
+
+            // A second scale-in can resize the original while this acknowledgement is in flight.
+            Order? previous = Services.Cache.Order(original);
+            bool originalCoversMore = previous is { IsOpen: true, Status: not OrderStatus.PendingCancel }
+                && _managed is { } id && Services.Cache.Position(id) is { IsOpen: true } position
+                && replacement.LeavesQuantity.Value < position.Quantity.Value
+                && previous.LeavesQuantity.Value > replacement.LeavesQuantity.Value;
+            if (originalCoversMore || (_stopOrder != original && _targetOrder != original))
+            {
+                // The replacement is stale or the node already released this position.
+                if (replacement.IsOpen)
+                {
+                    Services.CancelOrder(replacement);
+                }
+                return;
+            }
+
+            if (_stopOrder == original)
             {
                 _stopOrder = replacement.ClientOrderId;
             }
@@ -329,18 +380,10 @@ internal static class RiskNodes
                 _targetOrder = replacement.ClientOrderId;
             }
 
-            Services.CancelOrder(order);
-
-            // A warning rather than a note: the venue refused something this node needed, and although the position
-            // is covered again a person tuning a strategy on such a venue should see that it is happening.
-            Services.Log.LogWarning(
-                "Node {Node}: the venue refused to resize the {Which} {Refused} to {Wanted} ({Reason}); {Replacement} was placed at that size and the refused one cancelled, so the whole position stays covered",
-                NodeId,
-                stop ? "stop" : "target",
-                rejectedId.Value,
-                F(wanted.Value),
-                reason,
-                replacement.ClientOrderId.Value);
+            if (previous is { IsOpen: true })
+            {
+                Services.CancelOrder(previous);
+            }
         }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
