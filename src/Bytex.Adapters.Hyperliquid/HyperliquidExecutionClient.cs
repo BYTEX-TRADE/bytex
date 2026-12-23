@@ -271,12 +271,41 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     [TotalMarginUsed] = Json.Trim(used),
                     [CrossMaintenanceMarginUsed] = Json.Trim(maintenance),
                 },
+                PositionLeverages(state),
                 defaultLeverage: _config.Leverage);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.LogError(e, "Failed to load the Hyperliquid account state for {Account}", _credentials.Account);
         }
+    }
+
+    /// <summary>
+    /// The leverage each held position is on, as the same read reports it: <c>"leverage":{"type":"cross","value":10}</c>
+    /// beside the position. It is the venue's own figure for that asset, and without it the margin account judges an
+    /// order on the asset at its default - 1x when no leverage is configured - asking for the whole notional as margin.
+    /// </summary>
+    private Dictionary<MarketKey, decimal>? PositionLeverages(JsonElement state)
+    {
+        if (!state.TryGetProperty(AssetPositions, out JsonElement positions) || positions.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        Dictionary<MarketKey, decimal> leverages = new();
+        foreach (JsonElement wrapper in positions.EnumerateArray())
+        {
+            if (wrapper.TryGetProperty(PositionField, out JsonElement p)
+                && p.TryGetProperty(LeverageField, out JsonElement leverage)
+                && leverage.ValueKind == JsonValueKind.Object
+                && leverage.Dec(LeverageValue) is var value and >= 1m
+                && FindByCoin(p.Str(HyperliquidChannels.Coin)) is { } instrument)
+            {
+                leverages[instrument.Id] = value;
+            }
+        }
+
+        return leverages.Count > 0 ? leverages : null;
     }
 
     /// <summary>
@@ -1146,6 +1175,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private const string SignedSize = "szi";
 
     private const string EntryPrice = "entryPx";
+    private const string LeverageField = "leverage";
+    private const string LeverageValue = "value";
     private const string LimitPx = "limitPx";
     private const string TriggerPx = "triggerPx";
     private const string IsTrigger = "isTrigger";
