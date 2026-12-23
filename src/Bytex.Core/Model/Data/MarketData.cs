@@ -117,7 +117,7 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
 
         int step = int.Parse(parts[2], CultureInfo.InvariantCulture);
         SamplingMethod method = ParseAggregation(parts[1]);
-        PriceType price = Enum.Parse<PriceType>(parts[3], ignoreCase: true);
+        PriceType price = ParseName<PriceType>(parts[3]);
         if (step <= 0 || !Enum.IsDefined(method) || !Enum.IsDefined(price))
         {
             throw new FormatException("Sampling rules require a positive step and known method and price basis.");
@@ -132,7 +132,23 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
     /// writing one by hand writes it and the alternative is a stranger's first attempt failing on punctuation.
     /// </summary>
     internal static SamplingMethod ParseAggregation(string text) =>
-        Enum.Parse<SamplingMethod>(text.Replace("_", string.Empty, StringComparison.Ordinal), ignoreCase: true);
+        ParseName<SamplingMethod>(text.Replace("_", string.Empty, StringComparison.Ordinal));
+
+    /// <summary>
+    /// One member of <typeparamref name="TEnum"/> by its name. Enum.Parse alone also takes a number ("9" is minute) and
+    /// a comma-separated list whose values it ORs together ("bid,ask" is mid), so text naming two settings, or none,
+    /// would come back as a third.
+    /// </summary>
+    internal static TEnum ParseName<TEnum>(string text)
+        where TEnum : struct, Enum
+    {
+        if (text.Length == 0 || !text.All(char.IsAsciiLetter))
+        {
+            throw new FormatException($"'{text}' is not the name of one {typeof(TEnum).Name}.");
+        }
+
+        return Enum.Parse<TEnum>(text, ignoreCase: true);
+    }
 
     public override string ToString() => $"bx-sampling:v2/{Aggregation.ToString().ToLowerInvariant()}/{Step.ToString(CultureInfo.InvariantCulture)}/{PriceType.ToString().ToLowerInvariant()}";
 }
@@ -160,7 +176,7 @@ public readonly record struct CandleSeries(MarketKey MarketKey, SamplingRule Spe
 
         MarketKey market = MarketKey.Parse($"bx-market:v2/{parts[1]}/{parts[2]}");
         SamplingRule rule = SamplingRule.Parse($"bx-sampling:v2/{parts[3]}/{parts[4]}/{parts[5]}");
-        CandleOrigin origin = Enum.Parse<CandleOrigin>(parts[6], ignoreCase: true);
+        CandleOrigin origin = SamplingRule.ParseName<CandleOrigin>(parts[6]);
         if (!Enum.IsDefined(origin))
         {
             throw new FormatException("The candle origin is unknown.");
