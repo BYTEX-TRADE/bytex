@@ -1,34 +1,32 @@
 {
   "engine": {
-    "id": "quiet-trend-loud-volume-backtest",
-    "environment": "backtest",
-    "logLevel": "information"
+    "runId": "quiet-trend-loud-volume-btcusdt-5m-20261201-20261222",
+    "tradingRuntime": {
+      "moduleHostId": "bytex.node-registry"
+    }
   },
   "venues": [
     {
-      "id": "BINANCE",
-      "accounts": [
-        {
-          "id": "main",
-          "accountType": "cash",
-          "startingBalances": ["10000 USDT"]
-        }
-      ]
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"]
     }
   ],
   "data": [
     {
       "catalogPath": "./catalog",
-      "candleSeries": ["bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"]
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"
     }
   ],
   "strategies": [
     {
-      "id": "quiet-trend-loud-volume",
-      "kind": "document",
+      "providerId": "bytex.document",
+      "name": "Quiet Trend, Loud Volume",
       "payload": {
         "documentPath": "./strategy.json",
-        "parameters": {
+        "strategyId": "quiet-trend-loud-volume",
+        "parameterOverrides": {
           "fastPeriod": 34,
           "slowPeriod": 89,
           "rsiPeriod": 14,
