@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -148,6 +149,29 @@ public class OrderPolicyDenialMatrixTests
             new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 1_000m } });
 
         Assert.StartsWith("NOTIONAL_EXCEEDS_MAX_PER_ORDER", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_market_order_on_a_book_only_feed_is_judged_at_the_book()
+    {
+        // No quote, trade or bar - only depth, as a strategy subscribed to book deltas has. The ask is 50,010, so a
+        // market buy of 1 BTC needs 50,010 USDT and 100 USDT free cannot cover it.
+        RiskHarness h = new();
+        h.Cache.AddInstrument(Instrument());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 100m, 0m), (Currencies.BTC, 0m, 0m))));
+        h.Cache.GetOrCreateOrderBook(TestIds.BtcUsdt, BookType.L2).Apply(new OrderBookDepth(
+            TestIds.BtcUsdt,
+            [new BookLevel(Price.Parse("49990.00"), Quantity.Parse("5.000"))],
+            [new BookLevel(Price.Parse("50010.00"), Quantity.Parse("5.000"))],
+            RecordFlags.Snapshot,
+            1,
+            TestOrders.T0,
+            TestOrders.T0));
+
+        h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+
+        Assert.Empty(h.Forwarded);
+        Assert.StartsWith("INSUFFICIENT_BALANCE", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
     }
 
     [Fact]

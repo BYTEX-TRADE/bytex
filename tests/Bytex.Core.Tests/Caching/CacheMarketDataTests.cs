@@ -207,6 +207,27 @@ public class CacheMarketDataTests
         Assert.Null(new Cache().Price(TestIds.BtcUsdt, PriceType.Mid));
     }
 
+    [Theory]
+    [InlineData(PriceType.Bid, "49990.00")]
+    [InlineData(PriceType.Ask, "50010.00")]
+    [InlineData(PriceType.Mid, "50000.000")] // (49,990 + 50,010) / 2, one extra decimal, as a quote's mid
+    public void Price_reads_the_maintained_book_when_no_quote_has_arrived(PriceType type, string expected)
+    {
+        // A strategy fed only book deltas or depth has its touch in the cache's own book. Reading past it to "no
+        // price" leaves every consumer of Price - the risk checks, the portfolio's marks - with nothing to go on.
+        Cache cache = new();
+        cache.GetOrCreateOrderBook(TestIds.BtcUsdt, BookType.L2).Apply(new OrderBookDepth(
+            TestIds.BtcUsdt,
+            [new BookLevel(Price.Parse("49990.00"), Quantity.Parse("1.000"))],
+            [new BookLevel(Price.Parse("50010.00"), Quantity.Parse("1.000"))],
+            RecordFlags.Snapshot,
+            1,
+            Sec(0),
+            Sec(0)));
+
+        Assert.Equal(Price.Parse(expected), cache.Price(TestIds.BtcUsdt, type));
+    }
+
     [Fact]
     public void Exchange_rate_of_a_currency_to_itself_is_one_without_any_data()
     {
