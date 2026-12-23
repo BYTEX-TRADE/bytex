@@ -335,6 +335,44 @@ public sealed class OkxHistoryTests
     }
 
     [Fact]
+    public async Task A_day_bar_is_a_utc_day_and_closes_at_utc_midnight()
+    {
+        // The venue keeps two daily candles. Its documentation for the bar parameter: "UTC+8 opening price k-line:
+        // [6H/12H/1D/2D/3D/1W/1M/3M]" and "UTC+0 opening price k-line: [6Hutc/12Hutc/1Dutc/2Dutc/3Dutc/1Wutc/1Mutc/3Mutc]".
+        // Measured on BTC-USDT on 2026-12-15: bar=1D rows open at 16:00 UTC (1797177600000), bar=1Dutc rows open at
+        // 00:00 UTC (1797206400000). The stub answers each spelling the way the venue does.
+        //
+        // The test clock is 2023-11-14T22:13:20Z. The last closed UTC day is 2023-11-13, which opened at
+        // 1699833600000 and closed at 1699920000000 (2023-11-14T00:00:00Z).
+        const string HongKongDays = """
+            {"code":"0","msg":"","data":[
+              ["1699977600000","110","111","109","110.5","5","550","550","0"],
+              ["1699891200000","100","112","98","110","9","990","990","1"]
+            ]}
+            """;
+        const string UtcDays = """
+            {"code":"0","msg":"","data":[
+              ["1699920000000","104","111","103","110.5","7","770","770","0"],
+              ["1699833600000","100","106","98","104","8","832","832","1"]
+            ]}
+            """;
+        await using LoopbackServer server = new(new Routes().On("GET", CandlesPath, r => r.Query("bar") switch
+        {
+            "1D" => StubResponse.Json(HongKongDays),
+            "1Dutc" => StubResponse.Json(UtcDays),
+            _ => StubResponse.Json(OkxPayloads.Error("51000", "Parameter bar error")),
+        }).Handle);
+        CandleSeries days = CandleSeries.Parse("bx-candle:v2/OKX/BTC-USDT/day/1/last/provider");
+
+        IReadOnlyList<Bar> bars = await OkxHistory.FetchBarsAsync(Http(server, OkxInstrumentType.Spot), Pair(), days, null, null, null, _now);
+
+        Bar day = Assert.Single(bars);
+        Assert.Equal(new DateTimeOffset(2023, 11, 14, 0, 0, 0, TimeSpan.Zero), day.EventTime.ToDateTimeOffset());
+        Assert.Equal(100m, day.Open.Value);
+        Assert.Equal(104m, day.Close.Value);
+    }
+
+    [Fact]
     public async Task A_bar_length_the_venue_does_not_keep_is_refused_before_a_request_is_made()
     {
         await using LoopbackServer server = new(new Routes().On("GET", CandlesPath, OkxPayloads.SpotCandles).Handle);
