@@ -69,7 +69,7 @@ dotnet run -c Release --project src/Bytex.Cli -- catalog import-csv \
 
 ## Reproduce
 
-Engine commit `a0e400c3438e29dd0839bca6b081491c097606b2`, .NET SDK 10.0.405,
+Engine v1.0.1 (commit `1aa9c579c9d94f5d4a79498b785a7e7b9a20720d`), .NET SDK 10.0.405,
 Linux x86_64. From the repository root, with the catalog prepared as above:
 
 ```sh
@@ -83,22 +83,23 @@ dotnet run -c Release --project src/Bytex.Cli -- backtest \
 
 Starting balance 100,000 USDT cash, 0.1% taker fee, `ohlcPath` bar execution.
 The Engine writes `reports/flow-tide-reclaim/result.json`; the copy submitted
-here is that file. A rerun reproduced every figure below exactly
-(deterministic), including the ending balance to the cent.
+here is that file. Originally submitted on Engine commit `a0e400c`
+(88 positions, +12.58%); rerun on Engine v1.0.1 on 2026-12-23 at the
+organizers' request, and the figures below are the v1.0.1 output.
 
 ## Result (2023-01-01 → 2026-11-30, 8,580 bars)
 
 ```text
-Orders: 270  Positions: 88 (closed 88, open 0)
-Win rate: 42.0 %  Winners: 37  Losers: 51  Avg duration: 3.00:02:43
-[USDT] start 100,000.00  end 112,577.11  pnl +12,577.11 (+12.58%)  fees 4,908.80
-       max drawdown 7,876.86 (6.54%)  sharpe 0.58  sortino 0.94
-       profit factor 1.36  expectancy 142.92 USDT
+Orders: 279  Positions: 91 (closed 91, open 0)
+Win rate: 40.7 %  Winners: 37  Losers: 54  Avg duration: 2.20:34:17
+[USDT] start 100,000.00  end 109,477.48  pnl +9,477.48 (+9.48%)  fees 5,007.26
+       max drawdown 9,145.35 (7.71%)  sharpe 0.44  sortino 0.71
+       profit factor 1.26  expectancy 104.15 USDT
 ```
 
-Figures a reviewer can check in `result.json`: `totalOrders` 270,
-`totalPositions` 88, USDT `endingBalance` 112577.11, `totalCommissions`
-4908.80, `maxDrawdownPercent` 6.54, `profitFactor` 1.36. All amounts are
+Figures a reviewer can check in `result.json`: `totalOrders` 279,
+`totalPositions` 91, USDT `endingBalance` 109477.48, `totalCommissions`
+5007.26, `maxDrawdownPercent` 7.71, `profitFactor` 1.26. All amounts are
 USDT; position sizing is 25% of balance per trade, so returns scale with
 that choice and are not a promise about live trading.
 
@@ -113,7 +114,7 @@ result negative, and a 1.5 ATR stop also lost money. The strategy therefore
 depends on giving the trade room (2 ATR) and on entering at the momentum
 midline rather than chasing strength above it. It is long-only and will sit
 out — or bleed slowly through failed reclaims — in a long downtrend below
-EMA(200); the 6.54% max drawdown above happened inside a mostly rising
+EMA(200); the 7.71% max drawdown above happened inside a mostly rising
 2023–2026 sample.
 
 ## AI disclosure
