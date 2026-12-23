@@ -1,0 +1,3 @@
+# Keep the archived dataset byte-identical so its SHA-256 in README.md
+# stays valid (the file uses CRLF line endings, as written by build-daily.py).
+btcusdt-daily.csv -text
