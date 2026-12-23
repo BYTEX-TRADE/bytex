@@ -172,6 +172,51 @@ public sealed class SandboxCheckpointTests
         });
     }
 
+    [Fact]
+    public async Task Recovery_prices_the_close_from_the_final_provider_candle_not_its_first_revision()
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                Assert.Single(first.Node.TradingRuntime.Cache.PositionsOpen());
+                return true;
+            });
+        }
+
+        await using Rig restored = new(dir.Path);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Read(() =>
+        {
+            var runtime = restored.Node.TradingRuntime;
+            var market = restored.Market;
+            var series = new CandleSeries(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            var now = runtime.Clock.Timestamp;
+            var at = now.Add(TimeSpan.FromMinutes(1));
+            runtime.MarketDataService.Execute(new Bytex.Core.Model.Commands.SubscribeBars(series, null, Guid.NewGuid(), now));
+            var price = market.MakePrice(110m);
+            var forming = new Bar(series, price, price, price, price, market.MakeQuantity(12m), at, now, IsRevision: true);
+            runtime.MarketDataService.Process(forming);
+            runtime.MarketDataService.Process(forming with
+            {
+                Low = market.MakePrice(105m), Close = market.MakePrice(105m), Volume = market.MakeQuantity(30m),
+                CreatedTime = at, IsRevision = false,
+            });
+
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            var position = Assert.Single(runtime.Cache.Positions());
+            Assert.False(position.IsOpen);
+            Assert.Equal(105m, position.Events.Last().LastPx.Value);
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
