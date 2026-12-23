@@ -542,6 +542,36 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_restored_resting_order_holds_its_balance_in_the_account_the_engine_reads()
+    {
+        // The defect: a restored order is handed to the venue after the account was first published, and the venue took
+        // the hold for it without publishing again, so the engine went on reading the whole balance as free while the
+        // venue refused to spend the part the order was holding.
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE",
+            StartingBalances = ["100000 USDT"],
+            MatchAgainstBook = false,
+            Restore = new SandboxRestoreConfig
+            {
+                Orders = [new SandboxRestoredOrder { ClientOrderId = "O-BID", MarketKey = "bx-market:v2/BINANCE/BTCUSDT", Side = OrderSide.Buy, Type = OrderType.Limit, Quantity = 1m, Price = 29_000m }],
+            },
+        });
+        await h.ConnectAsync();
+        ExecutionMassStatus? status = await h.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+        h.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status!);
+
+        // A quote that does not reach the bid: the restored order goes to the venue and rests there.
+        h.Quote(29_999.00m, 30_000.00m, 1);
+        Assert.Equal(1, h.Client.Exchange.OpenOrderCount);
+
+        // 1 BTC bid at 29,000 with no fee holds 1 x 29,000 = 29,000 USDT, leaving 71,000 free.
+        Account account = h.TradingRuntime.Cache.Account(h.Client.AccountId)!;
+        AccountBalance usdt = account.LastEvent.Balances.Single(b => b.Currency.Equals(Currencies.USDT));
+        Assert.Equal((100_000m, 29_000m, 71_000m), (usdt.Total.Amount, usdt.Locked.Amount, usdt.Free.Amount));
+    }
+
+    [Fact]
     public async Task Mass_status_is_reported_under_the_sandbox_account_and_client()
     {
         using Harness h = new();
