@@ -1,0 +1,334 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar close that reclaims the top of the Ichimoku cloud only when the conversion line is already above the base line, the future cloud is bullish (Span A ahead above Span B ahead), and RSI is not stretched. Protects with a stop below the cloud bottom offset by ATR, targets 2R, trails to breakeven after 1R, and time-stops after 240 bars. A 120-bar cooldown after any close prevents immediate re-entry churn at the cloud edge.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ichi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "ichi:cloudTop",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "ichi:conversion",
+      "to": "tkBull:a"
+    },
+    {
+      "from": "ichi:base",
+      "to": "tkBull:b"
+    },
+    {
+      "from": "ichi:spanAAhead",
+      "to": "futureBull:a"
+    },
+    {
+      "from": "ichi:spanBAhead",
+      "to": "futureBull:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "tkBull:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "futureBull:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "ichi:cloudBottom",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "ichi:cloudBottom",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "gatedEntry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gatedEntry:b"
+    },
+    {
+      "from": "gatedEntry:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "id": "ichimoku-cloud-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "ichimoku",
+      "trend",
+      "cloud"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Ichimoku cloud reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "ichi",
+      "params": {
+        "base": {
+          "$param": "base"
+        },
+        "conversion": {
+          "$param": "conversion"
+        },
+        "spanB": {
+          "$param": "spanB"
+        }
+      },
+      "type": "ind.ichimoku"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "tkBull",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "futureBull",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 120,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "gatedEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": "0.05"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Conversion period",
+      "max": "60",
+      "min": "2",
+      "name": "conversion",
+      "step": "1",
+      "type": "int",
+      "value": "9"
+    },
+    {
+      "label": "Base period",
+      "max": "120",
+      "min": "5",
+      "name": "base",
+      "step": "1",
+      "type": "int",
+      "value": "26"
+    },
+    {
+      "label": "Span B period",
+      "max": "240",
+      "min": "10",
+      "name": "spanB",
+      "step": "1",
+      "type": "int",
+      "value": "52"
+    },
+    {
+      "label": "RSI cap",
+      "max": "90",
+      "min": "50",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "72"
+    },
+    {
+      "label": "Stop offset below cloud (ATR)",
+      "max": "5",
+      "min": "0.1",
+      "name": "atrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "tkBull",
+        "futureBull",
+        "rsiOk",
+        "entry",
+        "gatedEntry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
