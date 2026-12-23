@@ -207,6 +207,54 @@ public class OrderPolicyModifyOrderTests
         Assert.Equal(!allowed, h.ModifyRejected.Count == 1);
     }
 
+    // BtcUsdt with a 100 USDT minimum and a 1,000,000 USDT maximum order value, as a submission is checked against.
+    [Theory]
+    [InlineData("0.001", null, "NOTIONAL_LESS_THAN_MIN")] // 0.001 x 50,000 = 50 USDT
+    [InlineData(null, "40000.00", "NOTIONAL_LESS_THAN_MIN")] // 0.002 x 40,000 = 80 USDT
+    [InlineData("25.000", null, "NOTIONAL_EXCEEDS_MAX")] // 25 x 50,000 = 1,250,000 USDT
+    [InlineData("0.003", null, null)] // 150 USDT
+    public void Amendments_are_held_to_the_instrument_notional_bounds(string? quantity, string? price, string? expectedReason)
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(minNotional: new Money(100m, Currencies.USDT), maxNotional: new Money(1_000_000m, Currencies.USDT)));
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.002", "50000.00"));
+
+        ModifyOrder command = h.Modify(order, quantity: quantity, price: price);
+
+        if (expectedReason is null)
+        {
+            Assert.Same(command, Assert.Single(h.Forwarded));
+        }
+        else
+        {
+            AssertRejected(h, expectedReason);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "0.001", true)] // a reduce-only exit of the whole 0.001 position, 40 USDT
+    [InlineData(false, "0.001", false)]
+    [InlineData(true, "0.002", false)] // 80 USDT, larger than the position: no longer only a close
+    public void An_amended_reducing_exit_keeps_the_notional_floor_exemption(bool reduceOnly, string quantity, bool accepted)
+    {
+        RiskHarness h = new();
+        CurrencyPair instrument = TestInstruments.BtcUsdt(minNotional: new Money(100m, Currencies.USDT));
+        h.Cache.AddInstrument(instrument);
+        h.AddPosition(instrument, OrderSide.Buy, "0.001", "49000.00");
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-exit", TestIds.BtcUsdt, OrderSide.Sell, "0.001", "51000.00", reduceOnly: reduceOnly));
+
+        ModifyOrder command = h.Modify(order, quantity: quantity, price: "40000.00");
+
+        if (accepted)
+        {
+            Assert.Same(command, Assert.Single(h.Forwarded));
+        }
+        else
+        {
+            AssertRejected(h, "NOTIONAL_LESS_THAN_MIN");
+        }
+    }
+
     [Fact]
     public void Replacement_total_below_executed_quantity_never_reaches_the_venue()
     {
