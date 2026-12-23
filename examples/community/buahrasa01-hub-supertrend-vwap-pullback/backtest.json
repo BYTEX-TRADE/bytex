@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "buahrasa01-hub-supertrend-vwap-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "buahrasa01-hub-supertrend-vwap-pullback",
+      "payload": {
+        "documentPath": "examples/community/buahrasa01-hub-supertrend-vwap-pullback/strategy.json",
+        "strategyId": "buahrasa01-hub-supertrend-vwap-pullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
