@@ -621,6 +621,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             q["orderId"] = v.Value;
         }
+        else
+        {
+            return null;
+        }
 
         else { return null; }
 
