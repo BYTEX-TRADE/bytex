@@ -387,7 +387,7 @@ first layer that found a reason to stop, which `report.StoppedAt` names. The
 third layer needs to know about instruments and data:
 
 ```csharp
-ValidationReport checked = validator.Validate(document, context);   // context: IValidationContext
+ValidationReport report = validator.Validate(document, context);   // context: IValidationContext
 ```
 
 Without a context that layer is skipped rather than guessed at, so a document
