@@ -11,8 +11,9 @@ hit. When it stands down, it sells whatever it bought at market, so a trend that
 working cannot leave it holding inventory.
 
 The two ADX lines (arm under 20, stand down over 25) give it hysteresis, so it does not flicker on and off
-around one value. #2739 also gates an `act.grid` on the market regime, with a fixed range; this grid's range is
-measured in ATR from the price at the moment it arms, and it is flattened at market when it stands down.
+around one value. #527 and #2739 also gate an `act.grid` on the market regime. #527 spans a regression channel and
+#2739 the high and low of the last 120 bars; this grid sits wholly under the price, from 0.5 to 3 ATR below the close
+when it arms, after 10 quiet bars in a row.
 
 ## Rules
 
