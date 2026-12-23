@@ -1,0 +1,898 @@
+{
+  "runId": "fixed-time-baseline",
+  "moduleHostId": "BACKTESTER-001",
+  "runStarted": 1798042925440906500,
+  "runFinished": 1798042926018351000,
+  "backtestStart": 1735689600000000000,
+  "backtestEnd": 1735690460000000000,
+  "closePositionsAtEnd": true,
+  "elapsedSeconds": 0.5770123,
+  "iterations": 80,
+  "totalEvents": 13,
+  "totalOrders": 3,
+  "totalPositions": 1,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 1000,
+      "endingBalance": 1000.99368700,
+      "realizedPnl": 0.99368700,
+      "unrealizedPnl": 0,
+      "totalPnl": 0.99368700,
+      "totalCommissions": 0.02131300,
+      "returnPercent": 0.099368700,
+      "maxDrawdown": 0.01014900,
+      "maxDrawdownPercent": 0.001014900,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "expectancy": 0.99368700,
+      "custom": {}
+    },
+    {
+      "currency": "BTC",
+      "startingBalance": 0,
+      "endingBalance": 0.000000,
+      "realizedPnl": 0,
+      "unrealizedPnl": 0,
+      "totalPnl": 0,
+      "totalCommissions": 0,
+      "returnPercent": 0,
+      "maxDrawdown": 0,
+      "maxDrawdownPercent": 0,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": 0,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 1,
+    "closedPositions": 1,
+    "openPositions": 0,
+    "winners": 1,
+    "losers": 0,
+    "breakeven": 0,
+    "winRate": 1,
+    "averageWinner": 0.99368700,
+    "averageLoser": 0,
+    "largestWinner": 0.99368700,
+    "largestLoser": 0,
+    "averageReturn": 0.0979098433343186520839491576,
+    "averageDurationSeconds": 100,
+    "longPositions": 1,
+    "shortPositions": 0
+  },
+  "equityCurves": {
+    "USDT": [
+      {
+        "timestamp": 1735689605000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689610000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689665000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689670000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689725000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689730000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689735000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689740000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689745000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689785000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689795000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689800000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689805000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689810000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689815000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689820000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689825000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689845000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689850000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689855000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689860000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689865000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689870000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689875000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689905000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689910000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689915000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689920000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689925000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689930000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689935000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689940000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689965000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689970000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689975000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689980000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735689985000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690025000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690030000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690085000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690090000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690095000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690100000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690105000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690110000000000,
+        "equity": 1000
+      },
+      {
+        "timestamp": 1735690145000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690150000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690155000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690160000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690165000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690170000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690175000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690180000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690185000000000,
+        "equity": 999.98985100
+      },
+      {
+        "timestamp": 1735690205000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690210000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690215000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690220000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690225000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690230000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690235000000000,
+        "equity": 1000.52185100
+      },
+      {
+        "timestamp": 1735690240000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690265000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690270000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690275000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690280000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690285000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690290000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690295000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690325000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690330000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690335000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690340000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690345000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690385000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690390000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690395000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690445000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690450000000000,
+        "equity": 1000.99368700
+      },
+      {
+        "timestamp": 1735690460000000000,
+        "equity": 1000.99368700
+      }
+    ],
+    "BTC": [
+      {
+        "timestamp": 1735689605000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689610000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689665000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689670000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689725000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689730000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689735000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689740000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689745000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689785000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689795000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689800000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689805000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689810000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689815000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689820000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689825000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689845000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689850000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689855000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689860000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689865000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689870000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689875000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689905000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689910000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689915000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689920000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689925000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689930000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689935000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689940000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689965000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689970000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689975000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689980000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735689985000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690025000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690030000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690085000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690090000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690095000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690100000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690105000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690110000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690145000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690150000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690155000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690160000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690165000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690170000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690175000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690180000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690185000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690205000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690210000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690215000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690220000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690225000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690230000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690235000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690240000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690265000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690270000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690275000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690280000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690285000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690290000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690295000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690325000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690330000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690335000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690340000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690345000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690385000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690390000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690395000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690445000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690450000000000,
+        "equity": 0
+      },
+      {
+        "timestamp": 1735690460000000000,
+        "equity": 0
+      }
+    ]
+  },
+  "orders": [
+    {
+      "clientOrderId": "O-20250101-000900-001-001-1",
+      "venueOrderId": "V-1",
+      "strategyId": "VolumeImbalance-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.100000",
+      "filledQuantity": "0.100000",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 101.49,
+      "slippage": 0,
+      "createdTime": 1735690140000000000,
+      "tsLast": 1735690140000000000,
+      "executedQuoteNotional": "10.14900000 USDT",
+      "quoteCommission": "0.01014900 USDT"
+    },
+    {
+      "clientOrderId": "O-20250101-000900-001-001-2",
+      "venueOrderId": "V-2",
+      "strategyId": "VolumeImbalance-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "stopMarket",
+      "quantity": "0.100000",
+      "filledQuantity": "0.000000",
+      "triggerPrice": "97.43",
+      "timeInForce": "gtc",
+      "status": "canceled",
+      "slippage": 0,
+      "createdTime": 1735690140000000000,
+      "tsLast": 1735690240000000000,
+      "executedQuoteNotional": "0.00000000 USDT",
+      "quoteCommission": "0.00000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20250101-000900-001-001-3",
+      "venueOrderId": "V-3",
+      "strategyId": "VolumeImbalance-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "limit",
+      "quantity": "0.100000",
+      "filledQuantity": "0.100000",
+      "price": "111.64",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 111.64,
+      "slippage": 0.00,
+      "createdTime": 1735690140000000000,
+      "tsLast": 1735690240000000000,
+      "executedQuoteNotional": "11.16400000 USDT",
+      "quoteCommission": "0.01116400 USDT"
+    }
+  ],
+  "fills": [
+    {
+      "tradeId": "T-1",
+      "clientOrderId": "O-20250101-000900-001-001-1",
+      "strategyId": "VolumeImbalance-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.100000",
+      "lastPx": "101.49",
+      "commission": "0.01014900 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735690140000000000
+    },
+    {
+      "tradeId": "T-2",
+      "clientOrderId": "O-20250101-000900-001-001-3",
+      "strategyId": "VolumeImbalance-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.100000",
+      "lastPx": "111.64",
+      "commission": "0.01116400 USDT",
+      "liquiditySide": "maker",
+      "eventTime": 1735690240000000000
+    }
+  ],
+  "positions": [
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-VolumeImbalance-001",
+      "strategyId": "VolumeImbalance-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "0.100000",
+      "avgPxOpen": 101.49,
+      "avgPxClose": 111.64,
+      "realizedPnl": "0.99368700 USDT",
+      "realizedReturn": 0.0979098433343186520839491576,
+      "tsOpened": 1735690140000000000,
+      "tsClosed": 1735690240000000000,
+      "duration": "00:01:40",
+      "exitReason": "target"
+    }
+  ],
+  "accounts": [
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689600000000000,
+      "currency": "USDT",
+      "total": 1000,
+      "locked": 0,
+      "free": 1000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689600000000000,
+      "currency": "BTC",
+      "total": 0,
+      "locked": 0,
+      "free": 0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735690140000000000,
+      "currency": "USDT",
+      "total": 1000,
+      "locked": 10.15914900,
+      "free": 989.84085100
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735690140000000000,
+      "currency": "BTC",
+      "total": 0,
+      "locked": 0,
+      "free": 0
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735690140000000000,
+      "currency": "USDT",
+      "total": 989.84085100,
+      "locked": 0,
+      "free": 989.84085100
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735690140000000000,
+      "currency": "BTC",
+      "total": 0.100000,
+      "locked": 0,
+      "free": 0.100000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735690240000000000,
+      "currency": "USDT",
+      "total": 1000.99368700,
+      "locked": 0,
+      "free": 1000.99368700
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735690240000000000,
+      "currency": "BTC",
+      "total": 0.000000,
+      "locked": 0,
+      "free": 0.000000
+    }
+  ],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [],
+  "participation": {
+    "barVolumeShare": 0.10,
+    "boundedFills": 0,
+    "boundedQuantity": 0
+  }
+}
