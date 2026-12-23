@@ -597,6 +597,12 @@ public sealed class OrderPolicy : Component
                     RejectModify(order, qtyReason);
                     return;
                 }
+
+                if (!order.IsQuoteQuantity && quantity < order.FilledQuantity)
+                {
+                    RejectModify(order, $"QUANTITY_BELOW_FILLED: {quantity} < {order.FilledQuantity}");
+                    return;
+                }
             }
 
             if (command.Price is { } price)
