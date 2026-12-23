@@ -203,7 +203,7 @@ internal static class DataNodes
         {
             _tracked = state.TryGetProperty("tracked", out JsonElement id) && id.ValueKind == JsonValueKind.String
                 ? new PositionId(id.GetString()!) : null;
-            _previousSize = state.TryGetProperty("previousSize", out JsonElement size) ? size.GetDecimal() : 0m;
+            _previousSize = state.TryGetProperty("previousSize", out JsonElement size) && size.ValueKind == JsonValueKind.Number ? size.GetDecimal() : 0m;
             _pendingExitPrice = state.TryGetProperty("pendingExit", out JsonElement pending) ? pending.Deserialize<decimal?>() : null;
             _pendingExitTsNanos = state.TryGetProperty("pendingExitTs", out JsonElement time) ? time.Deserialize<long?>() : null;
             _lastExitPrice = null;
