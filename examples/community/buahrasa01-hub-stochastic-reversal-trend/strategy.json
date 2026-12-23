@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "buahrasa-stochastic-reversal-trend",
   "name": "Stochastic oversold reversal inside an EMA200 uptrend",
-  "description": "Buys when Stochastic %K(14,3) crosses above %D while %K is still below 30 and price is above EMA(200), with a 60-bar cooldown after a losing close; range-low stop buffered by 1.5x ATR(14), 1.5R target, breakeven trail after 0.75R, 240-bar time stop.",
+  "description": "Buys when Stochastic %K(21,3) crosses above %D while %K is still below 40 and price is above EMA(50), with a 60-bar cooldown after a losing close; range-low stop buffered by 2.5x ATR(14), 3R target, 2.5x ATR trailing stop after 0.75R, 720-bar time stop.",
   "metadata": {
     "tags": [
       "community"
@@ -31,7 +31,7 @@
       "name": "oversoldLevel",
       "type": "decimal",
       "label": "Oversold %K ceiling",
-      "value": "30",
+      "value": "40",
       "min": "10",
       "max": "45",
       "step": "1"
@@ -49,7 +49,7 @@
       "id": "stoch",
       "type": "ind.stoch",
       "params": {
-        "k": 14,
+        "k": 21,
         "d": 3
       }
     },
@@ -57,7 +57,7 @@
       "id": "ema",
       "type": "ind.ema",
       "params": {
-        "period": 200
+        "period": 50
       }
     },
     {
@@ -118,20 +118,20 @@
           "anchor": "level",
           "offset": {
             "unit": "atr",
-            "value": "1.5"
+            "value": "2.5"
           }
         },
         "target": {
           "unit": "r",
-          "value": "1.5"
+          "value": "3"
         },
         "trail": {
           "enabled": true,
           "afterR": "0.75",
-          "to": "breakeven",
-          "value": "0"
+          "to": "atr",
+          "value": "2.5"
         },
-        "timeStopBars": 240
+        "timeStopBars": 720
       }
     },
     {
