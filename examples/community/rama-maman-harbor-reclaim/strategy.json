@@ -29,7 +29,7 @@
     { "id": "adxOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxFloor" } } },
     { "id": "entry", "type": "cond.all" },
     { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": "1" }, "onlyWhenFlat": true } },
-    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } }, "target": { "unit": "r", "value": "1.5" }, "trail": { "enabled": false, "afterR": "1", "to": "entry", "value": "1.5" }, "timeStopBars": 96 } }
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "2" } }, "target": { "unit": "r", "value": "1.5" }, "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "1.5" }, "timeStopBars": 96 } }
   ],
   "edges": [
     { "from": "bars:bars", "to": "ema:bars" },
