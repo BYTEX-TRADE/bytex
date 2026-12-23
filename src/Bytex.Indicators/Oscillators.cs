@@ -298,3 +298,65 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Laguerre RSI (Ehlers): a four-stage Laguerre filter (gamma) applied to price,
+/// with the RSI ratio taken over the differences between successive stages.
+/// Reacts faster than a period RSI at the same smoothing; value is 0-100.
+/// The first input seeds all four stages; the value is reported once every
+/// stage has been fed by a later input (four inputs).
+/// </summary>
+public sealed class LaguerreRsi : Indicator
+{
+    /// <summary>The gamma this indicator is conventionally used with.</summary>
+    public const decimal DefaultGamma = 0.5m;
+
+    private decimal _l0;
+    private decimal _l1;
+    private decimal _l2;
+    private decimal _l3;
+    private int _count;
+
+    public LaguerreRsi(decimal gamma = DefaultGamma, PriceType priceType = PriceType.Last)
+        : base(FormattableString.Invariant($"LRSI({gamma})"), priceType)
+    {
+        if (gamma <= 0m || gamma >= 1m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(gamma), gamma, "Gamma must be between 0 and 1, exclusive.");
+        }
+        Gamma = gamma;
+    }
+
+    public decimal Gamma { get; }
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!HasInputs)
+        {
+            _l0 = _l1 = _l2 = _l3 = value;
+        }
+        else
+        {
+            decimal l0 = (1m - Gamma) * value + Gamma * _l0;
+            decimal l1 = -Gamma * l0 + _l0 + Gamma * _l1;
+            decimal l2 = -Gamma * l1 + _l1 + Gamma * _l2;
+            decimal l3 = -Gamma * l2 + _l2 + Gamma * _l3;
+            _l0 = l0; _l1 = l1; _l2 = l2; _l3 = l3;
+        }
+        HasInputs = true;
+        _count++;
+        IsInitialized = _count >= 4;
+        decimal cu = Math.Max(_l0 - _l1, 0m) + Math.Max(_l1 - _l2, 0m) + Math.Max(_l2 - _l3, 0m);
+        decimal cd = Math.Max(_l1 - _l0, 0m) + Math.Max(_l2 - _l1, 0m) + Math.Max(_l3 - _l2, 0m);
+        Value = IsInitialized && cu + cd != 0m ? cu / (cu + cd) * Scales.Percent : 0m;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _l0 = _l1 = _l2 = _l3 = 0m;
+        _count = 0;
+        Value = 0m;
+    }
+}

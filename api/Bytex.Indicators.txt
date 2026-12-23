@@ -138,6 +138,13 @@ class Bytex.Indicators.KeltnerChannel : Bytex.Indicators.Indicator, Bytex.Core.I
     Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Upper : System.Decimal { get; }
+class Bytex.Indicators.LaguerreRsi : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Decimal gamma = 0.5, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultGamma = 0.5 : System.Decimal
+    Gamma : System.Decimal { get; }
+    Reset() -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.LinearRegression : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period = 20, Bytex.Core.Model.PriceType priceType = 4)
     DefaultPeriod = 20 : System.Int32
