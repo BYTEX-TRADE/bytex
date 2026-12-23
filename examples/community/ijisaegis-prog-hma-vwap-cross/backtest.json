@@ -1,6 +1,6 @@
 {
   "engine": {
-    "runId": "ijisaegis-prog-rsi-reversion",
+    "runId": "ijisaegis-prog-hma-vwap-cross",
     "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
   },
   "venues": [
@@ -15,7 +15,7 @@
       "name": "RSI Mean-Reversion with Risk Exit",
       "payload": {
         "documentPath": "examples/community/ijisaegis-prog-hma-vwap-cross/strategy.json",
-        "strategyId": "RsiReversion-001"
+        "strategyId": "HmaVwapCross-001"
       }
     }
   ],
