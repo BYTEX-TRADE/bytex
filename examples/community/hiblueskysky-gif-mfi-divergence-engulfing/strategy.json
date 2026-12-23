@@ -1,0 +1,246 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 4
+    }
+  ],
+  "description": "Long-only BTCUSDT 4h reversal: price makes a new low over the lookback while MFI(14) does not (bullish divergence), confirmed by a bullish engulfing bar, with a post-loss cooldown, ATR stop, 1.8R target and breakeven trail after 1R.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulfing:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "divergence:price"
+    },
+    {
+      "from": "mfi:value",
+      "to": "divergence:oscillator"
+    },
+    {
+      "from": "engulfing:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "divergence:out",
+      "to": "divArmed:set"
+    },
+    {
+      "from": "divArmed:out",
+      "to": "entry:a"
+    }
+  ],
+  "id": "mfi-divergence-engulfing",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "ranging",
+    "tags": [
+      "reversal",
+      "divergence",
+      "community"
+    ]
+  },
+  "name": "MFI divergence + engulfing confirmation",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "mfi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.mfi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "divergence",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "type": "bullish"
+      },
+      "type": "cond.pattern.divergence"
+    },
+    {
+      "id": "engulfing",
+      "params": {
+        "direction": "bullish"
+      },
+      "type": "cond.pattern.engulfing"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "25"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "1.8"
+        },
+        "timeStopBars": 60,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "divArmed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Divergence lookback (bars)",
+      "max": "100",
+      "min": "10",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Cooldown after loss (bars)",
+      "max": "100",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "divergence",
+        "engulfing",
+        "entry",
+        "divArmed"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
