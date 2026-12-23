@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ydchen-cmo-vwap-reclaim",
+  "name": "CMO VWAP Bands Reclaim",
+  "description": "Exploits mean-reversion bounces on 15m candles by detecting oversold Chande Momentum Oscillator (CMO <= -40), bullish pin bar rejection, and crossing back above the lower VWAP band during active market hours (06:00-22:00 UTC). Exits target the central VWAP with a level-based ATR stop, breakeven trail, and 24-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["mean-reversion", "vwap", "momentum", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "cmoOversold", "type": "decimal", "label": "CMO oversold threshold", "value": "-40", "min": "-90", "max": "-10", "step": "5" },
+    { "name": "vwapPeriod", "type": "int", "label": "VWAP bands period (bars)", "value": "50", "min": "10", "max": "200", "step": "5" },
+    { "name": "vwapK", "type": "decimal", "label": "VWAP bands deviation (k)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.1" },
+    { "name": "pinBarWickRatio", "type": "decimal", "label": "Pin bar minimum wick ratio", "value": "0.60", "min": "0.4", "max": "0.9", "step": "0.05" },
+    { "name": "pinBarBodyMax", "type": "decimal", "label": "Pin bar maximum body ratio", "value": "0.35", "min": "0.1", "max": "0.5", "step": "0.05" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "14", "min": "2", "max": "50", "step": "1" },
+    { "name": "atrBuffer", "type": "decimal", "label": "ATR buffer under lower band", "value": "1.2", "min": "0.2", "max": "3.0", "step": "0.1" },
+    { "name": "trailR", "type": "decimal", "label": "Move stop to breakeven after R", "value": "1.0", "min": "0.5", "max": "3.0", "step": "0.5" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "24", "min": "4", "max": "100", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "10.0", "step": "0.05" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "cmoOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "cmoOversold" } } },
+    { "id": "vwap", "type": "level.vwapBands", "params": { "period": { "$param": "vwapPeriod" }, "k": { "$param": "vwapK" } } },
+    { "id": "crossLower", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    {
+      "id": "pinBar",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": { "$param": "pinBarWickRatio" },
+        "bodyMax": { "$param": "pinBarBodyMax" }
+      }
+    },
+    {
+      "id": "timeWindow",
+      "type": "cond.time.window",
+      "params": {
+        "from": "06:00",
+        "to": "22:00"
+      }
+    },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "reclaimValid", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": { "$param": "size" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "atrBuffer" }
+          }
+        },
+        "target": {
+          "unit": "level"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailR" },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 24
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "pinBar:bars" },
+    { "from": "cmo:value", "to": "cmoOversold:a" },
+    { "from": "bars:close", "to": "crossLower:value" },
+    { "from": "vwap:lower", "to": "crossLower:reference" },
+    { "from": "cmoOversold:out", "to": "reclaimValid:a" },
+    { "from": "crossLower:out", "to": "reclaimValid:b" },
+    { "from": "pinBar:out", "to": "reclaimValid:c" },
+    { "from": "timeWindow:out", "to": "reclaimValid:d" },
+    { "from": "reclaimValid:out", "to": "entry:a" },
+    { "from": "dailyLoss:ok", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "vwap:lower", "to": "protect:stopLevel" },
+    { "from": "vwap:vwap", "to": "protect:targetLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Scan", "nodes": ["cmoOversold", "crossLower", "pinBar", "timeWindow", "dailyLoss", "reclaimValid", "entry"], "initial": true },
+    { "id": "manage", "name": "Manage", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
