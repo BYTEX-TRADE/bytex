@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "id": "0xNexel-dema-stoch-pullback",
+  "name": "Dual-DEMA Stochastics Pullback",
+  "description": "Enters long on BTCUSDT 4h pullbacks when DEMA(21) > DEMA(55) and Stochastics(14,3) %K crosses above %D from below 45, protected by a 2x ATR initial stop, 2R target, 1R breakeven trail, 36-bar time stop, daily realized-loss circuit breaker, and bearish DEMA cross exit.",
+  "metadata": {
+    "template": false,
+    "tags": ["pullback", "dema", "stochastics", "atr-risk", "time-stop", "crypto", "spot"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "0xNexel"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "fastDema", "type": "int", "label": "Fast DEMA period", "value": "21", "min": "5", "max": "100", "step": "1" },
+    { "name": "slowDema", "type": "int", "label": "Slow DEMA period", "value": "55", "min": "20", "max": "250", "step": "1" },
+    { "name": "stochK", "type": "int", "label": "Stochastics %K period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "stochD", "type": "int", "label": "Stochastics %D period", "value": "3", "min": "2", "max": "10", "step": "1" },
+    { "name": "pullbackCeiling", "type": "decimal", "label": "Max %D at crossover", "value": "45", "min": "20", "max": "60", "step": "5" },
+    { "name": "atrStopMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.0", "min": "1.0", "max": "5.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.0", "min": "1.0", "max": "5.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Max hold (bars)", "value": "36", "min": "6", "max": "120", "step": "6" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.5", "min": "0.5", "max": "5.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "pos", "type": "data.position" },
+    { "id": "demaFast", "type": "ind.dema", "params": { "period": { "$param": "fastDema" } } },
+    { "id": "demaSlow", "type": "ind.dema", "params": { "period": { "$param": "slowDema" } } },
+    { "id": "stoch", "type": "ind.stoch", "params": { "k": { "$param": "stochK" }, "d": { "$param": "stochD" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "stochOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "pullbackCeiling" } } },
+    { "id": "stochCrossUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": 3.0, "unit": "percentOfBalance" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "atrStopMult" } } },
+    { "id": "stopHint", "type": "ind.math", "params": { "op": "subtract" } },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": 60
+        },
+        "onlyWhenFlat": true,
+        "tag": "dema-stoch-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrStopMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.0", "to": "breakeven", "value": "0.1" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+    { "id": "trendBreak", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "exitTrigger", "type": "cond.all" },
+    { "id": "closeTrend", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "demaFast:bars" },
+    { "from": "bars:bars", "to": "demaSlow:bars" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "demaFast:value", "to": "trendUp:a" },
+    { "from": "demaSlow:value", "to": "trendUp:b" },
+    { "from": "stoch:d", "to": "stochOversold:a" },
+    { "from": "stoch:k", "to": "stochCrossUp:value" },
+    { "from": "stoch:d", "to": "stochCrossUp:reference" },
+    { "from": "trendUp:out", "to": "entry:a" },
+    { "from": "stochOversold:out", "to": "entry:b" },
+    { "from": "stochCrossUp:out", "to": "entry:c" },
+    { "from": "dailyLoss:ok", "to": "entry:d" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopHint:a" },
+    { "from": "stopDist:value", "to": "stopHint:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopHint:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "demaFast:value", "to": "trendBreak:value" },
+    { "from": "demaSlow:value", "to": "trendBreak:reference" },
+    { "from": "trendBreak:out", "to": "exitTrigger:a" },
+    { "from": "pos:isLong", "to": "exitTrigger:b" },
+    { "from": "exitTrigger:out", "to": "closeTrend:trigger" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
