@@ -16,12 +16,12 @@
   "strategy": {
     "documentPath": "./strategy.json",
     "parameterOverrides": {
-      "emaPeriod": "55",
-      "rsiPeriod": "14",
-      "rsiFloor": "42",
-      "adxPeriod": "14",
-      "adxFloor": "18",
-      "atrPeriod": "14"
+      "emaPeriod": 55,
+      "rsiPeriod": 14,
+      "rsiFloor": 42,
+      "adxPeriod": 14,
+      "adxFloor": 18,
+      "atrPeriod": 14
     }
   }
 }
