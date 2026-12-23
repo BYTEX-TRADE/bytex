@@ -38,6 +38,28 @@ public sealed class CashAccountTests
     }
 
     [Theory]
+    [InlineData(100, 0, false)]
+    [InlineData(105, 0, true)]
+    [InlineData(105, 0.25, false)]
+    [InlineData(105.25, 0.25, true)]
+    public void Candle_market_buy_cannot_spend_more_than_available_cash(decimal cash, decimal fee, bool filled)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(cash, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(new Money(fee, Currencies.USDT)),
+            BypassRisk = true,
+        });
+        sim.Strategy.BarHandler = (s, _) => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+        sim.Bar(60_000, 100m, 110m, 99m, 100m).Run();
+
+        // The candle closes at 100, but the buy executes halfway to the high at 105.
+        Assert.Equal(filled ? 0m : cash, sim.Balance(Currencies.USDT));
+        Assert.Equal(filled ? 1 : 0, sim.Events.OfType<OrderFilled>().Count());
+        Assert.Equal(Money.Zero(Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
+    [Theory]
     [InlineData(1.25, true)]
     [InlineData(1.26, false)]
     public void Sale_commission_can_use_proceeds_and_free_cash_but_no_more(decimal fee, bool accepted)

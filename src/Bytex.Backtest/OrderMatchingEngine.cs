@@ -20,6 +20,8 @@ internal interface IMatchingEngineHost
 
     decimal NetPosition(MarketKey marketKey);
 
+    bool CanAffordCashBuy(Order order, Quantity quantity, Price price);
+
     void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts);
 
     void OnRejected(Order order, string reason, UnixNanos ts);
@@ -1522,6 +1524,16 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        // The candle execution price can exceed the close used to reserve cash at admission.
+        Price executionPrice = _instrument.MakePrice(price);
+        if (_fromBar && !walking && order.Type == OrderType.Market && order.IsBuy &&
+            !_host.CanAffordCashBuy(order, fill, executionPrice))
+        {
+            Close(order);
+            Cancel(order);
+            return;
+        }
+
         // What becomes of what is left. A market order bounded by a book it has run out of never rests anywhere: it
         // takes what was on offer and gives up the rest, as a venue does. One bounded by a share of a bar's volume is
         // a different thing - the bound is a rate of participation over time, not a book - so it goes on working and
@@ -1564,7 +1576,7 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        _host.OnFilled(order, fill, _instrument.MakePrice(price), liquiditySide, _now, fillReferencePrice);
+        _host.OnFilled(order, fill, executionPrice, liquiditySide, _now, fillReferencePrice);
         if (done && !whole && !order.IsClosed)
         {
             // Part of it went in and the rest never will: what a reduce-only order could not close, what an
