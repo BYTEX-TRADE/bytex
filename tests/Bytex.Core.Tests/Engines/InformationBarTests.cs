@@ -336,6 +336,27 @@ public class InformationBarTests
         Assert.Throws<InvalidOperationException>(() => SamplingMethod.Minute.FlowUnit());
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.TickImbalance, 2, 1)]
+    [InlineData(SamplingMethod.VolumeRuns, 5, 1)]
+    [InlineData(SamplingMethod.ValueImbalance, 600, 1)]
+    public void Source_bars_count_toward_the_threshold_and_close_a_bar(SamplingMethod method, int step, int expected)
+    {
+        // Two finer bars that both close up: the tick rule signs each as a buy. Tick flow 1 + 1, volume 3 + 3,
+        // value 3 * 100 + 3 * 101 = 603, so each threshold is reached on the second bar.
+        var (aggregator, bars) = Build(method, step);
+        var source = new CandleSeries(_instrument.Id, SamplingRule.Parse("bx-sampling:v2/minute/1/last"), CandleOrigin.Provider);
+        UnixNanos first = TestOrders.T0.AddNanos(60 * UnixNanos.NanosPerSecond);
+        aggregator.HandleBar(new Bar(source, Price.Parse("99.00"), Price.Parse("100.00"), Price.Parse("98.00"), Price.Parse("100.00"), Quantity.Parse("3.000"), first, first));
+        UnixNanos second = first.AddNanos(60 * UnixNanos.NanosPerSecond);
+        aggregator.HandleBar(new Bar(source, Price.Parse("100.00"), Price.Parse("102.00"), Price.Parse("100.00"), Price.Parse("101.00"), Quantity.Parse("3.000"), second, second));
+
+        Assert.Equal(expected, bars.Count);
+        Bar bar = bars[0];
+        Assert.Equal((99m, 102m, 98m, 101m, 6m), (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value));
+        Assert.Equal(second, bar.EventTime);
+    }
+
     private static QuoteTick Quote(decimal price, decimal size, long seconds) => new(
         _instrument.Id,
         _instrument.MakePrice(price),
