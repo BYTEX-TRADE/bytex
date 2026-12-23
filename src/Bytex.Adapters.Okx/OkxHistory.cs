@@ -66,11 +66,12 @@ public static class OkxHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        long interval = candleSeries.Spec.IntervalNanos;
-        if (interval <= 0)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; OKX history has time bars only.", nameof(candleSeries));
         }
+
+        long interval = candleSeries.Spec.IntervalNanos;
 
         _ = OkxVenue.Interval(candleSeries.Spec);
         long intervalMs = candleSeries.Spec.Aggregation == SamplingMethod.Month

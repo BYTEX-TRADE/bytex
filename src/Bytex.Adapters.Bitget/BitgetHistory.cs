@@ -82,11 +82,12 @@ public static class BitgetHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
-        long interval = candleSeries.Spec.IntervalNanos;
-        if (interval <= 0)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.IntervalNanos <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Bitget history has time bars only.", nameof(candleSeries));
         }
+
+        long interval = candleSeries.Spec.IntervalNanos;
 
         // No limit and a start means "the window", not "a page of it": this endpoint answers backwards from its end,
         // so a page cap with a start given would return the LAST page of the window and silently drop the beginning.
