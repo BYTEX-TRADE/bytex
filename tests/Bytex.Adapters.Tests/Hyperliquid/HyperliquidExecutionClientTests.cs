@@ -422,6 +422,24 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_fill_or_kill_order_is_rejected_rather_than_left_resting_on_the_book()
+    {
+        // The venue's limit order takes Gtc, Ioc or Alo and nothing else - Fok is refused at the deserialiser
+        // (docs/integrations/hyperliquid.md). Sending a fill-or-kill as Gtc turns an order that must fill now or not
+        // at all into one that rests on the book until somebody fills it, which is a different order from the one the
+        // strategy placed. Refused here, the way a quote quantity is.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(
+            rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m), TimeInForce.Fok));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
+        Assert.Contains("fill-or-kill", rejected.Reason, StringComparison.Ordinal);
+        Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+    }
+
+    [Fact]
     public async Task A_stop_order_carries_a_trigger_and_says_it_is_a_loss_stop()
     {
         // The venue has to be told whether a trigger is a stop-loss or a take-profit, because that is what decides

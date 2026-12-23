@@ -625,6 +625,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         else
         {
             limitPrice = price?.Value ?? throw new NotSupportedException($"{order.Type} needs a limit price");
+
+            // The venue takes Gtc, Ioc and Alo and refuses Fok outright, so there is nothing to send a fill-or-kill
+            // as. Falling through to Gtc below would rest it on the book - the one thing a fill-or-kill must not do.
+            if (order.TimeInForce == TimeInForce.Fok)
+            {
+                throw new NotSupportedException(
+                    "Hyperliquid has no fill-or-kill time in force, and sending this order as good-till-cancelled would "
+                    + "leave it resting on the book");
+            }
+
             timeInForce = order.TimeInForce switch
             {
                 TimeInForce.Ioc => HyperliquidActions.Ioc,
