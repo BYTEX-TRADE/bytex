@@ -1,0 +1,337 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ryugi62-back-to-par",
+  "name": "Back to par",
+  "description": "Buys USDC with USDT in three fixed steps when it trades well under one dollar's worth, and sells when it is back at par. The most it can lose is the size of the three steps.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "stablecoin",
+      "mean-reversion"
+    ],
+    "createdWith": "hand",
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/USDCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rung1",
+      "type": "decimal",
+      "label": "First step at or below",
+      "value": "0.995",
+      "min": "0.9",
+      "max": "1",
+      "step": "0.001"
+    },
+    {
+      "name": "rung2",
+      "type": "decimal",
+      "label": "Second step at or below",
+      "value": "0.985",
+      "min": "0.8",
+      "max": "1",
+      "step": "0.001"
+    },
+    {
+      "name": "rung3",
+      "type": "decimal",
+      "label": "Third step at or below",
+      "value": "0.97",
+      "min": "0.7",
+      "max": "1",
+      "step": "0.001"
+    },
+    {
+      "name": "parLevel",
+      "type": "decimal",
+      "label": "Back at par at or above",
+      "value": "0.9995",
+      "min": "0.99",
+      "max": "1.01",
+      "step": "0.0005"
+    },
+    {
+      "name": "rungPercent",
+      "type": "decimal",
+      "label": "Free balance per step (%)",
+      "value": "5",
+      "min": "1",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "maxHours",
+      "type": "int",
+      "label": "Longest hold (hours)",
+      "value": "336",
+      "min": "24",
+      "max": "2000",
+      "step": "24"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "held",
+      "type": "data.position"
+    },
+    {
+      "id": "below1",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rung1"
+        }
+      }
+    },
+    {
+      "id": "below2",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rung2"
+        }
+      }
+    },
+    {
+      "id": "below3",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rung3"
+        }
+      }
+    },
+    {
+      "id": "buy1",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": false,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "rungPercent"
+          }
+        }
+      }
+    },
+    {
+      "id": "buy2",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": false,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "rungPercent"
+          }
+        }
+      }
+    },
+    {
+      "id": "buy3",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": false,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "rungPercent"
+          }
+        }
+      }
+    },
+    {
+      "id": "atPar",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "parLevel"
+        }
+      }
+    },
+    {
+      "id": "tooLong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "maxHours"
+        }
+      }
+    },
+    {
+      "id": "done",
+      "type": "cond.any"
+    },
+    {
+      "id": "leave",
+      "type": "cond.all"
+    },
+    {
+      "id": "sell",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "below1:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "below2:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "below3:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atPar:a"
+    },
+    {
+      "from": "below1:out",
+      "to": "buy1:trigger"
+    },
+    {
+      "from": "below2:out",
+      "to": "buy2:trigger"
+    },
+    {
+      "from": "below3:out",
+      "to": "buy3:trigger"
+    },
+    {
+      "from": "held:barsHeld",
+      "to": "tooLong:a"
+    },
+    {
+      "from": "atPar:out",
+      "to": "done:a"
+    },
+    {
+      "from": "tooLong:out",
+      "to": "done:b"
+    },
+    {
+      "from": "held:open",
+      "to": "leave:a"
+    },
+    {
+      "from": "done:out",
+      "to": "leave:b"
+    },
+    {
+      "from": "leave:out",
+      "to": "sell:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "watch",
+      "name": "At par, nothing held",
+      "nodes": [
+        "below1"
+      ],
+      "initial": true
+    },
+    {
+      "id": "one",
+      "name": "First step held",
+      "nodes": [
+        "below2"
+      ]
+    },
+    {
+      "id": "two",
+      "name": "Two steps held",
+      "nodes": [
+        "below3"
+      ]
+    },
+    {
+      "id": "three",
+      "name": "All steps held",
+      "nodes": []
+    },
+    {
+      "id": "wait",
+      "name": "Out, waiting for par",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "watch",
+      "to": "one",
+      "on": "buy1:filled"
+    },
+    {
+      "from": "one",
+      "to": "two",
+      "on": "buy2:filled"
+    },
+    {
+      "from": "two",
+      "to": "three",
+      "on": "buy3:filled"
+    },
+    {
+      "from": "one",
+      "to": "wait",
+      "on": "sell:filled"
+    },
+    {
+      "from": "two",
+      "to": "wait",
+      "on": "sell:filled"
+    },
+    {
+      "from": "three",
+      "to": "wait",
+      "on": "sell:filled"
+    },
+    {
+      "from": "wait",
+      "to": "watch",
+      "on": "atPar:out"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
