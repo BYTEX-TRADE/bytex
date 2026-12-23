@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Add the Choppiness Index (`CHOP`, `ChoppinessIndex`) to the built-in indicators.
+- Add the Choppiness Index (`CHOP`, `ChoppinessIndex`) to the built-in indicators, and to strategy documents as the node `ind.chop`.
 
 ## [1.0.1]
 

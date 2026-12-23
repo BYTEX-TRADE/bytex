@@ -134,6 +134,21 @@ public class ChoppinessIndexTests
     }
 
     [Fact]
+    public void A_gap_into_a_two_bar_window_can_read_exactly_two_hundred()
+    {
+        // N = 2, after a close of 13
+        // H   L   C     TR
+        // 11  10  10.5  3   gap down, 13 - 10
+        // 11  10  10.5  1             sum 4, range 11 - 10 = 1    log(4) / log(2) = 2
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(high: 13m, low: 13m, close: 13m));
+        chop.Update(Make.Bar(high: 11m, low: 10m, close: 10.5m));
+        chop.Update(Make.Bar(high: 11m, low: 10m, close: 10.5m));
+
+        Assert.Equal(200m, chop.Value);
+    }
+
+    [Fact]
     public void A_window_without_any_range_reads_one_hundred()
     {
         ChoppinessIndex chop = new(3);
@@ -178,6 +193,18 @@ public class ChoppinessIndexTests
         Assert.Equal(0m, chop.Value);
 
         chop.UpdateRaw(100m); // path 8, range 4
+        Assert.Equal(100m, chop.Value);
+    }
+
+    [Fact]
+    public void A_straight_line_of_raw_values_leaves_zero_when_the_window_moves()
+    {
+        ChoppinessIndex chop = new(2);
+        chop.UpdateRaw(1m);
+        chop.UpdateRaw(2m); // path 1, range 1
+        Assert.Equal(0m, chop.Value);
+
+        chop.UpdateRaw(3m); // path 2, because the step from 1 to 2 still counts, range 3 - 2 = 1
         Assert.Equal(100m, chop.Value);
     }
 
