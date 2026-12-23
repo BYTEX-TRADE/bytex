@@ -93,6 +93,36 @@ public sealed class CloseNodeTests
     }
 
     [Fact]
+    public void Retriggering_a_working_close_keeps_tracking_the_original_order()
+    {
+        using NodeHarness h = new();
+        var position = h.Open(3m, 100m);
+        var close = h.Create("act.close");
+        h.Eval(close, 1, new() { ["trigger"] = true });
+        Order order = Assert.Single(h.Orders);
+        h.Eval(close, 2, new() { ["trigger"] = false });
+
+        h.Execute(close, order, 1m, 101m);
+        h.Change(position, -1m, 101m);
+        var partial = h.Eval(close, 3, new() { ["trigger"] = true });
+        Assert.Single(h.Orders);
+        Assert.Equal(false, partial["done"]);
+        Assert.Equal(true, partial["filled"]);
+        Assert.Equal(101m, partial["fillPrice"]);
+
+        h.Execute(close, order, 2m, 104m);
+        h.Change(position, -2m, 104m);
+        var completed = h.Eval(close, 4, new() { ["trigger"] = false });
+        Assert.Equal(true, completed["filled"]);
+        Assert.Equal(103m, completed["fillPrice"]);
+
+        h.Open(-1m, 100m);
+        h.Eval(close, 5, new() { ["trigger"] = true });
+        Assert.Equal(2, h.Orders.Count);
+        Assert.Equal(OrderSide.Buy, h.Orders[1].Side);
+    }
+
+    [Fact]
     public void The_price_the_position_was_closed_at_is_published()
     {
         (_, DocumentStrategy strategy, ICache cache) = Run(BuyThenClose);
