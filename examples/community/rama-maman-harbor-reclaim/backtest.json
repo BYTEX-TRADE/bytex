@@ -1,27 +1,43 @@
 {
-  "schemaVersion": "2.0",
-  "runId": "harbor-reclaim",
+  "engine": {
+    "runId": "harbor-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
   "venues": [
     {
       "venue": "SIM",
-      "initialBalances": [
-        { "asset": "USDT", "amount": 100000 }
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
       ]
     }
   ],
-  "data": {
-    "catalogPath": "../../configs/catalog",
-    "candleSeries": "bx-candle.v2/SIM/BTCUSDT/minute/1/last/provider"
-  },
-  "strategy": {
-    "documentPath": "./strategy.json",
-    "parameterOverrides": {
-      "emaPeriod": 55,
-      "rsiPeriod": 14,
-      "rsiFloor": 42,
-      "adxPeriod": 14,
-      "adxFloor": 18,
-      "atrPeriod": 14
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
     }
-  }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Harbor Reclaim (document)",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "HarborReclaim-001",
+        "parameterOverrides": {
+          "emaPeriod": 55,
+          "rsiPeriod": 14,
+          "rsiFloor": 42,
+          "adxPeriod": 14,
+          "adxFloor": 18,
+          "atrPeriod": 14
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
 }
