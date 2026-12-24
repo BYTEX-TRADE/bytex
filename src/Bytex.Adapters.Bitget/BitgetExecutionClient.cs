@@ -1114,7 +1114,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<OrderStatusReport> reports = [];
         await foreach (JsonElement o in ReportRows(path, parameters, "orderId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o, openOnly) is { } report)
+            if (ParseOrder(o, openOnly) is { } report && (marketKey is null || report.MarketKey == marketKey.Value))
             {
                 reports.Add(report);
             }
