@@ -386,6 +386,47 @@ public sealed class BinanceDataClientStreamTests
         Assert.Equal(1_562_305_380_000_000_000L, mark.EventTime.Value);
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "BTCUSDT", "btcusdt")]
+    [InlineData(BinanceAccountType.CoinMFutures, "BTCUSD_PERP", "btcusd_perp")]
+    [InlineData(BinanceAccountType.UsdMFutures, "BTCUSDT-PERP", "btcusdt")]
+    public async Task A_reopened_Binance_client_restores_existing_subscriptions_on_the_correct_routes(
+        BinanceAccountType type, string symbol, string stream)
+    {
+        await using Rig rig = await Rig.ConnectAsync(type);
+        var series = CandleSeries.Parse($"bx-candle:v2/BINANCE/{symbol}/minute/1/last/provider");
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Quotes(series.MarketKey), CancellationToken.None);
+        Assert.Equal($"SUBSCRIBE {stream}@kline_1m", await rig.NextControlMessageAsync(rig.Market));
+        Assert.Equal($"SUBSCRIBE {stream}@bookTicker", await rig.NextControlMessageAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None);
+        WsSession quotes = await rig.Server.NextSessionAsync();
+        WsSession bars = quotes;
+        if (type == BinanceAccountType.UsdMFutures)
+        {
+            WsSession second = await rig.Server.NextSessionAsync();
+            (quotes, bars) = quotes.Path == "/market/stream" ? (second, quotes) : (quotes, second);
+        }
+
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Quotes(series.MarketKey), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(series.MarketKey), CancellationToken.None);
+        if (type == BinanceAccountType.UsdMFutures)
+        {
+            await rig.Client.SubscribeAsync(Commands.Mark(series.MarketKey), CancellationToken.None);
+            Assert.Equal($"SUBSCRIBE {stream}@bookTicker", await rig.NextControlMessageAsync(quotes));
+            Assert.Equal($"SUBSCRIBE {stream}@kline_1m", await rig.NextControlMessageAsync(bars));
+            Assert.Equal($"SUBSCRIBE {stream}@markPrice@1s", await rig.NextControlMessageAsync(bars));
+        }
+        else
+        {
+            Assert.Equal($"SUBSCRIBE {stream}@bookTicker,{stream}@kline_1m", await rig.NextControlMessageAsync(quotes));
+        }
+        Assert.Equal($"SUBSCRIBE {stream}@trade", await rig.NextControlMessageAsync(quotes));
+    }
+
     [Fact]
     public async Task On_futures_klines_go_to_the_market_route_and_quotes_to_the_public_route()
     {
