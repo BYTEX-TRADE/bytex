@@ -786,6 +786,22 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task Spot_order_status_report_rejects_missing_ids_and_mismatched_market_or_identity()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/spot/orders/999999999", _ => StubResponse.Json(GatePayloads.SpotOrder("t-O-1")));
+
+        int beforeNull = rig.Server.Requests.Count;
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Traded.Id, null, null, CancellationToken.None));
+        Assert.Equal(beforeNull, rig.Server.Requests.Count);
+
+        MarketKey eth = MarketKey.Parse("bx-market:v2/GATE/ETH_USDT");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(eth, new ClientOrderId("O-1"), new VenueOrderId("170000001"), CancellationToken.None));
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Traded.Id, new ClientOrderId("O-OTHER"), new VenueOrderId("170000001"), CancellationToken.None));
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Traded.Id, new ClientOrderId("O-1"), new VenueOrderId("999999999"), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_spot_balance_is_published_on_connect()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
