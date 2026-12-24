@@ -3,7 +3,9 @@ using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 
 namespace Bytex.Documents.Tests;
 
@@ -101,6 +103,49 @@ public sealed class SizingBoundaryTests
         Assert.Equal(0.1m, next["rMultiple"]);
         Assert.Equal(1900m, next["stop"]);
         Assert.Empty(h.Modified);
+    }
+
+    [Fact]
+    public void Max_orders_reserves_a_slot_from_submission_until_cancellation()
+    {
+        using NodeHarness h = new();
+        var gate = h.Create("risk.maxOrders", new { max = 1 });
+
+        Order Submit(OrderFactory factory, MarketKey market)
+        {
+            Order limit = factory.Limit(market, OrderSide.Buy, h.Market.MakeQuantity(1m), h.Market.MakePrice(95m));
+            h.SubmitOrder(limit);
+            limit.Apply(new OrderSubmitted(limit.ModuleHostId, limit.StrategyId, market, limit.ClientOrderId,
+                null, Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(limit);
+            return limit;
+        }
+
+        void Check(int bar, decimal count, bool ok)
+        {
+            var frame = h.Eval(gate, bar);
+            Assert.Equal(count, frame["count"]);
+            Assert.Equal(ok, frame["ok"]);
+        }
+
+        Submit(new OrderFactory(h.OrderFactory.ModuleHostId, new StrategyId("Doc-002"), h.Clock), h.Market.Id);
+        Submit(h.OrderFactory, Perp().Id);
+        Check(1, 0m, true);
+
+        Order order = Submit(h.OrderFactory, h.Market.Id);
+        Check(2, 1m, false);
+        order.Apply(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            new VenueOrderId("accepted"), null, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+        Check(3, 1m, false);
+        order.Apply(new OrderPendingCancel(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, null, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+        Check(4, 1m, false);
+        order.Apply(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, null, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+        Check(5, 0m, true);
     }
 
     [Fact]

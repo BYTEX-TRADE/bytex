@@ -832,7 +832,10 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            int count = Services.Cache.OrdersOpenCount(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+            // Pending amendments and cancellations are already open. Only submissions need a separate count.
+            int count = Services.Cache.OrdersOpenCount(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+                + Services.Cache.OrdersInflight(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+                    .Count(o => o.Status == OrderStatus.Submitted);
             ctx.Set("count", (decimal)count);
             ctx.Set("ok", count < P.Int("max", 2));
         }
