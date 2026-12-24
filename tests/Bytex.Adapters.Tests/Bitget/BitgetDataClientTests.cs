@@ -246,6 +246,24 @@ public sealed class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Reopening_the_Bitget_client_restores_the_futures_ticker_once_for_its_consumers()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        Assert.Equal("subscribe USDT-FUTURES/ticker/BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+
+        Assert.Equal("subscribe USDT-FUTURES/ticker/BTCUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe USDT-FUTURES/trade/BTCUSDT", await rig.NextControlMessageAsync());
+    }
+
+    [Fact]
     public async Task Everything_is_subscribed_again_after_the_socket_comes_back()
     {
         await using Rig rig = await new Rig().ConnectAsync();
