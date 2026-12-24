@@ -801,6 +801,12 @@ public sealed partial class BacktestNode
         Dictionary<string, MarketArchive> catalogs = new(StringComparer.Ordinal);
         foreach (var stream in streams)
         {
+            if (stream.MarketKey is { } configured && stream.CandleSeries is { } series &&
+                configured != series.MarketKey && string.Equals(stream.DataKind, "bars", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Bar market {configured} does not match candle series market {series.MarketKey}.");
+            }
+
             if (!catalogs.TryGetValue(stream.CatalogPath, out var catalog))
             {
                 catalog = new MarketArchive(stream.CatalogPath);

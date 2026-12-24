@@ -285,6 +285,28 @@ public sealed class BacktestNodeTests : IDisposable
         Assert.Equal(_spot.PriceIncrement, engine.Cache.Instrument(_spot.Id)!.PriceIncrement);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public async Task A_bar_stream_cannot_register_one_market_and_replay_another(int? chunkSize)
+    {
+        MarketArchive catalog = new(CatalogPath);
+        CurrencyPair eth = TestInstruments.EthSpot();
+        await catalog.WriteInstrumentsAsync([_spot, eth]);
+        var candles = GoldenEmaCrossBacktestTests.Bars(_spot);
+        await catalog.WriteBarsAsync(candles);
+        var run = GoldenRun("conflicting-market") with { Strategies = [], ChunkSize = chunkSize };
+        var bars = run.Data.Single() with { DataKind = "Bars", MarketKey = eth.Id };
+        BacktestNode node = new();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => node.RunAsync(run with { Data = [bars] }));
+        Assert.Contains(eth.Id.Value, error.Message, StringComparison.Ordinal);
+        Assert.Contains(_spot.Id.Value, error.Message, StringComparison.Ordinal);
+
+        var valid = await node.RunAsync(run with { Data = [bars with { MarketKey = _spot.Id }] });
+        Assert.Equal(candles.Count, valid.Iterations);
+    }
+
     [Fact]
     public async Task Instrument_missing_from_every_catalog_is_reported_before_anything_runs()
     {
