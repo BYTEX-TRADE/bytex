@@ -168,6 +168,76 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: the one-period percentage change in the third of three successive EMAs of equal period (R7.8).
+///
+/// <para>
+/// Each stage is seeded with its first input, the Engine EMA convention, and fed on every bar. The first
+/// stage is the textbook EMA on bar <c>period</c>, the second on bar <c>2 * period - 1</c> and the third on
+/// bar <c>3 * period - 2</c>; TRIX compares consecutive third-stage values, so its first valid observation
+/// is bar <c>3 * period - 1</c>. Before that <see cref="Indicator.IsInitialized"/> is false and
+/// <see cref="Value"/> is zero, rather than a percentage change of averages that are still settling.
+/// </para>
+///
+/// <para>
+/// A zero previous third-stage value has no percentage change against it, so that bar reports zero and
+/// is not initialized, the same convention as <see cref="RateOfChange"/>.
+/// </para>
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _first;
+    private readonly ExponentialMovingAverage _second;
+    private readonly ExponentialMovingAverage _third;
+    private decimal _previousThird;
+    private long _count;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        // Over no bars every stage would compare a price with itself, which reads as zero for ever.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _first = new ExponentialMovingAverage(period);
+        _second = new ExponentialMovingAverage(period);
+        _third = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>One-period percentage change in the triple-smoothed EMA.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _previousThird = _third.Value;
+        _first.UpdateRaw(value);
+        _second.UpdateRaw(_first.Value);
+        _third.UpdateRaw(_second.Value);
+        HasInputs = true;
+        _count++;
+
+        // The third stage first holds a settled average on bar 3 * period - 2, and a change
+        // needs the bar after it, so the first observation a caller can use is 3 * period - 1.
+        IsInitialized = _count >= 3L * Period - 1 && _previousThird != 0m;
+        Value = IsInitialized ? (_third.Value - _previousThird) / _previousThird * Scales.Percent : 0m;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _first.Reset();
+        _second.Reset();
+        _third.Reset();
+        _previousThird = 0m;
+        _count = 0;
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
