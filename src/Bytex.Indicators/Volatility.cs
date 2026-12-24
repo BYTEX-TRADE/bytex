@@ -424,3 +424,76 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: upward and downward movement between consecutive bars, each as a share of the true range over the
+/// same period. The first bar only provides the reference prices, so the lines are complete after period + 1 bars.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _plusMovements;
+    private readonly RollingWindow _minusMovements;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _plusMovements = new RollingWindow(period);
+        _minusMovements = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    public decimal PlusVi { get; private set; }
+
+    public decimal MinusVi { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (HasInputs)
+        {
+            _plusMovements.Add(Math.Abs(high - _lastLow));
+            _minusMovements.Add(Math.Abs(low - _lastHigh));
+            _trueRanges.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+
+            // Without any true range there is nothing to divide by. The lines read zero and the indicator is not
+            // ready, so a strategy waiting on the flag does not take 0/0 for a crossing.
+            decimal range = _trueRanges.Sum;
+            PlusVi = range == 0m ? 0m : _plusMovements.Sum / range;
+            MinusVi = range == 0m ? 0m : _minusMovements.Sum / range;
+            IsInitialized = _trueRanges.IsFull && range != 0m;
+        }
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        HasInputs = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("The Vortex indicator is built from the high, low and close of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("The Vortex indicator needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("The Vortex indicator needs bars.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _plusMovements.Clear();
+        _minusMovements.Clear();
+        _trueRanges.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        PlusVi = MinusVi = 0m;
+    }
+}
