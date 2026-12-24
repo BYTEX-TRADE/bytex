@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the price volume trend (`PVT`) indicator: cumulative volume weighted by percentage close change.
+
 ## [1.0.1]
 
 ### Engine and SDK
