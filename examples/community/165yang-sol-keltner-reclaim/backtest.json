@@ -1,0 +1,21 @@
+{
+  "engine": { "runId": "165yang-sol-keltner-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "closePositionsAtEnd": true,
+  "venues": [
+    { "venue": "OKX", "accountType": "cash", "startingBalances": ["10000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/SOL-USDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "SOL Keltner Reclaim",
+      "payload": {
+        "documentPath": "./examples/community/165yang-sol-keltner-reclaim/strategy.json",
+        "strategyId": "SolKeltnerReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
