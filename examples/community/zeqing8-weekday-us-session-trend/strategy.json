@@ -1,0 +1,440 @@
+{
+  "schemaVersion": "2.0",
+  "id": "zeqing8-weekday-us-session-trend",
+  "name": "Weekday US-session trend continuation (BTC-USDT 1h)",
+  "description": "Long-only intraday trend continuation on OKX BTC-USDT hourly bars. Entries are allowed only on weekdays while the US cash session is open (14:00-21:00 UTC), only when the hourly trend is up (EMA 20 above EMA 50 and the close above EMA 50), and only on a fresh cross of the close above the EMA 20 after a pullback, and only while ADX(14) is at least 20 and at least three hourly bars remain before the session ends. Every position carries an ATR stop, a 2.5R target and an ATR trail, and is closed when the US session ends, so no position is held overnight or over the weekend.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "session",
+      "weekday",
+      "time-window",
+      "intraday",
+      "okx",
+      "btc"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastEma",
+      "type": "int",
+      "label": "Fast EMA period",
+      "value": "20",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "slowEma",
+      "type": "int",
+      "label": "Slow EMA period",
+      "value": "50",
+      "min": "20",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Initial stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R)",
+      "value": "2.5",
+      "min": "1",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trailing stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "1",
+      "min": "0.2",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX for a trending session",
+      "value": "20",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "entryCutoffBars",
+      "type": "int",
+      "label": "No new entries in the last N hours of the session",
+      "value": "3",
+      "min": "1",
+      "max": "6",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "usSession",
+      "type": "cond.time.window",
+      "params": {
+        "from": "14:00",
+        "to": "21:00",
+        "days": "mon,tue,wed,thu,fri"
+      }
+    },
+    {
+      "id": "outsideSession",
+      "type": "cond.not"
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "aboveSlow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "reclaimFast",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 3,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "3",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "sizingStop",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "40"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "anchor": "entry",
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.0",
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "timeStopBars": 8
+      }
+    },
+    {
+      "id": "sessionExit",
+      "type": "act.close"
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "lateSession",
+      "type": "cond.time.session",
+      "params": {
+        "start": "14:00",
+        "end": "21:00",
+        "phase": "close",
+        "bars": {
+          "$param": "entryCutoffBars"
+        }
+      }
+    },
+    {
+      "id": "notLate",
+      "type": "cond.not"
+    },
+    {
+      "id": "trendGate",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "usSession:out",
+      "to": "outsideSession:in"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveSlow:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "aboveSlow:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimFast:value"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "reclaimFast:reference"
+    },
+    {
+      "from": "usSession:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "aboveSlow:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "reclaimFast:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "trendGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "sizingStop:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "sizingStop:b"
+    },
+    {
+      "from": "sizingStop:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "outsideSession:out",
+      "to": "sessionExit:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "lateSession:out",
+      "to": "notLate:in"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "trendGate:b"
+    },
+    {
+      "from": "notLate:out",
+      "to": "trendGate:c"
+    },
+    {
+      "from": "trendGate:out",
+      "to": "entryGate:a"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
