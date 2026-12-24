@@ -1144,6 +1144,14 @@ internal sealed class OrderMatchingEngine
 
     private void MatchLimit(Order order, decimal limitPrice, bool aggressive)
     {
+        decimal? opposite = order.IsBuy ? _ask : _bid;
+        // A crossing remainder keeps taking the available price until the
+        // market moves away. Once it rests it participates at its limit.
+        if (opposite is { } price && (order.IsBuy ? price > limitPrice : price < limitPrice))
+        {
+            _takingLimits.Remove(order.ClientOrderId);
+        }
+
         if (!aggressive && _print is { } printed)
         {
             bool throughPrice = order.IsBuy ? printed < limitPrice : printed > limitPrice;
@@ -1156,7 +1164,6 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        decimal? opposite = order.IsBuy ? _ask : _bid;
         if (opposite is null)
         {
             if (aggressive && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
@@ -1170,13 +1177,6 @@ internal sealed class OrderMatchingEngine
 
         bool through = order.IsBuy ? opposite.Value < limitPrice : opposite.Value > limitPrice;
         bool touch = opposite.Value == limitPrice;
-
-        // A crossing remainder keeps taking the available price until the
-        // market moves away. Once it rests it participates at its limit.
-        if (!through && !touch)
-        {
-            _takingLimits.Remove(order.ClientOrderId);
-        }
 
         if ((aggressive || _takingLimits.Contains(order.ClientOrderId)) && (through || touch))
         {
