@@ -540,13 +540,27 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        if (clientOrderId is null && venueOrderId is null)
+        {
+            return null;
+        }
+
         try
         {
             JsonElement o = await _http
                 .GetSignedAsync("/spot/orders/" + Uri.EscapeDataString(OrderPath(clientOrderId, venueOrderId)), PairQuery(marketKey), ct)
                 .ConfigureAwait(false);
 
-            return o.ValueKind == JsonValueKind.Object ? ParseOrder(o) : null;
+            if (o.ValueKind != JsonValueKind.Object || ParseOrder(o) is not { } report)
+            {
+                return null;
+            }
+
+            return report.MarketKey == marketKey
+                && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                && (venueOrderId is null || report.VenueOrderId == venueOrderId)
+                ? report
+                : null;
         }
         catch (GateApiException)
         {
