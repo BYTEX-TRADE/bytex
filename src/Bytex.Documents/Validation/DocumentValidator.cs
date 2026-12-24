@@ -927,7 +927,26 @@ public sealed class DocumentValidator
         {
             NodeParams p = new(n.Params, parameters, texts);
             Instrument instrument = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? found) && found is not null ? found : primary;
-            foreach (string key in new[] { "lookback", "period", "slow", "k" })
+            // The same lookbacks the warm-up plan counts, defaults included: a parameter left out runs at
+            // its catalog default, and an Ichimoku's spanB looks back under its own name. Reading only the
+            // written "period"-style keys understated the history this check compares the catalog against.
+            string[] lookbackKeys = ["lookback", "period", "slow", "k", "bars", "conversion", "base", "spanB", "atrPeriod", "fast", "signal", "d"];
+            foreach (ParamSpec spec in _catalog.Find(n.Type)?.Params ?? [])
+            {
+                if (spec.Type != ParamType.Int || !lookbackKeys.Contains(spec.Name, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                decimal? value = p.DecOrNull(spec.Name)
+                    ?? (decimal.TryParse(spec.Default, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal fallback) ? fallback : null);
+                if (value is { } v && v > warmup && v < 1_000_000m)
+                {
+                    warmup = (int)v;
+                }
+            }
+
+            foreach (string key in lookbackKeys)
             {
                 if (p.Has(key) && p.DecOrNull(key) is { } v && v > warmup && v < 1_000_000m)
                 {

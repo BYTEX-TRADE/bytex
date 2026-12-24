@@ -70,7 +70,7 @@ public sealed record DocumentMonitorFrame(long Index, long BarTs, string? Phase,
 internal static class WarmupPlan
 {
     /// <summary>Parameters that make a node look back over bars; the largest one on a bar type, plus one, is what that bar type needs.</summary>
-    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "k", "bars"];
+    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "k", "bars", "conversion", "base", "spanB", "atrPeriod", "fast", "signal", "d"];
 
     /// <summary>Exponential averages keep moving well past their period; three times the need lets them settle.</summary>
     private const int ConvergenceFactor = 3;
@@ -84,6 +84,27 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
+
+            // A lookback the document leaves out still runs at the catalog default - an EMA node with no
+            // params is a 20-bar EMA - so the default counts towards the need exactly as a written value
+            // does. Counting only what was written asked for no history at all for such a node, and the
+            // strategy reported itself warmed up while the indicator had nothing to publish. Only whole-bar
+            // parameters are read this way: a decimal "k" is a band width, not a lookback.
+            foreach (ParamSpec spec in node.Descriptor.Params)
+            {
+                if (spec.Type != ParamType.Int || !_lookbackKeys.Contains(spec.Name, StringComparer.Ordinal))
+                {
+                    continue;
+                }
+
+                decimal? value = p.DecOrNull(spec.Name)
+                    ?? (decimal.TryParse(spec.Default, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal fallback) ? fallback : null);
+                if (value is { } v && v > needed.GetValueOrDefault(candleSeries) && v < 1_000_000m)
+                {
+                    needed[candleSeries] = (int)v;
+                }
+            }
+
             foreach (string key in _lookbackKeys)
             {
                 if (p.Has(key) && p.DecOrNull(key) is { } v && v > needed.GetValueOrDefault(candleSeries) && v < 1_000_000m)

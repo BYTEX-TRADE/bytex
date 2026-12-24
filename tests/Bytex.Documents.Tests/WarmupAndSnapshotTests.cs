@@ -148,6 +148,46 @@ public sealed class WarmupAndSnapshotTests
         Assert.Equal(Fixtures.Fingerprint(plain), Fixtures.Fingerprint(again));
     }
 
+    // A parameter the document leaves out still runs at the catalog default, so it still looks back that far:
+    // an EMA node with no params is a 20-bar EMA, and an Ichimoku's spanB is a lookback under its own name.
+    // Counting only the parameters written in the document asked for no history at all for either, and reported
+    // the strategy warmed up on the first bar while the indicator had nothing to publish.
+    [Theory]
+    [InlineData("""{ "id": "ind", "type": "ind.ema" }""", "ind:value", 21)]
+    [InlineData("""{ "id": "ind", "type": "ind.ichimoku", "params": { "conversion": 9, "base": 26, "spanB": 52 } }""", "ind:cloudTop", 53)]
+    [InlineData("""{ "id": "ind", "type": "ind.ichimoku" }""", "ind:cloudTop", 53)]
+    [InlineData("""{ "id": "ind", "type": "ind.keltner", "params": { "period": 20, "k": 2, "atrPeriod": 40 } }""", "ind:middle", 41)]
+    public void The_warmup_need_counts_catalog_defaults_and_lookbacks_under_their_own_names(string indicatorNode, string edgeFrom, int needed)
+    {
+        string document = $$"""
+            {
+              "schemaVersion": "2.0", "id": "warmup-defaults", "name": "Warmup defaults",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "parameters": [],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                {{indicatorNode}},
+                { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "ind:bars" },
+                { "from": "{{edgeFrom}}", "to": "positive:a" },
+                { "from": "positive:out", "to": "buy:trigger" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        (_, DocumentStrategy strategy) = Run(document, Bars(5));
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal(needed, state.Needed);
+        Assert.False(state.Done);
+        Assert.False(strategy.IsWarmedUp);
+    }
+
     [Fact]
     public void With_history_the_document_is_ready_on_the_first_live_bar_and_without_it_is_not()
     {
