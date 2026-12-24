@@ -286,4 +286,19 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Daily_loss_node_load_state_handles_missing_and_null_fields_without_throwing()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("risk.dailyLoss");
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(node);
+        using System.Text.Json.JsonDocument emptyDoc = System.Text.Json.JsonDocument.Parse("{}");
+        stateful.LoadState(emptyDoc.RootElement);
+        Assert.Equal(true, h.Eval(node, 1)["ok"]);
+
+        using System.Text.Json.JsonDocument nullPnlDoc = System.Text.Json.JsonDocument.Parse("""{"day":"2026-01-01","pnl":null}""");
+        stateful.LoadState(nullPnlDoc.RootElement);
+        Assert.NotNull(h.Eval(node, 2)["ok"]);
+    }
 }

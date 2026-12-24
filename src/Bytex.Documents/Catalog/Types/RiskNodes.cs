@@ -890,8 +890,10 @@ internal static class RiskNodes
 
         public void LoadState(JsonElement state)
         {
-            _day = state.GetProperty("day").Deserialize<DateOnly?>();
-            _restoredPnl = _day.HasValue ? state.GetProperty("pnl").GetDecimal() : null;
+            _day = state.TryGetProperty("day", out JsonElement day) && day.ValueKind == JsonValueKind.String
+                ? day.Deserialize<DateOnly?>() : null;
+            _restoredPnl = _day.HasValue && state.TryGetProperty("pnl", out JsonElement pnl) && pnl.ValueKind == JsonValueKind.Number
+                ? pnl.GetDecimal() : null;
         }
 
         public override void Evaluate(EvalContext ctx)
