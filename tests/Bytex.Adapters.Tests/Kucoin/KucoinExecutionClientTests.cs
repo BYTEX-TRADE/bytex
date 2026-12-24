@@ -871,4 +871,26 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Order_status_reports_filter_out_foreign_symbols()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("""
+            [{"id":"btc-open","clientOid":"c-btc","symbol":"BTC-USDT","type":"limit","side":"buy","price":"50000","size":"0.1","dealSize":"0","active":true,"createdAt":1700000000000},
+             {"id":"eth-open","clientOid":"c-eth","symbol":"ETH-USDT","type":"limit","side":"buy","price":"3000","size":"1","dealSize":"0","active":true,"createdAt":1700000000000}]
+            """));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""
+            {"items":[
+              {"id":"btc-stop","clientOid":"cs-btc","symbol":"BTC-USDT","type":"limit","side":"sell","price":"49000","stopPrice":"49100","stop":"loss","size":"0.1","dealSize":"0","status":"NEW","orderTime":1700000000000000000},
+              {"id":"eth-stop","clientOid":"cs-eth","symbol":"ETH-USDT","type":"limit","side":"sell","price":"2900","stopPrice":"2910","stop":"loss","size":"1","dealSize":"0","status":"NEW","orderTime":1700000000000000000}
+            ]}
+            """));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client
+            .GenerateOrderStatusReportsAsync(rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["btc-open", "btc-stop"], reports.Select(r => r.VenueOrderId.Value));
+    }
 }
