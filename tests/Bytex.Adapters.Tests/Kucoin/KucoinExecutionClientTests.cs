@@ -373,6 +373,26 @@ public sealed class KucoinExecutionClientTests
         Assert.False(body.TryGetProperty("postOnly", out _));
     }
 
+    [Theory]
+    [InlineData(TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok)]
+    public async Task Post_only_combined_with_immediate_time_in_force_is_refused_locally(TimeInForce tif)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+        rig.Routes.On("POST", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"orderId":"2","clientOid":"x"}"""));
+
+        LimitOrder limit = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(50_000m), tif, postOnly: true));
+        await rig.SubmitAsync(limit);
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders"));
+
+        StopLimitOrder stopLimit = rig.Track(rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(49_500m), rig.Px(49_000m), timeInForce: tif, postOnly: true));
+        await rig.SubmitAsync(stopLimit);
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/stop-order"));
+    }
+
     [Fact]
     public async Task A_good_till_date_order_becomes_GTT_with_the_seconds_left()
     {
