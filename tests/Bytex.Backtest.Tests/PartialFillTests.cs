@@ -95,6 +95,30 @@ public sealed class PartialFillTests
         Assert.Equal(sim.Px(100.00m), order.Price);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy)]
+    [InlineData(OrderSide.Sell)]
+    public void A_print_that_moves_the_touch_past_a_crossing_remainder_makes_it_rest(OrderSide side)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        bool buy = side == OrderSide.Buy;
+        var limit = sim.Px(buy ? 101m : 98m);
+        sim.Quote(1000, 99m, 100m, size: 1m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, side, sim.Qty(2m), limit)))
+            // The print carries the ask above the buy limit or the bid below the sell limit.
+            .Trade(2000, buy ? 102m : 97m, 2m, buy ? AggressorSide.Buyer : AggressorSide.Seller)
+            .Quote(3000, 99m, 100m, size: 2m)
+            .Run();
+
+        var fills = sim.Fills(order!);
+        Assert.Equal([Scripted.Ms(1500), Scripted.Ms(3000)], fills.Select(f => f.EventTime));
+        Assert.Equal(LiquiditySide.Taker, fills[0].LiquiditySide);
+        Assert.Equal(sim.Px(buy ? 100m : 99m), fills[0].LastPx);
+        Assert.Equal(LiquiditySide.Maker, fills[1].LiquiditySide);
+        Assert.Equal(limit, fills[1].LastPx);
+    }
+
     [Fact]
     public void One_touch_cannot_be_taken_twice()
     {
