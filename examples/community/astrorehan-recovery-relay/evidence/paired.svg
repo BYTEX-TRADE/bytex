@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 964 264" font-family="sans-serif">
+<title>Matched 24-month windows versus depth-only exits, by start month</title>
+<rect width="964" height="264" fill="#f8fafc"/>
+<text x="20" y="30" fill="#21354b" font-size="20">What changed when the exit clock was enabled?</text>
+<text x="20" y="54" fill="#21354b" font-size="14">84 overlapping two-year BTC / ETH windows, grouped by start month</text>
+<text x="20" y="122" fill="#21354b" font-size="14">Final cash</text>
+<text x="20" y="170" fill="#21354b" font-size="14">Max drawdown</text>
+<text x="144" y="88" fill="#21354b" font-size="14">2018</text>
+<rect x="144" y="99" width="8" height="36" fill="#b44829"><title>2018-01-01 | -7541.15 USDT | -3.87 pp drawdown</title></rect>
+<rect x="144" y="147" width="8" height="36" fill="#077567"><title>2018-01-01 | -7541.15 USDT | -3.87 pp drawdown</title></rect>
+<rect x="153" y="99" width="8" height="36" fill="#b44829"><title>2018-02-01 | -7541.15 USDT | -3.87 pp drawdown</title></rect>
+<rect x="153" y="147" width="8" height="36" fill="#077567"><title>2018-02-01 | -7541.15 USDT | -3.87 pp drawdown</title></rect>
+<rect x="162" y="99" width="8" height="36" fill="#b44829"><title>2018-03-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="162" y="147" width="8" height="36" fill="#077567"><title>2018-03-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="171" y="99" width="8" height="36" fill="#b44829"><title>2018-04-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="171" y="147" width="8" height="36" fill="#077567"><title>2018-04-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="180" y="99" width="8" height="36" fill="#b44829"><title>2018-05-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="180" y="147" width="8" height="36" fill="#077567"><title>2018-05-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="189" y="99" width="8" height="36" fill="#b44829"><title>2018-06-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="189" y="147" width="8" height="36" fill="#077567"><title>2018-06-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="198" y="99" width="8" height="36" fill="#b44829"><title>2018-07-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="198" y="147" width="8" height="36" fill="#077567"><title>2018-07-01 | -7791.96 USDT | -3.87 pp drawdown</title></rect>
+<rect x="207" y="99" width="8" height="36" fill="#b44829"><title>2018-08-01 | -9183.80 USDT | -3.87 pp drawdown</title></rect>
+<rect x="207" y="147" width="8" height="36" fill="#077567"><title>2018-08-01 | -9183.80 USDT | -3.87 pp drawdown</title></rect>
+<rect x="216" y="99" width="8" height="36" fill="#b44829"><title>2018-09-01 | -27535.00 USDT | -3.87 pp drawdown</title></rect>
+<rect x="216" y="147" width="8" height="36" fill="#077567"><title>2018-09-01 | -27535.00 USDT | -3.87 pp drawdown</title></rect>
+<rect x="225" y="99" width="8" height="36" fill="#b44829"><title>2018-10-01 | -26953.43 USDT | +1.25 pp drawdown</title></rect>
+<rect x="225" y="147" width="8" height="36" fill="#b44829"><title>2018-10-01 | -26953.43 USDT | +1.25 pp drawdown</title></rect>
+<rect x="234" y="99" width="8" height="36" fill="#b44829"><title>2018-11-01 | -27990.55 USDT | +1.25 pp drawdown</title></rect>
+<rect x="234" y="147" width="8" height="36" fill="#b44829"><title>2018-11-01 | -27990.55 USDT | +1.25 pp drawdown</title></rect>
+<rect x="243" y="99" width="8" height="36" fill="#b44829"><title>2018-12-01 | -35247.04 USDT | +1.25 pp drawdown</title></rect>
+<rect x="243" y="147" width="8" height="36" fill="#b44829"><title>2018-12-01 | -35247.04 USDT | +1.25 pp drawdown</title></rect>
+<text x="258" y="88" fill="#21354b" font-size="14">2019</text>
+<rect x="258" y="99" width="8" height="36" fill="#b44829"><title>2019-01-01 | -34254.58 USDT | +1.46 pp drawdown</title></rect>
+<rect x="258" y="147" width="8" height="36" fill="#b44829"><title>2019-01-01 | -34254.58 USDT | +1.46 pp drawdown</title></rect>
+<rect x="267" y="99" width="8" height="36" fill="#077567"><title>2019-02-01 | +51175.37 USDT | -5.62 pp drawdown</title></rect>
+<rect x="267" y="147" width="8" height="36" fill="#077567"><title>2019-02-01 | +51175.37 USDT | -5.62 pp drawdown</title></rect>
+<rect x="276" y="99" width="8" height="36" fill="#077567"><title>2019-03-01 | +32478.75 USDT | -5.62 pp drawdown</title></rect>
+<rect x="276" y="147" width="8" height="36" fill="#077567"><title>2019-03-01 | +32478.75 USDT | -5.62 pp drawdown</title></rect>
+<rect x="285" y="99" width="8" height="36" fill="#077567"><title>2019-04-01 | +14922.24 USDT | -5.62 pp drawdown</title></rect>
+<rect x="285" y="147" width="8" height="36" fill="#077567"><title>2019-04-01 | +14922.24 USDT | -5.62 pp drawdown</title></rect>
+<rect x="294" y="99" width="8" height="36" fill="#077567"><title>2019-05-01 | +78836.23 USDT | -5.97 pp drawdown</title></rect>
+<rect x="294" y="147" width="8" height="36" fill="#077567"><title>2019-05-01 | +78836.23 USDT | -5.97 pp drawdown</title></rect>
+<rect x="303" y="99" width="8" height="36" fill="#077567"><title>2019-06-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="303" y="147" width="8" height="36" fill="#077567"><title>2019-06-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="312" y="99" width="8" height="36" fill="#077567"><title>2019-07-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="312" y="147" width="8" height="36" fill="#077567"><title>2019-07-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="321" y="99" width="8" height="36" fill="#077567"><title>2019-08-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="321" y="147" width="8" height="36" fill="#077567"><title>2019-08-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="330" y="99" width="8" height="36" fill="#077567"><title>2019-09-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="330" y="147" width="8" height="36" fill="#077567"><title>2019-09-01 | +91491.02 USDT | -5.97 pp drawdown</title></rect>
+<rect x="339" y="99" width="8" height="36" fill="#077567"><title>2019-10-01 | +105213.37 USDT | -5.97 pp drawdown</title></rect>
+<rect x="339" y="147" width="8" height="36" fill="#077567"><title>2019-10-01 | +105213.37 USDT | -5.97 pp drawdown</title></rect>
+<rect x="348" y="99" width="8" height="36" fill="#077567"><title>2019-11-01 | +108577.86 USDT | -5.97 pp drawdown</title></rect>
+<rect x="348" y="147" width="8" height="36" fill="#077567"><title>2019-11-01 | +108577.86 USDT | -5.97 pp drawdown</title></rect>
+<rect x="357" y="99" width="8" height="36" fill="#077567"><title>2019-12-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="357" y="147" width="8" height="36" fill="#077567"><title>2019-12-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<text x="372" y="88" fill="#21354b" font-size="14">2020</text>
+<rect x="372" y="99" width="8" height="36" fill="#077567"><title>2020-01-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="372" y="147" width="8" height="36" fill="#077567"><title>2020-01-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="381" y="99" width="8" height="36" fill="#077567"><title>2020-02-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="381" y="147" width="8" height="36" fill="#077567"><title>2020-02-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="390" y="99" width="8" height="36" fill="#077567"><title>2020-03-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="390" y="147" width="8" height="36" fill="#077567"><title>2020-03-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="399" y="99" width="8" height="36" fill="#077567"><title>2020-04-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="399" y="147" width="8" height="36" fill="#077567"><title>2020-04-01 | +98716.38 USDT | -5.97 pp drawdown</title></rect>
+<rect x="408" y="99" width="8" height="36" fill="#077567"><title>2020-05-01 | +89360.46 USDT | -7.05 pp drawdown</title></rect>
+<rect x="408" y="147" width="8" height="36" fill="#077567"><title>2020-05-01 | +89360.46 USDT | -7.05 pp drawdown</title></rect>
+<rect x="417" y="99" width="8" height="36" fill="#077567"><title>2020-06-01 | +108851.94 USDT | -7.05 pp drawdown</title></rect>
+<rect x="417" y="147" width="8" height="36" fill="#077567"><title>2020-06-01 | +108851.94 USDT | -7.05 pp drawdown</title></rect>
+<rect x="426" y="99" width="8" height="36" fill="#077567"><title>2020-07-01 | +108851.94 USDT | -7.05 pp drawdown</title></rect>
+<rect x="426" y="147" width="8" height="36" fill="#077567"><title>2020-07-01 | +108851.94 USDT | -7.05 pp drawdown</title></rect>
+<rect x="435" y="99" width="8" height="36" fill="#077567"><title>2020-08-01 | +80324.40 USDT | -5.56 pp drawdown</title></rect>
+<rect x="435" y="147" width="8" height="36" fill="#077567"><title>2020-08-01 | +80324.40 USDT | -5.56 pp drawdown</title></rect>
+<rect x="444" y="99" width="8" height="36" fill="#077567"><title>2020-09-01 | +64362.64 USDT | -4.15 pp drawdown</title></rect>
+<rect x="444" y="147" width="8" height="36" fill="#077567"><title>2020-09-01 | +64362.64 USDT | -4.15 pp drawdown</title></rect>
+<rect x="453" y="99" width="8" height="36" fill="#077567"><title>2020-10-01 | +33594.05 USDT | -3.07 pp drawdown</title></rect>
+<rect x="453" y="147" width="8" height="36" fill="#077567"><title>2020-10-01 | +33594.05 USDT | -3.07 pp drawdown</title></rect>
+<rect x="462" y="99" width="8" height="36" fill="#077567"><title>2020-11-01 | +29568.51 USDT | -3.28 pp drawdown</title></rect>
+<rect x="462" y="147" width="8" height="36" fill="#077567"><title>2020-11-01 | +29568.51 USDT | -3.28 pp drawdown</title></rect>
+<rect x="471" y="99" width="8" height="36" fill="#077567"><title>2020-12-01 | +9669.34 USDT | -4.23 pp drawdown</title></rect>
+<rect x="471" y="147" width="8" height="36" fill="#077567"><title>2020-12-01 | +9669.34 USDT | -4.23 pp drawdown</title></rect>
+<text x="486" y="88" fill="#21354b" font-size="14">2021</text>
+<rect x="486" y="99" width="8" height="36" fill="#077567"><title>2021-01-01 | +8131.62 USDT | -4.29 pp drawdown</title></rect>
+<rect x="486" y="147" width="8" height="36" fill="#077567"><title>2021-01-01 | +8131.62 USDT | -4.29 pp drawdown</title></rect>
+<rect x="495" y="99" width="8" height="36" fill="#077567"><title>2021-02-01 | +6661.09 USDT | -1.90 pp drawdown</title></rect>
+<rect x="495" y="147" width="8" height="36" fill="#077567"><title>2021-02-01 | +6661.09 USDT | -1.90 pp drawdown</title></rect>
+<rect x="504" y="99" width="8" height="36" fill="#077567"><title>2021-03-01 | +6712.54 USDT | -1.85 pp drawdown</title></rect>
+<rect x="504" y="147" width="8" height="36" fill="#077567"><title>2021-03-01 | +6712.54 USDT | -1.85 pp drawdown</title></rect>
+<rect x="513" y="99" width="8" height="36" fill="#077567"><title>2021-04-01 | +802.43 USDT | -2.89 pp drawdown</title></rect>
+<rect x="513" y="147" width="8" height="36" fill="#077567"><title>2021-04-01 | +802.43 USDT | -2.89 pp drawdown</title></rect>
+<rect x="522" y="99" width="8" height="36" fill="#077567"><title>2021-05-01 | +848.76 USDT | -2.89 pp drawdown</title></rect>
+<rect x="522" y="147" width="8" height="36" fill="#077567"><title>2021-05-01 | +848.76 USDT | -2.89 pp drawdown</title></rect>
+<rect x="531" y="99" width="8" height="36" fill="#b44829"><title>2021-06-01 | -7904.85 USDT | -1.98 pp drawdown</title></rect>
+<rect x="531" y="147" width="8" height="36" fill="#077567"><title>2021-06-01 | -7904.85 USDT | -1.98 pp drawdown</title></rect>
+<rect x="540" y="99" width="8" height="36" fill="#077567"><title>2021-07-01 | +4859.73 USDT | -4.79 pp drawdown</title></rect>
+<rect x="540" y="147" width="8" height="36" fill="#077567"><title>2021-07-01 | +4859.73 USDT | -4.79 pp drawdown</title></rect>
+<rect x="549" y="99" width="8" height="36" fill="#077567"><title>2021-08-01 | +435.25 USDT | -6.49 pp drawdown</title></rect>
+<rect x="549" y="147" width="8" height="36" fill="#077567"><title>2021-08-01 | +435.25 USDT | -6.49 pp drawdown</title></rect>
+<rect x="558" y="99" width="8" height="36" fill="#077567"><title>2021-09-01 | +6925.57 USDT | -12.14 pp drawdown</title></rect>
+<rect x="558" y="147" width="8" height="36" fill="#077567"><title>2021-09-01 | +6925.57 USDT | -12.14 pp drawdown</title></rect>
+<rect x="567" y="99" width="8" height="36" fill="#077567"><title>2021-10-01 | +8397.24 USDT | -13.23 pp drawdown</title></rect>
+<rect x="567" y="147" width="8" height="36" fill="#077567"><title>2021-10-01 | +8397.24 USDT | -13.23 pp drawdown</title></rect>
+<rect x="576" y="99" width="8" height="36" fill="#077567"><title>2021-11-01 | +8528.04 USDT | -13.23 pp drawdown</title></rect>
+<rect x="576" y="147" width="8" height="36" fill="#077567"><title>2021-11-01 | +8528.04 USDT | -13.23 pp drawdown</title></rect>
+<rect x="585" y="99" width="8" height="36" fill="#077567"><title>2021-12-01 | +8991.45 USDT | -13.23 pp drawdown</title></rect>
+<rect x="585" y="147" width="8" height="36" fill="#077567"><title>2021-12-01 | +8991.45 USDT | -13.23 pp drawdown</title></rect>
+<text x="600" y="88" fill="#21354b" font-size="14">2022</text>
+<rect x="600" y="99" width="8" height="36" fill="#077567"><title>2022-01-01 | +9668.79 USDT | -13.23 pp drawdown</title></rect>
+<rect x="600" y="147" width="8" height="36" fill="#077567"><title>2022-01-01 | +9668.79 USDT | -13.23 pp drawdown</title></rect>
+<rect x="609" y="99" width="8" height="36" fill="#077567"><title>2022-02-01 | +7982.54 USDT | -12.67 pp drawdown</title></rect>
+<rect x="609" y="147" width="8" height="36" fill="#077567"><title>2022-02-01 | +7982.54 USDT | -12.67 pp drawdown</title></rect>
+<rect x="618" y="99" width="8" height="36" fill="#b44829"><title>2022-03-01 | -1901.16 USDT | -12.67 pp drawdown</title></rect>
+<rect x="618" y="147" width="8" height="36" fill="#077567"><title>2022-03-01 | -1901.16 USDT | -12.67 pp drawdown</title></rect>
+<rect x="627" y="99" width="8" height="36" fill="#b44829"><title>2022-04-01 | -5489.87 USDT | -12.67 pp drawdown</title></rect>
+<rect x="627" y="147" width="8" height="36" fill="#077567"><title>2022-04-01 | -5489.87 USDT | -12.67 pp drawdown</title></rect>
+<rect x="636" y="99" width="8" height="36" fill="#077567"><title>2022-05-01 | +11267.03 USDT | -12.67 pp drawdown</title></rect>
+<rect x="636" y="147" width="8" height="36" fill="#077567"><title>2022-05-01 | +11267.03 USDT | -12.67 pp drawdown</title></rect>
+<rect x="645" y="99" width="8" height="36" fill="#b44829"><title>2022-06-01 | -53.86 USDT | -5.87 pp drawdown</title></rect>
+<rect x="645" y="147" width="8" height="36" fill="#077567"><title>2022-06-01 | -53.86 USDT | -5.87 pp drawdown</title></rect>
+<rect x="654" y="99" width="8" height="36" fill="#077567"><title>2022-07-01 | +15758.65 USDT | -12.67 pp drawdown</title></rect>
+<rect x="654" y="147" width="8" height="36" fill="#077567"><title>2022-07-01 | +15758.65 USDT | -12.67 pp drawdown</title></rect>
+<rect x="663" y="99" width="8" height="36" fill="#077567"><title>2022-08-01 | +15758.65 USDT | -12.67 pp drawdown</title></rect>
+<rect x="663" y="147" width="8" height="36" fill="#077567"><title>2022-08-01 | +15758.65 USDT | -12.67 pp drawdown</title></rect>
+<rect x="672" y="99" width="8" height="36" fill="#077567"><title>2022-09-01 | +15758.65 USDT | -12.67 pp drawdown</title></rect>
+<rect x="672" y="147" width="8" height="36" fill="#077567"><title>2022-09-01 | +15758.65 USDT | -12.67 pp drawdown</title></rect>
+<rect x="681" y="99" width="8" height="36" fill="#077567"><title>2022-10-01 | +38.24 USDT | -5.87 pp drawdown</title></rect>
+<rect x="681" y="147" width="8" height="36" fill="#077567"><title>2022-10-01 | +38.24 USDT | -5.87 pp drawdown</title></rect>
+<rect x="690" y="99" width="8" height="36" fill="#077567"><title>2022-11-01 | +13143.47 USDT | -7.09 pp drawdown</title></rect>
+<rect x="690" y="147" width="8" height="36" fill="#077567"><title>2022-11-01 | +13143.47 USDT | -7.09 pp drawdown</title></rect>
+<rect x="699" y="99" width="8" height="36" fill="#077567"><title>2022-12-01 | +32916.50 USDT | -12.23 pp drawdown</title></rect>
+<rect x="699" y="147" width="8" height="36" fill="#077567"><title>2022-12-01 | +32916.50 USDT | -12.23 pp drawdown</title></rect>
+<text x="714" y="88" fill="#21354b" font-size="14">2023</text>
+<rect x="714" y="99" width="8" height="36" fill="#077567"><title>2023-01-01 | +18619.98 USDT | -7.09 pp drawdown</title></rect>
+<rect x="714" y="147" width="8" height="36" fill="#077567"><title>2023-01-01 | +18619.98 USDT | -7.09 pp drawdown</title></rect>
+<rect x="723" y="99" width="8" height="36" fill="#077567"><title>2023-02-01 | +4779.14 USDT | -5.00 pp drawdown</title></rect>
+<rect x="723" y="147" width="8" height="36" fill="#077567"><title>2023-02-01 | +4779.14 USDT | -5.00 pp drawdown</title></rect>
+<rect x="732" y="99" width="8" height="36" fill="#077567"><title>2023-03-01 | +20176.23 USDT | -2.13 pp drawdown</title></rect>
+<rect x="732" y="147" width="8" height="36" fill="#077567"><title>2023-03-01 | +20176.23 USDT | -2.13 pp drawdown</title></rect>
+<rect x="741" y="99" width="8" height="36" fill="#077567"><title>2023-04-01 | +7341.33 USDT | -2.13 pp drawdown</title></rect>
+<rect x="741" y="147" width="8" height="36" fill="#077567"><title>2023-04-01 | +7341.33 USDT | -2.13 pp drawdown</title></rect>
+<rect x="750" y="99" width="8" height="36" fill="#077567"><title>2023-05-01 | +7341.33 USDT | -2.13 pp drawdown</title></rect>
+<rect x="750" y="147" width="8" height="36" fill="#077567"><title>2023-05-01 | +7341.33 USDT | -2.13 pp drawdown</title></rect>
+<rect x="759" y="99" width="8" height="36" fill="#077567"><title>2023-06-01 | +7263.39 USDT | -2.13 pp drawdown</title></rect>
+<rect x="759" y="147" width="8" height="36" fill="#077567"><title>2023-06-01 | +7263.39 USDT | -2.13 pp drawdown</title></rect>
+<rect x="768" y="99" width="8" height="36" fill="#077567"><title>2023-07-01 | +6073.06 USDT | -2.23 pp drawdown</title></rect>
+<rect x="768" y="147" width="8" height="36" fill="#077567"><title>2023-07-01 | +6073.06 USDT | -2.23 pp drawdown</title></rect>
+<rect x="777" y="99" width="8" height="36" fill="#077567"><title>2023-08-01 | +23341.74 USDT | -2.23 pp drawdown</title></rect>
+<rect x="777" y="147" width="8" height="36" fill="#077567"><title>2023-08-01 | +23341.74 USDT | -2.23 pp drawdown</title></rect>
+<rect x="786" y="99" width="8" height="36" fill="#077567"><title>2023-09-01 | +47638.17 USDT | -2.23 pp drawdown</title></rect>
+<rect x="786" y="147" width="8" height="36" fill="#077567"><title>2023-09-01 | +47638.17 USDT | -2.23 pp drawdown</title></rect>
+<rect x="795" y="99" width="8" height="36" fill="#077567"><title>2023-10-01 | +55301.45 USDT | -2.23 pp drawdown</title></rect>
+<rect x="795" y="147" width="8" height="36" fill="#077567"><title>2023-10-01 | +55301.45 USDT | -2.23 pp drawdown</title></rect>
+<rect x="804" y="99" width="8" height="36" fill="#077567"><title>2023-11-01 | +19415.40 USDT | -1.48 pp drawdown</title></rect>
+<rect x="804" y="147" width="8" height="36" fill="#077567"><title>2023-11-01 | +19415.40 USDT | -1.48 pp drawdown</title></rect>
+<rect x="813" y="99" width="8" height="36" fill="#077567"><title>2023-12-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="813" y="147" width="8" height="36" fill="#077567"><title>2023-12-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<text x="828" y="88" fill="#21354b" font-size="14">2024</text>
+<rect x="828" y="99" width="8" height="36" fill="#077567"><title>2024-01-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="828" y="147" width="8" height="36" fill="#077567"><title>2024-01-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="837" y="99" width="8" height="36" fill="#077567"><title>2024-02-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="837" y="147" width="8" height="36" fill="#077567"><title>2024-02-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="846" y="99" width="8" height="36" fill="#077567"><title>2024-03-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="846" y="147" width="8" height="36" fill="#077567"><title>2024-03-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="855" y="99" width="8" height="36" fill="#077567"><title>2024-04-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="855" y="147" width="8" height="36" fill="#077567"><title>2024-04-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="864" y="99" width="8" height="36" fill="#077567"><title>2024-05-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="864" y="147" width="8" height="36" fill="#077567"><title>2024-05-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="873" y="99" width="8" height="36" fill="#077567"><title>2024-06-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="873" y="147" width="8" height="36" fill="#077567"><title>2024-06-01 | +26128.19 USDT | -1.83 pp drawdown</title></rect>
+<rect x="882" y="99" width="8" height="36" fill="#077567"><title>2024-07-01 | +25667.32 USDT | -1.72 pp drawdown</title></rect>
+<rect x="882" y="147" width="8" height="36" fill="#077567"><title>2024-07-01 | +25667.32 USDT | -1.72 pp drawdown</title></rect>
+<rect x="891" y="99" width="8" height="36" fill="#077567"><title>2024-08-01 | +20031.56 USDT | -0.15 pp drawdown</title></rect>
+<rect x="891" y="147" width="8" height="36" fill="#077567"><title>2024-08-01 | +20031.56 USDT | -0.15 pp drawdown</title></rect>
+<rect x="900" y="99" width="8" height="36" fill="#077567"><title>2024-09-01 | +26611.90 USDT | +0.43 pp drawdown</title></rect>
+<rect x="900" y="147" width="8" height="36" fill="#b44829"><title>2024-09-01 | +26611.90 USDT | +0.43 pp drawdown</title></rect>
+<rect x="909" y="99" width="8" height="36" fill="#077567"><title>2024-10-01 | +28027.05 USDT | +0.43 pp drawdown</title></rect>
+<rect x="909" y="147" width="8" height="36" fill="#b44829"><title>2024-10-01 | +28027.05 USDT | +0.43 pp drawdown</title></rect>
+<rect x="918" y="99" width="8" height="36" fill="#077567"><title>2024-11-01 | +24000.38 USDT | -0.96 pp drawdown</title></rect>
+<rect x="918" y="147" width="8" height="36" fill="#077567"><title>2024-11-01 | +24000.38 USDT | -0.96 pp drawdown</title></rect>
+<rect x="927" y="99" width="8" height="36" fill="#077567"><title>2024-12-01 | +26806.44 USDT | -2.35 pp drawdown</title></rect>
+<rect x="927" y="147" width="8" height="36" fill="#077567"><title>2024-12-01 | +26806.44 USDT | -2.35 pp drawdown</title></rect>
+<rect x="144" y="202" width="12" height="12" fill="#077567"/>
+<text x="162" y="214" fill="#21354b" font-size="13">Improved</text>
+<rect x="264" y="202" width="12" height="12" fill="#b44829"/>
+<text x="282" y="214" fill="#21354b" font-size="13">Worsened</text>
+<rect x="384" y="202" width="12" height="12" fill="#8e9cad"/>
+<text x="402" y="214" fill="#21354b" font-size="13">Unchanged</text>
+<text x="20" y="245" fill="#21354b" font-size="13">Same entry rules and costs. Each cell compares the two accounts from the same start.</text>
+</svg>
