@@ -585,7 +585,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? new StrategyId("EXTERNAL"),
             command.MarketKey,
             command.ClientOrderId,
-            null,
+            command.VenueOrderId,
             "KuCoin futures cannot change an order once it is placed; cancel it and submit a new one",
             Clock.Timestamp);
 

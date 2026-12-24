@@ -519,6 +519,23 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Contains("cancel it and submit a new one", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Modifying_an_order_preserves_its_venue_order_id_on_the_rejection()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(80_000m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync();
+        VenueOrderId venueId = new("kf-venue-123");
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, venueId, rig.Qty(0.06m), rig.Px(81_000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(venueId, rejected.VenueOrderId);
+    }
+
     // ----- what comes back -----
 
     [Fact]
