@@ -521,11 +521,17 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             else
             {
                 using JsonDocument doc = await _http.GetSignedAsync(BinanceVenue.BalancePath(_config.AccountType), null, BinanceVenue.Weights.Account, ct).ConfigureAwait(false);
+                // The venue lists every asset, so an all-zero row is dropped - unless the account already holds that
+                // asset (restored from the cache, say): then the zero is the only word that it was sold or withdrawn.
+                HashSet<string> held = Services.Cache.Account(AccountId)?.Balances
+                    .Where(kv => kv.Value.Total.Amount != 0m)
+                    .Select(kv => kv.Key.Code)
+                    .ToHashSet(StringComparer.Ordinal) ?? [];
                 foreach (JsonElement b in doc.RootElement.GetProperty("balances").EnumerateArray())
                 {
                     decimal free = b.Dec("free");
                     decimal locked = b.Dec("locked");
-                    if (free == 0m && locked == 0m)
+                    if (free == 0m && locked == 0m && !held.Contains(b.Str("asset")))
                     {
                         continue;
                     }

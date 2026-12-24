@@ -47,6 +47,30 @@ public sealed class BinanceExecutionStreamTests
         Assert.True(rig.Client.IsConnected);
     }
 
+    /// <summary>
+    /// An all-zero row is dropped only for an asset the account does not hold. A node that restores its account
+    /// from the cache still holds what it had at shutdown; if that asset was sold or withdrawn while the node was
+    /// down, the zero row is the only thing that says so, and dropping it leaves the old balance in place.
+    /// </summary>
+    [Fact]
+    public async Task The_rest_snapshot_zeroes_an_asset_a_restored_account_still_holds()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        AccountId accountId = new("BINANCE-SPOT");
+        Currency ltc = Currency.FromCode("LTC");
+        Core.Model.Accounts.CashAccount restored = new(new AccountState(
+            accountId, AccountType.Cash, null, true,
+            [AccountBalance.Of(new Money(3m, ltc), new Money(0m, ltc))],
+            [], new Dictionary<string, string>(), Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddAccount(restored);
+
+        await rig.ConnectAsync(SpotAccount, "listen-key-1");
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        restored.Apply(state);
+
+        Assert.Equal(0m, restored.Balance(ltc)!.Total.Amount);
+    }
+
     [Fact]
     public async Task Futures_connect_uses_the_fapi_balance_and_listen_key_endpoints()
     {
