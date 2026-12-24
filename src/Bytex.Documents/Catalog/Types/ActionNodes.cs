@@ -418,7 +418,7 @@ internal static class ActionNodes
             if (cancelAfter > 0 && _order.IsWorking && _order.Id is { } id && ctx.Index - _order.SubmittedAt >= cancelAfter)
             {
                 Order? working = Services.Cache.Order(id);
-                if (working is not null && working.IsOpen)
+                if (working is not null && (working.IsOpen || working.IsInflight))
                 {
                     Services.CancelOrder(working);
                     ctx.Emit("cancel", $"order cancelled after {cancelAfter} bars without a fill");
@@ -1320,7 +1320,8 @@ internal static class ActionNodes
                 string scope = P.Str("scope", "all");
                 // The scheduling instruction remains local while its individual slices go to the venue.
                 var open = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
-                    .Where(order => order.IsOpen || (order.IsActiveLocal && order.OrderScheduleId is not null && !order.IsSpawned));
+                    .Where(order => order.IsOpen || order.IsInflight ||
+                        (order.IsActiveLocal && order.OrderScheduleId is not null && !order.IsSpawned));
                 int count = 0;
                 foreach (Order order in open)
                 {

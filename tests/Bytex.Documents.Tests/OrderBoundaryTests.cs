@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Documents.Runtime;
@@ -8,6 +9,35 @@ namespace Bytex.Documents.Tests;
 
 public class OrderBoundaryTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Cancellation_reaches_a_submitted_limit_before_acceptance(bool useDeadline)
+    {
+        using NodeHarness h = new();
+        var entry = h.Create("act.order", new { orderType = "limit", cancelAfterBars = useDeadline ? 2 : 0 });
+        h.Eval(entry, 1, new() { ["trigger"] = true, ["price"] = 95m, ["quantity"] = 1m });
+        Order order = Assert.Single(h.Orders);
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            null, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+
+        if (useDeadline)
+        {
+            h.Eval(entry, 2);
+            Assert.Empty(h.Canceled);
+            h.Eval(entry, 3);
+        }
+        else
+        {
+            h.Eval(h.Create("act.cancel", new { scope = "exits" }), 2, new() { ["trigger"] = true });
+            Assert.Empty(h.Canceled);
+            h.Eval(h.Create("act.cancel", new { scope = "entries" }), 3, new() { ["trigger"] = true });
+        }
+
+        Assert.Same(order, Assert.Single(h.Canceled));
+    }
+
     [Theory]
     [InlineData("act.order", "quantity")]
     [InlineData("act.bracket", "quantity")]
