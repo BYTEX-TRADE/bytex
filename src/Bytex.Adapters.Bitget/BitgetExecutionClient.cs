@@ -876,6 +876,30 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.TriggerPrice is not null)
+        {
+            GenerateOrderModifyRejected(
+                command.StrategyId,
+                command.MarketKey,
+                command.ClientOrderId,
+                command.VenueOrderId,
+                $"Bitget {Market} order modification does not support changing trigger price",
+                Clock.Timestamp);
+            return;
+        }
+
+        if (IsFutures && command.Quantity is null && command.Price is null)
+        {
+            GenerateOrderModifyRejected(
+                command.StrategyId,
+                command.MarketKey,
+                command.ClientOrderId,
+                command.VenueOrderId,
+                "Bitget requires a price or a size to modify a futures order",
+                Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = instrument.RawSymbol!.Value,
