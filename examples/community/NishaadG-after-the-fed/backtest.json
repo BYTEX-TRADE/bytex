@@ -1,0 +1,92 @@
+{
+  "engine": {
+    "runId": "after-the-fed",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/after-the-fed/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/minute/5/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.AfterTheFed.AfterTheFed",
+      "payload": {
+        "strategyId": "AfterTheFed-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/minute/5/last/provider",
+        "watch": "01:30:00",
+        "entryWindow": "06:00:00",
+        "closeAfter": "1.00:00:00",
+        "riskPerTrade": 0.005,
+        "maxLeverage": 1,
+        "statements": [
+          "2021-01-27T19:00:00Z",
+          "2021-03-17T18:00:00Z",
+          "2021-04-28T18:00:00Z",
+          "2021-06-16T18:00:00Z",
+          "2021-07-28T18:00:00Z",
+          "2021-09-22T18:00:00Z",
+          "2021-11-03T18:00:00Z",
+          "2021-12-15T19:00:00Z",
+          "2022-01-26T19:00:00Z",
+          "2022-03-16T18:00:00Z",
+          "2022-05-04T18:00:00Z",
+          "2022-06-15T18:00:00Z",
+          "2022-07-27T18:00:00Z",
+          "2022-09-21T18:00:00Z",
+          "2022-11-02T18:00:00Z",
+          "2022-12-14T19:00:00Z",
+          "2023-02-01T19:00:00Z",
+          "2023-03-22T18:00:00Z",
+          "2023-05-03T18:00:00Z",
+          "2023-06-14T18:00:00Z",
+          "2023-07-26T18:00:00Z",
+          "2023-09-20T18:00:00Z",
+          "2023-11-01T18:00:00Z",
+          "2023-12-13T19:00:00Z",
+          "2024-01-31T19:00:00Z",
+          "2024-03-20T18:00:00Z",
+          "2024-05-01T18:00:00Z",
+          "2024-06-12T18:00:00Z",
+          "2024-07-31T18:00:00Z",
+          "2024-09-18T18:00:00Z",
+          "2024-11-07T19:00:00Z",
+          "2024-12-18T19:00:00Z",
+          "2025-01-29T19:00:00Z",
+          "2025-03-19T18:00:00Z",
+          "2025-05-07T18:00:00Z",
+          "2025-06-18T18:00:00Z",
+          "2025-07-30T18:00:00Z",
+          "2025-09-17T18:00:00Z",
+          "2025-10-29T18:00:00Z",
+          "2025-12-10T19:00:00Z",
+          "2026-01-28T19:00:00Z",
+          "2026-03-18T18:00:00Z",
+          "2026-04-29T18:00:00Z",
+          "2026-06-17T18:00:00Z",
+          "2026-07-29T18:00:00Z",
+          "2026-09-16T18:00:00Z",
+          "2026-10-28T18:00:00Z",
+          "2026-12-09T19:00:00Z"
+        ]
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
