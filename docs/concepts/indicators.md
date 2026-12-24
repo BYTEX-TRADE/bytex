@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| STOCHRSI | `StochasticRsi(rsiPeriod, stochPeriod)` (factory params: `rsi`, `stoch`, `priceType`) | `Value` 0–100 (unsmoothed; flat RSI range reads 50; warms up on bar `rsiPeriod + stochPeriod`) |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
@@ -40,6 +41,17 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Stochastic RSI: warm-up and flat ranges
+
+`StochasticRsi` (`STOCHRSI`) applies the unsmoothed stochastic formula
+`(RSI - min(RSI)) / (max(RSI) - min(RSI)) * 100` to **initialized** Wilder RSI
+readings over a rolling window of length `stochPeriod`. Because `RSI(rsiPeriod)`
+produces its first initialized reading after `rsiPeriod + 1` inputs, `STOCHRSI`
+becomes initialized on input `rsiPeriod + stochPeriod` (for example, `STOCHRSI(14,14)`
+initializes on bar 28) and leaves `Value` at `0` until then. When every RSI
+reading in the rolling window is equal (`max == min`, including strictly
+monotonic or flat price runs and `stochPeriod == 1`), `Value` reads `50`.
 
 ### Ichimoku: which cloud
 
