@@ -76,11 +76,11 @@ Every archive was verified against Binance's published `.CHECKSUM` SHA-256
 ## Reproduce
 
 From the repository root, with this directory at
-`examples/community/<github-handle>-liquidity-refill/`:
+`examples/community/ahmadcurug1-spec-liquidity-refill/`:
 
 ```sh
 # 1. data + catalog (public Binance archives, checksum-verified)
-cd examples/community/<github-handle>-liquidity-refill
+cd examples/community/ahmadcurug1-spec-liquidity-refill
 bash fetch-data.sh
 cd ../../..
 # instrument definition ships with this entry (maker/taker fee 0.1%): using it
@@ -88,10 +88,10 @@ cd ../../..
 # from some locations, including GitHub-hosted runners
 dotnet run --project src/Bytex.Cli -- catalog add-instrument \
   --path ./catalog \
-  --file examples/community/<github-handle>-liquidity-refill/instrument.json
+  --file examples/community/ahmadcurug1-spec-liquidity-refill/instrument.json
 dotnet run --project src/Bytex.Cli -- catalog import-csv \
   --path ./catalog \
-  --file examples/community/<github-handle>-liquidity-refill/data/btcusdt-4h-2023-2025.csv \
+  --file examples/community/ahmadcurug1-spec-liquidity-refill/data/btcusdt-4h-2023-2025.csv \
   --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT \
   --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/240/last/provider \
   --timestamp-format unix_ms --no-header \
@@ -99,19 +99,38 @@ dotnet run --project src/Bytex.Cli -- catalog import-csv \
 
 # 2. validate the document
 dotnet run --project src/Bytex.Cli -- documents validate \
-  --document examples/community/<github-handle>-liquidity-refill/strategy.json \
+  --document examples/community/ahmadcurug1-spec-liquidity-refill/strategy.json \
   --catalog ./catalog
 
-# 3. backtest (backtest.json: 100,000 USDT start, documentPath -> examples/community/<github-handle>-liquidity-refill/strategy.json)
+# 3. backtest (backtest.json: 100,000 USDT start, documentPath -> examples/community/ahmadcurug1-spec-liquidity-refill/strategy.json)
 dotnet run --project src/Bytex.Cli -- backtest \
-  --config examples/community/<github-handle>-liquidity-refill/backtest.json \
+  --config examples/community/ahmadcurug1-spec-liquidity-refill/backtest.json \
   --output ./reports
 ```
 
-The Engine writes `reports/<run-id>/result.json`; that file (not the Python
-numbers below) is the submitted `result.json`. Engine commit, fills, final
-account value and maximum drawdown from that run are recorded here once the
-engine run is done: _pending engine run_.
+## Engine result (submitted `result.json`)
+
+Run on the Engine at upstream commit
+`0cc833dadc17d5e616a2109f1c7f184541184ab8` (.NET SDK 10.0.405, Ubuntu
+26.04.1 LTS GitHub Actions runner, fork run
+https://github.com/ahmadcurug1-spec/bytex/actions/runs/51484719889).
+Document validation: valid, 0 warnings. Catalog: 6,576 bars imported.
+
+| Metric | Engine |
+| --- | ---: |
+| Period | 2023-01-01 → 2025-12-31 (6,576 bars) |
+| Orders / fills | 124 orders, 76 fills |
+| Positions | 38 closed, 0 open |
+| Win rate | 36.8% (14 winners, 24 losers) |
+| Final account value | **103,866.99 USDT** from 100,000 (+3.87%) |
+| Fees paid | 1,865.90 USDT |
+| Max drawdown | 3,493.61 USDT (3.46%) |
+| Profit factor / Sharpe | 1.27 / 0.30 |
+
+The Engine result is lower than the Python check below (+3.87% vs +6.72%,
+38 vs 40 positions): the Engine's fill timing and fee application differ
+from the Python model (next-bar-open fills). Both are reported; the Engine
+number is the submitted one.
 
 ## Independent Python sanity check (not the Engine result)
 
