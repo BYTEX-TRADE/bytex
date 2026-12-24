@@ -1,0 +1,430 @@
+{
+  "schemaVersion": "2.0",
+  "id": "gyubinh001-swing-low-sweep-reclaim",
+  "name": "Swing-low sweep reclaim",
+  "description": "Long-only reversion after a liquidity sweep of the last confirmed swing low on 1-hour OKX BTC-USDT bars. A bar that trades below the swing low, closes back above it as a bullish pin bar, and does so above the 200-hour EMA is bought at the bar close. The stop sits below the swept low less a fraction of ATR, the target is an R multiple, and the stop moves to breakeven after 1R.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "liquidity-sweep",
+      "swing",
+      "pin-bar",
+      "ema",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trend pullback"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing pivot strength (bars each side)",
+      "value": "3",
+      "min": "1",
+      "max": "10",
+      "step": "1"
+    },
+    {
+      "name": "wickRatio",
+      "type": "decimal",
+      "label": "Minimum lower wick / bar range",
+      "value": "0.5",
+      "min": "0.3",
+      "max": "0.95",
+      "step": "0.01"
+    },
+    {
+      "name": "bodyMax",
+      "type": "decimal",
+      "label": "Maximum body / bar range",
+      "value": "0.35",
+      "min": "0.05",
+      "max": "0.6",
+      "step": "0.01"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "200",
+      "min": "20",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopBufferAtr",
+      "type": "decimal",
+      "label": "Stop buffer below the swept low (ATR)",
+      "value": "0.25",
+      "min": "0",
+      "max": "3",
+      "step": "0.05"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "1",
+      "max": "1000",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "24",
+      "min": "1",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxPctOfBalance",
+      "type": "decimal",
+      "label": "Max notional per entry (% of balance)",
+      "value": "20",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "sweep",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": {
+          "$param": "wickRatio"
+        },
+        "bodyMax": {
+          "$param": "bodyMax"
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrBuffer",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopBufferAtr"
+        }
+      }
+    },
+    {
+      "id": "stopLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxPctOfBalance"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "anchor": "entry"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:low",
+      "to": "sweep:a"
+    },
+    {
+      "from": "swing:low",
+      "to": "sweep:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:a"
+    },
+    {
+      "from": "swing:low",
+      "to": "reclaim:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "sweep:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "pin:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrBuffer:a"
+    },
+    {
+      "from": "swing:low",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "atrBuffer:value",
+      "to": "stopLevel:b"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Waiting for a sweep",
+      "nodes": [
+        "sweep",
+        "reclaim",
+        "pin",
+        "trend",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
