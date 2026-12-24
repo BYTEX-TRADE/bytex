@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the market facilitation index (`BWMFI`) indicator: bar range per unit of volume.
+
 ## [1.0.1]
 
 ### Engine and SDK

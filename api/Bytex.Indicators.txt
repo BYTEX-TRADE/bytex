@@ -148,6 +148,16 @@ class Bytex.Indicators.LinearRegression : Bytex.Indicators.Indicator, Bytex.Core
     Slope : System.Decimal { get; }
     UpdateRaw(System.Decimal value) -> System.Void
     Value : System.Decimal { get; }
+class Bytex.Indicators.MarketFacilitationIndex : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor()
+    Range : System.Decimal { get; }
+    Reset() -> System.Void
+    Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
+    Volume : System.Decimal { get; }
 class Bytex.Indicators.MoneyFlowIndex : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period = 14)
     DefaultPeriod = 14 : System.Int32
