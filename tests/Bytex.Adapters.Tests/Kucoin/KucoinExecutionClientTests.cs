@@ -150,6 +150,59 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(order.ClientOrderId.Value, Assert.Single(rig.Server.RequestsTo(path)).Query("clientOid"));
     }
 
+    [Fact]
+    public async Task Order_status_report_verifies_market_and_order_identity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(100m)));
+        var stop = rig.Track(rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(90m), rig.Px(95m)));
+
+        string regularPath = "/api/v1/hf/orders/client-order/" + order.ClientOrderId.Value;
+        int call = 0;
+        rig.Routes.On("GET", regularPath, _ => StubResponse.Json(KucoinPayloads.Envelope((call++) switch
+        {
+            0 => $$"""{"id":"v1","symbol":"ETH-USDT","type":"limit","side":"buy","price":"100","size":"1","dealSize":"0","active":true,"clientOid":"{{order.ClientOrderId.Value}}"}""",
+            1 => $$"""{"id":"v1","symbol":"BTC-USDT","type":"limit","side":"buy","price":"100","size":"1","dealSize":"0","active":true,"clientOid":"O-OTHER"}""",
+            2 => $$"""{"id":"v9","symbol":"BTC-USDT","type":"limit","side":"buy","price":"100","size":"1","dealSize":"0","active":true,"clientOid":"{{order.ClientOrderId.Value}}"}""",
+            _ => $$"""{"id":"v1","symbol":"BTC-USDT","type":"limit","side":"buy","price":"100","size":"1","dealSize":"0","active":true,"clientOid":"{{order.ClientOrderId.Value}}"}""",
+        })));
+
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, order.ClientOrderId, new VenueOrderId("v1"), CancellationToken.None));
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, order.ClientOrderId, new VenueOrderId("v1"), CancellationToken.None));
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, order.ClientOrderId, new VenueOrderId("v1"), CancellationToken.None));
+
+        OrderStatusReport? matched = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, order.ClientOrderId, new VenueOrderId("v1"), CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(rig.Instrument.Id, matched.MarketKey);
+        Assert.Equal(order.ClientOrderId, matched.ClientOrderId);
+        Assert.Equal(new VenueOrderId("v1"), matched.VenueOrderId);
+
+        // Adopted orders queried by venueOrderId alone remain accepted even when the venue reports a clientOid.
+        rig.Routes.On("GET", "/api/v1/hf/orders/v-adopted", KucoinPayloads.Envelope("""
+            {"id":"v-adopted","symbol":"BTC-USDT","type":"limit","side":"buy","price":"100","size":"1","dealSize":"0","active":true,"clientOid":"O-ADOPTED"}
+            """));
+        OrderStatusReport? adopted = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, null, new VenueOrderId("v-adopted"), CancellationToken.None);
+        Assert.NotNull(adopted);
+        Assert.Equal(new VenueOrderId("v-adopted"), adopted.VenueOrderId);
+
+        // Stop order lookup skips non-matching market/venue entries sharing the clientOid and returns the matching entry.
+        const string stopPath = "/api/v1/stop-order/queryOrderByClientOid";
+        rig.Routes.On("GET", stopPath, KucoinPayloads.Envelope($$"""
+            [
+              {"symbol":"ETH-USDT","id":"s1","clientOid":"{{stop.ClientOrderId.Value}}","type":"limit","side":"sell","price":"90","size":"1","stop":"loss","stopPrice":"95","status":"NEW"},
+              {"symbol":"BTC-USDT","id":"s-other","clientOid":"{{stop.ClientOrderId.Value}}","type":"limit","side":"sell","price":"90","size":"1","stop":"loss","stopPrice":"95","status":"NEW"},
+              {"symbol":"BTC-USDT","id":"s1","clientOid":"{{stop.ClientOrderId.Value}}","type":"limit","side":"sell","price":"90","size":"1","stop":"loss","stopPrice":"95","status":"NEW"}
+            ]
+            """));
+        OrderStatusReport? matchedStop = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, stop.ClientOrderId, new VenueOrderId("s1"), CancellationToken.None);
+        Assert.NotNull(matchedStop);
+        Assert.Equal(rig.Instrument.Id, matchedStop.MarketKey);
+        Assert.Equal(stop.ClientOrderId, matchedStop.ClientOrderId);
+        Assert.Equal(new VenueOrderId("s1"), matchedStop.VenueOrderId);
+
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, stop.ClientOrderId, new VenueOrderId("s-missing"), CancellationToken.None));
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
