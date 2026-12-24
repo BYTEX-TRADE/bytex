@@ -499,3 +499,105 @@ public sealed class LinearRegression : Indicator
         RSquared = 0m;
     }
 }
+
+/// <summary>
+/// Vertical horizontal filter (Adam White, 1991): measures whether price movement is trending or ranging, from 0 to 1.
+///
+/// <para>
+/// Over a rolling window of <c>period</c> price changes (spanning <c>period + 1</c> values), the numerator is the
+/// vertical range between the highest and lowest price and the denominator is the sum of consecutive absolute price
+/// changes. A monotone trend produces 1; choppy mean-reverting movement pulls the ratio towards 0; a flat window with
+/// zero total movement reports 0 rather than dividing by zero.
+/// </para>
+/// </summary>
+public sealed class VerticalHorizontalFilter : Indicator
+{
+    public const int DefaultPeriod = 28;
+
+    private readonly decimal[] _prices;
+    private readonly RollingWindow _changes;
+    private int _priceHead;
+    private int _priceCount;
+    private decimal _previous;
+    private bool _hasPrevious;
+
+    public VerticalHorizontalFilter(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"VHF({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _prices = new decimal[checked(period + 1)];
+        _changes = new RollingWindow(period);
+    }
+
+    public int Period => _changes.Capacity;
+
+    /// <summary>Ratio from 0 (flat or ranging) to 1 (monotone trend).</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!_hasPrevious)
+        {
+            HasInputs = true;
+            PushPrice(value);
+            _previous = value;
+            _hasPrevious = true;
+            return;
+        }
+
+        // Compute and validate the rolling denominator before mutating state so an overflow leaves state intact.
+        decimal change = Math.Abs(value - _previous);
+        _changes.Add(change);
+        HasInputs = true;
+        _previous = value;
+        PushPrice(value);
+
+        if (!_changes.IsFull)
+        {
+            return;
+        }
+
+        decimal denominator = _changes.Sum;
+        if (denominator == 0m)
+        {
+            Value = 0m;
+        }
+        else
+        {
+            decimal high = _prices[0];
+            decimal low = _prices[0];
+            for (int i = 1; i < _priceCount; i++)
+            {
+                decimal p = _prices[i];
+                if (p > high) { high = p; }
+                if (p < low) { low = p; }
+            }
+
+            Value = Math.Clamp((high - low) / denominator, 0m, 1m);
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_prices);
+        _changes.Clear();
+        _priceHead = 0;
+        _priceCount = 0;
+        _previous = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+
+    private void PushPrice(decimal value)
+    {
+        _prices[_priceHead] = value;
+        _priceHead = (_priceHead + 1) % _prices.Length;
+        if (_priceCount < _prices.Length)
+        {
+            _priceCount++;
+        }
+    }
+}
