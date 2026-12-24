@@ -1209,8 +1209,8 @@ internal static class ActionNodes
         {
             _orders.Clear();
             _pendingSubmitted = false;
-            _filled = state.TryGetProperty("filled", out JsonElement filled) ? filled.GetInt32() : 0;
-            if (state.TryGetProperty("orders", out JsonElement orders))
+            _filled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
+            if (state.TryGetProperty("orders", out JsonElement orders) && orders.ValueKind == JsonValueKind.Array)
             {
                 foreach (JsonElement detail in orders.EnumerateArray())
                 {
