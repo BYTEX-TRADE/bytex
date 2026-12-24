@@ -233,4 +233,25 @@ public sealed class GateRecordedDataTests
         await f.Messages(GatePayloads.DeliveryTicker);
         Assert.Equal(2, f.Sink.TakeData().Count(e => e.EventTime == UnixNanos.FromMilliseconds(1790360096905)));
     }
+
+    [Theory]
+    [InlineData(PriceType.Bid, GateProductType.Spot)]
+    [InlineData(PriceType.Ask, GateProductType.Spot)]
+    [InlineData(PriceType.Mid, GateProductType.Futures)]
+    [InlineData(PriceType.Mark, GateProductType.Futures)]
+    [InlineData(PriceType.Bid, GateProductType.Delivery)]
+    [InlineData(PriceType.Mark, GateProductType.Delivery)]
+    public async Task Trade_candles_cannot_answer_a_different_price_basis(PriceType basis, GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        int calls = 0;
+        f.Venue.Reply = _ => { calls++; return "[]"; };
+        CandleSeries series = new(f.Instruments.GetAll()[0].Id, new SamplingRule(1, SamplingMethod.Minute, basis), CandleOrigin.Provider);
+        await Assert.ThrowsAsync<NotSupportedException>(() => GateHistory.FetchBarsAsync(
+            f.Http, f.Instruments.GetAll()[0], series, null, null, null, UnixNanos.FromSeconds(1790349960)));
+        Assert.Equal(0, calls);
+        await f.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        Assert.Single(f.Sink.SubscriptionFailures);
+    }
 }

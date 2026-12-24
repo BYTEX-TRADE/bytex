@@ -167,7 +167,7 @@ public class GateFuturesDataClient : DataClientBase
                 Add(GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]);
                 break;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 if (Product == GateProductType.Delivery && GateVenue.Interval(b.CandleSeries.Spec) is "3m" or "3d")
                 {
                     Sink.OnSubscriptionFailed(ClientId, command, "Gate delivery does not provide three-minute or three-day candles.");
@@ -215,7 +215,7 @@ public class GateFuturesDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (GateStream.FuturesPrefix + GateStream.BookTicker, (IReadOnlyList<string>)[Raw(q.MarketKey)]),
             UnsubscribeTradeTicks t => (GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
-            UnsubscribeBars b => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
+            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
             UnsubscribeOrderBookDeltas d => (GateStream.FuturesPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]),
             UnsubscribeIndexPrices i => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)]),
             UnsubscribeMarkPrices m => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]),

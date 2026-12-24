@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -133,6 +134,13 @@ public static class GateHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+
+        // Every Gate market answers with trade candlesticks only, so any other price basis would be
+        // trade prices carrying the requested series' label.
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException($"Gate trade candles cannot supply {candleSeries.Spec.PriceType} prices.");
+        }
 
         long interval = candleSeries.Spec.IntervalNanos;
         if (interval <= 0)
