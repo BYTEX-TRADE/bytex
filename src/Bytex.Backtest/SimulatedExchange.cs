@@ -386,7 +386,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         _orders[order.ClientOrderId] = order;
         Reserve(order, order.LeavesQuantity, converted: !order.FilledQuantity.IsZero);
-        if (linkedOrderIds is { Count: > 0 })
+        // An OTO entry links to the children it activates. Only sibling links cancel on a fill.
+        if (order.Contingency != ContingencyType.Oto && linkedOrderIds is { Count: > 0 })
         {
             _restoredLinks[order.ClientOrderId] = linkedOrderIds;
         }

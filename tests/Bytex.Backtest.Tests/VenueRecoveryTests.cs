@@ -26,6 +26,44 @@ public sealed class VenueRecoveryTests
         Assert.Equal(sim.Px(99.1m), sim.SingleFill(order).LastPx);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_restored_bracket_entry_activates_both_exits_without_canceling_them(bool hitStop)
+    {
+        using SimHarness original = SimHarness.Spot();
+        original.Quote(1000, 100m, 100.1m)
+            .At(1500, s => s.SubmitList(s.Orders.BracketOrder(original.Id, OrderSide.Buy, original.Qty(1m),
+                original.Px(95m), original.Px(110m), entryPrice: original.Px(99m), entryType: OrderType.Limit)))
+            .Quote(2000, 100m, 100.1m)
+            .Run();
+        var checkpoint = original.Exchange.CaptureDurableState();
+        Assert.NotNull(checkpoint.PendingChildren);
+
+        using SimHarness resumed = SimHarness.Spot();
+        var orders = resumed.Exchange.RestoreDurableState(checkpoint);
+        foreach (Order order in orders)
+        {
+            resumed.Engine.Cache.AddOrder(order);
+        }
+
+        int workingAfterEntry = 0;
+        resumed.Quote(3000, 98.9m, 99m)
+            .At(3500, _ => workingAfterEntry = resumed.Exchange.OpenOrderCount)
+            .Quote(4000, hitStop ? 94m : 111m, hitStop ? 94.1m : 111.1m)
+            .Run();
+
+        Order entry = Assert.Single(orders, o => o.ParentOrderId is null);
+        Order stop = Assert.Single(orders, o => o.Type == OrderType.StopMarket);
+        Order target = Assert.Single(orders, o => o.IsSell && o.Type == OrderType.Limit);
+        Assert.Equal(OrderStatus.Filled, entry.Status);
+        Assert.Equal(2, workingAfterEntry);
+        Assert.Equal(OrderStatus.Filled, hitStop ? stop.Status : target.Status);
+        Assert.Equal(OrderStatus.Canceled, hitStop ? target.Status : stop.Status);
+        Assert.True(Assert.Single(resumed.Positions).IsClosed);
+        Assert.Equal(0, resumed.Exchange.OpenOrderCount);
+    }
+
     [Fact]
     public void Restored_orders_do_not_reuse_prior_trade_or_venue_identifiers()
     {
