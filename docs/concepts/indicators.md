@@ -34,6 +34,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
+| TRIX | `Trix(period)` | `Value` (%), `TripleEma`. Factory key `TRIX`. First value on the second input; `IsInitialized` from input `period + 1`. A previous triple EMA of zero reads 0 and stays uninitialized. |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
