@@ -1,0 +1,308 @@
+{
+ "candleSeriesDefinitions": [
+  {
+   "aggregation": "minute",
+   "instrument": "primary",
+   "priceType": "last",
+   "ref": "main",
+   "source": "provider",
+   "step": 1
+  }
+ ],
+ "description": "Mean reversion: buys only when price is stretched below the lower Bollinger band with RSI oversold and a deeply negative z-score, targets the band middle, stops two ATR below the lower band, and time-stops after 240 bars.",
+ "edges": [
+  {
+   "from": "bars:bars",
+   "to": "bb:bars"
+  },
+  {
+   "from": "bars:bars",
+   "to": "rsi:bars"
+  },
+  {
+   "from": "bars:bars",
+   "to": "atr:bars"
+  },
+  {
+   "from": "bars:close",
+   "to": "z:value"
+  },
+  {
+   "from": "bars:close",
+   "to": "stretched:a"
+  },
+  {
+   "from": "bb:lower",
+   "to": "stretched:b"
+  },
+  {
+   "from": "rsi:value",
+   "to": "oversold:a"
+  },
+  {
+   "from": "z:value",
+   "to": "extreme:a"
+  },
+  {
+   "from": "stretched:out",
+   "to": "entry:a"
+  },
+  {
+   "from": "oversold:out",
+   "to": "entry:b"
+  },
+  {
+   "from": "extreme:out",
+   "to": "entry:c"
+  },
+  {
+   "from": "entry:out",
+   "to": "buy:trigger"
+  },
+  {
+   "from": "buy:position",
+   "to": "protect:position"
+  },
+  {
+   "from": "bb:lower",
+   "to": "protect:stopLevel"
+  },
+  {
+   "from": "bb:middle",
+   "to": "protect:targetLevel"
+  },
+  {
+   "from": "atr:value",
+   "to": "protect:atr"
+  }
+ ],
+ "id": "rubber-band-reversion",
+ "instruments": [
+  {
+   "marketKey": "bx-market:v2/SIM/BTCUSDT",
+   "ref": "primary"
+  }
+ ],
+ "metadata": {
+  "difficulty": "simple",
+  "marketRegime": "ranging",
+  "runMode": "constant",
+  "tags": [
+   "mean-reversion",
+   "bollinger",
+   "rsi",
+   "community"
+  ]
+ },
+ "modes": {
+  "live": {
+   "allowAiAnnotationConditions": false
+  }
+ },
+ "name": "Rubber Band Reversion",
+ "nodes": [
+  {
+   "id": "bars",
+   "params": {
+    "candleSeries": "main"
+   },
+   "type": "data.bars"
+  },
+  {
+   "id": "bb",
+   "params": {
+    "k": {
+     "$param": "bbK"
+    },
+    "period": {
+     "$param": "bbPeriod"
+    }
+   },
+   "type": "ind.bbands"
+  },
+  {
+   "id": "rsi",
+   "params": {
+    "period": 14
+   },
+   "type": "ind.rsi"
+  },
+  {
+   "id": "atr",
+   "params": {
+    "period": 14
+   },
+   "type": "ind.atr"
+  },
+  {
+   "id": "z",
+   "params": {
+    "period": 50
+   },
+   "type": "ind.zscore"
+  },
+  {
+   "id": "stretched",
+   "params": {
+    "op": "lt"
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "oversold",
+   "params": {
+    "op": "lt",
+    "value": {
+     "$param": "rsiCap"
+    }
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "extreme",
+   "params": {
+    "op": "lt",
+    "value": {
+     "$param": "zCap"
+    }
+   },
+   "type": "cond.compare"
+  },
+  {
+   "id": "entry",
+   "type": "cond.all"
+  },
+  {
+   "id": "buy",
+   "params": {
+    "onlyWhenFlat": true,
+    "orderType": "market",
+    "side": "buy",
+    "sizing": {
+     "maxPercentOfBalance": "10",
+     "mode": "percentOfBalance",
+     "value": {
+      "$param": "sizePct"
+     }
+    }
+   },
+   "type": "act.order"
+  },
+  {
+   "id": "protect",
+   "params": {
+    "stop": {
+     "anchor": "level",
+     "offset": {
+      "unit": "atr",
+      "value": {
+       "$param": "stopAtr"
+      }
+     }
+    },
+    "target": {
+     "unit": "level",
+     "value": "0"
+    },
+    "timeStopBars": 240,
+    "trail": {
+     "afterR": "1",
+     "enabled": false,
+     "to": "breakeven",
+     "value": "0"
+    }
+   },
+   "type": "risk.exit"
+  }
+ ],
+ "parameters": [
+  {
+   "label": "Bollinger period (bars)",
+   "max": "200",
+   "min": "5",
+   "name": "bbPeriod",
+   "step": "1",
+   "type": "int",
+   "value": "20"
+  },
+  {
+   "label": "Bollinger width (sigma)",
+   "max": "4",
+   "min": "1",
+   "name": "bbK",
+   "step": "0.25",
+   "type": "decimal",
+   "value": "2"
+  },
+  {
+   "label": "RSI must be below",
+   "max": "45",
+   "min": "10",
+   "name": "rsiCap",
+   "step": "1",
+   "type": "decimal",
+   "value": "25"
+  },
+  {
+   "label": "Z-score must be below",
+   "max": "-0.5",
+   "min": "-4",
+   "name": "zCap",
+   "step": "0.1",
+   "type": "decimal",
+   "value": "-2"
+  },
+  {
+   "label": "Position size (% of balance)",
+   "max": "25",
+   "min": "0.5",
+   "name": "sizePct",
+   "step": "0.5",
+   "type": "decimal",
+   "value": "5"
+  },
+  {
+   "label": "Stop buffer below lower band (ATR)",
+   "max": "5",
+   "min": "0.25",
+   "name": "stopAtr",
+   "step": "0.25",
+   "type": "decimal",
+   "value": "2"
+  }
+ ],
+ "phases": [
+  {
+   "id": "entry",
+   "initial": true,
+   "name": "Entry",
+   "nodes": [
+    "stretched",
+    "oversold",
+    "extreme",
+    "entry"
+   ]
+  },
+  {
+   "id": "manage",
+   "name": "In position",
+   "nodes": []
+  }
+ ],
+ "repeat": {
+  "enabled": true
+ },
+ "schemaVersion": "2.0",
+ "transitions": [
+  {
+   "from": "entry",
+   "on": "buy:filled",
+   "to": "manage"
+  },
+  {
+   "from": "manage",
+   "on": "protect:closed",
+   "to": "entry"
+  }
+ ]
+}
