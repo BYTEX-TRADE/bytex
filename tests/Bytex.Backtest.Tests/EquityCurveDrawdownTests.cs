@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
@@ -76,6 +77,33 @@ public sealed class EquityCurveDrawdownTests
         Assert.Equal(-7_000m, usdt.UnrealizedPnl);
         Assert.Equal(-7_000m, usdt.TotalPnl);
         Assert.Equal(7_000m, usdt.MaxDrawdown);
+    }
+
+    [Fact]
+    public void An_exit_inside_the_entry_fill_callback_keeps_its_realized_loss_in_equity()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedQuoteFeeModel(1m) });
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", message =>
+        {
+            if (message is OrderFilled { IsBuy: true })
+            {
+                sim.Strategy.Submit(sim.Strategy.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m), reduceOnly: true));
+            }
+        });
+
+        sim.Quote(1000, 49_990m, 50_000m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000m, 50_010m)
+            .Run();
+
+        // The round trip crosses a ten-unit spread and pays one unit on each fill.
+        BacktestResult result = sim.Engine.GetResult();
+        CurrencyStatistics usdt = Usdt(result);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+        Assert.Equal(-12m, usdt.RealizedPnl);
+        Assert.Equal(99_988m, usdt.EndingBalance);
+        Assert.Equal(usdt.EndingBalance, result.EquityCurves[Currencies.USDT][^1].Equity);
+        Assert.Equal(12m, usdt.MaxDrawdown);
     }
 
     [Fact]

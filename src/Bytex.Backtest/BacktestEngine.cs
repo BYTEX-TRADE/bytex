@@ -669,10 +669,12 @@ public sealed class BacktestEngine : IDisposable
             return;
         }
 
-        Currency currency = e.RealizedPnl.Currency;
+        // A fill handler may already have advanced this position before the outer event is published.
+        Money realized = Cache.Position(e.PositionId)?.RealizedPnl ?? e.RealizedPnl;
+        Currency currency = realized.Currency;
         decimal previous = _realizedPerPosition.TryGetValue(e.PositionId, out (Currency Currency, decimal Realized) known) ? known.Realized : 0m;
-        _realizedPerPosition[e.PositionId] = (currency, e.RealizedPnl.Amount);
-        _realized[currency] = _realized.GetValueOrDefault(currency) + e.RealizedPnl.Amount - previous;
+        _realizedPerPosition[e.PositionId] = (currency, realized.Amount);
+        _realized[currency] = _realized.GetValueOrDefault(currency) + realized.Amount - previous;
     }
 
     private void SampleEquity(UnixNanos ts)
