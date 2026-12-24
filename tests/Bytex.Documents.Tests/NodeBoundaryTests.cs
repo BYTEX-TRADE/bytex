@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -285,5 +286,18 @@ public class NodeBoundaryTests
         decimal width = (decimal)values["upper"]! - (decimal)values["vwap"]!;
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
+    }
+
+    [Fact]
+    public void Dca_loadstate_handles_null_root_and_malformed_orders()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("act.dca");
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(node);
+        using JsonDocument nullDoc = JsonDocument.Parse("null");
+        stateful.LoadState(nullDoc.RootElement);
+        using JsonDocument badOrders = JsonDocument.Parse("{\"orders\": [null, {}, {\"order\": null}]}");
+        stateful.LoadState(badOrders.RootElement);
+        Assert.Equal(0m, h.Eval(node, 1)["remaining"]);
     }
 }
