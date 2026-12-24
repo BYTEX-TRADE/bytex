@@ -46,10 +46,12 @@ breakout rule needs the option on. The default leaves the current bar in.
 Mulloy's `3 × EMA1 − 3 × EMA2 + EMA3`, where each stage smooths the preceding
 stage with the same `period` and first-value EMA seeding. `IsInitialized` turns
 true on the `period`-th input; `period = 1` reproduces every input price
-exactly. Because the leading slope term cancels first- and second-order lag, a
-step change intentionally overshoots before settling (for example, `period = 3`
-stepping from flat `8` to flat `16` outputs `15`, `16.5`, `16.5`, `16.25` before
-converging to `16`).
+exactly. Unlike DEMA, which still trails a quadratic trend by `(N − 1)² / 2`,
+TEMA eliminates both linear and quadratic steady-state lag; the trade-off is
+intentional overshoot after a sharp step (for example, `period = 3` stepping
+from flat `8` to flat `16` outputs `15`, `16.5`, `16.5`, `16.25`, `16.0625`
+before settling at `16`), so crossover rules built on TEMA should expect brief
+readings beyond the underlying price that produced them.
 
 ### Ichimoku: which cloud
 
