@@ -50,22 +50,15 @@ jobs:
           done
       - name: Fetch Binance BTCUSDT 4h klines 2023-2025 and verify checksums
         run: |
-          mkdir -p evidence/data
-          cd evidence/data
-          for y in 2023 2024 2025; do
-            for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
-              f="BTCUSDT-4h-$y-$m.zip"
-              curl -fsSL -O "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/$f" || continue
-              curl -fsSL -O "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/$f.CHECKSUM" || continue
-              sha256sum -c "$f.CHECKSUM"
-              unzip -o -q "$f"
-            done
-          done
-          ls -la | tee ../data-files.txt
-          cat BTCUSDT-4h-*.csv > ../btcusdt-4h-2023-2025.csv
-          wc -l ../btcusdt-4h-2023-2025.csv
-          sha256sum ../btcusdt-4h-2023-2025.csv | tee ../data-sha256.txt
-          head -2 ../btcusdt-4h-2023-2025.csv
+          mkdir -p evidence
+          cd examples/community/ahmadcurug1-spec-liquidity-refill
+          ./fetch-data.sh 2>&1 | tee ../../../evidence/fetch-data.log
+          cp data/btcusdt-4h-2023-2025.csv ../../../evidence/btcusdt-4h-2023-2025.csv
+          cd ../../..
+          wc -l evidence/btcusdt-4h-2023-2025.csv
+          sha256sum evidence/btcusdt-4h-2023-2025.csv | tee evidence/data-sha256.txt
+          head -2 evidence/btcusdt-4h-2023-2025.csv
+          tail -2 evidence/btcusdt-4h-2023-2025.csv
       - name: Prepare catalog and backtest community strategy
         run: |
           set -x
