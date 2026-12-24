@@ -204,6 +204,29 @@ public class NodeBoundaryTests
         Assert.Equal(expected, h.Eval(node, 420, trade: Trade(h, 481))[output]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Book_imbalance_includes_a_single_populated_side(bool bidsOnly)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("data.book");
+        OrderBook book = h.Store.GetOrCreateOrderBook(h.Market.Id, BookType.L2);
+        BookLevel bid = new(h.Market.MakePrice(99m), h.Market.MakeQuantity(3m));
+        BookLevel ask = new(h.Market.MakePrice(101m), h.Market.MakeQuantity(1m));
+        book.Apply(new OrderBookDepth(h.Market.Id, [bid], [ask], default, 1, default, default));
+        Assert.Equal(0.5m, h.Eval(node, 1)["imbalance"]);
+
+        book.Apply(new OrderBookDepth(h.Market.Id, bidsOnly ? [bid] : [], bidsOnly ? [] : [ask], default, 2, default, default));
+        var values = h.Eval(node, 2);
+        Assert.DoesNotContain(bidsOnly ? "bestAsk" : "bestBid", values.Keys);
+        Assert.Equal(bidsOnly ? 99m : 101m, values[bidsOnly ? "bestBid" : "bestAsk"]);
+        Assert.Equal(bidsOnly ? 1m : -1m, values.GetValueOrDefault("imbalance"));
+
+        book.Clear();
+        Assert.DoesNotContain("imbalance", h.Eval(node, 3).Keys);
+    }
+
     [Fact]
     public void Funding_horizon_uses_tick_time()
     {

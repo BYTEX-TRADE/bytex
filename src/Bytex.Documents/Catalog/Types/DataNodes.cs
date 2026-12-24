@@ -402,10 +402,12 @@ internal static class DataNodes
                 ctx.Set("bestAsk", ask.Value);
             }
 
-            if (book.BestBidSize is { } bidSize && book.BestAskSize is { } askSize)
+            decimal bidSize = book.BestBidSize?.Value ?? 0m;
+            decimal askSize = book.BestAskSize?.Value ?? 0m;
+            decimal total = bidSize + askSize;
+            if (total > 0m)
             {
-                decimal total = bidSize.Value + askSize.Value;
-                ctx.Set("imbalance", total == 0m ? 0m : (bidSize.Value - askSize.Value) / total);
+                ctx.Set("imbalance", (bidSize - askSize) / total);
             }
         }
     }
