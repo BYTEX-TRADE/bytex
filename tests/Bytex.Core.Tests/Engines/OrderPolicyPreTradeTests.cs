@@ -209,6 +209,33 @@ public class OrderPolicyPreTradeTests
         AssertDenied(h, order, expectedReason);
     }
 
+    [Theory]
+    [InlineData(false, "0.00", "PRICE_NOT_POSITIVE")]
+    [InlineData(true, "50000.001", "PRICE_PRECISION")]
+    [InlineData(false, "50000.01", "PRICE_INCREMENT")]
+    [InlineData(true, "500000.05", "PRICE_EXCEEDS_MAX")]
+    [InlineData(false, "0.95", "PRICE_LESS_THAN_MIN")]
+    public void Trailing_stop_activation_prices_obey_the_instrument_price_rules(bool limit, string activation, string expectedReason)
+    {
+        CurrencyPair instrument = TestInstruments.BtcUsdt(
+            minPrice: Price.Parse("1.00"), maxPrice: Price.Parse("500000.00"), priceIncrement: 0.05m);
+        Order Trailing(string id, Price? threshold)
+        {
+            var p = TestOrders.Params(id, instrument.Id, OrderSide.Buy, "1.000");
+            return limit
+                ? TrailingStopLimitOrder.Create(p, 100m, 5m, activationPrice: threshold)
+                : TrailingStopMarketOrder.Create(p, 100m, activationPrice: threshold);
+        }
+
+        RiskHarness h = HarnessWith(instrument);
+        Order order = Trailing("O-1", Price.Parse(activation));
+        h.Submit(order);
+        AssertDenied(h, order, expectedReason);
+
+        RiskHarness valid = HarnessWith(instrument);
+        AssertForwarded(valid, valid.SubmitList(Trailing("O-2", Price.Parse("50000.00")), Trailing("O-3", null)));
+    }
+
     [Fact]
     public void Stop_limit_with_a_valid_price_and_an_invalid_trigger_is_denied()
     {

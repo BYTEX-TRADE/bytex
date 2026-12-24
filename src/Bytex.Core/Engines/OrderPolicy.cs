@@ -683,6 +683,17 @@ public sealed class OrderPolicy : Component
             }
         }
 
+        Price? activation = order switch
+        {
+            TrailingStopMarketOrder market => market.ActivationPrice,
+            TrailingStopLimitOrder limit => limit.ActivationPrice,
+            _ => null,
+        };
+        if (activation is { } threshold && CheckPrice(instrument, threshold) is { } violation)
+        {
+            return violation;
+        }
+
         if (instrument.IsInverse && !order.IsQuoteQuantity)
         {
             Money face = instrument.NotionalValue(order.Quantity, Price.Zero(0), useQuoteForInverse: true);
