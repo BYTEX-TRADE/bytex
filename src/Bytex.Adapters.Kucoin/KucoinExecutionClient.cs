@@ -210,6 +210,12 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     private void HandleMatch(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
     {
+        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
+        if (instrument is null)
+        {
+            return;
+        }
+
         string tradeId = o.Str("tradeId");
         lock (_gate)
         {
@@ -217,12 +223,6 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             {
                 return;
             }
-        }
-
-        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
-        if (instrument is null)
-        {
-            return;
         }
 
         decimal price = o.Dec("matchPrice");

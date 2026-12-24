@@ -96,6 +96,43 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_match_can_be_replayed_once_after_the_instrument_is_loaded()
+    {
+        using var runtime = new TestTradingRuntime();
+        var client = new KucoinExecutionClient(new ClientId("KUCOIN"), new KucoinExecutionClientConfig
+        {
+            ApiKey = ApiKey, ApiSecret = ApiSecret, ApiPassphrase = Passphrase, BaseUrlHttp = OfflineVenue.Origin,
+        }, runtime.Services);
+        try
+        {
+            RecordingExecutionSink sink = new();
+            client.AttachSink(sink);
+            var handle = OfflineVenue.Delegate<Func<string, Task>>(client, "HandleMessageAsync");
+            var pair = Rig.Spot();
+            OrderFactory orders = new(runtime.Services.ModuleHostId, Rig.Strategy, runtime.Clock);
+            var order = orders.Limit(pair.Id, OrderSide.Buy, pair.MakeQuantity(0.5m), pair.MakePrice(50000m));
+            TrackedOrders.Accept(order, client.AccountId, "6720da3fa30a360007f5f832");
+            runtime.TradingRuntime.Cache.AddOrder(order);
+            string frame = KucoinPayloads.OrderChange(order.ClientOrderId.Value, "match", "match",
+                ",\"matchPrice\":\"49990\",\"matchSize\":\"0.2\",\"tradeId\":\"T-1\",\"liquidity\":\"taker\"");
+
+            await handle(frame);
+            Assert.Empty(sink.AllOrderEvents);
+            runtime.TradingRuntime.Cache.AddInstrument(pair);
+            await handle(frame);
+            await handle(frame);
+
+            var fill = Assert.IsType<OrderFilled>(Assert.Single(sink.AllOrderEvents));
+            Assert.Equal(new TradeId("T-1"), fill.TradeId);
+            Assert.Equal(0.2m, fill.LastQty.Value);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Maker_fee_overrides_ambiguous_spot_liquidity()
     {
         await using Rig rig = await new Rig().ConnectAsync();
