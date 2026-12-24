@@ -211,6 +211,33 @@ public class RuntimeModuleTests
         Assert.False(f.Bus.HasSubscribers(Topics.Signal("momentum")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Disposing_an_active_module_releases_its_resources_even_if_OnStop_throws(bool degraded)
+    {
+        Fixture f = new();
+        ProbeRuntimeModule module = f.Running();
+        module.DoSubscribeQuotes(TestIds.BtcUsdt);
+        module.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+        if (degraded)
+        {
+            module.Degrade();
+        }
+
+        module.Calls.Clear();
+        module.ThrowIn = "OnStop";
+        var error = Assert.Throws<InvalidOperationException>(module.Dispose);
+
+        Assert.Equal("OnStop failed", error.Message);
+        Assert.False(f.Bus.HasSubscribers(Topics.Quotes(TestIds.BtcUsdt)));
+        Assert.Empty(f.Clock.TimerNames);
+        Assert.True(module.IsDisposed);
+        module.Dispose();
+        Assert.Equal(["OnStop", "OnDispose"], module.Calls);
+        Assert.IsType<UnsubscribeQuoteTicks>(Assert.Single(f.DataCommands.Skip(1)));
+    }
+
     [Fact]
     public void Throwing_handler_faults_only_its_own_runtimeModule()
     {
