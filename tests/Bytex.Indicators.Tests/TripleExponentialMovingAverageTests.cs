@@ -1,3 +1,5 @@
+using Bytex.Indicators.Tests.Support;
+
 namespace Bytex.Indicators.Tests;
 
 // TEMA: 3 * EMA(x) - 3 * EMA(EMA(x)) + EMA(EMA(EMA(x))), with each stage seeded by its
@@ -32,6 +34,23 @@ public class TripleExponentialMovingAverageTests
             tema.UpdateRaw(closes[i]);
             Bytex.Indicators.Tests.Support.Check.Close(want[i], tema.Value, because: $"index {i}");
         }
+    }
+
+    [Fact]
+    public void It_tracks_a_steady_trend_more_closely_than_the_plain_EMA()
+    {
+        // TEMA's 3, -3, 1 combination cancels the steady-state lag of all three EMA stages
+        // on a unit ramp; the plain EMA keeps the (N - 1) / 2 lag.
+        TripleExponentialMovingAverage tema = new(10);
+        ExponentialMovingAverage ema = new(10);
+        for (int i = 1; i <= 200; i++)
+        {
+            tema.UpdateRaw(i);
+            ema.UpdateRaw(i);
+        }
+
+        Assert.True(Math.Abs(200m - tema.Value) < 0.000001m, $"TEMA lag {200m - tema.Value}");
+        Check.Close(4.5m, 200m - ema.Value, 0.000001m);
     }
 
     [Fact]
