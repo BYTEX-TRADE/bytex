@@ -30,7 +30,7 @@ internal sealed class RedisStore : IRedisStore
     public byte[]? StringGet(string key)
     {
         RedisValue value = _db.StringGet(key);
-        return value.HasValue ? (byte[])value! : null;
+        return value.IsNull ? null : (byte[])value!;
     }
 
     public void StringSet(string key, byte[] value) => _db.StringSet(key, value);

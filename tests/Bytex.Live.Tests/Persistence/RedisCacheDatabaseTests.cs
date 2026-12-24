@@ -247,6 +247,31 @@ public sealed class RedisCacheDatabaseTests
     }
 
     [Fact]
+    public void An_empty_Redis_value_survives_a_cache_reload_and_a_missing_key_stays_null()
+    {
+        var database = System.Reflection.DispatchProxy.Create<StackExchange.Redis.IDatabase, StringReplies>();
+        using var db = new RedisCacheDatabase(_config, new RedisStore(database));
+
+        Assert.Null(db.Get("missing"));
+        Assert.Equal(Array.Empty<byte>(), db.Get("empty"));
+    }
+
+    private class StringReplies : System.Reflection.DispatchProxy
+    {
+        protected override object Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != nameof(StackExchange.Redis.IDatabase.StringGet))
+            {
+                throw new NotSupportedException();
+            }
+
+            return args![0]!.ToString()!.EndsWith(":empty", StringComparison.Ordinal)
+                ? (StackExchange.Redis.RedisValue)Array.Empty<byte>()
+                : StackExchange.Redis.RedisValue.Null;
+        }
+    }
+
+    [Fact]
     public void A_general_value_is_returned_byte_for_byte_and_an_unknown_key_is_null()
     {
         (RedisCacheDatabase db, _) = New();
