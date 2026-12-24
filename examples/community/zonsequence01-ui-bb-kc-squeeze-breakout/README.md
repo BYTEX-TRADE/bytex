@@ -1,7 +1,7 @@
 # Bollinger-Keltner Squeeze Breakout (ADX Filtered)
 
 ## Trading Idea
-Captures volatility expansion breakouts after periods of compression ("squeeze release"). A squeeze is detected when the upper Bollinger Band (20, 2.0) compresses inside the upper Keltner Channel (20, 2.0, ATR 14) on the preceding bar (`flow.delay(1)`). When price breaks and closes above the upper Bollinger Band while ADX(14) > 18 and `+DI > -DI`, the strategy enters long.
+Captures volatility expansion breakouts after periods of compression ("squeeze release"). A squeeze is detected when the upper Bollinger Band (20, 2.0) compresses inside the upper Keltner Channel (20, 2.0, ATR 14) on the preceding bar (`flow.delay(1)`). When price breaks and closes above the upper Bollinger Band while ADX(14) > 22 and `+DI > -DI`, the strategy enters long.
 
 ## Market & Timeframe
 - **Market**: Binance Spot `BTCUSDT` (`bx-market:v2/BINANCE/BTCUSDT`)
@@ -12,14 +12,14 @@ Captures volatility expansion breakouts after periods of compression ("squeeze r
 - **Entry (Long, only when flat)**:
   1. Previous bar was in volatility compression (`BB.upper < KC.upper` delayed 1 bar via `flow.delay`)
   2. Current bar closes above `BB.upper` (`cond.cross` confirmed at `barClose`)
-  3. `ADX(14) > 18` and `+DI > -DI`
+  3. `ADX(14) > 22` and `+DI > -DI`
   4. Risk gates pass: `risk.cooldown` (6 bars after stop-out) and `risk.dailyLoss` (2,000 USDT daily cap)
 - **Position Sizing**: `riskPercent = 1.0%` of equity sized against the Bollinger middle band / ATR
 - **Exit (`risk.exit`)**:
-  - Stop-loss: `2.0 × ATR(14)` below entry
+  - Stop-loss: `3.0 × ATR(14)` below entry
   - Take-profit: `2.5R`
   - Breakeven trail: activated after `+1.0R`
-  - Time stop: `72` bars (3 days)
+  - Time stop: `240` bars (10 days)
 
 ## Reproducible Dataset
 
@@ -66,8 +66,8 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/zonse
 
 ## Verified Backtest Results (`result.json`)
 - **Period**: `2026-01-01T00:00:00Z` → `2026-03-25T07:00:00Z` (2,000 bars)
-- **Orders**: `51` | **Positions**: `17` (17 closed, 0 open) | **Win rate**: `17.6%`
-- **Starting Balance**: `100,000.00 USDT` → **Ending Balance**: `91,410.73 USDT`
-- **Realized / Total PnL**: `-8,589.27 USDT` (`-8.59%`) | **Total Commissions**: `2,308.76 USDT`
-- **Max Drawdown**: `11,157.25 USDT` (`10.90%`) | **Profit Factor**: `0.38`
+- **Orders**: `31` | **Positions**: `10` (9 closed, 1 open) | **Win rate**: `33.3%` (closed positions)
+- **Starting Balance**: `100,000.00 USDT` → **Ending Equity**: `104,625.30 USDT` (cash `62,261.38 USDT` plus `0.59729 BTC` still held in the open position)
+- **Realized / Total PnL**: `+4,625.30 USDT` (`+4.63%`) | **Total Commissions**: `1,173.03 USDT`
+- **Max Drawdown**: `5,186.25 USDT` (`4.92%`) | **Sharpe**: `1.47` | **Sortino**: `2.61` | **Profit Factor**: `2.05`
 - **Determinism**: Re-running produces bit-for-bit identical orders, positions, PnL, and equity curve.

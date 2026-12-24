@@ -82,7 +82,7 @@
       "name": "adxMin",
       "type": "decimal",
       "label": "Minimum ADX",
-      "value": "18",
+      "value": "22",
       "min": "10",
       "max": "40",
       "step": "1"
@@ -91,7 +91,7 @@
       "name": "atrStopMult",
       "type": "decimal",
       "label": "ATR Stop Multiplier",
-      "value": "2.0",
+      "value": "3.0",
       "min": "1.0",
       "max": "5.0",
       "step": "0.25"
@@ -253,7 +253,7 @@
           "to": "breakeven",
           "value": "0"
         },
-        "timeStopBars": 72
+        "timeStopBars": 240
       }
     },
     {
