@@ -742,6 +742,11 @@ internal static class ActionNodes
             _pendingPlaced = false;
             _rungs.Clear();
             _prices.Clear();
+            if (state.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
             if (state.TryGetProperty("managed", out JsonElement managed) && managed.ValueKind == JsonValueKind.String)
             {
                 _managed = new PositionId(managed.GetString()!);
@@ -752,8 +757,13 @@ internal static class ActionNodes
             {
                 foreach (JsonElement detail in orders.EnumerateArray())
                 {
+                    if (detail.ValueKind != JsonValueKind.Object || !detail.TryGetProperty("order", out JsonElement orderEl) || orderEl.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
                     TrackedOrder tracked = new();
-                    tracked.Load(detail.GetProperty("order"));
+                    tracked.Load(orderEl);
                     _rungs.Add(tracked);
                     if (tracked.Id is { } id && detail.TryGetProperty("price", out JsonElement price) && price.ValueKind == JsonValueKind.Number)
                     {
