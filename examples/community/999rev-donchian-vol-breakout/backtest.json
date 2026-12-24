@@ -1,0 +1,54 @@
+{
+  "engine": {
+    "runId": "donchian-vol-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Community.DonchianVolBreakout.DonchianVolBreakout",
+      "payload": {
+        "strategyId": "DonchianVolBreakout-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "donchianPeriod": 100,
+        "exitPeriod": 50,
+        "atrPeriod": 14,
+        "rsiPeriod": 14,
+        "minAtrPercent": 0.001,
+        "rsiCeiling": 75,
+        "atrStopMultiple": 2.5,
+        "cooldownBars": 50,
+        "tradeSize": 0.5
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
