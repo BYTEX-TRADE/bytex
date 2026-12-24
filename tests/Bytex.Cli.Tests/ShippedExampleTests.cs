@@ -42,6 +42,12 @@ public sealed class ShippedExampleTests
                 continue;
             }
 
+            // Engine-generated run results are deliverables, not CLI input configurations.
+            if (string.Equals(Path.GetFileName(relative), "result.json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             yield return relative;
         }
     }
