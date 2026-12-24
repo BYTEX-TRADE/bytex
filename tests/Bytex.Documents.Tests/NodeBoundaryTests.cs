@@ -286,4 +286,29 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Position_node_load_state_handles_explicit_json_null_without_throwing()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("data.position");
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(node);
+        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse("""
+        {
+            "tracked": null,
+            "previousSize": null,
+            "pendingExit": null,
+            "pendingExitTs": null,
+            "lastExitPrice": null,
+            "lastExitIndex": null,
+            "lastExitTs": null,
+            "openedAt": null,
+            "adds": null
+        }
+        """);
+        stateful.LoadState(doc.RootElement);
+
+        var eval = h.Eval(node, 1);
+        Assert.NotNull(eval);
+    }
 }
