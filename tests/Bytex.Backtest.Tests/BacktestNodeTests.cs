@@ -310,6 +310,44 @@ public sealed class BacktestNodeTests : IDisposable
         Assert.Contains("candles", error.Message, StringComparison.Ordinal);
     }
 
+    private sealed class FailingSecondProvider : IStrategyProvider
+    {
+        private readonly EmaCrossProvider _inner = new();
+
+        internal Core.Trading.Strategy? First { get; private set; }
+
+        public string Id => _inner.Id;
+        public IReadOnlyList<StrategyDescriptor> Describe() => _inner.Describe();
+        public ValidationResult Validate(StrategyDefinition definition) => _inner.Validate(definition);
+
+        public Core.Trading.Strategy Create(StrategyDefinition definition)
+        {
+            if (First is not null)
+            {
+                throw new InvalidOperationException("Second strategy failed");
+            }
+
+            First = _inner.Create(definition);
+            return First;
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_engine_build_disposes_strategies_that_were_already_registered()
+    {
+        BacktestNode node = new();
+        FailingSecondProvider provider = new();
+        node.Registry.AddStrategyProvider(provider);
+        var run = GoldenRun("failed-build");
+        run = run with { Data = [], Strategies = [run.Strategies[0], run.Strategies[0]] };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => node.BuildEngineAsync(run));
+
+        Assert.Equal("Second strategy failed", error.Message);
+        Assert.NotNull(provider.First);
+        Assert.True(provider.First.IsDisposed);
+    }
+
     [Fact]
     public async Task Strategy_from_an_unregistered_provider_is_rejected()
     {
