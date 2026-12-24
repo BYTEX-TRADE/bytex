@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace VolumeReclaim;
@@ -69,6 +70,25 @@ internal static class Checks
         }
 
         Console.WriteLine("Passed warmup, signal, stop, three resolutions and 20,000 sizing cases.");
+        var saved = Executions();
+        Require(saved.Length == 85 && saved.Select(t => (t.Run, t.BuyUtcSeconds)).Distinct().Count() == saved.Length,
+            "Expected one row per executed entry");
+        foreach (var group in saved.GroupBy(t => t.Run))
+        {
+            var (count, net, best) = group.Key switch
+            {
+                "volume-reclaim" => (23, 106.40m, 69.42m),
+                "hourly" => (7, 271.67m, 172.31m),
+                "quarter" => (7, 130.16m, 70.30m),
+                "hourly-recent" => (24, 106.82m, 70.94m),
+                "quarter-recent" => (24, 49.72m, 49.39m),
+                _ => throw new InvalidDataException("Unexpected run " + group.Key),
+            };
+            Require(group.Count() == count, "Incomplete run " + group.Key);
+            CostTest(group.ToArray(), net, best);
+        }
+        PairedExclusions(saved, "");
+        PairedExclusions(saved, "-recent");
     }
 
     // Short, fully specified execution scenarios. No borrowed market history.
@@ -180,8 +200,65 @@ internal static class Checks
 
     // Check the five BTC replays together. A partially filled buy can be "expired".
     // Match the sell to the inventory, without relying on a status-string count.
+    // Each of these five BTC runs has one buy fill and one sell fill per position.
+    // Quantities reflect partial purchases. The adverse engine fixtures can have multiple exits.
+    private sealed record Execution(string Run, long BuyUtcSeconds, decimal Quantity, decimal Buy, decimal Sell,
+        decimal BuyFee, decimal SellFee)
+    {
+        internal decimal Net => decimal.Round(Quantity * (Sell - Buy), 2, MidpointRounding.ToEven) - BuyFee - SellFee;
+        internal decimal Turnover => Quantity * (Buy + Sell);
+    }
+
+    private static Execution[] Executions() =>
+        JsonSerializer.Deserialize<Execution[]>(File.ReadAllText(Path.Combine(Program.Entry, "executions.json")))!;
+
+    private static void CostTest(Execution[] trades, decimal net, decimal best)
+    {
+        Require(trades.Length > 1 && trades.All(t => t.Quantity > 0 && t.Buy > 0 && t.Sell > 0 &&
+            t.BuyFee >= 0 && t.SellFee >= 0) && trades.Sum(t => t.Net) == net, "USD trade reconciliation");
+        var winner = trades.MaxBy(t => t.Net)!;
+        Require(winner.Net == best && best > 0, "Largest winner mismatch");
+        decimal total = trades.Sum(t => t.Turnover);
+        // Drop both sides of that same trade, including fees, before charging any incremental costs.
+        decimal retained = total - winner.Turnover;
+        decimal left = net - best;
+        decimal perBp = retained / 10_000m;
+        Console.WriteLine($"{winner.Run} net {net:F2} USD. Extra break-even cost {net * 10_000m / total:F2} bp per side.");
+        Console.WriteLine($"  Without the best trade, {left:F2} USD on {retained:F2} USD turnover, {left / perBp:F2} bp to break even. " +
+            $"An extra 1 bp leaves {left - perBp:F2} USD and 10 bp leaves {left - 10m * perBp:F2} USD.");
+    }
+
+    private static void PairedExclusions(Execution[] trades, string suffix)
+    {
+        var hour = trades.Where(t => t.Run == "hourly" + suffix).ToDictionary(t => t.BuyUtcSeconds);
+        var quarter = trades.Where(t => t.Run == "quarter" + suffix).ToDictionary(t => t.BuyUtcSeconds);
+        Require(hour.Keys.ToHashSet().SetEquals(quarter.Keys), "Different hourly and 15-minute entries");
+        var dates = new[] { hour.Values.MaxBy(t => t.Net)!.BuyUtcSeconds,
+            quarter.Values.MaxBy(t => t.Net)!.BuyUtcSeconds }.Distinct().ToArray();
+
+        void Exclude(long[] removed)
+        {
+            var kept = hour.Keys.Except(removed).ToArray();
+            var labels = removed.Select(t => DateTimeOffset.FromUnixTimeSeconds(t).ToString("yyyy-MM-dd"));
+            Console.WriteLine($"Exclude {string.Join(" and ", labels)} UTC from both. " +
+                $"Hourly {kept.Sum(t => hour[t].Net):F2} USD, 15m {kept.Sum(t => quarter[t].Net):F2} USD.");
+        }
+
+        foreach (long date in dates)
+        {
+            Exclude([date]);
+        }
+
+        if (dates.Length > 1)
+        {
+            Exclude(dates);
+        }
+    }
+
     internal static void CompareBars(string root)
     {
+        var saved = Executions();
+        var reproduced = new List<Execution>();
         long[] Times(string id, int minutes, int attempts, int filled, int partial)
         {
             var report = JsonNode.Parse(File.ReadAllText(Path.Combine(root, id, "result.json")))!;
@@ -215,12 +292,17 @@ internal static class Checks
                     Read(buy, "lastPx") <= p && sell["side"]!.GetValue<string>() == "sell" &&
                     at == order["tsLast"]!.GetValue<long>(), id + " timing, price or protection");
                 stressed.Add(q * (Read(sell, "lastPx") * 0.995m * 0.998m - p * 1.002m));
+                Require(buy["side"]!.GetValue<string>() == "buy" && at % 1_000_000_000L == 0 &&
+                    sell["eventTime"]!.GetValue<long>() >= at, id + " fill order");
+                reproduced.Add(new(id, at / 1_000_000_000L, q, Read(buy, "lastPx"), Read(sell, "lastPx"),
+                    Read(buy, "commission"), Read(sell, "commission")));
                 timestamps.Add(at);
             }
 
             var usd = report["currencies"]!.AsArray().Single(c => c!["currency"]!.GetValue<string>() == "USD")!;
             decimal net = usd["totalPnl"]!.GetValue<decimal>();
             decimal best = report["trades"]!["largestWinner"]!.GetValue<decimal>();
+            CostTest(reproduced.TakeLast(filled).ToArray(), net, best);
             Console.WriteLine($"{id} net {net:F2}, without best {net - best:F2}, stressed {stressed.Sum():F2}, " +
                 $"stressed without best {stressed.Sum() - stressed.Max():F2}");
             return timestamps.ToArray();
@@ -229,6 +311,8 @@ internal static class Checks
         Times("volume-reclaim", 360, 50, 23, 0);
         Require(Times("hourly", 60, 19, 7, 0).SequenceEqual(Times("quarter", 15, 19, 7, 2)), "Earlier entry times");
         Require(Times("hourly-recent", 60, 52, 24, 0).SequenceEqual(Times("quarter-recent", 15, 52, 24, 3)), "Recent entry times");
+        Require(saved.SequenceEqual(reproduced), "Saved executions differ from the engine results");
+        Console.WriteLine($"Matched {saved.Length} recorded round trips against five engine runs.");
     }
 
     internal static void Compare(string path)

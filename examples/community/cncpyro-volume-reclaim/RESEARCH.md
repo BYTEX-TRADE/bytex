@@ -18,6 +18,37 @@ Both [Bitstamp](https://www.bitstamp.net/api/) feeds use the same daily decision
 
 The two Bitstamp resolutions agreed on entry times and trade prices within each period. Some stop times differ. The public candles are not exact resamplings of one another. Grouping by UTC hour gives three OHLC mismatches in the older period and seven in the recent one. Both series cover every interval. Provider-reported zero-volume bars remain in the inputs.
 
+### What would erase the gain?
+
+**Compare the same entries first.** Each pair of Bitstamp runs has identical entry timestamps, but the best trades differ. `check` matches entries by UTC second and removes each winning timestamp from both runs, then both timestamps together. Amounts include the original fees. All other fills stay in place.
+
+| Buy dates omitted from both runs (UTC) | Hourly net USD | 15-minute net USD |
+| --- | ---: | ---: |
+| 2023-10-19 | +35.88 | +44.28 |
+| 2024-02-07 | +57.43 | +0.33 |
+| Both recent dates | **−13.51** | **−5.11** |
+| 2019-03-06 | +99.36 | +84.60 |
+| 2020-10-22 | +201.37 | +59.86 |
+| Both earlier dates | +29.06 | +14.30 |
+
+Omitting the October 2023 entry reverses which recent run looks better. These dates were chosen after seeing the outcomes. The table measures concentration and cannot tell us which interval will perform better in the future.
+
+**Test costs within each run.** This second test drops each run’s own best entry, so the hourly and 15-minute exclusions now differ.
+
+The check below keeps simulated prices and filled quantities fixed. In each run, remove the trade with the highest net P&L. Also remove its turnover and both commissions. Add the same incremental cost to each remaining purchase and sale. A basis point (bp) is 0.01% of the amount traded. The last two columns show separate scenarios.
+
+| Run | Remaining turnover USD | Remaining net USD | Extra bp per side to break even | Net at +1 bp USD | Net at +10 bp USD |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Coinbase 6h | 4,045.67 | +36.98 | 91.41 | +36.58 | +32.93 |
+| Bitstamp 1h recent | 4,397.80 | +35.88 | 81.59 | +35.44 | +31.48 |
+| Bitstamp 15m recent | 3,758.03 | +0.33 | **0.88** | **−0.05** | −3.43 |
+| Bitstamp 1h earlier | 1,053.00 | +99.36 | 943.59 | +99.25 | +98.31 |
+| Bitstamp 15m earlier | 848.11 | +59.86 | 705.81 | +59.78 | +59.01 |
+
+Run `dotnet run --project examples/community/cncpyro-volume-reclaim -- check` from the repository root. [executions.json](executions.json) contains the 85 simulated round trips in five overlapping runs. Each row records the entry time in UTC seconds, BTC filled, buy and sell prices in USD and each USD fee. The compact replay needs no market connection after the project builds. The full `compare` command below matches every row against new engine outputs.
+
+For each trade, round the price difference times filled BTC to cents, ties to even, then subtract both recorded fees. Turnover sums quantity times the sum of buy and sell prices. Divide remaining net by remaining turnover and multiply by 10,000 for the break-even cost. Only the final scenario totals are rounded to cents. The 15-minute recent result depends on a $49.39 winner out of $49.72 net. This sensitivity test does not rerun later order decisions or estimate actual slippage. Repeated dates across resolutions do not count as independent observations.
+
 ### Test the dependence on one winning trade
 
 The stress calculation uses the existing quantities and timestamps. Pay the full buy limit on each filled order, reduce sale prices by 0.5%, charge 0.2% each way and round only the sum. The last column removes the largest **repriced** winner. This arithmetic cannot predict how fills would change in a real order book.

@@ -6,6 +6,10 @@ This is a C# community strategy for the Bytex backtest engine. It uses one long 
 
 ## Try it
 
+**Start with the first command alone.** After the build, `check` replays [85 simulated round trips](executions.json) without any candle downloads. It answers a practical question. If the best trade never filled, how much more could execution cost before the strategy broke even?
+
+The two 2021–November 2026 Bitstamp runs had **different best trades**. Removing the 15-minute run’s best trade leaves $0.33 in that run. An additional 0.01% cost on each remaining fill turns it into a $0.05 loss. Removing both winning dates from both runs leaves **−$13.51 hourly and −$5.11 at 15 minutes**. I would want prospective fill measurements before trusting either result. [Check the paired dates and costs](RESEARCH.md#what-would-erase-the-gain).
+
 From the repository root on this branch, with .NET 10. Tested on Windows x64 using SDK 10.0.405 against engine commit [9a6856b](https://github.com/BYTEX-TRADE/bytex/commit/9a6856b11a0cf7aad80eb03e0866953200437563). The first build restores the engine's dependencies.
 
 ```sh
