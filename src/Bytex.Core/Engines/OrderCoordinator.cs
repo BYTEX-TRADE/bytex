@@ -734,7 +734,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// </summary>
     private void Release(Order held, Price at, ClientId? clientId)
     {
-        OrderReleased released = new(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, at, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp);
+        OrderReleased released = new(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, at, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp)
+        {
+            HeldType = held.Type,
+        };
         Process(released);
         if (held.Status != OrderStatus.Released)
         {
