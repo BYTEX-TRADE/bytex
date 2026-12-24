@@ -178,10 +178,16 @@ public sealed class TwapSchedule : OrderSchedule
     private static string TimerFor(ClientOrderId parentId) => "twap-" + parentId.Value;
 
     /// <summary>A time span the order carries for itself, or null when it leaves the pace to the configuration.</summary>
-    private static TimeSpan? Span(Order order, string key) =>
-        order.OrderScheduleParams is { } p && p.TryGetValue(key, out string? text) && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan span)
-            ? span
-            : null;
+    private static TimeSpan? Span(Order order, string key)
+    {
+        if (order.OrderScheduleParams is not { } parameters || !parameters.TryGetValue(key, out string? text))
+        {
+            return null;
+        }
+
+        // Only an omitted override inherits the configured pace. Invalid values fail the positive-span check.
+        return TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan span) ? span : TimeSpan.Zero;
+    }
 
     /// <summary>
     /// Divide the full size into tradable lots and distribute the remainder over distinct slices.

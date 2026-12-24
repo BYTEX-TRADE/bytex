@@ -238,6 +238,28 @@ public class OrderScheduleTests
         Assert.Equal("P-E1", f.Algorithm.SpawnIdentifier(parent));
     }
 
+    [Theory]
+    [InlineData(TwapSchedule.HorizonParam)]
+    [InlineData(TwapSchedule.IntervalParam)]
+    public void Malformed_twap_pace_cancels_the_parent_before_any_slice_is_sent(string key)
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        MarketOrder parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            orderScheduleId: schedule.OrderScheduleId,
+            orderScheduleParams: new Dictionary<string, string> { [key] = "00:xx:00" });
+
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + schedule.Config.Horizon);
+
+        Assert.Equal(0m, h.Client.Received<SubmitOrder>().Sum(c => c.Order.Quantity.Value));
+        Assert.Equal(OrderStatus.Canceled, parent.Status);
+        Assert.Empty(schedule.Working);
+        Assert.Empty(h.Cache.OrdersForExecSpawn(parent.ClientOrderId));
+    }
+
     [Fact]
     public void Reset_discards_pending_pieces_and_their_timers()
     {
