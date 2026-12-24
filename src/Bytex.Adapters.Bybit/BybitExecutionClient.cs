@@ -509,6 +509,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Bybit requires a price, quantity, or trigger price to amend an order", Clock.Timestamp);
+            return;
+        }
+
         if (Find(command.MarketKey) is { } instrument && !BybitVenue.IsValidPremium(instrument, command.Price))
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
