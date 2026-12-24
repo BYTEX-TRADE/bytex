@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Engine and SDK
+
+- Add the Vortex indicator as `VortexIndicator`, available from the built-in factory as `VORTEX`.
+
 ## [1.0.1]
 
 ### Engine and SDK

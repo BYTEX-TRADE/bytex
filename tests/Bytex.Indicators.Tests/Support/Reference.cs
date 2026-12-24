@@ -330,6 +330,31 @@ internal static class Reference
         return (plusDi, minusDi, adx);
     }
 
+    /// <summary>Vortex lines: the last N movements against the previous bar's opposite extreme, over the last N true ranges.</summary>
+    public static (decimal?[] Plus, decimal?[] Minus) Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = TrueRange(bars);
+        decimal?[] plus = new decimal?[bars.Count];
+        decimal?[] minus = new decimal?[bars.Count];
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal up = 0m;
+            decimal down = 0m;
+            decimal range = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                up += Math.Abs(bars[j].High - bars[j - 1].Low);
+                down += Math.Abs(bars[j].Low - bars[j - 1].High);
+                range += tr[j];
+            }
+
+            plus[i] = up / range;
+            minus[i] = down / range;
+        }
+
+        return (plus, minus);
+    }
+
     /// <summary>
     /// Chande's Aroon over the last period + 1 bars: 100 * (period - bars since the extreme) / period.
     /// When the extreme occurs more than once the most recent occurrence counts (the TA-Lib rule).
