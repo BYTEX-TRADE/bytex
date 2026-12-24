@@ -1,0 +1,508 @@
+{
+  "schemaVersion": "2.0",
+  "id": "liquidity-refill-impact-normalization",
+  "name": "Liquidity refill: price-impact normalization",
+  "description": "Long-only BTCUSDT 4h. A negative illiquidity shock (squared Amihud-style price impact per USDT traded, z-scored over 30 days, above +2 while the bar fell) arms a 2-day window. Entry only when impact has normalized below its 30-day mean, traded volume is still above its mean (participation stayed), and price is above its 60-day mean (structural uptrend, no falling knives). 1% risk per trade, 2 ATR stop, 2R target, 7-day time stop, 2-day cooldown after a losing close.",
+  "metadata": {
+    "tags": [
+      "liquidity",
+      "price-impact",
+      "amihud",
+      "volume"
+    ],
+    "difficulty": "moderate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 240,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Impact/volume z-score window (bars, 180 = 30d)",
+      "value": "180",
+      "min": "60",
+      "max": "720",
+      "step": "30"
+    },
+    {
+      "name": "shockZ",
+      "type": "decimal",
+      "label": "Illiquidity shock threshold (impact z)",
+      "value": "2",
+      "min": "1",
+      "max": "4",
+      "step": "0.25"
+    },
+    {
+      "name": "normalZ",
+      "type": "decimal",
+      "label": "Impact normalized below (z)",
+      "value": "0",
+      "min": "-2",
+      "max": "2",
+      "step": "0.25"
+    },
+    {
+      "name": "volZ",
+      "type": "decimal",
+      "label": "Volume participation above (z)",
+      "value": "0",
+      "min": "-2",
+      "max": "2",
+      "step": "0.25"
+    },
+    {
+      "name": "armBars",
+      "type": "int",
+      "label": "Refill window after shock (bars, 12 = 2d)",
+      "value": "12",
+      "min": "3",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "smaPeriod",
+      "type": "int",
+      "label": "Structural regime mean (bars, 360 = 60d)",
+      "value": "360",
+      "min": "90",
+      "max": "1080",
+      "step": "30"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": 1
+      }
+    },
+    {
+      "id": "rocSq",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply"
+      }
+    },
+    {
+      "id": "dollarVol",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply"
+      }
+    },
+    {
+      "id": "impact",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "impactZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "volumeZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "sma",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "smaPeriod"
+        }
+      }
+    },
+    {
+      "id": "shockImpact",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "shockZ"
+        }
+      }
+    },
+    {
+      "id": "shockDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": 0
+      }
+    },
+    {
+      "id": "shock",
+      "type": "cond.all"
+    },
+    {
+      "id": "armTimeout",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "armBars"
+        }
+      }
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "normalized",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "normalZ"
+        }
+      }
+    },
+    {
+      "id": "participation",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "volZ"
+        }
+      }
+    },
+    {
+      "id": "regime",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 42
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "sma:bars"
+    },
+    {
+      "from": "roc:value",
+      "to": "rocSq:a"
+    },
+    {
+      "from": "roc:value",
+      "to": "rocSq:b"
+    },
+    {
+      "from": "bars:volume",
+      "to": "dollarVol:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "dollarVol:b"
+    },
+    {
+      "from": "rocSq:value",
+      "to": "impact:a"
+    },
+    {
+      "from": "dollarVol:value",
+      "to": "impact:b"
+    },
+    {
+      "from": "impact:value",
+      "to": "impactZ:value"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volumeZ:value"
+    },
+    {
+      "from": "impactZ:value",
+      "to": "shockImpact:a"
+    },
+    {
+      "from": "roc:value",
+      "to": "shockDown:a"
+    },
+    {
+      "from": "shockImpact:out",
+      "to": "shock:a"
+    },
+    {
+      "from": "shockDown:out",
+      "to": "shock:b"
+    },
+    {
+      "from": "shock:out",
+      "to": "armTimeout:since"
+    },
+    {
+      "from": "shock:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "armTimeout:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "impactZ:value",
+      "to": "normalized:a"
+    },
+    {
+      "from": "volumeZ:value",
+      "to": "participation:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "regime:a"
+    },
+    {
+      "from": "sma:value",
+      "to": "regime:b"
+    },
+    {
+      "from": "armed:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "normalized:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "participation:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "regime:out",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "atrDist:value",
+      "to": "stopLevel:b"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "shockImpact",
+        "shockDown",
+        "shock",
+        "armTimeout",
+        "armed",
+        "normalized",
+        "participation",
+        "regime",
+        "entryCore",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
