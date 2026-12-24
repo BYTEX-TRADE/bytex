@@ -1,0 +1,2 @@
+# Text files stay LF on every checkout, so a SHA-256 of a committed file is the same everywhere.
+* text eol=lf

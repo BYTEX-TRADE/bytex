@@ -1,0 +1,52 @@
+{
+  "engine": {
+    "runId": "sireadell-poker-regret",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/poker-regret/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/poker-regret/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.PokerRegret.PokerRegretStrategy",
+      "payload": {
+        "strategyId": "PokerRegret-001",
+        "btcMarket": "bx-market:v2/BINANCE/BTCUSDT",
+        "btcCandles": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "ethMarket": "bx-market:v2/BINANCE/ETHUSDT",
+        "ethCandles": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+        "rule": "regret",
+        "maxInvested": 0.6,
+        "rebalanceBand": 0.05,
+        "stopFraction": 0.15,
+        "coolOffDays": 3,
+        "brakeDrawdown": 0.25,
+        "brakeDays": 30,
+        "mixBtc": 0,
+        "mixEth": 0
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

@@ -1,0 +1,5 @@
+3255 days, 15897420 spans compared, 0 failures
+largest regret over any span 1.9909, bound 2.2761
+daily returns added up: rule 3.2506, cash 0, BTC 3.3397, ETH 3.9916
+PASS the ledger's daily moves are the ones in the catalog: 0 differ
+PASS mark 1: the promise, over every pair of days and every move

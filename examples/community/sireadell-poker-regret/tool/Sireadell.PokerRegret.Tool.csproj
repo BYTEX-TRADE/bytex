@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.PokerRegret.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The strategy leaves the engine out of its own output; this program needs it, and gets it from here. -->
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <!-- The day clock and the regret book are the strategy's own. The checker of the promise does its own arithmetic. -->
+    <ProjectReference Include="../strategy/Sireadell.PokerRegret.csproj" />
+  </ItemGroup>
+
+</Project>
