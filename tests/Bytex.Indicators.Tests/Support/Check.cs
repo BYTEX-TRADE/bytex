@@ -33,6 +33,7 @@ internal static class Check
         BollingerBands bb => [bb.Upper, bb.Middle, bb.Lower, bb.Width],
         KeltnerChannel kc => [kc.Upper, kc.Middle, kc.Lower],
         DonchianChannel dc => [dc.Upper, dc.Middle, dc.Lower],
+        VortexIndicator v => [v.PlusVi, v.MinusVi, v.Value],
         AverageDirectionalIndex adx => [adx.Value, adx.PlusDi, adx.MinusDi],
         AroonOscillator aroon => [aroon.AroonUp, aroon.AroonDown, aroon.Value],
         Ichimoku ichimoku => [ichimoku.ConversionLine, ichimoku.BaseLine, ichimoku.SpanAAhead, ichimoku.SpanBAhead, ichimoku.CloudTop, ichimoku.CloudBottom, ichimoku.ChikouReference],
