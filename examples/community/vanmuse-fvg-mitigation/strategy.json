@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vanmuse-fvg-mitigation",
+  "name": "FVG mitigation in an uptrend",
+  "description": "Waits for a bullish fair value gap in an established uptrend, rests a post-gap limit order at the gap midpoint, and holds for a 2R target with a 2 ATR stop and an 18-bar time stop. Long only, one position at a time.",
+  "metadata": {
+    "template": false,
+    "tags": ["fvg", "fair-value-gap", "mitigation", "trend", "limit-entry"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/OKX/BTC-USDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "gapAtr", "type": "decimal", "label": "Minimum gap (ATR)", "value": "0.15", "min": "0.01", "max": "2", "step": "0.05" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Target (R)", "value": "2", "min": "1", "max": "4", "step": "0.5" },
+    { "name": "validBars", "type": "int", "label": "Limit validity (bars)", "value": "4", "min": "1", "max": "12", "step": "1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "18", "min": "1", "max": "60", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ema50", "type": "ind.ema", "params": { "period": 50 } },
+    { "id": "ema200", "type": "ind.ema", "params": { "period": 200 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "prev1", "type": "level.prevBar", "params": { "back": 1 } },
+    { "id": "prev2", "type": "level.prevBar", "params": { "back": 2 } },
+    { "id": "gap", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "gapFloor", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "gapAtr" } } },
+    { "id": "gapOk", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "closeAboveEma50", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "emaStack", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "bullCandle", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "closeAbovePrev", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendGate", "type": "cond.all" },
+    { "id": "signal", "type": "cond.all" },
+    { "id": "halfGap", "type": "ind.math", "params": { "op": "multiply", "value": "0.5" } },
+    { "id": "entryPrice", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "riskDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopForSizing", "type": "ind.math", "params": { "op": "subtract" } },
+    {
+      "id": "buy", "type": "act.order",
+      "params": {
+        "side": "buy", "orderType": "limit", "tif": "gtc",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "100" },
+        "onlyWhenFlat": true, "postOnly": false, "reduceOnly": false,
+        "cancelAfterBars": { "$param": "validBars" }
+      }
+    },
+    {
+      "id": "protect", "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": false },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ema50:bars" },
+    { "from": "bars:bars", "to": "ema200:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "prev1:bars" },
+    { "from": "bars:bars", "to": "prev2:bars" },
+
+    { "from": "bars:low", "to": "gap:a" },
+    { "from": "prev2:high", "to": "gap:b" },
+    { "from": "atr:value", "to": "gapFloor:a" },
+    { "from": "gap:value", "to": "gapOk:a" },
+    { "from": "gapFloor:value", "to": "gapOk:b" },
+
+    { "from": "bars:close", "to": "closeAboveEma50:a" },
+    { "from": "ema50:value", "to": "closeAboveEma50:b" },
+    { "from": "ema50:value", "to": "emaStack:a" },
+    { "from": "ema200:value", "to": "emaStack:b" },
+    { "from": "bars:close", "to": "bullCandle:a" },
+    { "from": "bars:open", "to": "bullCandle:b" },
+    { "from": "bars:close", "to": "closeAbovePrev:a" },
+    { "from": "prev1:high", "to": "closeAbovePrev:b" },
+
+    { "from": "closeAboveEma50:out", "to": "trendGate:a" },
+    { "from": "emaStack:out", "to": "trendGate:b" },
+    { "from": "bullCandle:out", "to": "trendGate:c" },
+    { "from": "closeAbovePrev:out", "to": "trendGate:d" },
+    { "from": "gapOk:out", "to": "signal:a" },
+    { "from": "trendGate:out", "to": "signal:b" },
+    { "from": "signal:out", "to": "buy:trigger" },
+
+    { "from": "gap:value", "to": "halfGap:a" },
+    { "from": "prev2:high", "to": "entryPrice:a" },
+    { "from": "halfGap:value", "to": "entryPrice:b" },
+    { "from": "entryPrice:value", "to": "buy:price" },
+    { "from": "atr:value", "to": "riskDistance:a" },
+    { "from": "entryPrice:value", "to": "stopForSizing:a" },
+    { "from": "riskDistance:value", "to": "stopForSizing:b" },
+    { "from": "stopForSizing:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a gap", "nodes": ["gapOk", "closeAboveEma50", "emaStack", "bullCandle", "closeAbovePrev", "trendGate", "signal"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
