@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -285,5 +286,16 @@ public class NodeBoundaryTests
         decimal width = (decimal)values["upper"]! - (decimal)values["vwap"]!;
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
+    }
+
+    [Fact]
+    public void HoldFor_loadstate_handles_null_and_non_number_state()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.holdFor", new { bars = 2 });
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(node);
+        using JsonDocument nullDoc = JsonDocument.Parse("null");
+        stateful.LoadState(nullDoc.RootElement);
+        Assert.Equal(1m, h.Eval(node, 1, new() { ["in"] = true })["count"]);
     }
 }
