@@ -415,6 +415,12 @@ public sealed class TimeBarAggregator : BarAggregator
         }
 
         // A target window consumes one source only. Zero denotes the underlying tick feed.
+        // A delayed tick can still be in stream order after the timer has closed its interval.
+        if (eventTime < _nextClose.AddNanos(-_intervalNanos))
+        {
+            return;
+        }
+
         DiscardExpiredWindow(eventTime);
         _sourceInterval ??= 0;
         if (_sourceInterval == 0)

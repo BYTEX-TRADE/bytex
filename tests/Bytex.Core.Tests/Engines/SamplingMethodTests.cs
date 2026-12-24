@@ -383,6 +383,40 @@ public class SamplingMethodTests
         Assert.Equal(At(2, 0), clock.NextTime("bar-bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/computed"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Delayed_ticks_from_a_closed_minute_do_not_seed_the_next_time_bar(bool quote)
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        string basis = quote ? "bid" : "last";
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type($"bx-sampling:v2/minute/1/{basis}"), bars.Add, clock);
+        time.Start();
+
+        void Tick(string price, string size, UnixNanos ts)
+        {
+            if (quote)
+            {
+                time.HandleQuoteTick(Quote(price, "110.00", size, "1.000", ts));
+            }
+            else
+            {
+                time.HandleTradeTick(Trade(price, size, ts));
+            }
+        }
+
+        Tick("100.00", "1.000", At(0, 10));
+        clock.AdvanceAndRun(At(1, 0));
+        Tick("90.00", "9.000", At(0, 59)); // Delayed, but still newer than the previous tick.
+        Tick("101.00", "2.000", At(1, 0));
+        clock.AdvanceAndRun(At(2, 0));
+
+        Assert.Equal(2, bars.Count);
+        AssertBar(bars[0], "100.00", "100.00", "100.00", "100.00", "1.000", At(1, 0));
+        AssertBar(bars[1], "101.00", "101.00", "101.00", "101.00", "2.000", At(2, 0));
+    }
+
     [Fact]
     public void Time_bars_separate_ticks_by_interval()
     {
