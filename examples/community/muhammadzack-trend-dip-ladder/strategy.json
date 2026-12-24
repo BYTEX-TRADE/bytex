@@ -1,0 +1,484 @@
+{
+  "schemaVersion": "2.0",
+  "id": "muhammadzack-trend-dip-ladder",
+  "name": "Trend dip ladder",
+  "description": "Long-only accumulator. In an EMA-defined uptrend, a dip of several ATR below the rolling high that ends in a bullish pin bar opens a position sized to a fixed risk; a bounded ladder of safety orders averages the entry down, while the stop and the 2.5R target are re-priced from the average entry.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "pullback",
+      "accumulation",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period (bars)",
+      "value": "240",
+      "min": "20",
+      "max": "1000",
+      "step": "1"
+    },
+    {
+      "name": "dipLookback",
+      "type": "int",
+      "label": "Dip lookback from the rolling high (bars)",
+      "value": "90",
+      "min": "10",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "dipAtr",
+      "type": "decimal",
+      "label": "Dip depth below the rolling high (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "8",
+      "step": "0.25"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance from the entry (ATR)",
+      "value": "4",
+      "min": "1",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per entry (% of balance to the stop)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "decimal",
+      "label": "Entry notional ceiling (% of free balance)",
+      "value": "25",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "rungCount",
+      "type": "int",
+      "label": "Safety orders per position",
+      "value": "2",
+      "min": "1",
+      "max": "5",
+      "step": "1"
+    },
+    {
+      "name": "rungAtr",
+      "type": "decimal",
+      "label": "First safety order below the entry (ATR)",
+      "value": "1",
+      "min": "0.25",
+      "max": "4",
+      "step": "0.25"
+    },
+    {
+      "name": "maxTotalQty",
+      "type": "decimal",
+      "label": "Ladder cap, whole position (BTC)",
+      "value": "12",
+      "min": "0",
+      "max": "100",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing close (bars)",
+      "value": "180",
+      "min": "1",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "1440",
+      "min": "0",
+      "max": "10000",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "high",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "dipLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "dipGap",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "dipAtr"
+        }
+      }
+    },
+    {
+      "id": "dipLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract",
+        "value": 0
+      }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract",
+        "value": 0
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "dipped",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "pin",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": "0.6",
+        "bodyMax": "0.3"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalancePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "averageEntry",
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "ladder",
+      "type": "act.dca",
+      "params": {
+        "count": {
+          "$param": "rungCount"
+        },
+        "firstStep": {
+          "unit": "atr",
+          "value": {
+            "$param": "rungAtr"
+          }
+        },
+        "stepScale": "1.5",
+        "volumeScale": "1.5",
+        "firstSize": "0.5",
+        "maxTotalSize": {
+          "$param": "maxTotalQty"
+        },
+        "tif": "gtc",
+        "postOnly": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "high:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "dipGap:a"
+    },
+    {
+      "from": "high:high",
+      "to": "dipLevel:a"
+    },
+    {
+      "from": "dipGap:value",
+      "to": "dipLevel:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopLevel:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "dipped:a"
+    },
+    {
+      "from": "dipLevel:value",
+      "to": "dipped:b"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "dipped:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "pin:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "buy:filled",
+      "to": "ladder:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "ladder:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "ladder:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "dipped",
+        "pin",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
