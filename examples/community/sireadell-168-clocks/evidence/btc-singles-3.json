@@ -1,0 +1,310 @@
+{
+  "run": {
+    "engine": {
+      "runId": "168-btc-singles-3",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/168-clocks/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.Clocks168.ClocksStrategy",
+        "payload": {
+          "strategyId": "Clocks-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "mode": "ensemble",
+          "clock": 0,
+          "teams": 2,
+          "weeks": 10,
+          "maxExposure": 0.95,
+          "band": 0.02,
+          "stopFraction": 0.2
+        }
+      }
+    ],
+    "outputDirectory": "./data/168-clocks/reports/btc/singles-3"
+  },
+  "instruments": [
+    "bx-market:v2/BINANCE/BTCUSDT"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "mode": "single",
+        "clock": "84"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "85"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "86"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "87"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "88"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "89"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "90"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "91"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "92"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "93"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "94"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "95"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "96"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "97"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "98"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "99"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "100"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "101"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "102"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "103"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "104"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "105"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "106"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "107"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "108"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "109"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "110"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "111"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "112"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "113"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "114"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "115"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "116"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "117"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "118"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "119"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "120"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "121"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "122"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "123"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "124"
+      }
+    },
+    {
+      "values": {
+        "mode": "single",
+        "clock": "125"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "singles-3"
+}

@@ -1,0 +1,299 @@
+{
+  "run": {
+    "engine": {
+      "runId": "168-eth-teams",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/168-clocks/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.Clocks168.ClocksStrategy",
+        "payload": {
+          "strategyId": "Clocks-001",
+          "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+          "mode": "ensemble",
+          "clock": 0,
+          "teams": 2,
+          "weeks": 10,
+          "maxExposure": 0.95,
+          "band": 0.02,
+          "stopFraction": 0.2
+        }
+      }
+    ],
+    "outputDirectory": "./data/168-clocks/reports/eth/teams"
+  },
+  "instruments": [
+    "bx-market:v2/BINANCE/ETHUSDT"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "mode": "ensemble"
+      }
+    },
+    {
+      "values": {
+        "mode": "hold"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "2",
+        "clock": "0"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "2",
+        "clock": "1"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "0"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "1"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "2"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "3"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "4"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "5"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "6"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "7"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "8"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "9"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "10"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "11"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "12"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "13"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "14"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "15"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "16"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "17"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "18"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "19"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "20"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "21"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "22"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "24",
+        "clock": "23"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "0"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "1"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "2"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "3"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "4"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "5"
+      }
+    },
+    {
+      "values": {
+        "mode": "team",
+        "teams": "7",
+        "clock": "6"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "teams"
+}
