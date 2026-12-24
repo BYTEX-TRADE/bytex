@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "ichimoku-cmo-momentum",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Ichimoku Cloud + CMO Impulse & Parabolic SAR Trail",
+      "payload": {
+        "documentPath": "examples/community/zonsequence01-ui-ichimoku-cmo-momentum/strategy.json",
+        "strategyId": "IchimokuCmo-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
