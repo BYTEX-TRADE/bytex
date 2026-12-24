@@ -41,8 +41,12 @@ This behavior is not a live-order safety guarantee.
 indicator periods, regime thresholds, signal weights, minimum confidence,
 agreement and risk/reward, maximum data age, and independent decision/trade
 history limits. `OracleRiskParameters` controls risk percentage, ATR stop and
-target multiples, maximum base position and quote exposure, open position/order
-counts, and consecutive-loss cooldown.
+target multiples, maximum base position and quote exposure, position/order
+limits, and consecutive-loss cooldown. `MaximumSimultaneousPositions` is an
+upper bound, but this implementation also requires that there be no open
+position on the market before entering. ORACLE therefore does not pyramid: its
+effective maximum is one position, and another strategy's open position on the
+same market blocks a new ORACLE entry.
 
 Example CLI run configuration is
 [`examples/configs/backtest-oracle.json`](../../examples/configs/backtest-oracle.json).
@@ -74,18 +78,36 @@ Position-size, quote-exposure, and cash caps can reduce quantity below the
 configured risk budget. The demo's fixed 0.02 BTC and 1,000 USDT caps usually
 bind before its 0.5% risk budget on the 1,000,000 USDT starting account.
 
+Risk sizing is supported only when the instrument has valid base, quote, and
+settlement currencies, is non-inverse, and settles in its quote currency.
+Quote balance and the calculated per-unit risk then use the same currency.
+Inverse instruments, missing currency definitions, and instruments whose
+settlement currency differs from quote are rejected; ORACLE performs no FX
+conversion. The included BTC/USDT spot instrument meets these assumptions.
+Risk estimates for other contract, margin, or settlement models require a
+separately validated sizing implementation.
+
 These are strategy-level limits, not the shared account-level
 `OrderPolicy`/`RiskLimits`. The in-memory demonstration does not configure
 account loss or drawdown limits; a host must set those independently. The
-supported sizing assumptions are non-inverse instruments with quote-currency
-notional and balance semantics. Review instrument, settlement, margin, fee,
-liquidity, and venue behavior before adapting the example.
+reviewed instrument, settlement, margin, fee, liquidity, and venue behavior
+must still match the selected host's account limits.
 
 The entry and exits are asynchronous orders. Protective-order failure triggers
 a fail-closed entry latch and a reduce-only recovery request, but this example
 does not prove cancellation acknowledgement, fill completion, flat-on-stop, or
 protection recovery across live venue races. Do not use it for unattended live
 trading.
+
+In the backtest, the venue matches existing orders against each bar before the
+strategy receives that completed bar. ORACLE therefore submits its market entry
+after the signal bar's matching pass; it can fill only on a later matching
+event. `OhlcPath` walks each bar from open to the nearer high/low extreme, then
+the other extreme, then close. This deterministic path is a simulation
+assumption, not the unknowable tick sequence inside a real candle. Bracket legs
+can become eligible during the simulated path after an entry fill. Actual
+execution, gaps, spread, order-book liquidity, latency, partial fills, and venue
+contingency semantics can differ.
 
 ## P&L semantics and benchmark reproduction
 
@@ -128,6 +150,10 @@ Recorded result for the default seed and 5,000 bars:
 These are reproducible observations from one synthetic path, not a forecast or
 an out-of-sample result. The negative net P&L is reported as measured; the
 positive pre-commission price P&L is not evidence that fees can be ignored.
+The benchmark uses a fixed seed and input series, so strategy performance
+metrics reproduce under the same runtime and engine behavior. Backtest run IDs
+and elapsed-time measurements are generated per execution and are expected to
+vary.
 
 ## Tests
 

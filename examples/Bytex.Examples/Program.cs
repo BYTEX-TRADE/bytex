@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -41,7 +42,8 @@ internal static class Program
         Bytex.Data.MarketArchive catalog = new(path);
         catalog.WriteInstrumentsAsync([instrument]).GetAwaiter().GetResult();
         catalog.WriteBarsAsync(TestData.RandomWalkBars(instrument, candleSeries, bars)).GetAwaiter().GetResult();
-        Console.WriteLine($"Wrote {instrument.Id} and {bars} bars of {candleSeries} to {catalog.RootPath}");
+        string barCount = bars.ToString(CultureInfo.InvariantCulture);
+        Console.WriteLine($"Wrote {instrument.Id} and {barCount} bars of {candleSeries} to {catalog.RootPath}");
         return 0;
     }
 
@@ -119,17 +121,28 @@ internal static class Program
         BacktestResult baselineResult = baselineEngine.GetResult();
 
         OraclePerformanceSummary performance = OracleAnalytics.Summarize(oracle.ClosedTrades);
-        Console.WriteLine($"ORACLE ({bars} shared synthetic minute bars)");
+        string barCount = bars.ToString(CultureInfo.InvariantCulture);
+        Console.WriteLine($"ORACLE ({barCount} shared synthetic minute bars)");
         Console.WriteLine(oracleResult.Summary());
         PrintUsdtPnl("ORACLE", oracleResult);
-        Console.WriteLine($"Retained decisions: {oracle.Decisions.Count}; retained closed trades: {performance.Trades}; " +
-            $"wins: {performance.Winners}; losses: {performance.Losers}; " +
-            $"win rate: {performance.WinRatePercent:F2}%; retained realized P&L (settlement-currency fees included): {performance.RealizedPnl:F2}; " +
-            $"retained profit factor: {performance.ProfitFactor?.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a"}");
+        string decisionCount = oracle.Decisions.Count.ToString(CultureInfo.InvariantCulture);
+        string tradeCount = performance.Trades.ToString(CultureInfo.InvariantCulture);
+        string winners = performance.Winners.ToString(CultureInfo.InvariantCulture);
+        string losers = performance.Losers.ToString(CultureInfo.InvariantCulture);
+        string winRate = performance.WinRatePercent.ToString("F2", CultureInfo.InvariantCulture);
+        string realizedPnl = performance.RealizedPnl.ToString("F2", CultureInfo.InvariantCulture);
+        string profitFactor = performance.ProfitFactor?.ToString("F2", CultureInfo.InvariantCulture) ?? "n/a";
+        Console.WriteLine(
+            $"Retained decisions: {decisionCount}; retained closed trades: {tradeCount}; " +
+            $"wins: {winners}; losses: {losers}; win rate: {winRate}%; " +
+            $"retained realized P&L (settlement-currency fees included): {realizedPnl}; " +
+            $"retained profit factor: {profitFactor}");
         Console.WriteLine("Retained no-trade decisions by regime: " +
-            string.Join(", ", oracle.RejectionsByRegime.Select(x => $"{x.Key}={x.Value}")));
+            string.Join(", ", oracle.RejectionsByRegime.Select(x =>
+                $"{x.Key}={x.Value.ToString(CultureInfo.InvariantCulture)}")));
         Console.WriteLine("Retained no-trade decisions by reason: " +
-            string.Join(", ", oracle.RejectionsByReason.Select(x => $"{x.Key}={x.Value}")));
+            string.Join(", ", oracle.RejectionsByReason.Select(x =>
+                $"{x.Key}={x.Value.ToString(CultureInfo.InvariantCulture)}")));
         if (oracle.Decisions.LastOrDefault(d => d.Action == OracleAction.NoTrade) is { } sampleRejection)
         {
             Console.WriteLine($"Recent no-trade example: {sampleRejection.Regime}, {sampleRejection.Direction}; " +
@@ -146,13 +159,21 @@ internal static class Program
     {
         CurrencyStatistics usdt = result.Currencies.Single(c => c.Currency.Equals(Currencies.USDT));
         decimal grossPricePnl = usdt.RealizedPnl + usdt.TotalCommissions;
+        string gross = grossPricePnl.ToString("F8", CultureInfo.InvariantCulture);
+        string net = usdt.RealizedPnl.ToString("F8", CultureInfo.InvariantCulture);
+        string commissions = usdt.TotalCommissions.ToString("F8", CultureInfo.InvariantCulture);
+        string closed = result.Trades.ClosedPositions.ToString(CultureInfo.InvariantCulture);
+        string winners = result.Trades.Winners.ToString(CultureInfo.InvariantCulture);
+        string losers = result.Trades.Losers.ToString(CultureInfo.InvariantCulture);
+        string breakeven = result.Trades.Breakeven.ToString(CultureInfo.InvariantCulture);
+        string averageWinner = result.Trades.AverageWinner.ToString("F8", CultureInfo.InvariantCulture);
+        string averageLoser = result.Trades.AverageLoser.ToString("F8", CultureInfo.InvariantCulture);
         Console.WriteLine(
-            $"{label} USDT price P&L before commissions (net realized + commissions): {grossPricePnl:F8}; " +
-            $"net realized P&L after settlement-currency commissions: {usdt.RealizedPnl:F8}; " +
-            $"USDT commissions: {usdt.TotalCommissions:F8}; " +
-            $"net closed trades: {result.Trades.ClosedPositions} " +
-            $"(wins {result.Trades.Winners}, losses {result.Trades.Losers}, breakeven {result.Trades.Breakeven}); " +
-            $"average winner: {result.Trades.AverageWinner:F8}, average loser: {result.Trades.AverageLoser:F8}");
+            $"{label} USDT price P&L before commissions (net realized + commissions): {gross}; " +
+            $"net realized P&L after settlement-currency commissions: {net}; " +
+            $"USDT commissions: {commissions}; net closed trades: {closed} " +
+            $"(wins {winners}, losses {losers}, breakeven {breakeven}); " +
+            $"average winner: {averageWinner}, average loser: {averageLoser}");
     }
 
     private static BacktestEngine CreateBacktestEngine(Instrument instrument, IReadOnlyList<Bar> bars)

@@ -183,7 +183,10 @@ public sealed class OracleStrategy : Strategy<OracleConfig>
         OracleRegimeAnalysis regime = _regimeDetector.Update(features);
         OracleSignalAnalysis signals = OracleSignalAnalyzer.Evaluate(features, regime, Config.SignalWeights);
 
-        if (Portfolio.IsNetLong(Config.MarketKey))
+        IReadOnlyList<Position> ownPositions = Cache.PositionsOpen(
+            marketKey: Config.MarketKey, strategyId: StrategyId);
+        decimal ownNetPosition = ownPositions.Sum(position => position.SignedQuantity);
+        if (ownNetPosition > 0m)
         {
             ManageOpenPosition(bar, features, regime, signals);
             return;

@@ -49,6 +49,8 @@ public enum OracleRejectionReason
     ExistingOrder,
     Cooldown,
     UnsupportedInstrument,
+    InvalidCurrencyConfiguration,
+    UnsupportedSettlementCurrency,
     QuantityBelowMinimum,
     IneligibleRegime,
     ProtectionFailure,

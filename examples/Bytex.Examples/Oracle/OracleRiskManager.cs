@@ -78,6 +78,18 @@ public static class OracleRiskManager
             return Rejected(zero, OracleRejectionReason.UnsupportedInstrument);
         }
 
+        if (!HasCurrencyCode(instrument.BaseCurrency) ||
+            !HasCurrencyCode(instrument.QuoteCurrency) ||
+            !HasCurrencyCode(instrument.SettlementCurrency))
+        {
+            return Rejected(zero, OracleRejectionReason.InvalidCurrencyConfiguration);
+        }
+
+        if (!instrument.SettlementCurrency.Equals(instrument.QuoteCurrency))
+        {
+            return Rejected(zero, OracleRejectionReason.UnsupportedSettlementCurrency);
+        }
+
         Money? freeBalance = account?.BalanceFree(instrument.QuoteCurrency);
         if (freeBalance is not { Amount: > 0m })
         {
@@ -155,4 +167,7 @@ public static class OracleRiskManager
         decimal? riskReward = null,
         decimal? riskBudget = null) =>
         new(false, quantity, stop, target, riskReward, null, riskBudget, [reason]);
+
+    private static bool HasCurrencyCode(Currency? currency) =>
+        currency is not null && !string.IsNullOrWhiteSpace(currency.Code);
 }

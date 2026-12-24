@@ -5,6 +5,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Examples.Oracle;
 
@@ -121,6 +122,87 @@ public sealed class OracleStrategyTests
     }
 
     [Fact]
+    public void RiskSizingAllowsQuoteSettledSpotAndRejectsMismatchedSettlementCurrency()
+    {
+        OracleMarketFeatures features = Features();
+        Account account = CreateAccount(10_000m);
+        OracleRiskParameters parameters = new()
+        {
+            MaximumPositionSize = 10m,
+            MaximumExposure = 500m,
+        };
+
+        OracleRiskAssessment quoteSettled = OracleRiskManager.Assess(
+            TestInstruments.Spot(), account, features, 101.5m, 0m, 0m, parameters);
+        Assert.True(quoteSettled.IsAllowed);
+        Assert.Equal(50m, quoteSettled.RiskBudget);
+
+        OracleRiskAssessment mismatchedSettlement = OracleRiskManager.Assess(
+            PerpetualWithSettlement(Currencies.BTC), account, features, 101.5m, 0m, 0m, parameters);
+        Assert.False(mismatchedSettlement.IsAllowed);
+        Assert.Contains(OracleRejectionReason.UnsupportedSettlementCurrency, mismatchedSettlement.RejectionReasons);
+        Assert.Null(mismatchedSettlement.RiskBudget);
+        Assert.Null(mismatchedSettlement.EstimatedRisk);
+    }
+
+    [Fact]
+    public void RiskSizingRejectsInverseAndInvalidCurrencyConfigurations()
+    {
+        OracleMarketFeatures features = Features();
+        Account account = CreateAccount(10_000m);
+        OracleRiskParameters parameters = new();
+
+        OracleRiskAssessment inverse = OracleRiskManager.Assess(
+            TestInstruments.InversePerp(), account, features, 101.5m, 0m, 0m, parameters);
+        Assert.False(inverse.IsAllowed);
+        Assert.Contains(OracleRejectionReason.UnsupportedInstrument, inverse.RejectionReasons);
+        Assert.Null(inverse.RiskBudget);
+
+        OracleRiskAssessment missingBase = OracleRiskManager.Assess(
+            new BareInstrument(new InstrumentSpec
+            {
+                Id = new MarketKey(new Symbol("NO-BASE"), TestInstruments.Sim),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Spot,
+                QuoteCurrency = Currencies.USDT,
+                PricePrecision = 2,
+                SizePrecision = 3,
+                PriceIncrement = new Price(0.01m, 2),
+                SizeIncrement = new Quantity(0.001m, 3),
+            }),
+            account, features, 101.5m, 0m, 0m, parameters);
+        Assert.False(missingBase.IsAllowed);
+        Assert.Contains(OracleRejectionReason.InvalidCurrencyConfiguration, missingBase.RejectionReasons);
+        Assert.Null(missingBase.RiskBudget);
+
+        Assert.Throws<ArgumentException>(() => new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-MISSING-BASE"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+        }));
+        Assert.Throws<ArgumentException>(() => new Currency(string.Empty, 8, 0, "Invalid", CurrencyType.Crypto));
+    }
+
+    [Fact]
+    public void RiskSizingRejectsUnsupportedSettlementBeforeCalculatingRiskBudget()
+    {
+        Account account = CreateAccount(10_000m);
+        OracleRiskAssessment assessment = OracleRiskManager.Assess(
+            PerpetualWithSettlement(new Currency("ALT", 8, 0, "Alternate settlement", CurrencyType.Crypto)),
+            account, Features(), 101.5m, 0m, 0m, new OracleRiskParameters());
+
+        Assert.False(assessment.IsAllowed);
+        Assert.Contains(OracleRejectionReason.UnsupportedSettlementCurrency, assessment.RejectionReasons);
+        Assert.Null(assessment.RiskBudget);
+    }
+
+    [Fact]
     public void AnalyticsSummarizeNetResultsAndDurations()
     {
         OracleClosedTrade[] trades =
@@ -203,6 +285,89 @@ public sealed class OracleStrategyTests
         Assert.InRange(strategy.ClosedTrades.Count, 1, 1);
     }
 
+    [Fact]
+    public void StrategyDoesNotManageAnotherStrategiesLongPosition()
+    {
+        using SimHarness harness = SimHarness.Spot();
+        OracleStrategy oracle = CreateOracle(harness, "Oracle-Foreign-Position-Test");
+        harness.Engine.AddStrategy(oracle);
+        bool submitted = false;
+        harness.Strategy.BarHandler = (script, _) =>
+        {
+            if (!submitted)
+            {
+                submitted = true;
+                script.Submit(script.Orders.Market(harness.Id, OrderSide.Buy, harness.Qty(1m)));
+            }
+        };
+
+        for (int i = 1; i <= 8; i++)
+        {
+            harness.Bar(i * 60_000L, 10_000m, 10_020m, 9_980m, 10_000m);
+        }
+
+        harness.Run();
+
+        Assert.Single(harness.Engine.Cache.PositionsOpen(strategyId: harness.Strategy.StrategyId));
+        Assert.DoesNotContain(oracle.Decisions, decision =>
+            decision.Action is OracleAction.Hold or OracleAction.ExitLong);
+    }
+
+    [Fact]
+    public void OracleClosesOnlyItsOwnLongWhenAnotherStrategyAlsoHoldsTheMarket()
+    {
+        using SimHarness harness = SimHarness.Spot();
+        OracleStrategy oracle = CreateOracle(
+            harness,
+            "Oracle-Shared-Market-Test",
+            new OracleRiskParameters
+            {
+                StopLossAtrMultiple = 150m,
+                TakeProfitAtrMultiple = 300m,
+            });
+        harness.Engine.AddStrategy(oracle);
+
+        bool externalOrderSubmitted = false;
+        harness.Strategy.BarHandler = (script, _) =>
+        {
+            if (!externalOrderSubmitted &&
+                script.Store.PositionsOpen(marketKey: harness.Id, strategyId: oracle.StrategyId).Count > 0)
+            {
+                externalOrderSubmitted = true;
+                script.Submit(script.Orders.Market(harness.Id, OrderSide.Buy, harness.Qty(1m)));
+            }
+        };
+
+        decimal price = 10_000m;
+        for (int i = 1; i <= 60; i++)
+        {
+            decimal close = price + 20m;
+            harness.Bar(i * 60_000L, price, close + 15m, price - 15m, close);
+            price = close;
+        }
+
+        harness.Engine.Run(streaming: true);
+
+        Position oraclePosition = Assert.Single(
+            harness.Engine.Cache.PositionsOpen(marketKey: harness.Id, strategyId: oracle.StrategyId));
+        Assert.True(externalOrderSubmitted);
+
+        for (int i = 61; i <= 130; i++)
+        {
+            decimal close = price - 50m;
+            harness.Bar(i * 60_000L, price, price + 10m, close - 10m, close);
+            price = close;
+        }
+
+        harness.Engine.Run(streaming: true);
+
+        Assert.Empty(harness.Engine.Cache.PositionsOpen(marketKey: harness.Id, strategyId: oracle.StrategyId));
+        Assert.NotEmpty(harness.Engine.Cache.PositionsOpen(marketKey: harness.Id, strategyId: harness.Strategy.StrategyId));
+        Assert.Contains(oracle.Decisions, decision => decision.Action == OracleAction.ExitLong);
+        Assert.DoesNotContain(harness.Engine.Cache.Positions(), position =>
+            position.StrategyId == oracle.StrategyId && position.Id == oraclePosition.Id && position.IsOpen);
+    }
+
     private static OracleMarketFeatures Features(
         decimal close = 100m,
         decimal emaFast = 101m,
@@ -226,4 +391,34 @@ public sealed class OracleStrategyTests
             [], new Dictionary<string, string>(), Guid.NewGuid(), new UnixNanos(0), new UnixNanos(0));
         return new CashAccount(state);
     }
+
+    private static OracleStrategy CreateOracle(
+        SimHarness harness,
+        string strategyId,
+        OracleRiskParameters? risk = null) =>
+        new(new OracleConfig
+        {
+            StrategyId = new StrategyId(strategyId),
+            MarketKey = harness.Id,
+            CandleSeries = new CandleSeries(
+                harness.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last)),
+            Risk = risk ?? new OracleRiskParameters(),
+        });
+
+    private static CryptoPerpetual PerpetualWithSettlement(Currency settlement) =>
+        new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-ALT-SETTLEMENT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = settlement,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+        });
+
+    private sealed class BareInstrument(InstrumentSpec spec) : Instrument(spec);
 }
