@@ -131,6 +131,13 @@ topic - a funding payment, a delivery, a settlement and a position transfer
 all arrive there with a quantity that is the position's - and those are
 ignored, on the stream and in the `execution/list` history alike.
 
+## Paper trading
+
+Use the sandbox execution client with the Bybit data client:
+`examples/configs/sandbox-bybit-ema-cross.json` is that node for spot
+BTC/USDT, ready to run with `bytex run --config`. It reads public data and
+needs no key.
+
 ## Reconciliation
 
 Mass status combines `order/realtime` (open orders), `execution/list`, and
