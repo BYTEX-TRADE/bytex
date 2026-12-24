@@ -309,6 +309,42 @@ public sealed class HyperliquidRecordedTests
     }
 
     [Fact]
+    public async Task All_order_reports_include_recent_closures_once_and_keep_older_resting_orders()
+    {
+        using Fixture f = new();
+        await f.Exec.Instruments.LoadAllAsync(CancellationToken.None);
+        string canceled = Row().Replace("\"oid\":101", "\"oid\":102", StringComparison.Ordinal);
+        string older = Row().Replace("\"oid\":101", "\"oid\":103", StringComparison.Ordinal);
+        string filled = Row().Replace("\"sz\":\".1\"", "\"sz\":\"0\"", StringComparison.Ordinal);
+        int historyReads = 0;
+        f.Read = query =>
+        {
+            if (query.GetProperty("type").GetString() == "frontendOpenOrders") { return $"[{Row()},{older}]"; }
+            Assert.Equal("historicalOrders", query.GetProperty("type").GetString());
+            Assert.Equal(_account, query.GetProperty("user").GetString());
+            historyReads++;
+            return $$"""
+                [{"order":{{canceled}},"status":"canceled","statusTimestamp":1700000000010},
+                 {"order":{{filled}},"status":"filled","statusTimestamp":1700000000005}]
+                """;
+        };
+
+        var open = await f.Exec.GenerateOrderStatusReportsAsync(_btc, null, null, true, CancellationToken.None);
+        Assert.Equal(2, open.Count);
+        Assert.Equal(0, historyReads);
+
+        var all = await f.Exec.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None);
+        Assert.Equal(["101", "102", "103"], all.Select(r => r.VenueOrderId.Value).Order(StringComparer.Ordinal));
+
+        Assert.Equal(OrderStatus.Filled, Assert.Single(all, r => r.VenueOrderId.Value == "101").OrderStatus);
+
+        var at = UnixNanos.FromMilliseconds(1700000000010);
+        var closed = Assert.Single(await f.Exec.GenerateOrderStatusReportsAsync(_btc, at, at, false, CancellationToken.None));
+        Assert.Equal(OrderStatus.Canceled, closed.OrderStatus);
+        Assert.Equal(at, closed.TsLast);
+    }
+
+    [Fact]
     public async Task Adopted_fills_and_older_open_orders_are_visible_in_reconciliation()
     {
         using Fixture f = new();

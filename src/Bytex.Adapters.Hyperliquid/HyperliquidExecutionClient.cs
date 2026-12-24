@@ -891,9 +891,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// The resting orders. The <c>frontendOpenOrders</c> read rather than the plain one, because the plain one
-    /// leaves out the trigger fields - so a stop guarding a position would come back looking like a limit order at
-    /// its limit price, which is exactly the report a reconciliation must not be given.
+    /// Read resting orders from <c>frontendOpenOrders</c> for their trigger fields. When closed orders are
+    /// requested, merge the recent history with this snapshot, which can also contain older resting orders.
     /// </summary>
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
@@ -902,24 +901,56 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
             ct).ConfigureAwait(false);
 
-        List<OrderStatusReport> reports = new();
-        if (data.ValueKind != JsonValueKind.Array)
+        Dictionary<VenueOrderId, OrderStatusReport> reports = [];
+        if (data.ValueKind == JsonValueKind.Array)
         {
-            return reports;
-        }
-
-        foreach (JsonElement o in data.EnumerateArray())
-        {
-            if (ParseOrder(o, HyperliquidChannels.StatusOpen) is { } report
-                && (marketKey is not { } wanted || report.MarketKey == wanted)
-                && (openOnly || ((start is not { } from || report.TsLast >= from)
-                    && (end is not { } to || report.TsLast <= to))))
+            foreach (JsonElement o in data.EnumerateArray())
             {
-                reports.Add(report);
+                if (ParseOrder(o, HyperliquidChannels.StatusOpen) is { } report
+                    && (marketKey is not { } wanted || report.MarketKey == wanted))
+                {
+                    reports[report.VenueOrderId] = report;
+                }
             }
         }
 
-        return reports;
+        if (openOnly)
+        {
+            return [.. reports.Values];
+        }
+
+        JsonElement history = await _http.InfoAsync(
+            "historicalOrders",
+            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
+            ct).ConfigureAwait(false);
+        if (history.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement row in history.EnumerateArray())
+            {
+                if (!row.TryGetProperty(OrderField, out JsonElement o) || !row.Has(HyperliquidChannels.Status))
+                {
+                    continue;
+                }
+
+                string status = row.Str(HyperliquidChannels.Status);
+                UnixNanos? updated = row.Has(HyperliquidChannels.StatusTimestamp) ? row.Ms(HyperliquidChannels.StatusTimestamp) : null;
+                if (ParseOrder(o, status, updated) is not { } report
+                    || (marketKey is { } wanted && report.MarketKey != wanted))
+                {
+                    continue;
+                }
+
+                // An order can close between the two reads, even within the same millisecond.
+                if (!reports.TryGetValue(report.VenueOrderId, out var prior) || report.TsLast > prior.TsLast
+                    || (report.TsLast == prior.TsLast && status != HyperliquidChannels.StatusOpen))
+                {
+                    reports[report.VenueOrderId] = report;
+                }
+            }
+        }
+
+        return reports.Values.Where(r => (start is not { } from || r.TsLast >= from)
+            && (end is not { } to || r.TsLast <= to)).ToList();
     }
 
     /// <summary>
