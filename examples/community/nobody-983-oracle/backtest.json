@@ -1,0 +1,85 @@
+{
+  "engine": {
+    "runId": "oracle-nobody983-5000",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-ORACLE",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Examples.Oracle.OracleStrategy",
+      "payload": {
+        "strategyId": "Oracle-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "fastEmaPeriod": 10,
+        "slowEmaPeriod": 30,
+        "adxPeriod": 14,
+        "atrPeriod": 14,
+        "rsiPeriod": 14,
+        "bollingerPeriod": 20,
+        "bollingerWidth": 2,
+        "regimeThresholds": {
+          "trendAdx": 25,
+          "rangeAdx": 20,
+          "minimumTrendSeparationPercent": 0.05,
+          "highVolatilityAtrPercent": 2,
+          "lowVolatilityAtrPercent": 0.2,
+          "maximumRangeBollingerWidthPercent": 4,
+          "regimeConfirmationBars": 2
+        },
+        "signalWeights": {
+          "trend": 45,
+          "momentum": 30,
+          "rangePosition": 25
+        },
+        "opportunityPolicy": {
+          "minimumConfidence": 55,
+          "minimumAgreement": 60
+        },
+        "risk": {
+          "riskPerTradePercent": 0.5,
+          "stopLossAtrMultiple": 2,
+          "takeProfitAtrMultiple": 3,
+          "maximumPositionSize": 0.02,
+          "maximumExposure": 1000,
+          "maximumSimultaneousPositions": 1,
+          "maximumOpenOrders": 3,
+          "consecutiveLossesBeforeCooldown": 2,
+          "cooldownBars": 10
+        },
+        "minimumRiskReward": 1.5,
+        "maximumDataAge": "00:05:00",
+        "maximumDecisionHistory": 2000,
+        "maximumClosedTradeHistory": 2000
+      }
+    }
+  ],
+  "outputDirectory": "./reports/nobody-983-oracle"
+}
