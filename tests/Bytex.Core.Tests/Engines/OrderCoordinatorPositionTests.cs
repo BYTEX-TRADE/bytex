@@ -61,6 +61,36 @@ public class OrderCoordinatorPositionTests
     }
 
     [Fact]
+    public void Netting_matches_only_open_positions_on_the_filling_account()
+    {
+        ExecHarness h = new();
+        MarketOrder first = h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        AccountId secondAccount = new("BINANCE-002");
+
+        MarketOrder FillOnSecondAccount(string id, OrderSide side, string quantity, string price)
+        {
+            MarketOrder order = TestOrders.Market(id, TestIds.BtcUsdt, side, quantity);
+            h.Submit(order);
+            h.Engine.Process(TestEvents.Submitted(order) with { AccountId = secondAccount });
+            h.Engine.Process(TestEvents.Accepted(order, "V-" + id) with { AccountId = secondAccount });
+            h.Engine.Process(TestEvents.Filled(order, "T-" + id, quantity, price) with { AccountId = secondAccount });
+            return order;
+        }
+
+        MarketOrder second = FillOnSecondAccount("O-2", OrderSide.Sell, "1.000", "50100.00");
+        Assert.Equal(OrderStatus.Filled, second.Status);
+        MarketOrder cover = FillOnSecondAccount("O-3", OrderSide.Buy, "0.500", "50000.00");
+
+        Assert.Equal(2, h.Cache.PositionsOpenCount());
+        Assert.Equal(1m, h.Cache.PositionForOrder(first.ClientOrderId)!.SignedQuantity);
+        Position shortLeg = h.Cache.PositionForOrder(second.ClientOrderId)!;
+        Assert.Equal(secondAccount, shortLeg.AccountId);
+        Assert.Equal(shortLeg.Id, cover.PositionId);
+        Assert.Equal(-0.5m, shortLeg.SignedQuantity);
+        Assert.Equal(Money.Parse("50 USDT"), shortLeg.RealizedPnl);
+    }
+
+    [Fact]
     public void Netting_second_fill_on_the_same_side_averages_the_entry_price()
     {
         ExecHarness h = new();

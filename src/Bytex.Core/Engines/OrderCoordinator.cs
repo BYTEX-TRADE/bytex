@@ -1198,8 +1198,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return new PositionId($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
         }
 
-        // Netting: the open position for this instrument and strategy, if any.
-        Position? open = _cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId).FirstOrDefault();
+        // Net each account's fills against its own position for this instrument and strategy.
+        Position? open = _cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId)
+            .FirstOrDefault(p => p.AccountId == fill.AccountId);
         if (open is not null)
         {
             return open.Id;
