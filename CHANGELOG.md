@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Stochastic RSI indicator (`StochasticRelativeStrengthIndex`, factory name `STOCHRSI`): the stochastic calculation over initialized Wilder RSI readings, unsmoothed, with a flat RSI range reading 50.
+
 ## [1.0.1]
 
 ### Engine and SDK

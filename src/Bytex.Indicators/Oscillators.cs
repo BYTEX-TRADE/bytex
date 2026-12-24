@@ -78,6 +78,85 @@ public sealed class RelativeStrengthIndex : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: the stochastic calculation applied to Wilder RSI readings instead of to price.
+/// </summary>
+/// <remarks>
+/// Only initialized RSI readings enter the rolling range. An RSI value produced while the Wilder
+/// averages are still seeding is not the textbook RSI, and letting it into the window would pin the
+/// range to a warm-up artefact for the next <c>rangePeriod</c> bars. The first Stochastic RSI value
+/// therefore appears after <c>rsiPeriod + rangePeriod - 1</c> price changes, i.e. on bar
+/// <c>rsiPeriod + rangePeriod</c> of a bar series.
+///
+/// The value is unsmoothed (no %D line) and reads 0-100. A flat RSI range reads 50: the current
+/// reading is neither at the top nor at the bottom of a range that has no height, the same
+/// convention <see cref="Stochastics"/> uses for a flat price window. That case is not exotic -
+/// a flat price series drives the engine RSI to a constant, so every reading in the window is equal.
+/// </remarks>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The RSI period this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The rolling RSI range this indicator is conventionally used with.</summary>
+    public const int DefaultRangePeriod = 14;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiWindow;
+
+    public StochasticRelativeStrengthIndex(
+        int rsiPeriod = DefaultRsiPeriod,
+        int rangePeriod = DefaultRangePeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
+    {
+        // Name the argument that was wrong: an inner RSI or window saying "period"/"capacity"
+        // leaves the caller guessing which of the two periods to fix.
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1, nameof(rsiPeriod));
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1, nameof(rangePeriod));
+        RsiPeriod = rsiPeriod;
+        RangePeriod = rangePeriod;
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _rsiWindow = new RollingWindow(rangePeriod);
+    }
+
+    public int RsiPeriod { get; }
+
+    public int RangePeriod { get; }
+
+    /// <summary>The RSI reading the stochastic calculation was applied to, 0-100.</summary>
+    public decimal RsiValue => _rsi.Value;
+
+    /// <summary>Value in the range 0-100; 50 while the RSI range is flat.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _rsiWindow.Add(_rsi.Value);
+        decimal highest = _rsiWindow.Max();
+        decimal lowest = _rsiWindow.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? 50m : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = _rsiWindow.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiWindow.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Moving average convergence/divergence.
 /// </summary>
 public sealed class MovingAverageConvergenceDivergence : Indicator
