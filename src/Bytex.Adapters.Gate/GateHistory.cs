@@ -26,6 +26,11 @@ public static class GateHistory
         GateHttp http, string path, string symbol, RequestTradeTicks request,
         Func<JsonElement, TradeTick> decode, CancellationToken ct)
     {
+        if (request.Limit is <= 0)
+        {
+            return [];
+        }
+
         const int pageSize = 1000;
         List<TradeTick> trades = [];
         Stack<(long? Start, long? End)> windows = new();
@@ -56,10 +61,21 @@ public static class GateHistory
             bool saturated = page.GetArrayLength() == pageSize && window.Start.HasValue && window.End.HasValue;
             if (saturated && window.Start is { } first && window.End is { } stop && stop - first > 1)
             {
-                // There is no sub-second cursor. Split without overlapping and visit the newest half first.
+                // There is no sub-second cursor. Split without overlapping. A start-anchored
+                // limit counts forward from the start, so visit the oldest half first and let
+                // the limit stop the walk there; an unanchored limit is the newest tail.
                 long middle = first + ((stop - first) / 2);
-                windows.Push((first, middle));
-                windows.Push((middle, stop));
+                if (request.Start is null)
+                {
+                    windows.Push((first, middle));
+                    windows.Push((middle, stop));
+                }
+                else
+                {
+                    windows.Push((middle, stop));
+                    windows.Push((first, middle));
+                }
+
                 continue;
             }
 
@@ -73,7 +89,10 @@ public static class GateHistory
                 }
             }
 
-            if (saturated && (request.Limit is null || request.Limit > trades.Count))
+            // A saturated second holds only its newest page. That still answers an
+            // unanchored limit no larger than the page, but never a start-anchored
+            // one: the oldest trades in the window may be the ones it dropped.
+            if (saturated && (request.Limit is null || request.Limit > trades.Count || request.Start is not null))
             {
                 throw new InvalidDataException("Gate trade history saturated a single second.");
             }
@@ -81,7 +100,9 @@ public static class GateHistory
 
         // Preserve the venue's sequence within equal timestamps when returning oldest first.
         trades.Reverse();
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        IOrderedEnumerable<TradeTick> ordered = trades.OrderBy(t => t.EventTime.Value);
+        int wanted = request.Limit ?? trades.Count;
+        return [.. (request.Start is null ? ordered.TakeLast(wanted) : ordered.Take(wanted)).Cast<IData>()];
     }
 
     /// <summary>
