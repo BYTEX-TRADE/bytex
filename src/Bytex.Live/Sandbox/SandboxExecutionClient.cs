@@ -353,7 +353,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} is a {o.Type} with time in force {o.TimeInForce}, which does not rest at a venue, so there is nothing to restore.");
             }
 
-            if (o.Quantity <= 0m || (needsPrice && o.Price is not > 0m) || (needsTrigger && o.TriggerPrice is not > 0m))
+            Price? price = needsPrice && o.Price is { } limit ? instrument.MakePrice(limit) : null;
+            Price? trigger = needsTrigger && o.TriggerPrice is { } stop ? instrument.MakePrice(stop) : null;
+            if (o.Quantity <= 0m || (needsPrice && price is not { Value: > 0m }) || (needsTrigger && trigger is not { Value: > 0m }))
             {
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} ({o.Type}) needs a quantity above zero{(needsPrice ? ", a price" : "")}{(needsTrigger ? ", the trigger price it had reached" : "")}.");
             }
@@ -371,7 +373,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             OrderStatusReport report = new(AccountId, instrument.Id, clientId, default, o.Side, o.Type, o.TimeInForce,
                 OrderStatus.Accepted, quantity, instrument.MakeQuantity(0m), now, now, now, Guid.NewGuid(),
-                Price: needsPrice ? instrument.MakePrice(o.Price!.Value) : null, TriggerPrice: needsTrigger ? instrument.MakePrice(o.TriggerPrice!.Value) : null,
+                Price: price, TriggerPrice: trigger,
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
             orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
