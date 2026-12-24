@@ -210,4 +210,87 @@ public sealed class CloseNodeTests
         Assert.Equal(before, restarted.LastValues["closer:fillPrice"]);
         Assert.Equal(false, restarted.LastValues["closer:filled"]);
     }
+
+    [Fact]
+    public void Closing_while_the_entry_is_still_filling_leaves_no_position()
+    {
+        ICache cache = CloseDuringEntry(string.Empty, string.Empty);
+
+        Assert.Single(Closes(cache));
+        Assert.Empty(cache.PositionsOpen());
+        Assert.Empty(cache.OrdersOpen());
+    }
+
+    [Fact]
+    public void Closing_leaves_a_resting_limit_entry_working()
+    {
+        ICache cache = CloseDuringEntry(
+            """, { "id": "dip", "type": "act.order", "params": { "side": "buy", "orderType": "limit", "offset": { "unit": "percent", "value": "50" }, "sizing": { "mode": "fixed", "value": "1" }, "onlyWhenFlat": false } }""",
+            """, { "from": "high:out", "to": "dip:trigger" }""");
+
+        Assert.Empty(cache.PositionsOpen());
+        Order resting = Assert.Single(cache.OrdersOpen());
+        Assert.Equal(OrderType.Limit, resting.Type);
+    }
+
+    [Fact]
+    public void Closing_a_long_does_not_cancel_the_sell_that_reverses_it()
+    {
+        ICache cache = CloseDuringEntry(
+            """, { "id": "reverse", "type": "act.order", "params": { "side": "sell", "orderType": "market", "sizing": { "mode": "fixed", "value": "3" }, "onlyWhenFlat": false } }""",
+            """, { "from": "low:out", "to": "reverse:trigger" }""",
+            AccountType.Margin);
+
+        Assert.Equal(-3m, cache.PositionsOpen().Sum(p => p.SignedQuantity));
+    }
+
+    private static ICache CloseDuringEntry(string extraNode, string extraEdge, AccountType account = AccountType.Cash)
+    {
+        string document = $$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "close-during-entry",
+              "name": "Close while the entry is still filling",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "high", "type": "cond.compare", "params": { "op": "gt", "value": "1005" } },
+                { "id": "low", "type": "cond.compare", "params": { "op": "lt", "value": "990" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "5" }, "onlyWhenFlat": true } },
+                { "id": "closer", "type": "act.close" }{{extraNode}}
+              ],
+              "edges": [
+                { "from": "bars:close", "to": "high:a" },
+                { "from": "bars:close", "to": "low:a" },
+                { "from": "high:out", "to": "buy:trigger" },
+                { "from": "low:out", "to": "closer:trigger" }{{extraEdge}}
+              ],
+              "repeat": { "enabled": true }
+            }
+            """;
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        CandleSeries series = Fixtures.MinuteBars(instrument);
+        DateTimeOffset start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        decimal[] closes = [1000m, 1010m, .. Enumerable.Repeat(980m, 20)];
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "close-during-entry" });
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = account,
+            StartingBalances = [new Money(1_000_000m, Currencies.USDT)],
+        });
+        // Ten units trade in each bar, so the entry for five takes one unit per bar at the default tenth.
+        engine.AddData(closes.Select((close, i) =>
+        {
+            Price price = instrument.MakePrice(close);
+            UnixNanos at = UnixNanos.FromDateTimeOffset(start.AddMinutes(i + 1));
+            return (IData)new Bar(series, price, price, price, price, instrument.MakeQuantity(10m), at, at);
+        }));
+        engine.AddStrategy(new DocumentStrategy(new DocumentStrategyConfig { Document = DocumentJson.Deserialize(document), StrategyId = new StrategyId("Doc-001") }));
+        engine.Run();
+        return engine.TradingRuntime.Cache;
+    }
 }
