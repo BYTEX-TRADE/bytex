@@ -183,7 +183,7 @@ public class TripleExponentialMovingAverageTests
             exactStep.UpdateRaw(8m);
         }
 
-        decimal[] expectedOvershoot = [15m, 16.5m, 16.5m, 16.25m];
+        decimal[] expectedOvershoot = [15m, 16.5m, 16.5m, 16.25m, 16.0625m];
         foreach (decimal want in expectedOvershoot)
         {
             exactStep.UpdateRaw(16m);
@@ -216,17 +216,17 @@ public class TripleExponentialMovingAverageTests
     [Fact]
     public void Large_opposite_sign_swing_matches_exact_dyadic_result_without_overflow()
     {
-        // Period 3 (alpha = 0.5) jumping across zero at extreme scale:
-        //   +2e28 -> e1=+2e28, e2=+2e28, e3=+2e28 => TEMA = +2e28
-        //   -2e28 -> e1=0,     e2=+1e28, e3=+1.5e28 => step = -1e28 => TEMA = -1.5e28
-        // Naive 3m * EMA1 - 3m * EMA2 + EMA3 also handles e1=0, while e3 + 3*(e1-e2) handles the +2e28 plateau safely.
-        TripleExponentialMovingAverage tema = new(3);
-        tema.UpdateRaw(2e28m);
-        Assert.Equal(2e28m, tema.Value);
-        tema.UpdateRaw(-2e28m);
-        Assert.Equal(-1.5e28m, tema.Value);
-        tema.UpdateRaw(2e28m);
-        Assert.Equal(1.25e28m, tema.Value);
+        // Period 3 (alpha = 0.5) jumping across zero at extreme scale (+7e28 -> -7e28):
+        //   +7e28 -> e1=+7e28, e2=+7e28,   e3=+7e28    => TEMA = +7e28  (naive 3m * EMA1 overflows 7.92e28)
+        //   -7e28 -> e1=0,     e2=+3.5e28, e3=+5.25e28 => step = -3.5e28 (3m * step = -10.5e28 overflows 7.92e28!)
+        // Repeated addition e3 + step + step + step keeps every intermediate within +/-5.25e28 and lands on -5.25e28.
+        TripleExponentialMovingAverage extreme = new(3);
+        extreme.UpdateRaw(7e28m);
+        Assert.Equal(7e28m, extreme.Value);
+        extreme.UpdateRaw(-7e28m);
+        Assert.Equal(-5.25e28m, extreme.Value);
+        extreme.UpdateRaw(7e28m);
+        Assert.Equal(4.375e28m, extreme.Value);
     }
 
     [Fact]
@@ -335,6 +335,14 @@ public class TripleExponentialMovingAverageTests
         fromQuote.Update(Make.Quote(bid, ask));
         Assert.Equal(priceType, fromQuote.PriceType);
         Assert.Equal(expectedQuotePrice, fromQuote.Value);
+
+        // Multi-bar asymmetric quote check: Ask updates must never leak Bid across any of the 3 EMA stages.
+        // Period 3 (alpha = 0.5): Ask 12 -> 16 gives e1=14, e2=13, e3=12.5 => TEMA = 15.5.
+        TripleExponentialMovingAverage askOnly = new(3, PriceType.Ask);
+        askOnly.Update(Make.Quote(10m, 12m));
+        Assert.Equal(12m, askOnly.Value);
+        askOnly.Update(Make.Quote(10m, 16m));
+        Assert.Equal(15.5m, askOnly.Value);
 
         TripleExponentialMovingAverage fromBar = new(3, priceType);
         TripleExponentialMovingAverage fromTrade = new(3, priceType);

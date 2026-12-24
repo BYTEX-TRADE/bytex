@@ -218,6 +218,11 @@ internal static class Reference
                 q += 1;
             }
 
+            if ((q >> 96) != 0)
+            {
+                throw new OverflowException("ExactRational exceeds decimal range.");
+            }
+
             int lo = unchecked((int)(uint)(q & 0xFFFFFFFF));
             int mid = unchecked((int)(uint)((q >> 32) & 0xFFFFFFFF));
             int hi = unchecked((int)(uint)((q >> 64) & 0xFFFFFFFF));
