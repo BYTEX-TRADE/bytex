@@ -1,0 +1,114 @@
+# DonchianVolBreakout
+
+An original long-only, volatility-gated Donchian breakout strategy for the Bytex engine community-strategy track.
+
+## Idea
+
+Classic Donchian channel breakouts suffer from whipsaws in low-volatility chop and late entries during momentum exhaustion. `DonchianVolBreakout` adds two lightweight filters around a standard asymmetric channel breakout:
+
+1. **Volatility expansion gate (`ATR / close >= minAtrPercent`)** — requires sufficient recent range expansion relative to price before buying a breakout.
+2. **Exhaustion filter (`RSI < rsiCeiling`)** — avoids chasing vertical spikes where short-term momentum is already overextended.
+
+To avoid relying on `DonchianChannel` sub-values, the strategy maintains its own rolling buffers of prior bar highs (`DonchianPeriod`) and lows (`ExitPeriod`), strictly excluding the current bar. Indicators are limited to `AverageTrueRange` and `RelativeStrengthIndex` using their decimal `Value` and boolean `IsInitialized` members.
+
+## Market & Timeframe
+
+- **Venue:** `SIM`
+- **Market key:** `bx-market:v2/SIM/BTCUSDT`
+- **Candle series:** `bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider` (1-minute last-price bars)
+- **Direction:** Long only
+
+## Entry & Exit Rules
+
+### Entry (flat only, outside cooldown)
+
+A market buy order for `tradeSize` is submitted when all of the following hold on bar close:
+
+1. `close` breaks above the highest high of the prior `donchianPeriod` (default `100`) bars, excluding the current bar.
+2. `ATR(atrPeriod) / close >= minAtrPercent` (default `14`-bar ATR, threshold `0.001`).
+3. `RSI(rsiPeriod) < rsiCeiling` (default `14`-bar RSI, ceiling `75`).
+
+### Exit (long only)
+
+All positions are closed (`CloseAllPositions`) when either condition holds on bar close:
+
+1. **Channel exit:** `close` falls below the lowest low of the prior `exitPeriod` (default `50`) bars, excluding the current bar.
+2. **ATR stop:** `close` drops below `entryPrice - atrStopMultiple * entryAtr` (default multiple `2.5`).
+   - *Approximation note:* `entryPrice` is recorded from the triggering bar close at order submission time rather than the actual execution fill price, and `entryAtr` is the ATR value on that same signal bar.
+
+### Cooldown
+
+After an exit signal is issued, the strategy waits `cooldownBars` (default `50`) full flat bars before evaluating new entry signals.
+
+## Sizing & Risk
+
+- **Position size:** Fixed `tradeSize = 0.5` BTC per entry (single position at a time; no pyramiding).
+- **Risk controls:**
+  - Asymmetric channel exit (`exitPeriod < donchianPeriod`)
+  - ATR-based stop-loss anchored to approximate entry price
+  - Post-exit cooldown to reduce re-entry whipsaws
+  - Starting balances in backtest config: `1,000,000 USDT` and `10 BTC`
+- **Shutdown:** `OnStop()` cancels open orders and closes any remaining positions.
+- **Validation:** Constructor validates period ordering (`0 < ExitPeriod < DonchianPeriod`), non-negative thresholds/cooldown, `RsiCeiling` in `(0, 100]`, and positive `TradeSize` / `AtrStopMultiple`.
+
+## Plugin Project Setup
+
+Place these files in a plugin folder inside the Bytex repository (for example, `strategies/DonchianVolBreakout/`). `DonchianVolBreakout.csproj` references `Bytex.Core` and `Bytex.Indicators` via relative `<ProjectReference>` paths. Adjust the relative paths and `<TargetFramework>` if your repository checkout uses a different directory layout or SDK version.
+
+If your `Bar` price type uses a different accessor than `AsDecimal()` (for example `.Value` or direct `decimal`), update the three conversions at the top of `OnBar` accordingly.
+
+## Reproduce
+
+From the root of the Bytex repository:
+
+1. **Generate the synthetic sample catalog (5,000 bars):**
+
+   ```bash
+   dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+   ```
+
+2. **Build the strategy plugin:**
+
+   ```bash
+   dotnet build strategies/DonchianVolBreakout/DonchianVolBreakout.csproj -c Release
+   ```
+
+3. **Run the backtest with `--plugins`:**
+
+   ```bash
+   dotnet run --project src/Bytex.Cli -- backtest \
+     --config strategies/DonchianVolBreakout/backtest.json \
+     --plugins strategies/DonchianVolBreakout/bin/Release/net9.0/DonchianVolBreakout.dll
+   ```
+
+   *(If the CLI executable project in your checkout has a different path or flag name, pass the same `backtest.json` and compiled `DonchianVolBreakout.dll` to `--plugins`.)*
+
+## Inspecting Results
+
+Open `./reports/donchian-vol-breakout/result.json` (or the run output directory under `./reports`) and verify:
+
+- **Fills:** total fill count and individual entry/exit execution records matching logged signals.
+- **Final account value:** ending portfolio equity relative to the starting `1,000,000 USDT` and `10 BTC` balances.
+- **Max drawdown:** peak-to-trough equity decline over the 5,000-bar simulation.
+
+## Disclosures
+
+- **Synthetic data disclosure:** The reproduction steps above run strictly against the synthetic catalog generated by `write-sample-catalog`. Results on synthetic bars validate execution plumbing, logging, and strategy logic only; they do not reflect real market liquidity, fees, slippage, or future trading performance, and nothing here is financial advice.
+- **AI disclosure:** This strategy, configuration, and README were drafted with AI assistance and should be reviewed, compiled, and tested against your target Bytex commit before use.
+
+## Reported run (synthetic catalog, 5,000 bars)
+
+Engine commit `0cc833d`, catalog from `write-sample-catalog ./catalog 5000`,
+config `backtest.json` in this directory. Figures a reviewer can check in
+`result.json`:
+
+- Orders: 24, closed positions: 12, win rate 33.3% (4 winners / 8 losers)
+- USDT: start 1,000,000.00, end 1,001,642.75, PnL +1,642.75 (+0.16%),
+  fees 627.74, max drawdown 629.45 (0.06%), profit factor 3.15
+- BTC: unchanged at 10.00
+
+Synthetic bars only validate the execution path and strategy logic; they say
+nothing about real-market performance.
+
+AI disclosure: drafted with AI assistance, reviewed, built and backtested by me.
+GitHub: 999rev / Discord: k3nni0411
