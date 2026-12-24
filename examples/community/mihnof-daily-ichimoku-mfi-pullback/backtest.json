@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "mihnof-daily-ichimoku-mfi-pullback-btcusdt-1d",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Daily Ichimoku Cloud Regime + MFI Tenkan Reclaim",
+      "payload": {
+        "documentPath": "examples/community/mihnof-daily-ichimoku-mfi-pullback/strategy.json",
+        "strategyId": "IchimokuMfiPullback-001"
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
