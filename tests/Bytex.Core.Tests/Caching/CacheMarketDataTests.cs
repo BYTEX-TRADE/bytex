@@ -227,6 +227,30 @@ public class CacheMarketDataTests
         Assert.Equal(50_010m, cache.ExchangeRate(Currencies.BTC, Currencies.USDT, PriceType.Ask));
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void Nonpositive_conversion_legs_do_not_mask_another_venues_prices(string unusable)
+    {
+        Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddInstrument(TestInstruments.EthUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, unusable, unusable));
+        cache.AddQuoteTick(Quote(TestIds.EthUsdt, "2499", "2501"));
+
+        Assert.Null(cache.ExchangeRate(Currencies.BTC, Currencies.USDT));
+        Assert.Null(cache.ExchangeRate(Currencies.USDT, Currencies.BTC));
+        Assert.Null(cache.ExchangeRate(Currencies.BTC, Currencies.ETH));
+        Assert.Null(cache.ExchangeRate(Currencies.ETH, Currencies.BTC));
+
+        cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdtBybit, "49990", "50000"));
+        Assert.Equal(49990m, cache.ExchangeRate(Currencies.BTC, Currencies.USDT, PriceType.Bid));
+        Assert.Equal(1m / 50000m, cache.ExchangeRate(Currencies.USDT, Currencies.BTC, PriceType.Bid));
+        Assert.Equal(49990m / 2501m, cache.ExchangeRate(Currencies.BTC, Currencies.ETH, PriceType.Bid));
+        Assert.Equal(2499m / 50000m, cache.ExchangeRate(Currencies.ETH, Currencies.BTC, PriceType.Bid));
+    }
+
     [Fact]
     public void Exchange_rate_bridges_two_pairs_through_their_common_quote_currency()
     {
