@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "bb-kc-squeeze-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger-Keltner Squeeze Breakout (ADX Filtered)",
+      "payload": {
+        "documentPath": "examples/community/zonsequence01-ui-bb-kc-squeeze-breakout/strategy.json",
+        "strategyId": "BbKcSqueeze-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
