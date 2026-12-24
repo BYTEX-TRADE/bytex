@@ -5,7 +5,8 @@ A derived print is NOT a real trade. It is one row per kline: time = kline close
 size = the kline's whole base volume. The Engine builds value bars from trades only, so this is the input it needs.
 
 Usage: python3 prepare_data.py --out data/dollar-clock
-Standard library only. Every monthly zip is checked against the SHA-256 that Binance publishes beside it.
+Standard library only. Every monthly zip is checked against the SHA-256 that Binance publishes beside it, and the finished
+prints.csv against PRINTS_SHA256, the file every committed figure was computed from. Exits 1 if it differs.
 """
 import argparse
 import csv
@@ -21,6 +22,7 @@ from pathlib import Path
 BASE = "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/3m/"
 FIRST, LAST = (2024, 6), (2026, 11)
 STEP_US = 180_000_000
+PRINTS_SHA256 = "f081cf69d8212175b085685be06d776b6ca34e3b247fc3af0955388be4043f90"  # also in README.md
 CENT, LOT = Decimal("0.01"), Decimal("0.00001")  # price and size increments of the instrument below
 
 # Written to <out>/instrument.json for `catalog add-instrument`. It is not a file of its own in this directory because the
@@ -89,7 +91,8 @@ def main():
     klines = dropped = rounded = missing = files = size = 0
     previous = None
     target = out / "prints.csv"
-    with open(target, "w", newline="") as handle:
+    draft = out / "prints.csv.part"  # becomes prints.csv only if the checksum is right
+    with open(draft, "w", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["timestamp", "price", "size", "side", "trade_id"])
         for month in months():
@@ -128,10 +131,14 @@ def main():
                 # The last microsecond of the kline, whichever unit the file used.
                 writer.writerow([opened + STEP_US - 1, price.quantize(CENT), size_out, "NONE", f"k{opened}"])
 
-    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    digest = hashlib.sha256(draft.read_bytes()).hexdigest()
     print(f"{files} files, {size} bytes, every SHA-256 matches Binance's")
     print(f"{klines} klines, {missing} missing at the source, {dropped} without volume (no print written), "
           f"{rounded} volumes rounded to 0.00001 BTC")
+    if digest != PRINTS_SHA256:
+        sys.exit(f"SHA-256 of the prints is {digest}, expected {PRINTS_SHA256}. The upstream data changed: Binance's files are no longer "
+                 f"the ones the committed results were computed from. The new prints are in {draft} and were not installed as {target.name}.")
+    draft.replace(target)
     print(f"{digest} {target.name} {klines - dropped} rows")
 
 

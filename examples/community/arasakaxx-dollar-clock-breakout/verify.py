@@ -4,10 +4,11 @@
   python3 verify.py --prints data/dollar-clock/prints.csv --reports data/dollar-clock/reports
 
 1. Rebuilds the value bars and the hourly bars from the prints and replays the rule on them. Every order (side, type,
-   quantity, stop price, status, fill price, times), every fill, every fee and every equity point of every run is
-   compared with the Engine's result.json.
+   quantity, stop price, status, fill price, time created, time filled or cancelled), every fill, every fee and every
+   equity point of every run is compared with the Engine's result.json. Each run must also have replayed every print once.
 2. Compares the fresh reports with the committed result.json files, timing fields aside.
 3. Prints the bar statistics, the grid, the selected cells, the holdout comparison and its bootstrap interval.
+   The matched time bars in the statistics were added after the results were known. They test nothing by themselves.
 
 Exits 1 on any mismatch. --stage quick needs only the two committed holdout runs and takes the grid from grid-summary.csv.
 --stage tuning uses the tuning grid only and never opens a holdout report.
@@ -27,7 +28,7 @@ from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-HOUR, DAY = 3_600_000_000, 86_400_000_000
+KLINE, HOUR, DAY = 180_000_000, 3_600_000_000, 86_400_000_000
 PERIODS = {"tuning": ("2024-06-01", "2026-06-01"), "holdout": ("2026-06-01", "2026-12-01")}
 ARMS = {"strategy.json": "value", "strategy-hourly-control.json": "hourly"}
 GRID_N, GRID_K = (20, 40, 55), (10, 20)
@@ -101,15 +102,21 @@ def value_bars(times, prices, sizes, step):
     return bars
 
 
-def hourly_bars(times, prices, end):
+def time_bars(times, prices, start, end, width=HOUR):
+    """One bar per `width` microseconds, counted from the start of the period. An unfinished last bar is dropped."""
     bars, first = Bars(), 0
     for i in range(1, len(times) + 1):
-        if i == len(times) or times[i] // HOUR != times[first] // HOUR:
-            close_time = (times[first] // HOUR + 1) * HOUR
+        if i == len(times) or (times[i] - start) // width != (times[first] - start) // width:
+            close_time = start + ((times[first] - start) // width + 1) * width
             if close_time <= end:
                 bars.add(close_time, i - 1, max(prices[first:i]), min(prices[first:i]), prices[i - 1])
             first = i
     return bars
+
+
+def matched_width(bars_a_day):
+    """The bar length, in whole klines, that gives time bars the same average number of bars a day."""
+    return round(DAY / bars_a_day / KLINE) * KLINE
 
 
 # ----- The rule -----
@@ -120,18 +127,19 @@ def fee(size, price):
     return whole + (rest > 50 or (rest == 50 and whole % 2 == 1))
 
 
-def replay(times, prices, bars, n, k, end):
+def replay(times, prices, sizes, bars, n, k, end):
     """The README's rules table, from scratch. Returns orders, fills, trades and two equity curves.
 
     `equity` values an open position at every print. `engine_equity` values it at the close of the last finished bar, which is
     what the Engine does when a run has trades but no quotes, so that curve can be compared with result.json point by point.
     """
     cash, held, stop, size_at_entry = 100_000 * 10 ** 8, 0, 0, None
-    orders, fills, trades, equity, engine_equity = [], [], [], [], []
+    orders, fills, trades, equity, engine_equity, shares = [], [], [], [], [], []
     mark = 0
     was_above = was_below = False
-    missed = 0
+    missed = stale_reached = 0
     next_print = 0
+    stale = None  # the stop of a position that a channel exit has already closed
 
     def trade(side, size, i, time):
         nonlocal cash, held
@@ -139,27 +147,40 @@ def replay(times, prices, bars, n, k, end):
         cash += (-1 if side == "buy" else 1) * size * prices[i] * 10 - paid
         held += size if side == "buy" else -size
         fills.append((time, side, size, prices[i], paid))
+        shares.append((size, sizes[i]))
 
     def leave(kind, i, time):
-        nonlocal size_at_entry
+        nonlocal size_at_entry, stale
         size = held
         trade("sell", size, i, time)
         entry = size_at_entry
         size_at_entry = None
         if kind == "stop":
-            orders[-1].update(status="filled", price=prices[i], filled=time)
+            orders[-1].update(status="filled", price=prices[i], done=time)
         else:
-            orders[-1].update(status="canceled")
-            orders.append(dict(side="sell", type="market", size=size, stop=None, status="filled", price=prices[i], created=time, filled=time))
+            orders[-1].update(status="canceled", done=time)
+            if kind == "channel":
+                stale = orders[-1]  # It keeps resting: see cancel_stale.
+            orders.append(dict(side="sell", type="market", size=size, stop=None, status="filled", price=prices[i], created=time, done=time))
         trades.append(dict(entry, closed=time, kind=kind, before=entry["before"], net=cash - entry["before"]))
+
+    def cancel_stale(time):
+        """After a channel exit the stop rests until the next bar close or until a print reaches it. It never fills."""
+        nonlocal stale
+        if stale:
+            stale.update(done=time)
+            stale = None
 
     def walk(until):
         """Moves through the prints up to and including `until`, triggering the resting stop where one is reached."""
-        nonlocal next_print
+        nonlocal next_print, stale_reached
         while next_print <= until:
             i = next_print
             if held and prices[i] <= stop:
                 leave("stop", i, times[i])
+            elif stale and prices[i] <= stale["stop"]:
+                stale_reached += 1
+                cancel_stale(times[i])
             equity.append(cash + held * prices[i] * 10)
             engine_equity.append(cash + held * mark * 10)
             next_print += 1
@@ -173,6 +194,7 @@ def replay(times, prices, bars, n, k, end):
             floor = min(bars.low[b - k:b])
             below = bars.close[b] < floor
         time = bars.time[b]
+        cancel_stale(time)
         if above and not held:
             if was_above:
                 missed += 1  # The Engine's order node acts when the condition turns true, not while it stays true.
@@ -182,17 +204,18 @@ def replay(times, prices, bars, n, k, end):
                 size, before, stop = min(by_risk, by_cap), cash, floor
                 trade("buy", size, i, time)
                 size_at_entry = dict(opened=time, before=before, capped=by_cap < by_risk)
-                orders.append(dict(side="buy", type="market", size=size, stop=None, status="filled", price=prices[i], created=time, filled=time))
-                orders.append(dict(side="sell", type="stopMarket", size=size, stop=floor, status="open", price=None, created=time, filled=None))
+                orders.append(dict(side="buy", type="market", size=size, stop=None, status="filled", price=prices[i], created=time, done=time))
+                orders.append(dict(side="sell", type="stopMarket", size=size, stop=floor, status="open", price=None, created=time, done=None))
         elif below and not was_below and held:
             leave("channel", i, time)
         was_above, was_below, mark = above, below, bars.close[b]
         if time == times[i]:
             equity[i] = engine_equity[i] = cash + held * mark * 10
     walk(len(prices) - 1)
+    cancel_stale(end)
     if held:
         leave("end", len(prices) - 1, end)
-    return dict(orders=orders, fills=fills, trades=trades, equity=equity, engine_equity=engine_equity, cash=cash, missed=missed)
+    return dict(orders=orders, fills=fills, trades=trades, equity=equity, engine_equity=engine_equity, cash=cash, missed=missed, stale_reached=stale_reached, shares=shares)
 
 
 # ----- The Engine's side -----
@@ -209,7 +232,7 @@ def compare(result, mine, times):
         got = dict(side=engine["side"], type=engine["type"], size=scaled(engine["quantity"], 5),
                    stop=scaled(engine["triggerPrice"], 2) if "triggerPrice" in engine else None, status=engine["status"],
                    price=scaled(engine["avgPx"], 2) if engine.get("avgPx") is not None else None, created=engine["createdTime"] // 1000,
-                   filled=engine["tsLast"] // 1000 if engine["status"] == "filled" else None)
+                   done=engine["tsLast"] // 1000)
         if got != own:
             differences.append(f"order {engine['clientOrderId']}: Engine {got}, replay {own}")
         counts["entries"] += got["side"] == "buy"
@@ -350,29 +373,39 @@ def main():
     for period in periods:
         d = data[period]
         d["value"] = value_bars(d["times"], d["prices"], d["sizes"], step)
-        d["hourly"] = hourly_bars(d["times"], d["prices"], d["end"])
-        for clock in ("value", "hourly"):
-            bars, s = d[clock], bar_statistics(d[clock], d["start"], d["end"])
+        d["hourly"] = time_bars(d["times"], d["prices"], d["start"], d["end"])
+    # Time bars as frequent as the value bars of each period, shown in every period. In tuning that is the hourly bar itself.
+    widths = {period: matched_width(len(data[period]["value"].time) / ((data[period]["end"] - data[period]["start"]) // DAY)) for period in periods}
+    for period in periods:
+        d = data[period]
+        shown = [("value", d["value"]), ("hourly", d["hourly"])]
+        shown += [(f"{width // 60_000_000}-min", time_bars(d["times"], d["prices"], d["start"], d["end"], width)) for width in sorted(set(widths.values()) - {HOUR})]
+        for clock, bars in shown:
+            s = bar_statistics(bars, d["start"], d["end"])
             print(f"{period:8} {clock:7} {bars.built:7} {bars.hidden:10} {len(bars.time):5} {s['mean']:10.2f} {s['low']:4} {s['high']:4} {s['sd']:5.1f} "
                   f"{s['skew']:8.3f} {s['kurtosis']:12.2f} {s['jb']:12,.0f} {s['jb'] / s['n']:6.1f} {s['lag1']:+16.4f} {2 / math.sqrt(s['n']):10.4f}")
         v = d["value"]
+        print(f"         time bars as frequent as the value bars here: {widths[period] // 60_000_000} minutes")
         print(f"         prints larger than one step: {v.large}; prints that closed two or more value bars: {v.multi} of {len(d['times'])}")
         print(f"         BTC bought at the first print and held to the last, no fees: {100 * (d['prices'][-1] / d['prices'][0] - 1):+.2f}%")
 
     print("\nREPLAY (Engine result against an independent recalculation)")
-    totals = dict(runs=0, entries=0, stops=0, sizes=0, fills=0, points=0, missed=0)
+    totals = dict(runs=0, entries=0, stops=0, sizes=0, fills=0, points=0, missed=0, stale_reached=0)
     rows, reports = [], {}
 
     def examine(period, clock, n, k, path):
         d = data[period]
         result = load(path)
-        mine = replay(d["times"], d["prices"], d[clock], n, k, d["end"])
+        if result["iterations"] != len(d["times"]):
+            check(False, f"{path.parent.name}: the run replayed {result['iterations']} prints, but prints.csv has {len(d['times'])} in this period. "
+                  "Probably a double import: importing prints.csv twice into one catalog doubles every print. Delete the catalog and import once.")
+        mine = replay(d["times"], d["prices"], d["sizes"], d[clock], n, k, d["end"])
         counts, differences = compare(result, mine, d["times"])
         check(not differences, f"{path.parent.name}: {period} {clock} N={n} K={k}: {counts['entries']} entries, {counts['stops']} stop prices, "
               f"{counts['sizes']} sizes, {len(result['orders'])} orders, {counts['fills']} fills, {counts['points']} equity points")
         for line in differences[:5]:
             print("      " + line)
-        for key, value in dict(counts, runs=1, missed=mine["missed"]).items():
+        for key, value in dict(counts, runs=1, missed=mine["missed"], stale_reached=mine["stale_reached"]).items():
             totals[key] += value
         return result, mine
 
@@ -401,15 +434,19 @@ def main():
             primary[clock] = dict(cell=cell, result=result, mine=mine)
             frames = fresh.with_name("frames.json")
             if frames.exists():
-                decisions = [json.loads(line) for line in open(fresh.with_name("decisions.jsonl"))]
+                decisions = [json.loads(line) for line in fresh.with_name("decisions.jsonl").read_text(encoding="utf-8").splitlines()]
                 seen, bars, capped = load(frames)["barFrames"], len(data["holdout"][clock].time), sum(t["capped"] for t in mine["trades"])
                 notes = sum(line["message"].startswith("sizing capped") for line in decisions)
                 check(seen == bars and notes == capped, f"frames.json: the document evaluated {seen} bars; decisions.jsonl: the 50% cap bound {notes} times")
             gaps = [100 * (o["stop"] / o["price"] - 1) for o in mine["orders"] if o["stop"] and o["status"] == "filled"]
             print(f"      {len(gaps)} stops filled, on average {sum(gaps) / len(gaps):.3f}% and at most {max(gaps):.3f}% below the stop price")
+            print(f"      stops left resting after a channel exit and reached by the price before the next bar close, cancelled without a fill: {mine['stale_reached']}")
+            share = max(100 * size / offered for size, offered in mine["shares"])
+            print(f"      largest fill: {share:.2f}% of its print's volume; fills the Engine cut short: {result['participation']['boundedFills']}")
     print(f"Total: {totals['runs']} runs, {totals['entries']} entry triggers, {totals['stops']} stop prices, {totals['sizes']} order sizes, "
           f"{totals['fills']} fills with fees and {totals['points']} equity points compared.")
     print(f"Breakout bars ignored while flat because the bar before was a breakout too: {totals['missed']}")
+    print(f"Stops reached by the price after a channel exit had closed the position, all runs: {totals['stale_reached']}")
 
     print("\nGRID")
     if rows:
@@ -451,6 +488,10 @@ def main():
             low, high = bootstrap(difference)
             print(f"positions valued at {name:12}: {len(difference)} days, mean {math.fsum(difference) / len(difference):+.2f} USDT a day, "
                   f"total {math.fsum(difference):+.2f} USDT, interval {low:+.2f} to {high:+.2f}")
+        deviation = math.sqrt(math.fsum((x - math.fsum(difference) / len(difference)) ** 2 for x in difference) / (len(difference) - 1))
+        needed = (1.96 + 0.84) * deviation / math.sqrt(len(difference))
+        print(f"Power: the daily difference has a standard deviation of {deviation:.2f} USDT. If days were independent, a true mean difference of {needed:.0f} USDT a day "
+              f"({needed * len(difference):,.0f} USDT over the period) would be found 80% of the time.")
         print("Verdict: " + ("DIFFERENT, the interval excludes 0" if low > 0 or high < 0 else "INCONCLUSIVE, the interval contains 0"))
 
     print(f"\n{'ALL CHECKS PASSED' if not failures else str(len(failures)) + ' CHECK(S) FAILED'}")
