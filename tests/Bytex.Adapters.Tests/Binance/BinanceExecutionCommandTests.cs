@@ -390,6 +390,23 @@ public sealed class BinanceExecutionCommandTests
         Assert.Empty(rig.Server.Requests);
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot)]
+    [InlineData(BinanceAccountType.UsdMFutures)]
+    public async Task Modifying_trigger_price_on_a_limit_order_is_refused_locally_without_sending_a_request(BinanceAccountType type)
+    {
+        await using BinanceExecRig rig = new(type);
+        Order order = Build(rig, "limit-gtc");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, null, null, rig.Px(24_900m), rig.Px(24_000m), null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("trigger price", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.Requests);
+    }
+
     [Fact]
     public async Task A_refused_modification_becomes_OrderModifyRejected_with_the_venue_message()
     {
