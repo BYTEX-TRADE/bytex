@@ -383,4 +383,37 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Theory]
+    [InlineData(PriceType.Bid)]
+    [InlineData(PriceType.Ask)]
+    [InlineData(PriceType.Mid)]
+    [InlineData(PriceType.Mark)]
+    public async Task Trade_candles_cannot_answer_a_different_price_basis(PriceType basis)
+    {
+        using Fixture f = new();
+        await f.Feed.Instruments.LoadAllAsync(CancellationToken.None);
+        Instrument instrument = f.Feed.Instruments.Find(_btc)!;
+        HyperliquidHttp http = OfflineVenue.Read<HyperliquidHttp>(f.Feed, "_http");
+        int infoCalls = 0;
+        f.Read = _ => { infoCalls++; return "[]"; };
+
+        CandleSeries lastSeries = new(_btc, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        CandleSeries wrongSeries = new(_btc, new SamplingRule(1, SamplingMethod.Minute, basis));
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            HyperliquidHistory.FetchBarsAsync(http, instrument, wrongSeries, null, null, 1, TestTradingRuntime.Now, CancellationToken.None));
+        Assert.Equal(0, infoCalls);
+
+        await f.Feed.SubscribeAsync(Commands.Bars(lastSeries), CancellationToken.None);
+        await f.Feed.SubscribeAsync(Commands.Bars(wrongSeries), CancellationToken.None);
+        Assert.Single(f.Data.SubscriptionFailures);
+        Assert.Equal(wrongSeries, Assert.IsType<SubscribeBars>(f.Data.SubscriptionFailures[0].Command).CandleSeries);
+
+        await f.Feed.UnsubscribeAsync(new UnsubscribeBars(wrongSeries, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await f.Market(HyperliquidPayloads.CandleChannel);
+        await f.Market(HyperliquidPayloads.CandleChannelNext);
+        Bar closed = Assert.Single(f.Data.TakeData().OfType<Bar>(), b => !b.IsRevision);
+        Assert.Equal(lastSeries, closed.CandleSeries);
+    }
 }

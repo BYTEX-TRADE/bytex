@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -53,6 +54,11 @@ public static class HyperliquidHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException("Hyperliquid trade candles require the last price.");
+        }
 
         // A tick, volume or value bar has no interval, and asking one for its length throws from the core rather
         // than answering zero. Translated here so the caller is told which ARGUMENT was wrong - this venue keeps
