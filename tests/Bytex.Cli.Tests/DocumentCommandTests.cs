@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Bytex.Cli.Tests.Support;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
+using Bytex.Data;
 
 namespace Bytex.Cli.Tests;
 
@@ -50,6 +53,32 @@ public sealed class DocumentCommandTests
         """;
 
     private const string CandleSeries = "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider";
+
+    [Theory]
+    [InlineData("BTCUSDT", true)]
+    [InlineData("BtcUsdt", false)]
+    public async Task Catalog_warmup_validation_uses_only_the_exact_market_of_the_document(string symbol, bool insufficient)
+    {
+        using TempDirectory temp = new();
+        string catalog = temp.Combine("catalog");
+        string documents = temp.Combine("documents");
+        var instrument = await CliRunner.RunAsync(["catalog", "add-instrument", "--path", catalog, "--file", temp.File("btc.json", InstrumentJson)]);
+        Assert.True(instrument.ExitCode == 0, instrument.AllOutput);
+        Assert.Equal(0, (await CliRunner.RunAsync(["documents", "examples", "-o", documents])).ExitCode);
+
+        var series = Bytex.Core.Model.Data.CandleSeries.Parse(CandleSeries.Replace("BTCUSDT", symbol, StringComparison.Ordinal));
+        Price price = new(30000m, 2);
+        var at = UnixNanos.FromMilliseconds(1700000040000L);
+        await new MarketArchive(catalog).WriteBarsAsync([new Bar(series, price, price, price, price, new Quantity(1m, 5), at, at)]);
+
+        var result = await CliRunner.RunAsync(["documents", "validate", "--document", Path.Combine(documents, "ema-cross.json"),
+            "--catalog", catalog, "--json"]);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var report = JsonDocument.Parse(result.StdOut);
+        var findings = report.RootElement.GetProperty("findings").EnumerateArray();
+        Assert.Equal(insufficient, findings.Any(f => f.GetProperty("code").GetString() == "DATA_RANGE_INSUFFICIENT"));
+    }
 
     [Fact]
     public async Task Examples_writes_every_example_document_and_each_one_validates()
