@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.Clocks168.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tests take the Engine's sample instrument and candles (TestData) through this reference. -->
+    <ProjectReference Include="../../../Bytex.Examples/Bytex.Examples.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>

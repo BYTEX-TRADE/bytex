@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "sireadell-168-clocks",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/168-clocks/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.Clocks168.ClocksStrategy",
+      "payload": {
+        "strategyId": "Clocks-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "mode": "ensemble",
+        "clock": 0,
+        "teams": 2,
+        "weeks": 10,
+        "maxExposure": 0.95,
+        "band": 0.02,
+        "stopFraction": 0.2
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

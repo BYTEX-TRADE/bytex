@@ -1,0 +1,20 @@
+run                           final USDT      yearly %      max DD %     fees USDT         fills
+ensemble (submitted)           877083.59         27.58         49.57       32327.8          2843
+hold                           450024.48         18.38         79.33        166.58            21
+even half team                 890391.12          27.8         49.69      33536.39          2814
+odd half team                  865841.53          27.4         50.08      32155.18          2789
+singles: 5th percentile        556635.03         21.24         49.37      25594.55            83
+singles: median                 849783.5         27.13         58.13      32481.25            87
+singles: 95th percentile      1496542.87         35.46         62.28      46559.97            91
+worst clock 108: 497827.23 USDT; best clock 57: 1939486.91 USDT; 87 of 168 clocks ended below the ensemble
+
+PASS mark 1: gap between the 95th and 5th percentile single clock, USDT, at least 20 % of the median: 939907.84, limit 169956.70
+PASS mark 2: gap between the even and the odd half team, USDT, under a quarter of the gap in mark 1: 24549.59, limit 234976.96
+PASS mark 3: ensemble's yearly return, %, no more than 1.0 point under the median single clock: 27.58, limit 26.13
+PASS mark 4: ensemble's maximum drawdown, %, at or under the median single clock: 49.57, limit 58.13
+PASS mark 5: ensemble's fees, USDT, no more than 1.5 times the median single clock: 32327.80, limit 48721.87
+
+Reported, not a mark: gap between the 95th and 5th percentile of final equity, by clocks in a team
+  1 clocks a team, 168 teams: 939907.84 USDT
+  7 clocks a team,  24 teams: 144610.84 USDT
+ 24 clocks a team,   7 teams: 67903.01 USDT
