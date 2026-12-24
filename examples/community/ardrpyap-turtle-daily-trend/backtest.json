@@ -1,0 +1,35 @@
+{
+ "data": [
+  {
+   "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider",
+   "catalogPath": "./catalog",
+   "dataKind": "bars"
+  }
+ ],
+ "engine": {
+  "runId": "ardrpyap-turtle-daily-trend",
+  "tradingRuntime": {
+   "moduleHostId": "BACKTESTER-001"
+  }
+ },
+ "outputDirectory": "./reports",
+ "strategies": [
+  {
+   "name": "Turtle daily trend",
+   "payload": {
+    "documentPath": "./examples/community/ardrpyap-turtle-daily-trend/strategy.json",
+    "strategyId": "TurtleDaily-001"
+   },
+   "providerId": "bytex.document"
+  }
+ ],
+ "venues": [
+  {
+   "accountType": "cash",
+   "startingBalances": [
+    "100000 USDT"
+   ],
+   "venue": "BINANCE"
+  }
+ ]
+}
