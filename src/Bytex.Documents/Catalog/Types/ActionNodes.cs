@@ -584,9 +584,18 @@ internal static class ActionNodes
             }
         }
 
-        public JsonElement SaveState() => _entry.Save();
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            entry = _entry.Save(),
+            pendingClosed = _pendingClosed,
+        });
 
-        public void LoadState(JsonElement state) => _entry.Load(state);
+        public void LoadState(JsonElement state)
+        {
+            // Older checkpoints stored the tracked entry directly.
+            _entry.Load(state.TryGetProperty("entry", out JsonElement entry) ? entry : state);
+            _pendingClosed = state.TryGetProperty("pendingClosed", out JsonElement closed) && closed.ValueKind == JsonValueKind.True;
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
