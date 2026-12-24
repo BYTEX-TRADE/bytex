@@ -343,8 +343,8 @@ public sealed class Cache : ICache
             return;
         }
 
-        _persistedCurrencies[currency.Code] = currency;
         _database?.AddCurrency(currency);
+        _persistedCurrencies[currency.Code] = currency;
     }
 
     /// <summary>

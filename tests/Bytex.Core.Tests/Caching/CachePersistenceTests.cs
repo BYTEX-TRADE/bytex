@@ -139,7 +139,17 @@ public class CachePersistenceTests
 
         public IDictionary<string, byte[]>? LoadRuntimeModuleState(RuntimeModuleId runtimeModuleId) => null;
 
-        public void AddCurrency(Currency currency) => Calls.Add($"AddCurrency:{currency.Code}:{currency.Precision}");
+        internal bool FailCurrencyWrite { get; set; }
+
+        public void AddCurrency(Currency currency)
+        {
+            if (FailCurrencyWrite)
+            {
+                throw new IOException("Currency write failed");
+            }
+
+            Calls.Add($"AddCurrency:{currency.Code}:{currency.Precision}");
+        }
 
         public void AddInstrument(Instrument instrument) => Calls.Add($"AddInstrument:{instrument.Id}");
 
@@ -235,6 +245,23 @@ public class CachePersistenceTests
         cache.UpdateAccount(account);
 
         Assert.Contains("AddCurrency:USDZ:6", db.Calls);
+    }
+
+    [Fact]
+    public void Failed_currency_write_is_retried_before_persisting_the_instrument()
+    {
+        FakeDatabase db = new() { FailCurrencyWrite = true };
+        Cache cache = new(new CacheConfig { Persist = true }, db);
+        Currency token = new("XRTY", 6, 0, "Six-place token", CurrencyType.Crypto);
+        CurrencyPair instrument = TestInstruments.Spot(new MarketKey(new Symbol("BTCXRTY"), TestIds.Binance), Currencies.BTC, token, 2, 3);
+
+        Assert.Throws<IOException>(() => cache.AddInstrument(instrument));
+        Assert.Empty(db.Calls);
+        db.FailCurrencyWrite = false;
+        cache.AddInstrument(instrument);
+        cache.AddCurrency(token);
+
+        Assert.Equal(["AddCurrency:XRTY:6", "AddCurrency:BTC:8", "AddInstrument:bx-market:v2/BINANCE/BTCXRTY"], db.Calls);
     }
 
     [Fact]
