@@ -37,6 +37,11 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
 
+TEMA passes the input through three exponential averages of the same period
+and reports `3 × EMA1 − 3 × EMA2 + EMA3`. Each stage uses the same first-input
+seed as `EMA`; a value is updated from the first bar, but `IsInitialized`
+becomes true only once `period` inputs have filled the third stage.
+
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
