@@ -162,6 +162,11 @@ public static class GateHistory
             JsonElement data = await CandlesAsync(http, candleSeries, cursor, windowEnd, ct).ConfigureAwait(false);
             foreach (JsonElement row in data.EnumerateArray())
             {
+                if (spot && row.GetArrayLength() > 7 && string.Equals(row[7].ToString(), "false", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 long openSeconds = spot ? row[0].LongValue() : row.Long("t");
                 UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
                 bars.Add(spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close));
