@@ -2,140 +2,140 @@
 --- base {}
 Backtest sweep-base (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.680s
-  Orders:      264   Positions: 52 (closed 51, open 1)
-  Win rate:    47.1 %   Winners: 24   Losers: 27   Avg duration: 02:59:16.4705882
-  [USDT] start 1,000,000.00  end 748,036.03841625  pnl 52,258.49104412 (5.23%)  realized 50,894.28510905  unrealized 1,364.20593507  fees 30,781.59289043
-           max drawdown 10,632.1599114 (1.03%)  sharpe 8.73  sortino 35.31  profit factor 2.42  expectancy 1,003.87
-  [BTC] start 10.00  end 13.213819  pnl 0.00 (32.14%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 2.112s
+  Orders:      245   Positions: 49 (closed 48, open 1)
+  Win rate:    54.2 %   Winners: 26   Losers: 22   Avg duration: 03:32:08.7500000
+  [USDT] start 1,000,000.00  end 690,642.50338119  pnl 89,587.31014429 (8.96%)  realized 87,677.21014647  unrealized 1,910.09999782  fees 43,976.59928544
+           max drawdown 16,268.20799392 (1.50%)  sharpe 10.75  sortino 38.79  profit factor 2.77  expectancy 1,834.88
+  [BTC] start 10.00  end 14.21447  pnl 0.00 (42.14%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- dip2 {"dipAtr": 2}
 Backtest sweep-dip2 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.378s
-  Orders:      273   Positions: 53 (closed 52, open 1)
-  Win rate:    53.8 %   Winners: 28   Losers: 24   Avg duration: 03:41:28.8461538
-  [USDT] start 1,000,000.00  end 802,656.97212516  pnl 73,161.36738776 (7.32%)  realized 70,543.90875966  unrealized 2,617.4586281  fees 31,987.39251808
-           max drawdown 13,176.39892804 (1.27%)  sharpe 11.34  sortino 57.36  profit factor 3.06  expectancy 1,361.77
-  [BTC] start 10.00  end 12.85762  pnl 0.00 (28.58%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 2.011s
+  Orders:      270   Positions: 54 (closed 53, open 1)
+  Win rate:    56.6 %   Winners: 30   Losers: 23   Avg duration: 03:46:49.8113207
+  [USDT] start 1,000,000.00  end 831,777.15115083  pnl 112,098.43207881 (11.21%)  realized 109,394.95347195  unrealized 2,703.47860686  fees 46,304.13706503
+           max drawdown 13,376.56484723 (1.26%)  sharpe 13.23  sortino 75.63  profit factor 3.27  expectancy 2,069.29
+  [BTC] start 10.00  end 12.961326  pnl 0.00 (29.61%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- dip3 {"dipAtr": 3}
 Backtest sweep-dip3 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.079s
-  Orders:      236   Positions: 46 (closed 46, open 0)
-  Win rate:    54.3 %   Winners: 25   Losers: 21   Avg duration: 03:04:18.2608695
-  [USDT] start 1,000,000.00  end 1,053,155.7972089  pnl 53,155.7972089 (5.32%)  realized 53,155.7972089  unrealized 0.00  fees 27,473.23081499
-           max drawdown 9,034.91412139 (0.86%)  sharpe 8.82  sortino 28.15  profit factor 2.39  expectancy 1,155.56
+  Iterations:  20000 in 1.827s
+  Orders:      230   Positions: 46 (closed 46, open 0)
+  Win rate:    56.5 %   Winners: 26   Losers: 20   Avg duration: 03:13:35.2173913
+  [USDT] start 1,000,000.00  end 1,069,765.84330297  pnl 69,765.84330297 (6.98%)  realized 69,765.84330297  unrealized 0.00  fees 42,137.2879579
+           max drawdown 17,481.06200531 (1.66%)  sharpe 8.43  sortino 21.67  profit factor 2.13  expectancy 1,516.65
   [BTC] start 10.00  end 10.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- stop3 {"stopAtr": 3}
 Backtest sweep-stop3 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.263s
-  Orders:      295   Positions: 59 (closed 58, open 1)
-  Win rate:    43.1 %   Winners: 25   Losers: 33   Avg duration: 02:11:14.4827586
-  [USDT] start 1,000,000.00  end 728,042.48669586  pnl 25,570.34317667 (2.56%)  realized 24,233.13000978  unrealized 1,337.21316689  fees 33,527.30141582
-           max drawdown 10,907.8503197 (1.05%)  sharpe 7.33  sortino 21.78  profit factor 1.61  expectancy 422.92
-  [BTC] start 10.00  end 13.143097  pnl 0.00 (31.43%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 2.013s
+  Orders:      290   Positions: 58 (closed 57, open 1)
+  Win rate:    45.6 %   Winners: 26   Losers: 31   Avg duration: 02:17:22.1052631
+  [USDT] start 1,000,000.00  end 649,111.10128702  pnl 34,149.67884874 (3.41%)  realized 32,295.90278984  unrealized 1,853.7760589  fees 48,714.23147117
+           max drawdown 15,101.44696086 (1.45%)  sharpe 5.84  sortino 18.95  profit factor 1.56  expectancy 573.32
+  [BTC] start 10.00  end 14.067564  pnl 0.00 (40.68%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- stop5 {"stopAtr": 5}
 Backtest sweep-stop5 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.111s
-  Orders:      219   Positions: 43 (closed 42, open 1)
-  Win rate:    64.3 %   Winners: 27   Losers: 15   Avg duration: 04:57:58.5714285
-  [USDT] start 1,000,000.00  end 791,918.71795359  pnl 110,834.31443133 (11.08%)  realized 109,409.41786726  unrealized 1,424.89656407  fees 26,533.43896536
-           max drawdown 9,315.90430108 (0.85%)  sharpe 15.00  sortino 88.08  profit factor 5.41  expectancy 2,612.55
-  [BTC] start 10.00  end 13.369038  pnl 0.00 (33.69%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.804s
+  Orders:      200   Positions: 40 (closed 39, open 1)
+  Win rate:    69.2 %   Winners: 27   Losers: 12   Avg duration: 05:28:32.3076923
+  [USDT] start 1,000,000.00  end 746,312.47664465  pnl 163,897.59037716 (16.39%)  realized 161,911.82476934  unrealized 1,985.76560782  fees 37,624.81917863
+           max drawdown 18,268.90763293 (1.60%)  sharpe 14.20  sortino 61.39  profit factor 6.98  expectancy 4,162.24
+  [BTC] start 10.00  end 14.411387  pnl 0.00 (44.11%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- target2 {"targetR": 2}
 Backtest sweep-target2 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.410s
-  Orders:      289   Positions: 57 (closed 56, open 1)
-  Win rate:    50.0 %   Winners: 28   Losers: 28   Avg duration: 02:35:31.0714285
-  [USDT] start 1,000,000.00  end 740,868.20549534  pnl 42,690.72463552 (4.27%)  realized 41,336.43172345  unrealized 1,354.29291207  fees 33,575.58309916
-           max drawdown 9,521.14668204 (0.91%)  sharpe 8.87  sortino 31.75  profit factor 2.10  expectancy 743.52
-  [BTC] start 10.00  end 13.188466  pnl 0.00 (31.88%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.825s
+  Orders:      285   Positions: 57 (closed 56, open 1)
+  Win rate:    55.4 %   Winners: 31   Losers: 25   Avg duration: 02:48:20.3571428
+  [USDT] start 1,000,000.00  end 678,360.20051845  pnl 73,192.4718667 (7.32%)  realized 71,299.039919  unrealized 1,893.4319477  fees 51,812.79295775
+           max drawdown 17,122.33769258 (1.59%)  sharpe 8.99  sortino 27.13  profit factor 2.17  expectancy 1,280.21
+  [BTC] start 10.00  end 14.171025  pnl 0.00 (41.71%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- target3 {"targetR": 3}
 Backtest sweep-target3 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.134s
-  Orders:      232   Positions: 46 (closed 45, open 1)
-  Win rate:    48.9 %   Winners: 22   Losers: 23   Avg duration: 03:43:48
-  [USDT] start 1,000,000.00  end 764,806.0042202  pnl 74,643.44736948 (7.46%)  realized 73,256.04848741  unrealized 1,387.39888207  fees 27,218.54840314
-           max drawdown 9,103.85412231 (0.85%)  sharpe 11.06  sortino 52.02  profit factor 3.57  expectancy 1,634.77
-  [BTC] start 10.00  end 13.273136  pnl 0.00 (32.73%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.926s
+  Orders:      220   Positions: 44 (closed 43, open 1)
+  Win rate:    60.5 %   Winners: 26   Losers: 17   Avg duration: 04:33:04.1860465
+  [USDT] start 1,000,000.00  end 722,917.45023778  pnl 132,669.00991987 (13.27%)  realized 130,715.05626188  unrealized 1,953.95365799  fees 41,353.32004658
+           max drawdown 16,739.78408575 (1.50%)  sharpe 13.47  sortino 54.34  profit factor 4.11  expectancy 3,049.37
+  [BTC] start 10.00  end 14.328633  pnl 0.00 (43.29%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- trend120 {"trendPeriod": 120}
 Backtest sweep-trend120 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.213s
-  Orders:      264   Positions: 52 (closed 51, open 1)
-  Win rate:    49.0 %   Winners: 25   Losers: 26   Avg duration: 03:01:07.0588235
-  [USDT] start 1,000,000.00  end 749,377.03615162  pnl 54,048.55928261 (5.40%)  realized 52,682.49844354  unrealized 1,366.06083907  fees 30,860.76952018
-           max drawdown 10,611.95635703 (1.03%)  sharpe 9.19  sortino 34.72  profit factor 2.40  expectancy 1,038.94
-  [BTC] start 10.00  end 13.218563  pnl 0.00 (32.19%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 2.037s
+  Orders:      250   Positions: 50 (closed 49, open 1)
+  Win rate:    57.1 %   Winners: 28   Losers: 21   Avg duration: 03:34:39.1836734
+  [USDT] start 1,000,000.00  end 701,623.59518769  pnl 104,245.21402545 (10.42%)  realized 102,320.2058824  unrealized 1,925.00814305  fees 45,899.41206201
+           max drawdown 14,183.89636021 (1.34%)  sharpe 12.58  sortino 51.88  profit factor 2.96  expectancy 2,096.34
+  [BTC] start 10.00  end 14.253312  pnl 0.00 (42.53%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- trend480 {"trendPeriod": 480}
 Backtest sweep-trend480 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.153s
-  Orders:      254   Positions: 50 (closed 49, open 1)
-  Win rate:    44.9 %   Winners: 22   Losers: 27   Avg duration: 03:01:06.1224489
-  [USDT] start 1,000,000.00  end 744,025.64405108  pnl 46,905.3342239 (4.69%)  realized 45,546.67462383  unrealized 1,358.65960007  fees 29,458.38945006
-           max drawdown 10,588.70761041 (1.03%)  sharpe 8.19  sortino 34.52  profit factor 2.33  expectancy 935.68
-  [BTC] start 10.00  end 13.199634  pnl 0.00 (32.00%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.993s
+  Orders:      235   Positions: 47 (closed 46, open 1)
+  Win rate:    52.2 %   Winners: 24   Losers: 22   Avg duration: 03:34:53.4782608
+  [USDT] start 1,000,000.00  end 683,278.78321346  pnl 79,757.96194225 (7.98%)  realized 77,857.86027025  unrealized 1,900.101672  fees 41,897.15010664
+           max drawdown 17,127.37618253 (1.59%)  sharpe 9.96  sortino 35.92  profit factor 2.61  expectancy 1,701.14
+  [BTC] start 10.00  end 14.188423  pnl 0.00 (41.88%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- cool60 {"cooldownBars": 60}
 Backtest sweep-cool60 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.351s
-  Orders:      284   Positions: 56 (closed 55, open 1)
-  Win rate:    52.7 %   Winners: 29   Losers: 26   Avg duration: 03:14:48
-  [USDT] start 1,000,000.00  end 761,313.95707311  pnl 69,982.24554616 (7.00%)  realized 68,599.67590509  unrealized 1,382.56964107  fees 33,313.15455233
-           max drawdown 8,799.71460969 (0.82%)  sharpe 11.65  sortino 57.37  profit factor 2.76  expectancy 1,252.85
-  [BTC] start 10.00  end 13.260785  pnl 0.00 (32.61%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 2.059s
+  Orders:      255   Positions: 51 (closed 50, open 1)
+  Win rate:    60.0 %   Winners: 30   Losers: 20   Avg duration: 03:53:19.2000000
+  [USDT] start 1,000,000.00  end 698,827.65210964  pnl 100,513.17098843 (10.05%)  realized 98,591.94970816  unrealized 1,921.22128027  fees 45,022.3283056
+           max drawdown 14,110.52370196 (1.33%)  sharpe 12.08  sortino 52.88  profit factor 3.15  expectancy 1,979.83
+  [BTC] start 10.00  end 14.243423  pnl 0.00 (42.43%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- cool360 {"cooldownBars": 360}
 Backtest sweep-cool360 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.325s
-  Orders:      212   Positions: 42 (closed 42, open 0)
-  Win rate:    54.8 %   Winners: 23   Losers: 19   Avg duration: 03:28:08.5714285
-  [USDT] start 1,000,000.00  end 1,056,418.30512287  pnl 56,418.30512287 (5.64%)  realized 56,418.30512287  unrealized 0.00  fees 24,787.54036406
-           max drawdown 6,423.68660086 (0.63%)  sharpe 11.87  sortino 51.72  profit factor 3.08  expectancy 1,343.29
-  [BTC] start 10.00  end 10.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.804s
+  Orders:      205   Positions: 41 (closed 40, open 1)
+  Win rate:    52.5 %   Winners: 21   Losers: 19   Avg duration: 03:48:40.5000000
+  [USDT] start 1,000,000.00  end 673,537.76760355  pnl 66,755.22155873 (6.68%)  realized 64,868.3400757  unrealized 1,886.88148303  fees 37,094.88162316
+           max drawdown 10,455.44953925 (0.99%)  sharpe 9.14  sortino 32.90  profit factor 2.47  expectancy 1,631.49
+  [BTC] start 10.00  end 14.153966  pnl 0.00 (41.54%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- ladder1 {"rungCount": 1}
 Backtest sweep-ladder1 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.212s
-  Orders:      218   Positions: 52 (closed 51, open 1)
-  Win rate:    47.1 %   Winners: 24   Losers: 27   Avg duration: 03:01:54.1176470
-  [USDT] start 1,000,000.00  end 768,498.17925475  pnl 47,309.33755704 (4.73%)  realized 46,094.28566697  unrealized 1,215.05189007  fees 30,605.54069768
-           max drawdown 10,925.04088025 (1.06%)  sharpe 8.25  sortino 28.63  profit factor 2.14  expectancy 909.25
-  [BTC] start 10.00  end 12.945373  pnl 0.00 (29.45%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.862s
+  Orders:      196   Positions: 49 (closed 48, open 1)
+  Win rate:    47.9 %   Winners: 23   Losers: 25   Avg duration: 03:22:23.7500000
+  [USDT] start 1,000,000.00  end 668,452.48649514  pnl 59,967.27789981 (6.00%)  realized 58,087.28315071  unrealized 1,879.9947491  fees 32,705.82833376
+           max drawdown 12,110.71143817 (1.17%)  sharpe 9.46  sortino 32.76  profit factor 2.52  expectancy 1,218.27
+  [BTC] start 10.00  end 14.135979  pnl 0.00 (41.36%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- ladder3 {"rungCount": 3}
 Backtest sweep-ladder3 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.306s
-  Orders:      306   Positions: 51 (closed 50, open 1)
-  Win rate:    50.0 %   Winners: 25   Losers: 25   Avg duration: 03:10:09.6000000
-  [USDT] start 1,000,000.00  end 755,148.38376887  pnl 61,752.31104208 (6.18%)  realized 60,378.26832901  unrealized 1,374.04271307  fees 32,053.78480937
-           max drawdown 11,778.63309781 (1.14%)  sharpe 9.74  sortino 34.19  profit factor 2.66  expectancy 1,213.67
-  [BTC] start 10.00  end 13.238977  pnl 0.00 (32.39%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.988s
+  Orders:      263   Positions: 49 (closed 48, open 1)
+  Win rate:    54.2 %   Winners: 26   Losers: 22   Avg duration: 03:33:18.7500000
+  [USDT] start 1,000,000.00  end 694,025.61568132  pnl 94,103.22740033 (9.41%)  realized 92,188.52804173  unrealized 1,914.6993586  fees 48,674.84678892
+           max drawdown 23,948.36623669 (2.20%)  sharpe 10.37  sortino 30.47  profit factor 2.61  expectancy 1,928.89
+  [BTC] start 10.00  end 14.226437  pnl 0.00 (42.26%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
 --- cap50 {"maxBalancePct": 50}
 Backtest sweep-cap50 (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.366s
-  Orders:      233   Positions: 46 (closed 45, open 1)
-  Win rate:    53.3 %   Winners: 24   Losers: 21   Avg duration: 03:48:40
-  [USDT] start 1,000,000.00  end 515,659.375292  pnl 114,679.85826894 (11.47%)  realized 112,162.97431736  unrealized 2,516.88395158  fees 52,564.00753647
-           max drawdown 17,500.02435422 (1.56%)  sharpe 11.36  sortino 46.38  profit factor 3.11  expectancy 2,505.77
-  [BTC] start 10.00  end 16.328078  pnl 0.00 (63.28%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.977s
+  Orders:      168   Positions: 46 (closed 45, open 1)
+  Win rate:    51.1 %   Winners: 23   Losers: 22   Avg duration: 03:48:37.3333333
+  [USDT] start 1,000,000.00  end 272,614.83158394  pnl 95,185.24258231 (9.52%)  realized 91,412.12585922  unrealized 3,773.11672309  fees 56,228.75404954
+           max drawdown 21,414.54393652 (1.94%)  sharpe 9.34  sortino 36.55  profit factor 2.25  expectancy 2,049.58
+  [BTC] start 10.00  end 18.689669  pnl 0.00 (86.90%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00

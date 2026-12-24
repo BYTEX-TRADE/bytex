@@ -1,9 +1,9 @@
 Backtest muhammadzack-trend-dip-ladder (BACKTESTER-001)
   Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
-  Iterations:  20000 in 2.564s
-  Orders:      264   Positions: 52 (closed 51, open 1)
-  Win rate:    47.1 %   Winners: 24   Losers: 27   Avg duration: 02:59:16.4705882
-  [USDT] start 1,000,000.00  end 748,036.03841625  pnl 52,258.49104412 (5.23%)  realized 50,894.28510905  unrealized 1,364.20593507  fees 30,781.59289043
-           max drawdown 10,632.1599114 (1.03%)  sharpe 8.73  sortino 35.31  profit factor 2.42  expectancy 1,003.87
-  [BTC] start 10.00  end 13.213819  pnl 0.00 (32.14%)  realized 0.00  unrealized 0.00  fees 0.00
+  Iterations:  20000 in 1.961s
+  Orders:      245   Positions: 49 (closed 48, open 1)
+  Win rate:    54.2 %   Winners: 26   Losers: 22   Avg duration: 03:32:08.7500000
+  [USDT] start 1,000,000.00  end 690,642.50338119  pnl 89,587.31014429 (8.96%)  realized 87,677.21014647  unrealized 1,910.09999782  fees 43,976.59928544
+           max drawdown 16,268.20799392 (1.50%)  sharpe 10.75  sortino 38.79  profit factor 2.77  expectancy 1,834.88
+  [BTC] start 10.00  end 14.21447  pnl 0.00 (42.14%)  realized 0.00  unrealized 0.00  fees 0.00
            max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
