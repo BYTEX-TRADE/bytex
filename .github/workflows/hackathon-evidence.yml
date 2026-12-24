@@ -52,7 +52,7 @@ jobs:
         run: |
           mkdir -p evidence
           cd examples/community/ahmadcurug1-spec-liquidity-refill
-          ./fetch-data.sh 2>&1 | tee ../../../evidence/fetch-data.log
+          bash fetch-data.sh 2>&1 | tee ../../../evidence/fetch-data.log
           cp data/btcusdt-4h-2023-2025.csv ../../../evidence/btcusdt-4h-2023-2025.csv
           cd ../../..
           wc -l evidence/btcusdt-4h-2023-2025.csv
