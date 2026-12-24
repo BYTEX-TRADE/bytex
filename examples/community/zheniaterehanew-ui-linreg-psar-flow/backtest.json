@@ -1,0 +1,49 @@
+{
+  "engine": {
+    "runId": "linreg-psar-flow",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.LinRegPsarFlow.LinRegPsarFlowStrategy",
+      "payload": {
+        "strategyId": "LinRegPsarFlow-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "linRegPeriod": 48,
+        "minRSquared": 0.72,
+        "mfiPeriod": 20,
+        "mfiEntryFloor": 58,
+        "mfiOverboughtCap": 80,
+        "psarStep": 0.008,
+        "psarMaximum": 0.10,
+        "atrPeriod": 14,
+        "targetAtrDollarRisk": 120,
+        "minPositionQty": 0.05,
+        "maxPositionQty": 1.0,
+        "minHoldBars": 18
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
