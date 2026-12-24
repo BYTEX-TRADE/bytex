@@ -554,9 +554,14 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         }
 
         long contracts;
+        long? visibleContracts = null;
         try
         {
             contracts = GateFuturesVenue.ToContracts(instrument, order.Quantity);
+            if (order.DisplayQuantity is { } display)
+            {
+                visibleContracts = GateFuturesVenue.ToContracts(instrument, display);
+            }
         }
         catch (ArgumentException e)
         {
@@ -582,6 +587,11 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         if (order.Type == OrderType.Limit)
         {
             body["price"] = Json.Fmt(order.Price!.Value.Value);
+            if (visibleContracts is { } visible)
+            {
+                body["iceberg"] = visible;
+            }
+
             body["tif"] = order.IsPostOnly && order.TimeInForce is not TimeInForce.Ioc
                 ? "poc"
                 : order.TimeInForce switch
