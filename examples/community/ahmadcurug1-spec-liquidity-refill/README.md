@@ -83,8 +83,12 @@ From the repository root, with this directory at
 cd examples/community/<github-handle>-liquidity-refill
 ./fetch-data.sh
 cd ../../..
-dotnet run --project src/Bytex.Cli -- catalog fetch-instruments \
-  --path ./catalog --venue BINANCE --quote USDT
+# instrument definition ships with this entry (maker/taker fee 0.1%): using it
+# avoids a live Binance exchangeInfo call, which is geo-blocked (HTTP 451)
+# from some locations, including GitHub-hosted runners
+dotnet run --project src/Bytex.Cli -- catalog add-instrument \
+  --path ./catalog \
+  --file examples/community/<github-handle>-liquidity-refill/instrument.json
 dotnet run --project src/Bytex.Cli -- catalog import-csv \
   --path ./catalog \
   --file examples/community/<github-handle>-liquidity-refill/data/btcusdt-4h-2023-2025.csv \
