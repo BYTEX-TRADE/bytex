@@ -1,0 +1,22 @@
+{
+  "engine": { "runId": "apexweb-adam-pullback-depth", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    {
+      "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USDT"],
+      "probFillOnLimit": 1, "probSlippage": 0, "fillModelSeed": 42, "latency": "00:00:00", "barVolumeShare": 0.10
+    }
+  ],
+  "data": [
+    { "catalogPath": "./data/apexweb-adam-pullback-depth/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Pullback depth",
+      "payload": { "documentPath": "./examples/community/apexweb-adam-pullback-depth/strategy.json", "strategyId": "PullbackDepth-001" }
+    }
+  ],
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "outputDirectory": "./reports"
+}
