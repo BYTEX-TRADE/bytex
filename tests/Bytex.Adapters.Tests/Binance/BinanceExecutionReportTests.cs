@@ -4,6 +4,7 @@ using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 
@@ -183,6 +184,68 @@ public sealed class BinanceExecutionReportTests
         OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-404"), null, CancellationToken.None).WaitAsync(Wait.Timeout);
 
         Assert.Null(report);
+    }
+
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "ETHUSDT")]
+    [InlineData(BinanceAccountType.UsdMFutures, "ETHUSDT")]
+    public async Task Order_status_report_verifies_market_and_order_identity(BinanceAccountType accountType, string foreignSymbol)
+    {
+        await using BinanceExecRig rig = new(accountType);
+        Instrument foreign = accountType == BinanceAccountType.Spot
+            ? new CurrencyPair(new InstrumentSpec
+            {
+                Id = MarketKey.Parse("bx-market:v2/BINANCE/ETHUSDT"),
+                RawSymbol = new Symbol(foreignSymbol),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Spot,
+                QuoteCurrency = Currencies.USDT,
+                BaseCurrency = Currencies.ETH,
+                PricePrecision = 2,
+                SizePrecision = 5,
+                PriceIncrement = new Price(0.01m, 2),
+                SizeIncrement = new Quantity(0.00001m, 5),
+            })
+            : new CryptoPerpetual(new InstrumentSpec
+            {
+                Id = MarketKey.Parse("bx-market:v2/BINANCE/ETHUSDT-PERP"),
+                RawSymbol = new Symbol(foreignSymbol),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Swap,
+                QuoteCurrency = Currencies.USDT,
+                BaseCurrency = Currencies.ETH,
+                SettlementCurrency = Currencies.USDT,
+                PricePrecision = 2,
+                SizePrecision = 3,
+                PriceIncrement = new Price(0.01m, 2),
+                SizeIncrement = new Quantity(0.001m, 3),
+            });
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(foreign);
+
+        int calls = 0;
+        rig.Routes.On("GET", rig.OrderPath, _ => StubResponse.Json((calls++) switch
+        {
+            0 => OrderRow(symbol: foreignSymbol),
+            1 => OrderRow().Replace("\"clientOrderId\":\"O-20231114-001\"", "\"clientOrderId\":\"O-OTHER\"", StringComparison.Ordinal),
+            2 => OrderRow().Replace("\"orderId\":4293153", "\"orderId\":9999999", StringComparison.Ordinal),
+            3 => OrderRow().Replace("\"clientOrderId\":\"O-20231114-001\"", "\"clientOrderId\":\"O-ADOPTED\"", StringComparison.Ordinal),
+            _ => OrderRow(),
+        }));
+
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-20231114-001"), new VenueOrderId("4293153"), CancellationToken.None).WaitAsync(Wait.Timeout));
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-20231114-001"), new VenueOrderId("4293153"), CancellationToken.None).WaitAsync(Wait.Timeout));
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-20231114-001"), new VenueOrderId("4293153"), CancellationToken.None).WaitAsync(Wait.Timeout));
+
+        // Adopted orders queried by venueOrderId alone remain accepted even when the venue reports a clientOrderId.
+        OrderStatusReport? adopted = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, null, new VenueOrderId("4293153"), CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.NotNull(adopted);
+        Assert.Equal(new ClientOrderId("O-ADOPTED"), adopted.ClientOrderId);
+
+        OrderStatusReport? matched = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("O-20231114-001"), new VenueOrderId("4293153"), CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.NotNull(matched);
+        Assert.Equal(rig.Instrument.Id, matched.MarketKey);
+        Assert.Equal(new ClientOrderId("O-20231114-001"), matched.ClientOrderId);
+        Assert.Equal(new VenueOrderId("4293153"), matched.VenueOrderId);
     }
 
     [Fact]

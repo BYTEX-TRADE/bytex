@@ -964,7 +964,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         try
         {
             using JsonDocument doc = await _http.GetSignedAsync(OrderPath, q, BinanceVenue.Weights.Order, ct).ConfigureAwait(false);
-            return ParseOrderReport(doc.RootElement);
+            return ParseOrderReport(doc.RootElement) is { } report
+                && report.MarketKey == marketKey
+                && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                && (venueOrderId is null || report.VenueOrderId == venueOrderId)
+                ? report
+                : null;
         }
         catch (VenueHttpException e)
         {
