@@ -304,6 +304,17 @@ public sealed class DocumentValidator
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
             }
+            else if (b.Source.Equals("computed", StringComparison.OrdinalIgnoreCase) &&
+                b.PriceType.Equals("mark", StringComparison.OrdinalIgnoreCase))
+            {
+                SamplingMethod method = Enum.Parse<SamplingMethod>(b.Aggregation, true);
+                if ((method.IsInformationBased() ? method.FlowUnit() : method) is SamplingMethod.Volume or SamplingMethod.Value)
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid,
+                        $"Bar type '{b.Ref}' cannot reach its {b.Aggregation} threshold because mark updates carry no volume.",
+                        Fix: "Use trade prices for volume or value sampling, or sample marks by time or tick count."));
+                }
+            }
         }
 
         HashSet<string> parameterNames = new(StringComparer.Ordinal);
