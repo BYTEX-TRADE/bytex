@@ -170,10 +170,27 @@ public class TripleExponentialMovingAverageTests
     }
 
     [Fact]
-    public void Step_function_overshoots_new_plateau_before_converging()
+    public void Step_function_matches_exact_overshoot_trajectory_before_converging()
     {
-        // Because TEMA amplifies the leading slope (3*EMA1 - 3*EMA2 + EMA3), a step change produces
-        // faster rise with a bounded overshoot above the new plateau before settling back to it.
+        // Exact closed-form dyadic overshoot for period 3 (alpha = 0.5), flat 8 -> flat 16:
+        //   bar 1 of 16: EMA1=12,   EMA2=10,    EMA3=9      => TEMA = 15
+        //   bar 2 of 16: EMA1=14,   EMA2=12,    EMA3=10.5   => TEMA = 16.5
+        //   bar 3 of 16: EMA1=15,   EMA2=13.5,  EMA3=12     => TEMA = 16.5
+        //   bar 4 of 16: EMA1=15.5, EMA2=14.5,  EMA3=13.25  => TEMA = 16.25
+        TripleExponentialMovingAverage exactStep = new(3);
+        for (int i = 0; i < 7; i++)
+        {
+            exactStep.UpdateRaw(8m);
+        }
+
+        decimal[] expectedOvershoot = [15m, 16.5m, 16.5m, 16.25m];
+        foreach (decimal want in expectedOvershoot)
+        {
+            exactStep.UpdateRaw(16m);
+            Assert.Equal(want, exactStep.Value);
+        }
+
+        // Also check bounded overshoot and asymptotic convergence at period 5.
         TripleExponentialMovingAverage tema = new(5);
         for (int i = 0; i < 15; i++)
         {
@@ -194,6 +211,36 @@ public class TripleExponentialMovingAverageTests
 
         Assert.True(peak > 20m, $"expected step-response overshoot above 20, got peak {peak}");
         Check.Close(20m, tema.Value, tolerance: 0.0000001m, because: "TEMA converges back to the new plateau");
+    }
+
+    [Fact]
+    public void Large_opposite_sign_swing_matches_exact_dyadic_result_without_overflow()
+    {
+        // Period 3 (alpha = 0.5) jumping across zero at extreme scale:
+        //   +2e28 -> e1=+2e28, e2=+2e28, e3=+2e28 => TEMA = +2e28
+        //   -2e28 -> e1=0,     e2=+1e28, e3=+1.5e28 => step = -1e28 => TEMA = -1.5e28
+        // Naive 3m * EMA1 - 3m * EMA2 + EMA3 also handles e1=0, while e3 + 3*(e1-e2) handles the +2e28 plateau safely.
+        TripleExponentialMovingAverage tema = new(3);
+        tema.UpdateRaw(2e28m);
+        Assert.Equal(2e28m, tema.Value);
+        tema.UpdateRaw(-2e28m);
+        Assert.Equal(-1.5e28m, tema.Value);
+        tema.UpdateRaw(2e28m);
+        Assert.Equal(1.25e28m, tema.Value);
+    }
+
+    [Fact]
+    public void Very_small_positive_prices_match_exact_rational_reference()
+    {
+        decimal[] tiny = [1e-18m, 2.5e-18m, 1.25e-18m, 4e-18m, 3e-18m, 0.5e-18m, 2e-18m, 5e-18m];
+        decimal[] exact = Reference.TemaExactRational(tiny, 3);
+        TripleExponentialMovingAverage tema = new(3);
+
+        for (int i = 0; i < tiny.Length; i++)
+        {
+            tema.UpdateRaw(tiny[i]);
+            Check.Close(exact[i], tema.Value, tolerance: 1e-26m, because: $"tiny index {i}");
+        }
     }
 
     [Theory]

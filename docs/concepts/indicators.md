@@ -46,7 +46,10 @@ breakout rule needs the option on. The default leaves the current bar in.
 Mulloy's `3 × EMA1 − 3 × EMA2 + EMA3`, where each stage smooths the preceding
 stage with the same `period` and first-value EMA seeding. `IsInitialized` turns
 true on the `period`-th input; `period = 1` reproduces every input price
-exactly.
+exactly. Because the leading slope term cancels first- and second-order lag, a
+step change intentionally overshoots before settling (for example, `period = 3`
+stepping from flat `8` to flat `16` outputs `15`, `16.5`, `16.5`, `16.25` before
+converging to `16`).
 
 ### Ichimoku: which cloud
 

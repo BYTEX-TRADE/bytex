@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add overflow-safe `TripleExponentialMovingAverage` (`TEMA`) indicator, built-in factory entry, `ind.tema` strategy document node, exact rational tests, and documentation.
+
 ## [1.0.1]
 
 ### Engine and SDK

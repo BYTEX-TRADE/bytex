@@ -208,7 +208,7 @@ internal static class Reference
             BigInteger absNum = BigInteger.Abs(Num);
             BigInteger intPart = absNum / Den;
             int intDigits = intPart.IsZero ? 1 : intPart.ToString().Length;
-            int fracDigits = Math.Clamp(26 - intDigits, 0, 24);
+            int fracDigits = intPart.IsZero ? 28 : Math.Clamp(26 - intDigits, 0, 24);
 
             BigInteger scaled = absNum * BigInteger.Pow(10, fracDigits);
             BigInteger q = BigInteger.DivRem(scaled, Den, out BigInteger rem);
