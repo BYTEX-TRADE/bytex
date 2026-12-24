@@ -19,6 +19,8 @@ public class IndicatorContractTests
     private static Dictionary<string, string> Small() => new(StringComparer.Ordinal)
     {
         ["period"] = "6",
+        ["rsi"] = "4",
+        ["stoch"] = "3",
         ["fast"] = "3",
         ["slow"] = "6",
         ["signal"] = "4",
@@ -143,6 +145,8 @@ public class IndicatorContractTests
     [InlineData("ATR", "period=5", 5)]
     // One extra bar, because the first one only provides the reference price.
     [InlineData("RSI", "period=5", 6)]
+    [InlineData("STOCHRSI", "rsi=2;stoch=3", 5)]
+    [InlineData("STOCHRSI", "rsi=5;stoch=4", 9)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
     // Cumulative indicators are usable from the first bar.

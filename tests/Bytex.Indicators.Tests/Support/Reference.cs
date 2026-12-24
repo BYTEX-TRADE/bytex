@@ -382,4 +382,38 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Unsmoothed Stochastic RSI over initialized Wilder RSI readings:
+    /// 100 * (rsi[i] - min(rsi[i-stochPeriod+1..i])) / (max - min), or 50 when max == min.
+    /// </summary>
+    public static decimal?[] StochasticRsi(IReadOnlyList<decimal> x, int rsiPeriod, int stochPeriod)
+    {
+        decimal?[] rsi = RsiWilder(x, rsiPeriod);
+        decimal?[] result = new decimal?[x.Count];
+        int firstStochIndex = rsiPeriod + stochPeriod - 1;
+        for (int i = firstStochIndex; i < x.Count; i++)
+        {
+            decimal min = rsi[i]!.Value;
+            decimal max = min;
+            for (int j = i - stochPeriod + 1; j <= i; j++)
+            {
+                decimal v = rsi[j]!.Value;
+                if (v < min)
+                {
+                    min = v;
+                }
+
+                if (v > max)
+                {
+                    max = v;
+                }
+            }
+
+            decimal range = max - min;
+            result[i] = range == 0m ? 50m : (rsi[i]!.Value - min) / range * 100m;
+        }
+
+        return result;
+    }
 }

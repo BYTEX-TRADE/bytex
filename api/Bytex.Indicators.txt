@@ -236,6 +236,15 @@ class Bytex.Indicators.Stochastics : Bytex.Indicators.Indicator, Bytex.Core.Indi
     UpdateRaw(System.Decimal value) -> System.Void
     ValueD : System.Decimal { get; }
     ValueK : System.Decimal { get; }
+class Bytex.Indicators.StochasticRsi : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 rsiPeriod = 14, System.Int32 stochPeriod = 14, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultRsiPeriod = 14 : System.Int32
+    DefaultStochPeriod = 14 : System.Int32
+    Reset() -> System.Void
+    RsiPeriod : System.Int32 { get; }
+    StochPeriod : System.Int32 { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.Supertrend : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor(System.Int32 period = 10, System.Decimal multiplier = 3)
     DefaultMultiplier : System.Decimal static
