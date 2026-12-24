@@ -1,0 +1,378 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only. In an established uptrend (EMA20 above EMA50, ADX at least 20), waits for a pullback that resets RSI into the 40-62 zone, then buys the close crossing back above EMA20. Stop under EMA50 by an ATR buffer, 2.5R target, breakeven trail after 1R, 240-bar time stop, 0.5% risk per trade.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "fast:value",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiAboveLow:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiBelowHigh:a"
+    },
+    {
+      "from": "rsiAboveLow:out",
+      "to": "rsiReset:a"
+    },
+    {
+      "from": "rsiBelowHigh:out",
+      "to": "rsiReset:b"
+    },
+    {
+      "from": "rsiReset:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "slow:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "slow:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "id": "khd2955334636-dot-trend-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Trend pullback reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fast",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slow",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendStrong",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "rsiAboveLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiLow"
+        }
+      }
+    },
+    {
+      "id": "rsiBelowHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiHigh"
+        }
+      }
+    },
+    {
+      "id": "rsiReset",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "fastEma",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Slow EMA (bars)",
+      "max": "300",
+      "min": "20",
+      "name": "slowEma",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "ADX floor",
+      "max": "40",
+      "min": "10",
+      "name": "adxFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "RSI reset zone low",
+      "max": "60",
+      "min": "20",
+      "name": "rsiLow",
+      "step": "1",
+      "type": "decimal",
+      "value": "40"
+    },
+    {
+      "label": "RSI reset zone high",
+      "max": "80",
+      "min": "50",
+      "name": "rsiHigh",
+      "step": "1",
+      "type": "decimal",
+      "value": "62"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "uptrend",
+        "trendStrong",
+        "rsiAboveLow",
+        "rsiBelowHigh",
+        "rsiReset",
+        "reclaim",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
