@@ -1,0 +1,381 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Compression first, breakout second: buys a close above the 60-bar range only after Bollinger width has sat unusually low for 30 bars, in liquid hours, with RSI below 68, a stop under the range low, a 2R target, breakeven trail after 1R, and a cooldown after a losing close.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bands:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "compressed:a"
+    },
+    {
+      "from": "compressed:out",
+      "to": "compressionHeld:in"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "compressionHeld:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "liquidHours:out",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "tide-gate",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "tags": [
+      "breakout",
+      "volatility-compression",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Tide Gate",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "bands",
+      "params": {
+        "k": 2,
+        "period": 60
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "widthZ",
+      "params": {
+        "period": 240
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "compressed",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "compressionZ"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "compressionHeld",
+      "params": {
+        "bars": {
+          "$param": "compressionBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 30
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 30
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "liquidHours",
+      "params": {
+        "days": "mon,tue,wed,thu,fri,sat,sun",
+        "from": "07:00",
+        "to": "21:00"
+      },
+      "type": "cond.time.window"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Range lookback (bars)",
+      "max": "500",
+      "min": "10",
+      "name": "rangeLookback",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Bollinger width z-score ceiling",
+      "max": "0",
+      "min": "-3",
+      "name": "compressionZ",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-0.5"
+    },
+    {
+      "label": "Compression must hold for (bars)",
+      "max": "240",
+      "min": "1",
+      "name": "compressionBars",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "RSI cap",
+      "max": "90",
+      "min": "50",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "68"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "1440",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "compressionHeld",
+        "rsiOk",
+        "liquidHours",
+        "entryCore",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
