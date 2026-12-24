@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "linreg-rsq-mfi-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "5 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Linear Regression R² MFI Trend",
+      "payload": {
+        "documentPath": "./examples/community/ydchen-linreg-rsq-mfi-trend/strategy.json",
+        "strategyId": "LinRegTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

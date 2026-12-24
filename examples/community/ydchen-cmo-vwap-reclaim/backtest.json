@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "cmo-vwap-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "5 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "CMO VWAP Bands Reclaim",
+      "payload": {
+        "documentPath": "./examples/community/ydchen-cmo-vwap-reclaim/strategy.json",
+        "strategyId": "CmoVwap-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
