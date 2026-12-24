@@ -86,7 +86,14 @@ public sealed record OrderEmulated(
 public sealed record OrderReleased(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
     Price ReleasedPrice, Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime)
-    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime);
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime)
+{
+    // What the order was while it was held: the order that goes out in its place is a market or a limit order.
+    // Null on events written before this was recorded.
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal OrderType? HeldType { get; init; }
+}
 
 public sealed record OrderSubmitted(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,

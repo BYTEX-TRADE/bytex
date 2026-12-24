@@ -707,12 +707,14 @@ public sealed record PositionReportRow(
             }
         }
 
-        return order.Type switch
+        // An order the engine held went out as a market or limit order; what ended the position is the order it was.
+        OrderType type = order.Events.OfType<OrderReleased>().FirstOrDefault()?.HeldType ?? order.Type;
+        return type switch
         {
             OrderType.StopMarket or OrderType.StopLimit => "stop",
             OrderType.Limit or OrderType.LimitIfTouched => "limit",
             OrderType.Market => "market",
-            _ => order.Type.ToString().ToLowerInvariant(),
+            _ => type.ToString().ToLowerInvariant(),
         };
     }
 }
