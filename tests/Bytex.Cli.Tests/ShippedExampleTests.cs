@@ -287,6 +287,7 @@ public sealed class ShippedExampleTests
         Assert.True(string.IsNullOrEmpty(dataConfig.ApiKey));
         Assert.True(string.IsNullOrEmpty(dataConfig.ApiSecret));
         MarketKey expectedMarket = MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD");
+        Assert.False(dataConfig.InstrumentProvider.LoadAll);
         Assert.Equal([expectedMarket], dataConfig.InstrumentProvider.LoadIds);
 
         ClientEntry execEntry = Assert.Single(node.ExecutionClients);
@@ -301,6 +302,7 @@ public sealed class ShippedExampleTests
         EmaCrossConfig strategyConfig = strategyEntry.Payload.Deserialize<EmaCrossConfig>(BytexJson.Options)!;
         Assert.Equal(expectedMarket, strategyConfig.MarketKey);
         Assert.Equal(CandleSeries.Parse("bx-candle:v2/KRAKEN/BTC-USD/minute/1/last/computed"), strategyConfig.CandleSeries);
+        Assert.Equal(expectedMarket, strategyConfig.CandleSeries.MarketKey);
         Assert.Equal((5, 13, 0.01m), (strategyConfig.FastPeriod, strategyConfig.SlowPeriod, strategyConfig.TradeSize));
     }
 }
