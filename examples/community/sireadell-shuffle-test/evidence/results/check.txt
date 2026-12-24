@@ -1,0 +1,4 @@
+13151 candles, 132 fills, 66 closed trades, return 34.18 %, largest fall 5.36 %, average exposure 2.5 %
+PASS equity curve: 13151 points compared, largest gap 0
+PASS fills inside their candle: 132 of 132
+PASS trade sizes: 66 exactly as the rule gives, 0 smaller (part filled), 0 larger

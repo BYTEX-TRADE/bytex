@@ -1,0 +1,190 @@
+{
+  "run": {
+    "engine": {
+      "runId": "sireadell-shuffle-test-btcusdt",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/shuffle-test/catalog-binance",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.ShuffleTest.ShuffleTestStrategy",
+        "payload": {
+          "strategyId": "ShuffleTest-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+          "mode": "gate",
+          "window": 42,
+          "shuffles": 999,
+          "passLevel": 0.05,
+          "stopQuantile": 0.95,
+          "riskFraction": 0.01,
+          "maxExposure": 0.5,
+          "maxBarsHeld": 42,
+          "seed": 20260101
+        }
+      }
+    ],
+    "outputDirectory": "./data/shuffle-test/reports/btcusdt"
+  },
+  "instruments": [
+    "bx-market:v2/BINANCE/BTCUSDT"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "mode": "gate"
+      }
+    },
+    {
+      "values": {
+        "mode": "off"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260101"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260102"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260103"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260104"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260105"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260106"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260107"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260108"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260109"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260110"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260111"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260112"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260113"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260114"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260115"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260116"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260117"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260118"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260119"
+      }
+    },
+    {
+      "values": {
+        "mode": "placebo",
+        "seed": "20260120"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "btcusdt"
+}

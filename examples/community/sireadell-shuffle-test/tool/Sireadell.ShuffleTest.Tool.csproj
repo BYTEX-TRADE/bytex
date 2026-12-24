@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.ShuffleTest.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- TestData.RandomWalkBars is the generator behind write-sample-catalog; this tool calls it, it does not copy it. -->
+    <ProjectReference Include="../../../Bytex.Examples/Bytex.Examples.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <!-- The judge measures each trade with the same rule class the strategy uses. -->
+    <ProjectReference Include="../strategy/Sireadell.ShuffleTest.csproj" />
+  </ItemGroup>
+
+</Project>
