@@ -94,7 +94,8 @@ dotnet run --project src/Bytex.Cli -- catalog import-csv \
   --file examples/community/<github-handle>-liquidity-refill/data/btcusdt-4h-2023-2025.csv \
   --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT \
   --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/240/last/provider \
-  --timestamp-format unix_ms
+  --timestamp-format unix_ms --no-header \
+  --columns timestamp=0,open=1,high=2,low=3,close=4,volume=5
 
 # 2. validate the document
 dotnet run --project src/Bytex.Cli -- documents validate \
