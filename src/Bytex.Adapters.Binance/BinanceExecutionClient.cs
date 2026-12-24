@@ -1099,6 +1099,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         List<FillReport> fills = new();
         await foreach (var t in FillRows(path, q, start, end, ct).ConfigureAwait(false))
         {
+            if (t.StrOpt("symbol") is { Length: > 0 } rawSymbol && BinanceVenue.ToMarketKey(rawSymbol, _config.AccountType) != marketKey.Value)
+            {
+                continue;
+            }
             if (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value) { continue; }
             bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
             bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
