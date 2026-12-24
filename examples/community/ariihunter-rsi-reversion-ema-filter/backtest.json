@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "rsi-reversion-ema-filter",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "RSI mean-reversion with EMA trend filter",
+      "payload": {
+        "documentPath": "./examples/community/ariihunter-rsi-reversion-ema-filter/strategy.json",
+        "parameterOverrides": {
+          "emaPeriod": 50,
+          "exitRsi": 65,
+          "oversold": 45,
+          "rsiPeriod": 14
+        },
+        "strategyId": "RsiReversionEma-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
