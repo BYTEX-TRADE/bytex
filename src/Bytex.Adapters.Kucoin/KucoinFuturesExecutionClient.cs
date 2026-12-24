@@ -667,7 +667,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 JsonElement byClient = await _http
                     .GetSignedAsync("/api/v1/orders/byClientOid", new Dictionary<string, string> { ["clientOid"] = c.Value }, ct)
                     .ConfigureAwait(false);
-                if (byClient.ValueKind == JsonValueKind.Object && ParseOrder(byClient) is { } report)
+                if (byClient.ValueKind == JsonValueKind.Object
+                    && ParseOrder(byClient) is { } report
+                    && report.MarketKey == marketKey
+                    && report.ClientOrderId == c
+                    && (venueOrderId is null || report.VenueOrderId == venueOrderId))
                 {
                     return report;
                 }
@@ -686,7 +690,13 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                     .GetSignedAsync("/api/v1/orders/" + Uri.EscapeDataString(v.Value), null, ct)
                     .ConfigureAwait(false);
 
-                return byId.ValueKind == JsonValueKind.Object ? ParseOrder(byId) : null;
+                return byId.ValueKind == JsonValueKind.Object
+                    && ParseOrder(byId) is { } report
+                    && report.MarketKey == marketKey
+                    && report.VenueOrderId == v
+                    && (clientOrderId is null || report.ClientOrderId is null || report.ClientOrderId == clientOrderId)
+                    ? report
+                    : null;
             }
         }
         catch (KucoinApiException)
