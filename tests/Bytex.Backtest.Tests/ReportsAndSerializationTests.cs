@@ -1,6 +1,10 @@
 using System.Text.Json;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Serialization;
 
@@ -416,6 +420,41 @@ public sealed class ReportsAndSerializationTests
         var result = sim.Engine.GetResult();
         Assert.Equal(2, result.Fills.Count);
         Assert.Equal(first, result.Fills[0].Side);
+    }
+
+    [Fact]
+    public void Ending_balance_fallback_does_not_double_subtract_settlement_currency_commissions()
+    {
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "test" });
+        var instrument = TestInstruments.Spot();
+        engine.AddInstrument(instrument);
+
+        var openFill = new OrderFilled(
+            new ModuleHostId("M-1"), new StrategyId("S-1"), instrument.Id,
+            new ClientOrderId("O-1"), new VenueOrderId("V-1"), new AccountId("A-1"),
+            new TradeId("T-1"), new PositionId("P-1"), OrderSide.Buy, OrderType.Market,
+            instrument.MakeQuantity(1m), instrument.MakePrice(100m), Currencies.USDT,
+            new Money(5m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(),
+            UnixNanos.FromSeconds(1000), UnixNanos.FromSeconds(1000));
+
+        var closeFill = new OrderFilled(
+            new ModuleHostId("M-1"), new StrategyId("S-1"), instrument.Id,
+            new ClientOrderId("O-2"), new VenueOrderId("V-2"), new AccountId("A-1"),
+            new TradeId("T-2"), new PositionId("P-1"), OrderSide.Sell, OrderType.Market,
+            instrument.MakeQuantity(1m), instrument.MakePrice(200m), Currencies.USDT,
+            new Money(5m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(),
+            UnixNanos.FromSeconds(2000), UnixNanos.FromSeconds(2000));
+
+        var position = new Position(instrument, openFill);
+        position.Apply(closeFill);
+
+        engine.Cache.AddPosition(position);
+
+        BacktestResult result = BacktestResult.From(engine);
+        CurrencyStatistics usdt = Assert.Single(result.Currencies, c => c.Currency.Equals(Currencies.USDT));
+        Assert.Equal(10m, usdt.TotalCommissions);
+        Assert.Equal(90m, usdt.RealizedPnl);
+        Assert.Equal(90m, usdt.EndingBalance);
     }
 
     private sealed record CsvProbe(string WithComma, string WithQuote, string? Missing, decimal Number);
