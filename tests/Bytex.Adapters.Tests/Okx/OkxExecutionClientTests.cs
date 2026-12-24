@@ -553,6 +553,32 @@ public sealed class OkxExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(OkxVenue.AmendOrderPath));
     }
 
+    [Fact]
+    public async Task Modifying_trigger_price_is_refused_locally_without_sending_a_request()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                _strategy,
+                _pair,
+                new ClientOrderId("O1"),
+                null,
+                null,
+                rig.Instrument(_pair).MakePrice(99m),
+                rig.Instrument(_pair).MakePrice(98m),
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Contains("trigger price", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(OkxVenue.AmendOrderPath));
+    }
+
     // ----- leverage -----
 
     [Fact]

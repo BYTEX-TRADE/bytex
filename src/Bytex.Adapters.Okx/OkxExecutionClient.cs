@@ -704,6 +704,12 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.TriggerPrice is not null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "the OKX client does not support modifying trigger prices on amend-order", Clock.Timestamp);
+            return;
+        }
+
         if (command.Quantity is null && command.Price is null)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "OKX refuses an amendment that changes neither the size nor the price", Clock.Timestamp);
