@@ -155,6 +155,37 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Order_status_reports_filter_out_mismatched_symbols_locally()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v1/orders", r =>
+        {
+            bool active = r.Query("status") == "active";
+            var items = active
+                ? new[]
+                {
+                    new { id = "A-btc", isActive = true, type = "limit", symbol = "XBTUSDTM", side = "buy", size = 1, price = "84000" },
+                    new { id = "A-doge", isActive = true, type = "limit", symbol = "DOGEUSDTM", side = "buy", size = 1, price = "0.2" },
+                }
+                : new[]
+                {
+                    new { id = "D-btc", isActive = false, type = "limit", symbol = "XBTUSDTM", side = "buy", size = 1, price = "84000" },
+                    new { id = "D-doge", isActive = false, type = "limit", symbol = "DOGEUSDTM", side = "buy", size = 1, price = "0.2" },
+                };
+            return StubResponse.Json(KucoinPayloads.Envelope(JsonSerializer.Serialize(new { items, currentPage = 1, totalPage = 1 })));
+        });
+        rig.Routes.On("GET", "/api/v1/stopOrders", KucoinPayloads.Envelope("""
+            {"items":[{"id":"S-btc","type":"limit","symbol":"XBTUSDTM","stop":"up","side":"sell","size":10,"stopPrice":"40","price":"41"},
+                      {"id":"S-doge","type":"limit","symbol":"DOGEUSDTM","stop":"up","side":"sell","size":10,"stopPrice":"0.3","price":"0.31"}]}
+            """));
+
+        IReadOnlyList<OrderStatusReport> reports =
+            await rig.Client.GenerateOrderStatusReportsAsync(rig.Contract.Id, null, null, openOnly: false, CancellationToken.None);
+
+        Assert.Equal(["A-btc", "D-btc", "S-btc"], reports.Select(r => r.VenueOrderId.Value).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Fill_pages_keep_the_order_filter_and_drop_overlaps()
     {
         await using Rig rig = await new Rig().ConnectAsync();
