@@ -1,0 +1,296 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Bytex.Indicators</name>
+    </assembly>
+    <members>
+        <member name="T:Bytex.Indicators.BookImbalance">
+             <summary>
+             How lopsided the book is: the resting size on the bid against the size on the ask, over the top few levels (R7.8).
+            
+             <para>
+             It answers between -1 and 1, which is a share rather than a quantity on purpose: the raw difference between two
+             sides is not comparable between one instrument and another, or between a quiet hour and a busy one, and a strategy
+             wanting a threshold needs a number that means the same thing in both.
+             </para>
+            
+             <para>
+             What it is not: a prediction. Resting size is what somebody has offered to do and may withdraw, and the side with
+             more of it is not the side that wins. It is a measurement of the book as it stands.
+             </para>
+             </summary>
+        </member>
+        <member name="P:Bytex.Indicators.BookImbalance.Levels">
+            <summary>How many levels of each side are counted.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.BookImbalance.Value">
+            <summary>From -1 (only asks) through 0 (level) to 1 (only bids).</summary>
+        </member>
+        <member name="M:Bytex.Indicators.BookImbalance.Update(Bytex.Core.Model.Data.QuoteTick)">
+            <summary>
+            A quote is the top of a book, so a quote's sizes are the imbalance of a one-level book. Useful where a venue
+            gives quotes and no depth, and honest about what it measured: one level, however many were asked for.
+            </summary>
+        </member>
+        <member name="T:Bytex.Indicators.Indicator">
+            <summary>
+            Base class for indicators. Subclasses implement <see cref="M:Bytex.Indicators.Indicator.UpdateRaw(System.Decimal)"/> for single-value inputs
+            and may override the bar update for indicators that need the full OHLCV.
+            </summary>
+        </member>
+        <member name="T:Bytex.Indicators.RollingWindow">
+            <summary>
+            Fixed-capacity ring buffer of decimals, oldest first when enumerated.
+            </summary>
+        </member>
+        <member name="P:Bytex.Indicators.RollingWindow.Item(System.Int32)">
+            <summary>Index 0 is the oldest value.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.BuiltinIndicatorFactory">
+            <summary>
+            Creates the built-in indicators by name ("SMA", "EMA", "RSI", ...) with string parameters.
+            </summary>
+        </member>
+        <member name="T:Bytex.Indicators.CommodityChannelIndex">
+             <summary>
+             Commodity channel index: how far the typical price is from its average, in mean deviations (R7.8).
+            
+             <para>
+             The 0.015 is not a parameter of anything; it is the constant the index was defined with, chosen so that most values
+             land between -100 and 100. It is named here rather than written into the arithmetic so that nobody reads it as a
+             coincidence.
+             </para>
+             </summary>
+        </member>
+        <member name="F:Bytex.Indicators.CommodityChannelIndex.Constant">
+            <summary>The constant the index is defined with, which scales mean deviations into its familiar range.</summary>
+        </member>
+        <member name="M:Bytex.Indicators.CommodityChannelIndex.UpdateRaw(System.Decimal)">
+            <summary>
+            Feeds a single value as the typical price, for a caller with no bars. A quote or a trade has no range, so its
+            price IS its typical price.
+            </summary>
+        </member>
+        <member name="T:Bytex.Indicators.MoneyFlowIndex">
+             <summary>
+             Money flow index: the relative strength index applied to typical price times volume (R7.8).
+            
+             <para>
+             It needs volume, which is why it takes bars and nothing else: a quote carries no volume, and feeding it one would
+             produce an index of a quantity nobody traded.
+             </para>
+             </summary>
+        </member>
+        <member name="P:Bytex.Indicators.MoneyFlowIndex.Value">
+            <summary>Value from 0 to 100.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.ChandeMomentumOscillator">
+             <summary>
+             Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
+            
+             <para>
+             It is the relative strength index's arithmetic without the smoothing, which is the point of it: an unsmoothed
+             measure turns at the bar it turns on rather than several bars later.
+             </para>
+             </summary>
+        </member>
+        <member name="P:Bytex.Indicators.ChandeMomentumOscillator.Value">
+            <summary>Value from -100 to 100.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.MovingAverage.DefaultPeriod">
+            <summary>The period a moving average is conventionally used with when a caller names none.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.VolumeWeightedAveragePrice">
+            <summary>
+            Volume-weighted average price, reset at the start of each day (UTC).
+            </summary>
+        </member>
+        <member name="T:Bytex.Indicators.RelativeStrengthIndex">
+            <summary>
+            Relative strength index using Wilder's smoothing.
+            </summary>
+        </member>
+        <member name="F:Bytex.Indicators.RelativeStrengthIndex.DefaultPeriod">
+            <summary>The period this indicator is conventionally used with.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.RelativeStrengthIndex.Value">
+            <summary>Value in the range 0–100.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.MovingAverageConvergenceDivergence">
+            <summary>
+            Moving average convergence/divergence.
+            </summary>
+        </member>
+        <member name="F:Bytex.Indicators.MovingAverageConvergenceDivergence.DefaultFastPeriod">
+            <summary>The periods this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.MovingAverageConvergenceDivergence.DefaultSlowPeriod">
+            <summary>The periods this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.MovingAverageConvergenceDivergence.DefaultSignalPeriod">
+            <summary>The periods this indicator is conventionally used with.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.RateOfChange">
+            <summary>
+            Rate of change as a percentage over the period.
+            </summary>
+        </member>
+        <member name="F:Bytex.Indicators.RateOfChange.DefaultPeriod">
+            <summary>The period this indicator is conventionally used with.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.Stochastics">
+            <summary>
+            Stochastic oscillator (%K and %D).
+            </summary>
+        </member>
+        <member name="F:Bytex.Indicators.Stochastics.NeutralValue">
+            <summary>%K when the window is flat: the close is neither at a high nor at a low, so it reads as the middle.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.Stochastics.DefaultKPeriod">
+            <summary>The periods this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.Stochastics.DefaultDPeriod">
+            <summary>The periods this indicator is conventionally used with.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.OnBalanceVolume">
+            <summary>
+            On-balance volume.
+            </summary>
+        </member>
+        <member name="T:Bytex.Indicators.Ichimoku">
+             <summary>
+             Ichimoku Kinko Hyo: the five lines, and the cloud as it applies to the bar being looked at (R7.8).
+            
+             <para>
+             <b>The displacement is where every implementation of this disagrees with every other.</b> Two of the lines are
+             plotted forward and one back, so "the cloud" means two different things: what has just been computed, which belongs
+             26 bars in the future, and what applies to the bar in hand, which was computed 26 bars ago. A strategy asking
+             "is price above the cloud" means the second. Both are here, named for which they are, because an indicator that
+             exposed one of them as "the cloud" would be right for half its readers.
+             </para>
+             </summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.ConversionLine">
+            <summary>Tenkan-sen: the midpoint of the conversion period's range.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.BaseLine">
+            <summary>Kijun-sen: the midpoint of the base period's range.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.SpanAAhead">
+            <summary>Senkou span A as just computed, which belongs <see cref="P:Bytex.Indicators.Ichimoku.Displacement"/> bars ahead of this one.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.SpanBAhead">
+            <summary>Senkou span B as just computed, which belongs <see cref="P:Bytex.Indicators.Ichimoku.Displacement"/> bars ahead of this one.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.CloudTop">
+            <summary>The top of the cloud over THIS bar: the higher of the two spans computed <see cref="P:Bytex.Indicators.Ichimoku.Displacement"/> bars ago.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.CloudBottom">
+            <summary>The bottom of the cloud over THIS bar.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.ChikouReference">
+            <summary>
+            The close <see cref="P:Bytex.Indicators.Ichimoku.Displacement"/> bars ago, which is the price the chikou span compares the current close
+            with. Zero until there have been that many bars.
+            </summary>
+        </member>
+        <member name="P:Bytex.Indicators.Ichimoku.CloudIsBullish">
+            <summary>Whether the cloud over this bar has span A above span B, which is the bullish arrangement.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.Supertrend">
+             <summary>
+             Supertrend: an ATR band that follows price on one side and only ever tightens, until it is crossed (R7.8).
+            
+             <para>
+             The rule that makes it what it is: while the trend holds, a band never moves against the position. A new band
+             looser than the one in force is ignored, so the stop it represents does not retreat when volatility widens.
+             </para>
+             </summary>
+        </member>
+        <member name="P:Bytex.Indicators.Supertrend.Value">
+            <summary>The band in force: below price in an uptrend, above it in a downtrend.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Supertrend.Direction">
+            <summary>1 while the trend is up, -1 while it is down, 0 before there is one.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.Supertrend.Flipped">
+            <summary>Whether the direction changed on this bar, which is the signal this indicator exists for.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.ParabolicSar">
+            <summary>
+            Parabolic SAR: a stop that accelerates towards price for as long as the trend keeps making extremes (R7.8).
+            </summary>
+        </member>
+        <member name="P:Bytex.Indicators.ParabolicSar.Direction">
+            <summary>1 while the stop is below price, -1 while it is above, 0 before there is a direction.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.LinearRegression">
+             <summary>
+             The least-squares line through the last <c>period</c> values: its slope, where it ends, and how well it fits (R7.8).
+            
+             <para>
+             <c>Value</c> is the fitted value at the newest point rather than the line's intercept, because that is what a
+             strategy compares with price. <c>RSquared</c> is here because a slope without a fit is a number a trend can be
+             read into: the same slope through a straight line and through noise mean different things.
+             </para>
+             </summary>
+        </member>
+        <member name="P:Bytex.Indicators.LinearRegression.Slope">
+            <summary>Change per step of the fitted line.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.LinearRegression.Intercept">
+            <summary>The fitted value at the oldest point in the window.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.LinearRegression.Value">
+            <summary>The fitted value at the newest point, which is what price is compared with.</summary>
+        </member>
+        <member name="P:Bytex.Indicators.LinearRegression.RSquared">
+            <summary>How much of the movement the line explains, from 0 to 1. Zero variation is reported as 1.</summary>
+        </member>
+        <member name="T:Bytex.Indicators.AverageTrueRange">
+            <summary>
+            Average true range with Wilder's smoothing.
+            </summary>
+        </member>
+        <member name="F:Bytex.Indicators.AverageTrueRange.DefaultPeriod">
+            <summary>The period this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.BollingerBands.DefaultPeriod">
+            <summary>The period and the band width this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.BollingerBands.DefaultBandWidth">
+            <summary>The period and the band width this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.KeltnerChannel.DefaultPeriod">
+            <summary>The periods and the band width this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.KeltnerChannel.DefaultBandWidth">
+            <summary>The periods and the band width this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.KeltnerChannel.DefaultAtrPeriod">
+            <summary>The periods and the band width this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.DonchianChannel.DefaultPeriod">
+            <summary>The period this indicator is conventionally used with.</summary>
+        </member>
+        <member name="M:Bytex.Indicators.DonchianChannel.#ctor(System.Int32,System.Boolean)">
+            <param name="period">How many bars the bands cover.</param>
+            <param name="excludeCurrent">
+            True computes the bands over the <paramref name="period"/> bars BEFORE the current one. With the current bar in
+            the window its own high is the upper band, so "the close crossed above the upper band" can never be true and a
+            breakout strategy written that way never trades. The default keeps the current bar in, as before.
+            </param>
+        </member>
+        <member name="T:Bytex.Indicators.AverageDirectionalIndex">
+            <summary>
+            Average directional index with +DI and -DI.
+            </summary>
+        </member>
+        <member name="F:Bytex.Indicators.AverageDirectionalIndex.DefaultPeriod">
+            <summary>The period this indicator is conventionally used with.</summary>
+        </member>
+        <member name="F:Bytex.Indicators.AroonOscillator.DefaultPeriod">
+            <summary>The period this indicator is conventionally used with.</summary>
+        </member>
+    </members>
+</doc>

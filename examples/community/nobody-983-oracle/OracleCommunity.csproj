@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../src/Bytex.Indicators/Bytex.Indicators.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Bytex.Examples/Oracle/*.cs" Link="Oracle/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

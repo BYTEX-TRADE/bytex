@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>OracleCommunity</name>
+    </assembly>
+    <members>
+        <member name="T:Bytex.Examples.Oracle.OracleStrategy">
+            <summary>
+            Long-only adaptive example: follows confirmed trends, buys lower-band range reversion, and declines other conditions.
+            It is intended for backtest demonstrations; live execution has not been validated.
+            </summary>
+        </member>
+    </members>
+</doc>
