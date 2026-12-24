@@ -1,9 +1,9 @@
-# PSAR + Supertrend + CMO session trend (wide exit)
+# PSAR + Supertrend + CMO session trend (wide exit, robust point)
 
 Original long-only trend-continuation strategy in the Engine's version 2
 strategy document format (`strategy.json`). Entry requires agreement of two
 independent trend indicators plus a momentum sign check inside a fixed UTC
-session window; exits use a wide 4 x ATR stop and 3.5R target.
+session window; exits use a wide 3.5 x ATR stop and 4R target.
 
 ## Market and timeframe
 - Instrument: `BTCUSDT` on the SIM venue (cash account, long only).
@@ -20,24 +20,33 @@ session window; exits use a wide 4 x ATR stop and 3.5R target.
 Entry is a market buy, only when flat. Position size 20% of balance.
 
 ## Exit and risk rules
-- Protective stop: 4 x ATR(14) below entry (`risk.exit`, anchor `entry`).
-- Target: 3.5R. Trail: stop to breakeven after 1R, never loosens.
+- Protective stop: 3.5 x ATR(14) below entry (`risk.exit`, anchor `entry`).
+- Target: 4R. Trail: stop to breakeven after 1R, never loosens.
 - Time stop: 720 bars (12 hours).
 
 ## How the exit width was chosen (pre-registered sweeps, honest record)
 The first version (2 ATR stop / 2.5R target) lost -1.68% on the sample
 catalog. A pre-registered 28-variant sweep (one factor at a time) selected
-nothing: tight stops collapsed (-5.46% at 1/1.5) while the two wide-exit
-points (3/3) were positive. A second pre-registered sweep tested the
-wide-exit family only: stop {2.5,3,3.5,4} x target {2.5,3,3.5} plus declared
-neighbours, 18 variants, anchor reproducing +1.789% exactly. All 18
-variants were positive (family median +2.87%); the mechanical selection
-rule (positions >= 30, PF >= 1, return > 0, family median above the EMA
-baseline) selected stop 4 / target 3.5. Full grids and rules were fixed
-before each run; the grid was not extended after seeing results. Note the
-selected point sits at the wide corner of the tested grid, so treat the
-exact optimum cautiously — the robust finding is the wide-exit family, not
-the single point.
+nothing under its mechanical rule: tight stops collapsed (-5.46% at 1/1.5)
+while the wide-exit points were positive. A second pre-registered sweep of
+the wide-exit family (18 variants, 20,000 bars) found all 18 positive
+(family median +2.87%). A third pre-registered robustness sweep then ran
+20 wide-exit configurations on three nested sample catalogs
+(10,000 / 20,000 / 40,000 bars, same generator seed, so the catalogs are
+prefix/extensions of each other, NOT independent out-of-sample data).
+All 20 configurations were eligible under the frozen rule (return > 0 and
+profit factor > 1 on at least 2 of 3 catalogs, median return > 0, at
+least 30 positions at 20k/40k, wide-grid median at 20k above the EMA
+baseline); the mechanical ranking (median catalog return, then minimum
+profit factor) selected stop 3.5 / target 4. Grids and rules were fixed
+before each run and were not extended after seeing results. The robust
+finding is the wide-exit family, not the single selected point.
+
+Selected point on the three nested catalogs (engine runs):
+- 10,000 bars: return +3.03%, profit factor 3.63, 24 positions.
+- 20,000 bars: return +6.59%, profit factor 3.87, 47 positions
+  (46 closed, win rate 47.8%), max drawdown 0.55%.
+- 40,000 bars: return +14.86%, profit factor 3.79, 97 positions.
 
 ## Data and result
 Generated sample data from the repository's own generator (any reviewer can
@@ -52,5 +61,5 @@ synthetic data (~13.9 days): the result below is evidence the document
 runs and behaves as designed, NOT evidence of live profitability.
 
 Result on that catalog (engine run, `result.json` in this folder):
-return +6.76%, 43 positions, win rate 52.4% of 42 closed, profit factor 4.06,
-max drawdown 0.55%. Reproduced exactly in two independent CI runs.
+return +6.59%, 47 positions, win rate 47.8% of 46 closed, profit factor
+3.87, max drawdown 0.55%.
