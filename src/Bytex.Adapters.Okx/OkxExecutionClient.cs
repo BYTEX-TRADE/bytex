@@ -902,6 +902,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             NeedsHistory(start, end, 7) ? OrderHistoryPath + "-archive" : OrderHistoryPath;
         await foreach (JsonElement o in ReportRows(path, query, "ordId", ct).ConfigureAwait(false))
         {
+            // The unified account works orders of every trade mode on one instrument. One in another mode is not this
+            // client's - its positions are already left out of the position reports - and cancel-all reads this list.
+            if (o.Filled("tdMode") && o.Str("tdMode") != TradeMode)
+            {
+                continue;
+            }
+
             if (ParseOrder(o) is { } report)
             {
                 reports.Add(report);

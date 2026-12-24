@@ -958,6 +958,39 @@ public sealed class OkxExecutionClientTests
         Assert.Equal("Buy1", Assert.Single(batch.RootElement.EnumerateArray()).GetProperty("clOrdId").GetString());
     }
 
+    [Theory]
+    [InlineData(OkxInstrumentType.Spot, "cash", "cross")]
+    [InlineData(OkxInstrumentType.Swap, "cross", "isolated")]
+    public async Task Cancelling_everything_leaves_orders_of_another_trade_mode_working(OkxInstrumentType type, string ours, string other)
+    {
+        // The unified account holds orders of every trade mode on one instrument, and position reports already treat
+        // another margin mode's legs as somebody else's. A cancel-all must not cancel the orders working them.
+        await using Rig rig = new(type);
+        await rig.LoggedInAsync();
+        using JsonDocument pending = JsonDocument.Parse(OkxPayloads.PendingOrders("Mine1"));
+        string mine = pending.RootElement.GetProperty("data")[0].GetRawText();
+        if (type == OkxInstrumentType.Swap)
+        {
+            mine = mine.Replace("\"SPOT\"", "\"SWAP\"", StringComparison.Ordinal)
+                .Replace("\"BTC-USDT\"", "\"BTC-USDT-SWAP\"", StringComparison.Ordinal)
+                .Replace("\"tdMode\":\"cash\"", $"\"tdMode\":\"{ours}\"", StringComparison.Ordinal);
+        }
+
+        string theirs = mine.Replace("Mine1", "Other1", StringComparison.Ordinal)
+            .Replace($"\"tdMode\":\"{ours}\"", $"\"tdMode\":\"{other}\"", StringComparison.Ordinal)
+            .Replace("312269865356374016", "312269865356374099", StringComparison.Ordinal);
+        rig.Routes.On("GET", PendingPath, OkxPayloads.Envelope($"[{mine},{theirs}]"))
+            .On("POST", CancelBatchPath, OkxPayloads.Envelope("[]"));
+
+        MarketKey market = type == OkxInstrumentType.Spot ? _pair : _perpetual;
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, market, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using JsonDocument batch = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(CancelBatchPath)).Body);
+        Assert.Equal("Mine1", Assert.Single(batch.RootElement.EnumerateArray()).GetProperty("clOrdId").GetString());
+    }
+
     [Fact]
     public async Task A_refused_cancel_does_not_throw_at_the_caller()
     {
