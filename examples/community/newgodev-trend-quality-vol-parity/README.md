@@ -6,7 +6,7 @@
 **Format:** Compiled C# BYTEX Plugin Strategy + Standalone xUnit Test Suite (`14` tests)  
 **Engine Commit:** `0cc833da` (`BYTEX-TRADE/bytex` `v1.0.1`)  
 **Markets & Timeframe:** Binance Spot 4-major basket (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `BNBUSDT`), 4-hour bars (`bx-candle:v2/BINANCE/<SYMBOL>/hour/4/last/provider`)  
-**Test Window:** `2025-01-01T04:00:00Z` to `2026-01-01T00:00:00Z` (`2,190` bars per instrument; `8,760` total real bars)
+**Test Window:** `2020-01-01T04:00:00Z` to `2026-12-24T00:00:00Z` (**7 full years**, `59,834` total real 4h bars: `BTC/ETH/BNB` `15,293` each, `SOL` `13,955` from listing)
 
 ---
 
@@ -132,3 +132,37 @@ Assumptions: starting balance **`100,000.00 USDT`** (Binance Spot cash netting a
 ### 2025 Unlevered Spot Benchmark Context (Same Exact 4 CSVs)
 
 Across full-year 2025 on the same four Binance Spot datasets, buy-and-hold suffered severe drawdowns (`BTCUSDT -6.60%` / `34.37%` maxDD, `ETHUSDT -11.43%` / `61.80%` maxDD, `SOLUSDT -34.54%` / `66.06%` maxDD, `BNBUSDT +22.49%` / `39.80%` maxDD; equal-weight average **`-7.52%`**). Using standard 6-day/30-day trend horizons without parameter optimization, `TrendQualityVolParity` rotated into sustained uptrends across all four majors, cut tail losses via native `StopMarket` Chandelier trails (`3.50:1` largest winner-to-loser ratio), capped peak-to-trough drawdown at **`15.14%`**, and finished **`+5.83%`** net after `2,100.88 USDT` in spot taker commissions.
+
+---
+
+## 7-Year Full-History Multi-Asset Result (`result.json`, `2020–2026`, Unmodified Strategy)
+
+Running the exact same unmodified C# plugin and parameters over **7 full years** (`59,834` real Binance Spot 4h bars; `100,000.00 USDT`, `0.10%` fee/leg, deterministic SHA-256 `0efbac3505e66e48` across two consecutive runs):
+
+| Metric | 7-Year (`2020–2026`) | Prior 1-Year Standalone (`2025`) |
+| --- | ---: | ---: |
+| Iterations (4h bars across 4 assets) | **`59,834`** | `8,760` |
+| Orders / Fills / Closed Positions | **`1,211` / `930` / `409` (`0` open)** | `148` / `114` / `51` (`0` open) |
+| Positions by Asset (`BTC / BNB / ETH / SOL`) | **`110 / 109 / 98 / 92`** | — |
+| Fills by Asset (`BTC / BNB / ETH / SOL`) | **`250 / 245 / 223 / 212`** | `30 / 35 / 24 / 25` |
+| Win Rate | **`39.61%`** (`162` W / `247` L) | `41.18%` (`21` W / `30` L) |
+| Starting → Ending Equity (`USDT`) | **`100,000.00` → `249,076.48093082`** | `100,000.00` → `105,825.90879320` |
+| Net Realized PnL (after fees) | **`+149,076.48093082` (`+149.08%`)** | `+5,825.90879320` (`+5.83%`) |
+| Total Commissions Paid (`USDT`) | **`23,830.06830788`** | `2,100.88188110` |
+| Maximum Drawdown | **`93,723.66108860` (`30.07%`)** | `18,086.38801369` (`15.14%`) |
+| Profit Factor / Sharpe / Sortino | **`1.40` / `+0.76` / `+1.21`** | `1.22` / `+0.35` / `+0.62` |
+| Expectancy per Trade (`USDT`) | **`+364.49`** | `+114.23` |
+| Faulted Strategies | **`0`** | `0` |
+
+### Year-by-Year Realized PnL (`2020–2026`, `USDT`)
+
+| Year | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Realized PnL (`USDT`) | `+19,112.52` | `+140,028.98` | **`-32,960.71`** | `+28,169.10` | `+14,032.78` | **`-5,994.51`** | **`-13,311.68`** |
+| Trades (`Wins / Total`) | `20 / 44` | `36 / 73` | `12 / 44` | `19 / 55` | `34 / 82` | `22 / 60` | `19 / 51` |
+
+*Honest disclosure:* The 7-year equity curve is dominated by 2021's secular bull expansion (`+140,028.98 USDT`), and the `25%` defensive floor intentionally stays lightly exposed through prolonged bear/chop regimes (`2022 -32,961`, `2025 -5,995`, `2026 -13,312`, producing a `30.07%` peak-to-trough drawdown on the higher compounded equity base). Note the standalone 2025 CSV checksums above remain preserved for reproducing the original 1-year baseline; 2020–2026 CSV SHA-256 checksums (`openTime + 14400000`, `2020-01-01T00:00Z -> 2026-12-24T00:00Z`):
+- `btcusdt-4h-2020-2026.csv` (`15,293` rows): `0a7bc1420bc9b505982bf65373058d5a402cde5a3a40e3bee81feb30f2a622e8`
+- `ethusdt-4h-2020-2026.csv` (`15,293` rows): `a82cae2358710e9686bde70646bce473ff2c0115ce59ce92be85119c7e55ef69`
+- `solusdt-4h-2020-2026.csv` (`13,955` rows): `d1457e164aaf9f40e063e50c5e69ccad70d806024a8fd3a5afa95bf1b45e074a`
+- `bnbusdt-4h-2020-2026.csv` (`15,293` rows): `6481998fea222a53f417799d2611dbdbd6cba1ef0cc5080f96e5dc474e7c8c6a`

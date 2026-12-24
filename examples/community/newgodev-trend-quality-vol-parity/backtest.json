@@ -1,6 +1,6 @@
 {
   "engine": {
-    "runId": "newgodev-trend-quality-vol-parity-4majors-4h-2025",
+    "runId": "newgodev-trend-quality-vol-parity-4majors-4h-2020-2026",
     "tradingRuntime": {
       "moduleHostId": "BACKTESTER-001",
       "environment": "backtest",
@@ -78,8 +78,8 @@
         "minEfficiency": 0.25,
         "maxPositions": 3,
         "targetBarVolatility": 0.015,
-        "maxSingleAssetWeight": 0.40,
-        "maxGrossExposure": 0.90,
+        "maxSingleAssetWeight": 0.4,
+        "maxGrossExposure": 0.9,
         "rebalanceDeadband": 0.12,
         "stopAtrMultiple": 5.0,
         "softDrawdownLimit": 0.08,
