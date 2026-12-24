@@ -1,0 +1,448 @@
+{
+  "schemaVersion": "2.0",
+  "id": "sharif899-volatility-regime-pullback",
+  "name": "Volatility Regime Pullback",
+  "description": "Long only pullback entries on OKX BTC-USDT hourly bars. Buys only inside a calm uptrend regime: EMA50 above EMA200 and rising, ATR14 below one percent of price, RSI14 crosses up through 40 while still below 55, and close back above EMA50. Protects with a 2.5 ATR stop, 2R target, breakeven trail after 1R, 96 bar time stop, 24 bar cooldown after any close, and a 2 percent daily loss limit.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "pullback",
+      "regime",
+      "rsi",
+      "atr",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastEma",
+      "type": "int",
+      "label": "Fast EMA period",
+      "value": "50",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "slowEma",
+      "type": "int",
+      "label": "Slow EMA period",
+      "value": "200",
+      "min": "50",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "atrCap",
+      "type": "decimal",
+      "label": "ATR cap as fraction of price",
+      "value": "0.01",
+      "min": "0.002",
+      "max": "0.05",
+      "step": "0.001"
+    },
+    {
+      "name": "rsiLow",
+      "type": "decimal",
+      "label": "RSI cross up trigger",
+      "value": "40",
+      "min": "20",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "rsiHigh",
+      "type": "decimal",
+      "label": "RSI band high",
+      "value": "55",
+      "min": "40",
+      "max": "80",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "emaSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 10,
+        "percent": true
+      }
+    },
+    {
+      "id": "atrRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "atrDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "slopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "calm",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "atrCap"
+        }
+      }
+    },
+    {
+      "id": "rsiTriggerLevel",
+      "type": "level.pinned",
+      "params": {
+        "price": {
+          "$param": "rsiLow"
+        }
+      }
+    },
+    {
+      "id": "rsiCrossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "rsiBelowHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiHigh"
+        }
+      }
+    },
+    {
+      "id": "closeAboveEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "pullbackOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "20"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 96
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "emaSlope:value"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopLevel:a"
+    },
+    {
+      "from": "atrDistance:value",
+      "to": "stopLevel:b"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "emaSlope:value",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "calm:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiBelowHigh:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeAboveEma:a"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "closeAboveEma:b"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "calm:out",
+      "to": "regimeOk:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "regimeOk:d"
+    },
+    {
+      "from": "rsiBelowHigh:out",
+      "to": "pullbackOk:b"
+    },
+    {
+      "from": "closeAboveEma:out",
+      "to": "pullbackOk:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "pullbackOk:d"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "pullbackOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopLevel:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiCrossUp:value"
+    },
+    {
+      "from": "rsiTriggerLevel:price",
+      "to": "rsiCrossUp:reference"
+    },
+    {
+      "from": "rsiCrossUp:out",
+      "to": "pullbackOk:a"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
