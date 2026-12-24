@@ -1,0 +1,18 @@
+{
+  "engine": { "runId": "cascade-guard", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BYBIT", "accountType": "margin", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BYBIT/BTCUSDT-PERP/minute/5/last/provider", "start": "2026-09-23T00:00:00Z", "end": "2026-12-22T00:00:00Z" },
+    { "catalogPath": "./catalog", "dataKind": "funding", "marketKey": "bx-market:v2/BYBIT/BTCUSDT-PERP", "start": "2026-09-23T00:00:00Z", "end": "2026-12-22T00:00:00Z" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Guarded dip buyer",
+      "payload": { "documentPath": "./examples/community/hareshjoven-cascade-guard/CascadeGuard/Documents/guarded-dip-buyer.json", "strategyId": "Stress-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

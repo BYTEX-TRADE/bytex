@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Description>Replays crash days through a BYTEX strategy document with and without the cascade guard.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CascadeGuard\CascadeGuard.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Backtest\Bytex.Backtest.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Documents\Bytex.Documents.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Adapters.Bybit\Bytex.Adapters.Bybit.csproj" />
+  </ItemGroup>
+
+</Project>

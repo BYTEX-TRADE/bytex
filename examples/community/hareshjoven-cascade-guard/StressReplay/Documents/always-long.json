@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "2.0",
+  "id": "hareshjoven-always-long",
+  "name": "Always long",
+  "description": "A control, not a strategy: it is long whenever it is allowed to be. With the guard added, the difference is what the guard alone did.",
+  "metadata": { "template": false, "tags": ["control"], "difficulty": "beginner", "runMode": "constant" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BYBIT/BTCUSDT-PERP" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 5, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "always", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": "95" }, "onlyWhenFlat": true } }
+  ],
+  "edges": [
+    { "from": "bars:close", "to": "always:a" },
+    { "from": "always:out", "to": "buy:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
