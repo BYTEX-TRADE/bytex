@@ -1,0 +1,452 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keyforse-zscore-bb-reversion",
+  "name": "Z-Score Bollinger Mean Reversion",
+  "description": "Statistical mean-reversion strategy that enters long when close price drops below the lower 90-bar Bollinger Band, 120-bar rolling Z-Score is below -2.0, RSI(21) is oversold, and ADX(28) confirms a non-trending regime (avoiding falling knives). Exits when price reverts across the upper Bollinger Band (ensuring reversion distance exceeds round-trip taker fees) or hits an ATR protective stop, 2R target, or time stop.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "statistical",
+      "volatility",
+      "risk-managed"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "zscorePeriod",
+      "type": "int",
+      "label": "Z-Score rolling window",
+      "value": "120",
+      "min": "20",
+      "max": "1000",
+      "step": "10"
+    },
+    {
+      "name": "zscoreEntry",
+      "type": "decimal",
+      "label": "Oversold Z-Score threshold",
+      "value": "-2.0",
+      "min": "-4.0",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "90",
+      "min": "10",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "bbWidth",
+      "type": "decimal",
+      "label": "Bollinger sigma multiplier",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "4.0",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "21",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "rsiMax",
+      "type": "decimal",
+      "label": "Maximum RSI for oversold entry",
+      "value": "38",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX regime filter period",
+      "value": "28",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Maximum ADX (non-trending regime)",
+      "value": "30",
+      "min": "10",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "28",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Protective stop (ATR)",
+      "value": "6.0",
+      "min": "1.0",
+      "max": "20",
+      "step": "0.5"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "tradeSize",
+      "type": "decimal",
+      "label": "Position size (BTC)",
+      "value": "0.5",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-close cooldown bars",
+      "value": "45",
+      "min": "0",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss circuit breaker (%)",
+      "value": "2.0",
+      "min": "0.2",
+      "max": "20",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "480",
+      "min": "0",
+      "max": "5000",
+      "step": "30"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "zscore",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zscorePeriod"
+        }
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbWidth"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "zOversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "zscoreEntry"
+        }
+      }
+    },
+    {
+      "id": "belowLower",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "rsiOversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiMax"
+        }
+      }
+    },
+    {
+      "id": "rangeRegime",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "revertMid",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "signalGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "tradeSize"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "zscore-bb-long"
+      }
+    },
+    {
+      "id": "meanExit",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zOversold:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowLower:a"
+    },
+    {
+      "from": "bb:lower",
+      "to": "belowLower:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOversold:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "rangeRegime:a"
+    },
+    {
+      "from": "zOversold:out",
+      "to": "signalGate:a"
+    },
+    {
+      "from": "belowLower:out",
+      "to": "signalGate:b"
+    },
+    {
+      "from": "rsiOversold:out",
+      "to": "signalGate:c"
+    },
+    {
+      "from": "rangeRegime:out",
+      "to": "signalGate:d"
+    },
+    {
+      "from": "signalGate:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "bars:close",
+      "to": "revertMid:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "revertMid:reference"
+    },
+    {
+      "from": "revertMid:out",
+      "to": "meanExit:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
