@@ -95,6 +95,45 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Kaufman's adaptive moving average, recomputed from scratch over each <paramref name="period"/>-change window.
+    /// Seeded with <c>x[period - 1]</c>; first defined value is at index <paramref name="period"/>.
+    /// </summary>
+    public static (decimal Value, decimal EfficiencyRatio, decimal SmoothingConstant)?[] Kama(
+        IReadOnlyList<decimal> x,
+        int period,
+        int fastPeriod = 2,
+        int slowPeriod = 30)
+    {
+        decimal fastAlpha = 2m / (fastPeriod + 1m);
+        decimal slowAlpha = 2m / (slowPeriod + 1m);
+        (decimal, decimal, decimal)?[] result = new (decimal, decimal, decimal)?[x.Count];
+        if (x.Count <= period)
+        {
+            return result;
+        }
+
+        decimal prev = x[period - 1];
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal change = Math.Abs(x[i] - x[i - period]);
+            decimal volatility = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                volatility += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal er = volatility == 0m ? 0m : change / volatility;
+            decimal scaled = er * (fastAlpha - slowAlpha) + slowAlpha;
+            decimal sc = scaled * scaled;
+            decimal value = x[i] == prev ? prev : prev + sc * (x[i] - prev);
+            result[i] = (value, er, sc);
+            prev = value;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>

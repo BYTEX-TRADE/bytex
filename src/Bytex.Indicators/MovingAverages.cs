@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -245,5 +246,139 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         _volume = 0m;
         _day = default;
         Value = 0m;
+    }
+}
+
+/// <summary>
+/// Kaufman's adaptive moving average (KAMA), which scales its exponential smoothing factor between
+/// <c>fastPeriod</c> and <c>slowPeriod</c> according to the price efficiency ratio
+/// over <c>period</c> price changes.
+/// <para>
+/// Follows Kaufman's original seeding convention: the <c>period</c>-th observation seeds the recursive average,
+/// and the first adaptive output (and <see cref="Indicator.IsInitialized"/>) is produced on observation
+/// <c>period + 1</c>, once a full window of <c>period</c> price changes exists. When volatility over the window
+/// is zero, <see cref="EfficiencyRatio"/> is zero and the average holds the flat price without drift.
+/// </para>
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The conventional efficiency-ratio lookback period.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The conventional fast EMA period applied at maximum efficiency.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The conventional slow EMA period applied at minimum efficiency.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+    private readonly decimal[] _prices;
+    private readonly RollingWindow _volatility;
+    private int _head;
+    private int _buffered;
+    private decimal _previous;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod >= slowPeriod)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fastPeriod), fastPeriod, "Fast period must be less than slow period.");
+        }
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastAlpha = 2m / (fastPeriod + 1m);
+        _slowAlpha = 2m / (slowPeriod + 1m);
+        _prices = new decimal[period + 1];
+        _volatility = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>Efficiency ratio in [0, 1]: net change divided by the sum of absolute bar-to-bar changes.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    /// <summary>Squared adaptive smoothing constant applied to the latest update.</summary>
+    public decimal SmoothingConstant { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        // Commit volatility before mutating the ring buffer so an overflow leaves state unchanged.
+        if (_buffered > 0)
+        {
+            decimal prevPrice = _prices[(_head - 1 + _prices.Length) % _prices.Length];
+            decimal step = Math.Abs(value - prevPrice);
+            _volatility.Add(step);
+        }
+
+        _prices[_head] = value;
+        _head = (_head + 1) % _prices.Length;
+        if (_buffered < _prices.Length)
+        {
+            _buffered++;
+        }
+
+        HasInputs = true;
+        Count++;
+
+        if (_buffered < _prices.Length)
+        {
+            if (_buffered == Period)
+            {
+                _previous = value;
+            }
+
+            return;
+        }
+
+        decimal oldest = _prices[_head];
+        decimal change = Math.Abs(value - oldest);
+        decimal volatility = _volatility.Sum;
+        decimal efficiencyRatio = volatility == 0m
+            ? 0m
+            : change >= volatility ? 1m : change / volatility;
+        decimal scaled = efficiencyRatio * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        decimal smoothingConstant = scaled * scaled;
+        decimal next = value == _previous
+            ? _previous
+            : _previous + smoothingConstant * (value - _previous);
+
+        _previous = next;
+        Value = next;
+        EfficiencyRatio = efficiencyRatio;
+        SmoothingConstant = smoothingConstant;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_prices);
+        _volatility.Clear();
+        _head = 0;
+        _buffered = 0;
+        _previous = 0m;
+        Value = 0m;
+        EfficiencyRatio = 0m;
+        SmoothingConstant = 0m;
+        Count = 0;
     }
 }
