@@ -72,6 +72,10 @@ jobs:
             fi
           done
           find reports -type f | head -50
+          echo '=== result.json ==='
+          cat reports/liquidity-refill-btcusdt-4h/result.json
+          echo '=== summary.txt ==='
+          cat reports/liquidity-refill-btcusdt-4h/summary.txt
           cp -r reports evidence/reports || true
       - uses: actions/upload-artifact@v4
         if: always()
