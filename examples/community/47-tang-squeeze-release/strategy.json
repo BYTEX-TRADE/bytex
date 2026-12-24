@@ -1,0 +1,376 @@
+{
+  "schemaVersion": "2.0",
+  "id": "47-tang-squeeze-release",
+  "name": "Squeeze release with trend confirmation",
+  "description": "Long-only volatility-expansion entry: Bollinger width must be compressed versus its own 50-bar history, price must cross above the upper Bollinger band while above VWAP, with ADX and ROC confirming direction. ATR stop, 2R target, breakeven trail after 1R, 240-bar time stop and post-loss cooldown.",
+  "metadata": {
+    "tags": [
+      "volatility",
+      "squeeze",
+      "trend",
+      "long-only"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period (bars)",
+      "value": "30",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "widthZCap",
+      "type": "decimal",
+      "label": "Maximum Bollinger-width z-score",
+      "value": "-0.75",
+      "min": "-2",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "adxFloor",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "25",
+      "min": "0",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.8",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.25",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": 2
+      }
+    },
+    {
+      "id": "widthZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "crossUpper",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "compressed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "widthZCap"
+        }
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      }
+    },
+    {
+      "id": "momentumOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 0
+      }
+    },
+    {
+      "id": "aboveVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 60,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entryA",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "2"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bb:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "crossUpper:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "crossUpper:reference"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "compressed:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "roc:value",
+      "to": "momentumOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveVwap:a"
+    },
+    {
+      "from": "vwap:value",
+      "to": "aboveVwap:b"
+    },
+    {
+      "from": "crossUpper:out",
+      "to": "entryA:a"
+    },
+    {
+      "from": "compressed:out",
+      "to": "entryA:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entryA:c"
+    },
+    {
+      "from": "momentumOk:out",
+      "to": "entryA:d"
+    },
+    {
+      "from": "entryA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "aboveVwap:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bb:middle",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "crossUpper",
+        "compressed",
+        "trendOk",
+        "momentumOk",
+        "aboveVwap",
+        "entryA",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
