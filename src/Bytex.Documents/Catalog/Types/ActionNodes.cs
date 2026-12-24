@@ -1050,11 +1050,19 @@ internal static class ActionNodes
             }
 
             int count = P.Int("levels", 5);
+            bool isLong = P.Str("side", "buy") == "buy";
             _levels.Clear();
             int placed = 0;
             for (int i = 0; i < count; i++)
             {
                 Price price = instrument.MakePrice(low + ((high - low) * i / (count - 1)));
+                Price target = ProfitTarget(instrument, price.Value, isLong);
+                if (isLong ? target.Value <= price.Value : target.Value >= price.Value)
+                {
+                    ctx.Emit("skip", $"level {i + 1} of {count} at {F(price.Value)} has no profit after tick rounding");
+                    continue;
+                }
+
                 if (instrument.MinNotional is { } min)
                 {
                     Money value = instrument.NotionalValue(size, price, useQuoteForInverse: min.Currency.Equals(instrument.QuoteCurrency));
@@ -1096,17 +1104,22 @@ internal static class ActionNodes
                 });
         }
 
+        private Price ProfitTarget(Instrument instrument, decimal entry, bool isLong)
+        {
+            decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
+            return instrument.MakePrice(entry * (isLong ? 1m + profit : 1m - profit));
+        }
+
         private void Work(EvalContext ctx, Instrument instrument)
         {
             bool isLong = P.Str("side", "buy") == "buy";
-            decimal profit = P.Dec("profitPerGrid", 0.5m) / 100m;
             List<string> dead = new();
             foreach (NodeLevel level in _levels.All)
             {
                 if (Completed(level.Entry, Services))
                 {
                     _pendingFilled = true;
-                    Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
+                    Price target = ProfitTarget(instrument, level.Price, isLong);
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
                         Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
                     level.Exit.Track(order, ctx.Index);
