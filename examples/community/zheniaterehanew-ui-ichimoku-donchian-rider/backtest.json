@@ -1,0 +1,47 @@
+{
+  "engine": {
+    "runId": "ichimoku-donchian-rider",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.IchimokuDonchianRider.IchimokuDonchianRiderStrategy",
+      "payload": {
+        "strategyId": "IchimokuDonchian-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "conversionPeriod": 9,
+        "basePeriod": 26,
+        "spanBPeriod": 52,
+        "donchianEntryPeriod": 20,
+        "donchianExitPeriod": 10,
+        "atrPeriod": 14,
+        "targetAtrDollarRisk": 150,
+        "minPositionQty": 0.05,
+        "maxPositionQty": 1.0,
+        "minHoldBars": 8
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
