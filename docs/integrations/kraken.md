@@ -97,12 +97,29 @@ may do: Kraken publishes no endpoint for a key's permissions, its withdrawal
 rights or its address restrictions, so those facts come back null and a check
 says so rather than claiming a key is safe that nothing checked.
 
+### Paper trading in the sandbox
+
 Use the sandbox execution client with either Kraken data client for paper
-trading: `examples/configs/sandbox-kraken-ema-cross.json` runs the shipped
-EMA crossover example against live Kraken spot `BTC-USD` public data and
-computed 1-minute candles with local simulated fills (`100000 USD` and
-`1 BTC`), ready to run with `bytex --plugins ./plugins run --config
-examples/configs/sandbox-kraken-ema-cross.json` (no credentials required).
+trading without exchange credentials. `examples/configs/sandbox-kraken-ema-cross.json`
+streams public Kraken spot `BTC-USD` trades and order-book updates (`wss://ws.kraken.com/v2`),
+builds computed 1-minute candles (`bx-candle:v2/KRAKEN/BTC-USD/minute/1/last/computed`),
+and runs `Bytex.Examples.Strategies.EmaCross` (`fastPeriod: 5`, `slowPeriod: 13`,
+`tradeSize: 0.01`) against a local `SANDBOX` cash account (`100000 USD` and `1 BTC`).
+
+Build the examples plugin and place **only** `Bytex.Examples.dll` in `./plugins/`
+(pointing `--plugins` at a full build output directory would also load duplicate
+adapter assemblies already registered by the CLI):
+
+```sh
+dotnet build examples/Bytex.Examples/Bytex.Examples.csproj -c Release -o ./plugins_tmp
+mkdir -p ./plugins && cp ./plugins_tmp/Bytex.Examples.dll ./plugins/
+dotnet run --project src/Bytex.Cli -c Release -- --plugins ./plugins run --config examples/configs/sandbox-kraken-ema-cross.json --duration 00:30:00
+```
+
+A healthy run logs `WebSocket connected to wss://ws.kraken.com/v2`, attaches
+`KRAKEN-SANDBOX` to `bx-market:v2/KRAKEN/BTC-USD`, emits minute heartbeats with
+a rising `data` count and `queue 0 pending`, and evaluates EMA crossovers after
+13 completed 1-minute candles (the initial partial minute is discarded).
 
 ## Spot
 
