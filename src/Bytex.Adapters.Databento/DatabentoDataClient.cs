@@ -92,6 +92,8 @@ public sealed class DatabentoDataClient : DataClientBase
     {
         Instrument instrument = RequireInstrument(marketKey);
         List<TradeTick> trades = new();
+        bool sip = string.Equals(_config.Dataset, "EQUS.SIP", StringComparison.OrdinalIgnoreCase);
+        int ordinal = 0;
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("trades", symbol, start, end, ct).ConfigureAwait(false))
         {
@@ -101,12 +103,26 @@ public sealed class DatabentoDataClient : DataClientBase
             }
 
             UnixNanos ts = Nanos(row, "ts_recv");
+            // EQUS.SIP packs sale conditions into sequence. Number ties at the same receive
+            // time so that overlapping time ranges give each sale the same ID.
+            string tradeId;
+            if (sip)
+            {
+                ordinal = trades.Count > 0 && trades[^1].CreatedTime == ts ? ordinal + 1 : 0;
+                tradeId = string.Create(CultureInfo.InvariantCulture, $"sip-{ts.Value}-{ordinal}");
+            }
+            else
+            {
+                tradeId = row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0
+                    ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture);
+            }
+
             trades.Add(new TradeTick(
                 instrument.Id,
                 instrument.MakePrice(Price(row, "price")),
                 instrument.MakeQuantity(Dec(Field(row, "size"))),
                 Side(row.TryGetValue("side", out string? side) ? side : null),
-                new TradeId(row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0 ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture)),
+                new TradeId(tradeId),
                 Nanos(row, "ts_event"),
                 ts));
         }

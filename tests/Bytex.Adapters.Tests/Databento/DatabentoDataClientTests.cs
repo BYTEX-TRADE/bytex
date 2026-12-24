@@ -137,6 +137,45 @@ public sealed class DatabentoDataClientTests
     }
 
     [Fact]
+    public async Task Consolidated_equity_sales_have_distinct_stable_ids_even_when_the_condition_repeats()
+    {
+        const string header = "ts_recv,ts_event,rtype,publisher_id,instrument_id,action,side,depth,price,size,flags,ts_in_delta,sequence\n";
+        const string first = "1704205800000000100,1704205800000000000,0,2,42,T,N,0,185000000000,100,0,0,1\n";
+        const string next = "1704205800000000200,1704205800000000010,0,2,42,T,N,0,185010000000,200,0,0,1\n" +
+                            "1704205800000000200,1704205800000000020,0,2,42,T,N,0,185020000000,100,0,0,1\n";
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", r => new StubResponse(200, header +
+                (r.Body.Contains("start=1704205800000000200", StringComparison.Ordinal) ? next : first + next)))
+            .Handle);
+        using TestTradingRuntime runtime = new();
+        MarketKey id = MarketKey.Parse("bx-market:v2/DATABENTO/AAPL");
+        runtime.TradingRuntime.Cache.AddInstrument(new Equity(new InstrumentSpec
+        {
+            Id = id, RawSymbol = new Symbol("AAPL"), AssetClass = AssetClass.Equity, InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD, PricePrecision = 2, SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2), SizeIncrement = new Quantity(1m, 0),
+        }, null));
+        var client = new DatabentoDataClient(new ClientId("DATABENTO"), new DatabentoDataClientConfig
+        {
+            ApiKey = "test-key", BaseUrl = server.HttpBase, Dataset = "EQUS.SIP",
+        }, runtime.Services);
+        try
+        {
+            var end = new UnixNanos(1704205800000000300);
+            var all = await client.LoadTradesAsync(id, "AAPL", new UnixNanos(1704205800000000100), end);
+            var overlap = await client.LoadTradesAsync(id, "AAPL", new UnixNanos(1704205800000000200), end);
+
+            Assert.Equal(3, all.Count);
+            Assert.Equal(3, all.Select(t => t.TradeId).Distinct().Count());
+            Assert.Equal(all.Skip(1).Select(t => t.TradeId), overlap.Select(t => t.TradeId));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_price_is_read_as_the_billionths_this_vendor_writes()
     {
         // 4,750,250,000,000 is 4750.25 and nothing in the number says so. This is the assertion that would fail if
