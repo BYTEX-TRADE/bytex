@@ -1062,6 +1062,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             parameters.Add(("orderId", v.Value));
         }
+        else
+        {
+            return null;
+        }
 
         try
         {
@@ -1071,7 +1075,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
             foreach (JsonElement o in Items(data))
             {
-                if (ParseOrder(o) is { } report)
+                if (ParseOrder(o) is { } report
+                    && report.MarketKey == marketKey
+                    && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                    && (venueOrderId is null || report.VenueOrderId == venueOrderId))
                 {
                     return report;
                 }

@@ -93,6 +93,47 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Order_status_report_verifies_market_and_order_identity()
+    {
+        await using Rig spot = await new Rig().ConnectAsync();
+        const string spotPath = "/api/v2/spot/trade/orderInfo";
+        var id = new ClientOrderId("C-1");
+        var venue = new VenueOrderId("42");
+
+        // Neither identifier supplied returns null without querying.
+        Assert.Null(await spot.Client.GenerateOrderStatusReportAsync(spot.Instrument, null, null, CancellationToken.None));
+        Assert.Empty(spot.Server.RequestsTo(spotPath));
+
+        // Mismatched rows are skipped in favor of the matching row.
+        spot.Routes.On("GET", spotPath, BitgetPayloads.Envelope("""
+            [
+              {"symbol":"ETHUSDT","orderId":"42","clientOid":"C-1","size":"1","orderType":"limit","side":"buy","status":"live"},
+              {"symbol":"BTCUSDT","orderId":"42","clientOid":"C-OTHER","size":"1","orderType":"limit","side":"buy","status":"live"},
+              {"symbol":"BTCUSDT","orderId":"999","clientOid":"C-1","size":"1","orderType":"limit","side":"buy","status":"live"},
+              {"symbol":"BTCUSDT","orderId":"42","clientOid":"C-1","size":"1","orderType":"limit","side":"buy","status":"live"}
+            ]
+            """));
+        OrderStatusReport? matched = await spot.Client.GenerateOrderStatusReportAsync(spot.Instrument, id, venue, CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(spot.Instrument, matched!.MarketKey);
+        Assert.Equal(id, matched.ClientOrderId);
+        Assert.Equal(venue, matched.VenueOrderId);
+
+        // Futures detail endpoint rejects foreign symbol, wrong clientOid, and wrong orderId.
+        await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        const string futuresPath = "/api/v2/mix/order/detail";
+        string payload = """{"symbol":"ETHUSDT","orderId":"42","clientOid":"C-1","size":"2","orderType":"limit","state":"filled"}""";
+        futures.Routes.On("GET", futuresPath, _ => StubResponse.Json(BitgetPayloads.Envelope(payload)));
+        Assert.Null(await futures.Client.GenerateOrderStatusReportAsync(futures.Instrument, id, venue, CancellationToken.None));
+
+        payload = """{"symbol":"BTCUSDT","orderId":"42","clientOid":"C-OTHER","size":"2","orderType":"limit","state":"filled"}""";
+        Assert.Null(await futures.Client.GenerateOrderStatusReportAsync(futures.Instrument, id, venue, CancellationToken.None));
+
+        payload = """{"symbol":"BTCUSDT","orderId":"999","clientOid":"C-1","size":"2","orderType":"limit","state":"filled"}""";
+        Assert.Null(await futures.Client.GenerateOrderStatusReportAsync(futures.Instrument, id, venue, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Open_spot_order_separates_limit_and_average()
     {
         await using Rig rig = await new Rig().ConnectAsync();
