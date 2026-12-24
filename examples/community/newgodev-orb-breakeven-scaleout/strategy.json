@@ -1,19 +1,18 @@
 {
   "schemaVersion": "2.0",
   "id": "newgodev-orb-breakeven-scaleout",
-  "name": "Session-Gated 72h Breakout with ADX Filter, 1.5R Partial Scale-Out & Breakeven Trail",
-  "description": "Long-only BTCUSDT 1h trend-breakout strategy combining a 72-bar (3-day) completed-bar range breakout confirmed over 2 bars, EMA-200 macro filter, ADX-14 trend-strength gate, UTC session maturity gate, daily realized-loss circuit breaker, post-loss cooldown, volatility-normalized risk-percent sizing anchored to a 2.5x ATR stop, one-shot 50% partial scale-out at 1.5R unrealized profit via data.position + cond.once, breakeven stop trail lock-in, and a 168-bar (7-day) time stop.",
+  "name": "Session-Gated 20-Bar Breakout (4h) with 2-Bar Confirmation, ADX Gate & 4x ATR Trailing Stop",
+  "description": "Long-only BTCUSDT 4h trend-breakout strategy (v2 upgrade on BYTEX v1.0.1) combining a 20-bar completed-bar range breakout confirmed over 2 consecutive bars (cond.holdFor), EMA(200) macro trend filter, ADX(14) >= 20 trend-strength gate, UTC session maturity gate (barsInSession >= 1), daily realized-loss circuit breaker (2%), 12-bar post-loss cooldown, volatility-normalized risk-percent sizing (1% risked to a 2.0x ATR initial stop, capped at 40% of balance), and an uncapped 4.0x ATR monotonic trailing stop.",
   "metadata": {
     "tags": [
       "breakout",
       "session",
       "adx",
-      "scale-out",
-      "breakeven",
+      "atr-trail",
       "risk-sizing",
       "btcusdt"
     ],
-    "createdWith": "bytex/0.11.0",
+    "createdWith": "bytex/1.0.1",
     "difficulty": "intermediate",
     "runMode": "constant",
     "marketRegime": "trending"
@@ -28,7 +27,7 @@
     {
       "ref": "h1",
       "instrument": "primary",
-      "step": 1,
+      "step": 4,
       "aggregation": "hour",
       "priceType": "last",
       "source": "provider"
@@ -39,7 +38,7 @@
       "name": "rangeLookback",
       "type": "int",
       "label": "Breakout range lookback (bars)",
-      "value": "72",
+      "value": "20",
       "min": "12",
       "max": "240",
       "step": "12"
@@ -84,7 +83,7 @@
       "name": "stopAtrMult",
       "type": "decimal",
       "label": "Initial stop distance (ATR multiple)",
-      "value": "2.5",
+      "value": "2.0",
       "min": "1.0",
       "max": "5.0",
       "step": "0.25"
@@ -108,29 +107,11 @@
       "step": "5"
     },
     {
-      "name": "scaleOutR",
-      "type": "decimal",
-      "label": "Partial profit scale-out trigger (R)",
-      "value": "1.5",
-      "min": "0.5",
-      "max": "3.0",
-      "step": "0.1"
-    },
-    {
-      "name": "targetR",
-      "type": "decimal",
-      "label": "Final profit target (R)",
-      "value": "4.5",
-      "min": "1.5",
-      "max": "8.0",
-      "step": "0.5"
-    },
-    {
       "name": "timeStopBars",
       "type": "int",
       "label": "Maximum holding period (bars)",
-      "value": "168",
-      "min": "24",
+      "value": "0",
+      "min": "0",
       "max": "480",
       "step": "24"
     }
@@ -240,7 +221,7 @@
       "type": "cond.compare",
       "params": {
         "op": "gte",
-        "value": "2"
+        "value": "1"
       }
     },
     {
@@ -314,55 +295,18 @@
           }
         },
         "target": {
-          "unit": "r",
-          "value": {
-            "$param": "targetR"
-          }
+          "unit": "none"
         },
         "trail": {
           "enabled": true,
-          "afterR": {
-            "$param": "scaleOutR"
-          },
-          "to": "breakeven",
-          "value": "0.15"
+          "afterR": "0",
+          "to": "atr",
+          "value": "4.0"
         },
         "anchor": "entry",
         "timeStopBars": {
           "$param": "timeStopBars"
         }
-      }
-    },
-    {
-      "id": "pos",
-      "type": "data.position"
-    },
-    {
-      "id": "hitScaleR",
-      "type": "cond.compare",
-      "params": {
-        "op": "gte",
-        "value": {
-          "$param": "scaleOutR"
-        }
-      }
-    },
-    {
-      "id": "scaleGate",
-      "type": "cond.all"
-    },
-    {
-      "id": "scaleOnce",
-      "type": "cond.once",
-      "params": {
-        "resetOnPhaseEntry": false
-      }
-    },
-    {
-      "id": "scaleOut",
-      "type": "act.scaleOut",
-      "params": {
-        "fraction": "50"
       }
     }
   ],
@@ -498,34 +442,6 @@
     {
       "from": "atr:value",
       "to": "exitMgr:atr"
-    },
-    {
-      "from": "exitMgr:stop",
-      "to": "pos:stop"
-    },
-    {
-      "from": "pos:unrealizedR",
-      "to": "hitScaleR:a"
-    },
-    {
-      "from": "pos:open",
-      "to": "scaleGate:a"
-    },
-    {
-      "from": "hitScaleR:out",
-      "to": "scaleGate:b"
-    },
-    {
-      "from": "scaleGate:out",
-      "to": "scaleOnce:in"
-    },
-    {
-      "from": "exitMgr:closed",
-      "to": "scaleOnce:reset"
-    },
-    {
-      "from": "scaleOnce:out",
-      "to": "scaleOut:trigger"
     }
   ],
   "repeat": {

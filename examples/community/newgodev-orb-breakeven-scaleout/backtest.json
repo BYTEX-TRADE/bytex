@@ -1,6 +1,6 @@
 {
   "engine": {
-    "runId": "newgodev-orb-breakeven-scaleout-btcusdt-1h-2025",
+    "runId": "newgodev-orb-breakeven-scaleout-btcusdt-4h-2020-2026",
     "tradingRuntime": {
       "moduleHostId": "BACKTESTER-001",
       "environment": "backtest",
@@ -26,13 +26,13 @@
     {
       "catalogPath": "./catalog",
       "dataKind": "bars",
-      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
     }
   ],
   "strategies": [
     {
       "providerId": "bytex.document",
-      "name": "Session Breakout with 1.5R Partial Scale-Out & Breakeven Trail",
+      "name": "Session-Gated 20-Bar Breakout (4h) with 2-Bar Confirmation, ADX Gate & 4x ATR Trailing Stop",
       "payload": {
         "documentPath": "./strategy.json",
         "strategyId": "NewgodevOrbScaleout-001"
