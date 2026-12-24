@@ -713,6 +713,39 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("Plan order does not exist", rejected.Reason);
     }
 
+    [Theory]
+    [InlineData(BitgetProductType.Spot, SpotCancelReplace)]
+    [InlineData(BitgetProductType.UsdtFutures, FuturesModifyOrder)]
+    public async Task Modifying_trigger_price_is_refused_locally_without_sending_a_request(BitgetProductType product, string path)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, null, rig.At(49000m), rig.At(48000m), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Contains("trigger price", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(path));
+    }
+
+    [Fact]
+    public async Task Futures_amendment_with_no_changes_is_refused_locally_without_sending_a_request()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, new ClientOrderId("O-1"), null, null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Contains("price or a size", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(FuturesModifyOrder));
+    }
+
     // ----- cancelling -----
 
     [Fact]
