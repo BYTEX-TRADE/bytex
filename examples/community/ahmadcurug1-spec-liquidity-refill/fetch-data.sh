@@ -29,7 +29,6 @@ for fn in sorted(glob.glob("BTCUSDT-4h-*.zip")):
         rows[ts] = [ts, row[1], row[2], row[3], row[4], row[5]]
 with open("btcusdt-4h-2023-2025.csv", "w", newline="") as f:
     w = csv.writer(f)
-    w.writerow(["timestamp", "open", "high", "low", "close", "volume"])
     for ts in sorted(rows):
         w.writerow(rows[ts])
 print(len(rows), "bars")
