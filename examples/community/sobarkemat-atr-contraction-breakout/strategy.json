@@ -1,0 +1,387 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar where the close crosses above EMA(20) while short-term volatility is still contracted: ATR(5) divided by ATR(50) below 0.85, the EMA(20) itself sloping up over 5 bars, and the close above EMA(200). An EMA cross after a loud move is usually late; the ATR ratio asks whether the last few bars were quiet compared with the last fifty, so the cross is the first push out of a calm patch rather than a chase. It is not a band squeeze: no Bollinger or Keltner band is involved, only two ATR windows divided by each other.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "emaSlope:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrRisk:bars"
+    },
+    {
+      "from": "atrFast:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "atrSlow:value",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "emaSlope:value",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "signal:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrRisk:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sobarkemat-atr-contraction-breakout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "atr",
+      "volatility-contraction",
+      "ema",
+      "breakout",
+      "trend-following",
+      "community"
+    ]
+  },
+  "name": "ATR contraction breakout above EMA(20)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "emaFast",
+      "params": {
+        "period": {
+          "$param": "emaFastPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaTrend",
+      "params": {
+        "period": {
+          "$param": "emaTrendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaSlope",
+      "params": {
+        "lookback": {
+          "$param": "emaSlopeLookback"
+        }
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "atrFast",
+      "params": {
+        "period": {
+          "$param": "atrFastPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrSlow",
+      "params": {
+        "period": {
+          "$param": "atrSlowPeriod"
+        }
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrRisk",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrRatio",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "quiet",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "ratioCeiling"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "slopeUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Fast EMA period (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "emaFastPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "EMA slope lookback (bars)",
+      "max": "50",
+      "min": "1",
+      "name": "emaSlopeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "5"
+    },
+    {
+      "label": "Fast ATR period (bars)",
+      "max": "50",
+      "min": "2",
+      "name": "atrFastPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "5"
+    },
+    {
+      "label": "Slow ATR period (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "atrSlowPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Maximum ATR(5)/ATR(50) ratio",
+      "max": "1.5",
+      "min": "0.1",
+      "name": "ratioCeiling",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.85"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "1000",
+      "min": "20",
+      "name": "emaTrendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (multiples of risk)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
