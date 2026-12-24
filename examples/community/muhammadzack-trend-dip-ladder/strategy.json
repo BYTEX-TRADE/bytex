@@ -252,6 +252,21 @@
       }
     },
     {
+      "id": "entryIdle",
+      "type": "cond.not"
+    },
+    {
+      "id": "ladderReady",
+      "type": "cond.all"
+    },
+    {
+      "id": "ladderOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
       "id": "setup",
       "type": "cond.all"
     },
@@ -430,7 +445,23 @@
       "to": "protect:atr"
     },
     {
-      "from": "buy:filled",
+      "from": "buy:working",
+      "to": "entryIdle:in"
+    },
+    {
+      "from": "protect:managing",
+      "to": "ladderReady:a"
+    },
+    {
+      "from": "entryIdle:out",
+      "to": "ladderReady:b"
+    },
+    {
+      "from": "ladderReady:out",
+      "to": "ladderOnce:in"
+    },
+    {
+      "from": "ladderOnce:out",
       "to": "ladder:trigger"
     },
     {
@@ -458,7 +489,10 @@
     {
       "id": "manage",
       "name": "In position",
-      "nodes": []
+      "nodes": [
+        "ladderReady",
+        "ladderOnce"
+      ]
     }
   ],
   "transitions": [

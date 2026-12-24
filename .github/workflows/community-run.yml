@@ -57,6 +57,6 @@ jobs:
         run: |
           git checkout -B community/muhammadzack-trend-dip-ladder
           git rm -r --quiet --ignore-unmatch .github/workflows/community-run.yml .github/run-community-strategy.sh run-logs
-          git add -A
+          git add examples/community/muhammadzack-trend-dip-ladder
           git diff --cached --quiet || git commit -m "Add the trend dip ladder community strategy"
           git push --force origin community/muhammadzack-trend-dip-ladder
