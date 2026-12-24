@@ -1665,10 +1665,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             Instrument instrument = _instruments[marketKey];
             Quantity quantity = new(Math.Abs(position.SignedQuantity), instrument.SizePrecision);
-            Price price = instrument.MakePrice(position.AvgPx);
-            MarginRequest request = new(instrument, quantity, price, Leverage(marketKey));
-            Money initial = _config.MarginModel.Initial(request);
-            Money maintenance = _config.MarginModel.Maintenance(request);
+            Price entryPrice = instrument.MakePrice(position.AvgPx);
+            Price markPrice = instrument.MakePrice(MarkPrice(marketKey) ?? position.AvgPx);
+            Money initial = _config.MarginModel.Initial(new MarginRequest(instrument, quantity, entryPrice, Leverage(marketKey)));
+            Money maintenance = _config.MarginModel.Maintenance(new MarginRequest(instrument, quantity, markPrice, Leverage(marketKey)));
             if (margins.TryGetValue(marketKey, out var previous))
             {
                 initial += previous.Initial;
