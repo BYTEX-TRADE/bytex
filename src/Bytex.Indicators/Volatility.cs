@@ -424,3 +424,165 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Yang-Zhang OHLC historical volatility estimator: combines overnight jump variance, open-to-close variance,
+/// and drift-independent Rogers-Satchell intraday range variance into a minimum-variance per-bar volatility
+/// estimate (Yang &amp; Zhang, 2000).
+/// </summary>
+public sealed class YangZhangVolatility : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly double _k;
+    private readonly double[] _overnight;
+    private readonly double[] _openClose;
+    private readonly double[] _rogersSatchell;
+    private int _head;
+    private int _count;
+    private decimal _previousClose;
+    private bool _hasPreviousClose;
+
+    public YangZhangVolatility(int period = DefaultPeriod)
+        : base($"YZV({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _k = 0.34 / (1.34 + ((double)(period + 1) / (period - 1)));
+        _overnight = new double[period];
+        _openClose = new double[period];
+        _rogersSatchell = new double[period];
+    }
+
+    public int Period => _period;
+
+    /// <summary>Combined Yang-Zhang per-bar log-return volatility (non-negative).</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>Sample standard deviation of overnight close-to-open log returns.</summary>
+    public decimal OvernightVolatility { get; private set; }
+
+    /// <summary>Sample standard deviation of intraday open-to-close log returns.</summary>
+    public decimal OpenCloseVolatility { get; private set; }
+
+    /// <summary>Root mean Rogers-Satchell intraday range variance.</summary>
+    public decimal RogersSatchellVolatility { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Yang-Zhang volatility requires open, high, low and close bar prices.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("Yang-Zhang volatility needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("Yang-Zhang volatility needs bars.");
+
+    public void Update(decimal open, decimal high, decimal low, decimal close)
+    {
+        HasInputs = true;
+
+        if (!_hasPreviousClose)
+        {
+            _previousClose = close;
+            _hasPreviousClose = true;
+            return;
+        }
+
+        double o = 0.0;
+        double c = 0.0;
+        double rs = 0.0;
+        if (open > 0m && high > 0m && low > 0m && close > 0m && _previousClose > 0m)
+        {
+            double dOpen = (double)open;
+            double dHigh = (double)high;
+            double dLow = (double)low;
+            double dClose = (double)close;
+            double dPrev = (double)_previousClose;
+
+            o = Math.Log(dOpen / dPrev);
+            c = Math.Log(dClose / dOpen);
+            double u = Math.Log(dHigh / dOpen);
+            double d = Math.Log(dLow / dOpen);
+            rs = (u * (u - c)) + (d * (d - c));
+        }
+
+        _previousClose = close;
+
+        _overnight[_head] = o;
+        _openClose[_head] = c;
+        _rogersSatchell[_head] = rs;
+        _head = (_head + 1) % _period;
+        if (_count < _period)
+        {
+            _count++;
+        }
+
+        if (_count < _period)
+        {
+            return;
+        }
+
+        double meanO = 0.0;
+        double meanC = 0.0;
+        double sumRs = 0.0;
+        for (int i = 0; i < _period; i++)
+        {
+            meanO += _overnight[i];
+            meanC += _openClose[i];
+            sumRs += _rogersSatchell[i];
+        }
+
+        meanO /= _period;
+        meanC /= _period;
+
+        double sumSqO = 0.0;
+        double sumSqC = 0.0;
+        for (int i = 0; i < _period; i++)
+        {
+            double diffO = _overnight[i] - meanO;
+            double diffC = _openClose[i] - meanC;
+            sumSqO += diffO * diffO;
+            sumSqC += diffC * diffC;
+        }
+
+        double varO = sumSqO / (_period - 1);
+        double varC = sumSqC / (_period - 1);
+        double varRs = Math.Max(0.0, sumRs / _period);
+        double varYz = Math.Max(0.0, varO + (_k * varC) + ((1.0 - _k) * varRs));
+
+        OvernightVolatility = SafeSqrtDecimal(varO);
+        OpenCloseVolatility = SafeSqrtDecimal(varC);
+        RogersSatchellVolatility = SafeSqrtDecimal(varRs);
+        Value = SafeSqrtDecimal(varYz);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_overnight);
+        Array.Clear(_openClose);
+        Array.Clear(_rogersSatchell);
+        _head = 0;
+        _count = 0;
+        _previousClose = 0m;
+        _hasPreviousClose = false;
+        Value = 0m;
+        OvernightVolatility = 0m;
+        OpenCloseVolatility = 0m;
+        RogersSatchellVolatility = 0m;
+    }
+
+    private static decimal SafeSqrtDecimal(double variance)
+    {
+        if (!double.IsFinite(variance) || variance <= 0.0)
+        {
+            return 0m;
+        }
+
+        double sd = Math.Sqrt(variance);
+        return double.IsFinite(sd) && sd <= (double)decimal.MaxValue ? (decimal)sd : 0m;
+    }
+}
