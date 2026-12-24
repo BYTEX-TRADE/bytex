@@ -57,16 +57,16 @@ public sealed class BybitDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                lock (_subscriptions)
+                {
+                    foreach (string[] group in _topics.Chunk(10))
+                    {
+                        Send(new { op = "subscribe", args = group });
+                    }
+                }
+
                 if (isReconnect)
                 {
-                    lock (_subscriptions)
-                    {
-                        foreach (string[] group in _topics.Chunk(10))
-                        {
-                            Send(new { op = "subscribe", args = group });
-                        }
-                    }
-
                     // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while data flows.
                     NotifyConnected();
                 }

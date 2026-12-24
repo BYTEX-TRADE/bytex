@@ -329,6 +329,22 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task A_reopened_client_can_subscribe_to_a_previously_active_trade_topic()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        Assert.Equal("subscribe publicTrade.BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+
+        Assert.Equal("subscribe publicTrade.BTCUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+    }
+
+    [Fact]
     public async Task After_a_dropped_connection_all_topics_are_resubscribed_in_one_request()
     {
         await using Rig rig = await new Rig().ConnectAsync();
