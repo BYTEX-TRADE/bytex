@@ -1198,4 +1198,28 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot, true, "/api/v2/spot/trade/unfilled-orders")]
+    [InlineData(BitgetProductType.Spot, false, "/api/v2/spot/trade/history-orders")]
+    [InlineData(BitgetProductType.UsdtFutures, true, "/api/v2/mix/order/orders-pending")]
+    [InlineData(BitgetProductType.UsdtFutures, false, "/api/v2/mix/order/orders-history")]
+    public async Task Order_status_reports_filter_out_foreign_symbols(BitgetProductType product, bool openOnly, string path)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        string rows = """
+            [{"symbol":"BTCUSDT","orderId":"btc-1","clientOid":"c-btc","side":"buy","orderType":"limit",
+              "force":"gtc","price":"50000","size":"0.01","baseVolume":"0","status":"live","cTime":"1700000000000","uTime":"1700000000000"},
+             {"symbol":"ETHUSDT","orderId":"eth-1","clientOid":"c-eth","side":"buy","orderType":"limit",
+              "force":"gtc","price":"3000","size":"0.1","baseVolume":"0","status":"live","cTime":"1700000000000","uTime":"1700000000000"}]
+            """;
+        rig.Routes.On("GET", path, BitgetPayloads.Envelope(
+            product == BitgetProductType.Spot ? rows : $"{{\"entrustedList\":{rows},\"endId\":\"eth-1\"}}"));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client
+            .GenerateOrderStatusReportsAsync(rig.Instrument, null, null, openOnly, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["btc-1"], reports.Select(r => r.VenueOrderId.Value));
+    }
 }
