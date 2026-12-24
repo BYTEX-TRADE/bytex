@@ -1,0 +1,32 @@
+{
+  "engine": { "runId": "recovery-relay", "stopOnRuntimeModuleFault": true },
+  "start": "2023-01-01T00:00:01Z",
+  "end": "2024-01-01T00:00:00Z",
+  "venues": [{
+    "venue": "BINANCE", "accountType": "cash", "omsType": "netting",
+    "startingBalances": ["100000 USDT"], "feeModel": { "kind": "makerTaker" },
+    "barExecution": "ohlcPath", "barVolumeShare": 0.10, "probSlippage": 0, "fillModelSeed": 42
+  }],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-recovery-relay/obj/cat10",
+      "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-recovery-relay/obj/cat10",
+      "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [{
+    "providerId": "bytex.importable", "name": "Astrorehan.RecoveryRelay.Relay",
+    "payload": {
+      "strategyId": "Relay-001",
+      "series": [
+        "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+      ],
+      "end": "2024-01-01T00:00:00Z",
+      "fraction": 0.60, "lagHours": 1, "window": 112, "budget": 1, "rule": "relay"
+    }
+  }]
+}
