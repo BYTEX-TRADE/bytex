@@ -1,0 +1,97 @@
+Bytex hackathon - Track 4 Exchange sandbox (Bybit) - real run evidence
+====================================================================
+Machine: Windows 11, bash (git-bash)
+Clone: D:/BUGSHUNTING/work/bytex-hack/sandbox
+Branch: sandbox/bybit-ema-cross
+Base commit: 0cc833d Document hackathon claims, eligibility and track awards
+Date (UTC): 2026-12-24
+.NET SDK: 10.0.405 (DOTNET_ROOT='D:/dotnet10', PATH="/d/dotnet10:$PATH")
+
+1) Config added
+---------------
+File: examples/configs/sandbox-bybit-ema-cross.json
+Based on examples/configs/sandbox-kucoin-ema-cross.json and
+.github/hackathon/issues/sandbox-bybit.md:
+- data client BYBIT, productType spot, loadIds bx-market:v2/BYBIT/BTCUSDT
+- execution client SANDBOX, venue BYBIT, accountType cash,
+  startingBalances ["100000 USDT", "1 BTC"]
+- strategy Bytex.Examples.Strategies.EmaCross on
+  bx-market:v2/BYBIT/BTCUSDT with candleSeries
+  bx-candle:v2/BYBIT/BTCUSDT/minute/1/last/computed, fastPeriod 5,
+  slowPeriod 13, tradeSize 0.01
+- reconcileOnStart false, cancelOrdersOnStop true,
+  closePositionsOnStop false, heartbeatInterval 00:01:00
+
+JSON validity check:
+$ python -c "import json; json.load(open('examples/configs/sandbox-bybit-ema-cross.json')); print('json ok')"
+json ok
+
+2) Build
+--------
+$ DOTNET_ROOT='D:/dotnet10' PATH="/d/dotnet10:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet build examples/Bytex.Examples/Bytex.Examples.csproj
+Compilación correcta.
+    0 Advertencia(s)
+    0 Errores
+Tiempo transcurrido 00:00:10.03
+
+$ DOTNET_ROOT='D:/dotnet10' PATH="/d/dotnet10:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet build Bytex.slnx
+Compilación correcta.
+    0 Advertencia(s)
+    0 Errores
+Tiempo transcurrido 00:00:30.96
+
+Plugin directory prepared as described in the issue:
+$ mkdir -p plugins/examples
+$ cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll plugins/examples/
+
+3) Config-related tests
+-----------------------
+$ DOTNET_ROOT='D:/dotnet10' PATH="/d/dotnet10:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --filter "FullyQualifiedName~ShippedArtifacts"
+Correctas! - Con error:     0, Superado:    22, Omitido:     0, Total:    22, Duración: 6 s - Bytex.Cli.Tests.dll (net10.0)
+
+$ DOTNET_ROOT='D:/dotnet10' PATH="/d/dotnet10:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-build --filter "FullyQualifiedName~ShippedArtifacts|FullyQualifiedName~UnknownConfigSetting"
+Correctas! - Con error:     0, Superado:    27, Omitido:     0, Total:    27, Duración: 6 s - Bytex.Cli.Tests.dll (net10.0)
+
+(Note: an unfiltered run of tests/Bytex.Cli.Tests was attempted and exceeded the
+600s foreground timeout; it is not counted as passing. The filtered suites
+covering shipped artifacts/config shape and unknown config settings passed.)
+
+4) Live sandbox run
+-------------------
+Start (UTC): 2026-12-24T22:03:50Z
+End   (UTC): 2026-12-24T22:23:53Z
+Elapsed: 00:20:03
+Exit code: 0
+
+$ DOTNET_ROOT='D:/dotnet10' PATH="/d/dotnet10:$PATH" DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+  dotnet src/Bytex.Cli/bin/Debug/net10.0/bytex.dll --plugins ./plugins run \
+  --config examples/configs/sandbox-bybit-ema-cross.json --duration 00:20:00 \
+  > examples/configs/sandbox-bybit-ema-cross.log 2>&1
+exit=0
+
+No API keys or credentials were set; only public Bybit spot market data.
+Full captured output is in examples/configs/sandbox-bybit-ema-cross.log.
+
+Key lines from the real log:
+22:03:54.063 info: Bytex.Adapters.Bybit.BybitDataClient[0] WebSocket connected to wss://stream.bybit.com/v5/public/spot
+22:03:54.074 info: Bytex.Core.Engines.MarketDataService[0] Data client BYBIT connected
+22:03:54.121 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked BYBIT for the book of bx-market:v2/BYBIT/BTCUSDT: this node's paper venue matches against it
+22:03:54.154 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=BYBIT-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+22:03:54.218 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+22:04:54.228 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 3325 processed, orders open 0, positions open 0, data 3317, events 1
+22:16:54.223 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 59349 processed, orders open 0, positions open 0, data 59329, events 1
+22:17:00.073 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261224-221700-001-001-1)
+22:17:00.089 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261224-221700-001-001-1)
+22:17:00.141 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261224-221700-001-001-1, Buy 0.010000 @ 48980.6, commission=0.48980600 USDT, Taker)
+22:17:00.141 info: Bytex.Examples.Strategies.EmaCross[0] Filled Buy 0.010000 @ 48980.6 (Taker)
+22:17:54.230 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 66419 processed, orders open 0, positions open 1, data 66398, events 6
+22:22:54.221 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 90102 processed, orders open 0, positions open 1, data 90076, events 6
+22:23:51.555 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+22:23:53.569 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261224-222353-001-001-2)
+22:23:53.575 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261224-222353-001-001-2, Sell 0.010000 @ 49322.7, commission=0.49322700 USDT, Taker)
+22:23:53.577 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 stopped
+22:23:53.600 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 stopped
+
+Position was closed on strategy stop (EmaCross.OnStop calls CloseAllPositions)
+and the node stopped cleanly via the CLI --duration option. No node process
+was left running.

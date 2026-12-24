@@ -28,6 +28,12 @@ No credentials are needed for public market data. The sandbox client listens
 to every quote, trade, and bar for its venue flowing through the engine and
 fills orders exactly as the backtest venue would.
 
+The same pattern ships for other venues: `examples/configs/sandbox-bybit-ema-cross.json`
+streams Bybit spot `BTCUSDT` data (`productType` `spot`) against a `SANDBOX`
+execution client with venue `BYBIT`, and `examples/configs/sandbox-kucoin-ema-cross.json`
+does the same for KuCoin. A run log from the Bybit configuration is kept in
+`examples/configs/sandbox-bybit-ema-cross.log`.
+
 ```bash
 bytex --plugins ./plugins run --config sandbox-binance-ema-cross.json
 ```

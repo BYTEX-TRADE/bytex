@@ -82,6 +82,8 @@ number.
 
 Credentials: `BYBIT_API_KEY`/`BYBIT_API_SECRET`.
 
+For paper trading with the Bybit data client, `examples/configs/sandbox-bybit-ema-cross.json` pairs `productType: spot` public `BTC/USDT` data with the `SANDBOX` execution client (venue `BYBIT`), ready to run with `bytex --plugins ./plugins run --config examples/configs/sandbox-bybit-ema-cross.json`.
+
 **Broker id:** `brokerId` in the execution client config travels in the
 `X-Referer` header on order requests, which this venue's broker programme
 expects. It is not part of the signed payload, so carrying one leaves the
