@@ -805,20 +805,20 @@ public sealed class NodeControlServer : IAsyncDisposable
         {
             _node.Loop.Post(() =>
             {
-                object body;
+                ControlMessage reply;
                 try
                 {
-                    body = payload();
+                    reply = ControlMessage.Of(type, payload(), Now());
                 }
 #pragma warning disable CA1031 // A monitor's question must never take the node's loop down, and it must always get an answer.
                 catch (Exception e)
 #pragma warning restore CA1031
                 {
                     _log.LogError(e, "Control channel: the {Type} could not be built", type);
-                    body = new { error = e.Message };
+                    reply = ControlMessage.Of(type, new { error = e.Message }, Now());
                 }
 
-                _outbox.Writer.TryWrite(ControlMessage.Of(type, body, Now()));
+                _outbox.Writer.TryWrite(reply);
             });
         }
         catch (ChannelClosedException)
