@@ -786,6 +786,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.TriggerPrice is not null)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Binance limit order modification does not support changing trigger price", Clock.Timestamp);
+            return;
+        }
+
         Quantity quantity = command.Quantity ?? order.Quantity;
         decimal remaining = quantity.Value - order.FilledQuantity.Value;
         if (remaining <= 0m)
