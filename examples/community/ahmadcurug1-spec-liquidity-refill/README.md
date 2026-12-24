@@ -70,7 +70,7 @@ Every archive was verified against Binance's published `.CHECKSUM` SHA-256
 `9f995d87e5de9f26c5a2a2073943479388c5e3e2bdbaf57dc3b6e925564ab43e`,
 `BTCUSDT-4h-2025-12.zip`
 `82cee38a000ec6ef86f5f3bfda696ba5699f9872113dc2d38f387a266ab3b8fd`).
-`./fetch-data.sh` re-downloads, re-verifies, and merges them into
+`bash fetch-data.sh` re-downloads, re-verifies, and merges them into
 `data/btcusdt-4h-2023-2025.csv`. No seed: the run is fully deterministic.
 
 ## Reproduce
@@ -81,7 +81,7 @@ From the repository root, with this directory at
 ```sh
 # 1. data + catalog (public Binance archives, checksum-verified)
 cd examples/community/<github-handle>-liquidity-refill
-./fetch-data.sh
+bash fetch-data.sh
 cd ../../..
 # instrument definition ships with this entry (maker/taker fee 0.1%): using it
 # avoids a live Binance exchangeInfo call, which is geo-blocked (HTTP 451)
