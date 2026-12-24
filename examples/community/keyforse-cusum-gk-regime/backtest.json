@@ -1,0 +1,58 @@
+{
+  "engine": {
+    "runId": "keyforse-cusum-gk-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "keyforse.cusum-gk-regime",
+      "name": "CUSUM Garman-Klass Regime Breakout",
+      "payload": {
+        "strategyId": "CusumGkRegime-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "shortVolPeriod": 20,
+        "longVolPeriod": 90,
+        "cusumDriftK": 0.15,
+        "entryThresholdH": 3.5,
+        "exitThresholdH": 2.8,
+        "maxOppositeCusum": 1,
+        "minVolRatio": 0.65,
+        "maxVolRatio": 2.5,
+        "compressionThreshold": 1.05,
+        "compressionLookback": 45,
+        "minCloseLocation": 0.5,
+        "riskFraction": 0.01,
+        "stopGkMult": 7,
+        "trailGkMult": 5.5,
+        "takeProfitR": 3,
+        "breakevenR": 1.25,
+        "minOrderQty": 0.05,
+        "maxOrderQty": 0.5,
+        "maxHoldBars": 480,
+        "cooldownBars": 45,
+        "maxDailyLossFraction": 0.03
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
