@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.FastKnock.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The strategy is not referenced: this program works its rules out again on its own. -->
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>
