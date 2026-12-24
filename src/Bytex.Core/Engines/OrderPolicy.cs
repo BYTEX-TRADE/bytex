@@ -619,7 +619,8 @@ public sealed class OrderPolicy : Component
                 }
             }
 
-            if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal cap))
+            // As on submission, a reduce-only order is not held to the cap: a stop it let in has to stay movable.
+            if (!order.IsReduceOnly && _config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal cap))
             {
                 Quantity amended = command.Quantity ?? order.Quantity;
                 Price? reference = command.Price ?? order.Price ?? command.TriggerPrice ?? ReferencePrice(order);
