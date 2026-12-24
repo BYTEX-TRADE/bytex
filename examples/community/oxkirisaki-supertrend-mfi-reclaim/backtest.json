@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "oxkirisaki-supertrend-mfi-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend + MFI Volume Pullback Reclaim",
+      "payload": {
+        "documentPath": "examples/community/oxkirisaki-supertrend-mfi-reclaim/strategy.json",
+        "strategyId": "SupertrendMfiReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
