@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "sireadell-shuffle-test",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/shuffle-test/catalog-binance",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ShuffleTest.ShuffleTestStrategy",
+      "payload": {
+        "strategyId": "ShuffleTest-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "mode": "gate",
+        "window": 42,
+        "shuffles": 999,
+        "passLevel": 0.05,
+        "stopQuantile": 0.95,
+        "riskFraction": 0.01,
+        "maxExposure": 0.5,
+        "maxBarsHeld": 42,
+        "seed": 20260101
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
