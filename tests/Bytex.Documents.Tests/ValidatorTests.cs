@@ -294,6 +294,29 @@ public class ValidatorTests
         Assert.True(Check(Sound() with { SchemaVersion = "2.7" }).IsValid);
     }
 
+    [Theory]
+    [InlineData("volume")]
+    [InlineData("value")]
+    [InlineData("volumeImbalance")]
+    [InlineData("valueImbalance")]
+    [InlineData("volumeRuns")]
+    [InlineData("valueRuns")]
+    public void Computed_mark_candles_cannot_wait_for_volume_that_mark_updates_never_supply(string aggregation)
+    {
+        StrategyDocument doc = Sound();
+        CandleSeriesRef series = doc.CandleSeriesDefinitions[0] with
+        {
+            Source = "computed",
+            PriceType = "mark",
+            Aggregation = aggregation,
+        };
+
+        Block(doc with { CandleSeriesDefinitions = [series] }, Codes.CandleSeriesInvalid);
+        Assert.True(Check(doc with { CandleSeriesDefinitions = [series with { PriceType = "last" }] }).IsValid);
+        Assert.True(Check(doc with { CandleSeriesDefinitions = [series with { Aggregation = "tick" }] }).IsValid);
+        Assert.True(Check(doc with { CandleSeriesDefinitions = [series with { Source = "provider" }] }).IsValid);
+    }
+
     [Fact]
     public void A_document_says_what_it_trades_and_what_it_watches()
     {
