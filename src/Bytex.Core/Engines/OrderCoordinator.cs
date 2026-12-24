@@ -1195,7 +1195,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 return venuePositionId;
             }
 
-            return new PositionId($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
+            string stamp = Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            PositionId candidate;
+            do
+            {
+                candidate = new PositionId($"P-{stamp}-{++_positionSequence:000}");
+            }
+            while (_cache.PositionExists(candidate));
+
+            return candidate;
         }
 
         // Netting: the open position for this instrument and strategy, if any.

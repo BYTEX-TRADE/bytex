@@ -280,6 +280,27 @@ public class OrderCoordinatorPositionTests
     }
 
     [Fact]
+    public void Hedging_skips_position_ids_already_cached_in_the_same_second()
+    {
+        ExecHarness first = new(clientOms: OmsType.Hedging);
+        first.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
+        first.FillMarket("O-2", OrderSide.Buy, "1.000", "50100.00");
+
+        // A fresh coordinator has a fresh counter while the restored legs keep their IDs.
+        ExecHarness resumed = new(clientOms: OmsType.Hedging);
+        foreach (Position position in first.Cache.PositionsOpen())
+        {
+            resumed.Cache.AddPosition(position);
+        }
+
+        MarketOrder sell = resumed.FillMarket("O-3", OrderSide.Sell, "1.000", "50200.00");
+        Assert.Equal(3, resumed.Cache.PositionsOpenCount());
+        Assert.Equal(new PositionId("P-20240101-000000-003"), sell.PositionId);
+        Assert.True(resumed.Cache.Position(sell.PositionId!.Value)!.IsShort);
+        Assert.All(resumed.Cache.Positions(), p => Assert.Equal(Money.Zero(Currencies.USDT), p.RealizedPnl));
+    }
+
+    [Fact]
     public void Hedging_uses_the_position_id_supplied_by_the_venue()
     {
         ExecHarness h = new(clientOms: OmsType.Hedging);
