@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vwap-stretch-fade",
+  "name": "VWAP stretch fade (range-regime only)",
+  "description": "Fades a stretched dip back toward VWAP, but only when the market is ranging: price z-score deeply negative, RSI oversold, and ADX low enough that there is no strong trend to fight. Target is the VWAP itself, stop is ATR-based, and a cooldown after every close keeps fees from eating the edge.",
+  "metadata": { "tags": ["mean-reversion", "vwap", "community"], "marketRegime": "ranging" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "zEntry", "type": "decimal", "label": "Z-score entry (below)", "value": "-2.2", "min": "-4", "max": "-0.5", "step": "0.1" },
+    { "name": "rsiCap", "type": "decimal", "label": "RSI cap", "value": "35", "min": "5", "max": "60", "step": "1" },
+    { "name": "adxCap", "type": "decimal", "label": "ADX cap (range regime)", "value": "25", "min": "10", "max": "50", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "sizePct", "type": "decimal", "label": "Position size (% of balance)", "value": "10", "min": "1", "max": "50", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bands", "type": "level.vwapBands", "params": { "k": 2, "period": 120 } },
+    { "id": "z", "type": "ind.zscore", "params": { "period": 60 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stretched", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "zEntry" } } },
+    { "id": "oversold", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCap" } } },
+    { "id": "ranging", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "adxCap" } } },
+    { "id": "cool", "type": "risk.cooldown", "params": { "bars": 30, "afterAnyClose": true } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": { "$param": "sizePct" }, "maxPercentOfBalance": "15" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "atrMult" } } },
+        "target": { "unit": "level", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 240 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bands:bars" },
+    { "from": "bars:close", "to": "z:value" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "z:value", "to": "stretched:a" },
+    { "from": "rsi:value", "to": "oversold:a" },
+    { "from": "adx:value", "to": "ranging:a" },
+    { "from": "stretched:out", "to": "entry:a" },
+    { "from": "oversold:out", "to": "entry:b" },
+    { "from": "ranging:out", "to": "entry:c" },
+    { "from": "cool:ok", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "bands:vwap", "to": "protect:targetLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["stretched", "oversold", "ranging", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
