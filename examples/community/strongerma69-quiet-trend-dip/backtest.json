@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "strongerma69-quiet-trend-dip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet trend dip",
+      "payload": { "documentPath": "./examples/community/strongerma69-quiet-trend-dip/strategy.json", "strategyId": "QuietTrendDip-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
