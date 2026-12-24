@@ -102,7 +102,7 @@ dotnet run --project src/Bytex.Cli -- documents validate \
   --document examples/community/<github-handle>-liquidity-refill/strategy.json \
   --catalog ./catalog
 
-# 3. backtest (backtest.json: 100,000 USDT start, documentPath -> strategy.json)
+# 3. backtest (backtest.json: 100,000 USDT start, documentPath -> examples/community/<github-handle>-liquidity-refill/strategy.json)
 dotnet run --project src/Bytex.Cli -- backtest \
   --config examples/community/<github-handle>-liquidity-refill/backtest.json \
   --output ./reports

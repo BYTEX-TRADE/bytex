@@ -26,7 +26,7 @@
       "providerId": "bytex.document",
       "name": "Liquidity refill: price-impact normalization",
       "payload": {
-        "documentPath": "./strategy.json",
+        "documentPath": "examples/community/ahmadcurug1-spec-liquidity-refill/strategy.json",
         "strategyId": "LiquidityRefill-001",
         "parameterOverrides": {}
       }
