@@ -1,0 +1,5 @@
+group,setting,runs,liquidated,below_zero,mean,median,worst_tenth,better_off_percent
+SOL,guard,63,14,2,8.61,0.55,0.05,50.8
+SOL,none,63,45,0,10.45,0.24,0.15,49.2
+SOL since 2023,guard,36,0,0,3.45,0.96,0.38,66.7
+SOL since 2023,none,36,24,0,2.86,0.25,0.15,33.3

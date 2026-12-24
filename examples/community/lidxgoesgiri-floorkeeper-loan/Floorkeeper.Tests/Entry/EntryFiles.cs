@@ -24,6 +24,10 @@ internal static class EntryFiles
     /// <summary>A report as the Engine wrote it.</summary>
     public static string AnyResult() => Read(Find("result.json").First());
 
+    /// <summary>The README of an entry and every page next to it, one after the other.</summary>
+    public static string Pages(string readme) =>
+        string.Join("\n\n", Find("*.md").Where(page => Path.GetDirectoryName(page) == Path.GetDirectoryName(readme)).Select(Read));
+
     public static string Read(string path) => File.ReadAllText($"{Root}/{path}").ReplaceLineEndings("\n");
 
     private static IEnumerable<string> Find(string name) =>

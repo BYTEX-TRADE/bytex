@@ -1,12 +1,12 @@
 {
   "runId": "floorkeeper-loan-sol-2022",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1797979261071201400,
-  "runFinished": 1797979262018767100,
+  "runStarted": 1798122272347755000,
+  "runFinished": 1798122273036294800,
   "backtestStart": 1667264400000000000,
   "backtestEnd": 1698796800000000000,
   "closePositionsAtEnd": true,
-  "elapsedSeconds": 0.9475672,
+  "elapsedSeconds": 0.6885415,
   "iterations": 18688,
   "totalEvents": 376,
   "totalOrders": 48,
@@ -38848,1840 +38848,1840 @@
       "timestamp": 1667264400000000000,
       "currency": "USDT",
       "total": 10000,
-      "locked": 199.997575,
-      "free": 9800.002425
+      "locked": 1999.975750,
+      "free": 8000.024250
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667264400000000000,
       "currency": "USDT",
       "total": 9979.96042675,
-      "locked": 200.3957325,
-      "free": 9779.56469425
+      "locked": 2003.957325,
+      "free": 7976.00310175
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667268000000000000,
       "currency": "USDT",
       "total": 9979.96042675,
-      "locked": 276.4453325,
-      "free": 9703.51509425
+      "locked": 2764.453325,
+      "free": 7215.50710175
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667268000000000000,
       "currency": "USDT",
       "total": 9976.16722675,
-      "locked": 276.2597325,
-      "free": 9699.90749425
+      "locked": 2762.597325,
+      "free": 7213.56990175
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667289600000000000,
       "currency": "USDT",
       "total": 9975.87583939,
-      "locked": 276.2597325,
-      "free": 9699.61610689
+      "locked": 2762.597325,
+      "free": 7213.27851439
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667318400000000000,
       "currency": "USDT",
       "total": 9975.40651893,
-      "locked": 276.2597325,
-      "free": 9699.14678643
+      "locked": 2762.597325,
+      "free": 7212.80919393
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667332800000000000,
       "currency": "USDT",
       "total": 9975.40651893,
-      "locked": 277.8692325,
-      "free": 9697.53728643
+      "locked": 2778.692325,
+      "free": 7196.71419393
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667332800000000000,
       "currency": "USDT",
       "total": 9975.32606893,
-      "locked": 277.8686625,
-      "free": 9697.45740643
+      "locked": 2778.686625,
+      "free": 7196.63944393
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667347200000000000,
       "currency": "USDT",
       "total": 9975.33331426,
-      "locked": 277.8686625,
-      "free": 9697.46465176
+      "locked": 2778.686625,
+      "free": 7196.64668926
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667376000000000000,
       "currency": "USDT",
       "total": 9975.45554710,
-      "locked": 277.8686625,
-      "free": 9697.58688460
+      "locked": 2778.686625,
+      "free": 7196.76892210
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667390400000000000,
       "currency": "USDT",
       "total": 9975.45554710,
-      "locked": 279.7460625,
-      "free": 9695.70948460
+      "locked": 2797.460625,
+      "free": 7177.99492210
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667390400000000000,
       "currency": "USDT",
       "total": 9975.36172210,
-      "locked": 279.7451955,
-      "free": 9695.61652660
+      "locked": 2797.451955,
+      "free": 7177.90976710
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667404800019000000,
       "currency": "USDT",
       "total": 9975.39352492,
-      "locked": 279.7451955,
-      "free": 9695.64832942
+      "locked": 2797.451955,
+      "free": 7177.94156992
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667433600011000000,
       "currency": "USDT",
       "total": 9973.46295220,
-      "locked": 279.7451955,
-      "free": 9693.71775670
+      "locked": 2797.451955,
+      "free": 7176.01099720
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667462400016000000,
       "currency": "USDT",
       "total": 9973.96800517,
-      "locked": 279.7451955,
-      "free": 9694.22280967
+      "locked": 2797.451955,
+      "free": 7176.51605017
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667491200005000000,
       "currency": "USDT",
       "total": 9974.17894161,
-      "locked": 279.7451955,
-      "free": 9694.43374611
+      "locked": 2797.451955,
+      "free": 7176.72698661
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667520000000000000,
       "currency": "USDT",
       "total": 9973.55788051,
-      "locked": 279.7451955,
-      "free": 9693.81268501
+      "locked": 2797.451955,
+      "free": 7176.10592551
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667548800004000000,
       "currency": "USDT",
       "total": 9974.34471451,
-      "locked": 279.7451955,
-      "free": 9694.59951901
+      "locked": 2797.451955,
+      "free": 7176.89275951
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667577600020000000,
       "currency": "USDT",
       "total": 9975.08900976,
-      "locked": 279.7451955,
-      "free": 9695.34381426
+      "locked": 2797.451955,
+      "free": 7177.63705476
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667606400009000000,
       "currency": "USDT",
       "total": 9975.90840576,
-      "locked": 279.7451955,
-      "free": 9696.16321026
+      "locked": 2797.451955,
+      "free": 7178.45645076
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667635200007000000,
       "currency": "USDT",
       "total": 9976.76400876,
-      "locked": 279.7451955,
-      "free": 9697.01881326
+      "locked": 2797.451955,
+      "free": 7179.31205376
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667664000018000000,
       "currency": "USDT",
       "total": 9977.66796876,
-      "locked": 279.7451955,
-      "free": 9697.92277326
+      "locked": 2797.451955,
+      "free": 7180.21601376
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667692800009000000,
       "currency": "USDT",
       "total": 9978.56439576,
-      "locked": 279.7451955,
-      "free": 9698.81920026
+      "locked": 2797.451955,
+      "free": 7181.11244076
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667721600000000000,
       "currency": "USDT",
       "total": 9979.44259776,
-      "locked": 279.7451955,
-      "free": 9699.69740226
+      "locked": 2797.451955,
+      "free": 7181.99064276
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667750400010000000,
       "currency": "USDT",
       "total": 9980.29382676,
-      "locked": 279.7451955,
-      "free": 9700.54863126
+      "locked": 2797.451955,
+      "free": 7182.84187176
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667779200012000000,
       "currency": "USDT",
       "total": 9981.08600676,
-      "locked": 279.7451955,
-      "free": 9701.34081126
+      "locked": 2797.451955,
+      "free": 7183.63405176
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667808000014000000,
       "currency": "USDT",
       "total": 9981.78234574,
-      "locked": 279.7451955,
-      "free": 9702.03715024
+      "locked": 2797.451955,
+      "free": 7184.33039074
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667836800006000000,
       "currency": "USDT",
       "total": 9982.57938574,
-      "locked": 279.7451955,
-      "free": 9702.83419024
+      "locked": 2797.451955,
+      "free": 7185.12743074
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667865600000000000,
       "currency": "USDT",
       "total": 9982.57938574,
-      "locked": 282.7041955,
-      "free": 9699.87519024
+      "locked": 2827.041955,
+      "free": 7155.53743074
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667865600000000000,
       "currency": "USDT",
       "total": 9982.43251074,
-      "locked": 282.6827175,
-      "free": 9699.74979324
+      "locked": 2826.827175,
+      "free": 7155.60533574
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667865600000000000,
       "currency": "USDT",
       "total": 9979.78641375,
-      "locked": 282.6827175,
-      "free": 9697.10369625
+      "locked": 2826.827175,
+      "free": 7152.95923875
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667880000000000000,
       "currency": "USDT",
       "total": 9979.78641375,
-      "locked": 287.9687175,
-      "free": 9691.81769625
+      "locked": 2879.687175,
+      "free": 7100.09923875
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667880000000000000,
       "currency": "USDT",
       "total": 9979.52666375,
-      "locked": 287.8777635,
-      "free": 9691.64890025
+      "locked": 2878.777635,
+      "free": 7100.74902875
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667894400001000000,
       "currency": "USDT",
       "total": 9970.02678463,
-      "locked": 287.8777635,
-      "free": 9682.14902113
+      "locked": 2878.777635,
+      "free": 7091.24914963
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667923200005000000,
       "currency": "USDT",
       "total": 9965.56196955,
-      "locked": 287.8777635,
-      "free": 9677.68420605
+      "locked": 2878.777635,
+      "free": 7086.78433455
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667952000000000000,
       "currency": "USDT",
       "total": 9916.79051955,
-      "locked": 287.8777635,
-      "free": 9628.91275605
+      "locked": 2878.777635,
+      "free": 7038.01288455
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667966400000000000,
       "currency": "USDT",
       "total": 12823.96646705,
-      "locked": 200.3957325,
-      "free": 12623.57073455
+      "locked": 2003.957325,
+      "free": 10820.00914205
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667966400000000000,
       "currency": "USDT",
       "total": 11055.00187940,
-      "locked": 148.172778,
-      "free": 10906.82910140
+      "locked": 1481.727780,
+      "free": 9573.27409940
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1667980800000000000,
       "currency": "USDT",
       "total": 10409.92938500,
-      "locked": 132.574266,
-      "free": 10277.35511900
+      "locked": 1325.742660,
+      "free": 9084.18672500
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668009600000000000,
       "currency": "USDT",
       "total": 9620.72848400,
-      "locked": 117.2342025,
-      "free": 9503.49428150
+      "locked": 1172.342025,
+      "free": 8448.38645900
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668024000000000000,
       "currency": "USDT",
       "total": 8975.15163860,
-      "locked": 106.1176455,
-      "free": 8869.03399310
+      "locked": 1061.176455,
+      "free": 7913.97518360
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668384000000000000,
       "currency": "USDT",
       "total": 8783.18882060,
-      "locked": 102.9181185,
-      "free": 8680.27070210
+      "locked": 1029.181185,
+      "free": 7754.00763560
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668398400000000000,
       "currency": "USDT",
       "total": 8731.27264460,
-      "locked": 102.0675285,
-      "free": 8629.20511610
+      "locked": 1020.675285,
+      "free": 7710.59735960
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668830400000000000,
       "currency": "USDT",
       "total": 8731.27264460,
-      "locked": 102.5815685,
-      "free": 8628.69107610
+      "locked": 1025.815685,
+      "free": 7705.45695960
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668830400000000000,
       "currency": "USDT",
       "total": 8731.24696460,
-      "locked": 102.5811285,
-      "free": 8628.66583610
+      "locked": 1025.811285,
+      "free": 7705.43567960
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668844800004000000,
       "currency": "USDT",
       "total": 8731.18785888,
-      "locked": 102.5811285,
-      "free": 8628.60673038
+      "locked": 1025.811285,
+      "free": 7705.37657388
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668873600000000000,
       "currency": "USDT",
       "total": 8731.18785888,
-      "locked": 102.9625785,
-      "free": 8628.22528038
+      "locked": 1029.625785,
+      "free": 7701.56207388
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668873600000000000,
       "currency": "USDT",
       "total": 8731.16885538,
-      "locked": 102.9611975,
-      "free": 8628.20765788
+      "locked": 1029.611975,
+      "free": 7701.55688038
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668873600024000000,
       "currency": "USDT",
       "total": 8731.12228173,
-      "locked": 102.9611975,
-      "free": 8628.16108423
+      "locked": 1029.611975,
+      "free": 7701.51030673
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668902400015000000,
       "currency": "USDT",
       "total": 8731.07953491,
-      "locked": 102.9611975,
-      "free": 8628.11833741
+      "locked": 1029.611975,
+      "free": 7701.46755991
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668931200004000000,
       "currency": "USDT",
       "total": 8731.04536794,
-      "locked": 102.9611975,
-      "free": 8628.08417044
+      "locked": 1029.611975,
+      "free": 7701.43339294
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668945600000000000,
       "currency": "USDT",
       "total": 8731.04536794,
-      "locked": 103.5879975,
-      "free": 8627.45737044
+      "locked": 1035.879975,
+      "free": 7695.16539294
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668945600000000000,
       "currency": "USDT",
       "total": 8731.01405294,
-      "locked": 103.5874965,
-      "free": 8627.42655644
+      "locked": 1035.874965,
+      "free": 7695.13908794
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668960000000000000,
       "currency": "USDT",
       "total": 8730.83826049,
-      "locked": 103.5874965,
-      "free": 8627.25076399
+      "locked": 1035.874965,
+      "free": 7694.96329549
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668988800000000000,
       "currency": "USDT",
       "total": 8730.83826049,
-      "locked": 104.3225565,
-      "free": 8626.51570399
+      "locked": 1043.225565,
+      "free": 7687.61269549
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668988800000000000,
       "currency": "USDT",
       "total": 8730.80169049,
-      "locked": 104.3188965,
-      "free": 8626.48279399
+      "locked": 1043.188965,
+      "free": 7687.61272549
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1668988800006000000,
       "currency": "USDT",
       "total": 8730.63420045,
-      "locked": 104.3188965,
-      "free": 8626.31530395
+      "locked": 1043.188965,
+      "free": 7687.44523545
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669003200000000000,
       "currency": "USDT",
       "total": 8730.63420045,
-      "locked": 105.8452265,
-      "free": 8624.78897395
+      "locked": 1058.452265,
+      "free": 7672.18193545
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669003200000000000,
       "currency": "USDT",
       "total": 8730.55855345,
-      "locked": 105.8318275,
-      "free": 8624.72672595
+      "locked": 1058.318275,
+      "free": 7672.24027845
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669017600015000000,
       "currency": "USDT",
       "total": 8730.37405122,
-      "locked": 105.8318275,
-      "free": 8624.54222372
+      "locked": 1058.318275,
+      "free": 7672.05577622
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669046400000000000,
       "currency": "USDT",
       "total": 8729.94537719,
-      "locked": 105.8318275,
-      "free": 8624.11354969
+      "locked": 1058.318275,
+      "free": 7671.62710219
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669060800000000000,
       "currency": "USDT",
       "total": 8729.94537719,
-      "locked": 106.7445475,
-      "free": 8623.20082969
+      "locked": 1067.445475,
+      "free": 7662.49990219
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669060800000000000,
       "currency": "USDT",
       "total": 8729.90005319,
-      "locked": 106.7383245,
-      "free": 8623.16172869
+      "locked": 1067.383245,
+      "free": 7662.51680819
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669075200000000000,
       "currency": "USDT",
       "total": 8729.82347047,
-      "locked": 106.7383245,
-      "free": 8623.08514597
+      "locked": 1067.383245,
+      "free": 7662.44022547
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669104000000000000,
       "currency": "USDT",
       "total": 8729.56792863,
-      "locked": 106.7383245,
-      "free": 8622.82960413
+      "locked": 1067.383245,
+      "free": 7662.18468363
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669118400000000000,
       "currency": "USDT",
       "total": 8729.56792863,
-      "locked": 107.6179245,
-      "free": 8621.95000413
+      "locked": 1076.179245,
+      "free": 7653.38868363
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669118400000000000,
       "currency": "USDT",
       "total": 8729.52407863,
-      "locked": 107.6153145,
-      "free": 8621.90876413
+      "locked": 1076.153145,
+      "free": 7653.37093363
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669132800000000000,
       "currency": "USDT",
       "total": 8724.40880383,
-      "locked": 105.3725925,
-      "free": 8619.03621133
+      "locked": 1053.725925,
+      "free": 7670.68287883
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669132800000000000,
       "currency": "USDT",
       "total": 8724.10645046,
-      "locked": 105.3725925,
-      "free": 8618.73385796
+      "locked": 1053.725925,
+      "free": 7670.38052546
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669147200000000000,
       "currency": "USDT",
       "total": 8724.10645046,
-      "locked": 105.9637925,
-      "free": 8618.14265796
+      "locked": 1059.637925,
+      "free": 7664.46852546
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669147200000000000,
       "currency": "USDT",
       "total": 8724.07699921,
-      "locked": 105.9616275,
-      "free": 8618.11537171
+      "locked": 1059.616275,
+      "free": 7664.46072421
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669161600000000000,
       "currency": "USDT",
       "total": 8723.90280896,
-      "locked": 105.9616275,
-      "free": 8617.94118146
+      "locked": 1059.616275,
+      "free": 7664.28653396
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669176000000000000,
       "currency": "USDT",
       "total": 8691.68782300,
-      "locked": 103.1295555,
-      "free": 8588.55826750
+      "locked": 1031.295555,
+      "free": 7660.39226800
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669190400011000000,
       "currency": "USDT",
       "total": 8691.67477958,
-      "locked": 103.1295555,
-      "free": 8588.54522408
+      "locked": 1031.295555,
+      "free": 7660.37922458
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669219200014000000,
       "currency": "USDT",
       "total": 8691.56077571,
-      "locked": 103.1295555,
-      "free": 8588.43122021
+      "locked": 1031.295555,
+      "free": 7660.26522071
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669248000007000000,
       "currency": "USDT",
       "total": 8691.41804626,
-      "locked": 103.1295555,
-      "free": 8588.28849076
+      "locked": 1031.295555,
+      "free": 7660.12249126
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669276800014000000,
       "currency": "USDT",
       "total": 8691.23552702,
-      "locked": 103.1295555,
-      "free": 8588.10597152
+      "locked": 1031.295555,
+      "free": 7659.93997202
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669305600013000000,
       "currency": "USDT",
       "total": 8690.97109053,
-      "locked": 103.1295555,
-      "free": 8587.84153503
+      "locked": 1031.295555,
+      "free": 7659.67553553
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669334400004000000,
       "currency": "USDT",
       "total": 8690.88350732,
-      "locked": 103.1295555,
-      "free": 8587.75395182
+      "locked": 1031.295555,
+      "free": 7659.58795232
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669363200015000000,
       "currency": "USDT",
       "total": 8690.85083990,
-      "locked": 103.1295555,
-      "free": 8587.72128440
+      "locked": 1031.295555,
+      "free": 7659.55528490
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669392000000000000,
       "currency": "USDT",
       "total": 8690.77840248,
-      "locked": 103.1295555,
-      "free": 8587.64884698
+      "locked": 1031.295555,
+      "free": 7659.48284748
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669420800011000000,
       "currency": "USDT",
       "total": 8690.75904706,
-      "locked": 103.1295555,
-      "free": 8587.62949156
+      "locked": 1031.295555,
+      "free": 7659.46349206
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669449600000000000,
       "currency": "USDT",
       "total": 8690.71397599,
-      "locked": 103.1295555,
-      "free": 8587.58442049
+      "locked": 1031.295555,
+      "free": 7659.41842099
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669478400000000000,
       "currency": "USDT",
       "total": 8690.64159876,
-      "locked": 103.1295555,
-      "free": 8587.51204326
+      "locked": 1031.295555,
+      "free": 7659.34604376
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669507200012000000,
       "currency": "USDT",
       "total": 8690.45372625,
-      "locked": 103.1295555,
-      "free": 8587.32417075
+      "locked": 1031.295555,
+      "free": 7659.15817125
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669536000000000000,
       "currency": "USDT",
       "total": 8690.39797956,
-      "locked": 103.1295555,
-      "free": 8587.26842406
+      "locked": 1031.295555,
+      "free": 7659.10242456
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669564800003000000,
       "currency": "USDT",
       "total": 8690.35538190,
-      "locked": 103.1295555,
-      "free": 8587.22582640
+      "locked": 1031.295555,
+      "free": 7659.05982690
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669593600015000000,
       "currency": "USDT",
       "total": 8690.33493088,
-      "locked": 103.1295555,
-      "free": 8587.20537538
+      "locked": 1031.295555,
+      "free": 7659.03937588
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669622400004000000,
       "currency": "USDT",
       "total": 8689.68367420,
-      "locked": 103.1295555,
-      "free": 8586.55411870
+      "locked": 1031.295555,
+      "free": 7658.38811920
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669636800000000000,
       "currency": "USDT",
       "total": 8675.10880796,
-      "locked": 102.0675285,
-      "free": 8573.04127946
+      "locked": 1020.675285,
+      "free": 7654.43352296
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669651200000000000,
       "currency": "USDT",
       "total": 8603.68502396,
-      "locked": 100.873431,
-      "free": 8502.81159296
+      "locked": 1008.734310,
+      "free": 7594.95071396
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669852800000000000,
       "currency": "USDT",
       "total": 8553.68502396,
-      "locked": 100.873431,
-      "free": 8452.81159296
+      "locked": 1008.734310,
+      "free": 7544.95071396
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669924800000000000,
       "currency": "USDT",
       "total": 8553.68502396,
-      "locked": 101.413351,
-      "free": 8452.27167296
+      "locked": 1014.133510,
+      "free": 7539.55151396
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669924800000000000,
       "currency": "USDT",
       "total": 8553.65805296,
-      "locked": 101.412851,
-      "free": 8452.24520196
+      "locked": 1014.128510,
+      "free": 7539.52954296
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669939200001000000,
       "currency": "USDT",
       "total": 8553.60752586,
-      "locked": 101.412851,
-      "free": 8452.19467486
+      "locked": 1014.128510,
+      "free": 7539.47901586
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669953600000000000,
       "currency": "USDT",
       "total": 8553.60752586,
-      "locked": 101.680991,
-      "free": 8451.92653486
+      "locked": 1016.809910,
+      "free": 7536.79761586
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669953600000000000,
       "currency": "USDT",
       "total": 8553.59413936,
-      "locked": 101.680581,
-      "free": 8451.91355836
+      "locked": 1016.805810,
+      "free": 7536.78832936
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669968000016000000,
       "currency": "USDT",
       "total": 8553.45308565,
-      "locked": 101.680581,
-      "free": 8451.77250465
+      "locked": 1016.805810,
+      "free": 7536.64727565
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1669996800017000000,
       "currency": "USDT",
       "total": 8553.44851920,
-      "locked": 101.680581,
-      "free": 8451.76793820
+      "locked": 1016.805810,
+      "free": 7536.64270920
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670025600006000000,
       "currency": "USDT",
       "total": 8553.45620329,
-      "locked": 101.680581,
-      "free": 8451.77562229
+      "locked": 1016.805810,
+      "free": 7536.65039329
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670054400000000000,
       "currency": "USDT",
       "total": 8553.44247211,
-      "locked": 101.680581,
-      "free": 8451.76189111
+      "locked": 1016.805810,
+      "free": 7536.63666211
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670083200011000000,
       "currency": "USDT",
       "total": 8553.41745852,
-      "locked": 101.680581,
-      "free": 8451.73687752
+      "locked": 1016.805810,
+      "free": 7536.61164852
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670112000000000000,
       "currency": "USDT",
       "total": 8553.41745852,
-      "locked": 102.079251,
-      "free": 8451.33820752
+      "locked": 1020.792510,
+      "free": 7532.62494852
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670112000000000000,
       "currency": "USDT",
       "total": 8553.39755877,
-      "locked": 102.078576,
-      "free": 8451.31898277
+      "locked": 1020.785760,
+      "free": 7532.61179877
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670112000006000000,
       "currency": "USDT",
       "total": 8553.37042848,
-      "locked": 102.078576,
-      "free": 8451.29185248
+      "locked": 1020.785760,
+      "free": 7532.58466848
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670140800000000000,
       "currency": "USDT",
       "total": 8553.37604595,
-      "locked": 102.078576,
-      "free": 8451.29746995
+      "locked": 1020.785760,
+      "free": 7532.59028595
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670169600006000000,
       "currency": "USDT",
       "total": 8553.37439382,
-      "locked": 102.078576,
-      "free": 8451.29581782
+      "locked": 1020.785760,
+      "free": 7532.58863382
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670198400002000000,
       "currency": "USDT",
       "total": 8553.38672382,
-      "locked": 102.078576,
-      "free": 8451.30814782
+      "locked": 1020.785760,
+      "free": 7532.60096382
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670227200011000000,
       "currency": "USDT",
       "total": 8553.37844307,
-      "locked": 102.078576,
-      "free": 8451.29986707
+      "locked": 1020.785760,
+      "free": 7532.59268307
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670256000008000000,
       "currency": "USDT",
       "total": 8553.39081627,
-      "locked": 102.078576,
-      "free": 8451.31224027
+      "locked": 1020.785760,
+      "free": 7532.60505627
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670284800014000000,
       "currency": "USDT",
       "total": 8553.40324527,
-      "locked": 102.078576,
-      "free": 8451.32466927
+      "locked": 1020.785760,
+      "free": 7532.61748527
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670313600027000000,
       "currency": "USDT",
       "total": 8553.41147401,
-      "locked": 102.078576,
-      "free": 8451.33289801
+      "locked": 1020.785760,
+      "free": 7532.62571401
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670342400009000000,
       "currency": "USDT",
       "total": 8553.41325801,
-      "locked": 102.078576,
-      "free": 8451.33468201
+      "locked": 1020.785760,
+      "free": 7532.62749801
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670371200000000000,
       "currency": "USDT",
       "total": 8553.41898269,
-      "locked": 102.078576,
-      "free": 8451.34040669
+      "locked": 1020.785760,
+      "free": 7532.63322269
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670400000000000000,
       "currency": "USDT",
       "total": 8553.42284405,
-      "locked": 102.078576,
-      "free": 8451.34426805
+      "locked": 1020.785760,
+      "free": 7532.63708405
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670428800000000000,
       "currency": "USDT",
       "total": 8553.42906854,
-      "locked": 102.078576,
-      "free": 8451.35049254
+      "locked": 1020.785760,
+      "free": 7532.64330854
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670457600006000000,
       "currency": "USDT",
       "total": 8553.43515833,
-      "locked": 102.078576,
-      "free": 8451.35658233
+      "locked": 1020.785760,
+      "free": 7532.64939833
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670486400000000000,
       "currency": "USDT",
       "total": 8553.40077028,
-      "locked": 102.078576,
-      "free": 8451.32219428
+      "locked": 1020.785760,
+      "free": 7532.61501028
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670515200014000000,
       "currency": "USDT",
       "total": 8553.40320914,
-      "locked": 102.078576,
-      "free": 8451.32463314
+      "locked": 1020.785760,
+      "free": 7532.61744914
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670544000017000000,
       "currency": "USDT",
       "total": 8553.39103532,
-      "locked": 102.078576,
-      "free": 8451.31245932
+      "locked": 1020.785760,
+      "free": 7532.60527532
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670572800005000000,
       "currency": "USDT",
       "total": 8553.38811214,
-      "locked": 102.078576,
-      "free": 8451.30953614
+      "locked": 1020.785760,
+      "free": 7532.60235214
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670601600000000000,
       "currency": "USDT",
       "total": 8553.39691193,
-      "locked": 102.078576,
-      "free": 8451.31833593
+      "locked": 1020.785760,
+      "free": 7532.61115193
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670630400009000000,
       "currency": "USDT",
       "total": 8553.39134889,
-      "locked": 102.078576,
-      "free": 8451.31277289
+      "locked": 1020.785760,
+      "free": 7532.60558889
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670659200010000000,
       "currency": "USDT",
       "total": 8553.39062215,
-      "locked": 102.078576,
-      "free": 8451.31204615
+      "locked": 1020.785760,
+      "free": 7532.60486215
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670688000001000000,
       "currency": "USDT",
       "total": 8553.37043951,
-      "locked": 102.078576,
-      "free": 8451.29186351
+      "locked": 1020.785760,
+      "free": 7532.58467951
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670716800011000000,
       "currency": "USDT",
       "total": 8553.36562869,
-      "locked": 102.078576,
-      "free": 8451.28705269
+      "locked": 1020.785760,
+      "free": 7532.57986869
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670745600007000000,
       "currency": "USDT",
       "total": 8553.35266658,
-      "locked": 102.078576,
-      "free": 8451.27409058
+      "locked": 1020.785760,
+      "free": 7532.56690658
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670774400011000000,
       "currency": "USDT",
       "total": 8553.35150620,
-      "locked": 102.078576,
-      "free": 8451.27293020
+      "locked": 1020.785760,
+      "free": 7532.56574620
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670803200000000000,
       "currency": "USDT",
       "total": 8553.32926967,
-      "locked": 102.078576,
-      "free": 8451.25069367
+      "locked": 1020.785760,
+      "free": 7532.54350967
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670817600000000000,
       "currency": "USDT",
       "total": 8553.32926967,
-      "locked": 103.114496,
-      "free": 8450.21477367
+      "locked": 1031.144960,
+      "free": 7522.18430967
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670817600000000000,
       "currency": "USDT",
       "total": 8553.27761167,
-      "locked": 103.111736,
-      "free": 8450.16587567
+      "locked": 1031.117360,
+      "free": 7522.16025167
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670832000004000000,
       "currency": "USDT",
       "total": 8553.21442713,
-      "locked": 103.111736,
-      "free": 8450.10269113
+      "locked": 1031.117360,
+      "free": 7522.09706713
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670860800000000000,
       "currency": "USDT",
       "total": 8553.18687481,
-      "locked": 103.111736,
-      "free": 8450.07513881
+      "locked": 1031.117360,
+      "free": 7522.06951481
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670889600000000000,
       "currency": "USDT",
       "total": 8553.18313399,
-      "locked": 103.111736,
-      "free": 8450.07139799
+      "locked": 1031.117360,
+      "free": 7522.06577399
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670918400018000000,
       "currency": "USDT",
       "total": 8553.18317805,
-      "locked": 103.111736,
-      "free": 8450.07144205
+      "locked": 1031.117360,
+      "free": 7522.06581805
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670947200000000000,
       "currency": "USDT",
       "total": 8543.22450180,
-      "locked": 101.136761,
-      "free": 8442.08774080
+      "locked": 1011.367610,
+      "free": 7531.85689180
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670947200011000000,
       "currency": "USDT",
       "total": 8543.22724800,
-      "locked": 101.136761,
-      "free": 8442.09048700
+      "locked": 1011.367610,
+      "free": 7531.85963800
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1670976000010000000,
       "currency": "USDT",
       "total": 8543.23002680,
-      "locked": 101.136761,
-      "free": 8442.09326580
+      "locked": 1011.367610,
+      "free": 7531.86241680
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671004800015000000,
       "currency": "USDT",
       "total": 8543.23280900,
-      "locked": 101.136761,
-      "free": 8442.09604800
+      "locked": 1011.367610,
+      "free": 7531.86519900
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671033600004000000,
       "currency": "USDT",
       "total": 8543.23570500,
-      "locked": 101.136761,
-      "free": 8442.09894400
+      "locked": 1011.367610,
+      "free": 7531.86809500
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671062400000000000,
       "currency": "USDT",
       "total": 8543.23852900,
-      "locked": 101.136761,
-      "free": 8442.10176800
+      "locked": 1011.367610,
+      "free": 7531.87091900
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671091200023000000,
       "currency": "USDT",
       "total": 8543.24135540,
-      "locked": 101.136761,
-      "free": 8442.10459440
+      "locked": 1011.367610,
+      "free": 7531.87374540
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671120000010000000,
       "currency": "USDT",
       "total": 8543.24415520,
-      "locked": 101.136761,
-      "free": 8442.10739420
+      "locked": 1011.367610,
+      "free": 7531.87654520
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671148800016000000,
       "currency": "USDT",
       "total": 8543.24696400,
-      "locked": 101.136761,
-      "free": 8442.11020300
+      "locked": 1011.367610,
+      "free": 7531.87935400
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671177600011000000,
       "currency": "USDT",
       "total": 8543.24977980,
-      "locked": 101.136761,
-      "free": 8442.11301880
+      "locked": 1011.367610,
+      "free": 7531.88216980
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671192000000000000,
       "currency": "USDT",
       "total": 8543.24977980,
-      "locked": 101.811511,
-      "free": 8441.43826880
+      "locked": 1018.115110,
+      "free": 7525.13466980
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671192000000000000,
       "currency": "USDT",
       "total": 8543.21620480,
-      "locked": 101.808260,
-      "free": 8441.40794480
+      "locked": 1018.082600,
+      "free": 7525.13360480
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671206400000000000,
       "currency": "USDT",
       "total": 8543.21620480,
-      "locked": 103.238480,
-      "free": 8439.97772480
+      "locked": 1032.384800,
+      "free": 7510.83140480
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671206400000000000,
       "currency": "USDT",
       "total": 8543.14489180,
-      "locked": 103.234527,
-      "free": 8439.91036480
+      "locked": 1032.345270,
+      "free": 7510.79962180
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671206400001000000,
       "currency": "USDT",
       "total": 8543.13568950,
-      "locked": 103.234527,
-      "free": 8439.90116250
+      "locked": 1032.345270,
+      "free": 7510.79041950
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671235200000000000,
       "currency": "USDT",
       "total": 8543.13568950,
-      "locked": 105.315157,
-      "free": 8437.82053250
+      "locked": 1053.151570,
+      "free": 7489.98411950
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671235200000000000,
       "currency": "USDT",
       "total": 8543.03282250,
-      "locked": 105.291866,
-      "free": 8437.74095650
+      "locked": 1052.918660,
+      "free": 7490.11416250
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671235200001000000,
       "currency": "USDT",
       "total": 8543.00214728,
-      "locked": 105.291866,
-      "free": 8437.71028128
+      "locked": 1052.918660,
+      "free": 7490.08348728
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671264000011000000,
       "currency": "USDT",
       "total": 8542.80240647,
-      "locked": 105.291866,
-      "free": 8437.51054047
+      "locked": 1052.918660,
+      "free": 7489.88374647
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671292800011000000,
       "currency": "USDT",
       "total": 8542.65470987,
-      "locked": 105.291866,
-      "free": 8437.36284387
+      "locked": 1052.918660,
+      "free": 7489.73604987
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671321600008000000,
       "currency": "USDT",
       "total": 8542.45585314,
-      "locked": 105.291866,
-      "free": 8437.16398714
+      "locked": 1052.918660,
+      "free": 7489.53719314
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671350400001000000,
       "currency": "USDT",
       "total": 8542.33515948,
-      "locked": 105.291866,
-      "free": 8437.04329348
+      "locked": 1052.918660,
+      "free": 7489.41649948
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671379200012000000,
       "currency": "USDT",
       "total": 8542.18022515,
-      "locked": 105.291866,
-      "free": 8436.88835915
+      "locked": 1052.918660,
+      "free": 7489.26156515
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671408000000000000,
       "currency": "USDT",
       "total": 8542.09972028,
-      "locked": 105.291866,
-      "free": 8436.80785428
+      "locked": 1052.918660,
+      "free": 7489.18106028
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671436800000000000,
       "currency": "USDT",
       "total": 8541.90550422,
-      "locked": 105.291866,
-      "free": 8436.61363822
+      "locked": 1052.918660,
+      "free": 7488.98684422
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671465600000000000,
       "currency": "USDT",
       "total": 8541.90550422,
-      "locked": 105.656846,
-      "free": 8436.24865822
+      "locked": 1056.568460,
+      "free": 7485.33704422
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671465600000000000,
       "currency": "USDT",
       "total": 8541.88725597,
-      "locked": 105.656833,
-      "free": 8436.23042297
+      "locked": 1056.568330,
+      "free": 7485.31892597
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671465600000000000,
       "currency": "USDT",
       "total": 8541.71342816,
-      "locked": 105.656833,
-      "free": 8436.05659516
+      "locked": 1056.568330,
+      "free": 7485.14509816
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671480000000000000,
       "currency": "USDT",
       "total": 8541.71342816,
-      "locked": 106.016923,
-      "free": 8435.69650516
+      "locked": 1060.169230,
+      "free": 7481.54419816
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671480000000000000,
       "currency": "USDT",
       "total": 8541.69549866,
-      "locked": 106.015405,
-      "free": 8435.68009366
+      "locked": 1060.154050,
+      "free": 7481.54144866
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671494400005000000,
       "currency": "USDT",
       "total": 8541.55239879,
-      "locked": 106.015405,
-      "free": 8435.53699379
+      "locked": 1060.154050,
+      "free": 7481.39834879
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671523200016000000,
       "currency": "USDT",
       "total": 8541.44817353,
-      "locked": 106.015405,
-      "free": 8435.43276853
+      "locked": 1060.154050,
+      "free": 7481.29412353
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671552000000000000,
       "currency": "USDT",
       "total": 8541.32613375,
-      "locked": 106.015405,
-      "free": 8435.31072875
+      "locked": 1060.154050,
+      "free": 7481.17208375
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671580800007000000,
       "currency": "USDT",
       "total": 8541.28677201,
-      "locked": 106.015405,
-      "free": 8435.27136701
+      "locked": 1060.154050,
+      "free": 7481.13272201
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671609600012000000,
       "currency": "USDT",
       "total": 8541.11507993,
-      "locked": 106.015405,
-      "free": 8435.09967493
+      "locked": 1060.154050,
+      "free": 7480.96102993
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671638400017000000,
       "currency": "USDT",
       "total": 8540.94823921,
-      "locked": 106.015405,
-      "free": 8434.93283421
+      "locked": 1060.154050,
+      "free": 7480.79418921
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671667200004000000,
       "currency": "USDT",
       "total": 8540.81182053,
-      "locked": 106.015405,
-      "free": 8434.79641553
+      "locked": 1060.154050,
+      "free": 7480.65777053
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671696000000000000,
       "currency": "USDT",
       "total": 8540.67604077,
-      "locked": 106.015405,
-      "free": 8434.66063577
+      "locked": 1060.154050,
+      "free": 7480.52199077
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671724800000000000,
       "currency": "USDT",
       "total": 8540.67604077,
-      "locked": 106.603305,
-      "free": 8434.07273577
+      "locked": 1066.033050,
+      "free": 7474.64299077
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671724800000000000,
       "currency": "USDT",
       "total": 8540.64670702,
-      "locked": 106.602087,
-      "free": 8434.04462002
+      "locked": 1066.020870,
+      "free": 7474.62583702
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671724800001000000,
       "currency": "USDT",
       "total": 8540.58850421,
-      "locked": 106.602087,
-      "free": 8433.98641721
+      "locked": 1066.020870,
+      "free": 7474.56763421
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671753600018000000,
       "currency": "USDT",
       "total": 8540.53529561,
-      "locked": 106.602087,
-      "free": 8433.93320861
+      "locked": 1066.020870,
+      "free": 7474.51442561
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671782400000000000,
       "currency": "USDT",
       "total": 8540.58952102,
-      "locked": 106.602087,
-      "free": 8433.98743402
+      "locked": 1066.020870,
+      "free": 7474.56865102
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671811200000000000,
       "currency": "USDT",
       "total": 8540.55130565,
-      "locked": 106.602087,
-      "free": 8433.94921865
+      "locked": 1066.020870,
+      "free": 7474.53043565
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671840000001000000,
       "currency": "USDT",
       "total": 8540.55036342,
-      "locked": 106.602087,
-      "free": 8433.94827642
+      "locked": 1066.020870,
+      "free": 7474.52949342
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671868800000000000,
       "currency": "USDT",
       "total": 8540.55036342,
-      "locked": 107.508647,
-      "free": 8433.04171642
+      "locked": 1075.086470,
+      "free": 7465.46389342
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671868800000000000,
       "currency": "USDT",
       "total": 8540.50527942,
-      "locked": 107.503767,
-      "free": 8433.00151242
+      "locked": 1075.037670,
+      "free": 7465.46760942
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671868800007000000,
       "currency": "USDT",
       "total": 8539.76332284,
-      "locked": 107.503767,
-      "free": 8432.25955584
+      "locked": 1075.037670,
+      "free": 7464.72565284
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671897600008000000,
       "currency": "USDT",
       "total": 8538.81019348,
-      "locked": 107.503767,
-      "free": 8431.30642648
+      "locked": 1075.037670,
+      "free": 7463.77252348
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671926400000000000,
       "currency": "USDT",
       "total": 8538.41867769,
-      "locked": 107.503767,
-      "free": 8430.91491069
+      "locked": 1075.037670,
+      "free": 7463.38100769
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671955200013000000,
       "currency": "USDT",
       "total": 8537.91819445,
-      "locked": 107.503767,
-      "free": 8430.41442745
+      "locked": 1075.037670,
+      "free": 7462.88052445
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1671984000000000000,
       "currency": "USDT",
       "total": 8537.80987066,
-      "locked": 107.503767,
-      "free": 8430.30610366
+      "locked": 1075.037670,
+      "free": 7462.77220066
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672012800001000000,
       "currency": "USDT",
       "total": 8537.70031387,
-      "locked": 107.503767,
-      "free": 8430.19654687
+      "locked": 1075.037670,
+      "free": 7462.66264387
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672041600000000000,
       "currency": "USDT",
       "total": 8537.48071173,
-      "locked": 107.503767,
-      "free": 8429.97694473
+      "locked": 1075.037670,
+      "free": 7462.44304173
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672070400000000000,
       "currency": "USDT",
       "total": 8537.48071173,
-      "locked": 107.950527,
-      "free": 8429.53018473
+      "locked": 1079.505270,
+      "free": 7457.97544173
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672070400000000000,
       "currency": "USDT",
       "total": 8537.45847873,
-      "locked": 107.948445,
-      "free": 8429.51003373
+      "locked": 1079.484450,
+      "free": 7457.97402873
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672070400005000000,
       "currency": "USDT",
       "total": 8537.23683975,
-      "locked": 107.948445,
-      "free": 8429.28839475
+      "locked": 1079.484450,
+      "free": 7457.75238975
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672099200005000000,
       "currency": "USDT",
       "total": 8537.14189208,
-      "locked": 107.948445,
-      "free": 8429.19344708
+      "locked": 1079.484450,
+      "free": 7457.65744208
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672128000010000000,
       "currency": "USDT",
       "total": 8537.14208082,
-      "locked": 107.948445,
-      "free": 8429.19363582
+      "locked": 1079.484450,
+      "free": 7457.65763082
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672156800000000000,
       "currency": "USDT",
       "total": 8537.14208082,
-      "locked": 108.916035,
-      "free": 8428.22604582
+      "locked": 1089.160350,
+      "free": 7447.98173082
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672156800000000000,
       "currency": "USDT",
       "total": 8537.09381607,
-      "locked": 108.913699,
-      "free": 8428.18011707
+      "locked": 1089.136990,
+      "free": 7447.95682607
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672156800006000000,
       "currency": "USDT",
       "total": 8536.97651965,
-      "locked": 108.913699,
-      "free": 8428.06282065
+      "locked": 1089.136990,
+      "free": 7447.83952965
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672185600010000000,
       "currency": "USDT",
       "total": 8537.05080255,
-      "locked": 108.913699,
-      "free": 8428.13710355
+      "locked": 1089.136990,
+      "free": 7447.91381255
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672214400000000000,
       "currency": "USDT",
       "total": 8537.05080255,
-      "locked": 110.129659,
-      "free": 8426.92114355
+      "locked": 1101.296590,
+      "free": 7435.75421255
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672214400000000000,
       "currency": "USDT",
       "total": 8536.99072755,
-      "locked": 110.115246,
-      "free": 8426.87548155
+      "locked": 1101.152460,
+      "free": 7435.83826755
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672214400010000000,
       "currency": "USDT",
       "total": 8536.59472474,
-      "locked": 110.115246,
-      "free": 8426.47947874
+      "locked": 1101.152460,
+      "free": 7435.44226474
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672243200000000000,
       "currency": "USDT",
       "total": 8536.59472474,
-      "locked": 110.413446,
-      "free": 8426.18127874
+      "locked": 1104.134460,
+      "free": 7432.46026474
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672243200000000000,
       "currency": "USDT",
       "total": 8536.57987249,
-      "locked": 110.412245,
-      "free": 8426.16762749
+      "locked": 1104.122450,
+      "free": 7432.45742249
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672243200010000000,
       "currency": "USDT",
       "total": 8536.06916781,
-      "locked": 110.412245,
-      "free": 8425.65692281
+      "locked": 1104.122450,
+      "free": 7431.94671781
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672257600000000000,
       "currency": "USDT",
       "total": 8536.06916781,
-      "locked": 110.705435,
-      "free": 8425.36373281
+      "locked": 1107.054350,
+      "free": 7429.01481781
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672257600000000000,
       "currency": "USDT",
       "total": 8536.05452106,
-      "locked": 110.705211,
-      "free": 8425.34931006
+      "locked": 1107.052110,
+      "free": 7429.00241106
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672272000011000000,
       "currency": "USDT",
       "total": 8535.64402528,
-      "locked": 110.705211,
-      "free": 8424.93881428
+      "locked": 1107.052110,
+      "free": 7428.59191528
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672300800000000000,
       "currency": "USDT",
       "total": 8535.64402528,
-      "locked": 110.993571,
-      "free": 8424.65045428
+      "locked": 1109.935710,
+      "free": 7425.70831528
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672300800000000000,
       "currency": "USDT",
       "total": 8535.62965378,
-      "locked": 110.992639,
-      "free": 8424.63701478
+      "locked": 1109.926390,
+      "free": 7425.70326378
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672300800000000000,
       "currency": "USDT",
       "total": 8535.53315853,
-      "locked": 110.992639,
-      "free": 8424.54051953
+      "locked": 1109.926390,
+      "free": 7425.60676853
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672315200000000000,
       "currency": "USDT",
       "total": 8535.53315853,
-      "locked": 111.276109,
-      "free": 8424.25704953
+      "locked": 1112.761090,
+      "free": 7422.77206853
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672315200000000000,
       "currency": "USDT",
       "total": 8535.51899778,
-      "locked": 111.275823,
-      "free": 8424.24317478
+      "locked": 1112.758230,
+      "free": 7422.76076778
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672329600008000000,
       "currency": "USDT",
       "total": 8535.40383068,
-      "locked": 111.275823,
-      "free": 8424.12800768
+      "locked": 1112.758230,
+      "free": 7422.64560068
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672344000000000000,
       "currency": "USDT",
       "total": 8535.40383068,
-      "locked": 112.241403,
-      "free": 8423.16242768
+      "locked": 1122.414030,
+      "free": 7412.98980068
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672344000000000000,
       "currency": "USDT",
       "total": 8535.35585418,
-      "locked": 112.235415,
-      "free": 8423.12043918
+      "locked": 1122.354150,
+      "free": 7413.00170418
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672358400000000000,
       "currency": "USDT",
       "total": 8532.63203243,
-      "locked": 112.235415,
-      "free": 8420.39661743
+      "locked": 1122.354150,
+      "free": 7410.27788243
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672387200000000000,
       "currency": "USDT",
       "total": 8530.62300746,
-      "locked": 112.235415,
-      "free": 8418.38759246
+      "locked": 1122.354150,
+      "free": 7408.26885746
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672401600000000000,
       "currency": "USDT",
       "total": 8735.65365796,
-      "locked": 100.873431,
-      "free": 8634.78022696
+      "locked": 1008.734310,
+      "free": 7726.91934796
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672401600000000000,
       "currency": "USDT",
       "total": 7411.99533496,
-      "locked": 82.5432165,
-      "free": 7329.45211846
+      "locked": 825.432165,
+      "free": 6586.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1672531200000000000,
       "currency": "USDT",
       "total": 7361.99533496,
-      "locked": 82.5432165,
-      "free": 7279.45211846
+      "locked": 825.432165,
+      "free": 6536.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1675209600000000000,
       "currency": "USDT",
       "total": 7311.99533496,
-      "locked": 82.5432165,
-      "free": 7229.45211846
+      "locked": 825.432165,
+      "free": 6486.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1677628800000000000,
       "currency": "USDT",
       "total": 7261.99533496,
-      "locked": 82.5432165,
-      "free": 7179.45211846
+      "locked": 825.432165,
+      "free": 6436.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1680307200000000000,
       "currency": "USDT",
       "total": 7211.99533496,
-      "locked": 82.5432165,
-      "free": 7129.45211846
+      "locked": 825.432165,
+      "free": 6386.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1682899200000000000,
       "currency": "USDT",
       "total": 7161.99533496,
-      "locked": 82.5432165,
-      "free": 7079.45211846
+      "locked": 825.432165,
+      "free": 6336.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1685577600000000000,
       "currency": "USDT",
       "total": 7111.99533496,
-      "locked": 82.5432165,
-      "free": 7029.45211846
+      "locked": 825.432165,
+      "free": 6286.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1688169600000000000,
       "currency": "USDT",
       "total": 7061.99533496,
-      "locked": 82.5432165,
-      "free": 6979.45211846
+      "locked": 825.432165,
+      "free": 6236.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1690848000000000000,
       "currency": "USDT",
       "total": 7011.99533496,
-      "locked": 82.5432165,
-      "free": 6929.45211846
+      "locked": 825.432165,
+      "free": 6186.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1693526400000000000,
       "currency": "USDT",
       "total": 6961.99533496,
-      "locked": 82.5432165,
-      "free": 6879.45211846
+      "locked": 825.432165,
+      "free": 6136.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1696118400000000000,
       "currency": "USDT",
       "total": 6911.99533496,
-      "locked": 82.5432165,
-      "free": 6829.45211846
+      "locked": 825.432165,
+      "free": 6086.56316996
     },
     {
       "accountId": "BINANCE-001",
       "timestamp": 1698796800000000000,
       "currency": "USDT",
       "total": 6861.99533496,
-      "locked": 82.5432165,
-      "free": 6779.45211846
+      "locked": 825.432165,
+      "free": 6036.56316996
     },
     {
       "accountId": "BINANCE-001",
@@ -42040,8 +42040,8 @@
   "leverages": [
     {
       "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
-      "requested": 100,
-      "applied": 100,
+      "requested": 10,
+      "applied": 10,
       "marginInit": 0.01,
       "marginSource": "unrecorded",
       "marginModel": "rate",
@@ -42049,8 +42049,8 @@
     },
     {
       "marketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP",
-      "requested": 100,
-      "applied": 100,
+      "requested": 10,
+      "applied": 10,
       "marginInit": 0.01,
       "marginSource": "unrecorded",
       "marginModel": "rate",
