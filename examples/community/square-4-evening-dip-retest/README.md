@@ -1,7 +1,7 @@
 # Evening dip retest (BTCUSDT, 21:00-23:00 UTC)
 
 Published research found that Bitcoin tends to rise between 21:00 and 23:00 UTC. This entry turns that into a
-strategy, runs it only on the years after the research sample ended, and charges it real costs.
+strategy, runs it only on the years after the original study's sample ended, and charges it real costs.
 
 **It loses money: 100,000 USDT becomes 89,618.43 USDT (-10.38%).** The pattern is still slightly positive, but one
 trade earns about 0.05% before costs and pays about 0.27%. Do not trade it.
@@ -15,7 +15,9 @@ in an uptrend, the little that is left of the effect comes [after a down day](#w
 Padyšák and Vojtko studied hourly Bitcoin prices from October 2015 to February 2022 and reported 33% a year from
 buying at 21:00 and selling at 23:00 UTC ([article](https://quantpedia.com/are-there-seasonal-intraday-or-overnight-anomalies-in-bitcoin/),
 [paper](https://ssrn.com/abstract=4081000)). A [2023 follow-up](https://quantpedia.com/the-seasonality-of-bitcoin/)
-found the effect stronger in uptrends. Neither article mentions trading costs.
+found the effect stronger in uptrends. Neither article mentions trading costs. The follow-up uses data to June 2023, so
+the first 17 months of this backtest are new to the original study but not to the follow-up
+([the split](#before-and-after-the-follow-up)).
 
 This entry adds one condition of its own: the price must also be down on the day. The thought is that evening buyers
 matter most after a day of selling inside an uptrend.
@@ -30,7 +32,7 @@ matter most after a day of selling inside an uptrend.
 | Exit | At 23:00 UTC, sell everything at market |
 | Stop | 3 x hourly ATR(24) below the actual fill price, resting at the venue from the moment of entry. There is no profit target and no trailing stop |
 | Size | Calculated when the signal fires, from the 21:00 close of the 5-minute candle: the quantity that would lose 0.25% of the balance over 3 x ATR, before costs. The estimated order value is capped at 25% of the free balance |
-| Other limits | One position at a time, never added to; at most one trade a day; a 30-bar time stop closes the position if the 23:00 candle is missing |
+| Other limits | One position at a time, never added to; at most one trade a day; a time stop of 30 five-minute bars closes the position if the 23:00 candle is missing (never needed in this run) |
 
 The five numbers are document parameters: `trendHours`, `dipHours`, `stopAtr`, `riskPct`, `capPct`.
 
@@ -91,11 +93,12 @@ Before looking at the later years I wrote down the rule and a pass mark: t above
 
 ## What the dip condition adds
 
-The dip condition is this entry's own addition to the published pattern. The 21:00 trade with and without it, before costs:
+The dip condition is this entry's own addition to the published pattern. The 21:00 trade with and without it, before costs
+and always with this entry's stop:
 
 | 21:00 trade | 2017-09 to 2022-02-03 | 2022-02-04 to 2026-11 |
 | --- | ---: | ---: |
-| Every evening, as published | +11.0 bp (1,596 trades) | +4.2 bp (1,761) |
+| Every evening | +11.0 bp (1,596 trades) | +4.2 bp (1,761) |
 | Uptrend only | +14.6 bp (861) | +2.2 bp (894) |
 | **Uptrend and down on the day, this entry** | **+22.7 bp (311)** | **+5.3 bp (348)** |
 | Uptrend and not down on the day | +10.0 bp (550) | +0.2 bp (546) |
@@ -103,6 +106,16 @@ The dip condition is this entry's own addition to the published pattern. The 21:
 Within an uptrend, the evenings after a down day did better in both periods, and in the later years the other evenings
 earned nothing. That fits the idea behind the rule. It is not proof: I made this comparison after seeing the later years,
 the later difference is about one standard error, and 5 bp does not pay for a 20 bp round trip.
+
+## Before and after the follow-up
+
+| This entry's trades | Trades | Average before costs | t-statistic |
+| --- | ---: | ---: | ---: |
+| 2022-02-04 to 2023-06, inside the follow-up's data | 93 | -4.1 bp | -0.58 |
+| 2023-07 to 2026-11, after both articles | 255 | +8.7 bp | 2.29 |
+
+The newest years are the better ones, but +8.7 bp is still less than half of the 20 bp in fees, so the entry loses money
+there too. I split the dates after seeing the results, so this does not undo the failed pass mark above.
 
 ## What was tried
 
@@ -118,7 +131,8 @@ So the figures can be discounted fairly:
 
 ## Reproduce
 
-Engine 1.0.1, commit `9a6856b`. Run from the repository root with the .NET 10 SDK and Python 3 (standard library only).
+Engine 1.0.1, commit `9a6856b`. Run from the repository root with the .NET 10 SDK and Python 3 (standard library only;
+the command may be `python3` on Linux and macOS).
 
 ```sh
 python examples/community/square-4-evening-dip-retest/fetch_data.py community-data
@@ -138,9 +152,13 @@ orders, fills and balances.
   candles are missing at the source. The candles are not included here.
 - **SHA-256:** `BTCUSDT-1h.csv` `bfcb28fa65d19dae47dc07ea315f3fa1cafe450050c965414f3501341382110a`,
   `BTCUSDT-5m.csv` `f14952ff9205c3b788382018b22590c11438f6ea5e472363827d80cb7c264120`.
-- **Assumptions:** 100,000 USDT cash account, the instrument's own 0.1% taker fee, `barExecution: ohlcPath`, Engine
-  defaults for everything else. No random seed is used.
-- **Early years:** `fetch_data.py community-data --history`, then `check.py community-data --history`.
+- **Assumptions:** 100,000 USDT cash account, the instrument's own 0.1% taker fee, `barExecution: ohlcPath`, Engine defaults
+  for everything else. No random seed is used. The instrument was fetched on 22 December 2026: price step
+  0.01, quantity step 0.00001, minimum order 5 USDT. If Binance changes these, the results can differ slightly.
+- **Early years:** `fetch_data.py community-data --history`, then `check.py community-data --history`. 127 hourly and
+  1,699 five-minute candles are missing at the source. SHA-256: `BTCUSDT-1h-history.csv`
+  `7291e985ed527776fb0a62a4851d2a2060936ae70d0106a338f490a14098b042`, `BTCUSDT-5m-history.csv`
+  `8934eb8f2c179e26031d0d6c177a5682c867366fcd5b3957c3587cd0ec8c1bd2`.
 
 ### The independent check
 

@@ -7,6 +7,7 @@
 1. Replays the rule over the CSV files and compares every fill with result.json: time, side and price.
 2. Clock placebo: the same rule started at each of the 24 hours, before costs.
 3. Filters: the 21:00 trade with and without each condition, before costs.
+4. Dates: this entry before and after July 2023, where the second article's data ends, before costs.
 """
 import csv
 import datetime
@@ -17,6 +18,7 @@ import statistics
 import sys
 
 HOUR, FIVE = 3_600_000, 300_000
+JULY_2023 = 1_688_169_600_000
 TREND, DIP, ATR_PERIOD, STOP_ATR = 480, 24, 24, 3
 
 
@@ -67,15 +69,20 @@ def filters(five, hours):
     for start, (atr, up, down) in hours.items():
         done = trade(five, start, atr, fill=False) if start // HOUR % 24 == 21 else None
         if done:
-            moves.append(((done[1][2] / done[0][2] - 1) * 10_000, up, down))
+            moves.append(((done[1][2] / done[0][2] - 1) * 10_000, up, down, start))
     print("\n21:00 trade           trades  mean bp     t   (before costs)")
-    print("every evening       ", summary([m for m, _, _ in moves]))
-    print("uptrend only        ", summary([m for m, up, _ in moves if up]))
-    print("uptrend, down on day", summary([m for m, up, down in moves if up and down]), "  <- this entry")
-    print("uptrend, up on day  ", summary([m for m, up, down in moves if up and not down]))
+    print("every evening       ", summary([m for m, _, _, _ in moves]))
+    print("uptrend only        ", summary([m for m, up, _, _ in moves if up]))
+    print("uptrend, down on day", summary([m for m, up, down, _ in moves if up and down]), "  <- this entry")
+    print("uptrend, up on day  ", summary([m for m, up, down, _ in moves if up and not down]))
+    if max(hours) > JULY_2023:
+        print("entry, to 2023-06   ", summary([m for m, up, down, t in moves if up and down and t < JULY_2023]))
+        print("entry, from 2023-07 ", summary([m for m, up, down, t in moves if up and down and t >= JULY_2023]))
 
 
 def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
     data = pathlib.Path(sys.argv[1])
     history = sys.argv[2] == "--history"
     five, hourly = (read(data / f"BTCUSDT-{i}{'-history' if history else ''}.csv") for i in ("5m", "1h"))

@@ -13,6 +13,7 @@ Standard library only.
 import concurrent.futures
 import datetime
 import hashlib
+import http.client
 import json
 import pathlib
 import sys
@@ -32,7 +33,7 @@ def page(interval, start, end):
         try:
             with urllib.request.urlopen(url, timeout=30) as response:
                 return json.load(response)
-        except OSError:
+        except (OSError, http.client.HTTPException, ValueError):  # also a reply that was cut short
             if attempt == 5:
                 raise
             time.sleep(2 ** attempt)
