@@ -1,7 +1,7 @@
 # LinReg R² Regime-Gated Z-Score Mean Reversion
 
 ## Trading Idea
-Mean-reversion strategies frequently suffer large drawdowns when they buy oversold readings during strong directional trends. This strategy uses `ind.linreg(30)` R-squared (`rSquared < 0.40`) as a statistical regime gate so entries occur only in non-trending / mean-reverting conditions, then buys extreme downside price stretches (`Z-Score(40) < -1.8` confirmed by `RSI(14) < 38`).
+Mean-reversion strategies frequently suffer large drawdowns when they buy oversold readings during strong directional trends. This strategy uses `ind.linreg(30)` R-squared (`rSquared < 0.25`) as a statistical regime gate so entries occur only in non-trending / mean-reverting conditions, then buys downside price stretches (`Z-Score(40) < -1.2` confirmed by `RSI(14) < 45`) only after price has started to turn up (the close is higher than it was two bars earlier), so it does not buy while price is still falling.
 
 ## Market & Timeframe
 - **Market**: Binance Spot `BTCUSDT` (`bx-market:v2/BINANCE/BTCUSDT`)
@@ -10,9 +10,10 @@ Mean-reversion strategies frequently suffer large drawdowns when they buy overso
 
 ## Entry, Exit & Risk Rules
 - **Entry (Long, only when flat)**:
-  1. Non-trending regime: `LinearRegression(30).rSquared < 0.40`
-  2. Statistical stretch: `ZScore(40, close) < -1.8` and `RSI(14) < 38`
-  3. Risk gates pass: `risk.cooldown` (8 bars after any close) and `risk.dailyLoss` (2,000 USDT daily cap)
+  1. Non-trending regime: `LinearRegression(30).rSquared < 0.25`
+  2. Statistical stretch: `ZScore(40, close) < -1.2` and `RSI(14) < 45`
+  3. Turn-up confirmation: `ind.slope(close, lookback 2) > 0`
+  4. Risk gates pass: `risk.cooldown` (8 bars after any close) and `risk.dailyLoss` (2,000 USDT daily cap)
 - **Position Sizing**: `riskPercent = 1.0%` of equity against 20-bar structural range low (`level.range`)
 - **Exits**:
   - Signal exit: `act.close` when `ZScore(40) > 0` (reversion to rolling mean)
@@ -63,7 +64,8 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/zonse
 
 ## Verified Backtest Results (`result.json`)
 - **Period**: `2026-01-01T00:00:00Z` → `2026-03-25T07:00:00Z` (2,000 bars)
-- **Orders**: `57` | **Positions**: `16` (16 closed, 0 open)
-- **Starting Balance**: `100,000.00 USDT` → **Ending Balance**: `88,720.22 USDT`
-- **Realized / Total PnL**: `-11,279.78 USDT` (`-11.28%`) | **Total Commissions**: `2,620.04 USDT`
+- **Orders**: `34` | **Positions**: `9` (9 closed, 0 open) | **Win rate**: `66.7%`
+- **Starting Balance**: `100,000.00 USDT` → **Ending Balance**: `101,517.10 USDT`
+- **Realized / Total PnL**: `+1,517.10 USDT` (`+1.52%`) | **Total Commissions**: `1,729.50 USDT`
+- **Max Drawdown**: `2,855.44 USDT` (`2.86%`) | **Sharpe**: `0.84` | **Sortino**: `1.13` | **Profit Factor**: `1.41`
 - **Determinism**: Re-running produces bit-for-bit identical orders, positions, PnL, and equity curve.
