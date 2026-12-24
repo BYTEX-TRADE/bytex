@@ -1,0 +1,30 @@
+{
+  "engine": {
+    "runId": "zeqing8-trend-pyramid-atr",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 0.0,
+      "fillModelSeed": 42,
+      "feeModel": { "kind": "percent", "rate": 0.001 }
+    }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ATR-step trend pyramid (ETH-USDT 4h)",
+      "payload": { "documentPath": "examples/community/zeqing8-trend-pyramid-atr/strategy.json", "strategyId": "TrendPyramid-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
