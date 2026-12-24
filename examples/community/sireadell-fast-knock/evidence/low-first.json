@@ -1,0 +1,87 @@
+{
+  "run": {
+    "engine": {
+      "runId": "fast-knock-low-first",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probFillOnLimit": 0,
+        "barExecution": "lowFirst"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+      },
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/minute/15/last/provider"
+      },
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/minute/15/last/provider"
+      },
+      {
+        "catalogPath": "./data/fast-knock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/minute/15/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.FastKnock.FastKnockStrategy",
+        "payload": {
+          "strategyId": "FastKnock-001",
+          "candleSeries": [
+            "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider",
+            "bx-candle:v2/BINANCE/ETHUSDT/minute/15/last/provider",
+            "bx-candle:v2/BINANCE/LTCUSDT/minute/15/last/provider",
+            "bx-candle:v2/BINANCE/XRPUSDT/minute/15/last/provider"
+          ],
+          "rungs": [
+            0.5,
+            1.0,
+            1.5,
+            2.0
+          ],
+          "stopAt": 2.5,
+          "critical": 3.8415,
+          "ladderHours": 96,
+          "holdHours": 72,
+          "sigmaHours": 672,
+          "sigmaNeeded": 640,
+          "riskFraction": 0.01,
+          "maxExposure": 0.2,
+          "accountBrake": 0.1,
+          "brakeWeeks": 4,
+          "mode": "fastKnock",
+          "pullChance": 0,
+          "seed": 0
+        }
+      }
+    ],
+    "outputDirectory": "./data/fast-knock/reports/low-first"
+  },
+  "parameterSets": [
+    {
+      "values": {
+        "mode": "fastKnock"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "low-first"
+}
