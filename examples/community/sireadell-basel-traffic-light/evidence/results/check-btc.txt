@@ -1,0 +1,5 @@
+PASS daily forecast, miss count, zone and weight: 3393 of 3393 days agree
+PASS fills (time, side, quantity, price): 55 agree in order, 55 in the result, 55 expected
+PASS equity curve: 3393 of 3393 days compared, largest gap 0.00000002 USDT
+days decided in zone none: 191
+days decided in zone green: 2893

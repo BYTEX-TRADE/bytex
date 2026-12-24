@@ -1,0 +1,78 @@
+{
+  "run": {
+    "engine": {
+      "runId": "basel-robustness-btc",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/basel-traffic-light/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Sireadell.BaselTrafficLight.BaselTrafficLightStrategy",
+        "payload": {
+          "strategyId": "BaselTrafficLight-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider",
+          "rule": "graded",
+          "varWindow": 250,
+          "coverage": 0.01,
+          "averageDays": 60,
+          "maxExposure": 0.95,
+          "rebalanceBand": 0.05,
+          "coolOffDays": 10
+        }
+      }
+    ],
+    "outputDirectory": "./data/basel-traffic-light/reports"
+  },
+  "instruments": [
+    "bx-market:v2/BINANCE/BTCUSDT"
+  ],
+  "instrumentPaths": [
+    "marketKey"
+  ],
+  "candleSeriesPaths": [
+    "candleSeries"
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "varWindow": "125"
+      }
+    },
+    {
+      "values": {
+        "varWindow": "500"
+      }
+    },
+    {
+      "values": {
+        "rebalanceBand": "0.02"
+      }
+    },
+    {
+      "values": {
+        "rebalanceBand": "0.10"
+      }
+    }
+  ],
+  "maxParallel": 2,
+  "reportName": "robustness-btc"
+}
