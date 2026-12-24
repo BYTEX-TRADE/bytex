@@ -1,0 +1,302 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys short-term oversold dips only while price is above a slow EMA trend filter: RSI(14) crosses back up through 35 while close is above EMA(100). Protects the position with an ATR stop below entry and a target at the recent range high, so the trade needs the dip to recover toward the range top rather than a new trend leg.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "rsiRecover:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bars:close",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "range:high",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiRecover:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotHot:a"
+    },
+    {
+      "from": "rsiNotHot:out",
+      "to": "setup:c"
+    }
+  ],
+  "id": "iir404-rsi-dip-trend",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "trend-filter",
+      "rsi",
+      "community"
+    ],
+    "template": false
+  },
+  "name": "RSI dip in an uptrend",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "range",
+      "params": {
+        "lookback": {
+          "$param": "rangeLookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiRecover",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiTrigger"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "rsiNotHot",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "55"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Trend EMA period",
+      "max": "400",
+      "min": "20",
+      "name": "trendPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "RSI period",
+      "max": "50",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "RSI recovery trigger",
+      "max": "60",
+      "min": "10",
+      "name": "rsiTrigger",
+      "step": "1",
+      "type": "decimal",
+      "value": "40"
+    },
+    {
+      "label": "Target range lookback (bars)",
+      "max": "400",
+      "min": "10",
+      "name": "rangeLookback",
+      "step": "5",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Stop distance under entry (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.05"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "uptrend",
+        "rsiRecover",
+        "setup",
+        "rsiNotHot"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
