@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "btc-daily-slow-trend", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "BTC daily slow trend with ADX gate",
+      "payload": { "documentPath": "examples/community/Rahadian1702-btc-daily-slow-trend/strategy.json", "strategyId": "BtcDailySlowTrend-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
