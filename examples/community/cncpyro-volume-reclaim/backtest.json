@@ -1,0 +1,49 @@
+{
+  "engine": {
+    "runId": "volume-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "RECLAIM-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "10000 USD"
+      ],
+      "barExecution": "ohlcPath",
+      "probSlippage": 0,
+      "barVolumeShare": 0.001,
+      "fillModelSeed": 27
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./bin/reclaim-v2/6EF00CCD91A985FD",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSD/hour/6/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "VolumeReclaim.Reclaim",
+      "payload": {
+        "strategyId": "Reclaim-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSD",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSD/hour/6/last/provider",
+        "weighted": true,
+        "weekBars": 28,
+        "exitAt": 1796083200
+      }
+    }
+  ]
+}
