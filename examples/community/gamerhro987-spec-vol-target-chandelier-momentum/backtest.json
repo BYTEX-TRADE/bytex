@@ -1,0 +1,55 @@
+{
+  "engine": {
+    "runId": "gamerhro987-spec-vol-target-chandelier-momentum",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.VolTargetChandelier.VolTargetChandelierStrategy",
+      "payload": {
+        "strategyId": "VolTargetChandelier-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "fastEmaPeriod": 20,
+        "slowEmaPeriod": 60,
+        "atrPeriod": 14,
+        "adxPeriod": 14,
+        "minAdx": 20,
+        "referenceCapital": 100000,
+        "riskPerTradeFraction": 0.005,
+        "maxNotionalFraction": 0.20,
+        "stopAtrMultiple": 2.0,
+        "trailAtrMultiple": 2.5,
+        "maxHoldBars": 360,
+        "cooldownBarsAfterLoss": 30
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
