@@ -1,0 +1,56 @@
+{
+  "engine": {
+    "runId": "mihnof-squeeze-vol-target-btcusdt-1h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Mihnof.SqueezeVolTarget.SqueezeVolTargetStrategy",
+      "payload": {
+        "strategyId": "SqueezeVolTarget-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "channelPeriod": 20,
+        "bollingerWidth": 2.0,
+        "keltnerMultiplier": 1.5,
+        "breakoutPeriod": 20,
+        "trendEmaPeriod": 50,
+        "atrPeriod": 14,
+        "minSqueezeBars": 3,
+        "releaseWindowBars": 6,
+        "volumeMultiplier": 1.25,
+        "riskPerTradeFraction": 0.015,
+        "maxNotionalFraction": 0.50,
+        "initialStopAtr": 2.0,
+        "trailingStopAtr": 2.5,
+        "maxHoldBars": 48,
+        "cooldownBars": 6
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
