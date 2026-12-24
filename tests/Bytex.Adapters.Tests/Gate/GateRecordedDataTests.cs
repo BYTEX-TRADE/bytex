@@ -147,6 +147,42 @@ public sealed class GateRecordedDataTests
     }
 
     [Fact]
+    public async Task A_start_anchored_trade_limit_counts_forward_from_the_start()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        int calls = 0;
+        f.Venue.Reply = _ =>
+        {
+            calls++;
+            return """
+                [{"contract":"BTC_USDT","id":5,"size":1,"price":"200","create_time_ms":"1700000005.000"},
+                 {"contract":"BTC_USDT","id":4,"size":1,"price":"200","create_time_ms":"1700000004.000"},
+                 {"contract":"BTC_USDT","id":3,"size":1,"price":"200","create_time_ms":"1700000003.000"},
+                 {"contract":"BTC_USDT","id":2,"size":1,"price":"200","create_time_ms":"1700000002.000"},
+                 {"contract":"BTC_USDT","id":1,"size":1,"price":"200","create_time_ms":"1700000001.000"}]
+                """;
+        };
+
+        // Anchored at trade 2, a limit of two is trades 2 and 3 - the oldest in the
+        // window, as bars, funding and the other adapters count it - not the newest two.
+        await f.Client.RequestAsync(Commands.RequestTrades(
+            _btc, UnixNanos.FromSeconds(1700000002), UnixNanos.FromSeconds(1700000005), limit: 2), CancellationToken.None);
+        var anchored = (await f.Sink.NextResponseAsync()).Data.Cast<TradeTick>();
+        Assert.Equal(["2", "3"], anchored.Select(t => t.TradeId.Value));
+
+        // Without a start the same limit is the newest two.
+        await f.Client.RequestAsync(Commands.RequestTrades(_btc, null, null, limit: 2), CancellationToken.None);
+        var tail = (await f.Sink.NextResponseAsync()).Data.Cast<TradeTick>();
+        Assert.Equal(["4", "5"], tail.Select(t => t.TradeId.Value));
+
+        int before = calls;
+        await f.Client.RequestAsync(Commands.RequestTrades(_btc, null, null, limit: 0), CancellationToken.None);
+        Assert.Empty((await f.Sink.NextResponseAsync()).Data);
+        Assert.Equal(before, calls);
+    }
+
+    [Fact]
     public async Task Tenths_of_contracts_remain_exact_in_quotes_and_trades()
     {
         using Fixture f = new();
