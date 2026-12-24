@@ -499,6 +499,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "The amendment contains no changes.", Clock.Timestamp);
+            return;
+        }
+
         if (IsUntriggeredStop(command.ClientOrderId))
         {
             await ReplaceStopAsync(command, ct).ConfigureAwait(false);
