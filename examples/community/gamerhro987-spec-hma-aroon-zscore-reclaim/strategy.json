@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2.0",
+  "id": "hma-aroon-zscore-reclaim",
+  "name": "HMA Aroon Z-Score Reclaim",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "int", "value": "55", "min": "10", "max": "200" },
+    { "name": "slopeLookback", "type": "int", "value": "5", "min": "1", "max": "50" },
+    { "name": "aroonPeriod", "type": "int", "value": "25", "min": "5", "max": "100" },
+    { "name": "zscorePeriod", "type": "int", "value": "30", "min": "10", "max": "100" },
+    { "name": "zscoreMax", "type": "decimal", "value": "-1.5", "min": "-4.0", "max": "0.0" },
+    { "name": "cmoPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "cmoMax", "type": "decimal", "value": "-15", "min": "-80", "max": "20" },
+    { "name": "atrPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "cooldownBars", "type": "int", "value": "40", "min": "1", "max": "500" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "hmaSlope", "type": "ind.slope", "params": { "lookback": { "$param": "slopeLookback" }, "percent": false } },
+    { "id": "aroon", "type": "ind.aroon", "params": { "period": { "$param": "aroonPeriod" } } },
+    { "id": "zscore", "type": "ind.zscore", "params": { "period": { "$param": "zscorePeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "hmaRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "aroonBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "zStretched", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "zscoreMax" } } },
+    { "id": "cmoOversold", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "cmoMax" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "regimeGate", "type": "cond.all", "params": {} },
+    { "id": "entryGate", "type": "cond.all", "params": {} },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": { "mode": "percentOfBalance", "value": "12" }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": "1.8" } },
+        "target": { "unit": "r", "value": "2.2" },
+        "trail": { "enabled": true, "afterR": "1.0", "to": "atr", "value": "1.2" },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "hma:value", "to": "hmaSlope:value" },
+    { "from": "bars:bars", "to": "aroon:bars" },
+    { "from": "bars:close", "to": "zscore:value" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "hmaSlope:value", "to": "hmaRising:a" },
+
+    { "from": "aroon:up", "to": "aroonBull:a" },
+    { "from": "aroon:down", "to": "aroonBull:b" },
+
+    { "from": "zscore:value", "to": "zStretched:a" },
+    { "from": "cmo:value", "to": "cmoOversold:a" },
+
+    { "from": "hmaRising:out", "to": "regimeGate:a" },
+    { "from": "aroonBull:out", "to": "regimeGate:b" },
+    { "from": "cooldown:ok", "to": "regimeGate:c" },
+
+    { "from": "regimeGate:out", "to": "entryGate:a" },
+    { "from": "zStretched:out", "to": "entryGate:b" },
+    { "from": "cmoOversold:out", "to": "entryGate:c" },
+
+    { "from": "entryGate:out", "to": "buy:trigger" },
+
+    { "from": "buy:position", "to": "exit:position" },
+    { "from": "atr:value", "to": "exit:atr" }
+  ]
+}
