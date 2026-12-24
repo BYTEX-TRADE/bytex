@@ -111,6 +111,27 @@ public sealed class LevelBoundaryTests
         Assert.Equal(98.5m, Assert.IsType<Price>(result["nextPrice"]).Value);
     }
 
+    [Theory]
+    [InlineData("buy", "60.01")]
+    [InlineData("sell", "59.99")]
+    public void Grid_skips_only_levels_whose_profit_rounds_away(string side, string expectedExit)
+    {
+        using NodeHarness h = Started();
+        var grid = h.Create("act.grid", new { side, levels = 2, sizePerLevel = 1m, profitPerGrid = 0.01m });
+        Dictionary<string, object?> inputs = new() { ["enable"] = true, ["from"] = 40m, ["to"] = 60m };
+
+        // The two offsets are 0.004 and 0.006 on a market with a 0.01 tick.
+        var frame = h.Eval(grid, 1, inputs);
+        Order entry = Assert.Single(h.Orders);
+        Assert.Equal(60m, entry.Price?.Value);
+        Assert.Equal(1m, frame["levels"]);
+        h.Execute(grid, entry, 1m, 60m);
+        h.Eval(grid, 2, inputs);
+
+        Order exit = Assert.Single(h.Orders, o => o.Tags.Contains("grid:exit"));
+        Assert.Equal(decimal.Parse(expectedExit, System.Globalization.CultureInfo.InvariantCulture), exit.Price?.Value);
+    }
+
     [Fact]
     public void Grid_turns_over_only_after_complete_entry_and_exit()
     {
