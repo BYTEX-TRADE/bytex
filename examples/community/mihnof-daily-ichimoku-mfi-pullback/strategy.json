@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "2.0",
+  "id": "mihnof-daily-ichimoku-mfi-pullback",
+  "name": "Daily Ichimoku Cloud Regime + MFI Tenkan Reclaim",
+  "description": "Long-only daily spot trend-pullback strategy: buys when BTCUSDT closes above the Ichimoku cloud and reclaims the Tenkan-sen (conversion line) with positive Money Flow Index confirmation, risking 2% equity to a cloud-bottom ATR stop and trailing winners with a 2.5x ATR trail after 1.5R.",
+  "metadata": {
+    "tags": ["ichimoku", "mfi", "trend-pullback", "daily", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "conversion", "type": "int", "label": "Ichimoku conversion (Tenkan)", "value": "9", "min": "5", "max": "30", "step": "1" },
+    { "name": "base", "type": "int", "label": "Ichimoku base (Kijun)", "value": "26", "min": "10", "max": "60", "step": "1" },
+    { "name": "spanB", "type": "int", "label": "Ichimoku Span B", "value": "52", "min": "20", "max": "120", "step": "1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI", "value": "45", "min": "20", "max": "70", "step": "1" },
+    { "name": "stopBufferAtr", "type": "decimal", "label": "Stop buffer under cloud (ATR)", "value": "0.5", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Start trailing after (R)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "2.5", "min": "1", "max": "6", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "2", "min": "0.25", "max": "5", "step": "0.25" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after exit (bars)", "value": "3", "min": "0", "max": "20", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ichi", "type": "ind.ichimoku", "params": { "conversion": { "$param": "conversion" }, "base": { "$param": "base" }, "spanB": { "$param": "spanB" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "aboveCloud", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "tenkanReclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "mfiOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopBufferAtr" } } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "atr", "value": { "$param": "trailAtr" } },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ichi:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveCloud:a" },
+    { "from": "ichi:cloudTop", "to": "aboveCloud:b" },
+    { "from": "bars:close", "to": "tenkanReclaim:value" },
+    { "from": "ichi:conversion", "to": "tenkanReclaim:reference" },
+    { "from": "mfi:value", "to": "mfiOk:a" },
+    { "from": "aboveCloud:out", "to": "entry:a" },
+    { "from": "tenkanReclaim:out", "to": "entry:b" },
+    { "from": "mfiOk:out", "to": "entry:c" },
+    { "from": "cooldown:ok", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "ichi:cloudBottom", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "ichi:cloudBottom", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["aboveCloud", "tenkanReclaim", "mfiOk", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
