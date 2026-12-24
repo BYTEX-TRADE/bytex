@@ -173,6 +173,99 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: the volume-weighted average of where each bar closed inside its high-low range over a rolling
+/// window, from -1 to 1.
+///
+/// <para>
+/// Like <see cref="MoneyFlowIndex"/>, it needs both a bar's range and its volume, so single values, quotes, and trades
+/// are refused rather than returning a meaningless zero.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _flow;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _flow = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value from -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal range = bar.High.Value - bar.Low.Value;
+        decimal volume = bar.Volume.Value;
+        decimal flow = 0m;
+        if (range > 0m && volume > 0m)
+        {
+            // Clamp numerator to [-range, range] so malformed bars with Close outside [Low, High]
+            // cannot push the money flow multiplier outside [-1, 1].
+            decimal numerator = Math.Clamp(
+                (bar.Close.Value - bar.Low.Value) - (bar.High.Value - bar.Close.Value),
+                -range,
+                range);
+
+            // Multiply before dividing so factors of range cancel cleanly with a single rounding;
+            // fall back to dividing first only when numerator * volume would overflow decimal.
+            flow = Math.Abs(numerator) <= decimal.MaxValue / volume
+                ? numerator * volume / range
+                : (numerator / range) * volume;
+        }
+
+        // Update volume first: if the rolling volume sum overflows decimal, neither window mutates.
+        // Because |flow| <= volume on every bar, once volume fits, flow and both sums cannot overflow.
+        _volume.Add(volume);
+        _flow.Add(flow);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        // Recompute from the active samples. Subtracting expired, rounded flows can
+        // otherwise leave a residual once a bar with an inexact multiplier leaves the window.
+        decimal flowSum = 0m;
+        decimal volumeSum = 0m;
+        for (int i = 0; i < Period; i++)
+        {
+            flowSum += _flow[i];
+            volumeSum += _volume[i];
+        }
+
+        Value = volumeSum == 0m ? 0m : Math.Clamp(flowSum / volumeSum, -1m, 1m);
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs a bar's range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose high, low, close, and volume span the period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _flow.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
