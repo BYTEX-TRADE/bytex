@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "primedentalcrm-rgb-linreg-keltner-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "LinReg Trend + Keltner Pullback Reclaim",
+      "payload": {
+        "documentPath": "examples/community/primedentalcrm-rgb-linreg-keltner-reclaim/strategy.json",
+        "strategyId": "LinRegKeltnerReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
