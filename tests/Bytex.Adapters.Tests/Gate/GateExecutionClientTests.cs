@@ -766,6 +766,28 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_filled_spot_market_buy_reports_base_units_and_the_actual_execution_price()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/spot/orders/170000002", """
+            {"id":"170000002","currency_pair":"BTC_USDT","type":"market","side":"buy",
+             "status":"closed","finish_as":"filled","time_in_force":"ioc","amount":"415",
+             "left":"0","filled_amount":"0.005","filled_total":"415","avg_deal_price":"83000",
+             "create_time_ms":1790350000123,"update_time_ms":1790350000456}
+            """);
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id, null, new VenueOrderId("170000002"), CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(0.005m, report.FilledQuantity.Value);
+        Assert.Equal(0.005m, report.Quantity.Value);
+        Assert.Equal(83000m, report.AvgPx);
+        Assert.Equal(0m, report.LeavesQuantity.Value);
+    }
+
+    [Fact]
     public async Task A_spot_order_report_reads_the_client_id_back_out_of_the_text_field()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();

@@ -682,9 +682,12 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return null;
         }
 
-        Quantity size = instrument.MakeQuantity(o.Dec("amount"));
+        // A market buy's amount and remainder are quote funds. Only the executed
+        // base amount belongs in a quantity report for this immediate order.
+        bool marketBuy = o.Str("type") == "market" && o.Str("side") == "buy";
+        Quantity size = instrument.MakeQuantity(o.Dec(marketBuy ? "filled_amount" : "amount"));
         Quantity left = instrument.MakeQuantity(o.Dec("left"));
-        Quantity filled = instrument.MakeQuantity(Math.Max(0m, size.Value - left.Value));
+        Quantity filled = marketBuy ? size : instrument.MakeQuantity(Math.Max(0m, size.Value - left.Value));
         decimal price = o.Dec("price");
         decimal filledTotal = o.Dec("filled_total");
         bool limit = o.Str("type") == "limit";
