@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "zonsequence01-ui-linreg-zscore-reversion",
   "name": "LinReg R\u00b2 Regime-Gated Z-Score Mean Reversion",
-  "description": "Gates mean-reversion entries to low-trend regimes using Linear Regression R\u00b2 (< 0.40), buys statistical downside stretches (Z-Score < -1.8 and RSI < 35), and exits either on Z-Score reversion above 0 or via ATR protective stop / 2R target / 48-bar time stop, with cooldown and daily loss limits.",
+  "description": "Gates mean-reversion entries to low-trend regimes using Linear Regression R\u00b2 (< 0.25), buys statistical downside stretches (Z-Score < -1.2 and RSI < 45) only once the close has turned up over the last two bars, and exits either on Z-Score reversion above 0 or via ATR protective stop / 2R target / 48-bar time stop, with cooldown and daily loss limits.",
   "metadata": {
     "tags": [
       "mean-reversion",
