@@ -727,9 +727,11 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 {
                     foreach (JsonElement stop in stops.EnumerateArray())
                     {
-                        if (stop.Str("clientOid") == symbol["clientOid"])
+                        if (stop.Str("clientOid") == symbol["clientOid"]
+                            && ParseOrder(stop, stopOrder: true) is { } report
+                            && Matches(report, marketKey, clientOrderId, venueOrderId))
                         {
-                            return ParseOrder(stop, stopOrder: true);
+                            return report;
                         }
                     }
                 }
@@ -738,13 +740,22 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             }
 
             JsonElement o = await _http.GetSignedAsync(path, symbol, ct).ConfigureAwait(false);
-            return o.ValueKind == JsonValueKind.Object ? ParseOrder(o) : null;
+            return o.ValueKind == JsonValueKind.Object
+                && ParseOrder(o) is { } regular
+                && Matches(regular, marketKey, clientOrderId, venueOrderId)
+                ? regular
+                : null;
         }
         catch (KucoinApiException)
         {
             return null;
         }
     }
+
+    private static bool Matches(OrderStatusReport report, MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId) =>
+        report.MarketKey == marketKey
+        && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+        && (venueOrderId is null || report.VenueOrderId == venueOrderId);
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
