@@ -1,3 +1,4 @@
+using Bytex.Core.Adapters;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
@@ -345,6 +346,45 @@ public class OrderCoordinatorPositionTests
         h.FillMarket("O-2", OrderSide.Sell, "1.000", "51000.00");
 
         Assert.Equal(2, h.Cache.PositionsOpenCount());
+    }
+
+    private sealed class SecondAccountClient(ExecHarness h, OmsType oms)
+        : ExecutionClientBase(new ClientId("SECOND"), TestIds.Binance, new AccountId("BINANCE-002"),
+            AccountType.Margin, null, oms, h.Services)
+    {
+        public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
+        {
+            Order order = command.Order;
+            h.Engine.Process(TestEvents.Submitted(order) with { AccountId = AccountId });
+            h.Engine.Process(TestEvents.Accepted(order, "V-" + order.ClientOrderId) with { AccountId = AccountId });
+            h.Engine.Process(TestEvents.Filled(order, "T-" + order.ClientOrderId, "1.000", "50000.00") with { AccountId = AccountId });
+            return Task.CompletedTask;
+        }
+
+        public override Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct) => throw new NotSupportedException();
+
+        public override Task CancelOrderAsync(CancelOrder command, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(OmsType.Netting, OmsType.Hedging, 2)]
+    [InlineData(OmsType.Hedging, OmsType.Netting, 0)]
+    public void Fills_use_the_owning_accounts_oms_when_two_clients_share_a_venue(
+        OmsType defaultOms, OmsType secondOms, int expectedOpen)
+    {
+        ExecHarness h = new(clientOms: defaultOms);
+        SecondAccountClient second = new(h, secondOms);
+        h.Engine.RegisterClient(second);
+        MarketOrder buy = TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        MarketOrder sell = TestOrders.Market("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000");
+
+        h.Submit(buy, clientId: second.ClientId);
+        h.Submit(sell, clientId: second.ClientId);
+
+        Assert.Equal(OrderStatus.Filled, buy.Status);
+        Assert.Equal(OrderStatus.Filled, sell.Status);
+        Assert.Equal(expectedOpen, h.Cache.PositionsOpenCount());
+        Assert.Equal(secondOms == OmsType.Netting, buy.PositionId == sell.PositionId);
     }
 
     [Fact]
