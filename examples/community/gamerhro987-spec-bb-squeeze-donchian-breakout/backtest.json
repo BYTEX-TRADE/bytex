@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "gamerhro987-spec-bb-squeeze-donchian-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger Donchian Directional Breakout",
+      "payload": {
+        "documentPath": "examples/community/gamerhro987-spec-bb-squeeze-donchian-breakout/strategy.json",
+        "strategyId": "BbDonchianBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
