@@ -1,0 +1,174 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buy oversold dips (RSI below the oversold level) only while price is above the slow EMA (uptrend); exit when RSI recovers above the exit level. Original combination, not a parameter tweak of the EMA-cross example.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOversold:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "rsiOversold:out",
+      "to": "entryAnd:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "entryAnd:b"
+    },
+    {
+      "from": "entryAnd:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiRecovered:a"
+    },
+    {
+      "from": "rsiRecovered:out",
+      "to": "close:trigger"
+    }
+  ],
+  "id": "rsi-reversion-ema-filter",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "name": "RSI mean-reversion with EMA trend filter",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsiOversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "oversold"
+        }
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entryAnd",
+      "params": {},
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "2"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "rsiRecovered",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "exitRsi"
+        }
+      }
+    },
+    {
+      "id": "close",
+      "params": {},
+      "type": "act.close"
+    }
+  ],
+  "parameters": [
+    {
+      "max": "50",
+      "min": "2",
+      "name": "rsiPeriod",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "max": "200",
+      "min": "5",
+      "name": "emaPeriod",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "max": "50",
+      "min": "5",
+      "name": "oversold",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "max": "90",
+      "min": "50",
+      "name": "exitRsi",
+      "type": "decimal",
+      "value": "65"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
