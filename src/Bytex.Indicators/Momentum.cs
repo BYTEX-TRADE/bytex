@@ -236,3 +236,85 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Chaikin money flow: volume-weighted average of accumulation/distribution over a rolling window, from -1 to 1.
+///
+/// <para>
+/// Each bar's money flow multiplier measures where the close sits within the high-low range:
+/// <c>((close - low) - (high - close)) / (high - low)</c>, or zero when high equals low.
+/// Multiplying by bar volume gives money flow volume; dividing the rolling sum of money flow volume by the rolling
+/// sum of volume produces the oscillator. Because it requires bar range and volume, quotes, trades, and single raw
+/// values are refused.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _moneyFlowVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _moneyFlowVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value in the range -1 to 1.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) =>
+        Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        decimal range = high - low;
+        decimal multiplier = range == 0m
+            ? 0m
+            : ((close - low) - (high - close)) / range;
+
+        _moneyFlowVolume.Add(multiplier * volume);
+        _volume.Add(volume);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        // Recompute from active window elements so expired, rounded flows cannot leave residual drift.
+        decimal totalMoneyFlowVolume = 0m;
+        decimal totalVolume = 0m;
+        for (int i = 0; i < Period; i++)
+        {
+            totalMoneyFlowVolume += _moneyFlowVolume[i];
+            totalVolume += _volume[i];
+        }
+
+        Value = totalVolume == 0m ? 0m : totalMoneyFlowVolume / totalVolume;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs high, low, close, and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose range and volume cover the full period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _moneyFlowVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
