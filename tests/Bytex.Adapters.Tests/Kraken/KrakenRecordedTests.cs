@@ -190,6 +190,34 @@ public sealed class KrakenRecordedTests
     }
 
     [Theory]
+    [InlineData(TriggerType.IndexPrice, "index")]
+    [InlineData(TriggerType.LastPrice, "last")]
+    [InlineData(TriggerType.MarkPrice, null)]
+    [InlineData(TriggerType.BidAsk, null)]
+    public async Task Spot_stops_use_the_requested_trigger_reference_or_are_refused_locally(TriggerType reference, string? expected)
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (_, _) => KrakenPayloads.AddOrder;
+        var order = f.Orders.StopLimit(_btc, OrderSide.Sell, new Quantity(.5m, 1),
+            new Price(48000.5m, 1), new Price(49000.5m, 1), triggerType: reference);
+
+        await f.Submit(order);
+
+        if (expected is null)
+        {
+            Assert.Empty(f.Calls);
+            Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
+            return;
+        }
+
+        string body = Assert.Single(f.Calls).Body;
+        Assert.Contains("trigger=" + expected, body.Split('&'));
+        Assert.Contains("price=49000.5", body.Split('&'));
+        Assert.Contains("price2=48000.5", body.Split('&'));
+    }
+
+    [Theory]
     [InlineData("scheduled", TimeInForce.Gtd)]
     [InlineData("immediate", TimeInForce.Fok)]
     [InlineData("iceberg", TimeInForce.Gtc)]
