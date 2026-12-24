@@ -164,6 +164,21 @@ public sealed class DeterminismAndResetTests
     }
 
     [Fact]
+    public void Run_after_reset_reproduces_the_equity_curve_of_the_first_run()
+    {
+        using SimHarness sim = BuildScenario(randomFills: false).Run();
+        IReadOnlyList<EquityPoint> firstCurve = sim.Engine.GetResult().EquityCurves[Currencies.USDT];
+
+        sim.Engine.Reset();
+        sim.Run();
+
+        // The sampled equity is run state like the orders and positions Reset clears: carrying it over
+        // appended the whole first curve to the second, timestamps repeating, and drawdown and the
+        // daily returns were then read off both runs at once.
+        Assert.Equal(firstCurve, sim.Engine.GetResult().EquityCurves[Currencies.USDT]);
+    }
+
+    [Fact]
     public void Run_after_reset_reproduces_the_first_run_when_the_fill_model_is_probabilistic()
     {
         using SimHarness sim = BuildScenario(randomFills: true).Run();

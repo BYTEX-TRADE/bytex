@@ -612,6 +612,9 @@ public sealed class BacktestEngine : IDisposable
         }
 
         _accountsInitialized = false;
+        _equity.Clear();
+        _realized.Clear();
+        _realizedPerPosition.Clear();
         _dispatched = 0;
         _lastDispatchedTs = null;
         _lastDispatchedOrder = -1;
