@@ -463,6 +463,25 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(Money.Zero(Currencies.USDT), fill.Commission);
     }
 
+    [Theory]
+    [InlineData(PositionSide.Long)]
+    [InlineData(PositionSide.Short)]
+    public void Position_only_reconciliation_preserves_an_average_between_price_ticks(PositionSide side)
+    {
+        ExecHarness h = new();
+        // One unit at each of two adjacent ticks gives a half-tick average.
+        var status = PositionsOnly(h, PositionReport(side, "2.000", 50_000.005m));
+
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+
+        Position position = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal(50_000.005m, position.AvgPxOpen);
+        Assert.Equal(Price.Parse("50000.005"), Assert.Single(h.OrderEvents.Of<OrderFilled>()).LastPx);
+        Assert.Equal(side == PositionSide.Long ? 0.01m : -0.01m,
+            position.UnrealizedPnl(Price.Parse("50000.01")).Amount);
+    }
+
     [Fact]
     public void An_adopted_position_belongs_to_the_strategy_that_claims_the_instrument()
     {
