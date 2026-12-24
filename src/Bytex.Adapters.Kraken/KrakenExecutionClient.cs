@@ -618,6 +618,15 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         if (order.TriggerPrice is { } trigger)
         {
             form["price"] = Json.Fmt(trigger.Value);
+            if (order.TriggerType != TriggerType.Default)
+            {
+                form["trigger"] = order.TriggerType switch
+                {
+                    TriggerType.IndexPrice => "index",
+                    TriggerType.LastPrice => "last",
+                    _ => throw new NotSupportedException($"Kraken spot cannot use {order.TriggerType} as a trigger reference."),
+                };
+            }
         }
 
         if (order.IsPostOnly)
