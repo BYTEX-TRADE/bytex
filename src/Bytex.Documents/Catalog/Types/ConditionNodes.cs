@@ -239,9 +239,9 @@ internal static class ConditionNodes
 
         public void LoadState(JsonElement state)
         {
-            _previousSign = state.GetProperty("sign").GetInt32();
-            _hasPrevious = state.GetProperty("seen").GetBoolean();
-            _above = state.GetProperty("above").GetBoolean();
+            _previousSign = state.TryGetProperty("sign", out JsonElement sign) && sign.ValueKind == JsonValueKind.Number ? sign.GetInt32() : 0;
+            _hasPrevious = state.TryGetProperty("seen", out JsonElement seen) && seen.ValueKind == JsonValueKind.True;
+            _above = state.TryGetProperty("above", out JsonElement above) && above.ValueKind == JsonValueKind.True;
         }
 
         public CrossNode(NodeBuildContext ctx)

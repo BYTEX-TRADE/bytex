@@ -286,4 +286,26 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Session_and_cross_nodes_load_state_handle_missing_and_null_fields_without_throwing()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator session = h.Create("level.session");
+        IStatefulNode sessionStateful = Assert.IsAssignableFrom<IStatefulNode>(session);
+        using System.Text.Json.JsonDocument emptyDoc = System.Text.Json.JsonDocument.Parse("{}");
+        sessionStateful.LoadState(emptyDoc.RootElement);
+        using System.Text.Json.JsonDocument nullSessionDoc = System.Text.Json.JsonDocument.Parse(
+            """{"day":null,"open":null,"high":null,"low":null,"bars":null,"last":null}""");
+        sessionStateful.LoadState(nullSessionDoc.RootElement);
+        Assert.NotNull(h.Eval(session, 1));
+
+        INodeEvaluator cross = h.Create("cond.cross");
+        IStatefulNode crossStateful = Assert.IsAssignableFrom<IStatefulNode>(cross);
+        crossStateful.LoadState(emptyDoc.RootElement);
+        using System.Text.Json.JsonDocument nullCrossDoc = System.Text.Json.JsonDocument.Parse(
+            """{"sign":null,"seen":null,"above":null}""");
+        crossStateful.LoadState(nullCrossDoc.RootElement);
+        Assert.Equal(false, h.Eval(cross, 1, new() { ["value"] = 1m, ["reference"] = 2m })["out"]);
+    }
 }

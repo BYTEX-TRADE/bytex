@@ -296,12 +296,13 @@ internal static class LevelNodes
 
         public void LoadState(JsonElement state)
         {
-            _sessionDay = state.GetProperty("day").Deserialize<DateOnly?>();
-            _open = state.GetProperty("open").GetDecimal();
-            _high = state.GetProperty("high").GetDecimal();
-            _low = state.GetProperty("low").GetDecimal();
-            _bars = state.GetProperty("bars").GetInt32();
-            _last = state.GetProperty("last").Deserialize<long?>();
+            _sessionDay = state.TryGetProperty("day", out JsonElement day) && day.ValueKind == JsonValueKind.String
+                ? day.Deserialize<DateOnly?>() : null;
+            _open = state.TryGetProperty("open", out JsonElement open) && open.ValueKind == JsonValueKind.Number ? open.GetDecimal() : 0m;
+            _high = state.TryGetProperty("high", out JsonElement high) && high.ValueKind == JsonValueKind.Number ? high.GetDecimal() : 0m;
+            _low = state.TryGetProperty("low", out JsonElement low) && low.ValueKind == JsonValueKind.Number ? low.GetDecimal() : 0m;
+            _bars = state.TryGetProperty("bars", out JsonElement bars) && bars.ValueKind == JsonValueKind.Number ? bars.GetInt32() : 0;
+            _last = state.TryGetProperty("last", out JsonElement last) && last.ValueKind == JsonValueKind.Number ? last.GetInt64() : null;
             _started = false;
         }
 
