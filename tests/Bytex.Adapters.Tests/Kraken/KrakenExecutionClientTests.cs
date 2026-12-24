@@ -1081,6 +1081,62 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
     }
 
+    [Fact]
+    public async Task Futures_order_status_report_requires_all_supplied_identifiers_to_match()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        const string openOrdersPath = "/derivatives/api/v3/openorders";
+        rig.Routes.On("GET", openOrdersPath, _ => StubResponse.Json("""
+            {"result":"success","openOrders":[
+              {"order_id":"V-OTHER","cliOrdId":"C-1","symbol":"PF_XBTUSD","side":"buy","orderType":"lmt","limitPrice":50000,"unfilledSize":0.0004,"filledSize":0.0006,"reduceOnly":false,"status":"partiallyFilled","receivedTime":"2026-09-25T18:00:00.000Z","lastUpdateTime":"2026-09-25T18:00:01.000Z"},
+              {"order_id":"V-1","cliOrdId":"C-OTHER","symbol":"PF_XBTUSD","side":"buy","orderType":"lmt","limitPrice":50000,"unfilledSize":0.0004,"filledSize":0.0006,"reduceOnly":false,"status":"partiallyFilled","receivedTime":"2026-09-25T18:00:00.000Z","lastUpdateTime":"2026-09-25T18:00:01.000Z"}
+            ],"serverTime":"2026-09-25T18:00:02.000Z"}
+            """));
+
+        // Neither order matches both supplied identifiers.
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(
+            _perp,
+            new ClientOrderId("C-1"),
+            new VenueOrderId("V-1"),
+            CancellationToken.None));
+
+        // Both identifiers null returns null without picking an arbitrary open order.
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(_perp, null, null, CancellationToken.None));
+
+        // Single supplied identifier still matches the corresponding order.
+        OrderStatusReport? byClient = await rig.Client.GenerateOrderStatusReportAsync(
+            _perp,
+            new ClientOrderId("C-1"),
+            null,
+            CancellationToken.None);
+        Assert.NotNull(byClient);
+        Assert.Equal(new VenueOrderId("V-OTHER"), byClient!.VenueOrderId);
+
+        OrderStatusReport? byVenue = await rig.Client.GenerateOrderStatusReportAsync(
+            _perp,
+            null,
+            new VenueOrderId("V-1"),
+            CancellationToken.None);
+        Assert.NotNull(byVenue);
+        Assert.Equal(new ClientOrderId("C-OTHER"), byVenue!.ClientOrderId);
+
+        // An order matching both supplied identifiers is returned.
+        rig.Routes.On("GET", openOrdersPath, _ => StubResponse.Json("""
+            {"result":"success","openOrders":[
+              {"order_id":"V-1","cliOrdId":"C-1","symbol":"PF_XBTUSD","side":"buy","orderType":"lmt","limitPrice":50000,"unfilledSize":0.0004,"filledSize":0.0006,"reduceOnly":false,"status":"partiallyFilled","receivedTime":"2026-09-25T18:00:00.000Z","lastUpdateTime":"2026-09-25T18:00:01.000Z"}
+            ],"serverTime":"2026-09-25T18:00:02.000Z"}
+            """));
+        OrderStatusReport? matched = await rig.Client.GenerateOrderStatusReportAsync(
+            _perp,
+            new ClientOrderId("C-1"),
+            new VenueOrderId("V-1"),
+            CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(_perp, matched!.MarketKey);
+        Assert.Equal(new ClientOrderId("C-1"), matched.ClientOrderId);
+        Assert.Equal(new VenueOrderId("V-1"), matched.VenueOrderId);
+    }
+
     // ----- the two clients of one venue, compared -----
 
     [Fact]
