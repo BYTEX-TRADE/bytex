@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the accumulation/distribution line (`ADL`) indicator: cumulative money flow volume signed by where each close sits inside its bar range.
+
 ## [1.0.1]
 
 ### Engine and SDK

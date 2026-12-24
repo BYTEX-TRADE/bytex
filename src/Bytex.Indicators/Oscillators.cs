@@ -298,3 +298,59 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Accumulation/distribution line (Marc Chaikin): a running total of money flow volume, where each bar
+/// contributes its volume signed by where the close sits inside the bar's range.
+///
+/// <para>
+/// The money flow multiplier is ((close - low) - (high - close)) / (high - low), so a close on the high
+/// adds the whole volume, a close on the low subtracts it, and a close mid-range adds nothing. A bar
+/// with no range has no position to measure, so it contributes zero rather than dividing by zero.
+/// </para>
+///
+/// <para>
+/// It needs the bar's range and volume together, so a single value, a quote and a trade are refused:
+/// none of them carries both.
+/// </para>
+/// </summary>
+public sealed class AccumulationDistributionLine : Indicator
+{
+    public AccumulationDistributionLine()
+        : base("ADL")
+    {
+    }
+
+    /// <summary>The running total of money flow volume since construction or the last reset.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The money flow multiplier of the most recent bar, from -1 to 1.</summary>
+    public decimal Multiplier { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal range = bar.High.Value - bar.Low.Value;
+        Multiplier = range == 0m
+            ? 0m
+            : ((bar.Close.Value - bar.Low.Value) - (bar.High.Value - bar.Close.Value)) / range;
+        Value += Multiplier * bar.Volume.Value;
+        HasInputs = true;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("An accumulation/distribution line is range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("An accumulation/distribution line needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("An accumulation/distribution line needs a bar's range, which a trade does not carry.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        Value = 0m;
+        Multiplier = 0m;
+    }
+}
