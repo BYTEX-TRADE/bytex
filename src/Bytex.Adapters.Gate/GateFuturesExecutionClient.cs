@@ -339,7 +339,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
-        if (Find(marketKey) is not { } instrument)
+        if (Find(marketKey) is not { } instrument
+            || (o.Str("contract") is { Length: > 0 } symbol && symbol != Raw(marketKey)))
         {
             return;
         }
@@ -405,7 +406,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
-        if (Find(marketKey) is not { } instrument)
+        if (Find(marketKey) is not { } instrument
+            || (t.Str("contract") is { Length: > 0 } symbol && symbol != Raw(marketKey)))
         {
             return;
         }

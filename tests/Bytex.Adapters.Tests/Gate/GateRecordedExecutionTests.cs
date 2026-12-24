@@ -176,6 +176,32 @@ public sealed class GateRecordedExecutionTests
     }
 
     [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Private_updates_for_another_pair_or_contract_do_not_change_the_cached_order(GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Add("O-1");
+        bool spot = product == GateProductType.Spot;
+        string cancel = spot
+            ? GatePayloads.SpotOrder("t-O-1", "closed", "1", "cancelled")[..^1] + ",\"event\":\"finish\"}"
+            : GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", left: 500, finishAs: "cancelled");
+        string trade = spot
+            ? JsonSerializer.Serialize(new { text = "t-O-1", currency_pair = "BTC_USDT", order_id = 1, id = 42, amount = ".01", price = "83000", side = "buy", create_time_ms = 1790350000100L })
+            : JsonSerializer.Serialize(new { text = "t-O-1", contract = "BTC_USDT", order_id = 1, id = 42, size = 100, price = "83000", create_time = 1790350000.1m });
+
+        f.Push("HandleOrderChange", cancel.Replace("BTC_USDT", "ETH_USDT", StringComparison.Ordinal));
+        f.Push("HandleUserTrade", trade.Replace("BTC_USDT", "ETH_USDT", StringComparison.Ordinal));
+        Assert.Empty(f.Sink.AllOrderEvents);
+
+        f.Push("HandleUserTrade", trade);
+        var fill = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(_btc, fill.MarketKey);
+        Assert.Equal(new TradeId("42"), fill.TradeId);
+    }
+
+    [Theory]
     [InlineData(GateProductType.Futures)]
     [InlineData(GateProductType.Spot)]
     public async Task A_trade_identifies_both_legs_but_each_leg_is_recorded_once(GateProductType product)
