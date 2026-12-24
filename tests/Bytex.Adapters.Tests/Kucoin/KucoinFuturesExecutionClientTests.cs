@@ -195,6 +195,50 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Order_status_report_verifies_market_and_order_identity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        const string byClientPath = "/api/v1/orders/byClientOid";
+        const string byIdPath = "/api/v1/orders/231";
+        var id = new ClientOrderId("C-1");
+        var venue = new VenueOrderId("231");
+        var notFound = KucoinPayloads.Error("400100", "Unknown clientOid");
+
+        string byClientReply = KucoinPayloads.Envelope("""{"symbol":"XBTUSDTM","id":"231","clientOid":"C-1","type":"limit","side":"buy","size":12}""");
+        string byIdReply = notFound;
+        rig.Routes.On("GET", byClientPath, _ => StubResponse.Json(byClientReply));
+        rig.Routes.On("GET", byIdPath, _ => StubResponse.Json(byIdReply));
+
+        // Exact match on byClientOid returns the report.
+        OrderStatusReport? matched = await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(rig.Contract.Id, matched!.MarketKey);
+        Assert.Equal(id, matched.ClientOrderId);
+        Assert.Equal(venue, matched.VenueOrderId);
+
+        // byClientOid returning a foreign symbol, wrong clientOid, or wrong venue id is rejected.
+        byClientReply = KucoinPayloads.Envelope("""{"symbol":"DOGEUSDTM","id":"231","clientOid":"C-1","type":"limit","side":"buy","size":12}""");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None));
+
+        byClientReply = KucoinPayloads.Envelope("""{"symbol":"XBTUSDTM","id":"231","clientOid":"C-OTHER","type":"limit","side":"buy","size":12}""");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None));
+
+        byClientReply = KucoinPayloads.Envelope("""{"symbol":"XBTUSDTM","id":"999","clientOid":"C-1","type":"limit","side":"buy","size":12}""");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None));
+
+        // When byClientOid fails, byId rejects foreign symbol, wrong id, or a conflicting non-null clientOid.
+        byClientReply = notFound;
+        byIdReply = KucoinPayloads.Envelope("""{"symbol":"DOGEUSDTM","id":"231","type":"limit","side":"buy","size":12}""");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None));
+
+        byIdReply = KucoinPayloads.Envelope("""{"symbol":"XBTUSDTM","id":"999","type":"limit","side":"buy","size":12}""");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None));
+
+        byIdReply = KucoinPayloads.Envelope("""{"symbol":"XBTUSDTM","id":"231","clientOid":"C-OTHER","type":"limit","side":"buy","size":12}""");
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(rig.Contract.Id, id, venue, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Futures_leverage_and_order_lookup_exclude_spot_pairs()
     {
         await using Rig rig = new(leverage: 2);
