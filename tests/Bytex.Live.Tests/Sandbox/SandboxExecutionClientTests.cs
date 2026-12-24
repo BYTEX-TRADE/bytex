@@ -194,6 +194,31 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
     }
 
+    [Theory]
+    [InlineData(OrderType.Limit)]
+    [InlineData(OrderType.StopMarket)]
+    public async Task Restored_order_prices_must_remain_positive_on_the_instrument_tick(OrderType type)
+    {
+        var order = new SandboxRestoredOrder
+        {
+            ClientOrderId = "O-PROTECT", MarketKey = "bx-market:v2/BINANCE/BTCUSDT",
+            Side = OrderSide.Sell, Type = type, Quantity = 0.1m,
+            Price = type == OrderType.Limit ? 0.004m : null,
+            TriggerPrice = type == OrderType.StopMarket ? 0.004m : null,
+        };
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["1 BTC", "10000 USDT"],
+            Restore = new SandboxRestoreConfig { Orders = [order] },
+        });
+        Assert.Equal(0m, h.Instrument.MakePrice(0.004m).Value);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => h.ConnectAsync());
+
+        Assert.Contains(order.ClientOrderId, failure.Message, StringComparison.Ordinal);
+        Assert.False(h.Client.IsConnected);
+    }
+
     [Fact]
     public async Task Legacy_restore_keeps_balances_without_reusing_a_preexisting_cache_price()
     {
