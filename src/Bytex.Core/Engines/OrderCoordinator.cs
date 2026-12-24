@@ -1011,7 +1011,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        OmsType oms = ResolveOms(order.StrategyId, fill.MarketKey.Venue);
+        OmsType oms = ResolveOms(fill);
         PositionId positionId = ResolvePositionId(order, fill, oms);
         Position? position = _cache.Position(positionId);
         if ((oms == OmsType.Hedging && fill.PositionId is { } supplied && supplied != positionId) ||
@@ -1156,14 +1156,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         return true;
     }
 
-    private OmsType ResolveOms(StrategyId strategyId, Venue venue)
+    private OmsType ResolveOms(OrderFilled fill)
     {
-        if (_omsTypes.TryGetValue(strategyId, out OmsType strategyOms) && strategyOms != OmsType.Unspecified)
+        if (_omsTypes.TryGetValue(fill.StrategyId, out OmsType strategyOms) && strategyOms != OmsType.Unspecified)
         {
             return strategyOms;
         }
 
+        Venue venue = fill.MarketKey.Venue;
         IExecutionClient? client = ClientFor(null, venue);
+        if (client?.AccountId != fill.AccountId)
+        {
+            // An explicitly routed account can use a different position model on the same venue.
+            client = _clients.Values.FirstOrDefault(c => c.Venue == venue && c.AccountId == fill.AccountId) ?? client;
+        }
+
         if (client is not null && client.OmsType != OmsType.Unspecified)
         {
             return client.OmsType;
