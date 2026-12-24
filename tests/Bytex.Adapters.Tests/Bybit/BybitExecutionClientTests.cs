@@ -186,6 +186,19 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task An_amendment_with_nothing_to_change_is_refused_locally_without_sending_a_request()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        ModifyOrder empty = new(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, new ClientOrderId("O-1"), null, null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(empty, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("price", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/amend"));
+    }
+
+    [Fact]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_symbol()
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
