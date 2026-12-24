@@ -1,0 +1,387 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only. Buys after price has held above the daily VWAP for several bars (a reclaim, not a wick through it), only while on-balance volume is rising and +DI is above -DI, and only while price is still inside the +1 sigma VWAP band so the entry is not chasing an extended move. ATR stop, 2R target, breakeven trail after 1R, time stop, loss cooldown and a daily loss cap.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "obv:value",
+      "to": "obvSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveVwap:a"
+    },
+    {
+      "from": "bands:vwap",
+      "to": "aboveVwap:b"
+    },
+    {
+      "from": "aboveVwap:out",
+      "to": "held:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "notExtended:a"
+    },
+    {
+      "from": "bands:upper",
+      "to": "notExtended:b"
+    },
+    {
+      "from": "obvSlope:value",
+      "to": "volumeOk:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "held:out",
+      "to": "entryA:a"
+    },
+    {
+      "from": "notExtended:out",
+      "to": "entryA:b"
+    },
+    {
+      "from": "volumeOk:out",
+      "to": "entryA:c"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entryA:d"
+    },
+    {
+      "from": "entryA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bands:vwap",
+      "to": "buy:stop"
+    },
+    {
+      "from": "bands:vwap",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "id": "ethenxuy-vwap-reclaim-obv",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging-to-trending",
+    "tags": [
+      "vwap",
+      "obv",
+      "reclaim",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "VWAP reclaim with OBV confirmation",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bands",
+      "params": {
+        "k": {
+          "$param": "bandK"
+        },
+        "period": 50
+      },
+      "type": "level.vwapBands"
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv"
+    },
+    {
+      "id": "obvSlope",
+      "params": {
+        "lookback": {
+          "$param": "obvLookback"
+        }
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "aboveVwap",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "held",
+      "params": {
+        "bars": {
+          "$param": "holdBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "notExtended",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volumeOk",
+      "params": {
+        "op": "gt",
+        "value": 0
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "diOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 60
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": 1,
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryA",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "2",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bars held above VWAP before entry",
+      "max": "60",
+      "min": "1",
+      "name": "holdBars",
+      "step": "1",
+      "type": "int",
+      "value": "5"
+    },
+    {
+      "label": "VWAP band width (sigma) - entry must stay inside",
+      "max": "3",
+      "min": "0.5",
+      "name": "bandK",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "OBV slope lookback (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "obvLookback",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Stop buffer below VWAP (ATR)",
+      "max": "2",
+      "min": "0.1",
+      "name": "atrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Target (R multiple)",
+      "max": "5",
+      "min": "1",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "aboveVwap",
+        "held",
+        "notExtended",
+        "volumeOk",
+        "diOk",
+        "entryA",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
