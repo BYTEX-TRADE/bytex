@@ -356,7 +356,7 @@ internal static class ConditionNodes
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_count);
 
-        public void LoadState(JsonElement state) => _count = state.GetInt32();
+        public void LoadState(JsonElement state) => _count = state.ValueKind == JsonValueKind.Number && state.TryGetInt32(out int count) ? count : 0;
 
         public void OnPhaseEntered() => _count = 0;
 
