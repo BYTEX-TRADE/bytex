@@ -830,6 +830,18 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         if (data is Annotation annotation)
         {
+            // The same id again is the same event, moved or corrected: the latest version stands alone. One that arrives
+            // behind a later version is out of date already. An empty id names nothing, so it replaces nothing.
+            if (annotation.Id != Guid.Empty)
+            {
+                if (_annotations.Any(a => a.Id == annotation.Id && a.CreatedTime > annotation.CreatedTime))
+                {
+                    return;
+                }
+
+                _annotations.RemoveAll(a => a.Id == annotation.Id);
+            }
+
             _annotations.Add(annotation);
             long cutoff = Clock.Timestamp.Value - (long)Config.AnnotationWindow.TotalSeconds * UnixNanos.NanosPerSecond;
             _annotations.RemoveAll(a => (a.TsEnd ?? a.EventTime).Value < cutoff);
