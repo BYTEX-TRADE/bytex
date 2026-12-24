@@ -812,14 +812,14 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            if (report.ClientOrderId is { } clientOrderId)
+            if (OrderIdentity(report.ClientOrderId, report.VenueOrderId) is not { } identity)
             {
-                pending.Add(new { instId = Raw(report.MarketKey), clOrdId = clientOrderId.Value });
+                continue;
             }
-            else
-            {
-                pending.Add(new { instId = Raw(report.MarketKey), ordId = report.VenueOrderId.Value });
-            }
+
+            pending.Add(identity.Key == "clOrdId"
+                ? new { instId = Raw(report.MarketKey), clOrdId = identity.Value }
+                : new { instId = Raw(report.MarketKey), ordId = identity.Value });
         }
 
         for (int i = 0; i < pending.Count; i += CancelBatchPage)

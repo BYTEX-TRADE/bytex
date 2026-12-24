@@ -959,6 +959,30 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Cancel_all_uses_venue_order_id_when_client_order_id_is_not_okx_acceptable()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        using JsonDocument pending = JsonDocument.Parse(OkxPayloads.PendingOrders("O1"));
+        string acceptable = pending.RootElement.GetProperty("data")[0].GetRawText();
+        string hyphenated = acceptable.Replace("\"O1\"", "\"ext-order-1\"", StringComparison.Ordinal)
+            .Replace("312269865356374016", "312269865356374017", StringComparison.Ordinal);
+        rig.Routes.On("GET", PendingPath, OkxPayloads.Envelope($"[{acceptable},{hyphenated}]"))
+            .On("POST", CancelBatchPath, OkxPayloads.Envelope("[]"));
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        using JsonDocument batch = JsonDocument.Parse(Assert.Single(rig.Server.RequestsTo(CancelBatchPath)).Body);
+        JsonElement[] items = [.. batch.RootElement.EnumerateArray()];
+        Assert.Equal(2, items.Length);
+        Assert.Equal("O1", items[0].GetProperty("clOrdId").GetString());
+        Assert.False(items[1].TryGetProperty("clOrdId", out _));
+        Assert.Equal("312269865356374017", items[1].GetProperty("ordId").GetString());
+    }
+
+    [Fact]
     public async Task A_refused_cancel_does_not_throw_at_the_caller()
     {
         // The usual reason is an order that has already gone - filled or cancelled - and a node shutting down must
