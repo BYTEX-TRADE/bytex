@@ -1,0 +1,17 @@
+candles 78024, fills 364, replayed end equity 119563.75 USDT
+PASS equity curve: 78024 points compared, largest gap 0 USDT
+PASS fills inside their candle: 364 of 364
+trades closed 182 (stop 77, target 36, clock 69), still open 0, fees 10163.91 USDT, average exposure 9.1 %
+movement used by closed trades, last leg to the exit price included: mean 0.659 budgets (95 % 0.583 to 0.734, 182 trades)
+this run: return 19.56 %, max drawdown 22.63 %, return / drawdown 0.864
+control C, always 9.1 % in the coin, no fees: return 34.70 %, max drawdown 11.12 %, return / drawdown 3.121
+year  return %  max drawdown %  trades closed  fees USDT
+2018     -7.76           13.34             27    1279.08
+2019      6.02           11.20             18     929.59
+2020     28.68            6.73             27    1462.84
+2021     -8.73           19.13             37    2216.32
+2022     -9.08           14.14             15     838.68
+2023     17.29            2.29             16     928.50
+2024     -3.56           11.80             23    1374.19
+2025     -0.85            6.90              9     542.70
+2026      2.11            3.80             10     592.00

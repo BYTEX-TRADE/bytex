@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "sireadell-overdue-trade",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/overdue-trade/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.OverdueTrade.OverdueTradeStrategy",
+      "payload": {
+        "strategyId": "OverdueTrade-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "stopFraction": 0.08,
+        "targetFraction": 0.16,
+        "overdueFactor": 1.0,
+        "riskFraction": 0.02,
+        "maxExposure": 0.25,
+        "exitClock": "movement",
+        "maxBars": 240
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
