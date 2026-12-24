@@ -173,9 +173,31 @@ public abstract class Component : IComponent
 
         if (State is ComponentState.Running or ComponentState.Degraded)
         {
-            Stop();
+            try
+            {
+                Stop();
+            }
+            catch (Exception stopError) when (IsFaulted)
+            {
+                // A failed stop leaves a disposable component that still owns its resources.
+                try
+                {
+                    DisposeCore();
+                }
+                catch (Exception disposeError)
+                {
+                    throw new AggregateException(stopError, disposeError);
+                }
+
+                throw;
+            }
         }
 
+        DisposeCore();
+    }
+
+    private void DisposeCore()
+    {
         Require("dispose", ComponentState.PreInitialized, ComponentState.Ready, ComponentState.Stopped, ComponentState.Faulted);
         Transition(ComponentState.Disposing);
         try
