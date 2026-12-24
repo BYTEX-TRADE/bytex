@@ -189,6 +189,7 @@ What was seen on 24 December 2026, with a pretend million:
 - Killed without warning, it came back with the same positions and the same cash to the cent, and moved nothing twice. Frozen for twelve minutes, it reconnected by itself and sent no order at an old price.
 - For the last six days of November the live feed and the catalog agree on all 1,296 prices and volumes and 1,576 payments of the router's coins. The 150 account ratios of five days agree within 0.2%, and so do the 30 coins of the month.
 - Deribit had switched DVOL off for part of that day. The strategy then goes by the coins' own swings alone.
+- Not seen live by then: a daily decision at its own hour, and a pair that closes or moves. Those rest on the backtest and the tests.
 
 Binance's futures stream dropped between once in seven minutes and four times a minute, and came back by itself each time. On a computer busy with other work the engine also fell behind, and prices came up to 45 seconds late. The strategy therefore waits, for ten minutes at most, while Binance's Bitcoin price is more than three seconds old.
 
