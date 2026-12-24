@@ -415,6 +415,8 @@ bool applies = rates.AppliesTo(instrument);
 ```
 
 Annotations are engine data, so they replay in a backtest as they arrived live.
+The `Id` names the event. Sending it again with the same `Id` moves or corrects
+it: a running document keeps only the version with the latest `CreatedTime`.
 `Provenance` records who classified one, and `IsAiClassified` is true when it
 starts with `ai:`. A document must opt in through
 `modes.live.allowAiAnnotationConditions` before such an annotation may gate a
