@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "sahabatculun78-hub-psar-supertrend-cmo-wide",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "PSAR Supertrend CMO session trend (wide exit)",
+      "payload": {
+        "documentPath": "./examples/community/sahabatculun78-hub-psar-supertrend-cmo-wide/strategy.json",
+        "strategyId": "Sahabatculun78HubPsarSupertrendCmoWide"
+      }
+    }
+  ],
+  "outputDirectory": "./reports/sahabatculun78-hub-psar-supertrend-cmo-wide"
+}
