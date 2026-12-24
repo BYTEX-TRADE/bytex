@@ -15,16 +15,42 @@ versions of the same signal" below).
 
 | Version | Position cap | Return | Max drawdown | PF | Sharpe |
 |---|---|---|---|---|---|
-| **Conservative (official entry, `strategy.json`)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 |
-| Optional amplified (`strategy-amplified-cap35.json`, not official entry) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 |
-| Position-amplified (disclosed figure only, no file) | 40% of balance | +143.54% | 4.47% | 3.76 | — |
+| **Conservative (official entry, `strategy.json`)** | 25% of balance | **+103.49%** | 3.71% | 4.62 | 1.43 |
+| Optional amplified (`strategy-amplified-cap35.json`, not official entry) | 35% of balance | +139.52% | 3.65% | 4.43 | 1.42 |
+| Previous version v3 (conservative cap 25, for comparison) | 25% of balance | +94.57% | 4.06% | 3.73 | 1.32 |
 
-Same entries, same exits, same 96 trades — only the cap differs, so gains
-**and losses scale up together** (2022 bear-year loss -29,660 USDT at cap 25
-vs -37,376 USDT at cap 35; commissions +43%). The amplified version is not
-a better signal.
+Same entries, same exits, same 87 trades — only the cap differs, so gains
+**and losses scale up together** (2022 bear-year loss -17,319 USDT at cap 25
+vs -24,393 USDT at cap 35; commissions 68,402 -> 98,041 USDT, +43%). The
+amplified version is not a better signal. 87 trades is a small sample:
+these figures are in-sample estimates, not a promise of live results.
 
-## Update (2026-12-23): improved version of the same strategy
+## Update (2026-12-24): v4 — two added gates
+
+Same strategy, two entry gates added after testing whether methods that the
+Engine cannot express directly (volatility-target sizing, an efficiency-ratio
+filter) could be approximated with existing Engine nodes. Each approximation
+was run in the Engine on the same real data, neighbourhood-checked, and only
+kept because it beat v3:
+
+- **Extreme-volatility gate: ATR(14) / close < 3%** (no entry when 4h ATR
+  exceeds 3% of price). Alone: +98.63% / drawdown 2.88% (2.75/3.25/3.5%
+  neighbourhood +98.75/+97.88/+96.05 — a plateau, not a point optimum).
+- **Directional-efficiency gate: CMO(48) > 0** (Chande Momentum Oscillator;
+  signed share of up-moves vs total movement over 48 bars must be positive).
+  Alone: +101.19% / PF 4.41 (threshold -5/+5 neighbourhood +97.46/+99.67).
+- Combined v4: **+103.49% / max drawdown 3.71% / PF 4.62 / Sharpe 1.43 /
+  87 positions**, vs v3 +94.57% / 4.06% / PF 3.73 / Sharpe 1.32 /
+  96 positions on identical data, fees and starting balance. The 2022
+  bear-year loss narrowed from -29,660 to -17,319 USDT. Neighbourhood
+  variants (CMO threshold -5/+5, volatility gate 2.75%) give
+  +101.58/+101.88/+102.54%.
+- Honest caveat: trades fall 96 -> 87, so the sample is even smaller and
+  statistical significance is limited; PF 4.62 on 87 trades likely
+  overstates the true edge. v3 figures are kept in the tables above/below
+  for comparison.
+
+## Previous update (2026-12-23): v3, improved version of the same strategy
 
 This is the same strategy idea, re-tuned after seven rounds of validation
 (each candidate change was run in the Engine on the same real data and only
@@ -67,7 +93,9 @@ before choosing this synthesis; weaker variants were discarded on evidence.
 2. Supertrend (10, x3) direction is up.
 3. ADX(14) > 22 — a trend worth paying fees for.
 4. Close within +/-1.5% of EMA(20) — a pullback, not a chase.
-5. Cooldown: 30 bars since the last position closed.
+5. ATR(14) / close < 3% — no entry in extreme volatility.
+6. CMO(48) > 0 — net directional efficiency over 48 bars is positive.
+7. Cooldown: 30 bars since the last position closed.
 
 ## Exit and risk
 
@@ -112,23 +140,23 @@ working directory holding them.
 
 From `result.json` (the Engine's own output for this updated version):
 
-- Orders 197, positions 96 (all closed), win rate 43.8% (42W / 54L)
-- Starting 1,000,000 USDT -> ending 1,945,722.80 USDT (+94.57%)
-- Realized PnL +945,722.80 USDT, commissions 72,216.94 USDT
-  (7.1% of gross profit)
-- Max drawdown 56,023.90 USDT (4.06%), Sharpe 1.32, profit factor 3.73
+- Orders 179, positions 87 (all closed), win rate 47.1% (41W / 46L)
+- Starting 1,000,000 USDT -> ending 2,034,921.77 USDT (+103.49%)
+- Realized PnL +1,034,921.77 USDT, commissions 68,401.61 USDT
+  (6.2% of gross profit)
+- Max drawdown 54,738.61 USDT (3.71%), Sharpe 1.43, profit factor 4.62
 
 Realized PnL by close year (Engine positions):
 
 | Year | Positions | PnL (USDT) |
 |---|---|---|
-| 2020 | 14 | +188,840 |
-| 2021 | 14 | +216,325 |
-| 2022 | 9 | -29,659 |
-| 2023 | 13 | +226,888 |
-| 2024 | 18 | +151,556 |
-| 2025 | 12 | +129,142 |
-| 2026 | 16 | +62,631 |
+| 2020 | 12 | +198,583 |
+| 2021 | 12 | +242,160 |
+| 2022 | 8 | -17,319 |
+| 2023 | 13 | +238,451 |
+| 2024 | 16 | +165,078 |
+| 2025 | 12 | +132,950 |
+| 2026 | 14 | +75,017 |
 
 ## Stress tests and honest notes
 
@@ -141,8 +169,9 @@ absolute numbers differ from the Engine, used for relative robustness):
   to execution timing; live fills will be worse than signal-close fills.
 - Monte Carlo (1,000 reshuffles of the trade sequence): median max
   drawdown 4.05%, 95th percentile 6.54%. Randomly dropping 10% of trades
-  keeps expectancy strongly positive, but PF 3.73 on 96 trades is a
-  small-sample estimate and likely overstates the true edge.
+  keeps expectancy strongly positive, but PF 4.62 on 87 trades (v4; v3 was
+  PF 3.73 on 96 trades) is a small-sample estimate and likely overstates
+  the true edge.
 - Concentration: the best 5 trades are 58.3% of total profit. Removing
   them still leaves +39.42% and PF 2.14 (Engine figures), but returns
   depend on a minority of large trend trades, as trend following does.
@@ -153,7 +182,8 @@ absolute numbers differ from the Engine, used for relative robustness):
 - Cross-asset check: the same logic and parameters on real OKX ETH-USDT
   4h bars give +8.59% / PF 1.20 — same sign, much weaker. The edge is
   partly BTC-specific.
-- 2022 (bear year) still loses (-29,659 USDT, 9 positions). Bear-market
+- 2022 (bear year) still loses (-17,319 USDT, 8 positions; v3 lost
+  -29,660 USDT). Bear-market
   gates strong enough to fix 2022 cost more bull-market profit than they
   saved, so the loss is disclosed rather than tuned away.
 ## Two sizing versions of the same signal (read this before comparing returns)
@@ -161,35 +191,35 @@ absolute numbers differ from the Engine, used for relative robustness):
 The entry/exit signal above is one strategy. It can be run at different
 position caps, and the headline return changes a lot while the signal does
 not change at all. Both versions below were run in the Engine on the same
-real data, same 96 positions, same fees:
+real data, same 87 positions, same fees:
 
 | Version | Position cap | Return | Max drawdown | PF | Sharpe | 2022 PnL | Commissions |
 |---|---|---|---|---|---|---|---|
-| **Conservative (submitted, `strategy.json`)** | 25% of balance | **+94.57%** | 4.06% | 3.73 | 1.32 | -29,660 USDT | 72,217 USDT |
-| Optional amplified (`strategy-amplified-cap35.json`, not official entry) | 35% of balance | +130.52% | 4.02% | 3.76 | 1.34 | -37,376 USDT | 103,167 USDT |
-| Position-amplified (disclosed figure only, no file) | 40% of balance | +143.54% | 4.47% | 3.76 | — | — | — |
+| **Conservative (submitted, `strategy.json`)** | 25% of balance | **+103.49%** | 3.71% | 4.62 | 1.43 | -17,319 USDT | 68,402 USDT |
+| Optional amplified (`strategy-amplified-cap35.json`, not official entry) | 35% of balance | +139.52% | 3.65% | 4.43 | 1.42 | -24,393 USDT | 98,041 USDT |
+| Previous version v3 (conservative cap 25, for comparison) | 25% of balance | +94.57% | 4.06% | 3.73 | 1.32 | -29,660 USDT | 72,217 USDT |
 
 What this means, plainly:
 
-- The amplified versions are **not a better signal**. Same entries, same
-  exits, same 96 trades, PF/Sharpe almost unchanged — only the position
-  size is bigger, so gains **and losses scale up together**: at cap 35 the
-  2022 bear-year loss grows from -29,660 to -37,376 USDT and commissions
-  rise about 43% (72,217 -> 103,167 USDT).
+- The amplified version is **not a better signal**. Same entries, same
+  exits, same 87 trades — only the position size is bigger, so gains
+  **and losses scale up together**: at cap 35 the 2022 bear-year loss
+  grows from -17,319 to -24,393 USDT and commissions rise about 43%
+  (68,402 -> 98,041 USDT).
 - Max drawdown does not rise in proportion in this particular backtest
-  path (4.06% -> 4.02% at cap 35, 4.47% at cap 40). That is a path /
-  compounding effect of this sample, **not evidence that bigger positions
-  are safer**; in a worse path the amplified version's drawdown and losses
-  would be correspondingly larger.
+  path (3.71% -> 3.65% at cap 35). That is a path / compounding effect of
+  this sample, **not evidence that bigger positions are safer**; in a
+  worse path the amplified version's drawdown and losses would be
+  correspondingly larger.
 - The official entry therefore keeps the **conservative cap 25**
-  `strategy.json` and reports **+94.57%**. The cap-35 version is included
+  `strategy.json` and reports **+103.49%**. The cap-35 version is included
   as `strategy-amplified-cap35.json` (identical except
   `maxPercentOfBalance` 25 -> 35, plus its name/description labelling it
   optional amplified, not the official entry) so reviewers can run both
-  files side by side; it was re-run in the Engine from that exact file and
-  reproduces +130.52% / 4.02% max drawdown / PF 3.76 / 96 positions. The
-  cap-40 figure is disclosed only, with no file, so nobody mistakes
-  position-size amplification for signal improvement.
+  files side by side; both files were re-run in the Engine exactly as
+  submitted and reproduce +103.49% / 3.71% / PF 4.62 / 87 positions
+  (cap 25) and +139.52% / 3.65% / PF 4.43 / 87 positions (cap 35), so
+  nobody mistakes position-size amplification for signal improvement.
 - The long 2020-2026 window includes strong BTC trend years, so the
   headline return is not comparable to shorter-window entries. Past
   backtest performance is not a promise of live results.

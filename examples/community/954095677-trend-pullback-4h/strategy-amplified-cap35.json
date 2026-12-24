@@ -9,7 +9,7 @@
       "step": 4
     }
   ],
-  "description": "OPTIONAL AMPLIFIED VERSION - NOT the official entry. Same v3 signal as strategy.json (long-only BTC 4h trend pullback: SMA50/EMA200/SMA300 gates, supertrend up, ADX>22, close within 1.5% of EMA20; 1.5ATR initial stop, 2.75ATR trailing stop, 90-bar time stop, 30-bar cooldown, risk 1%) with only the position cap raised 25% -> 35% of balance. Gains and losses scale up together; this is position amplification, not a better signal. Official submitted version is strategy.json (conservative cap25, +94.57%). This file backtests +130.52% / max drawdown 4.02% on the same data.",
+  "description": "OPTIONAL AMPLIFIED VERSION - NOT the official entry. Same v4 signal as strategy.json (long-only BTC 4h trend pullback: SMA50/EMA200/SMA300 gates, supertrend up, ADX>22, close within 1.5% of EMA20, ATR(14)/close < 3%, CMO(48) > 0; 1.5ATR initial stop, 2.75ATR trailing stop, 90-bar time stop, 30-bar cooldown, risk 1%) with only the position cap raised 25% -> 35% of balance. Gains and losses scale up together; this is position amplification, not a better signal. Official submitted version is strategy.json (conservative cap25, +103.49%). This file backtests +139.52% / max drawdown 3.65% on the same data.",
   "edges": [
     {
       "from": "bars:bars",
@@ -164,12 +164,52 @@
       "to": "entry4:b"
     },
     {
-      "from": "entry4:out",
-      "to": "buy:trigger"
-    },
-    {
       "from": "entry3:out",
       "to": "entry4:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrPct:b"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volLow:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volHigh:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoOk:a"
+    },
+    {
+      "from": "volLow:out",
+      "to": "both:a"
+    },
+    {
+      "from": "cmoOk:out",
+      "to": "both:b"
+    },
+    {
+      "from": "entry4:out",
+      "to": "entry5:a"
+    },
+    {
+      "from": "both:out",
+      "to": "entry5:b"
+    },
+    {
+      "from": "entry5:out",
+      "to": "buy:trigger"
     }
   ],
   "id": "954095677-trend-pullback-4h-amplified-cap35",
@@ -267,10 +307,10 @@
     {
       "id": "cool",
       "params": {
-        "afterAnyClose": true,
         "bars": {
           "$param": "cooldownBars"
-        }
+        },
+        "afterAnyClose": true
       },
       "type": "risk.cooldown"
     },
@@ -320,21 +360,21 @@
     },
     {
       "id": "belowBand",
+      "type": "cond.compare",
       "params": {
         "op": "lt",
         "value": {
           "$param": "bandPct"
         }
-      },
-      "type": "cond.compare"
+      }
     },
     {
       "id": "aboveBand",
+      "type": "cond.compare",
       "params": {
         "op": "gt",
         "value": "-1.5"
-      },
-      "type": "cond.compare"
+      }
     },
     {
       "id": "inBand",
@@ -394,28 +434,74 @@
     },
     {
       "id": "sma300",
+      "type": "ind.sma",
       "params": {
         "period": 300
-      },
-      "type": "ind.sma"
+      }
     },
     {
       "id": "distSma300",
+      "type": "ind.distance",
       "params": {
         "unit": "percent"
-      },
-      "type": "ind.distance"
+      }
     },
     {
       "id": "aboveSma300",
+      "type": "cond.compare",
       "params": {
         "op": "gt",
         "value": "0"
-      },
-      "type": "cond.compare"
+      }
     },
     {
       "id": "entry4",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrPct",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "volLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.03"
+      }
+    },
+    {
+      "id": "volHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.03"
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": 48
+      }
+    },
+    {
+      "id": "cmoOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "both",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry5",
       "type": "cond.all"
     }
   ],
