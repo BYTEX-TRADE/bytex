@@ -86,8 +86,9 @@ something that cannot work.
 
 For paper trading on spot, use the sandbox execution client with the Bitget data client
 instead: `examples/configs/sandbox-bitget-ema-cross.json` is that node (live public
-BTCUSDT spot data, simulated cash account, no key needed), ready to run with
-`bytex run --config`.
+BTCUSDT spot data, simulated cash account, no key needed). Its EMA cross
+strategy is in the examples plugin, so build that into `./plugins` and run it with
+`bytex --plugins ./plugins run --config`.
 
 ## Candles
 
