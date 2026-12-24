@@ -1,0 +1,355 @@
+{
+  "schemaVersion": "2.0",
+  "id": "sahabatculun78-hub-psar-supertrend-cmo-session-w-stop4-tgt3.5",
+  "name": "PSAR Supertrend CMO session trend [w-stop4-tgt3.5]",
+  "description": "Long-only trend continuation: enters only when Parabolic SAR and Supertrend both point up, CMO momentum is positive, and the bar is inside the 07:00-21:00 UTC session window. Protects each position with a 2 ATR stop, 2.5R target, breakeven trail after 1R and a 720-bar time stop. Wide-exit variant: 4 ATR stop, 3.5R target, selected by pre-registered sweep2 (all 18 wide-stop neighbours positive on synthetic sample catalog).",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend",
+      "psar",
+      "supertrend",
+      "cmo",
+      "session"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "psarStep",
+      "type": "decimal",
+      "label": "PSAR step",
+      "value": "0.02",
+      "min": "0.005",
+      "max": "0.1",
+      "step": "0.005"
+    },
+    {
+      "name": "psarMax",
+      "type": "decimal",
+      "label": "PSAR maximum",
+      "value": "0.2",
+      "min": "0.05",
+      "max": "0.5",
+      "step": "0.05"
+    },
+    {
+      "name": "stPeriod",
+      "type": "int",
+      "label": "Supertrend period",
+      "value": "10",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stMult",
+      "type": "decimal",
+      "label": "Supertrend multiplier",
+      "value": "3",
+      "min": "1",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "CMO period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "4",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "3.5",
+      "min": "1",
+      "max": "5",
+      "step": "0.5"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Position size (% of balance)",
+      "value": "20",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "psar",
+      "type": "ind.psar",
+      "params": {
+        "step": {
+          "$param": "psarStep"
+        },
+        "maximum": {
+          "$param": "psarMax"
+        }
+      }
+    },
+    {
+      "id": "supertrend",
+      "type": "ind.supertrend",
+      "params": {
+        "period": {
+          "$param": "stPeriod"
+        },
+        "multiplier": {
+          "$param": "stMult"
+        }
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "stUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "psarUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "cmoPos",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "session",
+      "type": "cond.time.window",
+      "params": {
+        "from": "07:00",
+        "to": "21:00",
+        "days": "mon,tue,wed,thu,fri,sat,sun"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 60,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "psar-supertrend-cmo-session"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 720
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "psar:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "supertrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "supertrend:direction",
+      "to": "stUp:a"
+    },
+    {
+      "from": "psar:direction",
+      "to": "psarUp:a"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoPos:a"
+    },
+    {
+      "from": "stUp:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "psarUp:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "cmoPos:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "session:out",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "entryGate:d"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
