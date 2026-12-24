@@ -158,8 +158,9 @@ The [CLI guide](https://github.com/BYTEX-TRADE/bytex/blob/main/docs/getting-star
 loading plugins and running a node. Match the market and candle series in
 your catalog to the selected configuration. For example, both
 `backtest-ema-cross.json` and `backtest-document.json` use one-minute
-BTCUSDT bars on `SIM`. The `sandbox-binance-ema-cross.json` example uses
-Binance market data and simulated execution.
+BTCUSDT bars on `SIM`. The `sandbox-binance-ema-cross.json` and
+`sandbox-bybit-ema-cross.json` examples use Binance and Bybit market data with
+simulated execution; `sandbox-kucoin-ema-cross.json` does the same for KuCoin.
 
 ## Repository layout
 
