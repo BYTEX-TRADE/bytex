@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "ema-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA reclaim with balance-capped sizing",
+      "payload": {
+        "documentPath": "./examples/community/charry99-ema-reclaim/strategy.json",
+        "strategyId": "EmaReclaim-001",
+        "parameterOverrides": {
+          "fast": 24,
+          "slow": 96
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

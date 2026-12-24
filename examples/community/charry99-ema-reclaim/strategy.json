@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ema-reclaim",
+  "name": "EMA reclaim with balance-capped sizing",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "value": "24",
+      "min": "2",
+      "max": "200"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "value": "96",
+      "min": "5",
+      "max": "400"
+    },
+    {
+      "name": "sizePercent",
+      "type": "decimal",
+      "value": "20",
+      "min": "1",
+      "max": "50"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "fastEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "slowEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "crossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "crossDown",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePercent"
+          },
+          "maxPercentOfBalance": "20"
+        }
+      }
+    },
+    {
+      "id": "exit",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fastEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slowEma:bars"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "crossDown:value"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "crossDown:reference"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "crossDown:out",
+      "to": "exit:trigger"
+    }
+  ]
+}
