@@ -242,9 +242,17 @@ internal static class FlowNodes
         public void LoadState(JsonElement state)
         {
             _due.Clear();
+            if (state.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
             foreach (JsonElement index in state.EnumerateArray())
             {
-                _due.Enqueue(index.GetInt64());
+                if (index.ValueKind == JsonValueKind.Number && index.TryGetInt64(out long dueIndex))
+                {
+                    _due.Enqueue(dueIndex);
+                }
             }
         }
 
