@@ -618,9 +618,14 @@ internal static class ConditionNodes
         public override void Evaluate(EvalContext ctx) => ctx.Set("out", !ctx.Bool("in"));
     }
 
-    private sealed class OnceNode : NodeBase, IPhaseAware, IStatefulNode
+    private sealed class OnceNode : NodeBase, IPhaseAware, IStatefulNode, IWarmupAware
     {
         private bool _fired;
+        private bool _input;
+
+        // The input was already true when the history ended. That signal is not chased, and it is not the shot either:
+        // the next one to rise is.
+        private bool _staleSignal;
 
         public OnceNode(NodeBuildContext ctx)
             : base(ctx)
@@ -631,7 +636,7 @@ internal static class ConditionNodes
         {
             if (P.Bool("resetOnPhaseEntry", true))
             {
-                _fired = false;
+                Rearm();
             }
         }
 
@@ -639,25 +644,45 @@ internal static class ConditionNodes
         {
         }
 
-        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { fired = _fired });
+        public void OnWarmupFinished()
+        {
+            _fired = false;
+            _staleSignal = _input;
+        }
 
-        public void LoadState(System.Text.Json.JsonElement state) => _fired = state.TryGetProperty("fired", out System.Text.Json.JsonElement f) && f.ValueKind == System.Text.Json.JsonValueKind.True;
+        public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { fired = _fired, staleSignal = _staleSignal });
+
+        public void LoadState(System.Text.Json.JsonElement state)
+        {
+            _fired = Flag(state, "fired");
+            _staleSignal = Flag(state, "staleSignal");
+        }
+
+        private static bool Flag(System.Text.Json.JsonElement state, string name) =>
+            state.TryGetProperty(name, out System.Text.Json.JsonElement f) && f.ValueKind == System.Text.Json.JsonValueKind.True;
 
         public override void Evaluate(EvalContext ctx)
         {
             if (ctx.Bool("reset"))
             {
-                _fired = false;
+                Rearm();
             }
 
-            bool input = ctx.Bool("in");
-            bool pass = input && !_fired;
+            _input = ctx.Bool("in");
+            _staleSignal &= _input;
+            bool pass = _input && !_fired && !_staleSignal;
             if (pass)
             {
                 _fired = true;
             }
 
             ctx.Set("out", pass);
+        }
+
+        private void Rearm()
+        {
+            _fired = false;
+            _staleSignal = false;
         }
     }
 }

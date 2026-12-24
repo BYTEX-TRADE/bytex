@@ -793,6 +793,14 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             _warming = false;
         }
 
+        if (!_restored)
+        {
+            foreach (PlannedNode node in plan.Nodes)
+            {
+                (node.Evaluator as IWarmupAware)?.OnWarmupFinished();
+            }
+        }
+
         foreach ((CandleSeries candleSeries, WarmupProgress p) in _warmup.Where(w => w.Value.Needed > 0))
         {
             Dictionary<string, string> values = new(StringComparer.Ordinal) { ["candleSeries"] = candleSeries.ToString(), ["needed"] = p.Needed.ToString(System.Globalization.CultureInfo.InvariantCulture), ["received"] = p.FromHistory.ToString(System.Globalization.CultureInfo.InvariantCulture) };

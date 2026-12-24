@@ -98,6 +98,16 @@ public interface IPhaseAware
     void OnPhaseExited();
 }
 
+/// <summary>
+/// Called once the history has been replayed and before the first live bar. A node that allows something a limited
+/// number of times gives back here what the replay used up, because nothing could be placed from it. A strategy
+/// restored from saved state does not evaluate its nodes over the history, so it does not get this call.
+/// </summary>
+internal interface IWarmupAware
+{
+    void OnWarmupFinished();
+}
+
 /// <summary>What the runtime lets nodes do: read state and trade through the owning strategy.</summary>
 public interface IStrategyServices
 {
