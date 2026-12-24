@@ -786,6 +786,49 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task Futures_order_status_report_verifies_market_and_order_identity()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        const string path = "/api/v4/futures/usdt/orders/900000001";
+        string payload = GatePayloads.FuturesOrder("t-O-1", 500);
+        rig.Routes.On("GET", path, _ => StubResponse.Json(payload));
+
+        // Exact match returns the report.
+        OrderStatusReport? matched = await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("900000001"),
+            CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(rig.Traded.Id, matched!.MarketKey);
+        Assert.Equal(new ClientOrderId("O-1"), matched.ClientOrderId);
+        Assert.Equal(new VenueOrderId("900000001"), matched.VenueOrderId);
+
+        // Wrong client order id is rejected.
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-OTHER"),
+            new VenueOrderId("900000001"),
+            CancellationToken.None));
+
+        // Foreign contract is rejected.
+        payload = GatePayloads.FuturesOrder("t-O-1", 500).Replace("\"BTC_USDT\"", "\"ETH_USDT\"", StringComparison.Ordinal);
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("900000001"),
+            CancellationToken.None));
+
+        // Wrong venue order id is rejected.
+        payload = GatePayloads.FuturesOrder("t-O-1", 500).Replace("900000001", "900000999", StringComparison.Ordinal);
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(
+            rig.Traded.Id,
+            new ClientOrderId("O-1"),
+            new VenueOrderId("900000001"),
+            CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_spot_balance_is_published_on_connect()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
