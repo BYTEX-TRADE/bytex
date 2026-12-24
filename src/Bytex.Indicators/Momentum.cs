@@ -236,3 +236,63 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Bill Williams' market facilitation index: how much price range one unit of volume buys,
+/// (high - low) / volume.
+///
+/// <para>
+/// A rising index means the market is moving further per unit traded; a falling one means volume is
+/// being absorbed without range. It is a ratio of the bar in hand, not an average, so it is defined
+/// from the first bar. A bar with no volume has no facilitation to measure and reads zero rather than
+/// dividing by zero; the range and volume that produced the value are exposed alongside it so a
+/// strategy can tell a quiet bar from an efficient one.
+/// </para>
+///
+/// <para>
+/// It needs the bar's range and volume together, so a single value, a quote and a trade are refused.
+/// Named BWMFI in the factory because MFI is already the money flow index here.
+/// </para>
+/// </summary>
+public sealed class MarketFacilitationIndex : Indicator
+{
+    public MarketFacilitationIndex()
+        : base("BWMFI")
+    {
+    }
+
+    /// <summary>Range per unit of volume for the most recent bar; zero when the bar traded nothing.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The most recent bar's high minus low.</summary>
+    public decimal Range { get; private set; }
+
+    /// <summary>The most recent bar's volume.</summary>
+    public decimal Volume { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        Range = bar.High.Value - bar.Low.Value;
+        Volume = bar.Volume.Value;
+        Value = Volume == 0m ? 0m : Range / Volume;
+        HasInputs = true;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A market facilitation index is range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A market facilitation index needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A market facilitation index needs a bar's range, which a trade does not carry.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        Value = 0m;
+        Range = 0m;
+        Volume = 0m;
+    }
+}
