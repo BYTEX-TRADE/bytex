@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ydchen-hma-psar-dc-runner",
+  "name": "HMA Parabolic SAR Donchian Regime Runner",
+  "description": "Captures sustained directional breakouts on 1h BTCUSDT candles when price breaks above the completed 20-bar Donchian Channel upper band, trades above HMA(21), and Parabolic SAR confirms bullish regime direction. Protected by Donchian-low ATR stops, trailing stops, daily loss limit, and cooldown.",
+  "metadata": {
+    "template": false,
+    "tags": ["breakout", "regime", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "int", "label": "Hull MA period (bars)", "value": "21", "min": "5", "max": "100", "step": "1" },
+    { "name": "psarStep", "type": "decimal", "label": "Parabolic SAR step", "value": "0.02", "min": "0.005", "max": "0.1", "step": "0.005" },
+    { "name": "psarMax", "type": "decimal", "label": "Parabolic SAR maximum", "value": "0.20", "min": "0.05", "max": "0.5", "step": "0.05" },
+    { "name": "dcPeriod", "type": "int", "label": "Donchian Channel period (bars)", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "2", "max": "50", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "ATR stop and trail multiplier", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target in multiples of R", "value": "3.0", "min": "1.0", "max": "10.0", "step": "0.5" },
+    { "name": "trailR", "type": "decimal", "label": "Start trail after R", "value": "1.0", "min": "0.5", "max": "5.0", "step": "0.5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "1.0", "min": "0.1", "max": "5.0", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max order balance ceiling (%)", "value": "25.0", "min": "5.0", "max": "100.0", "step": "1.0" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "8", "min": "1", "max": "50", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "psar", "type": "ind.psar", "params": { "step": { "$param": "psarStep" }, "maximum": { "$param": "psarMax" } } },
+    { "id": "dc", "type": "ind.donchian", "params": { "period": { "$param": "dcPeriod" }, "excludeCurrent": true } },
+    { "id": "breakoutUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveHma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "psarBull", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "regimeSignal", "type": "cond.all" },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "atrMult" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailR" },
+          "to": "atr",
+          "value": { "$param": "atrMult" }
+        },
+        "timeStopBars": 96
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "psar:bars" },
+    { "from": "bars:bars", "to": "dc:bars" },
+    { "from": "bars:close", "to": "breakoutUp:a" },
+    { "from": "dc:upper", "to": "breakoutUp:b" },
+    { "from": "bars:close", "to": "aboveHma:a" },
+    { "from": "hma:value", "to": "aboveHma:b" },
+    { "from": "psar:direction", "to": "psarBull:a" },
+    { "from": "breakoutUp:out", "to": "regimeSignal:a" },
+    { "from": "aboveHma:out", "to": "regimeSignal:b" },
+    { "from": "psarBull:out", "to": "regimeSignal:c" },
+    { "from": "regimeSignal:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "dc:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "dc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Scan", "nodes": ["breakoutUp", "aboveHma", "psarBull", "regimeSignal", "dailyLoss", "cooldown", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}

@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "wma-mfi-roc-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "5 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "WMA Ribbon MFI ROC Pullback",
+      "payload": {
+        "documentPath": "./examples/community/ydchen-wma-mfi-roc-pullback/strategy.json",
+        "strategyId": "WmaMfiRoc-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

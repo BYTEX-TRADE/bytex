@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ydchen-wma-mfi-roc-pullback",
+  "name": "WMA Ribbon MFI ROC Pullback",
+  "description": "Trades trend-following pullback continuations on 1h BTCUSDT candles when WMA(34) stands above WMA(89), price holds above WMA(34), MFI(14) confirms positive money flow above 52, and ROC(10) turns positive. Protected by ATR-buffered stops, trailing stops, daily loss limit, and cooldown.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "pullback", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "wmaFastPeriod", "type": "int", "label": "Fast WMA period (bars)", "value": "34", "min": "5", "max": "100", "step": "1" },
+    { "name": "wmaSlowPeriod", "type": "int", "label": "Slow WMA period (bars)", "value": "89", "min": "20", "max": "300", "step": "1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period (bars)", "value": "14", "min": "2", "max": "50", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI threshold", "value": "52", "min": "30", "max": "80", "step": "1" },
+    { "name": "rocPeriod", "type": "int", "label": "ROC period (bars)", "value": "10", "min": "2", "max": "50", "step": "1" },
+    { "name": "rangeLookback", "type": "int", "label": "Range lookback for stop anchor", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "2", "max": "50", "step": "1" },
+    { "name": "atrMult", "type": "decimal", "label": "ATR stop and trail multiplier", "value": "2.0", "min": "0.5", "max": "5.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Target in multiples of R", "value": "2.5", "min": "1.0", "max": "10.0", "step": "0.5" },
+    { "name": "trailR", "type": "decimal", "label": "Start trail after R", "value": "1.0", "min": "0.5", "max": "5.0", "step": "0.5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (% of balance)", "value": "1.0", "min": "0.1", "max": "5.0", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max order balance ceiling (%)", "value": "25.0", "min": "5.0", "max": "100.0", "step": "1.0" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss limit (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "8", "min": "1", "max": "50", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "wmaFast", "type": "ind.wma", "params": { "period": { "$param": "wmaFastPeriod" } } },
+    { "id": "wmaSlow", "type": "ind.wma", "params": { "period": { "$param": "wmaSlowPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "roc", "type": "ind.roc", "params": { "period": { "$param": "rocPeriod" } } },
+    { "id": "ribbonUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "priceAboveFast", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "mfiOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "rocPositive", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "pullbackSignal", "type": "cond.all" },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "atrMult" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailR" },
+          "to": "atr",
+          "value": { "$param": "atrMult" }
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "wmaFast:bars" },
+    { "from": "bars:bars", "to": "wmaSlow:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "roc:bars" },
+    { "from": "wmaFast:value", "to": "ribbonUp:a" },
+    { "from": "wmaSlow:value", "to": "ribbonUp:b" },
+    { "from": "bars:close", "to": "priceAboveFast:a" },
+    { "from": "wmaFast:value", "to": "priceAboveFast:b" },
+    { "from": "mfi:value", "to": "mfiOk:a" },
+    { "from": "roc:value", "to": "rocPositive:a" },
+    { "from": "ribbonUp:out", "to": "pullbackSignal:a" },
+    { "from": "priceAboveFast:out", "to": "pullbackSignal:b" },
+    { "from": "mfiOk:out", "to": "pullbackSignal:c" },
+    { "from": "rocPositive:out", "to": "pullbackSignal:d" },
+    { "from": "pullbackSignal:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "scan", "name": "Scan", "nodes": ["ribbonUp", "priceAboveFast", "mfiOk", "rocPositive", "pullbackSignal", "dailyLoss", "cooldown", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}

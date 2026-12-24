@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "hma-psar-dc-runner",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "5 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "HMA Parabolic SAR Donchian Regime Runner",
+      "payload": {
+        "documentPath": "./examples/community/ydchen-hma-psar-dc-runner/strategy.json",
+        "strategyId": "HmaPsarDc-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
