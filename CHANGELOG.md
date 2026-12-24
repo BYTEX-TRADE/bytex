@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the TRIX indicator: one-period percentage change in a triple-smoothed EMA; first valid on bar period + 1, zero when the previous triple EMA is zero.
+
 ## [1.0.1]
 
 ### Engine and SDK
