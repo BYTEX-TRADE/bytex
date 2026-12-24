@@ -993,4 +993,47 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Order_status_report_verifies_market_and_order_identity()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        var id = new ClientOrderId("C1");
+        var venue = new VenueOrderId("312269865356374016");
+
+        string reply = OkxPayloads.Envelope("""
+            [
+              {"instType":"SPOT","instId":"ETH-USDT","ordId":"312269865356374016","clOrdId":"C1","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"},
+              {"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"OTHER","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"},
+              {"instType":"SPOT","instId":"BTC-USDT","ordId":"999","clOrdId":"C1","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"},
+              {"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"C1","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"}
+            ]
+            """);
+        rig.Routes.On("GET", OrderPath, _ => StubResponse.Json(reply));
+
+        // Mismatched rows are skipped until the row matching market, clOrdId, and ordId is found.
+        OrderStatusReport? matched = await rig.Client.GenerateOrderStatusReportAsync(_pair, id, venue, CancellationToken.None);
+        Assert.NotNull(matched);
+        Assert.Equal(_pair, matched!.MarketKey);
+        Assert.Equal(id, matched.ClientOrderId);
+        Assert.Equal(venue, matched.VenueOrderId);
+
+        // Foreign symbol or wrong ordId returns null when querying by ordId.
+        reply = OkxPayloads.Envelope("""
+            [{"instType":"SPOT","instId":"ETH-USDT","ordId":"312269865356374016","clOrdId":"","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"}]
+            """);
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(_pair, null, venue, CancellationToken.None));
+
+        reply = OkxPayloads.Envelope("""
+            [{"instType":"SPOT","instId":"BTC-USDT","ordId":"999","clOrdId":"","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"}]
+            """);
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(_pair, null, venue, CancellationToken.None));
+
+        // Adopted-order lookup (synthetic clientOrderId falling back to ordId) rejects a conflicting non-null clOrdId.
+        reply = OkxPayloads.Envelope("""
+            [{"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"OTHER","px":"100","sz":"1","ordType":"limit","side":"buy","tdMode":"cash","accFillSz":"0","state":"live","uTime":"1700000000000","cTime":"1700000000000"}]
+            """);
+        Assert.Null(await rig.Client.GenerateOrderStatusReportAsync(_pair, new ClientOrderId("O-123"), venue, CancellationToken.None));
+    }
 }
