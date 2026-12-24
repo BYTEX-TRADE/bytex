@@ -247,3 +247,75 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Kaufman Adaptive Moving Average. The smoothing constant follows the
+/// efficiency ratio: in a clean trend KAMA tracks price closely, in noise it
+/// barely moves. Seeded with the simple average of the first period, then
+/// KAMA += SC * (price - KAMA) with SC = [ER * (fast - slow) + slow]^2,
+/// fast = 2/3, slow = 2/31 (Kaufman's 2- and 30-period EMA constants).
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    private readonly Queue<decimal> _window = new();
+    private decimal _seedTotal;
+
+    public KaufmanAdaptiveMovingAverage(int period = 10, PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+    }
+
+    /// <summary>The efficiency ratio of the most recent update, 0 (noise) to 1 (clean trend).</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Enqueue(value);
+        if (_window.Count > Period + 1)
+        {
+            _window.Dequeue();
+        }
+
+        HasInputs = true;
+        Count++;
+
+        if (Count < Period)
+        {
+            _seedTotal += value;
+            return;
+        }
+
+        if (Count == Period)
+        {
+            _seedTotal += value;
+            Value = _seedTotal / Period;
+            IsInitialized = true;
+            return;
+        }
+
+        decimal[] prices = [.. _window];
+        decimal change = Math.Abs(value - prices[0]);
+        decimal volatility = 0m;
+        for (int i = 1; i < prices.Length; i++)
+        {
+            volatility += Math.Abs(prices[i] - prices[i - 1]);
+        }
+
+        EfficiencyRatio = volatility == 0m ? 0m : change / volatility;
+        decimal fast = 2m / 3m;
+        decimal slow = 2m / 31m;
+        decimal smoothing = EfficiencyRatio * (fast - slow) + slow;
+        smoothing *= smoothing;
+        Value += smoothing * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        _seedTotal = 0m;
+        EfficiencyRatio = 0m;
+    }
+}
