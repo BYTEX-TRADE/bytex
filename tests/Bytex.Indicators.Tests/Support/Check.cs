@@ -29,6 +29,7 @@ internal static class Check
         RateOfChange roc => [roc.Value],
         Stochastics stoch => [stoch.ValueK, stoch.ValueD],
         OnBalanceVolume obv => [obv.Value],
+        PriceVolumeTrend pvt => [pvt.Value],
         AverageTrueRange atr => [atr.Value],
         BollingerBands bb => [bb.Upper, bb.Middle, bb.Lower, bb.Width],
         KeltnerChannel kc => [kc.Upper, kc.Middle, kc.Lower],

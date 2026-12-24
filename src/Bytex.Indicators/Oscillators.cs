@@ -298,3 +298,65 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Price volume trend: a running total of volume weighted by the percentage change in close,
+/// volume * (close - previous close) / previous close.
+///
+/// <para>
+/// Where on-balance volume adds or subtracts the whole volume on direction alone, this scales the
+/// contribution by how far price actually moved, so a quiet drift accumulates slowly and a sharp move
+/// on volume accumulates fast. The first bar only sets the reference close. A previous close of zero
+/// has no percentage change to measure, so that bar contributes nothing and becomes the new reference.
+/// </para>
+///
+/// <para>
+/// Trades feed it the same way bars do, price as the close and size as the volume. A raw value moves
+/// the reference close but carries no volume, as with on-balance volume; a quote carries no volume
+/// and is refused.
+/// </para>
+/// </summary>
+public sealed class PriceVolumeTrend : Indicator
+{
+    private decimal _lastClose;
+
+    public PriceVolumeTrend()
+        : base("PVT")
+    {
+    }
+
+    /// <summary>The running total since construction or the last reset.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Add(bar.Close.Value, bar.Volume.Value);
+
+    public override void Update(TradeTick tick) => Add(tick.Price.Value, tick.Size.Value);
+
+    public override void UpdateRaw(decimal value)
+    {
+        _lastClose = value;
+        HasInputs = true;
+    }
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A price volume trend needs volume, which a quote does not carry.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+
+    private void Add(decimal close, decimal volume)
+    {
+        if (HasInputs && _lastClose != 0m)
+        {
+            Value += volume * (close - _lastClose) / _lastClose;
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = true;
+    }
+}
