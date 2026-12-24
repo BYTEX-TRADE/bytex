@@ -46,6 +46,21 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
     }
 
+    [Fact]
+    public async Task Post_only_combined_with_IOC_is_refused_locally()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder limit = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.01m), rig.Px(100m), TimeInForce.Ioc, postOnly: true));
+        await rig.SubmitAsync(limit);
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
+
+        StopLimitOrder stopLimit = rig.Track(rig.Orders.StopLimit(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.01m), rig.Px(90m), rig.Px(95m), timeInForce: TimeInForce.Ioc, postOnly: true));
+        await rig.SubmitAsync(stopLimit);
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
+    }
+
     [Theory]
     [InlineData(TriggerType.LastPrice, "TP")]
     [InlineData(TriggerType.MarkPrice, "MP")]

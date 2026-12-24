@@ -543,8 +543,13 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                     throw new ArgumentException($"Unsupported KuCoin futures limit duration {order.TimeInForce}.", nameof(order));
             }
 
-            if (order.IsPostOnly && order.TimeInForce is not TimeInForce.Ioc)
+            if (order.IsPostOnly)
             {
+                if (order.TimeInForce == TimeInForce.Ioc)
+                {
+                    throw new ArgumentException("KuCoin futures cannot combine post-only with IOC.", nameof(order));
+                }
+
                 body["postOnly"] = true;
             }
         }
