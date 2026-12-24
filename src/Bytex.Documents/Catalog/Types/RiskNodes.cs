@@ -936,8 +936,9 @@ internal static class RiskNodes
 
         public void LoadState(JsonElement state)
         {
-            _until = state.GetProperty("until").Deserialize<long?>();
-            _pendingTrigger = state.GetProperty("pending").GetBoolean();
+            _until = state.TryGetProperty("until", out JsonElement until) && until.ValueKind == JsonValueKind.Number
+                ? until.GetInt64() : null;
+            _pendingTrigger = state.TryGetProperty("pending", out JsonElement pending) && pending.ValueKind == JsonValueKind.True;
         }
 
         public CooldownNode(NodeBuildContext ctx)
