@@ -1,3 +1,4 @@
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
@@ -219,5 +220,44 @@ public class OrderPolicyModifyOrderTests
         Assert.Empty(h.Forwarded);
         Assert.Single(h.ModifyRejected);
         Assert.Equal(.4m, order.LeavesQuantity.Value);
+    }
+
+    [Theory]
+    [InlineData(null, "49500.00")]
+    [InlineData("1.900", null)]
+    public void The_per_order_cap_does_not_stop_a_reduce_only_order_from_being_amended(string? quantity, string? trigger)
+    {
+        // A 2 BTC long built from orders under the cap: its stop is worth about 98,000 and is accepted, because a
+        // reduce-only order is not held to the cap. Moving that same stop, or making it smaller, cannot be refused.
+        RiskHarness h = Capped();
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "2.000", "50000.00");
+        StopMarketOrder stop = StopMarketOrder.Create(
+            TestOrders.Params("O-1", TestIds.BtcUsdt, OrderSide.Sell, "2.000", reduceOnly: true), Price.Parse("49000.00"));
+        Assert.Same(h.Submit(stop), Assert.Single(h.Forwarded));
+        h.Forwarded.Clear();
+        h.AddAccepted(stop);
+
+        ModifyOrder command = h.Modify(stop, quantity: quantity, trigger: trigger);
+
+        Assert.Empty(h.ModifyRejected);
+        Assert.Same(command, Assert.Single(h.Forwarded));
+    }
+
+    [Fact]
+    public void The_per_order_cap_still_stops_an_opening_order_from_being_amended_past_it()
+    {
+        RiskHarness h = Capped();
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+
+        h.Modify(order, quantity: "1.001");
+
+        AssertRejected(h, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
+    }
+
+    private static RiskHarness Capped()
+    {
+        RiskHarness h = new(new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 50_000m } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        return h;
     }
 }
