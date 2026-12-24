@@ -77,10 +77,7 @@ public abstract class Account
 
         // Build the snapshot before mutating balances. An ambiguous duplicate cannot partly apply an update.
         var securities = state.Securities?.ToDictionary(row => row.MarketKey);
-        foreach (AccountBalance balance in state.Balances)
-        {
-            _balances[balance.Currency] = balance;
-        }
+        UpdateBalances(state.Balances);
 
         _securities = securities ?? _securities;
         _events.Add(state);
@@ -92,6 +89,13 @@ public abstract class Account
     public void UpdateBalance(AccountBalance balance)
     {
         ArgumentNullException.ThrowIfNull(balance);
+        // Currency equality is by code. Overwriting the value alone keeps the old key in Currencies.
+        if (_balances.TryGetValue(balance.Currency, out AccountBalance? previous) &&
+            !previous.Currency.IsSameDefinition(balance.Currency))
+        {
+            _balances.Remove(balance.Currency);
+        }
+
         _balances[balance.Currency] = balance;
     }
 
@@ -99,7 +103,7 @@ public abstract class Account
     {
         foreach (AccountBalance balance in balances)
         {
-            _balances[balance.Currency] = balance;
+            UpdateBalance(balance);
         }
     }
 

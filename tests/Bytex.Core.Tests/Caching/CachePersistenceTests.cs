@@ -220,6 +220,40 @@ public class CachePersistenceTests
         Assert.Equal(["AddCurrency:USDY:6", "AddAccount:BINANCE-001"], db.Calls);
     }
 
+    [Theory]
+    [InlineData("report")]
+    [InlineData("single")]
+    [InlineData("batch")]
+    public void A_balance_precision_correction_reaches_the_currency_store_on_every_update_path(string path)
+    {
+        FakeDatabase db = new();
+        Cache cache = new(new CacheConfig { Persist = true }, db);
+        Currency original = new("XPRC", 2, 0, "Token", CurrencyType.Crypto);
+        Currency revised = new("XPRC", 6, 0, "Token", CurrencyType.Crypto);
+        CashAccount account = new(TestEvents.CashState(TestIds.BinanceAccount, (original, 1m, 0m)));
+        cache.AddAccount(account);
+        db.Calls.Clear();
+
+        AccountState report = TestEvents.CashState(account.Id, (revised, 1.234567m, 0m));
+        switch (path)
+        {
+            case "report":
+                account.Apply(report);
+                break;
+            case "single":
+                account.UpdateBalance(report.Balances[0]);
+                break;
+            case "batch":
+                account.UpdateBalances(report.Balances);
+                break;
+        }
+
+        cache.UpdateAccount(account);
+        Assert.Equal(["AddCurrency:XPRC:6", "UpdateAccount:BINANCE-001"], db.Calls);
+        Assert.True(Assert.Single(account.Currencies).IsSameDefinition(revised));
+        Assert.Equal(1.234567m, account.BalanceTotal(original)!.Value.Amount);
+    }
+
     [Fact]
     public void A_balance_in_a_new_currency_is_written_on_an_update_and_not_only_on_the_first_state()
     {
