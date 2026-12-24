@@ -351,4 +351,20 @@ public class OrderPolicyLimitsTests
         h.Submit(TestOrders.Limit("B", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
         Assert.Single(h.Forwarded);
     }
+
+    [Fact]
+    public void Opposing_off_market_limit_order_cannot_bypass_max_exposure_limit()
+    {
+        // Account holds +0.020 BTC ($1,000 at $50k mark) with MaxExposure = $1,000.
+        // An opposing Sell Limit for 0.060 BTC at $20,000 would flip to -0.040 BTC ($2,000 at mark).
+        // Valuing the reversed leg at the off-market limit price ($20k) would understate exposure as $800 and allow it.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Thousand) } });
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.020", "50000.00");
+        Price50k(h);
+
+        h.Submit(TestOrders.Limit("O-FLIP", TestIds.BtcUsdt, OrderSide.Sell, "0.060", "20000.00"));
+
+        AssertDenied(h, "EXPOSURE_LIMIT");
+        Assert.Equal(1, h.Engine.ExposureLimitDeniedCount);
+    }
 }

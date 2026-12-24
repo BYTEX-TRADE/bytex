@@ -1041,8 +1041,23 @@ public sealed class OrderPolicy : Component
             return notional;
         }
 
-        Money closed = instrument.NotionalValue(new Quantity(Math.Abs(held), instrument.SizePrecision), px);
-        decimal remaining = Math.Abs(value.Amount - closed.Amount);
+        Price valuationPx = _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid)
+            ?? _cache.Price(order.MarketKey, PriceType.Last)
+            ?? px;
+        decimal remaining;
+        if (order.IsQuoteQuantity)
+        {
+            Money closed = instrument.NotionalValue(new Quantity(Math.Abs(held), instrument.SizePrecision), valuationPx);
+            remaining = Math.Abs(value.Amount - closed.Amount);
+        }
+        else
+        {
+            decimal remainingQty = Math.Abs(order.Quantity.Value - Math.Abs(held));
+            remaining = instrument.NotionalValue(
+                new Quantity(remainingQty, Math.Max(order.Quantity.Precision, instrument.SizePrecision)),
+                valuationPx).Amount;
+        }
+
         decimal carried = _portfolio.NetExposure(instrument.Id)?.Amount ?? 0m;
         return new Money(remaining - carried, value.Currency);
     }
