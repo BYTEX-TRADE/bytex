@@ -48,6 +48,42 @@ public sealed class VenueRecoveryTests
         Assert.Equal(OrderStatus.Filled, first.Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Restoring_an_iceberg_preserves_what_is_left_of_its_current_display(bool shrink)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(7m),
+                sim.Px(99m), displayQuantity: sim.Qty(2m))))
+            .Quote(2000, 98.9m, 99m, size: 1m)
+            .Quote(2100, 100m, 100.1m)
+            .At(2200, s =>
+            {
+                if (shrink)
+                {
+                    s.Modify(order!, quantity: sim.Qty(6m));
+                }
+            })
+            .At(2400, _ =>
+            {
+                var snapshot = sim.Exchange.CaptureDurableState();
+                sim.Exchange.Reset();
+                order = Assert.Single(sim.Exchange.RestoreDurableState(snapshot));
+                sim.Engine.Cache.ReplaceOrder(order);
+            })
+            .Quote(3000, 98.9m, 99m, size: 5m)
+            .Quote(4000, 98.9m, 99m, size: 5m)
+            .Run();
+
+        // The first touch after recovery finishes the old slice. The next touch gets a full one.
+        Assert.Equal([1m, 1m, 2m], sim.Fills(order!).Select(fill => fill.LastQty.Value));
+        Assert.Equal(4m, order!.FilledQuantity.Value);
+        Assert.Equal(shrink ? 2m : 3m, order.LeavesQuantity.Value);
+    }
+
     [Fact]
     public void Restoring_a_partial_bid_locks_only_the_unfilled_notional_and_fees()
     {

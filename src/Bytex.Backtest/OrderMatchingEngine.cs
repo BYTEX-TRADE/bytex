@@ -767,6 +767,41 @@ internal sealed class OrderMatchingEngine
         {
             _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;
         }
+
+        if (order.DisplayQuantity is { IsPositive: true } display && !order.FilledQuantity.IsZero)
+        {
+            RestoreDisplay(order, display.Value);
+        }
+    }
+
+    private void RestoreDisplay(Order order, decimal display)
+    {
+        // Only maker fills spend the visible slice. Repricing or growing the order starts a new one.
+        decimal left = display;
+        Quantity quantity = order.InitEvent.Quantity;
+        Price? price = OrderUnpacker.FromInitialized(order.InitEvent).Price;
+        foreach (OrderEvent e in order.Events)
+        {
+            if (e is OrderUpdated update)
+            {
+                if (update.Quantity > quantity || (update.Price is { } amended && amended != price))
+                {
+                    left = display;
+                }
+
+                quantity = update.Quantity;
+                price = update.Price ?? price;
+            }
+            else if (e is OrderFilled { LiquiditySide: LiquiditySide.Maker } fill)
+            {
+                left = fill.LastQty.Value >= left ? display : left - fill.LastQty.Value;
+            }
+        }
+
+        if (left < display)
+        {
+            _displayLeft[order.ClientOrderId] = left;
+        }
     }
 
     public void ProcessModify(Order order, Quantity? quantity, Price? price, Price? triggerPrice, UnixNanos ts)
