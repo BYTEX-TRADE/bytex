@@ -127,6 +127,35 @@ public class OrderScheduleTests
         Assert.Equal(2, h.Cache.OrdersForExecSpawn(parent.ClientOrderId).Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Scheduled_children_skip_client_ids_already_owned_by_cached_orders(bool useHyphens)
+    {
+        using TradingRuntimeHarness h = new();
+        SplitAlgorithm split = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(split);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, UseHyphensInClientOrderIds = useHyphens });
+        string prefix = useHyphens ? "Rebalance-E" : "RebalanceE";
+        Order existing = TestOrders.Limit(prefix + "1", TestIds.EthUsdt, OrderSide.Sell, "2.000", "2500.00", TestIds.OtherStrategy);
+        h.Cache.AddOrder(existing);
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            orderScheduleId: split.OrderScheduleId, clientOrderId: new ClientOrderId("Rebalance"));
+
+        strategy.DoSubmit(parent);
+
+        Assert.Equal(2, h.Cache.OrdersForExecSpawn(parent.ClientOrderId).Count);
+        Assert.Equal([prefix + "2", prefix + "3"], h.Client.Received<SubmitOrder>().Select(s => s.Order.ClientOrderId.Value));
+        Assert.All(split.Children, child =>
+        {
+            Assert.Same(child, h.Cache.Order(child.ClientOrderId));
+            h.Accept(child);
+            Assert.Equal(OrderStatus.Accepted, child.Status);
+        });
+        Assert.Same(existing, h.Cache.Order(existing.ClientOrderId));
+        Assert.Equal(OrderStatus.Initialized, existing.Status);
+    }
+
     [Fact]
     public void Spawn_numbering_is_per_parent()
     {
