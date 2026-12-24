@@ -578,7 +578,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        if (command.OrderSide is not null)
+        if (command.OrderSide is not null || Services.Cache.Orders(Venue, command.MarketKey).Any(order =>
+            order.StrategyId != command.StrategyId && (order.IsOpen || order.Status == OrderStatus.Submitted)))
         {
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
             return;

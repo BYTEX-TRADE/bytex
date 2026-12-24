@@ -185,6 +185,38 @@ public sealed class BybitExecutionClientTests
         Assert.Equal("The order remains unchanged", ((OrderModifyRejected)rig.Sink.AllOrderEvents[2]).Reason);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_Bybit_spot_cancel_all_does_not_clear_the_orders_of_another_strategy(bool acknowledged)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Spot);
+        rig.Routes.On("POST", "/v5/order/cancel-all", BybitPayloads.Envelope("{\"list\":[]}"))
+            .On("POST", "/v5/order/cancel", _ok);
+        Bytex.Core.Trading.OrderFactory other = new(rig.TradingRuntime.Services.ModuleHostId, new StrategyId("Peer-002"), rig.TradingRuntime.Clock);
+        var own = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(24_000m));
+        var peer = other.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(26_000m));
+        TrackedOrders.Accept(own, rig.Client.AccountId, "901");
+        if (acknowledged)
+        {
+            TrackedOrders.Accept(peer, rig.Client.AccountId, "902");
+        }
+        else
+        {
+            peer.Apply(new OrderSubmitted(peer.ModuleHostId, peer.StrategyId, peer.MarketKey,
+                peer.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        }
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(own);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(peer);
+
+        await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId,
+            BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/cancel-all"));
+        BybitExecRig.AssertBody(Assert.Single(rig.Server.RequestsTo("/v5/order/cancel")),
+            $"orderLinkId={own.ClientOrderId.Value};orderFilter=StopOrder", string.Empty);
+    }
+
     [Fact]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_symbol()
     {
