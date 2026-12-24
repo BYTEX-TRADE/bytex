@@ -787,10 +787,17 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        if (clientOrderId is null && venueOrderId is null)
+        {
+            return null;
+        }
+
         // The platform has no by-id order endpoint, so the open orders are read and the one asked for is picked out.
         IReadOnlyList<OrderStatusReport> open = await GenerateOrderStatusReportsAsync(marketKey, null, null, openOnly: true, ct).ConfigureAwait(false);
         return open.FirstOrDefault(r =>
-            (clientOrderId is { } c && r.ClientOrderId == c) || (venueOrderId is { } v && r.VenueOrderId == v));
+            r.MarketKey == marketKey
+            && (clientOrderId is null || r.ClientOrderId == clientOrderId)
+            && (venueOrderId is null || r.VenueOrderId == venueOrderId));
     }
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
