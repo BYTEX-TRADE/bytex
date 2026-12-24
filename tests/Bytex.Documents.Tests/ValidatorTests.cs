@@ -163,6 +163,7 @@ public class ValidatorTests
 
     [Theory]
     [InlineData("ind.linreg", """{"period":1}""", """{"period":2}""")]
+    [InlineData("ind.chop", """{"period":1}""", """{"period":2}""")]
     [InlineData("ind.psar", """{"maximum":0.01}""", """{"maximum":0.02}""")]
     [InlineData("ind.psar", """{"step":1}""", """{"step":1,"maximum":1}""")]
     public void Indicator_bounds_match_the_factory(string type, string invalid, string valid)

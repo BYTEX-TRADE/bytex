@@ -235,6 +235,21 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>Choppiness: 100 * log10(sum of the last N true ranges / (highest high - lowest low)) / log10(N).</summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = TrueRange(bars);
+        (decimal?[] upper, decimal?[] lower) = Donchian(bars, period);
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal path = tr.Skip(i - period + 1).Take(period).Sum();
+            result[i] = 100m * Log10ByDigits(path / (upper[i]!.Value - lower[i]!.Value)) / Log10ByDigits(period);
+        }
+
+        return result;
+    }
+
     /// <summary>Bollinger: SMA +/- k population standard deviations (divisor N, as Bollinger defines it).</summary>
     public static (decimal?[] Middle, decimal?[] Upper, decimal?[] Lower) Bollinger(IReadOnlyList<decimal> x, int period, decimal k)
     {
@@ -360,6 +375,32 @@ internal static class Reference
         }
 
         return (upValues, downValues);
+    }
+
+    /// <summary>
+    /// Logarithm one decimal digit at a time, the way it is done by hand: count the tens, raise what is left to the tenth
+    /// power, and count again for the next digit. Slow, and independent of the engine's series.
+    /// </summary>
+    public static decimal Log10ByDigits(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1m);
+        decimal result = 0m;
+        decimal unit = 1m;
+        for (int digit = 0; digit < 25; digit++)
+        {
+            while (value >= 10m)
+            {
+                value /= 10m;
+                result += unit;
+            }
+
+            decimal square = value * value;
+            decimal fourth = square * square;
+            value = fourth * fourth * square;
+            unit /= 10m;
+        }
+
+        return result;
     }
 
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>

@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| Choppiness (`CHOP`) | `ChoppinessIndex(period)`, default 14, at least 2 | `Value`: 0 trending, 100 sideways, higher after a gap |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -40,6 +41,36 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness: what the reading covers
+
+`ChoppinessIndex` (factory name `CHOP`, document node `ind.chop`) reads
+`100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)`
+over the last `period` bars. It measures whether the market is going somewhere,
+not which way.
+
+- `IsInitialized` turns true on bar `period`, and `Value` is zero until then. A
+  period below two is refused, because `log10(1)` is zero.
+- The very first bar has no close before it, so its true range is its high minus
+  its low. From then on each bar's true range includes the gap from the close
+  before it.
+- **It can read above 100.** The first bar of the window counts its gap from a
+  close outside the window, and the high-low range does not. The value is not
+  clamped, so test for `>= 61.8` rather than for a band that ends at 100.
+- **A window with no range reads 100.** Identical bars read 100 however small
+  their range is, so a market that does not move at all is treated the same way.
+- **Feed it bars.** A single value has no height, only the step from the value
+  before it. The first step comes from outside the window, so even a straight
+  line of single values reads above 0 once the window moves: 100 at period 2,
+  and 2.81 at period 14.
+
+Three windows at period 2:
+
+| Window | Close before | Bar 1 (high, low, close) | Bar 2 (high, low, close) | True ranges | High-low range | `Value` |
+|---|---:|---|---|---:|---:|---:|
+| Trending | 10 | 11, 10, 11 | 12, 11, 12 | 1 + 1 = 2 | 12 − 10 = 2 | 0 |
+| Sideways | 10.5 | 11, 10, 10.5 | 11, 10, 10.5 | 1 + 1 = 2 | 11 − 10 = 1 | 100 |
+| After a gap | 13 | 11, 10, 10.5 | 11, 10, 10.5 | 3 + 1 = 4 | 11 − 10 = 1 | 200 |
 
 ### Ichimoku: which cloud
 
@@ -96,9 +127,9 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
+bars, and a document has no book input; the other eight are all available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+`ind.psar`, `ind.ichimoku`, `ind.chop`).
 
 ## Using them in a strategy
 

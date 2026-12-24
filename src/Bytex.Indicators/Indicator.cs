@@ -276,6 +276,41 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    // Math.Log answers with a double, and its last digits may differ between platforms. This stays in decimal, so a
+    // reading taken from it is the same on every machine.
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+
+        // Take out powers of two until the rest is near one, where the series below needs about twenty terms.
+        int twos = 0;
+        while (value > 4m / 3m)
+        {
+            value /= 2m;
+            twos++;
+        }
+
+        while (value < 2m / 3m)
+        {
+            value *= 2m;
+            twos--;
+        }
+
+        // ln(v) = 2 (z + z^3 / 3 + z^5 / 5 + ...) with z = (v - 1) / (v + 1)
+        decimal z = (value - 1m) / (value + 1m);
+        decimal square = z * z;
+        decimal sum = 0m;
+        for (int n = 1; z != 0m; n += 2)
+        {
+            sum += z / n;
+            z *= square;
+        }
+
+        return 2m * sum + twos * Ln2;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)
