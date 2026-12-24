@@ -165,7 +165,7 @@ public sealed class TripleExponentialMovingAverage : MovingAverage
         _ema1.UpdateRaw(value);
         _ema2.UpdateRaw(_ema1.Value);
         _ema3.UpdateRaw(_ema2.Value);
-        Value = 3m * _ema1.Value - 3m * _ema2.Value + _ema3.Value;
+        Value = _ema3.Value + 3m * (_ema1.Value - _ema2.Value);
         HasInputs = true;
         Count++;
         IsInitialized = _ema3.IsInitialized;

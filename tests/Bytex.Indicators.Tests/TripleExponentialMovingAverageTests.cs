@@ -23,6 +23,22 @@ public class TripleExponentialMovingAverageTests
     }
 
     [Fact]
+    public void Preserves_a_large_representable_plateau_without_scaling_overflow()
+    {
+        foreach (decimal plateau in new[] { 5e28m, -5e28m })
+        {
+            TripleExponentialMovingAverage tema = new(3);
+            for (int i = 0; i < 3; i++)
+            {
+                tema.UpdateRaw(plateau);
+                Assert.Equal(plateau, tema.Value);
+            }
+
+            Assert.True(tema.IsInitialized);
+        }
+    }
+
+    [Fact]
     public void Values_match_an_independent_reference_on_the_long_series()
     {
         decimal[] closes = Bytex.Indicators.Tests.Support.Series.Closes;
