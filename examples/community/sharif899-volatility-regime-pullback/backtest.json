@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "sharif899-volatility-regime-pullback", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "OKX", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volatility Regime Pullback",
+      "payload": { "documentPath": "./examples/community/sharif899-volatility-regime-pullback/strategy.json", "strategyId": "VolatilityRegimePullback-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
