@@ -207,6 +207,16 @@ class Bytex.Indicators.RelativeStrengthIndex : Bytex.Indicators.Indicator, Bytex
     Reset() -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
     Value : System.Decimal { get; }
+class Bytex.Indicators.StochasticRelativeStrengthIndex : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 rsiPeriod = 14, System.Int32 rangePeriod = 14, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultRangePeriod = 14 : System.Int32
+    DefaultRsiPeriod = 14 : System.Int32
+    RangePeriod : System.Int32 { get; }
+    Reset() -> System.Void
+    RsiPeriod : System.Int32 { get; }
+    RsiValue : System.Decimal { get; }
+    UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
 class Bytex.Indicators.RollingWindow
     .ctor(System.Int32 capacity)
     Add(System.Decimal value) -> System.Void
