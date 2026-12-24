@@ -312,6 +312,21 @@ public sealed class GateExecutionClientTests
         Assert.Equal("ioc", body.GetProperty("tif").GetString());
     }
 
+    [Theory]
+    [InlineData(GateProductType.Futures)]
+    [InlineData(GateProductType.Delivery)]
+    public async Task A_derivative_iceberg_sends_the_visible_slice_in_unsigned_contracts(GateProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        await rig.SubmitAsync(rig.Track(rig.Orders.Limit(
+            rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(83_000m), displayQuantity: rig.Qty(0.01m))));
+
+        JsonElement body = rig.Body(rig.Prefix + "/orders");
+        Assert.Equal(-500, body.GetProperty("size").GetInt64());
+        Assert.True(body.TryGetProperty("iceberg", out JsonElement visible), "Missing iceberg contract count");
+        Assert.Equal(100, visible.GetInt64());
+    }
+
     [Fact]
     public async Task A_derivative_limit_order_carries_its_price_and_its_time_in_force()
     {
@@ -321,6 +336,7 @@ public sealed class GateExecutionClientTests
 
         JsonElement body = rig.Body(rig.Prefix + "/orders");
         Assert.Equal("83000.0", body.GetProperty("price").GetString());
+        Assert.False(body.TryGetProperty("iceberg", out _));
 
         // "poc" is pending-or-cancelled, which is post-only by the venue's name for it.
         Assert.Equal("poc", body.GetProperty("tif").GetString());
