@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "2.0",
+  "id": "supertrend-cmo-regime",
+  "name": "Supertrend + CMO Linear-Slope Trend Regime",
+  "description": "Enters long only when Supertrend is bullish (direction > 0), Chande Momentum Oscillator confirms positive buying dominance (CMO > 15), and a 20-bar linear regression slope is strictly positive. Protects each position with a Supertrend-anchored ATR stop, 2.5R reward-to-risk target, 1R breakeven trail, and 120-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["supertrend", "cmo", "linreg", "trending", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "stPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "stMult", "type": "decimal", "label": "Supertrend multiplier", "value": "3.0", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "cmoMin", "type": "decimal", "label": "CMO momentum floor", "value": "15", "min": "0", "max": "60", "step": "5" },
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.5", "min": "0.01", "max": "5", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "st", "type": "ind.supertrend", "params": { "period": { "$param": "stPeriod" }, "multiplier": { "$param": "stMult" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": 14 } },
+    { "id": "lr", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "cmoStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "cmoMin" } } },
+    { "id": "slopePos", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "setup", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "size" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0.5" } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "lr:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "st:direction", "to": "stUp:a" },
+    { "from": "cmo:value", "to": "cmoStrong:a" },
+    { "from": "lr:slope", "to": "slopePos:a" },
+    { "from": "stUp:out", "to": "setup:a" },
+    { "from": "cmoStrong:out", "to": "setup:b" },
+    { "from": "slopePos:out", "to": "setup:c" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "st:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["stUp", "cmoStrong", "slopePos", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
