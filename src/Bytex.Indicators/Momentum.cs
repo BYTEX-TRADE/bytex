@@ -236,3 +236,98 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// DeMarker indicator (Tom DeMark): compares each bar's high and low expansion against the previous
+/// bar, averaged over a period, on a 0-100 scale.
+///
+/// <para>
+/// DeMax is the rise in the high when the high rises, else zero; DeMin is the fall in the low when the
+/// low falls, else zero. The value is SMA(DeMax) / (SMA(DeMax) + SMA(DeMin)) * 100, so it reads high
+/// when highs keep expanding and low when lows keep expanding. A window where neither side expanded
+/// at all has no direction to report, so the value is the neutral midpoint rather than a division by
+/// zero. The first bar only sets the reference high and low, so the first value arrives after
+/// period + 1 bars.
+/// </para>
+///
+/// <para>
+/// It needs a bar's high and low together, so a single value, a quote and a trade are refused.
+/// </para>
+/// </summary>
+public sealed class DeMarker : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _deMax;
+    private readonly RollingWindow _deMin;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private bool _hasPrevious;
+
+    public DeMarker(int period = DefaultPeriod)
+        : base($"DEM({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _deMax = new RollingWindow(period);
+        _deMin = new RollingWindow(period);
+    }
+
+    public int Period => _deMax.Capacity;
+
+    /// <summary>Value from 0 to 100; 50 when neither highs nor lows expanded over the window.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        HasInputs = true;
+        if (!_hasPrevious)
+        {
+            _previousHigh = bar.High.Value;
+            _previousLow = bar.Low.Value;
+            _hasPrevious = true;
+            return;
+        }
+
+        _deMax.Add(bar.High.Value > _previousHigh ? bar.High.Value - _previousHigh : 0m);
+        _deMin.Add(bar.Low.Value < _previousLow ? _previousLow - bar.Low.Value : 0m);
+        _previousHigh = bar.High.Value;
+        _previousLow = bar.Low.Value;
+
+        if (!_deMax.IsFull)
+        {
+            return;
+        }
+
+        // Recompute from the active samples so an expired expansion cannot leave a residual.
+        decimal deMax = 0m;
+        decimal deMin = 0m;
+        for (int i = 0; i < Period; i++)
+        {
+            deMax += _deMax[i];
+            deMin += _deMin[i];
+        }
+
+        Value = DecimalMath.Share(deMax, deMin, difference: false) * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A DeMarker indicator is high and low expansion, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A DeMarker indicator needs a bar's high and low, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A DeMarker indicator needs a bar's high and low, which a trade does not carry.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _deMax.Clear();
+        _deMin.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+}

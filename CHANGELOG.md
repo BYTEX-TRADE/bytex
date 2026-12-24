@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the DeMarker (`DEM`) indicator: high/low expansion averaged over a period, on a 0-100 scale.
+
 ## [1.0.1]
 
 ### Engine and SDK
