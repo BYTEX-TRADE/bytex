@@ -759,7 +759,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
             foreach (JsonElement o in data.EnumerateArray())
             {
-                if (ParseOrder(o) is { } report)
+                if (ParseOrder(o) is { } report && (marketKey is null || report.MarketKey == marketKey.Value))
                 {
                     reports.Add(report);
                 }
@@ -777,7 +777,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             foreach (JsonElement o in items.EnumerateArray())
             {
-                if (ParseOrder(o, stopOrder: true) is { } report)
+                if (ParseOrder(o, stopOrder: true) is { } report && (marketKey is null || report.MarketKey == marketKey.Value))
                 {
                     reports.Add(report);
                 }
