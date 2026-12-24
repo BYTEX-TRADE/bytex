@@ -237,7 +237,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
-        if (Find(marketKey) is not { } instrument)
+        if (Find(marketKey) is not { } instrument
+            || (o.Str("symbol") is { Length: > 0 } symbol && symbol != Raw(marketKey)))
         {
             return;
         }
@@ -335,7 +336,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         Order? order = clientOrderId is { } id
             ? Services.Cache.Order(id)
             : OrderPlacedHere(o.Str("clientOid"), venueId);
-        if (order is null || !IsContractOrder(order) || venueId.Length == 0)
+        if (order is null || !IsContractOrder(order) || venueId.Length == 0
+            || (o.Str("symbol") is { Length: > 0 } symbol && symbol != Raw(order.MarketKey)))
         {
             return;
         }

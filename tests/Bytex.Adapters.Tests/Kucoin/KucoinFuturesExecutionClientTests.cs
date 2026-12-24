@@ -59,6 +59,32 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task A_private_match_or_stop_for_a_different_KuCoin_contract_cannot_change_a_local_order()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var market = rig.Track(rig.Orders.Market(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.084m)));
+        var stop = rig.Orders.StopMarket(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.02m), rig.Px(80_000m));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "9801");
+        rig.Track(stop);
+        var receive = OfflineVenue.Delegate<Func<string, Task>>(rig.Client, "HandleMessageAsync");
+        string match = Match(market.ClientOrderId, "84", "1944971621109");
+        const string trigger = """
+            {"topic":"/contractMarket/advancedOrders","type":"message","data":
+             {"type":"triggered","symbol":"XBTUSDTM","orderId":"9801","ts":1730206271616000000}}
+            """;
+
+        await receive(match.Replace("XBTUSDTM", "ETHUSDTM", StringComparison.Ordinal));
+        await receive(trigger.Replace("XBTUSDTM", "ETHUSDTM", StringComparison.Ordinal));
+        Assert.Empty(rig.Sink.AllOrderEvents);
+
+        await receive(match);
+        await receive(trigger);
+        Assert.Collection(rig.Sink.AllOrderEvents,
+            e => Assert.Equal(market.ClientOrderId, Assert.IsType<OrderFilled>(e).ClientOrderId),
+            e => Assert.Equal(stop.ClientOrderId, Assert.IsType<OrderTriggered>(e).ClientOrderId));
+    }
+
+    [Fact]
     public async Task Restored_stop_receives_its_trigger()
     {
         await using Rig rig = await new Rig().ConnectAsync();
