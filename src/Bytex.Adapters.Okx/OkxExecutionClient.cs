@@ -857,7 +857,16 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             JsonElement data = await _http.GetSignedAsync(OrderPath, query, ct).ConfigureAwait(false);
             foreach (JsonElement o in Rows(data))
             {
-                return ParseOrder(o);
+                if (ParseOrder(o) is { } report
+                    && report.MarketKey == marketKey
+                    && (identity.Key == "clOrdId"
+                        ? report.ClientOrderId == new ClientOrderId(identity.Value)
+                            && (venueOrderId is null || report.VenueOrderId == venueOrderId)
+                        : report.VenueOrderId == new VenueOrderId(identity.Value)
+                            && (clientOrderId is null || report.ClientOrderId is null || report.ClientOrderId == clientOrderId)))
+                {
+                    return report;
+                }
             }
         }
         catch (OkxApiException)
