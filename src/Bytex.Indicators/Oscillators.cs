@@ -298,3 +298,73 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// TRIX (Jack Hutson): the one-period percentage change in the third of three successive exponential
+/// moving averages of equal period, which filters out moves too small to survive triple smoothing.
+///
+/// <para>
+/// Each stage is the engine EMA, seeded with its first input, and every stage is fed on every update.
+/// The first valid value arrives on bar period + 1: the third stage is initialized on bar period, and
+/// TRIX compares it with the previous bar's third stage. When the previous third-stage value is zero
+/// there is no percentage change to report, so the value is zero for that bar rather than infinite.
+/// </para>
+/// </summary>
+public sealed class Trix : Indicator
+{
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousTripleEma;
+    private bool _previousWasInitialized;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Percentage change in the triple EMA since the previous update.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The third-stage EMA the percentage change is taken from.</summary>
+    public decimal TripleEma => _ema3.Value;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        HasInputs = true;
+
+        if (_previousWasInitialized && _ema3.IsInitialized)
+        {
+            Value = _previousTripleEma == 0m
+                ? 0m
+                : (_ema3.Value - _previousTripleEma) / _previousTripleEma * Scales.Percent;
+            IsInitialized = true;
+        }
+
+        _previousTripleEma = _ema3.Value;
+        _previousWasInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousTripleEma = 0m;
+        _previousWasInitialized = false;
+        Value = 0m;
+    }
+}
