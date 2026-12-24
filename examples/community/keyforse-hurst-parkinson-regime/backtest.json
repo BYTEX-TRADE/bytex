@@ -1,0 +1,55 @@
+{
+  "engine": {
+    "runId": "keyforse-hurst-parkinson-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "keyforse.hurst-parkinson-regime",
+      "name": "Hurst-Parkinson Variance-Ratio Regime Strategy",
+      "payload": {
+        "strategyId": "HurstParkinson-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "varianceWindow": 96,
+        "varianceLagQ": 8,
+        "parkinsonPeriod": 48,
+        "trendVrThreshold": 1.18,
+        "revertVrThreshold": 0.82,
+        "trendMomentumMult": 1.6,
+        "revertStretchMult": 1.8,
+        "minCloseLocation": 0.5,
+        "riskFraction": 0.01,
+        "stopParkinsonMult": 6.5,
+        "trailParkinsonMult": 5,
+        "takeProfitR": 3,
+        "breakevenR": 1.25,
+        "minOrderQty": 0.05,
+        "maxOrderQty": 0.5,
+        "maxHoldBars": 360,
+        "cooldownBars": 45,
+        "maxDailyLossFraction": 0.03
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
