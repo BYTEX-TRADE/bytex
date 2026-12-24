@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "muhammadzack-trend-dip-ladder", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend dip ladder (Muhammadzack)",
+      "payload": { "documentPath": "examples/community/muhammadzack-trend-dip-ladder/strategy.json", "strategyId": "TrendDipLadder-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
