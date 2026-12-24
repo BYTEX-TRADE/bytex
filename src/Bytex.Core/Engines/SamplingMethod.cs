@@ -223,6 +223,15 @@ public abstract class BarAggregator
         }
     }
 
+    /// <summary>
+    /// The quote-currency value of one unit of size at a price: a linear contract is worth its multiplier times
+    /// the price, while an inverse contract's multiplier is already its quote-currency face value whatever the price.
+    /// </summary>
+    internal decimal ValueUnit(Price price) =>
+        Instrument.IsInverse
+            ? Math.Abs(Instrument.Multiplier.Value)
+            : Math.Abs(price.Value) * Math.Abs(Instrument.Multiplier.Value);
+
     internal void Split(Price price, decimal size, UnixNanos time, Bar? source, decimal unit, ref decimal progress)
     {
         // Keep split portions as decimals until the complete bar is rounded by the builder.
@@ -336,10 +345,10 @@ public sealed class ValueBarAggregator : BarAggregator
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
-        Split(price, size.Value, eventTime, null, Math.Abs(price.Value), ref _cumulative);
+        Split(price, size.Value, eventTime, null, ValueUnit(price), ref _cumulative);
 
     internal override void HandleBarCore(Bar bar) =>
-        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, Math.Abs(bar.Close.Value), ref _cumulative);
+        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, ValueUnit(bar.Close), ref _cumulative);
 }
 
 /// <summary>
