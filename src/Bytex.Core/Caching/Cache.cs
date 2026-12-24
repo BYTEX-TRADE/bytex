@@ -163,6 +163,11 @@ public sealed class Cache : ICache
     private readonly Dictionary<VenueOrderId, ClientOrderId> _venueOrderIndex = new();
     private readonly Dictionary<OrderListId, OrderList> _orderLists = new();
     private readonly Dictionary<PositionId, Position> _positions = new();
+
+    // Arrival numbers. A ladder placed on one bar shares one timestamp, and neither the status sets, which reuse the
+    // slot of whatever left them, nor an unstable sort keeps such orders in the order they were submitted.
+    private readonly Dictionary<ClientOrderId, int> _orderArrival = new();
+    private readonly Dictionary<PositionId, int> _positionArrival = new();
     private readonly Dictionary<AccountId, Account> _accounts = new();
     private readonly Dictionary<Venue, AccountId> _venueAccounts = new();
 
@@ -281,9 +286,11 @@ public sealed class Cache : ICache
         _indexPrices.Clear();
         _fundingRates.Clear();
         _orders.Clear();
+        _orderArrival.Clear();
         _venueOrderIndex.Clear();
         _orderLists.Clear();
         _positions.Clear();
+        _positionArrival.Clear();
         _accounts.Clear();
         _venueAccounts.Clear();
         _orderPosition.Clear();
@@ -846,6 +853,7 @@ public sealed class Cache : ICache
     private void AddOrderInternal(Order order, bool persist)
     {
         _orders[order.ClientOrderId] = order;
+        _orderArrival.TryAdd(order.ClientOrderId, _orderArrival.Count);
         _orderStrategy[order.ClientOrderId] = order.StrategyId;
         if (order.OrderScheduleId is { } alg)
         {
@@ -1043,7 +1051,9 @@ public sealed class Cache : ICache
             result.Add(order);
         }
 
-        result.Sort((a, b) => a.CreatedTime.CompareTo(b.CreatedTime));
+        result.Sort((a, b) => a.CreatedTime.CompareTo(b.CreatedTime) is not 0 and int byTime
+            ? byTime
+            : _orderArrival[a.ClientOrderId].CompareTo(_orderArrival[b.ClientOrderId]));
         return result;
     }
 
@@ -1167,6 +1177,7 @@ public sealed class Cache : ICache
     private void AddPositionInternal(Position position, bool persist)
     {
         _positions[position.Id] = position;
+        _positionArrival.TryAdd(position.Id, _positionArrival.Count);
         _positionStrategy[position.Id] = position.StrategyId;
         foreach (ClientOrderId orderId in position.ClientOrderIds)
         {
@@ -1253,7 +1264,9 @@ public sealed class Cache : ICache
             result.Add(position);
         }
 
-        result.Sort((a, b) => a.TsOpened.CompareTo(b.TsOpened));
+        result.Sort((a, b) => a.TsOpened.CompareTo(b.TsOpened) is not 0 and int byTime
+            ? byTime
+            : _positionArrival[a.Id].CompareTo(_positionArrival[b.Id]));
         return result;
     }
 
