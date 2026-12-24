@@ -158,6 +158,24 @@ public sealed class GateHistoryTests
     }
 
     [Fact]
+    public async Task An_explicitly_unclosed_spot_row_cannot_displace_the_latest_confirmed_candle()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v4/spot/candlesticks", GatePayloads.SpotCandles)
+            .Handle);
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Spot();
+
+        // The clock has crossed the boundary, but the venue still marks row six as incomplete.
+        var bars = await GateHistory.FetchBarsAsync(http, instrument, CandleSeriesFor(instrument),
+            null, UnixNanos.FromSeconds(FirstOpen + 5 * Minute), 1, UnixNanos.FromSeconds(FirstOpen + 6 * Minute + 1));
+
+        Bar last = Assert.Single(bars);
+        Assert.Equal(FirstOpen + 5 * Minute, last.EventTime.Value / UnixNanos.NanosPerSecond);
+        Assert.Equal(83766.1m, last.Close.Value);
+    }
+
+    [Fact]
     public async Task The_candle_still_forming_is_not_returned_as_a_bar()
     {
         // The last recorded spot row carries the venue's own window-closed flag as "false". The shared window rule
