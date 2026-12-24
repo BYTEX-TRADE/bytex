@@ -26,9 +26,12 @@ the stop and the target are re-priced from the average entry.
   that the 4 ATR stop costs 1% of the free quote balance, capped at 25% of the
   free balance notional (`maxPercentOfBalance`). One position at a time
   (`onlyWhenFlat`).
-- **Ladder:** when the entry fills, `act.dca` rests two post-only limit safety
-  orders below it: the first `rungAtr` × ATR (1 ATR) below the entry, the second
-  1.5 times as far (1.5 ATR), sized 0.5× and 0.75× the entry quantity. The
+- **Ladder:** once the entry order is no longer working and the position is
+  open, `act.dca` rests two post-only limit safety orders below the entry:
+  the first `rungAtr` × ATR (1 ATR) below it, the second 1.5 times as far
+  (1.5 ATR), sized 0.5× and 0.75× the entry quantity. A `cond.once` node in
+  the manage phase makes this happen exactly once per position, so the rungs
+  are sized from the whole entry rather than from its first partial fill. The
   whole position is capped at `maxTotalQty` BTC (12), so averaging down can
   never take the position past about 2.4× the initial entry at the starting
   balance. The rungs are cancelled when the position closes.
@@ -38,14 +41,25 @@ the stop and the target are re-priced from the average entry.
   profit the stop moves to breakeven. A time stop closes the position after
   1440 bars (one day).
 
+## Risk rules at a glance
+
+| Rule | Setting |
+| --- | --- |
+| Direction / venue | long only, spot (`SIM` cash account), one position at a time |
+| Risk per entry | 1% of the free quote balance to the 4 ATR stop, notional capped at 25% of the free balance |
+| Scale-in | up to 2 safety orders at 1 and 1.5 ATR below the entry, 0.5× and 0.75× the entry, whole position capped at 12 BTC |
+| Stop / target | 4 ATR below the (average) entry / 2.5R beyond it, re-priced on every add |
+| Trade management | stop to breakeven at 1R, time stop at 1440 bars |
+| Cooldown / daily loss | 180 bars after a losing close / no entry after a 2% realised loss in the UTC day |
+
 ## Reproduce the reported run
 
 Engine commit `0cc833dadc17d5e616a2109f1c7f184541184ab8` (Engine 1.0.1), .NET SDK
 10.0.x. Data is the Engine's own generated sample catalog: 20,000 one-minute
-SIM/BTCUSDT bars, seed 7, start price 50,000 USDT (the generator's fixed seed),
-2025-01-01T00:01Z onwards. Starting balances 1,000,000 USDT + 10 BTC, cash
-account, Engine default simulated fills and fees (0.1% maker/taker on the SIM
-instrument).
+SIM/BTCUSDT bars from the generator's fixed seed 7 and start price 50,000 USDT,
+2025-01-01T00:01Z to 2025-01-14T21:20Z. Starting balances 1,000,000 USDT +
+10 BTC, cash account, Engine default simulated fills and fees (0.1% maker and
+taker on the SIM instrument).
 
 From the repository root:
 
@@ -61,4 +75,74 @@ submitted here as `result.json` is that file, unedited.
 
 ## Reported figures
 
-Filled in from the run recorded in `result.json`.
+From `result.json` (USDT unless noted):
+
+| Figure | Value |
+| --- | ---: |
+| Iterations (bars) | 20,000 |
+| Orders | 245 |
+| Positions (closed / open) | 49 (48 / 1) |
+| Win rate | 54.2% (26 winners / 22 losers) |
+| Average win / loss | +5,305.54 / −2,266.81 |
+| Largest win / loss | +7,970.49 / −5,635.80 |
+| Average duration | 3h 32m |
+| Realised P&L | +87,677.21 |
+| Unrealised P&L | +1,910.10 |
+| Total P&L | +89,587.31 (+8.96%) |
+| Commissions | 43,976.60 |
+| Max drawdown | 16,268.21 (1.50%) |
+| Profit factor | 2.77 |
+| Sharpe / Sortino | 10.75 / 38.79 |
+| Expectancy per closed position | +1,834.88 |
+| Ending balances | 690,642.50 USDT + 14.214470 BTC |
+
+The USDT balance is lower than the starting 1,000,000 because the strategy is
+long: 4.21 BTC net was bought and is held at the end (the BTC balance went from
+10 to 14.214470). The P&L above is the trading result in USDT terms, realised
+plus unrealised, and the equity curve in `result.json` ends at 1,089,587.31.
+
+## Parameter sensitivity
+
+Each row re-runs the same document and data with one parameter overridden
+(`parameterOverrides` in the strategy payload). All figures are USDT.
+
+| Variant | Positions | Win rate | Total P&L | Return | Max drawdown | Profit factor | Commissions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 49 | 54.2% | 89,587 | 8.96% | 1.50% | 2.77 | 43,977 |
+| `dipAtr` 2 | 54 | 56.6% | 112,098 | 11.21% | 1.26% | 3.27 | 46,304 |
+| `dipAtr` 3 | 46 | 56.5% | 69,766 | 6.98% | 1.66% | 2.13 | 42,137 |
+| `stopAtr` 3 | 58 | 45.6% | 34,150 | 3.41% | 1.45% | 1.56 | 48,714 |
+| `stopAtr` 5 | 40 | 69.2% | 163,898 | 16.39% | 1.60% | 6.98 | 37,625 |
+| `targetR` 2 | 57 | 55.4% | 73,192 | 7.32% | 1.59% | 2.17 | 51,813 |
+| `targetR` 3 | 44 | 60.5% | 132,669 | 13.27% | 1.50% | 4.11 | 41,353 |
+| `trendPeriod` 120 | 50 | 57.1% | 104,245 | 10.42% | 1.34% | 2.96 | 45,899 |
+| `trendPeriod` 480 | 47 | 52.2% | 79,758 | 7.98% | 1.59% | 2.61 | 41,897 |
+| `cooldownBars` 60 | 51 | 60.0% | 100,513 | 10.05% | 1.33% | 3.15 | 45,022 |
+| `cooldownBars` 360 | 41 | 52.5% | 66,755 | 6.68% | 0.99% | 2.47 | 37,095 |
+| `rungCount` 1 | 49 | 47.9% | 59,967 | 6.00% | 1.17% | 2.52 | 32,706 |
+| `rungCount` 3 | 49 | 54.2% | 94,103 | 9.41% | 2.20% | 2.61 | 48,675 |
+| `maxBalancePct` 50 | 46 | 51.1% | 95,185 | 9.52% | 1.94% | 2.25 | 56,229 |
+
+Every neighbouring setting is positive on this sample, and the baseline sits in
+the middle of that region rather than on its best cell (`stopAtr` 5 is the best
+cell at +16.39%).
+
+## Honest notes
+
+- **The data is a synthetic random walk with a small upward drift.** The
+  generator's mean step is +0.004% per bar, and a long-only strategy is paid by
+  that drift whenever it holds. A positive result on this sample is evidence
+  that the document runs and its risk rules behave as written, not evidence of
+  an edge on a real venue.
+- **Commissions are large relative to the result:** 43,977 USDT of fees against
+  89,587 USDT of net P&L (gross before fees: 133,564 USDT). The ladder and the
+  2.5R target trade often enough that maker fills or a higher timeframe would
+  be the first thing to try.
+- **The ladder is an average-down, and the stop follows the average.** With
+  `anchor: averageEntry` the stop is re-priced from the new average whenever a
+  rung fills, so the 1% entry budget is not the bound on a losing trade: the
+  bound is the 4 ATR stop distance on the capped total size (12 BTC). In this
+  run the worst closed position lost 5,635.80 USDT (0.56% of the starting
+  USDT balance).
+- **Long only, spot only.** The strategy never sells short; the sell side is
+  the stop, the target, and the end-of-run open position.
