@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "vanmuse-fvg-mitigation-okx-4h-2018-2025",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "FVG mitigation in an uptrend",
+      "payload": {
+        "documentPath": "./examples/community/vanmuse-fvg-mitigation/strategy.json",
+        "strategyId": "FVG-Mitigation-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
