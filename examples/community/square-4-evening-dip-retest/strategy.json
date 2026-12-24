@@ -1,0 +1,295 @@
+{
+  "schemaVersion": "2.0",
+  "id": "square-4-evening-dip-retest",
+  "name": "Evening dip retest",
+  "description": "Buys BTCUSDT at 21:00 UTC when it is down on the day but above its 20-day average, and sells at 23:00 UTC. A retest of a published intraday pattern on data after its original sample, with costs.",
+  "metadata": {
+    "tags": [
+      "seasonality",
+      "time-of-day",
+      "retest"
+    ],
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "exec",
+      "instrument": "primary",
+      "step": 5,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "signal",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendHours",
+      "type": "int",
+      "label": "Trend average (hours)",
+      "value": "480",
+      "min": "24",
+      "max": "2000",
+      "step": "24"
+    },
+    {
+      "name": "dipHours",
+      "type": "int",
+      "label": "Dip lookback (hours)",
+      "value": "24",
+      "min": "1",
+      "max": "168",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (hourly ATR)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Balance at risk per trade (%)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "capPct",
+      "type": "decimal",
+      "label": "Largest position (% of free balance)",
+      "value": "25",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "fiveMin",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "exec"
+      }
+    },
+    {
+      "id": "hourly",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "signal"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "trendHours"
+        }
+      }
+    },
+    {
+      "id": "dayChange",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "dipHours"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 24
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "downOnDay",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "at21",
+      "type": "cond.time.window",
+      "params": {
+        "from": "21:00",
+        "to": "21:05"
+      }
+    },
+    {
+      "id": "at23",
+      "type": "cond.time.window",
+      "params": {
+        "from": "23:00",
+        "to": "23:05"
+      }
+    },
+    {
+      "id": "enter",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "capPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 30
+      }
+    },
+    {
+      "id": "sell",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "hourly:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "hourly:bars",
+      "to": "dayChange:bars"
+    },
+    {
+      "from": "hourly:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "hourly:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "dayChange:value",
+      "to": "downOnDay:a"
+    },
+    {
+      "from": "at21:out",
+      "to": "enter:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "enter:b"
+    },
+    {
+      "from": "downOnDay:out",
+      "to": "enter:c"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "fiveMin:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "enter:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "at23:out",
+      "to": "sell:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
