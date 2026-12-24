@@ -447,6 +447,7 @@ internal static class RiskNodes
                 .FirstOrDefault(p => p.TsOpened <= _resumedAt);
             if (position is null)
             {
+                CancelExits();
                 ctx.Emit("exit", $"the position {_managed} closed while the strategy was stopped");
                 _pendingClosed = true;
                 _managed = null;
