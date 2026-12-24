@@ -758,7 +758,13 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 .GetSignedAsync($"{Prefix}/orders/{Uri.EscapeDataString(OrderPath(clientOrderId, venueOrderId))}", null, ct)
                 .ConfigureAwait(false);
 
-            return o.ValueKind == JsonValueKind.Object ? ParseOrder(o) : null;
+            return o.ValueKind == JsonValueKind.Object
+                && ParseOrder(o) is { } report
+                && report.MarketKey == marketKey
+                && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                && (venueOrderId is null || report.VenueOrderId == venueOrderId)
+                ? report
+                : null;
         }
         catch (GateApiException)
         {
