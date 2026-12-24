@@ -191,7 +191,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
-        if (Find(marketKey) is not { } instrument)
+        if (Find(marketKey) is not { } instrument
+            || (o.Str("currency_pair") is { Length: > 0 } symbol && symbol != GateVenue.ToRawSymbol(marketKey)))
         {
             return;
         }
@@ -249,7 +250,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
-        if (Find(marketKey) is not { } instrument)
+        if (Find(marketKey) is not { } instrument
+            || (t.Str("currency_pair") is { Length: > 0 } symbol && symbol != GateVenue.ToRawSymbol(marketKey)))
         {
             return;
         }
