@@ -136,6 +136,7 @@ public sealed class NodeStore : IAsyncDisposable
         {
             try
             {
+                System.IO.Directory.CreateDirectory(JournalDirectory);
                 string path = Path.Combine(JournalDirectory, DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jsonl");
                 long count = 1;
                 using (StreamWriter writer = new(path, append: true, Encoding.UTF8))
@@ -177,6 +178,7 @@ public sealed class NodeStore : IAsyncDisposable
     /// <summary>Everything the journal holds for the given days, oldest first. A line that cannot be read is skipped.</summary>
     public IEnumerable<JournalRecord> Read(DateOnly? from = null, DateOnly? to = null)
     {
+        if (!System.IO.Directory.Exists(JournalDirectory)) { yield break; }
         foreach (string path in System.IO.Directory.EnumerateFiles(JournalDirectory, "*.jsonl").OrderBy(p => p, StringComparer.Ordinal))
         {
             if (!DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(path), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day)
@@ -225,7 +227,9 @@ public sealed class NodeStore : IAsyncDisposable
             return;
         }
 
-        DateOnly oldest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-_config.JournalDays);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (_config.JournalDays >= today.DayNumber) { return; }
+        DateOnly oldest = today.AddDays(-_config.JournalDays);
         foreach (string path in System.IO.Directory.EnumerateFiles(JournalDirectory, "*.jsonl"))
         {
             if (DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(path), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) && day < oldest)

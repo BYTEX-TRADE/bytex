@@ -239,4 +239,20 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Single(records, r => r.Source == "PositionClosed");
         Assert.True(File.Exists(Path.Combine(rig.Node.Store.StateDirectory, "Counter-001.json")));
     }
+
+    [Fact]
+    public async Task Large_journal_days_does_not_overflow_and_removed_journal_directory_recovers()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory, JournalDays = int.MaxValue });
+        Directory.Delete(store.JournalDirectory, recursive: true);
+
+        Assert.Empty(store.Read().ToList());
+
+        store.Append(new JournalRecord(new Bytex.Core.Model.Primitives.UnixNanos(1_000), "log", Message: "after-recreate"));
+        await store.FlushAsync(_timeout);
+
+        Assert.Equal(0, store.Dropped);
+        JournalRecord written = Assert.Single(store.Read());
+        Assert.Equal("after-recreate", written.Message);
+    }
 }
