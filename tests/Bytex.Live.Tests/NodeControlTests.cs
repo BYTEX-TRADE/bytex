@@ -1003,4 +1003,17 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public void ControlMessage_Parse_and_Of_reject_missing_null_or_blank_type()
+    {
+        Assert.Null(ControlMessage.Parse("{}"));
+        Assert.Null(ControlMessage.Parse("{\"type\":null}"));
+        Assert.Null(ControlMessage.Parse("{\"type\":\"   \"}"));
+        Assert.Null(ControlMessage.Parse(""));
+        Assert.Null(ControlMessage.Parse(null!));
+
+        Assert.Throws<ArgumentNullException>(() => ControlMessage.Of(null!, null, 0));
+        Assert.Throws<ArgumentException>(() => ControlMessage.Of("   ", null, 0));
+    }
 }
