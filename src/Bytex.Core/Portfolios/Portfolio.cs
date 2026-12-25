@@ -81,7 +81,12 @@ public sealed class Portfolio : Component, IPortfolio
         Account? account = _cache.Account(state.AccountId);
         if (account is null)
         {
-            account = state.AccountType == AccountType.Margin ? new MarginAccount(state) : new CashAccount(state);
+            account = state.AccountType switch
+            {
+                AccountType.Cash => new CashAccount(state),
+                AccountType.Margin => new MarginAccount(state),
+                _ => throw new ArgumentOutOfRangeException(nameof(state), state.AccountType, $"Unsupported account type {state.AccountType}."),
+            };
             _writableCache?.AddAccount(account);
             Log.LogInformation("Initialized account {Account}", account);
         }
