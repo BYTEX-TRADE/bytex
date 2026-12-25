@@ -601,6 +601,49 @@ public sealed class KrakenExecutionClientTests
         Assert.DoesNotContain(state.Balances, b => b.Currency.Code == "XXBT");
     }
 
+    [Fact]
+    public async Task Balance_snapshots_remove_stale_currencies_while_retaining_held_reservations_and_clamping_rest_holds()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        // Initial REST BalanceEx loads USD (100000, hold_trade 250) and BTC (1.5).
+        AccountState initial = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(2, initial.Balances.Count);
+
+        // Full WebSocket snapshot omits BTC (sold/withdrawn) and omits hold_trade on USD.
+        await rig.Session.SendTextAsync("""
+            {"channel":"balances","type":"snapshot","data":[{"asset":"USD","balance":90000,"wallets":[{"type":"spot","balance":90000}]}]}
+            """);
+
+        AccountState afterWsSnapshot = await rig.Sink.NextAccountStateAsync();
+        AccountBalance usd = Assert.Single(afterWsSnapshot.Balances);
+        Assert.Equal("USD", usd.Currency.Code);
+        Assert.Equal(90_000m, usd.Total.Amount);
+        Assert.Equal(250m, usd.Locked.Amount);
+
+        // Incremental update adds ETH without clearing USD.
+        await rig.Session.SendTextAsync("""
+            {"channel":"balances","type":"update","data":[{"asset":"ETH","balance":2.5,"hold_trade":0.5}]}
+            """);
+        AccountState afterUpdate = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(2, afterUpdate.Balances.Count);
+
+        // Reconnecting with a fresh REST BalanceEx snapshot clears omitted ETH and safely clamps hold_trade > balance dust.
+        rig.Routes.On("POST", "/0/private/BalanceEx", KrakenPayloads.Envelope("""
+            {"ZUSD":{"balance":"100.0000","hold_trade":"100.0001"}}
+            """));
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        _ = await rig.Server.NextSessionAsync();
+
+        AccountState afterRestSnapshot = await rig.Sink.NextAccountStateAsync();
+        AccountBalance clamped = Assert.Single(afterRestSnapshot.Balances);
+        Assert.Equal("USD", clamped.Currency.Code);
+        Assert.Equal(100m, clamped.Total.Amount);
+        Assert.Equal(100m, clamped.Locked.Amount);
+        Assert.Equal(0m, clamped.Free.Amount);
+    }
+
     // ----- spot: reports -----
 
     [Fact]

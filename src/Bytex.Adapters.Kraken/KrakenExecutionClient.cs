@@ -313,9 +313,26 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                     break;
 
                 case KrakenSpot.BalancesChannel:
-                    foreach (JsonElement row in data.EnumerateArray())
+                    if (string.Equals(root.Str("type"), "snapshot", StringComparison.Ordinal))
                     {
-                        HandleBalance(row);
+                        Dictionary<Currency, decimal> previousHeld;
+                        lock (_gate)
+                        {
+                            previousHeld = _balances.ToDictionary(kv => kv.Key, kv => kv.Value.Locked.Amount);
+                            _balances.Clear();
+                        }
+
+                        foreach (JsonElement row in data.EnumerateArray())
+                        {
+                            HandleBalance(row, previousHeld);
+                        }
+                    }
+                    else
+                    {
+                        foreach (JsonElement row in data.EnumerateArray())
+                        {
+                            HandleBalance(row);
+                        }
                     }
 
                     GenerateAccountState(Snapshot(), [], reported: true, Clock.Timestamp);
@@ -472,7 +489,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             : instrument.CalculateCommission(filled, price, liquidity);
     }
 
-    private void HandleBalance(JsonElement b)
+    private void HandleBalance(JsonElement b, IReadOnlyDictionary<Currency, decimal>? previousHeld = null)
     {
         string code = b.Str("asset");
         if (code.Length == 0)
@@ -488,6 +505,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         lock (_gate)
         {
             decimal held = b.Has("hold_trade") ? b.Dec("hold_trade")
+                : previousHeld is not null && previousHeld.TryGetValue(currency, out decimal retained) ? retained
                 : _balances.TryGetValue(currency, out var previous) ? previous.Locked.Amount : 0m;
             _balances[currency] = AccountBalance.Of(new Money(total, currency),
                 new Money(Math.Clamp(held, 0m, Math.Max(0m, total)), currency));
@@ -516,14 +534,17 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             JsonElement data = await _http.PostSignedAsync(KrakenSpot.BalancePath, null, ct).ConfigureAwait(false);
             if (data.ValueKind == JsonValueKind.Object)
             {
-                foreach (JsonProperty asset in data.EnumerateObject())
+                lock (_gate)
                 {
-                    Currency currency = Currency.FromCode(CodeFor(asset.Name));
-                    decimal total = asset.Value.Dec("balance");
-                    decimal held = asset.Value.Dec("hold_trade");
-                    lock (_gate)
+                    _balances.Clear();
+                    foreach (JsonProperty asset in data.EnumerateObject())
                     {
-                        _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Max(0m, held), currency));
+                        Currency currency = Currency.FromCode(CodeFor(asset.Name));
+                        decimal total = asset.Value.Dec("balance");
+                        decimal held = asset.Value.Dec("hold_trade");
+                        _balances[currency] = AccountBalance.Of(
+                            new Money(total, currency),
+                            new Money(Math.Clamp(held, 0m, Math.Max(0m, total)), currency));
                     }
                 }
             }
