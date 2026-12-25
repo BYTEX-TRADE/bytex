@@ -133,3 +133,10 @@ Running Step 3 twice produces bit-for-bit identical canonical `result.json` outp
 - **Cross-Sectional Momentum Reversal Risk:** Abrupt short-covering rallies in lagging perpetuals (such as parts of `2024`, `-$21,617.92`) can cause rapid mark-to-market drawdowns between 72-hour rebalances before the 7d/21d/42d momentum signals rotate.
 - **Small Cross-Section Concentration:** Running a `2` long / `2` short book across 4 liquid majors exposes each position to idiosyncratic ecosystem shocks (e.g., `BNBUSDT-PERP` `-$38,387.45` combined realized PnL); expanding the perpetual universe reduces single-name variance.
 - **Bar-Level Execution Assumptions:** All `1,113` orders pay Binance's full conservative `0.05%` USD-M taker fee (`$12,024.80` total) under `BarExecutionMode.OhlcPath`, but bar-level backtests do not simulate L2 order-book depth during flash crashes or exchange auto-deleveraging (ADL).
+
+---
+
+### Provenance & Verification Notes
+
+- **Committed LF `result.json` SHA-256:** `2a067878bf1c7123398a9642be7ac574efc4c3e2d6ce423adee9c810e837af66`
+- **AI disclosure:** Strategy design, verification scripts, and documentation were assisted by an AI coding assistant under human direction; all builds, tests, validations, and backtests were executed directly by the BYTEX Engine (`v1.0.1` @ `0cc833da`).
