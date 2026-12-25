@@ -286,4 +286,54 @@ public sealed class BinanceExecutionStreamTests
         }
         Assert.False(rig.Client.IsConnected);
     }
+
+    [Fact]
+    public async Task Duplicate_trade_and_closed_or_triggered_reports_are_ignored()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession session = await rig.ConnectAsync(FuturesBalance);
+
+        // 1) Replay of the same TRADE (same venue order id + trade id) must emit only one OrderFilled.
+        rig.Placed("O-DUP");
+
+        // 2) An already-Triggered stop order receiving "NEW" must not receive a duplicate OrderAccepted.
+        StopLimitOrder triggered = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m), rig.Px(26_000m), rig.Px(25_900m), clientOrderId: new ClientOrderId("O-TRIG"));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(triggered);
+        triggered.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, triggered.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        triggered.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, triggered.ClientOrderId, new VenueOrderId("8886776"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        triggered.Apply(new OrderTriggered(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, triggered.ClientOrderId, new VenueOrderId("8886776"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+
+        // 3) An already-Canceled order receiving "CANCELED" must not receive a duplicate OrderCanceled.
+        LimitOrder closed = rig.Placed("O-CLOSED");
+        closed.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, closed.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        closed.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, closed.ClientOrderId, new VenueOrderId("8886777"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        closed.Apply(new OrderCanceled(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, closed.ClientOrderId, new VenueOrderId("8886777"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+
+        // 4) Sentinel order to confirm all earlier frames have been processed.
+        rig.Placed("O-SYNC");
+
+        const string dupTrade = """
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465651,"T":1568879465650,"o":{"s":"BTCUSDT","c":"O-DUP","S":"BUY","o":"LIMIT","f":"GTC","q":"0.250","p":"25000.0","ap":"25000.0","sp":"0","x":"TRADE","X":"FILLED","i":8886775,"l":"0.250","z":"0.250","L":"25000.0","N":"USDT","n":"1.0","T":1568879465650,"t":5542,"b":"0","a":"0","m":true,"R":false,"wt":"CONTRACT_PRICE","ot":"LIMIT","ps":"BOTH","cp":false,"rp":"0"}}
+            """;
+        await session.SendTextAsync(dupTrade);
+        await session.SendTextAsync(dupTrade);
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465652,"T":1568879465652,"o":{"s":"BTCUSDT","c":"O-TRIG","S":"BUY","o":"STOP","f":"GTC","q":"0.100","p":"26000.0","ap":"0","sp":"25900.0","x":"NEW","X":"NEW","i":8886776,"l":"0","z":"0","L":"0","T":1568879465652,"t":0,"m":false,"R":false,"wt":"CONTRACT_PRICE","ot":"STOP","ps":"BOTH","cp":false,"rp":"0"}}
+            """);
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465653,"T":1568879465653,"o":{"s":"BTCUSDT","c":"O-CLOSED","S":"BUY","o":"LIMIT","f":"GTC","q":"0.100","p":"25000.0","ap":"0","sp":"0","x":"CANCELED","X":"CANCELED","i":8886777,"l":"0","z":"0","L":"0","T":1568879465653,"t":0,"m":false,"R":false,"wt":"CONTRACT_PRICE","ot":"LIMIT","ps":"BOTH","cp":false,"rp":"0"}}
+            """);
+        await session.SendTextAsync("""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465654,"T":1568879465654,"o":{"s":"BTCUSDT","c":"O-SYNC","S":"BUY","o":"LIMIT","f":"GTC","q":"0.100","p":"25000.0","ap":"25000.0","sp":"0","x":"TRADE","X":"FILLED","i":8886778,"l":"0.100","z":"0.100","L":"25000.0","N":"USDT","n":"0.5","T":1568879465654,"t":5543,"b":"0","a":"0","m":true,"R":false,"wt":"CONTRACT_PRICE","ot":"LIMIT","ps":"BOTH","cp":false,"rp":"0"}}
+            """);
+
+        OrderFilled first = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(new ClientOrderId("O-DUP"), first.ClientOrderId);
+        OrderFilled sync = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(new ClientOrderId("O-SYNC"), sync.ClientOrderId);
+
+        Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderFilled f && f.ClientOrderId == new ClientOrderId("O-DUP"));
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderAccepted);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
+    }
 }

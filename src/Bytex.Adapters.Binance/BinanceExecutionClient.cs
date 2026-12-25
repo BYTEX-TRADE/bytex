@@ -28,6 +28,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly Dictionary<Currency, decimal> _held = [];
     private readonly object _replaceGate = new();
     private readonly HashSet<(ClientOrderId Client, VenueOrderId Venue)> _superseded = [];
+    private readonly object _tradeGate = new();
+    private readonly HashSet<(VenueOrderId Order, string Trade)> _seenTrades = [];
     private WebSocketClient? _userStream;
     private string? _listenKey;
     private Task? _keepAlive;
@@ -404,20 +406,20 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         switch (execType)
         {
-            case "NEW" when order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered:
+            case "NEW" when order.Status is OrderStatus.Submitted or OrderStatus.Initialized:
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
-            case "CANCELED":
+            case "CANCELED" when !order.IsClosed:
                 lock (_replaceGate)
                 {
                     if (_superseded.Contains((clientOrderId, venueOrderId))) { return; }
                 }
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
-            case "TRADE_PREVENTION":
+            case "TRADE_PREVENTION" when !order.IsClosed:
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
-            case "EXPIRED":
+            case "EXPIRED" when !order.IsClosed:
                 if (status == "EXPIRED_IN_MATCH" || order is { TimeInForce: TimeInForce.Ioc or TimeInForce.Fok } || order is { IsPostOnly: true })
                 {
                     GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
@@ -428,11 +430,24 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 }
 
                 break;
-            case "REJECTED":
+            case "REJECTED" when !order.IsClosed:
                 GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.StrOpt("r") ?? "rejected by venue", ts);
                 break;
             case "TRADE":
                 {
+                    long rawTradeId = o.Long("t");
+                    string tradeId = rawTradeId.ToString(CultureInfo.InvariantCulture);
+                    if (rawTradeId > 0)
+                    {
+                        lock (_tradeGate)
+                        {
+                            if (!_seenTrades.Add((venueOrderId, tradeId)))
+                            {
+                                return;
+                            }
+                        }
+                    }
+
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is null)
                     {
@@ -446,12 +461,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     bool maker = o.Bool("m");
                     OrderSide side = o.Str("S") == "BUY" ? OrderSide.Buy : OrderSide.Sell;
                     OrderType type = MapOrderType(o.Str("o"), _futures);
-                    GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, new TradeId(o.Long("t").ToString(CultureInfo.InvariantCulture)), side, type,
+                    GenerateOrderFilled(strategyId, marketKey, clientOrderId, venueOrderId, null, new TradeId(tradeId), side, type,
                         instrument.MakeQuantity(o.Dec("l")), instrument.MakePrice(o.Dec("L")), instrument.QuoteCurrency, commission, maker ? LiquiditySide.Maker : LiquiditySide.Taker, o.Has("T") ? o.Ms("T") : ts);
                     break;
                 }
 
-            case "AMENDMENT":
+            case "AMENDMENT" when !order.IsClosed:
                 {
                     Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
                     if (instrument is not null)
