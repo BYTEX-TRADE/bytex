@@ -171,4 +171,23 @@ public sealed class StorageValidationTests
         }
         Assert.True(valid.Disposed);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void PostgreSql_rejects_blank_connection_string_before_source_allocation(string connectionString)
+    {
+        PostgresCacheConfig config = new() { ModuleHostId = "node", ConnectionString = connectionString, CreateSchema = false };
+        Assert.Throws<ArgumentException>(() => new PostgresCacheDatabase(config, null,
+            _ => throw new InvalidOperationException("Source allocated before validation.")));
+        Assert.Throws<ArgumentException>(() => new PostgresCacheDatabase(config));
+    }
+
+    [Fact]
+    public void PostgreSql_rejects_null_connection_string_before_source_allocation()
+    {
+        PostgresCacheConfig config = new() { ModuleHostId = "node", ConnectionString = null!, CreateSchema = false };
+        Assert.Throws<ArgumentNullException>(() => new PostgresCacheDatabase(config, null,
+            _ => throw new InvalidOperationException("Source allocated before validation.")));
+    }
 }
