@@ -286,4 +286,31 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Latch_once_and_prevBar_load_state_reset_cleanly_on_mismatched_json_kinds()
+    {
+        using NodeHarness h = new();
+        using var jsonNull = System.Text.Json.JsonDocument.Parse("null");
+        using var jsonArray = System.Text.Json.JsonDocument.Parse("[]");
+        using var jsonObject = System.Text.Json.JsonDocument.Parse("{}");
+
+        INodeEvaluator latch = h.Create("flow.latch");
+        Assert.Equal(true, h.Eval(latch, 1, new() { ["set"] = true })["out"]);
+        ((IStatefulNode)latch).LoadState(jsonNull.RootElement);
+        Assert.Equal(false, h.Eval(latch, 2, new() { ["set"] = false })["out"]);
+        ((IStatefulNode)latch).LoadState(jsonArray.RootElement);
+        Assert.Equal(false, h.Eval(latch, 3, new() { ["set"] = false })["out"]);
+
+        INodeEvaluator once = h.Create("cond.once");
+        Assert.Equal(true, h.Eval(once, 1, new() { ["in"] = true })["out"]);
+        ((IStatefulNode)once).LoadState(jsonNull.RootElement);
+        Assert.Equal(true, h.Eval(once, 2, new() { ["in"] = true })["out"]);
+
+        INodeEvaluator prevBar = h.Create("level.prevBar");
+        Observe(prevBar, h.Candle(1, 10m), h.Candle(2, 20m));
+        Assert.Equal(true, h.Eval(prevBar, 2)["ready"]);
+        ((IStatefulNode)prevBar).LoadState(jsonObject.RootElement);
+        Assert.Equal(false, h.Eval(prevBar, 3)["ready"]);
+    }
 }

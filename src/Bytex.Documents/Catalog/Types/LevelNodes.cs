@@ -469,6 +469,11 @@ internal static class LevelNodes
         public void LoadState(JsonElement state)
         {
             _bars.Clear();
+            if (state.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
             _bars.AddRange(state.Deserialize<Bar[]>(BytexJson.Options) ?? []);
         }
 
