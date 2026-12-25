@@ -193,7 +193,18 @@ public sealed class BinanceDataClient : DataClientBase
                 break;
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
-                    string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}";
+                    string interval;
+                    try
+                    {
+                        interval = BinanceVenue.Interval(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        break;
+                    }
+
+                    string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{interval}";
                     lock (_subscriptions) { _klineStreams[stream] = b.CandleSeries; }
                     AddStream(stream);
                     break;
@@ -247,7 +258,8 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 UnsubscribeQuoteTicks q => $"{Lower(q.MarketKey)}@bookTicker",
                 UnsubscribeTradeTicks t => $"{Lower(t.MarketKey)}@trade",
-                UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}",
+                UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last
+                    && TryInterval(b.CandleSeries.Spec) is { } interval => $"{Lower(b.CandleSeries.MarketKey)}@kline_{interval}",
                 UnsubscribeOrderBookDeltas d => $"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}",
                 UnsubscribeMarkPrices m => ReleaseMarkConsumer(m.MarketKey, typeof(SubscribeMarkPrices)),
                 UnsubscribeIndexPrices i => ReleaseMarkConsumer(i.MarketKey, typeof(SubscribeIndexPrices)),
@@ -283,6 +295,18 @@ public sealed class BinanceDataClient : DataClientBase
     }
 
     private void Send(bool market, object message) => (market ? _wsMarket : _ws)?.SendText(JsonSerializer.Serialize(message));
+
+    private static string? TryInterval(SamplingRule spec)
+    {
+        try
+        {
+            return BinanceVenue.Interval(spec);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     private static string Lower(MarketKey id) => BinanceVenue.ToRawSymbol(id).ToLowerInvariant();
 

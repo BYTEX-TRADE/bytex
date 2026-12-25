@@ -536,4 +536,22 @@ public sealed class BinanceDataClientStreamTests
         await rig.Client.SubscribeAsync(command, CancellationToken.None);
         Assert.Same(command, Assert.Single(rig.Sink.SubscriptionFailures).Command);
     }
+
+    [Fact]
+    public async Task Unsupported_bar_interval_reports_subscription_failure_and_unsubscribes_without_throwing()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot);
+        CandleSeries unsupported = new(_spotBtc, new SamplingRule(2, SamplingMethod.Minute, PriceType.Last));
+        SubscribeBars subscribe = Commands.Bars(unsupported);
+
+        await rig.Client.SubscribeAsync(subscribe, CancellationToken.None);
+
+        (SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.Same(subscribe, failed);
+        Assert.Contains("Binance does not support", reason, StringComparison.Ordinal);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(unsupported, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+    }
 }
