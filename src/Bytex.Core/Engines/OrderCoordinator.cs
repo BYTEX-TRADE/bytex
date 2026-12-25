@@ -163,10 +163,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
     }
 
-    public void RegisterOmsType(StrategyId strategyId, OmsType omsType) => _omsTypes[strategyId] = omsType;
+    public void RegisterOmsType(StrategyId strategyId, OmsType omsType)
+    {
+        if (!Enum.IsDefined(omsType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(omsType), omsType, $"Unsupported OMS type {omsType}.");
+        }
+
+        _omsTypes[strategyId] = omsType;
+    }
 
     public void RegisterExternalOrderClaims(StrategyId strategyId, IEnumerable<MarketKey> marketKeys)
     {
+        ArgumentNullException.ThrowIfNull(marketKeys);
         MarketKey[] requested = marketKeys.ToArray();
         foreach (MarketKey id in requested)
         {
