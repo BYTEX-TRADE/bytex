@@ -478,6 +478,22 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Empty_or_nonpositive_mark_index_and_blank_funding_frames_are_skipped()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perpetual, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Public.ReceiveTextAsync();
+
+        await rig.Public.SendTextAsync("""{"arg":{"channel":"mark-price","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","instType":"SWAP","markPx":"","ts":"1790358817778"}]}""");
+        await rig.Public.SendTextAsync("""{"arg":{"channel":"index-tickers","instId":"BTC-USDT"},"data":[{"instId":"BTC-USDT","idxPx":"0","ts":"1790358817778"}]}""");
+        await rig.Public.SendTextAsync("""{"arg":{"channel":"funding-rate","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","fundingRate":"","fundingTime":"1790380800000","ts":"1790358563915"}]}""");
+        await rig.Public.SendTextAsync(OkxPayloads.SwapTicker);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task An_index_subscription_for_an_instrument_nobody_has_loaded_says_so()
     {
         // Without the instrument there is nothing to read the index's name off, and guessing one would subscribe to

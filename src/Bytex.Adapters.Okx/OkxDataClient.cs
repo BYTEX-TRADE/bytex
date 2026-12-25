@@ -616,7 +616,7 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null)
+            if (instrument is null || !d.Filled("fundingRate"))
             {
                 continue;
             }
@@ -635,9 +635,10 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is not null)
+            decimal mark = d.Dec("markPx");
+            if (instrument is not null && mark > 0m)
             {
-                HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPx")), d.Ms("ts"), Clock.Timestamp));
+                HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(mark), d.Ms("ts"), Clock.Timestamp));
             }
         }
     }
@@ -651,8 +652,13 @@ public sealed class OkxDataClient : DataClientBase
     {
         foreach (JsonElement d in Rows(data))
         {
-            UnixNanos ts = d.Ms("ts");
             decimal idx = d.Dec("idxPx");
+            if (idx <= 0m)
+            {
+                continue;
+            }
+
+            UnixNanos ts = d.Ms("ts");
             MarketKey[] subscribers;
             lock (_gate)
             {
