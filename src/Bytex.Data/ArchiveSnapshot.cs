@@ -57,6 +57,22 @@ public static class ArchiveSnapshot
             // equal-time events have exactly the same order as in the source, including after consolidation.
             MarketArchive captured = new(output);
             _ = captured.Instruments();
+            foreach (Entry file in metadata)
+            {
+                if (!file.Key.EndsWith("/empty-spans.json", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using JsonDocument _ = JsonDocument.Parse(output.ReadText(file.Key));
+                }
+                catch (JsonException error)
+                {
+                    throw new InvalidDataException($"Invalid empty-spans metadata: {file.Key}", error);
+                }
+            }
             foreach (CatalogEntry entry in captured.Entries())
             {
                 foreach (ArchiveSegment segment in captured.Segments(entry.Kind, entry.Key))
