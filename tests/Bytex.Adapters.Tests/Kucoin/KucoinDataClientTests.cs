@@ -677,4 +677,22 @@ public sealed class KucoinDataClientTests
         Assert.Equal(FormingStart * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
         Assert.All(bars.Zip(bars.Skip(1)), pair => Assert.Equal(Minute * UnixNanos.NanosPerSecond, pair.Second.EventTime.Value - pair.First.EventTime.Value));
     }
+
+    [Fact]
+    public async Task A_newest_N_request_on_a_quiet_spot_pair_seeds_flat_bars_from_the_last_prior_close()
+    {
+        // Last trade occurred outside the newest 1500-minute page; unanchored newest-3 request must seed
+        // from CloseBeforeAsync (matching KuCoin futures) rather than returning an empty list.
+        long priorTrade = FormingStart - (2000 * Minute);
+        await using Rig rig = await new Rig(Written((priorTrade, "95"))).ConnectAsync();
+
+        await rig.Client.RequestAsync(Commands.RequestBars(_candleSeries, null, null, 3), CancellationToken.None);
+
+        List<Bar> bars = (await rig.Sink.NextResponseAsync()).Data.Cast<Bar>().ToList();
+        Assert.Equal(3, bars.Count);
+        Assert.Equal(
+            [FormingStart - (2 * Minute), FormingStart - Minute, FormingStart],
+            bars.Select(b => b.EventTime.Value / UnixNanos.NanosPerSecond));
+        Assert.All(bars, b => Assert.Equal((95m, 95m, 95m, 95m, 0m), (b.Open.Value, b.High.Value, b.Low.Value, b.Close.Value, b.Volume.Value)));
+    }
 }
