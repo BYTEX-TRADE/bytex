@@ -301,7 +301,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     public virtual async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        foreach (Order order in Services.Cache.Orders(Venue, command.MarketKey, command.StrategyId, command.OrderSide))
+        foreach (Order order in Services.Cache.Orders(command.MarketKey.Venue, command.MarketKey, command.StrategyId, command.OrderSide))
         {
             // A submitted order can already be working at the venue before its
             // acknowledgement arrives. Cancel it by client order ID.
