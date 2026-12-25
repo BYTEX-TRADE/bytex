@@ -1050,6 +1050,13 @@ internal static class ActionNodes
             }
 
             int count = P.Int("levels", 5);
+            if (count < 2)
+            {
+                _refused = (low, high);
+                ctx.Emit("skip", $"no grid placed: {count} {(count == 1 ? "level" : "levels")} is fewer than the minimum of 2");
+                return;
+            }
+
             _levels.Clear();
             int placed = 0;
             for (int i = 0; i < count; i++)

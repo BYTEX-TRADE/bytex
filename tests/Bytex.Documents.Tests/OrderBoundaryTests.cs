@@ -131,4 +131,20 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(-3)]
+    public void Grid_with_fewer_than_two_levels_skips_instead_of_dividing_by_zero(int levels)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("act.grid", new { levels, sizePerLevel = 0.01m });
+
+        var values = h.Eval(node, 1, new() { ["enable"] = true, ["from"] = 90m, ["to"] = 100m });
+
+        Assert.Equal(false, values["armed"]);
+        Assert.Equal(0m, values["levels"]);
+        Assert.Empty(h.Orders);
+    }
 }
