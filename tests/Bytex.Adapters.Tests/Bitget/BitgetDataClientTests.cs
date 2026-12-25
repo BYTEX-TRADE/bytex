@@ -595,4 +595,20 @@ public sealed class BitgetDataClientTests
         Assert.Null(update.NextFundingTime);
         Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
+
+    [Fact]
+    public async Task Unsupported_bar_interval_reports_subscription_failure_and_unsubscribes_cleanly()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        CandleSeries unsupported = CandleSeries.Parse("bx-candle:v2/BITGET/BTCUSDT/minute/2/last/provider");
+
+        await rig.Client.SubscribeAsync(Commands.Bars(unsupported), CancellationToken.None);
+        (Core.Model.Commands.SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.IsType<SubscribeBars>(failed);
+        Assert.NotEmpty(reason);
+
+        await rig.Client.UnsubscribeAsync(
+            new UnsubscribeBars(unsupported, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+    }
 }

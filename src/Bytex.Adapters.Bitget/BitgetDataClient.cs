@@ -187,7 +187,18 @@ public sealed class BitgetDataClient : DataClientBase
                 break;
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
-                    Subscription subscription = Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey);
+                    string granularity;
+                    try
+                    {
+                        granularity = BitgetVenue.StreamGranularity(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        break;
+                    }
+
+                    Subscription subscription = Channel(CandleChannelPrefix + granularity, b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
                         _candleSubscriptions[subscription] = b.CandleSeries;
@@ -254,7 +265,7 @@ public sealed class BitgetDataClient : DataClientBase
             UnsubscribeQuoteTicks q => Channel(TickerChannel, q.MarketKey),
             UnsubscribeTradeTicks t => Channel(TradeChannel, t.MarketKey),
             UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last =>
-                Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey),
+                TryBarSubscription(b.CandleSeries),
             UnsubscribeMarkPrices m => Channel(TickerChannel, m.MarketKey),
             UnsubscribeIndexPrices i => Channel(TickerChannel, i.MarketKey),
             UnsubscribeFundingRates f => Channel(TickerChannel, f.MarketKey),
@@ -300,6 +311,18 @@ public sealed class BitgetDataClient : DataClientBase
         }
 
         return Task.CompletedTask;
+    }
+
+    private Subscription? TryBarSubscription(CandleSeries candleSeries)
+    {
+        try
+        {
+            return Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(candleSeries.Spec), candleSeries.MarketKey);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The channel that carries the best bid and ask, and on the derivatives the mark, index and funding.</summary>
