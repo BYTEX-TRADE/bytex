@@ -102,4 +102,22 @@ public class AnnotationTests
         Assert.NotEqual(Annotations.Annotation.DataTypeFor(), Annotations.Annotation.DataTypeFor("calendar"));
         Assert.Equal(Annotations.Annotation.DataTypeFor("calendar"), Annotations.Annotation.DataTypeFor("calendar"));
     }
+
+    [Fact]
+    public void Currency_scopes_trim_and_reject_blank_codes_and_annotation_helpers_guard_nulls()
+    {
+        Assert.Throws<ArgumentNullException>(() => AnnotationScope.ForCurrency(null!));
+        Assert.Throws<ArgumentException>(() => AnnotationScope.ForCurrency(""));
+        Assert.Throws<ArgumentException>(() => AnnotationScope.ForCurrency("   "));
+
+        AnnotationScope padded = AnnotationScope.ForCurrency(" btc ", CurrencyRole.Base);
+        Assert.Equal("BTC", padded.Target);
+        Assert.True(padded.Matches(BtcUsdt()));
+
+        Annotation nullProvenance = Annotation([AnnotationScope.Global], provenance: null!);
+        Assert.False(nullProvenance.IsAiClassified);
+
+        Annotation emptyScopes = Annotation([]);
+        Assert.Throws<ArgumentNullException>(() => emptyScopes.AppliesTo(null!));
+    }
 }
