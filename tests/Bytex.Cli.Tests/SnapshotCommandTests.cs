@@ -74,6 +74,23 @@ public sealed class SnapshotCommandTests
     }
 
     [Fact]
+    public async Task Bars_output_creates_missing_parent_directory_and_rejects_blank_path()
+    {
+        using TempDirectory temp = new();
+        var (snapshot, revision) = await PinAsync(temp);
+        string nested = Path.Combine(temp.Path, "nested", "dir", "bars.json");
+
+        CliResult written = await CliRunner.RunAsync(["catalog", "bars", "--path", snapshot, "--revision", revision, "--series", Series, "--limit", "1", "--output", nested]);
+        Assert.True(written.ExitCode == 0, written.AllOutput);
+        Assert.True(File.Exists(nested));
+        using var parsed = JsonDocument.Parse(File.ReadAllBytes(nested));
+        Assert.Single(parsed.RootElement.EnumerateArray());
+
+        CliResult blank = await CliRunner.RunAsync(["catalog", "bars", "--path", snapshot, "--revision", revision, "--series", Series, "--output", "   "]);
+        Assert.NotEqual(0, blank.ExitCode);
+    }
+
+    [Fact]
     public async Task Summary_and_empty_period_are_bound_to_the_saved_revision()
     {
         using TempDirectory temp = new();

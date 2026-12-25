@@ -85,6 +85,16 @@ internal static class SnapshotCommands
             object data = stats ? new { count, first, last, firstCreatedTime, lastCreatedTime } : rows;
             if (result.GetValue(output) is { } filename)
             {
+                if (string.IsNullOrWhiteSpace(filename))
+                {
+                    throw new ArgumentException("Output file path must not be blank.", nameof(output));
+                }
+
+                if (Path.GetDirectoryName(Path.GetFullPath(filename)) is { Length: > 0 } directory)
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
                 await using var target = new FileStream(filename, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await JsonSerializer.SerializeAsync(target, data, JsonSerializerOptions.Web, ct);
             }
