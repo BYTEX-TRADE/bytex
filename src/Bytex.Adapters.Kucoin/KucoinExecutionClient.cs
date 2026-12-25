@@ -197,8 +197,17 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             case "update":
                 if ((_instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey)) is { } instrument)
                 {
+                    decimal size = o.Dec("size");
                     decimal price = o.Dec("price");
-                    GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("size")), price > 0m ? instrument.MakePrice(price) : null, null, ts);
+                    GenerateOrderUpdated(
+                        strategyId,
+                        marketKey,
+                        clientOrderId,
+                        venueOrderId,
+                        size > 0m ? instrument.MakeQuantity(size) : order.Quantity,
+                        price > 0m ? instrument.MakePrice(price) : order.Price,
+                        order.TriggerPrice,
+                        ts);
                 }
 
                 break;

@@ -871,4 +871,84 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Partial_update_frame_without_size_preserves_order_quantity_on_spot_and_futures()
+    {
+        // Spot: partially filled limit order receiving a price-only update frame (no "size") must not emit Quantity(0).
+        await using Rig spot = await new Rig().ConnectAsync();
+        LimitOrder spotOrder = spot.Orders.Limit(spot.Instrument.Id, OrderSide.Buy, spot.Qty(1.0m), spot.Px(50_000m));
+        TrackedOrders.Accept(spotOrder, spot.Client.AccountId, "spot-upd-1");
+        spotOrder.Apply(new OrderFilled(
+            spot.TradingRuntime.Services.ModuleHostId, Rig.Strategy, spot.Instrument.Id, spotOrder.ClientOrderId,
+            new VenueOrderId("spot-upd-1"), spot.Client.AccountId, new TradeId("t-spot-1"), null,
+            OrderSide.Buy, OrderType.Limit, spot.Qty(0.4m), spot.Px(50_000m), Currencies.USDT,
+            new Money(20m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        spot.Track(spotOrder);
+
+        await spot.Session.SendTextAsync($$$"""
+            {"topic":"/spotMarket/tradeOrdersV2","type":"message","subject":"orderChange","data":
+             {"clientOid":"{{{spotOrder.ClientOrderId.Value}}}","orderId":"spot-upd-1","orderType":"limit",
+              "price":"49500","side":"buy","status":"open","symbol":"BTC-USDT","ts":1730206271616000000,"type":"update"}}
+            """);
+        OrderUpdated spotUpdated = await spot.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(1.0m, spotUpdated.Quantity.Value);
+        Assert.Equal(49_500m, spotUpdated.Price!.Value.Value);
+        spotOrder.Apply(spotUpdated);
+        Assert.Equal(1.0m, spotOrder.Quantity.Value);
+        Assert.Equal(49_500m, spotOrder.Price!.Value.Value);
+
+        // Futures: partially filled limit order receiving a price-only update frame (no "size") must preserve Quantity too.
+        LoopbackServer? futServer = null;
+        Routes futRoutes = new Routes()
+            .On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts)
+            .On("POST", "/api/v1/bullet-private", _ => StubResponse.Json(KucoinPayloads.Bullet(futServer!.WsBase, "fut-token")))
+            .On("GET", "/api/v1/account-overview", KucoinPayloads.Envelope("""{"accountEquity":100000.0,"availableBalance":99000.0,"currency":"USDT"}"""));
+        await using LoopbackServer server = futServer = new LoopbackServer(futRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinFuturesExecutionClient futures = new(new ClientId("KUCOIN"), new KucoinExecutionClientConfig
+        {
+            ProductType = KucoinProductType.Futures,
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            ApiPassphrase = Passphrase,
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingExecutionSink futSink = new();
+            futures.AttachSink(futSink);
+            await futures.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession futSession = await server.NextSessionAsync();
+            await futSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            Instrument contract = futures.Instruments.Find(MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"))!;
+            OrderFactory futOrders = new(runtime.Services.ModuleHostId, Rig.Strategy, runtime.Clock);
+            LimitOrder futOrder = futOrders.Limit(contract.Id, OrderSide.Buy, contract.MakeQuantity(0.100m), contract.MakePrice(84_000m));
+            TrackedOrders.Accept(futOrder, futures.AccountId, "fut-upd-1");
+            futOrder.Apply(new OrderFilled(
+                runtime.Services.ModuleHostId, Rig.Strategy, contract.Id, futOrder.ClientOrderId,
+                new VenueOrderId("fut-upd-1"), futures.AccountId, new TradeId("t-fut-1"), null,
+                OrderSide.Buy, OrderType.Limit, contract.MakeQuantity(0.040m), contract.MakePrice(84_000m), Currencies.USDT,
+                new Money(1m, Currencies.USDT), LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+            runtime.TradingRuntime.Cache.AddOrder(futOrder);
+
+            await futSession.SendTextAsync($$$"""
+                {"topic":"/contractMarket/tradeOrders","type":"message","subject":"orderChange","data":
+                 {"symbol":"XBTUSDTM","orderType":"limit","side":"buy","orderId":"fut-upd-1",
+                  "clientOid":"{{{futOrder.ClientOrderId.Value}}}","type":"update","status":"open","price":"83500","ts":1729177117878000000}}
+                """);
+            OrderUpdated futUpdated = await futSink.NextOrderEventAsync<OrderUpdated>();
+            Assert.Equal(0.100m, futUpdated.Quantity.Value);
+            Assert.Equal(83_500m, futUpdated.Price!.Value.Value);
+            futOrder.Apply(futUpdated);
+            Assert.Equal(0.100m, futOrder.Quantity.Value);
+        }
+        finally
+        {
+            await futures.DisconnectAsync(CancellationToken.None);
+            futures.Dispose();
+        }
+    }
 }
