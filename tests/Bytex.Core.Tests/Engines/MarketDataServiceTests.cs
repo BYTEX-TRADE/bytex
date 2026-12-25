@@ -1003,4 +1003,18 @@ public class MarketDataServiceTests
         h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
         Assert.True(received);
     }
+
+    [Fact]
+    public void Explicit_unknown_client_id_does_not_fall_back_to_venue_or_default_client()
+    {
+        Harness h = new();
+        h.Engine.RegisterDefaultClient(h.Client);
+        ClientId missing = new("BINANCE-MISSING");
+
+        Assert.Null(h.Engine.ClientFor(missing, TestIds.Binance));
+
+        h.Execute(SubscribeQuotes(missing));
+
+        Assert.Empty(h.Client.Subscriptions);
+    }
 }
