@@ -238,7 +238,18 @@ public sealed class OkxDataClient : DataClientBase
 
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
-                    string channel = ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec);
+                    string interval;
+                    try
+                    {
+                        interval = OkxVenue.Interval(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        return;
+                    }
+
+                    string channel = ChannelCandlePrefix + interval;
                     string instId = Raw(b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
@@ -315,7 +326,8 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (ChannelTickers, Raw(q.MarketKey)),
             UnsubscribeTradeTicks t => (ChannelTrades, Raw(t.MarketKey)),
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => (ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
+            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last
+                && TryInterval(b.CandleSeries.Spec) is { } interval => (ChannelCandlePrefix + interval, Raw(b.CandleSeries.MarketKey)),
             UnsubscribeFundingRates f => (ChannelFundingRate, Raw(f.MarketKey)),
             UnsubscribeMarkPrices m => (ChannelMarkPrice, Raw(m.MarketKey)),
             _ => null,
@@ -389,6 +401,18 @@ public sealed class OkxDataClient : DataClientBase
     {
         WebSocketClient? socket = channel.StartsWith(ChannelCandlePrefix, StringComparison.Ordinal) ? _business : _public;
         socket?.SendText(OkxStream.Subscribe(channel, instId, subscribe));
+    }
+
+    private static string? TryInterval(SamplingRule spec)
+    {
+        try
+        {
+            return OkxVenue.Interval(spec);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static string Raw(MarketKey id) => OkxVenue.ToRawSymbol(id);
