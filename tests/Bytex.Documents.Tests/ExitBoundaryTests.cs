@@ -194,4 +194,22 @@ public sealed class ExitBoundaryTests
         Assert.Equal(99m, amend.Trigger?.Value);
         Assert.Equal(97m, amend.Price?.Value);
     }
+
+    [Fact]
+    public void Restart_does_not_repeat_in_flight_time_stop()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var settings = new { timeStopBars = 2 };
+        var exit = h.Create("risk.exit", settings);
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        h.Eval(exit, 3);
+        Assert.Equal(1, h.CloseRequests);
+
+        // Process restarts while the time-stop close order is still in flight.
+        exit = h.Restart(exit, "risk.exit", settings);
+        h.Eval(exit, 4);
+
+        Assert.Equal(1, h.CloseRequests);
+    }
 }
