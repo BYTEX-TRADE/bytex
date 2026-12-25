@@ -588,4 +588,21 @@ public class OrderBookTests
         Assert.Empty(book.SimulateFills(OrderSide.Sell, Quantity.Parse("0")));
         Assert.Empty(book.SimulateFills(OrderSide.Buy, Quantity.Parse("0"), Price.Parse("200.00")));
     }
+
+    [Fact]
+    public void Invalid_order_side_is_rejected_instead_of_silently_targeting_the_sell_book()
+    {
+        OrderBook book = TwoLevelBook();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Apply(Delta(BookAction.Add, default, "100.25", "1")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Apply(Delta(BookAction.Delete, default, "100.50", "0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.SizeAt(default, 100.50m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.SimulateAveragePrice(default, Quantity.Parse("1")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.SimulateFills(default, Quantity.Parse("1")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.SimulateFills((OrderSide)99, Quantity.Parse("0")));
+
+        Assert.Equal(2, book.BidLevelCount);
+        Assert.Equal(2, book.AskLevelCount);
+        Assert.Equal(Price.Parse("100.50"), book.BestAskPrice);
+    }
 }
