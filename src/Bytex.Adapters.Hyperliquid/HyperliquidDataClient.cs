@@ -193,7 +193,7 @@ public sealed class HyperliquidDataClient : DataClientBase
                 Subscribe(HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey));
                 break;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
                     string message = HyperliquidChannels.Subscribe(
                         HyperliquidChannels.Candle,
@@ -238,7 +238,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
-            UnsubscribeBars b => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
             _ => null,
         };
 
@@ -676,6 +676,7 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     private async Task<IReadOnlyList<IData>> FetchBarsAsync(RequestBars request, CancellationToken ct)
     {
+        if (request.CandleSeries.Spec.PriceType != PriceType.Last) { throw new NotSupportedException("Hyperliquid trade candles require the last price."); }
         Instrument instrument = RequireLoaded(_instruments.Find(request.CandleSeries.MarketKey) ?? Services.Cache.Instrument(request.CandleSeries.MarketKey), request.CandleSeries.MarketKey);
 
         IReadOnlyList<Bar> bars = await HyperliquidHistory
