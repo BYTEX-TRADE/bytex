@@ -226,6 +226,33 @@ public sealed class HistoricalConfigurationTests
     }
 
     [Fact]
+    public void Comma_separated_string_overrides_do_not_collide_with_numeric_values()
+    {
+        const string withComma = """
+            {
+              "document": {
+                "parameters": [{ "name": "levels", "type": "string", "value": "1,2" }],
+                "nodes": []
+              },
+              "parameterOverrides": { "levels": "5,20" }
+            }
+            """;
+        const string withInteger = """
+            {
+              "document": {
+                "parameters": [{ "name": "levels", "type": "string", "value": "1,2" }],
+                "nodes": []
+              },
+              "parameterOverrides": { "levels": "520" }
+            }
+            """;
+
+        Assert.NotEqual(
+            Hash(Run() with { Strategies = [Strategy(withComma)] }),
+            Hash(Run() with { Strategies = [Strategy(withInteger)] }));
+    }
+
+    [Fact]
     public void No_hash_is_issued_for_external_or_unresolved_inputs()
     {
         BacktestRunConfig run = Run();
