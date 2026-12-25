@@ -543,9 +543,29 @@ public sealed class OrderList
             throw new ArgumentException("Order list must contain at least one order.", nameof(orders));
         }
 
+        Order first = orders[0] ?? throw new ArgumentException("Order list cannot contain null orders.", nameof(orders));
+        HashSet<ClientOrderId> seen = new();
+        foreach (Order order in orders)
+        {
+            if (order is null)
+            {
+                throw new ArgumentException("Order list cannot contain null orders.", nameof(orders));
+            }
+
+            if (order.StrategyId != first.StrategyId)
+            {
+                throw new ArgumentException($"Order {order.ClientOrderId} belongs to {order.StrategyId}, expected {first.StrategyId}.", nameof(orders));
+            }
+
+            if (!seen.Add(order.ClientOrderId))
+            {
+                throw new ArgumentException($"Order list contains duplicate client order id {order.ClientOrderId}.", nameof(orders));
+            }
+        }
+
         Id = id;
         Orders = orders;
-        First = orders[0];
+        First = first;
         MarketKey = First.MarketKey;
         StrategyId = First.StrategyId;
         CreatedTime = First.CreatedTime;

@@ -512,4 +512,17 @@ public class OrderConstructionTests
         Assert.Equal(TimeInForce.Gtd, order.TimeInForce);
         Assert.Equal(expiry, order.ExpireTime);
     }
+
+    [Fact]
+    public void An_order_list_rejects_null_elements_duplicate_ids_and_mixed_strategies()
+    {
+        MarketOrder first = MarketOrder.Create(BtcParams() with { ClientOrderId = new ClientOrderId("OL-A") });
+        MarketOrder duplicate = MarketOrder.Create(BtcParams() with { ClientOrderId = new ClientOrderId("OL-A") });
+        MarketOrder foreign = MarketOrder.Create(BtcParams() with { ClientOrderId = new ClientOrderId("OL-B"), StrategyId = new StrategyId("Other-002") });
+
+        Assert.Throws<ArgumentException>(() => new OrderList(new OrderListId("OL-1"), [null!]));
+        Assert.Throws<ArgumentException>(() => new OrderList(new OrderListId("OL-1"), [first, null!]));
+        Assert.Throws<ArgumentException>(() => new OrderList(new OrderListId("OL-1"), [first, duplicate]));
+        Assert.Throws<ArgumentException>(() => new OrderList(new OrderListId("OL-1"), [first, foreign]));
+    }
 }
