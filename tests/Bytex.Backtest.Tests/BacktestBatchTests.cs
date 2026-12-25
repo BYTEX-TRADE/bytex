@@ -601,6 +601,33 @@ public sealed class BacktestBatchTests : IDisposable
             rows.Single(r => r.Parameters == "tradeSize=4").TotalPnl);
     }
 
+    [Fact]
+    public void Inverted_batch_periods_and_run_windows_are_refused()
+    {
+        BacktestBatchConfig invertedPeriod = new()
+        {
+            Run = Run("inv"),
+            Periods = [new BacktestPeriod(Scripted.Ms(5000), Scripted.Ms(1000), "reversed")],
+        };
+
+        InvalidOperationException periodError = Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(invertedPeriod));
+        Assert.Contains("reversed", periodError.Message, StringComparison.Ordinal);
+
+        BacktestBatchConfig invertedRun = new()
+        {
+            Run = Run("inv") with { Start = Scripted.Ms(5000), End = Scripted.Ms(1000) },
+        };
+        Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(invertedRun));
+
+        // Equal start and end remains valid as an instantaneous boundary window.
+        BacktestBatchConfig exactPoint = new()
+        {
+            Run = Run("point"),
+            Periods = [new BacktestPeriod(Scripted.Ms(5000), Scripted.Ms(5000), "point")],
+        };
+        Assert.Single(BacktestBatchPlanner.Expand(exactPoint));
+    }
+
     private static string Fingerprint(BacktestBatch batch) => string.Join(
         " | ",
         batch.Runs.Select(r => $"{r.Index} {r.Instrument} {r.ParameterText} {r.Result?.TotalOrders} {r.Result?.Currencies.FirstOrDefault(c => c.Currency.Equals(Currencies.USDT))?.TotalPnl}"));

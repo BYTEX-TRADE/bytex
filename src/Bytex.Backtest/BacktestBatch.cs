@@ -272,6 +272,24 @@ public static class BacktestBatchPlanner
             throw new InvalidOperationException("A batch runs at least one run at a time.");
         }
 
+        foreach (BacktestPeriod period in batch.Periods)
+        {
+            if (period is null)
+            {
+                throw new InvalidOperationException("A batch period cannot be null.");
+            }
+
+            if (period.Start is { } periodStart && period.End is { } periodEnd && periodStart > periodEnd)
+            {
+                throw new InvalidOperationException($"The batch period '{period.Name}' starts after it ends.");
+            }
+        }
+
+        if (batch.Periods.Count == 0 && batch.Run.Start is { } runStart && batch.Run.End is { } runEnd && runStart > runEnd)
+        {
+            throw new InvalidOperationException("The batch run starts after it ends.");
+        }
+
         List<MarketKey?> instruments = batch.Instruments.Count == 0 ? [null] : [.. batch.Instruments.Select(i => (MarketKey?)i)];
         List<BacktestPeriod?> periods = batch.Periods.Count == 0 ? [null] : [.. batch.Periods.Select(p => (BacktestPeriod?)p)];
         List<IReadOnlyList<Point>> grid = Points(batch);
