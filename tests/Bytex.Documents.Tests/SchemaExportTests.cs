@@ -132,4 +132,38 @@ public class SchemaExportTests
         Assert.Equal("object", doc.RootElement.GetProperty("type").GetString());
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
+
+    [Fact]
+    public void Schema_escapes_json_pointers_handles_non_int_defaults_and_requires_nonempty_refs()
+    {
+        NodeCatalog custom = new(
+        [
+            new NodeTypeDescriptor
+            {
+                Type = "acme/v1~signal",
+                Kind = NodeKind.Indicator,
+                DisplayName = "Custom",
+                FaceTemplate = "Custom",
+                Params = [new ParamSpec { Name = "period", Type = ParamType.Int, Default = "not-an-int" }],
+            },
+        ]);
+
+        JsonObject schema = DocumentSchemaExporter.Export(custom);
+
+        JsonArray allOf = schema["properties"]!["nodes"]!["items"]!["allOf"]!.AsArray();
+        string pointer = allOf[0]!["then"]!["properties"]!["params"]!["$ref"]!.GetValue<string>();
+        Assert.Equal("#/$defs/nodeParams/acme~1v1~0signal", pointer);
+
+        JsonObject period = schema["$defs"]!["nodeParams"]!["acme/v1~signal"]!["properties"]!["period"]!.AsObject();
+        Assert.Equal("not-an-int", period["default"]!.GetValue<string>());
+
+        JsonObject props = schema["properties"]!.AsObject();
+        Assert.Equal(1, props["instruments"]!["items"]!["properties"]!["ref"]!["minLength"]!.GetValue<int>());
+        Assert.Equal(1, props["candleSeriesDefinitions"]!["items"]!["properties"]!["ref"]!["minLength"]!.GetValue<int>());
+        Assert.Equal(1, props["candleSeriesDefinitions"]!["items"]!["properties"]!["instrument"]!["minLength"]!.GetValue<int>());
+        Assert.Equal(1, props["phases"]!["items"]!["properties"]!["id"]!["minLength"]!.GetValue<int>());
+        Assert.Equal(1, props["transitions"]!["items"]!["properties"]!["from"]!["minLength"]!.GetValue<int>());
+        Assert.Equal(1, props["transitions"]!["items"]!["properties"]!["to"]!["minLength"]!.GetValue<int>());
+        Assert.Equal(1, schema["$defs"]!["paramValue"]!["oneOf"]![2]!["properties"]!["$param"]!["minLength"]!.GetValue<int>());
+    }
 }
