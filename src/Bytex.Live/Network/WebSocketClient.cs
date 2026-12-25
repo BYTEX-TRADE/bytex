@@ -161,7 +161,7 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     public void SendText(string text) => _outbound.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text));
 
-    public void SendBinary(byte[] payload) => _outbound.Writer.TryWrite((payload, WebSocketMessageType.Binary));
+    public void SendBinary(byte[] payload) => _outbound.Writer.TryWrite((payload.ToArray(), WebSocketMessageType.Binary));
 
     private Task SendLoopAsync(CancellationToken ct) => DrainAsync(_outbound.Reader, SendFrameAsync, ct);
 

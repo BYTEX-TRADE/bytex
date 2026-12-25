@@ -267,6 +267,23 @@ public sealed class WebSocketClientTests
     }
 
     [Fact]
+    public async Task Reusing_a_binary_buffer_cannot_rewrite_a_queued_frame()
+    {
+        await using LoopbackServer server = new();
+        await using WebSocketClient client = new(Config(server));
+        byte[] buffer = "order-1"u8.ToArray();
+        client.SendBinary(buffer);
+        buffer[^1] = (byte)'2';
+        client.SendBinary(buffer);
+
+        // Open the transport only after both writes, so the send loop cannot race the caller.
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession session = await server.NextSessionAsync();
+        Assert.Equal("order-1", await session.ReceiveTextAsync());
+        Assert.Equal("order-2", await session.ReceiveTextAsync());
+    }
+
+    [Fact]
     public async Task Reconnect_keeps_the_unsent_head_ahead_of_later_frames()
     {
         await using WebSocketClient client = new(new WebSocketClientConfig { Url = new Uri("wss://feed.invalid") });
