@@ -1,0 +1,721 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-obv-vwap-regime-reclaim",
+  "name": "Volume-Confirmed Regime Reclaim & Trend-Efficiency Trail (2-Phase OBV-Z/MFI/VWAP/LinReg/Donchian)",
+  "description": "Long-only 2-phase finite-state-machine volume-accumulation and trend-efficiency regime reclaim strategy (hunt -> ride) in pure BYTEX Strategy Document v2.0. Combines a low-lag Hull Moving Average macro trend filter (HMA(200) rising slope), asset-scale-invariant On-Balance Volume Z-Score (ind.obv -> ind.zscore(60) >= 0.75), Money Flow Index accumulation (MFI(14) >= 55), daily institutional VWAP control (close > ind.vwap), and Linear Regression trend efficiency (ind.linreg(36) slope > 0 and R-squared >= 0.30 to suppress choppy markets). Triggers via either a flow.latch-gated reclaim of the 30-bar Donchian equilibrium midline after a pullback or a fresh 30-bar Donchian upside regime breakout, sizes by riskPercent (2.5% risked to a 3.0x ATR stop, capped at 90% balance), locks fee-buffered breakeven at +2.0R via act.moveStop, trails the protective stop dynamically behind structural 20-bar Donchian lows minus 0.75x ATR via act.trail once profit reaches +1.0R, and flattens via act.close on 6-bar macro HMA breakdown confirmed by MFI distribution (< 40).",
+  "metadata": {
+    "tags": [
+      "volume-confirmed",
+      "obv-zscore",
+      "mfi",
+      "vwap",
+      "linreg-efficiency",
+      "donchian",
+      "hma",
+      "structural-trail",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "volume-regime-reclaim",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "macroHmaPeriod",
+      "type": "int",
+      "label": "Macro Hull MA period (4h bars)",
+      "value": "200",
+      "min": "50",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "hmaSlopeBars",
+      "type": "int",
+      "label": "Macro HMA slope lookback (bars)",
+      "value": "18",
+      "min": "3",
+      "max": "60",
+      "step": "3"
+    },
+    {
+      "name": "donchianPeriod",
+      "type": "int",
+      "label": "Regime Donchian Channel period (bars)",
+      "value": "30",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "trailChannelPeriod",
+      "type": "int",
+      "label": "Structural trailing Donchian low period (bars)",
+      "value": "20",
+      "min": "8",
+      "max": "60",
+      "step": "2"
+    },
+    {
+      "name": "obvZPeriod",
+      "type": "int",
+      "label": "OBV Z-score normalization window (bars)",
+      "value": "60",
+      "min": "20",
+      "max": "200",
+      "step": "10"
+    },
+    {
+      "name": "obvZMin",
+      "type": "decimal",
+      "label": "Minimum OBV Z-score accumulation surge",
+      "value": "0.75",
+      "min": "0.0",
+      "max": "3.0",
+      "step": "0.25"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "Money Flow Index period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "mfiMinEntry",
+      "type": "decimal",
+      "label": "Minimum MFI volume-weighted buying pressure",
+      "value": "55",
+      "min": "35",
+      "max": "75",
+      "step": "5"
+    },
+    {
+      "name": "mfiDistExit",
+      "type": "decimal",
+      "label": "Maximum MFI threshold confirming distribution exit",
+      "value": "40",
+      "min": "15",
+      "max": "55",
+      "step": "5"
+    },
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Linear Regression trend-efficiency window (bars)",
+      "value": "36",
+      "min": "10",
+      "max": "120",
+      "step": "6"
+    },
+    {
+      "name": "minRSquared",
+      "type": "decimal",
+      "label": "Minimum Linear Regression R-squared (anti-chop)",
+      "value": "0.30",
+      "min": "0.05",
+      "max": "0.85",
+      "step": "0.05"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial protective stop distance (ATR multiple)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Enable structural Donchian trail after profit (R)",
+      "value": "1.0",
+      "min": "0.25",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailBufferAtr",
+      "type": "decimal",
+      "label": "Structural trail buffer below Donchian low (ATR)",
+      "value": "0.75",
+      "min": "0.0",
+      "max": "3.0",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "hmaMacro",
+      "type": "ind.hma",
+      "params": {
+        "period": { "$param": "macroHmaPeriod" }
+      }
+    },
+    {
+      "id": "hmaSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": { "$param": "hmaSlopeBars" },
+        "percent": true
+      }
+    },
+    {
+      "id": "donchian",
+      "type": "ind.donchian",
+      "params": {
+        "period": { "$param": "donchianPeriod" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "donchianTrail",
+      "type": "ind.donchian",
+      "params": {
+        "period": { "$param": "trailChannelPeriod" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv"
+    },
+    {
+      "id": "obvZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": { "$param": "obvZPeriod" }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": { "$param": "mfiPeriod" }
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": {
+        "period": { "$param": "linregPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrMult" }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "aboveHma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "hmaRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "belowHma",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "belowMid",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "dipLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "aboveMid",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "midReclaim",
+      "type": "cond.all"
+    },
+    {
+      "id": "upperBreak",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "priceTrigger",
+      "type": "cond.any"
+    },
+    {
+      "id": "obvAccum",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "obvZMin" }
+      }
+    },
+    {
+      "id": "mfiAccum",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "mfiMinEntry" }
+      }
+    },
+    {
+      "id": "aboveVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "volumeGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "linregUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "linregEfficient",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "minRSquared" }
+      }
+    },
+    {
+      "id": "regimeGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "reclaimEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "OBV_VWAP_RECLAIM_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "trailAfterR" }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "structTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": { "$param": "trailBufferAtr" }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "beLockR" }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "mfiDist",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": { "$param": "mfiDistExit" }
+      }
+    },
+    {
+      "id": "bearDist",
+      "type": "cond.all"
+    },
+    {
+      "id": "bearDistHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 6
+      }
+    },
+    {
+      "id": "distExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hmaMacro:bars" },
+    { "from": "hmaMacro:value", "to": "hmaSlope:value" },
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "donchianTrail:bars" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvZ:value" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "pos:avgEntry", "to": "breakevenPx:a" },
+
+    { "from": "bars:close", "to": "aboveHma:a" },
+    { "from": "hmaMacro:value", "to": "aboveHma:b" },
+    { "from": "hmaSlope:value", "to": "hmaRising:a" },
+    { "from": "bars:close", "to": "belowHma:a" },
+    { "from": "hmaMacro:value", "to": "belowHma:b" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "bars:close", "to": "belowMid:a" },
+    { "from": "donchian:middle", "to": "belowMid:b" },
+    { "from": "belowMid:out", "to": "dipLatch:set" },
+    { "from": "belowHma:out", "to": "dipLatch:reset" },
+
+    { "from": "bars:close", "to": "aboveMid:a" },
+    { "from": "donchian:middle", "to": "aboveMid:b" },
+    { "from": "dipLatch:out", "to": "midReclaim:a" },
+    { "from": "aboveMid:out", "to": "midReclaim:b" },
+    { "from": "donchian:ready", "to": "midReclaim:c" },
+
+    { "from": "bars:close", "to": "upperBreak:a" },
+    { "from": "donchian:upper", "to": "upperBreak:b" },
+
+    { "from": "midReclaim:out", "to": "priceTrigger:a" },
+    { "from": "upperBreak:out", "to": "priceTrigger:b" },
+
+    { "from": "obvZ:value", "to": "obvAccum:a" },
+    { "from": "mfi:value", "to": "mfiAccum:a" },
+    { "from": "bars:close", "to": "aboveVwap:a" },
+    { "from": "vwap:value", "to": "aboveVwap:b" },
+    { "from": "obvAccum:out", "to": "volumeGate:a" },
+    { "from": "mfiAccum:out", "to": "volumeGate:b" },
+    { "from": "aboveVwap:out", "to": "volumeGate:c" },
+    { "from": "obvZ:ready", "to": "volumeGate:d" },
+
+    { "from": "linreg:slope", "to": "linregUp:a" },
+    { "from": "linreg:rSquared", "to": "linregEfficient:a" },
+    { "from": "aboveHma:out", "to": "regimeGate:a" },
+    { "from": "hmaRising:out", "to": "regimeGate:b" },
+    { "from": "linregUp:out", "to": "regimeGate:c" },
+    { "from": "linregEfficient:out", "to": "regimeGate:d" },
+
+    { "from": "priceTrigger:out", "to": "reclaimEntry:a" },
+    { "from": "volumeGate:out", "to": "reclaimEntry:b" },
+    { "from": "regimeGate:out", "to": "reclaimEntry:c" },
+    { "from": "riskOk:out", "to": "reclaimEntry:d" },
+
+    { "from": "reclaimEntry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "trailArmed:a" },
+    { "from": "trailArmed:out", "to": "trailLatch:set" },
+    { "from": "trailLatch:out", "to": "structTrail:enable" },
+    { "from": "donchianTrail:lower", "to": "structTrail:reference" },
+    { "from": "atr:value", "to": "structTrail:atr" },
+
+    { "from": "protect:rMultiple", "to": "beReached:a" },
+    { "from": "beReached:out", "to": "beOnce:in" },
+    { "from": "beOnce:out", "to": "moveStopBe:trigger" },
+    { "from": "breakevenPx:value", "to": "moveStopBe:price" },
+
+    { "from": "mfi:value", "to": "mfiDist:a" },
+    { "from": "belowHma:out", "to": "bearDist:a" },
+    { "from": "mfiDist:out", "to": "bearDist:b" },
+    { "from": "bearDist:out", "to": "bearDistHeld:in" },
+    { "from": "bearDistHeld:out", "to": "distExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "hunt",
+      "name": "Hunt volume-confirmed & trend-efficient regime reclaim",
+      "nodes": [
+        "belowMid",
+        "dipLatch",
+        "aboveMid",
+        "midReclaim",
+        "upperBreak",
+        "priceTrigger",
+        "obvAccum",
+        "mfiAccum",
+        "aboveVwap",
+        "volumeGate",
+        "linregUp",
+        "linregEfficient",
+        "regimeGate",
+        "reclaimEntry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "ride",
+      "name": "Ride trend with structural Donchian trail & distribution guard",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "structTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "mfiDist",
+        "bearDist",
+        "bearDistHeld",
+        "distExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "hunt",
+      "to": "ride",
+      "on": "buy:filled"
+    },
+    {
+      "from": "ride",
+      "to": "hunt",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
