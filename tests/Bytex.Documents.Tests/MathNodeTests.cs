@@ -192,4 +192,16 @@ public sealed class MathNodeTests
 
         Assert.False(strategy.LastValues.ContainsKey(Subject + ":value"));
     }
+
+    [Fact]
+    public void Overflowing_arithmetic_publishes_nothing_and_leaves_the_run_standing()
+    {
+        (decimal? value, BacktestResult result, DocumentStrategy strategy) = Run("multiply", 5e28m, b: null, constant: 2m);
+
+        Assert.Null(value);
+        Assert.Empty(result.FaultedStrategies);
+        Assert.Equal(Bars, (int)result.Iterations);
+        Assert.Contains(strategy.Decisions, d => d.Kind == "math" && d.NodeId == Subject
+            && d.Message.Contains("overflow", StringComparison.OrdinalIgnoreCase));
+    }
 }
