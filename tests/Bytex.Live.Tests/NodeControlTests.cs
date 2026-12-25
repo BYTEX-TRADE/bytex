@@ -271,6 +271,43 @@ public sealed class NodeControlTests
     }
 
     [Fact]
+    public async Task Out_of_range_limits_are_refused_without_replacing_the_active_limits()
+    {
+        await using Rig rig = await StartAsync(heartbeat: TimeSpan.Zero);
+        using CancellationTokenSource deadline = new(_timeout);
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        await using var messages = client.ReadAsync(deadline.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.SetLimitsAsync(new RiskLimits { MaxWorkingOrders = 1 });
+        string expected = (await NextAsync(messages, ControlProtocol.Status)).GetProperty("limits").GetRawText();
+
+        object[] invalid =
+        [
+            new { lossPeriod = "00:00:00" },
+            new { lossPeriod = "-01:00:00" },
+            new { lossReset = "-00:05:00" },
+            new { maxWorkingOrders = -1 },
+            new { maxWorkingOrdersPerInstrument = -1 },
+            new { maxOpenPositions = -1 },
+            new { maxOpenPositionsPerInstrument = -1 },
+            new { maxPositionBase = new Dictionary<string, decimal> { [rig.Instrument.Id.Value] = -1m } },
+            new { maxPositionBase = new Dictionary<string, decimal> { [rig.Instrument.Id.Value] = 0m } },
+        ];
+
+        foreach (object payload in invalid)
+        {
+            await client.SendAsync(ControlProtocol.CmdLimits, payload);
+            do { Assert.True(await messages.MoveNextAsync()); }
+            while (messages.Current.Type == ControlProtocol.Event);
+            Assert.Equal(ControlProtocol.Status, messages.Current.Type);
+            Assert.Equal(expected, messages.Current.Payload!.Value.GetProperty("limits").GetRawText());
+        }
+
+        Assert.Equal(1, rig.Node.TradingRuntime.OrderPolicy.Limits.MaxWorkingOrders);
+        Assert.Equal(TimeSpan.FromDays(1), rig.Node.TradingRuntime.OrderPolicy.Limits.LossPeriod);
+    }
+
+    [Fact]
     public async Task A_client_is_greeted_with_the_protocol_version_and_the_node_it_reached()
     {
         await using Rig rig = await StartAsync();
