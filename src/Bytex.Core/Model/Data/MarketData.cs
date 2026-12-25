@@ -47,7 +47,8 @@ public readonly record struct QuoteTick(
     {
         PriceType.Bid => BidSize,
         PriceType.Ask => AskSize,
-        _ => MidSize(),
+        PriceType.Mid or PriceType.Last => MidSize(),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
     private Quantity MidSize()
