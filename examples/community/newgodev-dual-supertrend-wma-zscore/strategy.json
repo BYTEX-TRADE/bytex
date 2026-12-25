@@ -1,0 +1,791 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-dual-supertrend-wma-zscore",
+  "name": "Dual-Horizon Supertrend & WMA Macro with Statistical Z-Score Expansion & Partial Scale-Out (2-Phase Pure Document v2.0)",
+  "description": "Long-only 2-phase finite-state-machine trend-expansion strategy (scan -> manage) in pure BYTEX Strategy Document v2.0. Combines a Dual-Horizon Supertrend regime architecture (macro Supertrend(21, 5.0) + tactical Supertrend(14, 3.0) both bullish) with a linearly-weighted moving average macro trend structure (WMA(50) > WMA(200), close > WMA(200), and rising 18-bar WMA(200) slope). Triggers entries on a confirmed bar-over-bar impulse breakout (close > level.prevBar(1):high) when the 7-day rolling statistical price Z-score (ind.zscore(42)) sits strictly inside an anti-chase expansion band (0.85 <= Z <= 2.35) with positive 3-bar Z-score acceleration (ind.slope > 0). Sizes positions via volatility-normalized riskPercent (2.5% risked to a 3.0x ATR initial stop, capped at 90% balance) behind dailyLoss (5%), post-close cooldown (6 bars), and maxPositions (1) circuit breakers. Manages open positions with a flow.latch-armed macro Supertrend trailing stop (act.trail 1.0x ATR below stMacro:lower once profit reaches +1.25R while stMacro remains bullish), a fee-buffered breakeven stop lock (1.005x avgEntry) at +2.0R via cond.once + act.moveStop, a 25% partial profit harvest at +2.5R via act.scaleOut, and an active 2-bar confirmed tactical Supertrend bear-flip + negative Z-score exit (stFast:direction < 0 and priceZ < -0.25) via act.close.",
+  "metadata": {
+    "tags": [
+      "supertrend",
+      "dual-supertrend",
+      "wma",
+      "zscore",
+      "statistical-expansion",
+      "scale-out",
+      "prev-bar-impulse",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending-expansion",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastWmaPeriod",
+      "type": "int",
+      "label": "Intermediate Linearly-Weighted Moving Average period (4h bars)",
+      "value": "50",
+      "min": "15",
+      "max": "150",
+      "step": "5"
+    },
+    {
+      "name": "slowWmaPeriod",
+      "type": "int",
+      "label": "Macro Linearly-Weighted Moving Average trend floor period (4h bars)",
+      "value": "200",
+      "min": "60",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "macroSlopeBars",
+      "type": "int",
+      "label": "Macro WMA slope lookback (4h bars)",
+      "value": "18",
+      "min": "6",
+      "max": "60",
+      "step": "3"
+    },
+    {
+      "name": "macroStPeriod",
+      "type": "int",
+      "label": "Macro Supertrend ATR period",
+      "value": "21",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "macroStMult",
+      "type": "decimal",
+      "label": "Macro Supertrend ATR multiplier",
+      "value": "5.0",
+      "min": "2.5",
+      "max": "8.0",
+      "step": "0.25"
+    },
+    {
+      "name": "fastStPeriod",
+      "type": "int",
+      "label": "Tactical Supertrend ATR period",
+      "value": "14",
+      "min": "7",
+      "max": "30",
+      "step": "1"
+    },
+    {
+      "name": "fastStMult",
+      "type": "decimal",
+      "label": "Tactical Supertrend ATR multiplier",
+      "value": "3.0",
+      "min": "1.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "zScorePeriod",
+      "type": "int",
+      "label": "Rolling price Z-score window (4h bars)",
+      "value": "42",
+      "min": "18",
+      "max": "120",
+      "step": "6"
+    },
+    {
+      "name": "zScoreMinEntry",
+      "type": "decimal",
+      "label": "Minimum price Z-score confirming positive statistical expansion",
+      "value": "0.85",
+      "min": "0.25",
+      "max": "2.0",
+      "step": "0.05"
+    },
+    {
+      "name": "zScoreMaxEntry",
+      "type": "decimal",
+      "label": "Maximum price Z-score anti-chase statistical cap",
+      "value": "2.35",
+      "min": "1.5",
+      "max": "4.0",
+      "step": "0.05"
+    },
+    {
+      "name": "zScoreSlopeBars",
+      "type": "int",
+      "label": "Price Z-score acceleration lookback (4h bars)",
+      "value": "3",
+      "min": "1",
+      "max": "12",
+      "step": "1"
+    },
+    {
+      "name": "zScoreExitMax",
+      "type": "decimal",
+      "label": "Maximum price Z-score confirming tactical bear-flip exit",
+      "value": "-0.25",
+      "min": "-2.0",
+      "max": "0.5",
+      "step": "0.05"
+    },
+    {
+      "name": "exitConfirmBars",
+      "type": "int",
+      "label": "Consecutive bars of tactical Supertrend bear-flip + negative Z-score to close",
+      "value": "2",
+      "min": "1",
+      "max": "6",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR volatility period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial protective stop distance (ATR multiple)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Arm macro Supertrend trailing stop after profit (R)",
+      "value": "1.25",
+      "min": "0.5",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAtrBuffer",
+      "type": "decimal",
+      "label": "ATR cushion below macro Supertrend lower band for trailing stop",
+      "value": "1.0",
+      "min": "0.25",
+      "max": "3.5",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "scaleOutR",
+      "type": "decimal",
+      "label": "Partial profit harvest threshold (R)",
+      "value": "2.5",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "scaleOutPct",
+      "type": "decimal",
+      "label": "Partial profit scale-out fraction (% of open position)",
+      "value": "25",
+      "min": "10",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-close cooldown (4h bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "wmaFast",
+      "type": "ind.wma",
+      "params": {
+        "period": { "$param": "fastWmaPeriod" }
+      }
+    },
+    {
+      "id": "wmaSlow",
+      "type": "ind.wma",
+      "params": {
+        "period": { "$param": "slowWmaPeriod" }
+      }
+    },
+    {
+      "id": "wmaSlowSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": { "$param": "macroSlopeBars" },
+        "percent": true
+      }
+    },
+    {
+      "id": "stMacro",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "macroStPeriod" },
+        "multiplier": { "$param": "macroStMult" }
+      }
+    },
+    {
+      "id": "stFast",
+      "type": "ind.supertrend",
+      "params": {
+        "period": { "$param": "fastStPeriod" },
+        "multiplier": { "$param": "fastStMult" }
+      }
+    },
+    {
+      "id": "priceZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": { "$param": "zScorePeriod" }
+      }
+    },
+    {
+      "id": "zSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": { "$param": "zScoreSlopeBars" },
+        "percent": false
+      }
+    },
+    {
+      "id": "prevBar",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrMult" }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "aboveSlowWma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "wmaBullAlign",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "slowWmaRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "wmaMacroGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "stMacroBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "stFastBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "supertrendGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "zMinOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "zScoreMinEntry" }
+      }
+    },
+    {
+      "id": "zMaxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": { "$param": "zScoreMaxEntry" }
+      }
+    },
+    {
+      "id": "zAccelerating",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "zExpansionGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "impulseBreak",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "impulseReadyGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "rawEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "entrySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "DUAL_SUPERTREND_ZSCORE_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "trailAfterR" }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "stMacroStillBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "trailEnableGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "macroStTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": { "$param": "trailAtrBuffer" }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "beLockR" }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "scaleOutReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "scaleOutR" }
+      }
+    },
+    {
+      "id": "scaleOutOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "takePartial",
+      "type": "act.scaleOut",
+      "params": {
+        "fraction": { "$param": "scaleOutPct" }
+      }
+    },
+    {
+      "id": "stFastBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "zScoreBearish",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": { "$param": "zScoreExitMax" }
+      }
+    },
+    {
+      "id": "flipBreakdown",
+      "type": "cond.all"
+    },
+    {
+      "id": "flipBreakdownHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": { "$param": "exitConfirmBars" }
+      }
+    },
+    {
+      "id": "supertrendExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "wmaFast:bars" },
+    { "from": "bars:bars", "to": "wmaSlow:bars" },
+    { "from": "wmaSlow:value", "to": "wmaSlowSlope:value" },
+    { "from": "bars:bars", "to": "stMacro:bars" },
+    { "from": "bars:bars", "to": "stFast:bars" },
+    { "from": "bars:close", "to": "priceZ:value" },
+    { "from": "priceZ:value", "to": "zSlope:value" },
+    { "from": "bars:bars", "to": "prevBar:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "pos:avgEntry", "to": "breakevenPx:a" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "bars:close", "to": "aboveSlowWma:a" },
+    { "from": "wmaSlow:value", "to": "aboveSlowWma:b" },
+    { "from": "wmaFast:value", "to": "wmaBullAlign:a" },
+    { "from": "wmaSlow:value", "to": "wmaBullAlign:b" },
+    { "from": "wmaSlowSlope:value", "to": "slowWmaRising:a" },
+    { "from": "aboveSlowWma:out", "to": "wmaMacroGate:a" },
+    { "from": "wmaBullAlign:out", "to": "wmaMacroGate:b" },
+    { "from": "slowWmaRising:out", "to": "wmaMacroGate:c" },
+    { "from": "wmaSlowSlope:ready", "to": "wmaMacroGate:d" },
+
+    { "from": "stMacro:direction", "to": "stMacroBull:a" },
+    { "from": "stFast:direction", "to": "stFastBull:a" },
+    { "from": "stMacroBull:out", "to": "supertrendGate:a" },
+    { "from": "stFastBull:out", "to": "supertrendGate:b" },
+    { "from": "stMacro:ready", "to": "supertrendGate:c" },
+    { "from": "stFast:ready", "to": "supertrendGate:d" },
+
+    { "from": "priceZ:value", "to": "zMinOk:a" },
+    { "from": "priceZ:value", "to": "zMaxOk:a" },
+    { "from": "zSlope:value", "to": "zAccelerating:a" },
+    { "from": "zMinOk:out", "to": "zExpansionGate:a" },
+    { "from": "zMaxOk:out", "to": "zExpansionGate:b" },
+    { "from": "zAccelerating:out", "to": "zExpansionGate:c" },
+    { "from": "zSlope:ready", "to": "zExpansionGate:d" },
+
+    { "from": "bars:close", "to": "impulseBreak:a" },
+    { "from": "prevBar:high", "to": "impulseBreak:b" },
+    { "from": "impulseBreak:out", "to": "impulseReadyGate:a" },
+    { "from": "prevBar:ready", "to": "impulseReadyGate:b" },
+    { "from": "priceZ:ready", "to": "impulseReadyGate:c" },
+    { "from": "atr:ready", "to": "impulseReadyGate:d" },
+
+    { "from": "wmaMacroGate:out", "to": "rawEntry:a" },
+    { "from": "supertrendGate:out", "to": "rawEntry:b" },
+    { "from": "zExpansionGate:out", "to": "rawEntry:c" },
+    { "from": "impulseReadyGate:out", "to": "rawEntry:d" },
+    { "from": "rawEntry:out", "to": "entrySignal:a" },
+    { "from": "riskOk:out", "to": "entrySignal:b" },
+
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "trailArmed:a" },
+    { "from": "trailArmed:out", "to": "trailLatch:set" },
+    { "from": "stMacro:direction", "to": "stMacroStillBull:a" },
+    { "from": "trailLatch:out", "to": "trailEnableGate:a" },
+    { "from": "stMacroStillBull:out", "to": "trailEnableGate:b" },
+    { "from": "trailEnableGate:out", "to": "macroStTrail:enable" },
+    { "from": "stMacro:lower", "to": "macroStTrail:reference" },
+    { "from": "atr:value", "to": "macroStTrail:atr" },
+
+    { "from": "protect:rMultiple", "to": "beReached:a" },
+    { "from": "beReached:out", "to": "beOnce:in" },
+    { "from": "beOnce:out", "to": "moveStopBe:trigger" },
+    { "from": "breakevenPx:value", "to": "moveStopBe:price" },
+
+    { "from": "protect:rMultiple", "to": "scaleOutReached:a" },
+    { "from": "scaleOutReached:out", "to": "scaleOutOnce:in" },
+    { "from": "scaleOutOnce:out", "to": "takePartial:trigger" },
+
+    { "from": "stFast:direction", "to": "stFastBear:a" },
+    { "from": "priceZ:value", "to": "zScoreBearish:a" },
+    { "from": "stFastBear:out", "to": "flipBreakdown:a" },
+    { "from": "zScoreBearish:out", "to": "flipBreakdown:b" },
+    { "from": "flipBreakdown:out", "to": "flipBreakdownHeld:in" },
+    { "from": "flipBreakdownHeld:out", "to": "supertrendExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for Dual-Supertrend, WMA macro, Z-score expansion & prior-bar impulse breakout",
+      "nodes": [
+        "aboveSlowWma",
+        "wmaBullAlign",
+        "slowWmaRising",
+        "wmaMacroGate",
+        "stMacroBull",
+        "stFastBull",
+        "supertrendGate",
+        "zMinOk",
+        "zMaxOk",
+        "zAccelerating",
+        "zExpansionGate",
+        "impulseBreak",
+        "impulseReadyGate",
+        "rawEntry",
+        "entrySignal"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage macro Supertrend trail, breakeven lock, 25% scale-out & tactical bear-flip exit",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "stMacroStillBull",
+        "trailEnableGate",
+        "macroStTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "scaleOutReached",
+        "scaleOutOnce",
+        "takePartial",
+        "stFastBear",
+        "zScoreBearish",
+        "flipBreakdown",
+        "flipBreakdownHeld",
+        "supertrendExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
