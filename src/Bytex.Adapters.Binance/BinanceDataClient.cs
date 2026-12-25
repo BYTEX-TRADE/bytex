@@ -354,10 +354,19 @@ public sealed class BinanceDataClient : DataClientBase
             return;
         }
 
+        decimal bidPrice = d.Dec("b");
+        decimal askPrice = d.Dec("a");
+        decimal bidSize = d.Dec("B");
+        decimal askSize = d.Dec("A");
+        if (bidPrice <= 0m || askPrice <= 0m || bidSize <= 0m || askSize <= 0m)
+        {
+            return;
+        }
+
         UnixNanos now = Clock.Timestamp;
         UnixNanos eventTime = d.Has("E") ? d.Ms("E") : now;
-        HandleData(new QuoteTick(instrument.Id, instrument.MakePrice(d.Dec("b")), instrument.MakePrice(d.Dec("a")),
-            instrument.MakeQuantity(d.Dec("B")), instrument.MakeQuantity(d.Dec("A")), eventTime, now));
+        HandleData(new QuoteTick(instrument.Id, instrument.MakePrice(bidPrice), instrument.MakePrice(askPrice),
+            instrument.MakeQuantity(bidSize), instrument.MakeQuantity(askSize), eventTime, now));
     }
 
     private void HandleTrade(JsonElement d)
