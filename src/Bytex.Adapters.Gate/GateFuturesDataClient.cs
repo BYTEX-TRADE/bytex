@@ -504,6 +504,11 @@ public class GateFuturesDataClient : DataClientBase
             d.Dec("v"),
             d.Bool("w"));
 
+        if (candle.Open <= 0m || candle.High <= 0m || candle.Low <= 0m || candle.Close <= 0m || candle.High < candle.Low || candle.Volume < 0m)
+        {
+            return;
+        }
+
         var completed = _candles.Accept(candleSeries, candle, out bool forming);
         foreach (GateCandle closed in completed)
         {

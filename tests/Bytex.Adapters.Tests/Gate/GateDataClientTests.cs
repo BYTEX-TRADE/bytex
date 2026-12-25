@@ -762,4 +762,27 @@ public sealed class GateDataClientTests
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
     }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Malformed_non_positive_or_inverted_candles_are_ignored(GateProductType product)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        CandleSeries series = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), _oneMinute, CandleOrigin.Provider);
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        const long start = 1790349960;
+        string Frame(long t, string o, string h, string l, string c) => product == GateProductType.Spot
+            ? GatePayloads.SpotCandle(t, o, h, l, c, "4", windowClosed: true)
+            : GatePayloads.FuturesCandle(t, o, h, l, c, 4, windowClosed: true);
+
+        await rig.Session.SendTextAsync(Frame(start, "0", "110", "95", "105"));
+        await rig.Session.SendTextAsync(Frame(start, "100", "90", "105", "100"));
+        await rig.Session.SendTextAsync(Frame(start, "100", "110", "95", "105"));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal((100m, 110m, 95m, 105m), (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value));
+    }
 }
