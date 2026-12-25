@@ -532,6 +532,36 @@ public sealed class SimulationModuleTests
         Assert.Single(venue.Charges);
     }
 
+    [Fact]
+    public void Simulation_capabilities_validates_modules_and_deduplicates_capability_names()
+    {
+        SimulatedVenueConfig dup = new()
+        {
+            Venue = TestInstruments.Sim,
+            AccountType = AccountType.Margin,
+            Modules =
+            [
+                new NamedModule(SimulationCapabilities.RolloverInterest),
+                new NamedModule(SimulationCapabilities.RolloverInterest),
+                new NamedModule(SimulationCapabilities.Funding),
+            ],
+        };
+
+        IReadOnlyList<string> caps = SimulationCapabilities.Of(dup);
+        Assert.Equal(1, caps.Count(c => c == SimulationCapabilities.RolloverInterest));
+        Assert.Equal(1, caps.Count(c => c == SimulationCapabilities.Funding));
+
+        Assert.Throws<ArgumentException>(() => SimulationCapabilities.Of(dup with { Modules = null! }));
+        Assert.Throws<ArgumentException>(() => SimulationCapabilities.Of(dup with { Modules = [null!] }));
+        Assert.Throws<ArgumentException>(() => SimulationCapabilities.Of(dup with { Modules = [new NamedModule("  ")] }));
+    }
+
+    private sealed class NamedModule(string name) : ISimulationModule
+    {
+        public string Name => name;
+        public void OnTime(UnixNanos now, ISimulatedVenueState venue) { }
+    }
+
     private static UnixNanos At(int day, int hour, int minute) =>
         UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, day, hour, minute, 0, TimeSpan.Zero));
 

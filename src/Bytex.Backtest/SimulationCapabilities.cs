@@ -86,10 +86,28 @@ public static class SimulationCapabilities
             capabilities.Add(StatedBarOrder);
         }
 
+        if (config.Modules is null)
+        {
+            throw new ArgumentException("Simulated venue modules cannot be null.", nameof(config));
+        }
+
         // And whatever behaviours the run added itself, which the simulator knows nothing about beyond their names.
         foreach (ISimulationModule module in config.Modules)
         {
-            capabilities.Add(module.Name);
+            if (module is null)
+            {
+                throw new ArgumentException("Simulated venue modules cannot contain null entries.", nameof(config));
+            }
+
+            if (string.IsNullOrWhiteSpace(module.Name))
+            {
+                throw new ArgumentException("Simulation module requires a non-blank name.", nameof(config));
+            }
+
+            if (!capabilities.Contains(module.Name, StringComparer.Ordinal))
+            {
+                capabilities.Add(module.Name);
+            }
         }
 
         return capabilities;
