@@ -378,10 +378,16 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         }
 
         string reason = root.Str("reason");
+        bool isCancel = root.Bool("is_cancel");
         bool nested = root.TryGetProperty("order", out var single) && single.ValueKind == JsonValueKind.Object;
-        if (nested && !root.Bool("is_cancel"))
+        if (nested && !isCancel)
         {
             ReportOrder(single, reason);
+            return;
+        }
+
+        if (!isCancel)
+        {
             return;
         }
 

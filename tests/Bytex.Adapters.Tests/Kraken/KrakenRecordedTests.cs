@@ -509,4 +509,17 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("""{"feed":"open_orders","order_id":"901","is_cancel":false,"reason":"edited_by_user"}""")]
+    [InlineData("""{"feed":"open_orders","order_id":"901","reason":"new_placed_order_by_user"}""")]
+    public async Task Non_cancel_flat_futures_open_orders_frames_do_not_cancel_working_orders(string frame)
+    {
+        using Fixture f = new(true);
+        f.Add("901");
+
+        await f.Account(frame);
+
+        Assert.Empty(f.Sink.AllOrderEvents);
+    }
 }
