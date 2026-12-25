@@ -225,6 +225,26 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(current, Assert.Single(rig.Server.RequestsTo(path)).Query("clientOid"));
     }
 
+    [Fact]
+    public async Task Spot_replacement_the_venue_reports_as_failed_is_a_modify_rejection()
+    {
+        // The venue answers a cancel-replace it could not carry out with code 00000 and success "failure" in the data.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", SpotCancelReplace, BitgetPayloads.Envelope(
+            """{"orderId":"","clientOid":"","success":"failure","msg":"Insufficient balance"}"""));
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+
+        // The amend has returned, so everything it reports has been reported.
+        var rejected = Assert.IsType<OrderModifyRejected>(rig.Sink.AllOrderEvents[^1]);
+        Assert.Equal("Insufficient balance", rejected.Reason);
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        using var cancel = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(order.ClientOrderId.Value, cancel.RootElement.GetProperty("clientOid").GetString());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

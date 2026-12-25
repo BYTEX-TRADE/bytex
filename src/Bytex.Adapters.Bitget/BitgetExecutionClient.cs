@@ -927,9 +927,19 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
+            JsonElement answer = await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
             if (replacement is not null)
             {
+                // A cancel-replace the venue could not carry out still answers 00000, with the outcome in the data.
+                if (answer.ValueKind == JsonValueKind.Object
+                    && string.Equals(answer.Str("success"), "failure", StringComparison.OrdinalIgnoreCase))
+                {
+                    string reason = answer.Str("msg");
+                    GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                        reason.Length > 0 ? reason : "Bitget did not replace the order.", Clock.Timestamp);
+                    return;
+                }
+
                 lock (_gate)
                 {
                     _spotIds[command.ClientOrderId] = replacement.Next;
