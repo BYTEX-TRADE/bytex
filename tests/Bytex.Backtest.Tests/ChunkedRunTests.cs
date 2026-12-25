@@ -161,6 +161,28 @@ public sealed class ChunkedRunTests : IDisposable
         Assert.Equal(2, sim.Engine.Iteration);
     }
 
+    [Fact]
+    public async Task Build_engine_validates_chunk_size_inverted_ranges_and_invalid_streams_upfront()
+    {
+        await _catalog.Catalog.WriteInstrumentsAsync([TestInstruments.Spot()]);
+        await _catalog.Catalog.WriteQuoteTicksAsync([Quote(1_000_000_000L, 100m)]);
+        BacktestNode node = new(new Core.Plugins.PluginRegistry());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => node.BuildEngineAsync(Run(chunk: 0)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => node.BuildEngineAsync(Run(chunk: -2)));
+        await Assert.ThrowsAsync<ArgumentException>(() => node.BuildEngineAsync(
+            Run(chunk: null) with { Start = new UnixNanos(20), End = new UnixNanos(10) }));
+        await Assert.ThrowsAsync<ArgumentException>(() => node.BuildEngineAsync(
+            Run(chunk: null) with
+            {
+                Data = [new BacktestDataConfig { CatalogPath = _catalog.Root, DataKind = "quotes", MarketKey = _instrument, Start = new UnixNanos(20), End = new UnixNanos(10) }],
+            }));
+        await Assert.ThrowsAsync<ArgumentException>(() => node.BuildEngineAsync(
+            Run(chunk: null) with { Data = [null!] }));
+        await Assert.ThrowsAsync<ArgumentException>(() => node.BuildEngineAsync(
+            Run(chunk: null) with { Data = [new BacktestDataConfig { CatalogPath = "  ", DataKind = "quotes", MarketKey = _instrument }] }));
+    }
+
     private BacktestRunConfig Run(int? chunk) => new()
     {
         Engine = new BacktestEngineConfig { RunId = chunk is null ? "whole" : "chunked" },
