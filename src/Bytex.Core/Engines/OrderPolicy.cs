@@ -380,8 +380,7 @@ public sealed class OrderPolicy : Component
         }
 
         _startedPeriod = PeriodOf(Clock.Timestamp);
-        foreach (Venue venue in _cache.Accounts().Select(a => a.Id.Venue)
-            .Concat(_cache.Positions().Select(p => p.MarketKey.Venue)).Distinct())
+        foreach (Venue venue in TrackedVenues())
         {
             MarkFor(venue, restored: true);
         }
@@ -1062,14 +1061,19 @@ public sealed class OrderPolicy : Component
         }
     }
 
+    private IEnumerable<Venue> TrackedVenues() =>
+        _cache.Accounts().Select(a => a.Id.Venue)
+            .Concat(_cache.Positions().Select(p => p.MarketKey.Venue))
+            .Distinct();
+
     private void OnPriceSeen(object message)
     {
         if (!_config.Bypass && _startedPeriod is not null && _observedPeriod != PeriodOf(Clock.Timestamp))
         {
             _observedPeriod = PeriodOf(Clock.Timestamp);
-            foreach (Account account in _cache.Accounts())
+            foreach (Venue venue in TrackedVenues())
             {
-                MarkFor(account.Id.Venue);
+                MarkFor(venue);
             }
         }
 
@@ -1103,9 +1107,8 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        foreach (Account account in _cache.Accounts())
+        foreach (Venue venue in TrackedVenues())
         {
-            Venue venue = account.Id.Venue;
             PeriodMark mark = MarkFor(venue);
             foreach (Currency currency in LossCurrencies(venue))
             {
