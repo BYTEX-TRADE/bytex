@@ -214,6 +214,35 @@ public sealed class SandboxRestoreTests
         Assert.Contains("O-1 is a Market", notResting.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(OrderType.Limit, TimeInForce.Ioc)]
+    [InlineData(OrderType.Limit, TimeInForce.Fok)]
+    [InlineData(OrderType.StopLimit, TimeInForce.Ioc)]
+    [InlineData(OrderType.StopMarket, TimeInForce.Fok)]
+    public async Task Restoring_an_immediate_or_cancel_or_fill_or_kill_order_is_refused_up_front(OrderType type, TimeInForce tif)
+    {
+        SandboxRestoreConfig restore = new()
+        {
+            Orders =
+            [
+                new SandboxRestoredOrder
+                {
+                    ClientOrderId = "O-IMM",
+                    MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP",
+                    Side = OrderSide.Buy,
+                    Type = type,
+                    Quantity = 0.1m,
+                    Price = type is OrderType.Limit or OrderType.StopLimit ? 49_000m : null,
+                    TriggerPrice = type is OrderType.StopLimit or OrderType.StopMarket ? 48_500m : null,
+                    TimeInForce = tif,
+                },
+            ],
+        };
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Sandbox(restore)));
+        Assert.Contains("does not rest at a venue", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_restore_block_is_read_from_the_nodes_json_configuration()
     {
