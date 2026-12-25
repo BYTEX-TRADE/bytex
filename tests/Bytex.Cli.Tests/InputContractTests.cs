@@ -160,4 +160,17 @@ public sealed class InputContractTests
         Assert.True(Program.ReportFaults([("ok", []), ("run-2", ["ema"]), ("run-2", ["ema"])], errors));
         Assert.Equal($"Strategies that faulted and did not trade: run-2/ema{Environment.NewLine}", errors.ToString());
     }
+
+    [Theory]
+    [InlineData("""{"venues":[],"data":[],"strategies":[{"providerId":"bytex.document","name":"s","payload":{}}],"runtimeModules":null}""")]
+    [InlineData("""{"engine":null,"venues":[],"data":[],"strategies":[{"providerId":"bytex.document","name":"s","payload":{}}]}""")]
+    [InlineData("""{"venues":null,"data":[],"strategies":[{"providerId":"bytex.document","name":"s","payload":{}}]}""")]
+    [InlineData("""{"venues":[],"data":null,"strategies":[{"providerId":"bytex.document","name":"s","payload":{}}]}""")]
+    public async Task Vault_historical_rejects_null_run_sections_as_InvalidDataException(string runJson)
+    {
+        string json = """{"version":2,"grant":{"origin":"https://127.0.0.1:9","certificateSha256":"00","bearer":"t","pin":"p","expectedRevision":"r","sourceDigest":"d","generation":"g","expiresAt":"2030-01-01T00:00:00Z"},"run":""" + runJson + "}";
+        using MemoryStream input = new(System.Text.Encoding.UTF8.GetBytes(json));
+        InvalidDataException error = await Assert.ThrowsAsync<InvalidDataException>(() => VaultHistoricalCommand.ExecuteAsync(input, CancellationToken.None));
+        Assert.Contains("self-contained historical document", error.Message, StringComparison.Ordinal);
+    }
 }
