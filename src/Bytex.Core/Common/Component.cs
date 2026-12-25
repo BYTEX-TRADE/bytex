@@ -171,9 +171,17 @@ public abstract class Component : IComponent
             return;
         }
 
+        Exception? stopError = null;
         if (State is ComponentState.Running or ComponentState.Degraded)
         {
-            Stop();
+            try
+            {
+                Stop();
+            }
+            catch (Exception e)
+            {
+                stopError = e;
+            }
         }
 
         Require("dispose", ComponentState.PreInitialized, ComponentState.Ready, ComponentState.Stopped, ComponentState.Faulted);
@@ -206,6 +214,10 @@ public abstract class Component : IComponent
         }
 
         GC.SuppressFinalize(this);
+        if (stopError is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(stopError).Throw();
+        }
     }
 
     public void Degrade()

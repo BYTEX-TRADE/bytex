@@ -411,4 +411,17 @@ public class ComponentLifecycleTests
         probe.Dispose();
         Assert.Equal(ComponentState.Disposed, probe.State);
     }
+
+    [Fact]
+    public void Dispose_still_runs_on_dispose_and_reaches_disposed_when_on_stop_throws()
+    {
+        Probe probe = ProbeIn(ComponentState.Running);
+        probe.ThrowIn = "OnStop";
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(probe.Dispose);
+
+        Assert.Equal("OnStop failed", error.Message);
+        Assert.Equal(ComponentState.Disposed, probe.State);
+        Assert.Equal(["OnStop", "OnDispose"], probe.Hooks);
+    }
 }
