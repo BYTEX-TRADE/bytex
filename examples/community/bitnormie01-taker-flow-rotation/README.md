@@ -68,7 +68,7 @@ dotnet run --project src/Bytex.Cli -c Release -- --log-level Warning --plugins o
 ```
 
 The second command downloads 21,744 files (about 450 MB) from Binance's public archive, `data.binance.vision`, and stops
-if any differs from the SHA-256 hashes in [data/manifest.csv](data/manifest.csv). The backtest takes one to two minutes.
+if any differs from the SHA-256 hashes in [data/manifest.csv](data/manifest.csv). It took five minutes here. The backtest takes one to two minutes.
 Then compare it with the submitted result, and check it against Binance's own files:
 
 ```sh
