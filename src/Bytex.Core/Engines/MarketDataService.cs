@@ -280,23 +280,32 @@ public sealed class MarketDataService : Component, IDataClientSink
             Log.LogDebug("Subscribe {Topic}", key);
         }
 
-        switch (command)
+        try
         {
-            case SubscribeBars bars when bars.CandleSeries.IsComputed:
-                StartAggregator(bars);
-                return;
-            case SubscribeOrderBookDeltas deltas:
-                _bookTypes[deltas.MarketKey] = deltas.BookType;
-                if (_cache.OrderBook(deltas.MarketKey)?.BookType != deltas.BookType)
-                {
-                    _cache.AddOrderBook(new OrderBook(deltas.MarketKey, deltas.BookType));
-                }
-                break;
-            case SubscribeOrderBookSnapshots snapshots:
-                StartSnapshotTimer(snapshots);
-                // Snapshots are produced locally from deltas; ensure a delta feed exists.
-                HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth, snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
-                return;
+            switch (command)
+            {
+                case SubscribeBars bars when bars.CandleSeries.IsComputed:
+                    StartAggregator(bars);
+                    return;
+                case SubscribeOrderBookDeltas deltas:
+                    _bookTypes[deltas.MarketKey] = deltas.BookType;
+                    if (_cache.OrderBook(deltas.MarketKey)?.BookType != deltas.BookType)
+                    {
+                        _cache.AddOrderBook(new OrderBook(deltas.MarketKey, deltas.BookType));
+                    }
+                    break;
+                case SubscribeOrderBookSnapshots snapshots:
+                    StartSnapshotTimer(snapshots);
+                    // Snapshots are produced locally from deltas; ensure a delta feed exists.
+                    HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth, snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
+                    return;
+            }
+        }
+        catch
+        {
+            _subscriptionCounts.Remove(key);
+            _subscriptions.Remove(key);
+            throw;
         }
 
         IDataClient? client = ClientFor(command.ClientId, command.Venue);
@@ -470,7 +479,6 @@ public sealed class MarketDataService : Component, IDataClientSink
     private void StartSnapshotTimer(SubscribeOrderBookSnapshots command)
     {
         string name = $"book-snapshot-{command.MarketKey}";
-        _snapshotTimers[command.MarketKey] = name;
         MarketKey marketKey = command.MarketKey;
         Clock.SetTimer(name, command.Interval, null, null, _ =>
         {
@@ -480,6 +488,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 _bus.Publish(Topics.BookSnapshots(marketKey), book);
             }
         });
+        _snapshotTimers[command.MarketKey] = name;
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)

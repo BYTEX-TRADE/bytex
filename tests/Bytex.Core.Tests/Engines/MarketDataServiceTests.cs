@@ -1003,4 +1003,23 @@ public class MarketDataServiceTests
         h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
         Assert.True(received);
     }
+
+    [Fact]
+    public void Failed_snapshot_subscription_rolls_back_state_so_a_valid_retry_succeeds()
+    {
+        Harness h = new();
+        SubscribeOrderBookSnapshots invalid = new(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.Zero, null, Guid.NewGuid(), TestOrders.T0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => h.Engine.Execute(invalid));
+        Assert.Empty(h.Engine.SubscribedTopics);
+        Assert.Equal(0, h.Clock.TimerCount);
+        Assert.Empty(h.Client.Subscriptions);
+
+        SubscribeOrderBookSnapshots valid = new(TestIds.BtcUsdt, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), TestOrders.T0);
+        h.Execute(valid);
+
+        Assert.Equal(1, h.Clock.TimerCount);
+        Assert.Contains(Topics.BookSnapshots(TestIds.BtcUsdt), h.Engine.SubscribedTopics);
+        Assert.IsType<SubscribeOrderBookDeltas>(Assert.Single(h.Client.Subscriptions));
+    }
 }
