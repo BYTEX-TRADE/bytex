@@ -391,4 +391,48 @@ public class ExtendedIndicatorTests
         imbalance.Update(Make.Book([], [(101m, 7m)]));
         Assert.Equal(-1m, imbalance.Value);
     }
+
+    [Fact]
+    public void Ichimoku_preserves_window_alignment_when_low_window_overflows()
+    {
+        Ichimoku actual = new(conversionPeriod: 2, basePeriod: 3, spanBPeriod: 4, displacement: 2);
+        Ichimoku expected = new(conversionPeriod: 2, basePeriod: 3, spanBPeriod: 4, displacement: 2);
+
+        var seed = Make.Bar(high: 100m, low: -5e28m, close: 50m);
+        actual.Update(seed);
+        expected.Update(seed);
+
+        Assert.Throws<OverflowException>(() => actual.Update(Make.Bar(high: 120m, low: -5e28m, close: 60m)));
+        Assert.Equal(expected.ConversionLine, actual.ConversionLine);
+        Assert.Equal(expected.BaseLine, actual.BaseLine);
+        Assert.Equal(expected.SpanAAhead, actual.SpanAAhead);
+        Assert.Equal(expected.SpanBAhead, actual.SpanBAhead);
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+
+        Bytex.Core.Model.Data.Bar[] recovery =
+        [
+            Make.Bar(high: 110m, low: 90m, close: 100m),
+            Make.Bar(high: 120m, low: 80m, close: 105m),
+            Make.Bar(high: 130m, low: 70m, close: 110m),
+            Make.Bar(high: 140m, low: 60m, close: 115m),
+            Make.Bar(high: 150m, low: 50m, close: 120m),
+            Make.Bar(high: 160m, low: 40m, close: 125m),
+        ];
+
+        foreach (var bar in recovery)
+        {
+            actual.Update(bar);
+            expected.Update(bar);
+            Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+            Assert.Equal(expected.ConversionLine, actual.ConversionLine);
+            Assert.Equal(expected.BaseLine, actual.BaseLine);
+            Assert.Equal(expected.SpanAAhead, actual.SpanAAhead);
+            Assert.Equal(expected.SpanBAhead, actual.SpanBAhead);
+            Assert.Equal(expected.CloudTop, actual.CloudTop);
+            Assert.Equal(expected.CloudBottom, actual.CloudBottom);
+            Assert.Equal(expected.ChikouReference, actual.ChikouReference);
+        }
+
+        Assert.True(actual.IsInitialized);
+    }
 }

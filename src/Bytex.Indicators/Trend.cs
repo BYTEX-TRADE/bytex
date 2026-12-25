@@ -84,6 +84,8 @@ public sealed class Ichimoku : Indicator
 
     public override void Update(Bar bar)
     {
+        _ = _lows.Total.Replace(new WindowTotal(_lows.IsFull ? _lows.Oldest : 0m), bar.Low.Value).Divide(1);
+        _ = _closes.Total.Replace(new WindowTotal(_closes.IsFull ? _closes.Oldest : 0m), bar.Close.Value).Divide(1);
         _highs.Add(bar.High.Value);
         _lows.Add(bar.Low.Value);
         _closes.Add(bar.Close.Value);
