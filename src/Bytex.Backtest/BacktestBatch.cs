@@ -440,9 +440,8 @@ public static class BacktestBatchPlanner
     /// </summary>
     public static JsonElement SetValue(JsonElement payload, string path, string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string[] segments = SplitPath(path);
         JsonNode root = JsonNode.Parse(payload.GetRawText()) ?? throw new InvalidOperationException("The strategy payload is empty.");
-        string[] segments = path.Split('.');
         JsonNode current = root;
         for (int i = 0; i < segments.Length - 1; i++)
         {
@@ -472,9 +471,9 @@ public static class BacktestBatchPlanner
     /// <summary>What is at a dotted path as text, or null when the path leads nowhere.</summary>
     public static string? GetText(JsonElement payload, string path)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string[] segments = SplitPath(path);
         JsonElement current = payload;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in segments)
         {
             if (current.ValueKind == JsonValueKind.Array && int.TryParse(segment, CultureInfo.InvariantCulture, out int index))
             {
@@ -496,6 +495,18 @@ public static class BacktestBatchPlanner
         }
 
         return current.ValueKind == JsonValueKind.String ? current.GetString() : current.ToString();
+    }
+
+    private static string[] SplitPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string[] segments = path.Split('.');
+        if (segments.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidOperationException($"'{path}' contains an empty path segment.");
+        }
+
+        return segments;
     }
 
     private static JsonNode Step(JsonNode current, string segment, string path, bool mayCreate)

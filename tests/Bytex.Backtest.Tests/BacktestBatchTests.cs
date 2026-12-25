@@ -601,6 +601,30 @@ public sealed class BacktestBatchTests : IDisposable
             rows.Single(r => r.Parameters == "tradeSize=4").TotalPnl);
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData(".tradeSize")]
+    [InlineData("tradeSize.")]
+    [InlineData("parameterOverrides..fast")]
+    [InlineData("parameterOverrides. .fast")]
+    public void Malformed_dotted_paths_with_empty_segments_are_refused(string path)
+    {
+        JsonElement payload = JsonSerializer.SerializeToElement(new { tradeSize = 2m, parameterOverrides = new { fast = 10 } });
+
+        InvalidOperationException setError = Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.SetValue(payload, path, "5"));
+        Assert.Contains(path, setError.Message, StringComparison.Ordinal);
+
+        InvalidOperationException getError = Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.GetText(payload, path));
+        Assert.Contains(path, getError.Message, StringComparison.Ordinal);
+
+        BacktestBatchConfig batch = new()
+        {
+            Run = Run(),
+            Sweeps = [new BacktestSweep { Path = path, Values = ["5"] }],
+        };
+        Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(batch));
+    }
+
     private static string Fingerprint(BacktestBatch batch) => string.Join(
         " | ",
         batch.Runs.Select(r => $"{r.Index} {r.Instrument} {r.ParameterText} {r.Result?.TotalOrders} {r.Result?.Currencies.FirstOrDefault(c => c.Currency.Equals(Currencies.USDT))?.TotalPnl}"));
