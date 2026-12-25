@@ -228,26 +228,56 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         // One-triggers-other: the parents go now, the children wait for the fill that triggers them. Any other
         // contingency - one-cancels-other, one-updates-other - is a set of orders that belong at the venue together.
         bool oto = command.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto);
+        HashSet<ClientOrderId>? registered = null;
         if (oto)
         {
+            registered = new HashSet<ClientOrderId>();
             // Register every leg before the first call out. The stream may beat the REST reply.
             foreach (Order child in command.OrderList.Orders)
             {
-                if (child.ParentOrderId is { } parent)
+                if (child.ParentOrderId is { } parent && _heldChildren.TryAdd(parent, command))
                 {
-                    _heldChildren.TryAdd(parent, command);
+                    registered.Add(parent);
                 }
             }
         }
 
-        foreach (Order order in command.OrderList.Orders)
+        int submitted = 0;
+        try
         {
-            if (oto && order.ParentOrderId is not null)
+            foreach (Order order in command.OrderList.Orders)
             {
-                continue;
+                if (oto && order.ParentOrderId is not null)
+                {
+                    continue;
+                }
+
+                await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, order.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+                submitted++;
+            }
+        }
+        catch
+        {
+            if (registered is not null)
+            {
+                int index = 0;
+                foreach (Order order in command.OrderList.Orders)
+                {
+                    if (oto && order.ParentOrderId is not null)
+                    {
+                        continue;
+                    }
+
+                    if (index >= submitted && registered.Contains(order.ClientOrderId))
+                    {
+                        _heldChildren.TryRemove(order.ClientOrderId, out _);
+                    }
+
+                    index++;
+                }
             }
 
-            await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, order.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+            throw;
         }
     }
 
