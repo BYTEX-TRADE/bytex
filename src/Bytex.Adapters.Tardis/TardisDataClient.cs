@@ -399,6 +399,7 @@ public sealed class TardisDataClient : DataClientBase
         bool initialized = false;
         bool inSnapshot = false;
         bool started = false;
+        bool pendingClear = false;
         await foreach (var (first, row) in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
             if (first)
@@ -408,22 +409,26 @@ public sealed class TardisDataClient : DataClientBase
                 previous.Clear();
             }
 
-            UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
-            if (end is { } e && ts > e)
-            {
-                continue;
-            }
-
             bool snapshot = row[4] == "true";
             bool reset = snapshot && !inSnapshot;
             if (reset)
             {
                 previous.Clear();
                 initialized = true;
+                if (started)
+                {
+                    pendingClear = true;
+                }
             }
 
             inSnapshot = snapshot;
             if (!initialized)
+            {
+                continue;
+            }
+
+            UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
+            if (end is { } e && ts > e)
             {
                 continue;
             }
@@ -447,9 +452,10 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            if (reset && started)
+            if (pendingClear)
             {
                 result.Add(OrderBookDelta.Clear(instrument.Id, ++sequence, ts, local));
+                pendingClear = false;
             }
             else if (!started)
             {
