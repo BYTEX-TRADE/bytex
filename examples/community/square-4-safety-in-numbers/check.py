@@ -18,7 +18,6 @@ import sys
 
 QUARTER, DAY = 900_000, 86_400_000
 DIP, MIN_OTHERS, SELL_AT, LEAVE_AT, MAX_DAYS, FEE = 0.005, 2, 0.999, 0.97, 30, 0.001
-LISTED = "TUSD PAX USDC USDS2019 USDSB BUSD DAI SUSD USDP UST FDUSD XUSD USD1 BFUSD USDE U RLUSD USDS RWUSD".split()
 
 
 def read(path):
@@ -49,7 +48,40 @@ def kinds(candles):
     return found
 
 
+def blocked(candles, kind, result):
+    """{coin: [(from, until)]}: when a coin may not be bought, because it fell alone or was sold before it had recovered."""
+    spans = {}
+    sold = collections.defaultdict(set)
+    for o in result["orders"]:
+        if o["type"] == "market":
+            sold[coin_of(o)].add(o["createdTime"] // 1_000_000 // QUARTER * QUARTER)
+    for coin, rows in candles.items():
+        spans[coin], start = [], None
+        for t in sorted(rows):
+            close, alone = rows[t][3], rows[t][3] <= LEAVE_AT and kind.get((t, coin)) == "alone"
+            if t in sold[coin] and alone:  # it was held, so this is for good
+                spans[coin].append((start or t, float("inf")))
+                start = None
+                break
+            if start is not None and close >= SELL_AT:
+                spans[coin].append((start, t - 1))
+                start = None
+            if start is None and (alone or t in sold[coin]):
+                start = t
+        if start is not None:
+            spans[coin].append((start, float("inf")))
+    return spans
+
+
+def within(spans, t):
+    """Is t in one of the spans? They are sorted and do not overlap."""
+    i = bisect.bisect_right(spans, (t, float("inf"))) - 1
+    return i >= 0 and spans[i][0] <= t <= spans[i][1]
+
+
 def check_orders(candles, kind, result):
+    out = blocked(candles, kind, result)
+    day_volume = {coin: volumes(rows) for coin, rows in candles.items()}
     fills = collections.defaultdict(list)
     for f in result["fills"]:
         fills[f["clientOrderId"]].append(f)
@@ -63,18 +95,21 @@ def check_orders(candles, kind, result):
         busy[coin].append((o["createdTime"] // 1_000_000, o["tsLast"] // 1_000_000))
         if kind.get((t, coin)) != "shared" or abs(candles[coin][t][3] - float(o["price"])) > 1e-9:
             problems.append(f"buy without a shared dip: {day(t)} {coin}")
-        traded = sum(r[3] * r[4] for s, r in window(candles[coin], t))
+        if within(out[coin], t):
+            problems.append(f"buy before it had recovered: {day(t)} {coin}")
+        traded = day_volume[coin][t]
         if float(o["quantity"]) * float(o["price"]) > 0.01 * traded + 1e-6:
             problems.append(f"buy above 1% of the day's volume: {day(t)} {coin}")
     ordered = {(o["createdTime"] // 1_000_000 // QUARTER * QUARTER, coin_of(o)) for o in buys}
-    left = {coin_of(o): o["createdTime"] // 1_000_000 for o in result["orders"] if o["type"] == "market"}
     thin, gone, other, jumped = 0, 0, [], 0
     for (t, coin), k in kind.items():
-        if k == "shared" and (t, coin) not in ordered and not any(a <= t + 6_000 and t <= b for a, b in busy[coin]):
-            if 0.01 * sum(r[3] * r[4] for _, r in window(candles[coin], t)) < 11:
-                thin += 1
-            elif t > left.get(coin, t):
+        if k == "shared" and (t, coin) not in ordered:
+            if within(out[coin], t):
                 gone += 1
+            elif 0.01 * day_volume[coin][t] < 11:
+                thin += 1
+            elif any(a <= t + 6_000 and t <= b for a, b in busy[coin]):
+                continue
             else:
                 other.append(f"{day(t)} {coin}")
     for rows in fills.values():
@@ -87,13 +122,21 @@ def check_orders(candles, kind, result):
             jumped += price > high + 1e-9 or price < low - 1e-9
     print(f"buy orders {len(buys)}, all on a shared dip at the closing price" if not problems else "\n".join(problems[:20]))
     print(f"fills {sum(map(len, fills.values()))}, none better than its candle; {jumped} worse, because the market jumped past a resting order")
-    print(f"candles in a shared dip that were not bought: {thin} the coin hardly traded, {gone} it had fallen alone before, {len(other)} unexplained {other[:6]}")
+    print(f"candles in a shared dip that were not bought: {thin} the coin hardly traded, {gone} it had not recovered yet, {len(other)} unexplained {other[:6]}")
     problems += [f"dip not bought: {o}" for o in other]
     return problems
 
 
-def window(rows, t):
-    return ((s, rows[s]) for s in range(t - DAY + QUARTER, t + 1, QUARTER) if s in rows)
+def volumes(rows):
+    """{time: what the coin traded in the 24 hours before, in USDT}"""
+    total, first, times, found = 0.0, 0, sorted(rows), {}
+    for t in times:
+        total += rows[t][3] * rows[t][4]
+        while times[first] <= t - DAY:
+            total -= rows[times[first]][3] * rows[times[first]][4]
+            first += 1
+        found[t] = total
+    return found
 
 
 def profits(result):
@@ -162,7 +205,7 @@ def after(candles, kind):
                             free = s
                             break
                     lows.append((low, coin, day(t)[:10]))
-            worst = min(lows)
+            worst = min(lows, default=(1, "-", "-"))
             print(f"{wanted:7} {start} to {int(end) - 1}      {count:5d}  {back:19d}  {worst[0]:.4f} ({worst[1]}, {worst[2]})")
 
 
@@ -170,7 +213,7 @@ def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     data = pathlib.Path(sys.argv[1])
-    candles = {coin: read(data / f"{coin}.csv") for coin in LISTED}
+    candles = {path.stem: read(path) for path in sorted(data.glob("*.csv"))}
     result = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
     kind = kinds(candles)
     problems = check_orders(candles, kind, result)

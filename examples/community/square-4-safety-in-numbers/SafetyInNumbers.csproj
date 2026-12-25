@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests/**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
     <ProjectReference Include="..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
   </ItemGroup>

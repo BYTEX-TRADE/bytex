@@ -42,7 +42,10 @@ public sealed record SafetyInNumbersConfig : StrategyConfig
     /// <summary>Everything bought is offered at this price straight away.</summary>
     public decimal SellAt { get; init; } = 0.999m;
 
-    /// <summary>A held coin that closes here or lower while the others are fine is sold and never bought again.</summary>
+    /// <summary>
+    /// A held coin that closes here or lower while the others are fine is sold and never bought again. One that is not held
+    /// must first close at <see cref="SellAt"/> again.
+    /// </summary>
     public decimal LeaveAt { get; init; } = 0.97m;
 
     public int MaxDays { get; init; } = 30;
@@ -132,8 +135,12 @@ public sealed class SafetyInNumbersStrategy : Strategy<SafetyInNumbersConfig>
             if (HeldPosition(coin) is { } position)
             {
                 Watch(coin, position, kind);
+                continue;
             }
-            else if (kind is { } dip && Wanted(coin, dip))
+
+            // A coin can also collapse while nobody holds it. The next shared dip must not buy what is left of it.
+            coin.Waiting |= FellAlone(coin, kind);
+            if (kind is { } dip && Wanted(coin, dip))
             {
                 Buy(coin, dip);
             }
@@ -153,6 +160,8 @@ public sealed class SafetyInNumbersStrategy : Strategy<SafetyInNumbersConfig>
         decimal median = others.Length % 2 == 1 ? others[middle] : (others[middle - 1] + others[middle]) / 2m;
         return median <= 1m - (Config.Dip / 2m) ? DipKind.Shared : DipKind.Alone;
     }
+
+    private bool FellAlone(Coin coin, DipKind? kind) => coin.Close <= Config.LeaveAt && kind == DipKind.Alone;
 
     private bool Wanted(Coin coin, DipKind kind) =>
         (Config.Buy == DipKind.All || Config.Buy == kind)
@@ -207,7 +216,7 @@ public sealed class SafetyInNumbersStrategy : Strategy<SafetyInNumbersConfig>
             return;
         }
 
-        bool lostItsCompany = coin.Close <= Config.LeaveAt && kind == DipKind.Alone;
+        bool lostItsCompany = FellAlone(coin, kind);
         bool tooLong = _candleTime.Since(position.TsOpened) >= TimeSpan.FromDays(Config.MaxDays);
         if (!lostItsCompany && !tooLong)
         {
@@ -345,7 +354,7 @@ public sealed class SafetyInNumbersStrategy : Strategy<SafetyInNumbersConfig>
         /// <summary>Traded in the last 24 hours, in USDT.</summary>
         public decimal DayVolume { get; private set; }
 
-        /// <summary>It was sold without getting back to a dollar, so it must first close there again.</summary>
+        /// <summary>It fell alone, or was sold without getting back to a dollar, so it must first close there again.</summary>
         public bool Waiting { get; set; }
 
         /// <summary>It fell alone while held. It is not bought again.</summary>
