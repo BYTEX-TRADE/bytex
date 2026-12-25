@@ -677,4 +677,56 @@ public sealed class KucoinDataClientTests
         Assert.Equal(FormingStart * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
         Assert.All(bars.Zip(bars.Skip(1)), pair => Assert.Equal(Minute * UnixNanos.NanosPerSecond, pair.Second.EventTime.Value - pair.First.EventTime.Value));
     }
+
+    [Fact]
+    public async Task Disconnect_clears_forming_candle_so_reconnect_does_not_close_a_partial_bar()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "100", "101", "105", "99", "2.5"));
+        await rig.Session.SendTextAsync(KucoinPayloads.Match);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.SendTextAsync(KucoinPayloads.Welcome);
+        while (true)
+        {
+            using JsonDocument doc = JsonDocument.Parse(await retry.ReceiveTextAsync(Wait.Timeout));
+            if (doc.RootElement.GetProperty("type").GetString() == "subscribe")
+            {
+                break;
+            }
+        }
+
+        // The first candle after reconnect starts the next interval; the incomplete pre-drop candle must not close.
+        await retry.SendTextAsync(KucoinPayloads.Candle(FormingStart + Minute, "110", "111", "112", "109", "1.0"));
+        await retry.SendTextAsync(KucoinPayloads.Match);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
+    public async Task Explicit_disconnect_clears_forming_candle_so_reconnect_does_not_close_a_partial_bar()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "100", "101", "105", "99", "2.5"));
+        await rig.Session.SendTextAsync(KucoinPayloads.Match);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.SendTextAsync(KucoinPayloads.Welcome);
+
+        await retry.SendTextAsync(KucoinPayloads.Candle(FormingStart + Minute, "110", "111", "112", "109", "1.0"));
+        await retry.SendTextAsync(KucoinPayloads.Match);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
 }
