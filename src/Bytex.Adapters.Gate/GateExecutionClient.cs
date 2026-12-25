@@ -411,9 +411,9 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
         else
         {
-            // A spot market order carries no price and the venue takes only immediate-or-cancel for one, which is
-            // what a market order is: there is nothing left to rest on the book.
-            body["time_in_force"] = "ioc";
+            // A spot market order carries no price and the venue takes immediate-or-cancel or fill-or-kill for one:
+            // there is nothing left to rest on the book. Fill-or-kill is kept, so an all-or-nothing order never fills in part.
+            body["time_in_force"] = order.TimeInForce == TimeInForce.Fok ? "fok" : "ioc";
         }
 
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
