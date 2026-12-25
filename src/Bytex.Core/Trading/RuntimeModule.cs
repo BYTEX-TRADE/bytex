@@ -580,7 +580,11 @@ public abstract class RuntimeModule : Component
     protected void SubscribeData<T>(IReadOnlyDictionary<string, string>? metadata = null, ClientId? clientId = null) where T : IData =>
         SubscribeData(DataType.Of<T>(metadata), clientId);
 
-    protected void SubscribeSignal(string name) => SubscribeTopic(Topics.Signal(name), m => HandleSignal((Signal)m));
+    protected void SubscribeSignal(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        SubscribeTopic(Topics.Signal(name), m => HandleSignal((Signal)m));
+    }
 
     protected void UnsubscribeInstruments(Venue venue, ClientId? clientId = null)
     {
@@ -642,7 +646,11 @@ public abstract class RuntimeModule : Component
         UnsubscribeStream(new UnsubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
-    protected void UnsubscribeSignal(string name) => UnsubscribeTopic(Topics.Signal(name));
+    protected void UnsubscribeSignal(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        UnsubscribeTopic(Topics.Signal(name));
+    }
 
     // ----- Requests -----
 
@@ -702,6 +710,7 @@ public abstract class RuntimeModule : Component
 
     protected void PublishSignal(string name, decimal value, UnixNanos? eventTime = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         UnixNanos now = Clock.Timestamp;
         MessageBus.Publish(Topics.Signal(name), new Signal(name, value, eventTime ?? now, now));
     }
@@ -814,7 +823,11 @@ public abstract class RuntimeModule : Component
         _ownedTimers.Remove(key);
     }
 
-    private string Scoped(string name) => $"{RuntimeModuleId}:{name}";
+    private string Scoped(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return $"{RuntimeModuleId}:{name}";
+    }
 
     // ----- Background work -----
 

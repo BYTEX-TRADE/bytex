@@ -567,4 +567,22 @@ public class RuntimeModuleTests
         b.Dispose();
         Assert.Empty(f.Clock.TimerNames);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Blank_timer_and_signal_names_are_rejected(string? badName)
+    {
+        Fixture f = new();
+        ProbeRuntimeModule module = f.Running("Guard-001");
+
+        Assert.ThrowsAny<ArgumentException>(() => module.DoSetTimer(badName!, TimeSpan.FromSeconds(1)));
+        Assert.ThrowsAny<ArgumentException>(() => module.DoSetTimeAlert(badName!, TestOrders.T0 + TimeSpan.FromSeconds(1)));
+        Assert.ThrowsAny<ArgumentException>(() => module.DoCancelTimer(badName!));
+        Assert.ThrowsAny<ArgumentException>(() => module.DoSubscribeSignal(badName!));
+        Assert.ThrowsAny<ArgumentException>(() => module.DoUnsubscribeSignal(badName!));
+        Assert.ThrowsAny<ArgumentException>(() => module.DoPublishSignal(badName!, 1m));
+        Assert.Empty(f.Clock.TimerNames);
+    }
 }
