@@ -461,6 +461,35 @@ public sealed class BybitRecordedTests
         Assert.Equal(direct ? 1 : 2, f.Calls.Count);
     }
 
+    [Theory]
+    [InlineData(BybitProductType.Linear, "ETHUSDT")]
+    [InlineData(BybitProductType.Inverse, "ETHUSD")]
+    public async Task A_foreign_funding_row_cannot_end_the_btc_history_walk(BybitProductType type, string other)
+    {
+        using Fixture f = new(type);
+        string btc = BybitVenue.ToRawSymbol(f.Key);
+        var start = DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_000L);
+        long TimeOf(int i) => start.AddHours(8 * i).ToUnixTimeMilliseconds();
+        object Row(int i, string symbol) => new
+        {
+            symbol,
+            fundingRateTimestamp = TimeOf(i).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            fundingRate = symbol == btc ? "0.001" : "-0.002",
+        };
+
+        // Only the unrelated row reaches the start. The oldest two BTC settlements are still on the next page.
+        f.Reply = _ => f.Calls.Count == 1
+            ? Page([.. Enumerable.Range(2, 199).Reverse().Select(i => Row(i, btc)), Row(0, other)])
+            : Page([Row(1, btc), Row(0, btc)]);
+
+        var rates = await BybitHistory.FetchFundingRatesAsync(f.History, f.Key, start, start.AddHours(8 * 200));
+
+        Assert.Equal(201, rates.Count);
+        Assert.Equal(Enumerable.Range(0, 201).Select(TimeOf), rates.Select(r => r.EventTime.ToMilliseconds()));
+        Assert.All(rates, rate => Assert.Equal(0.001m, rate.Rate));
+        Assert.Equal(2, f.Calls.Count);
+    }
+
     [Fact]
     public async Task An_open_funding_window_ends_at_the_measured_venue_clock()
     {
