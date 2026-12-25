@@ -413,12 +413,21 @@ public sealed class KrakenDataClient : DataClientBase
             return;
         }
 
+        decimal bid = d.Dec("bid");
+        decimal ask = d.Dec("ask");
+        decimal bidQty = d.Dec("bid_qty");
+        decimal askQty = d.Dec("ask_qty");
+        if (bid <= 0m || ask <= 0m || bidQty <= 0m || askQty <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
-            instrument.MakePrice(d.Dec("bid")),
-            instrument.MakePrice(d.Dec("ask")),
-            instrument.MakeQuantity(d.Dec("bid_qty")),
-            instrument.MakeQuantity(d.Dec("ask_qty")),
+            instrument.MakePrice(bid),
+            instrument.MakePrice(ask),
+            instrument.MakeQuantity(bidQty),
+            instrument.MakeQuantity(askQty),
             d.Iso("timestamp"),
             Clock.Timestamp));
     }
