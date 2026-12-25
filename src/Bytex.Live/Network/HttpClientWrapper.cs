@@ -139,10 +139,22 @@ public sealed class HttpClientWrapper : IDisposable
 
     public HttpClientWrapper(Uri baseUrl, RateLimiter? limiter = null, RetryPolicy? retry = null, ILogger? logger = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? defaultHeaders = null)
     {
+        ArgumentNullException.ThrowIfNull(baseUrl);
+        if (!baseUrl.IsAbsoluteUri || (baseUrl.Scheme != Uri.UriSchemeHttp && baseUrl.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException("Base URL must be an absolute HTTP or HTTPS URI.", nameof(baseUrl));
+        }
+
+        TimeSpan effectiveTimeout = timeout ?? DefaultTimeout;
+        if (effectiveTimeout != System.Threading.Timeout.InfiniteTimeSpan && effectiveTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), "HTTP timeout must be positive or Timeout.InfiniteTimeSpan.");
+        }
+
         _http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
         {
             BaseAddress = baseUrl,
-            Timeout = timeout ?? DefaultTimeout,
+            Timeout = effectiveTimeout,
         };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("bytex", typeof(HttpClientWrapper).Assembly.GetName().Version?.ToString() ?? "0"));
         if (defaultHeaders is not null)

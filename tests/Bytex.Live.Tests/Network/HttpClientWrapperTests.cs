@@ -204,4 +204,17 @@ public sealed class HttpClientWrapperTests
 
         Assert.Equal(1499827319559L, doc.RootElement.GetProperty("serverTime").GetInt64());
     }
+
+    [Fact]
+    public void Constructor_rejects_null_relative_non_http_base_url_and_nonpositive_timeout()
+    {
+        Assert.Throws<ArgumentNullException>(() => new HttpClientWrapper(null!));
+        Assert.Throws<ArgumentException>(() => new HttpClientWrapper(new Uri("/relative", UriKind.Relative)));
+        Assert.Throws<ArgumentException>(() => new HttpClientWrapper(new Uri("ftp://example.com")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HttpClientWrapper(new Uri("https://example.com"), timeout: TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HttpClientWrapper(new Uri("https://example.com"), timeout: TimeSpan.FromSeconds(-1)));
+
+        using HttpClientWrapper infinite = new(new Uri("https://example.com"), timeout: Timeout.InfiniteTimeSpan);
+        Assert.Equal(new Uri("https://example.com"), infinite.BaseUrl);
+    }
 }
