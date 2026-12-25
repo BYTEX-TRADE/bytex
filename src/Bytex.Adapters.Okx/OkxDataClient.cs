@@ -481,17 +481,21 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             Instrument? instrument = FindByRaw(d.Str("instId"));
-            if (instrument is null || !d.Filled("bidPx") || !d.Filled("askPx"))
+            decimal bidPx = d.Dec("bidPx");
+            decimal askPx = d.Dec("askPx");
+            decimal bidSz = d.Dec("bidSz");
+            decimal askSz = d.Dec("askSz");
+            if (instrument is null || bidPx <= 0m || askPx <= 0m || bidSz <= 0m || askSz <= 0m)
             {
                 continue;
             }
 
             HandleData(new QuoteTick(
                 instrument.Id,
-                instrument.MakePrice(d.Dec("bidPx")),
-                instrument.MakePrice(d.Dec("askPx")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("bidSz")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("askSz")),
+                instrument.MakePrice(bidPx),
+                instrument.MakePrice(askPx),
+                OkxVenue.FromVenueSize(instrument, bidSz),
+                OkxVenue.FromVenueSize(instrument, askSz),
                 d.Ms("ts"),
                 Clock.Timestamp));
         }
