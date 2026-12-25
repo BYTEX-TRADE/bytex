@@ -286,4 +286,23 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Quote_midpoint_and_bar_typical_price_do_not_overflow_on_large_prices()
+    {
+        using NodeHarness h = new();
+        UnixNanos t = UnixNanos.FromSeconds(60);
+        QuoteTick bigQuote = new(h.Market.Id, new Price(5e28m, 0), new Price(5e28m, 0), new Quantity(1m, 0), new Quantity(1m, 0), t, t);
+        Assert.Equal(5e28m, h.Eval(h.Create("data.price"), 1, quote: bigQuote)["value"]);
+
+        Bar bigBar = new(Fixtures.MinuteBars(h.Market), new Price(3e28m, 0), new Price(6e28m, 0), new Price(3e28m, 0), new Price(3e28m, 0), new Quantity(1m, 0), t, t);
+        Assert.Equal(4e28m, h.Eval(h.Create("data.bars"), 1, bar: bigBar)["typical"]);
+
+        h.Store.AddQuoteTick(bigQuote);
+        MarketKey otherKey = MarketKey.Parse("bx-market:v2/SIM/ETHUSDT");
+        Bar otherBar = new(new CandleSeries(otherKey, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last)),
+            new Price(100m, 1), new Price(100m, 1), new Price(100m, 1), new Price(100m, 1), new Quantity(1m, 0), t, t);
+        var sized = h.Eval(h.Create("risk.sizing", new { sizing = new { mode = "fixed", value = 1m } }), 1, bar: otherBar);
+        Assert.Equal(true, sized["ok"]);
+    }
 }
