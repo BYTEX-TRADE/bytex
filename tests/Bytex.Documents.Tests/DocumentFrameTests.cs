@@ -171,6 +171,41 @@ public class DocumentFrameTests
         Assert.True(new DocumentValidator().Validate(d).IsValid);
     }
 
+    [Fact]
+    public void A_restart_does_not_count_a_slower_bar_twice()
+    {
+        using NodeHarness h = new();
+        StrategyDocument d = Document(
+            [Node("positive", "cond.compare", new { op = "gt", value = 0 }), Node("hold", "cond.holdFor", new { bars = 3 })],
+            [Wire("bars:close", "positive:a"), Wire("positive:out", "hold:in"), Wire("hold:out", "buy:trigger")]);
+        d = d with
+        {
+            CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0], Sample.CandleSeriesDefinitions[0] with { Ref = "slow", Step = 5 }],
+            Nodes = d.Nodes.Select(n => n.Id == "bars" ? Node("bars", "data.bars", new { candleSeries = "slow" }) : n).ToList(),
+        };
+        var series = DocumentValidator.ToCandleSeries(d.CandleSeriesDefinitions[1], h.Market.Id);
+        List<Bar> before = [];
+        for (int i = 1; i <= 10; i++)
+        {
+            if (i % 5 == 0)
+            {
+                before.Add(h.Candle(i, 100m) with { CandleSeries = series });
+            }
+
+            before.Add(h.Candle(i, 100m));
+        }
+
+        DocumentStrategy first = Run(d, before.Cast<IData>()).Strategy;
+        Assert.Equal(2m, first.LastValues["hold:count"]);
+
+        // One more primary bar and no new slower close: the restored run has still seen only two slower bars.
+        var (result, restored) = Run(d, [h.Candle(11, 100m)], before, first.Save());
+
+        Assert.Empty(result.Fills);
+        Assert.Equal(2m, restored.LastValues["hold:count"]);
+        Assert.Equal(false, restored.LastValues["hold:out"]);
+    }
+
     private static StrategyDocument Rolling() => Document(
         [Node("positive", "cond.compare", new { op = "gt", value = 0 }), Node("hold", "cond.holdFor", new { bars = 3 }),
             Node("z", "ind.zscore", new { period = 3 }), Node("slope", "ind.slope", new { lookback = 2 }),
