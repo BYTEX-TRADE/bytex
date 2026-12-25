@@ -418,5 +418,24 @@ public sealed class ReportsAndSerializationTests
         Assert.Equal(first, result.Fills[0].Side);
     }
 
+    [Fact]
+    public void Position_exit_reason_skips_blank_exit_tags_and_falls_back()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        sim.Quote(1000, 100m, 100m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m), reduceOnly: true, tags: ["exit:   ", "exit: TakeProfit "])))
+            .At(1300, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1400, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m), reduceOnly: true, tags: ["exit:   "])))
+            .Quote(2000, 100m, 100m)
+            .Run();
+
+        string?[] reasons = sim.Engine.GetResult().Positions
+            .OrderBy(p => p.TsOpened.Value)
+            .Select(p => p.ExitReason)
+            .ToArray();
+        Assert.Equal(["takeprofit", "market"], reasons);
+    }
+
     private sealed record CsvProbe(string WithComma, string WithQuote, string? Missing, decimal Number);
 }
