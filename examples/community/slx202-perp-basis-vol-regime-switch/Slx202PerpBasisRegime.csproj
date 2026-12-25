@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Regime-dependent ETH spot versus perpetual basis strategy for BYTEX.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" />
+  </ItemGroup>
+</Project>
