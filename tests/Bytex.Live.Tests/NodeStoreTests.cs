@@ -211,6 +211,15 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal("{\"key\":\"AQ==\"}", store.LoadComponentState("clock"));
     }
 
+    [Fact]
+    public void Constructor_rejects_blank_directory_and_negative_journal_days()
+    {
+        Assert.Throws<ArgumentException>(() => new NodeStore(new NodeStoreConfig { Directory = "" }));
+        Assert.Throws<ArgumentException>(() => new NodeStore(new NodeStoreConfig { Directory = "   " }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new NodeStore(new NodeStoreConfig { Directory = _directory, JournalDays = -1 }));
+        Assert.False(Directory.Exists(_directory));
+    }
+
     private sealed class StopStrategy(Instrument instrument, bool failSave)
         : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
     {
