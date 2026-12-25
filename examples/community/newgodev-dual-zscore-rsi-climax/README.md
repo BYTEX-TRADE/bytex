@@ -36,12 +36,16 @@ This entry implements an original **2-phase finite state machine (`scan` → `ma
 
 ## 2. Verified 7-Year Backtest Results (`result.json`) & Untouched 4-Asset Robustness
 
-All runs start with **`100,000.00 USDT`** on a Binance Spot cash netting account (`BarExecutionMode.OhlcPath`, full `0.10%` maker / `0.10%` taker fees) using the **exact same untouched canonical parameters** across all four major Spot markets:
+| Asset (`BINANCE` Spot, 4h) | Ending Equity | Net Return | Max DD | PF | Sharpe | Sortino | Closed (`WR`) | Ord/Fill | Exercised Exits | Fees |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| **BTCUSDT (`result.json`)** | **`$208,865.49`** | **`+108.87%`** | `16.84%` | **`1.72`** | `0.72` | `1.18` | `75/75` (`38.7%`) | `181/163` | `close`: `18`, `stop`: `57` | `$15,002.88` |
+| ETHUSDT *(untouched check)* | **`$182,177.50`** | **`+82.18%`** | `24.64%` | **`1.55`** | `0.62` | `1.06` | `79/79` (`34.2%`) | `200/176` | `close`: `24`, `stop`: `55` | `$9,888.89` |
+| SOLUSDT *(untouched check)* | **`$249,628.69`** | **`+149.63%`** | `18.88%` | **`2.15`** | `0.85` | `1.60` | `63/63` (`44.4%`) | `157/142` | `close`: `15`, `stop`: `48` | `$7,185.60` |
+| BNBUSDT *(untouched check)* | **`$174,808.40`** | **`+74.81%`** | `27.71%` | **`1.49`** | `0.38` | `0.83` | `77/77` (`29.9%`) | `184/164` | `close`: `20`, `stop`: `57` | `$11,100.12` |
 
-| Asset (`BINANCE` Spot, 4h) | Window (`Bars`) | Ending Equity (`USDT`) | Net Return | Max Drawdown | Profit Factor | Sharpe | Sortino | Positions (`Win Rate`) | Orders | Expectancy (`USDT`) | Commissions (`USDT`) | Avg Duration |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-
-- **Committed `result.json` LF SHA-256:** `882ff971210aa37fd811f4bced0bb9a265e81f413f0ad6bf94a015146e95406e`
+- **Validator:** `bytex documents validate` → **`valid (0 warnings)`**
+- **Determinism:** Two independent `BTCUSDT` runs produced **`0` CSV diffs** (`fills.csv` SHA-256 prefix `2ebc1889c5c33a3c`) and identical canonical `result.json` (`JSON_EQ=True`).
+- **Committed LF `result.json` SHA-256:** `882ff971210aa37fd811f4bced0bb9a265e81f413f0ad6bf94a015146e95406e`
 
 ---
 
@@ -99,18 +103,3 @@ dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./ba
 ## 5. AI Disclosure
 
 AI coding assistants were used to assist in authoring and validating the BYTEX Strategy Document v2.0 graph (`strategy.json`), backtest configuration (`backtest.json`), and documentation (`README.md`). All indicator formulas, validator checks (`bytex documents validate`), 7-year multi-asset backtests, determinism hashes, and reported metrics were independently executed and verified against the real `BYTEX-TRADE/bytex` `v1.0.1` (`0cc833da`) engine.
-
----
-
-## Verified 7-Year Backtest Results (`BINANCE` Spot, 4h, `100,000.00 USDT`, `0.10%` Fees, `OhlcPath`)
-
-| Asset (`BINANCE` Spot, 4h) | Ending Equity | Net Return | Max DD | PF | Sharpe | Sortino | Closed (`WR`) | Ord/Fill | Exercised Exits | Fees |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| **BTCUSDT (`result.json`)** | **`$208,865.49`** | **`+108.87%`** | `16.84%` | **`1.72`** | `0.72` | `1.18` | `75/75` (`38.7%`) | `181/163` | `close`: `18`, `stop`: `57` | `$15,002.88` |
-| ETHUSDT *(untouched check)* | **`$182,177.50`** | **`+82.18%`** | `24.64%` | **`1.55`** | `0.62` | `1.06` | `79/79` (`34.2%`) | `200/176` | `close`: `24`, `stop`: `55` | `$9,888.89` |
-| SOLUSDT *(untouched check)* | **`$249,628.69`** | **`+149.63%`** | `18.88%` | **`2.15`** | `0.85` | `1.60` | `63/63` (`44.4%`) | `157/142` | `close`: `15`, `stop`: `48` | `$7,185.60` |
-| BNBUSDT *(untouched check)* | **`$174,808.40`** | **`+74.81%`** | `27.71%` | **`1.49`** | `0.38` | `0.83` | `77/77` (`29.9%`) | `184/164` | `close`: `20`, `stop`: `57` | `$11,100.12` |
-
-- **Validator:** `bytex documents validate` → **`valid (0 warnings)`**
-- **Determinism:** Two independent `BTCUSDT` runs produced **`0` CSV diffs** (`fills.csv` SHA-256 prefix `2ebc1889c5c33a3c`) and identical canonical `result.json` (`JSON_EQ=True`).
-- **Committed LF `result.json` SHA-256:** `882ff971210aa37fd811f4bced0bb9a265e81f413f0ad6bf94a015146e95406e`
