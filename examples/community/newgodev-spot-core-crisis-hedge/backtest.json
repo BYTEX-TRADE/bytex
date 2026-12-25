@@ -1,0 +1,178 @@
+{
+  "engine": {
+    "runId": "newgodev-spot-core-crisis-hedge-4majors-4h-2022-2026",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "65000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    },
+    {
+      "venue": "BINANCEUSDM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "35000 USDT"
+      ],
+      "defaultLeverage": 2.0,
+      "liquidate": true,
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCEUSDM/BTCUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCEUSDM/ETHUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCEUSDM/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCEUSDM/ETHUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Newgodev.Strategies.SpotCoreCrisisHedge.SpotCoreCrisisHedgeStrategy",
+      "payload": {
+        "strategyId": "SpotCoreCrisisHedge-001",
+        "spotVenue": "BINANCE",
+        "perpVenue": "BINANCEUSDM",
+        "settlementCurrency": "USDT",
+        "spotAssets": [
+          {
+            "name": "BTC",
+            "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+            "benchmarkWeight": 0.6
+          },
+          {
+            "name": "ETH",
+            "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider",
+            "benchmarkWeight": 0.4
+          },
+          {
+            "name": "SOL",
+            "marketKey": "bx-market:v2/BINANCE/SOLUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider",
+            "benchmarkWeight": 0.0
+          },
+          {
+            "name": "BNB",
+            "marketKey": "bx-market:v2/BINANCE/BNBUSDT",
+            "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/4/last/provider",
+            "benchmarkWeight": 0.0
+          }
+        ],
+        "btcPerpMarketKey": "bx-market:v2/BINANCEUSDM/BTCUSDT-PERP",
+        "btcPerpCandleSeries": "bx-candle:v2/BINANCEUSDM/BTCUSDT-PERP/hour/4/last/provider",
+        "ethPerpMarketKey": "bx-market:v2/BINANCEUSDM/ETHUSDT-PERP",
+        "ethPerpCandleSeries": "bx-candle:v2/BINANCEUSDM/ETHUSDT-PERP/hour/4/last/provider",
+        "fastVolWindowBars": 30,
+        "slowVolWindowBars": 180,
+        "correlationWindowBars": 60,
+        "betaWindowBars": 180,
+        "shortTrendBars": 84,
+        "longTrendBars": 210,
+        "barsPerYear": 2190.0,
+        "parkinsonVolWeight": 0.5,
+        "trendEntryZ": 0.4,
+        "trendFullZ": 1.4,
+        "trendExitZ": 0.05,
+        "targetSpotAssetAnnVol": 0.16,
+        "maxSingleSpotWeight": 0.25,
+        "maxTotalSpotWeight": 0.6,
+        "minBeta": 0.5,
+        "maxBeta": 2.0,
+        "volStressStart": 1.2,
+        "volStressFull": 1.7,
+        "corrStressStart": 0.72,
+        "corrStressFull": 0.88,
+        "crisisLatchEnter": 0.85,
+        "crisisLatchExit": 0.4,
+        "fundingEmaPeriod": 21,
+        "fundingHistoryWindow": 60,
+        "minFundingSamples": 6,
+        "carryMinFunding8h": 0.00008,
+        "carryFullFunding8h": 0.00025,
+        "carryHedgeMin": 0.2,
+        "carryHedgeMax": 0.4,
+        "stressHedgeMaxRatio": 1.0,
+        "crisisAlphaTrendThreshold": -0.55,
+        "targetCrisisAnnVol": 0.1,
+        "minCrisisShortWeight": 0.1,
+        "maxCrisisShortWeight": 0.25,
+        "maxShortAdverseFunding8h": 0.00025,
+        "emergencyShortFunding8h": 0.0005,
+        "baseBtcHedgeShare": 0.6,
+        "maxFundingTiltShare": 0.15,
+        "fundingTiltScale": 500.0,
+        "maxTotalPerpShortWeight": 0.65,
+        "maxPerpNotionalToWalletRatio": 1.25,
+        "minPerpEquityBuffer": 0.55,
+        "rebalanceIntervalBars": 24,
+        "rebalancePhaseOffset": 0,
+        "spotDeadband": 0.06,
+        "perpDeadband": 0.05,
+        "crisisImmediateStressTrigger": 0.6,
+        "emergencyCollarPct": 0.003,
+        "softDrawdownLimit": 0.06,
+        "hardDrawdownLimit": 0.12,
+        "recoveryDrawdownLimit": 0.03,
+        "defensiveFloorScale": 0.4,
+        "maxMarginUtilization": 0.8,
+        "leverage": 2.0,
+        "minOrderNotionalQuote": 25.0,
+        "spotFeeReserveRatio": 0.002,
+        "perpFeeReserveRatio": 0.001
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
