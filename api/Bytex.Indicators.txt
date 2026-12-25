@@ -250,6 +250,13 @@ class Bytex.Indicators.Supertrend : Bytex.Indicators.Indicator, Bytex.Core.Indic
     UpdateRaw(System.Decimal value) -> System.Void
     Upper : System.Decimal { get; }
     Value : System.Decimal { get; }
+class Bytex.Indicators.TillsonT3 : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
+    .ctor(System.Int32 period = 5, System.Decimal volumeFactor = 0.7, Bytex.Core.Model.PriceType priceType = 4)
+    DefaultT3Period = 5 : System.Int32
+    DefaultVolumeFactor : System.Decimal static
+    Reset() -> System.Void
+    UpdateRaw(System.Decimal value) -> System.Void
+    VolumeFactor : System.Decimal { get; }
 class Bytex.Indicators.VolumeWeightedAveragePrice : Bytex.Indicators.Indicator, Bytex.Core.Indicators.IIndicator
     .ctor()
     Reset() -> System.Void
