@@ -161,6 +161,7 @@ internal static class HistoricalConfiguration
     // "name" or a node ID used in an edge remains significant, as does every opaque plugin field.
     private static JsonElement DocumentSettings(JsonElement payload)
     {
+        EnsureNoDuplicateProperties(payload);
         var root = JsonNode.Parse(payload.GetRawText(), new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject
             ?? throw new InvalidOperationException("Expected an inline strategy document.");
         if (root["warmupHistory"] is not null)
@@ -216,6 +217,33 @@ internal static class HistoricalConfiguration
                     obj[name] = amount;
                 }
             }
+        }
+    }
+
+    private static void EnsureNoDuplicateProperties(JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+                foreach (JsonProperty property in value.EnumerateObject())
+                {
+                    if (!seen.Add(property.Name))
+                    {
+                        throw new InvalidDataException("Duplicate historical setting.");
+                    }
+
+                    EnsureNoDuplicateProperties(property.Value);
+                }
+
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in value.EnumerateArray())
+                {
+                    EnsureNoDuplicateProperties(item);
+                }
+
+                break;
         }
     }
 

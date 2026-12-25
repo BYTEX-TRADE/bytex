@@ -240,4 +240,15 @@ public sealed class HistoricalConfigurationTests
         }));
         Assert.Throws<InvalidOperationException>(() => HistoricalConfiguration.Hash(run, new Dictionary<MarketKey, Instrument>()));
     }
+
+    [Theory]
+    [InlineData("""{"document":{"id":"a"},"parameterOverrides":{"fast":10,"fast":20}}""")]
+    [InlineData("""{"document":{"id":"a"},"parameterOverrides":{"fast":10,"Fast":20}}""")]
+    [InlineData("""{"document":{"id":"a","parameters":[{"name":"fast","value":10,"value":20}]}}""")]
+    public void Duplicate_or_case_colliding_document_keys_are_rejected(string json)
+    {
+        BacktestRunConfig run = Run() with { Strategies = [Strategy(json)] };
+
+        Assert.Throws<InvalidDataException>(() => Hash(run));
+    }
 }
