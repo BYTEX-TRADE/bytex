@@ -352,4 +352,34 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    [Fact]
+    public async Task Durable_store_validates_ctor_and_rejected_saves_do_not_poison_healthy_store()
+    {
+        using TestDirectory dir = new();
+        string accountId;
+        await using (Rig first = new(dir.Path))
+        {
+            await first.Start();
+            accountId = first.Venue.AccountId.Value;
+        }
+
+        string sandboxDir = Path.Combine(dir.Path, "sandbox");
+        string scope = await File.ReadAllTextAsync(dir.Checkpoint + ".owner");
+        string missing = Path.Combine(dir.Path, "never-created");
+
+        Assert.ThrowsAny<ArgumentException>(() => new SandboxDurableStore("   ", scope, accountId));
+        Assert.ThrowsAny<ArgumentException>(() => new SandboxDurableStore(missing, "   ", accountId));
+        Assert.ThrowsAny<ArgumentException>(() => new SandboxDurableStore(missing, scope, "   "));
+        Assert.False(Directory.Exists(missing));
+
+        using SandboxDurableStore store = new(sandboxDir, scope, accountId);
+        SandboxDurableDocument valid = Assert.IsType<SandboxDurableDocument>(store.Read());
+        Assert.Throws<ArgumentNullException>(() => store.Save(null!));
+        Assert.Throws<InvalidDataException>(() => store.Save(valid with { Version = 2 }));
+        Assert.Throws<InvalidDataException>(() => store.Save(valid with { Scope = "other-scope" }));
+
+        Assert.NotNull(store.Read());
+        store.Save(valid);
+    }
 }
