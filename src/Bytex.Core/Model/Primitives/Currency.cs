@@ -23,6 +23,12 @@ public sealed record Currency
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(precision, MaxPrecision);
+        ArgumentNullException.ThrowIfNull(name);
+        if (!Enum.IsDefined(type))
+        {
+            throw new ArgumentOutOfRangeException(nameof(type), type, $"Unsupported currency type {type}.");
+        }
+
         Code = code;
         Precision = precision;
         IsoCode = isoCode;
@@ -88,18 +94,29 @@ public sealed record Currency
     public static Currency FromCode(string code, byte defaultPrecision = 8)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(defaultPrecision, MaxPrecision);
         EnsureBuiltins();
         return Registry.GetOrAdd(code, c => new Currency(c, defaultPrecision, 0, c, CurrencyType.Crypto));
     }
 
     public static Currency? Find(string code)
     {
+        if (code is null)
+        {
+            return null;
+        }
+
         EnsureBuiltins();
         return Registry.TryGetValue(code, out Currency? currency) ? currency : null;
     }
 
     public static bool IsRegistered(string code)
     {
+        if (code is null)
+        {
+            return false;
+        }
+
         EnsureBuiltins();
         return Registry.ContainsKey(code);
     }

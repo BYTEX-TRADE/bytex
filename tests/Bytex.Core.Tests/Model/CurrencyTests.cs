@@ -133,4 +133,15 @@ public class CurrencyTests
     {
         Assert.Equal("BTC", Currencies.BTC.ToString());
     }
+
+    [Fact]
+    public void Currency_validates_name_type_default_precision_and_null_lookups()
+    {
+        Assert.Throws<ArgumentNullException>(() => new Currency("ZZNUL", 2, 0, null!, CurrencyType.Crypto));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Currency("ZZTYP", 2, 0, "Bad", (CurrencyType)(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Currency("ZZTYP", 2, 0, "Bad", (CurrencyType)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Currency.FromCode("USD", defaultPrecision: 19));
+        Assert.Null(Currency.Find(null!));
+        Assert.False(Currency.IsRegistered(null!));
+    }
 }
