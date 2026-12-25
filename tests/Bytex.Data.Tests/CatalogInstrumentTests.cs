@@ -130,4 +130,19 @@ public sealed class CatalogInstrumentTests : IDisposable
     {
         Assert.Throws<ArgumentException>(() => new MarketArchive(root));
     }
+
+    [Fact]
+    public async Task Null_elements_in_write_batches_are_rejected_before_writing_partial_state()
+    {
+        MarketArchive catalog = new(_temp.Root);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => catalog.WriteInstrumentsAsync([TestInstruments.BtcUsdt(), null!]));
+        Assert.Empty(catalog.Instruments());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => catalog.WriteOrderBookDepthAsync([Sample.Depth(1), null!]));
+        Assert.Empty(await catalog.OrderBookDepthAsync(Sample.Btc));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => catalog.WriteAsync([Sample.Quote(1), null!]));
+        Assert.Empty(await catalog.QuoteTicksAsync(Sample.Btc));
+    }
 }

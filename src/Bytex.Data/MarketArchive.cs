@@ -93,7 +93,13 @@ public sealed class MarketArchive
     public async Task WriteInstrumentsAsync(IEnumerable<Instrument> instruments, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(instruments);
-        foreach (Instrument instrument in instruments)
+        List<Instrument> items = [.. instruments];
+        if (items.Any(static item => item is null))
+        {
+            throw new ArgumentException("Instrument batch cannot contain null entries.", nameof(instruments));
+        }
+
+        foreach (Instrument instrument in items)
         {
             await _store.WriteTextAsync(InstrumentKey(instrument.Id.Value), InstrumentJson.Serialize(instrument), ct).ConfigureAwait(false);
         }
@@ -193,7 +199,12 @@ public sealed class MarketArchive
     /// </summary>
     public async Task WriteAsync(IEnumerable<IData> data, CancellationToken ct = default)
     {
-        List<IData> list = data.ToList();
+        ArgumentNullException.ThrowIfNull(data);
+        List<IData> list = [.. data];
+        if (list.Any(static item => item is null))
+        {
+            throw new ArgumentException("Market data batch cannot contain null entries.", nameof(data));
+        }
         await WriteQuoteTicksAsync(list.OfType<QuoteTick>(), ct).ConfigureAwait(false);
         await WriteTradeTicksAsync(list.OfType<TradeTick>(), ct).ConfigureAwait(false);
         await WriteBarsAsync(list.OfType<Bar>(), ct).ConfigureAwait(false);
@@ -223,7 +234,14 @@ public sealed class MarketArchive
 
     private async Task WriteGroupedAsync<T, TRow>(IEnumerable<T> items, Func<T, string> key, Func<T, UnixNanos> ts, string kind, Func<T, TRow> map, CancellationToken ct) where TRow : class, new()
     {
-        foreach (IGrouping<string, T> group in items.GroupBy(key))
+        ArgumentNullException.ThrowIfNull(items);
+        List<T> materialized = [.. items];
+        if (materialized.Any(static item => item is null))
+        {
+            throw new ArgumentException("Archive write batch cannot contain null entries.", nameof(items));
+        }
+
+        foreach (IGrouping<string, T> group in materialized.GroupBy(key))
         {
             List<T> sorted = group.OrderBy(ts).ToList();
             if (sorted.Count == 0)
