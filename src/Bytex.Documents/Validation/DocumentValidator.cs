@@ -864,9 +864,15 @@ public sealed class DocumentValidator
             {
                 NodeParams p = new(n.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
                 NodeParams target = p.Obj("target");
-                if (target.Str("unit", "r") == "r" && target.Dec("value", 2m) <= 0m)
+                string targetUnit = target.Str("unit", "r");
+                decimal targetValue = target.Dec("value", 2m);
+                if (targetUnit == "r" && targetValue <= 0m)
                 {
-                    f.Add(new Finding(FindingLevel.Block, Codes.TargetInsideStop, $"Node '{n.Id}': a target of {DocumentJson.FormatDecimal(target.Dec("value", 2m))}R would sit at or behind the stop.", n.Id));
+                    f.Add(new Finding(FindingLevel.Block, Codes.TargetInsideStop, $"Node '{n.Id}': a target of {DocumentJson.FormatDecimal(targetValue)}R would sit at or behind the stop.", n.Id));
+                }
+                else if (targetUnit == "percent" && targetValue <= 0m)
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.TargetInsideStop, $"Node '{n.Id}': a target of {DocumentJson.FormatDecimal(targetValue)}% would sit at or behind the entry.", n.Id));
                 }
             }
 
