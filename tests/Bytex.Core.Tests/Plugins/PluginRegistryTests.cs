@@ -438,6 +438,43 @@ public class PluginRegistryTests
         Assert.True(imported.Validate(wrong with { Name = typeof(ProbeRuntimeModule).AssemblyQualifiedName! }).IsValid);
     }
 
+    private sealed class FailingPlugin(string id, Action<IPluginRegistry> register) : IPlugin
+    {
+        public string Id { get; } = id;
+
+        public string Version => "1.0.0";
+
+        public void Register(IPluginRegistry registry) => register(registry);
+    }
+
+    [Fact]
+    public void Add_plugin_leaves_registry_unchanged_when_register_throws_and_rejects_blank_ids()
+    {
+        PluginRegistry registry = new();
+        StubStrategyProvider existing = new("existing");
+        registry.AddStrategyProvider(existing);
+
+        FailingPlugin broken = new("broken", r =>
+        {
+            r.AddStrategyProvider(new StubStrategyProvider("existing"));
+            r.AddStrategyProvider(new StubStrategyProvider("leaked"));
+            r.AddDataClientFactory(new StubDataClientFactory());
+            r.AddExecutionClientFactory(new StubExecutionClientFactory());
+            r.AddIndicatorFactory(new StubIndicatorFactory("leaked"));
+            throw new InvalidOperationException("registration aborted");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => registry.AddPlugin(broken));
+        Assert.Empty(registry.Plugins);
+        Assert.Same(existing, registry.StrategyProviders["existing"]);
+        Assert.False(registry.StrategyProviders.ContainsKey("leaked"));
+        Assert.Empty(registry.DataClientFactories);
+        Assert.Empty(registry.ExecutionClientFactories);
+        Assert.Empty(registry.IndicatorFactories);
+
+        Assert.Throws<ArgumentException>(() => registry.AddPlugin(new FailingPlugin(" ", _ => { })));
+    }
+
     private sealed class ParameterlessStrategy : Strategy
     {
         public ParameterlessStrategy()

@@ -124,13 +124,76 @@ public sealed class PluginRegistry : IPluginRegistry
     public void AddPlugin(IPlugin plugin)
     {
         ArgumentNullException.ThrowIfNull(plugin);
+        if (string.IsNullOrWhiteSpace(plugin.Id))
+        {
+            throw new ArgumentException("Plugin id must not be empty.", nameof(plugin));
+        }
+
         if (_plugins.Any(p => p.Id == plugin.Id))
         {
             throw new InvalidOperationException($"Plugin {plugin.Id} is already registered.");
         }
 
-        plugin.Register(this);
+        StagingPluginRegistry staging = new();
+        plugin.Register(staging);
+        staging.CommitTo(this);
         _plugins.Add(plugin);
+    }
+
+    private sealed class StagingPluginRegistry : IPluginRegistry
+    {
+        private readonly List<IStrategyProvider> _strategyProviders = new();
+        private readonly List<IRuntimeModuleProvider> _runtimeModuleProviders = new();
+        private readonly List<IOrderScheduleProvider> _orderScheduleProviders = new();
+        private readonly List<IDataClientFactory> _dataClientFactories = new();
+        private readonly List<IExecutionClientFactory> _executionClientFactories = new();
+        private readonly List<IIndicatorFactory> _indicatorFactories = new();
+
+        public void AddStrategyProvider(IStrategyProvider provider)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            _strategyProviders.Add(provider);
+        }
+
+        public void AddRuntimeModuleProvider(IRuntimeModuleProvider provider)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            _runtimeModuleProviders.Add(provider);
+        }
+
+        public void AddOrderScheduleProvider(IOrderScheduleProvider provider)
+        {
+            ArgumentNullException.ThrowIfNull(provider);
+            _orderScheduleProviders.Add(provider);
+        }
+
+        public void AddDataClientFactory(IDataClientFactory factory)
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+            _dataClientFactories.Add(factory);
+        }
+
+        public void AddExecutionClientFactory(IExecutionClientFactory factory)
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+            _executionClientFactories.Add(factory);
+        }
+
+        public void AddIndicatorFactory(IIndicatorFactory factory)
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+            _indicatorFactories.Add(factory);
+        }
+
+        public void CommitTo(PluginRegistry target)
+        {
+            foreach (IStrategyProvider provider in _strategyProviders) target.AddStrategyProvider(provider);
+            foreach (IRuntimeModuleProvider provider in _runtimeModuleProviders) target.AddRuntimeModuleProvider(provider);
+            foreach (IOrderScheduleProvider provider in _orderScheduleProviders) target.AddOrderScheduleProvider(provider);
+            foreach (IDataClientFactory factory in _dataClientFactories) target.AddDataClientFactory(factory);
+            foreach (IExecutionClientFactory factory in _executionClientFactories) target.AddExecutionClientFactory(factory);
+            foreach (IIndicatorFactory factory in _indicatorFactories) target.AddIndicatorFactory(factory);
+        }
     }
 
     public void AddStrategyProvider(IStrategyProvider provider)
