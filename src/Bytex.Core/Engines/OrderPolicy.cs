@@ -414,6 +414,7 @@ public sealed class OrderPolicy : Component
 
     public void Execute(object message)
     {
+        ArgumentNullException.ThrowIfNull(message);
         CommandCount++;
         switch (message)
         {

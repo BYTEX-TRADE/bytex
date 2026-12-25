@@ -41,4 +41,13 @@ public class OrderPolicyBypassTests
 
         Assert.False(h.Engine.IsBypassed);
     }
+
+    [Fact]
+    public void Execute_rejects_null_without_incrementing_command_count()
+    {
+        RiskHarness h = new();
+
+        Assert.Throws<ArgumentNullException>(() => h.Engine.Execute(null!));
+        Assert.Equal(0, h.Engine.CommandCount);
+    }
 }
