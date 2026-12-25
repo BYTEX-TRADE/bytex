@@ -317,7 +317,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
                     break;
                 case AccountChannel:
-                    HandleBalances(data, root.Has("ts") ? root.Ms("ts") : Clock.Timestamp);
+                    HandleBalances(
+                        data,
+                        root.Has("ts") ? root.Ms("ts") : Clock.Timestamp,
+                        snapshot: string.Equals(root.Str("action"), "snapshot", StringComparison.Ordinal));
                     break;
                 case PositionsChannel:
                     foreach (JsonElement position in data.EnumerateArray())
@@ -530,7 +533,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// Balances. Spot names a currency <c>coin</c> and the derivatives name it <c>marginCoin</c>, and the derivative
     /// rows carry an equity that includes unrealised profit where a spot row carries only what is held.
     /// </summary>
-    private void HandleBalances(JsonElement data, UnixNanos ts)
+    private void HandleBalances(JsonElement data, UnixNanos ts, bool snapshot = false)
     {
         if (data.ValueKind != JsonValueKind.Array)
         {
@@ -540,6 +543,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<AccountBalance> all;
         lock (_gate)
         {
+            if (snapshot)
+            {
+                _balances.Clear();
+            }
+
             foreach (JsonElement row in data.EnumerateArray())
             {
                 if (Balance(row) is { } balance)
@@ -551,7 +559,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             all = [.. _balances.Values];
         }
 
-        if (all.Count > 0)
+        if (all.Count > 0 || snapshot)
         {
             GenerateAccountState(all, [], reported: true, ts);
         }
@@ -574,7 +582,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             : row.Has("equity") ? row.Dec("equity")
             : available + row.Dec("frozen") + row.Dec("locked");
 
-        return AccountBalance.Of(new Money(total, currency), new Money(Math.Max(0m, total - available), currency));
+        return AccountBalance.Of(new Money(total, currency), new Money(Math.Clamp(total - available, 0m, Math.Max(0m, total)), currency));
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -585,7 +593,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 ? await _http.GetSignedAsync(FuturesAccountsPath, _http.Query(), ct).ConfigureAwait(false)
                 : await _http.GetSignedAsync(SpotAssetsPath, null, ct).ConfigureAwait(false);
 
-            HandleBalances(data, Clock.Timestamp);
+            HandleBalances(data, Clock.Timestamp, snapshot: true);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

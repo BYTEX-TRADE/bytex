@@ -1077,6 +1077,51 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Account_snapshots_clear_stale_currencies_while_updates_merge_incrementally()
+    {
+        await using Rig rig = new();
+        rig.Routes.On("GET", SpotAssets, BitgetPayloads.Envelope("""
+            [{"coin":"USDT","available":"1000","frozen":"10","locked":"0","uTime":"1790358274804"},
+             {"coin":"BTC","available":"0.5","frozen":"0","locked":"0","uTime":"1790358274804"}]
+            """));
+        await rig.ConnectAsync();
+
+        AccountState initial = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(2, initial.Balances.Count);
+
+        // Full WebSocket account snapshot omits BTC after it was sold/withdrawn.
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"account","instId":"default"},
+             "data":[{"coin":"USDT","available":"1500","frozen":"0","locked":"0","uTime":"1790358275000"}],"ts":1790358275000}
+            """);
+        AccountState afterWsSnapshot = await rig.Sink.NextAccountStateAsync();
+        AccountBalance usdtOnly = Assert.Single(afterWsSnapshot.Balances);
+        Assert.Equal("USDT", usdtOnly.Currency.Code);
+        Assert.Equal(1500m, usdtOnly.Total.Amount);
+
+        // Incremental account update merges ETH without discarding USDT.
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"account","instId":"default"},
+             "data":[{"coin":"ETH","available":"2","frozen":"0","locked":"0","uTime":"1790358276000"}],"ts":1790358276000}
+            """);
+        AccountState afterUpdate = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(2, afterUpdate.Balances.Count);
+
+        // Reopening with a fresh REST snapshot removes ETH when omitted.
+        rig.Routes.On("GET", SpotAssets, BitgetPayloads.Envelope("""
+            [{"coin":"USDT","available":"2000","frozen":"0","locked":"0","uTime":"1790358277000"}]
+            """));
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        _ = await rig.Server.NextSessionAsync();
+
+        AccountState afterRestSnapshot = await rig.Sink.NextAccountStateAsync();
+        AccountBalance reloaded = Assert.Single(afterRestSnapshot.Balances);
+        Assert.Equal("USDT", reloaded.Currency.Code);
+        Assert.Equal(2000m, reloaded.Total.Amount);
+    }
+
+    [Fact]
     public async Task A_derivative_balance_is_the_equity_the_venue_reports()
     {
         // The derivative account reports an equity that already includes what is locked behind positions, where the
