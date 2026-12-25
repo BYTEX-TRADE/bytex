@@ -33,6 +33,11 @@ public abstract class Order
     protected Order(OrderInitialized init)
     {
         ArgumentNullException.ThrowIfNull(init);
+        if (init.OrderSide is not (OrderSide.Buy or OrderSide.Sell))
+        {
+            throw new ArgumentException($"Order side {init.OrderSide} must be Buy or Sell.", nameof(init));
+        }
+
         if (init.Quantity.IsZero)
         {
             throw new ArgumentException("Order quantity must be positive.", nameof(init));
