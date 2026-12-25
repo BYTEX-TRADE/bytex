@@ -627,4 +627,36 @@ public sealed class GateHistoryTests
         Assert.Equal(UnixNanos.FromSeconds(FirstOpen + 5 * Minute), bars[^1].EventTime);
         Assert.True(from <= FirstOpen + (5 - limit) * Minute);
     }
+
+    [Fact]
+    public async Task History_bars_skip_malformed_non_positive_or_inverted_ohlc_rows_on_spot_and_futures()
+    {
+        await using LoopbackServer spotServer = new(new Routes().On("GET", "/api/v4/spot/candlesticks", $$"""
+            [["{{FirstOpen}}","100","105","110","95","0","1.0","true"],
+             ["{{FirstOpen + Minute}}","100","105","90","110","100","1.0","true"],
+             ["{{FirstOpen + 2 * Minute}}","250","105","110","95","100","2.5","true"]]
+            """).Handle);
+        using GateHttp spotHttp = new(new GateDataClientConfig { BaseUrlHttp = spotServer.HttpBase });
+        Instrument spot = Spot();
+        IReadOnlyList<Bar> spotBars = await GateHistory.FetchBarsAsync(
+            spotHttp, spot, CandleSeriesFor(spot), UnixNanos.FromSeconds(FirstOpen),
+            UnixNanos.FromSeconds(FirstOpen + 3 * Minute), null, UnixNanos.FromSeconds(FirstOpen + 4 * Minute));
+        Bar spotBar = Assert.Single(spotBars);
+        Assert.Equal((100m, 110m, 95m, 105m, 2.5m),
+            (spotBar.Open.Value, spotBar.High.Value, spotBar.Low.Value, spotBar.Close.Value, spotBar.Volume.Value));
+
+        await using LoopbackServer futServer = new(new Routes().On("GET", "/api/v4/futures/usdt/candlesticks", $$"""
+            [{"t":{{FirstOpen}},"o":"0","h":"110","l":"95","c":"105","v":10},
+             {"t":{{FirstOpen + Minute}},"o":"100","h":"90","l":"110","c":"105","v":10},
+             {"t":{{FirstOpen + 2 * Minute}},"o":"100","h":"110","l":"95","c":"105","v":25}]
+            """).Handle);
+        using GateHttp futHttp = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = futServer.HttpBase });
+        Instrument deriv = Derivative();
+        IReadOnlyList<Bar> futBars = await GateHistory.FetchBarsAsync(
+            futHttp, deriv, CandleSeriesFor(deriv), UnixNanos.FromSeconds(FirstOpen),
+            UnixNanos.FromSeconds(FirstOpen + 3 * Minute), null, UnixNanos.FromSeconds(FirstOpen + 4 * Minute));
+        Bar futBar = Assert.Single(futBars);
+        Assert.Equal((100m, 110m, 95m, 105m),
+            (futBar.Open.Value, futBar.High.Value, futBar.Low.Value, futBar.Close.Value));
+    }
 }
