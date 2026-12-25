@@ -1,0 +1,301 @@
+{
+  "schemaVersion": "2.0",
+  "id": "atr-normalized-momentum",
+  "name": "ATR-normalized momentum (BTCUSDT 1h)",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendEma",
+      "type": "int",
+      "value": "50",
+      "min": "20",
+      "max": "200"
+    },
+    {
+      "name": "momBars",
+      "type": "int",
+      "value": "20",
+      "min": "5",
+      "max": "60"
+    },
+    {
+      "name": "momThreshold",
+      "type": "decimal",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "momBars"
+        }
+      }
+    },
+    {
+      "id": "atrRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "atrPct",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "100"
+      }
+    },
+    {
+      "id": "momThresh",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "momThreshold"
+        }
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "strongMom",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "rsiLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "55"
+      }
+    },
+    {
+      "id": "rsiHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": "70"
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 72,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "10"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "2"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "momThresh:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "roc:value",
+      "to": "strongMom:a"
+    },
+    {
+      "from": "momThresh:value",
+      "to": "strongMom:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLow:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiHigh:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "strongMom:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "rsiLow:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiHigh:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ]
+}
