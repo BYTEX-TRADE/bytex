@@ -677,4 +677,55 @@ public sealed class KucoinDataClientTests
         Assert.Equal(FormingStart * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
         Assert.All(bars.Zip(bars.Skip(1)), pair => Assert.Equal(Minute * UnixNanos.NanosPerSecond, pair.Second.EventTime.Value - pair.First.EventTime.Value));
     }
+
+    [Fact]
+    public async Task Depth_snapshots_skip_zero_levels_and_tolerate_missing_book_side_on_spot_and_futures()
+    {
+        // Spot: missing "asks" side and a zero-size bid level must still emit Clear + the single valid bid level.
+        await using Rig spot = await new Rig().ConnectAsync();
+        await spot.Session.SendTextAsync("""
+            {"topic":"/spotMarket/level2Depth50:BTC-USDT","type":"message","subject":"level2","data":{"bids":[["95964.2","0"],["95960","1.25"]],"timestamp":1733124805073}}
+            """);
+
+        OrderBookDeltas spotDeltas = Assert.IsType<OrderBookDeltas>(await spot.Sink.NextDataAsync());
+        Assert.Equal([BookAction.Clear, BookAction.Add], spotDeltas.Deltas.Select(d => d.Action));
+        Assert.Equal((OrderSide.Buy, 95_960m, 1.25m), (spotDeltas.Deltas[1].Order.Side, spotDeltas.Deltas[1].Order.Price.Value, spotDeltas.Deltas[1].Order.Size.Value));
+
+        // Futures: zero-size bid and zero-price ask rows must not be emitted as BookAction.Add deltas.
+        LoopbackServer? futServer = null;
+        Routes futRoutes = new Routes()
+            .On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts)
+            .On("POST", "/api/v1/bullet-public", _ => StubResponse.Json(KucoinPayloads.Bullet(futServer!.WsBase, "fut-depth-token")));
+        await using LoopbackServer server = futServer = new LoopbackServer(futRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinFuturesDataClient futures = new(new ClientId("KUCOIN"), new KucoinDataClientConfig
+        {
+            ProductType = KucoinProductType.Futures,
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingDataSink futSink = new();
+            futures.AttachSink(futSink);
+            await futures.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession futSession = await server.NextSessionAsync();
+            await futSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            await futSession.SendTextAsync("""
+                {"topic":"/contractMarket/level2Depth50:XBTUSDTM","type":"message","subject":"level2","data":
+                 {"sequence":10,"asks":[["0",204],["84117",5]],"bids":[["84116.9",0],["84116.1",7]],"timestamp":1729177117878}}
+                """);
+
+            OrderBookDeltas futDeltas = Assert.IsType<OrderBookDeltas>(await futSink.NextDataAsync());
+            Assert.Equal([BookAction.Clear, BookAction.Add, BookAction.Add], futDeltas.Deltas.Select(d => d.Action));
+            Assert.Equal((OrderSide.Buy, 84_116.1m, 0.007m), (futDeltas.Deltas[1].Order.Side, futDeltas.Deltas[1].Order.Price.Value, futDeltas.Deltas[1].Order.Size.Value));
+            Assert.Equal((OrderSide.Sell, 84_117m, 0.005m), (futDeltas.Deltas[2].Order.Side, futDeltas.Deltas[2].Order.Price.Value, futDeltas.Deltas[2].Order.Size.Value));
+        }
+        finally
+        {
+            await futures.DisconnectAsync(CancellationToken.None);
+            futures.Dispose();
+        }
+    }
 }

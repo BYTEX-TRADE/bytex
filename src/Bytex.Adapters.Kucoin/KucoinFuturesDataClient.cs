@@ -400,8 +400,20 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         {
             foreach (JsonElement row in rows.EnumerateArray())
             {
-                var level = new BookOrder(side, instrument.MakePrice(row[0].DecValue()),
-                    KucoinFuturesVenue.ToQuantity(instrument, row[1].DecValue()), ++id);
+                if (row.GetArrayLength() < 2)
+                {
+                    continue;
+                }
+
+                decimal price = row[0].DecValue();
+                decimal size = row[1].DecValue();
+                if (price <= 0m || size <= 0m)
+                {
+                    continue;
+                }
+
+                var level = new BookOrder(side, instrument.MakePrice(price),
+                    KucoinFuturesVenue.ToQuantity(instrument, size), ++id);
                 deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, ts, now));
             }
         }

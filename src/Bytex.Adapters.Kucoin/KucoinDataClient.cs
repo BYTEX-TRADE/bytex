@@ -468,10 +468,27 @@ public sealed class KucoinDataClient : DataClientBase
         ulong orderId = 0;
         foreach ((string side, OrderSide orderSide) in new[] { ("bids", OrderSide.Buy), ("asks", OrderSide.Sell) })
         {
-            foreach (JsonElement level in d.GetProperty(side).EnumerateArray())
+            if (!d.TryGetProperty(side, out JsonElement levels) || levels.ValueKind != JsonValueKind.Array)
             {
+                continue;
+            }
+
+            foreach (JsonElement level in levels.EnumerateArray())
+            {
+                if (level.GetArrayLength() < 2)
+                {
+                    continue;
+                }
+
+                decimal price = level[0].DecValue();
+                decimal size = level[1].DecValue();
+                if (price <= 0m || size <= 0m)
+                {
+                    continue;
+                }
+
                 deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add,
-                    new BookOrder(orderSide, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(level[1].DecValue()), ++orderId), RecordFlags.None, sequence, ts, now));
+                    new BookOrder(orderSide, instrument.MakePrice(price), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, ts, now));
             }
         }
 
