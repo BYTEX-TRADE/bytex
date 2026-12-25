@@ -103,6 +103,23 @@ public class ExtendedIndicatorTests
         Assert.Throws<NotSupportedException>(() => mfi.UpdateRaw(10m));
     }
 
+    [Fact]
+    public void Overflow_in_negative_money_flow_leaves_windows_synchronized_for_subsequent_bars()
+    {
+        MoneyFlowIndex mfi = new(3);
+        mfi.Update(Make.Bar(100_000_000_000_002m, 100_000_000_000_002m, 100_000_000_000_002m, volume: 1m));
+        mfi.Update(Make.Bar(100_000_000_000_001m, 100_000_000_000_001m, 100_000_000_000_001m, volume: 500_000_000_000_000m));
+
+        Assert.Throws<OverflowException>(() =>
+            mfi.Update(Make.Bar(100_000_000_000_000m, 100_000_000_000_000m, 100_000_000_000_000m, volume: 500_000_000_000_000m)));
+
+        // Subsequent normal bars must not throw ArgumentOutOfRangeException from desynchronized _positive/_negative windows.
+        mfi.Update(Make.Bar(100_000_000_000_002m, 100_000_000_000_002m, 100_000_000_000_002m, volume: 1m));
+        Assert.False(mfi.IsInitialized);
+        mfi.Update(Make.Bar(100_000_000_000_003m, 100_000_000_000_003m, 100_000_000_000_003m, volume: 1m));
+        Assert.True(mfi.IsInitialized);
+    }
+
     // ----- Linear regression -----
 
     // Least squares through (0,2), (1,4), (2,6): slope 2, intercept 2, fitted value at the newest point 6, and a

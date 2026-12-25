@@ -129,8 +129,12 @@ public sealed class MoneyFlowIndex : Indicator
 
         // A typical price that did not move belongs to neither side, which is the definition rather than a convenience:
         // counting it as positive would read a flat market as buying.
-        _positive.Add(typical > _previousTypical ? flow : 0m);
-        _negative.Add(typical < _previousTypical ? flow : 0m);
+        decimal positiveFlow = typical > _previousTypical ? flow : 0m;
+        decimal negativeFlow = typical < _previousTypical ? flow : 0m;
+        // Validate the second window before mutating the first so both stay synchronized on OverflowException.
+        _ = _negative.Total.Replace(new WindowTotal(_negative.IsFull ? _negative.Oldest : 0m), negativeFlow).Divide(1);
+        _positive.Add(positiveFlow);
+        _negative.Add(negativeFlow);
         _previousTypical = typical;
 
         if (!_positive.IsFull)
