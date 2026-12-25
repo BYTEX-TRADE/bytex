@@ -286,4 +286,19 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Compare_eq_and_neq_do_not_overflow_when_inputs_span_more_than_decimal_max()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator eq = h.Create("cond.compare", new { op = "eq", tolerance = 1m }, ["b"]);
+        INodeEvaluator neq = h.Create("cond.compare", new { op = "neq", tolerance = 1m }, ["b"]);
+
+        Assert.Equal(false, h.Eval(eq, 1, new() { ["a"] = 5e28m, ["b"] = -5e28m })["out"]);
+        Assert.Equal(true, h.Eval(neq, 1, new() { ["a"] = 5e28m, ["b"] = -5e28m })["out"]);
+        Assert.Equal(false, h.Eval(eq, 2, new() { ["a"] = -5e28m, ["b"] = 5e28m })["out"]);
+        Assert.Equal(true, h.Eval(neq, 2, new() { ["a"] = -5e28m, ["b"] = 5e28m })["out"]);
+        Assert.Equal(true, h.Eval(eq, 3, new() { ["a"] = 5e28m, ["b"] = 5e28m - 1m })["out"]);
+        Assert.Equal(false, h.Eval(neq, 3, new() { ["a"] = 5e28m, ["b"] = 5e28m - 1m })["out"]);
+    }
 }

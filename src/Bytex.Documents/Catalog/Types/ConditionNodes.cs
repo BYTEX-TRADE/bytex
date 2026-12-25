@@ -322,11 +322,24 @@ internal static class ConditionNodes
                 "gte" => a >= b,
                 "lt" => a < b,
                 "lte" => a <= b,
-                "eq" => Math.Abs(a - b) <= tolerance,
-                "neq" => Math.Abs(a - b) > tolerance,
+                "eq" => WithinTolerance(a, b, tolerance),
+                "neq" => !WithinTolerance(a, b, tolerance),
                 _ => a > b,
             };
             ctx.Set("out", result);
+        }
+
+        private static bool WithinTolerance(decimal a, decimal b, decimal tolerance)
+        {
+            if (tolerance < 0m)
+            {
+                return false;
+            }
+
+            (decimal low, decimal high) = a <= b ? (a, b) : (b, a);
+            return low >= 0m || high <= 0m || high <= decimal.MaxValue + low
+                ? high - low <= tolerance
+                : false;
         }
     }
 
