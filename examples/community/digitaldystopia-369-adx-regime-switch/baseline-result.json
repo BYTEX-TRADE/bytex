@@ -1,12 +1,12 @@
 {
   "runId": "digitaldystopia-369-adx-regime-switch-bh",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798000495401461400,
-  "runFinished": 1798000495688515300,
+  "runStarted": 1798170266820703400,
+  "runFinished": 1798170267315340400,
   "backtestStart": 1672531200000000000,
   "backtestEnd": 1767211200000000000,
   "closePositionsAtEnd": true,
-  "elapsedSeconds": 0.2870545,
+  "elapsedSeconds": 0.494638,
   "iterations": 6576,
   "totalEvents": 10,
   "totalOrders": 2,
@@ -21,9 +21,9 @@
       "unrealizedPnl": 0,
       "totalPnl": 147779.50199276,
       "totalCommissions": 347.12819724,
-      "returnPercent": 147.7795019927600,
-      "maxDrawdown": 220727.49501000,
-      "maxDrawdownPercent": 65.042950211263483511402838670,
+      "returnPercent": 147.77950199276,
+      "maxDrawdown": 220727.49501,
+      "maxDrawdownPercent": 65.04295021126349,
       "sharpeRatio": 0.6569813517984302,
       "sortinoRatio": 1.0120944378284504,
       "expectancy": 147779.50199276,
@@ -32,7 +32,7 @@
     {
       "currency": "ETH",
       "startingBalance": 0,
-      "endingBalance": 0.0000,
+      "endingBalance": 0.0,
       "realizedPnl": 0,
       "unrealizedPnl": 0,
       "totalPnl": 0,
@@ -59,7 +59,7 @@
     "averageLoser": 0,
     "largestWinner": 147779.50199276,
     "largestLoser": 0,
-    "averageReturn": 1.4852094300908672166157196097,
+    "averageReturn": 1.4852094300908671,
     "averageDurationSeconds": 94680000,
     "longPositions": 1,
     "shortPositions": 0
@@ -26451,7 +26451,7 @@
       "avgPxOpen": 1194.05,
       "avgPxClose": 2971.63,
       "realizedPnl": "147779.50199276 USDT",
-      "realizedReturn": 1.4852094300908672166157196097,
+      "realizedReturn": 1.4852094300908671,
       "tsOpened": 1672531200000000000,
       "tsClosed": 1767211200000000000,
       "duration": "1095.20:00:00",
@@ -26503,9 +26503,9 @@
       "accountId": "SIM-001",
       "timestamp": 1767211200000000000,
       "currency": "ETH",
-      "total": 0.0000,
+      "total": 0.0,
       "locked": 0,
-      "free": 0.0000
+      "free": 0.0
     }
   ],
   "funding": [],
@@ -26521,7 +26521,7 @@
   ],
   "leverages": [],
   "participation": {
-    "barVolumeShare": 0.10,
+    "barVolumeShare": 0.1,
     "boundedFills": 0,
     "boundedQuantity": 0
   }

@@ -72,30 +72,26 @@ In-sample only (2023–2024, run on a catalog restricted to 2023–2024 bars): `
 
 ## Reproduce the run
 
-Engine commit `0cc833dadc17d5e616a2109f1c7f184541184ab8` (BYTEX `1.0.1`, .NET SDK `10.0.405`). Run all commands **from the repository root**.
-
-The ready-to-read Parquet catalog (`catalog/`, ~430 KB) and the exact source CSVs (`data/`) are both bundled — no network download is needed to run the reported figures:
+All commands run **from inside this strategy directory** (so `catalogPath: "./catalog"` and `documentPath: "./strategy.json"` resolve to the files right here, matching an isolated per-submission checkout):
 
 ```sh
+cd examples/community/digitaldystopia-369-adx-regime-switch
+
 # 1. Validate the strategy document (standalone and against the bundled catalog)
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/digitaldystopia-369-adx-regime-switch/strategy.json --catalog examples/community/digitaldystopia-369-adx-regime-switch/catalog
+dotnet run --project ../../../src/Bytex.Cli -c Release -- documents validate --document ./strategy.json --catalog ./catalog
 
-# 2. Run the committed backtest -> writes ./reports/digitaldystopia-369-adx-regime-switch/result.json
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/digitaldystopia-369-adx-regime-switch/backtest.json --output ./reports
+# 2. Run the reported backtest -> writes ./reports/<runId>/result.json
+dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
 
-# 3. Run the buy-and-hold baseline -> writes ./reports-bh/digitaldystopia-369-adx-regime-switch-bh/result.json
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/digitaldystopia-369-adx-regime-switch/baseline-backtest.json --output ./reports-bh
+# 3. Run the buy-and-hold baseline -> writes ./reports-bh/<runId>/result.json
+dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./baseline-backtest.json --output ./reports-bh
 ```
 
-To rebuild `catalog/` offline from the committed CSVs using the Engine CLI (Python 3.10+ stdlib only) and rerun against it:
+`backtest.json` also declares `outputDirectory: "./reports"` (`"./reports-bh"` for the baseline) when `--output` is omitted.
+
+To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the same directory:
 
 ```sh
-python examples/community/digitaldystopia-369-adx-regime-switch/build-catalog.py --in-place
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/digitaldystopia-369-adx-regime-switch/backtest.json --output ./reports
+python build-catalog.py --in-place
+dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
 ```
-
-To rebuild the CSV from Binance's archive directly: download the 36 monthly zips at the URL pattern above, skip each CSV's `open_time` header row, concatenate data rows, write columns `timestamp,open,high,low,close,volume` with `open_time` (ms) formatted as `YYYY-MM-DDTHH:MM:SSZ` sorted ascending, and verify SHA-256 `{'ETHUSDT-4h-2023-2025.csv': '98e885a5cab1786573a3beabd82fa3cea9cf4db80f591acdd0a011725d1456c0'}`.
-
-`result.json` is the exact output of running the committed `backtest.json`; rerunning reproduced every deterministic field identically (only `runStarted`, `runFinished`, `elapsedSeconds` differ). Spot-check figures (USDT): `totalOrders` = `176`, `fills` length = `140`, `totalPositions` = `70` (`70` closed, `0` open), `currencies[0].endingBalance` = `156194.35404062`, `currencies[0].totalPnl` = `56194.35404062`, `currencies[0].maxDrawdownPercent` = `13.104781963140105`, `currencies[0].totalCommissions` = `6201.52052038`. Baseline `baseline-result.json`: `currencies[0].endingBalance` = `247779.50199276`, `maxDrawdownPercent` = `65.04295021126349`.
-
-AI disclosure: written with AI assistance; document validation, parameter selection, and all backtests were executed and verified locally.
