@@ -368,8 +368,15 @@ public sealed class BinanceDataClient : DataClientBase
             return;
         }
 
+        decimal price = d.Dec("p");
+        decimal size = d.Dec("q");
+        if (price <= 0m || size <= 0m)
+        {
+            return;
+        }
+
         bool buyerIsMaker = d.Bool("m");
-        HandleData(new TradeTick(instrument.Id, instrument.MakePrice(d.Dec("p")), instrument.MakeQuantity(d.Dec("q")),
+        HandleData(new TradeTick(instrument.Id, instrument.MakePrice(price), instrument.MakeQuantity(size),
             buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(d.Long("t").ToString(CultureInfo.InvariantCulture)), d.Ms("T"), Clock.Timestamp));
     }
 
@@ -641,7 +648,10 @@ public sealed class BinanceDataClient : DataClientBase
             string id = t.Has("a") ? t.Long("a").ToString(CultureInfo.InvariantCulture) : t.Long("id").ToString(CultureInfo.InvariantCulture);
             UnixNanos ts = t.Has("T") ? t.Ms("T") : t.Ms("time");
             if ((request.Start.HasValue && ts < request.Start.Value) || (request.End.HasValue && ts > request.End.Value)) { continue; }
-            trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Has("p") ? t.Dec("p") : t.Dec("price")), instrument.MakeQuantity(t.Has("q") ? t.Dec("q") : t.Dec("qty")),
+            decimal price = t.Has("p") ? t.Dec("p") : t.Dec("price");
+            decimal size = t.Has("q") ? t.Dec("q") : t.Dec("qty");
+            if (price <= 0m || size <= 0m) { continue; }
+            trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(price), instrument.MakeQuantity(size),
                 buyerIsMaker ? AggressorSide.Seller : AggressorSide.Buyer, new TradeId(id), ts, ts));
         }
 
