@@ -171,4 +171,26 @@ public sealed class StorageValidationTests
         }
         Assert.True(valid.Disposed);
     }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    public void Redis_rejects_negative_database_indices_before_connect(int database)
+    {
+        RedisCacheConfig config = new() { ModuleHostId = "host-1", Database = database };
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RedisCacheDatabase(config, null,
+            _ => throw new InvalidOperationException("Connected before validation.")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RedisCacheDatabase(config, new MemoryRedisStore()));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Redis_rejects_blank_connection_string_before_connect(string connectionString)
+    {
+        RedisCacheConfig config = new() { ModuleHostId = "host-1", ConnectionString = connectionString };
+        Assert.Throws<ArgumentException>(() => new RedisCacheDatabase(config, null,
+            _ => throw new InvalidOperationException("Connected before validation.")));
+        Assert.Throws<ArgumentException>(() => new RedisCacheDatabase(config, new MemoryRedisStore()));
+    }
 }
