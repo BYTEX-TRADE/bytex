@@ -465,4 +465,47 @@ public sealed class RedisCacheDatabaseTests
         Assert.Throws<InvalidDataException>(() => db.UpdateOrder(stale));
         Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
     }
+
+    private sealed class FaultStore(MemoryRedisStore m) : IRedisStore
+    {
+        private readonly Dictionary<string, int> _n = new(StringComparer.Ordinal);
+        public bool Fail { get; set; }
+        public byte[]? StringGet(string k) => m.StringGet(k); public void StringSet(string k, byte[] v) => m.StringSet(k, v);
+        public IReadOnlyList<string> SetMembers(string k) => m.SetMembers(k); public void SetAdd(string k, string x) => m.SetAdd(k, x); public void SetRemove(string k, string x) => m.SetRemove(k, x);
+        public IReadOnlyList<string> ListRange(string k) => m.ListRange(k); public long ListLength(string k) => m.ListLength(k); public string? ListLast(string k) => m.ListLast(k);
+        public void KeyDelete(string k) => m.KeyDelete(k); public IReadOnlyDictionary<string, byte[]> HashGetAll(string k) => m.HashGetAll(k);
+        public void HashSet(string k, IReadOnlyDictionary<string, byte[]> f) => m.HashSet(k, f); public void StreamAdd(string k, IReadOnlyDictionary<string, byte[]> f, int l) => m.StreamAdd(k, f, l);
+        public void ListRightPush(string k, string v) { if (Fail && (_n[k] = _n.GetValueOrDefault(k) + 1) == 2) throw new IOException(); m.ListRightPush(k, v); }
+        public void ReplaceList(string k, int c, IReadOnlyList<string> v) { if (Fail) throw new IOException(); m.ReplaceList(k, c, v); }
+    }
+
+    [Fact]
+    public void Add_order_position_and_account_preserve_prior_stream_when_write_fails()
+    {
+        MemoryRedisStore back = new();
+        FaultStore s = new(back);
+        using RedisCacheDatabase db = new(_config, s);
+        Instrument i = Instrument();
+        Dictionary<MarketKey, Instrument> map = new() { [i.Id] = i };
+        MarketOrder o = Submitted(i);
+        OrderFilled f = Fill(i, o);
+        Position p = new(i, f);
+        AccountState st = new(_account, AccountType.Cash, Currencies.USDT, true, [AccountBalance.Unlocked(new Money(500m, Currencies.USDT))], [], new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts);
+        CashAccount a = new(st);
+        db.AddOrder(o); db.AddPosition(p); db.AddAccount(a); back.Deleted.Clear();
+        o.Apply(new OrderAccepted(_moduleHost, _strategy, i.Id, o.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        p.Apply(f with { TradeId = new TradeId("T-2"), OrderSide = OrderSide.Sell, EventId = Guid.NewGuid() });
+        a.Apply(st with { Balances = [AccountBalance.Unlocked(new Money(400m, Currencies.USDT))], EventId = Guid.NewGuid(), EventTime = _ts.AddNanos(1) });
+        s.Fail = true;
+        Assert.Throws<IOException>(() => db.AddOrder(o)); Assert.Throws<IOException>(() => db.AddPosition(p)); Assert.Throws<IOException>(() => db.AddAccount(a));
+        Assert.Empty(back.Deleted);
+        Assert.Equal(OrderStatus.Submitted, Assert.Single(db.LoadOrders()).Status);
+        Assert.Single(Assert.Single(db.LoadPositions(map)).Events);
+        Assert.Equal(500m, Assert.Single(db.LoadAccounts()).Balance(Currencies.USDT)!.Total.Amount);
+        s.Fail = false;
+        db.AddOrder(o); db.AddPosition(p); db.AddAccount(a);
+        Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
+        Assert.True(Assert.Single(db.LoadPositions(map)).IsClosed);
+        Assert.Equal(400m, Assert.Single(db.LoadAccounts()).Balance(Currencies.USDT)!.Total.Amount);
+    }
 }
