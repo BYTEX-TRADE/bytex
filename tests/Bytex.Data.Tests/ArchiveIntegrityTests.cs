@@ -225,6 +225,27 @@ public sealed class ArchiveIntegrityTests
         Assert.Equal(new[] { oldRate, 1e-24m }, (await archive.FundingRatesAsync(Sample.Btc)).Select(t => t.Rate));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-a-sha256")]
+    public async Task Invalid_commit_source_hash_is_rejected_when_present(string badHash)
+    {
+        IObjectStore store = new MemoryObjectStore();
+        MarketArchive archive = new(store);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1)]);
+        string key = Assert.Single(store.List("quotes"), o => o.Key.Contains("/commits/", StringComparison.Ordinal)).Key;
+        JsonNode manifest = JsonNode.Parse(store.ReadText(key))!;
+        manifest["SourceHash"] = badHash;
+        await store.WriteTextAsync(key, manifest.ToJsonString());
+
+        Assert.Throws<InvalidDataException>(() => archive.Segments("quotes", Sample.Btc.Value));
+        Assert.NotEmpty(archive.Check());
+
+        manifest["SourceHash"] = new string('A', 64);
+        await store.WriteTextAsync(key, manifest.ToJsonString());
+        Assert.Single(archive.Segments("quotes", Sample.Btc.Value));
+    }
+
     public sealed class EarlierFunding
     {
         public long EventTime { get; set; }
