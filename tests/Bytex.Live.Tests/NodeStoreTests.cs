@@ -211,6 +211,14 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal("{\"key\":\"AQ==\"}", store.LoadComponentState("clock"));
     }
 
+    [Fact]
+    public async Task DisposeAsync_is_idempotent()
+    {
+        NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        await store.DisposeAsync().AsTask().WaitAsync(_timeout);
+        await store.DisposeAsync().AsTask().WaitAsync(_timeout);
+    }
+
     private sealed class StopStrategy(Instrument instrument, bool failSave)
         : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
     {
