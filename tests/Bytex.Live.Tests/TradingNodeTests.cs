@@ -968,6 +968,29 @@ public sealed class TradingNodeTests
         return stream.Output;
     }
 
+    private sealed class WarmingUpStrategy : Strategy, IStrategyMonitorView
+    {
+        public WarmingUpStrategy() : base(new StrategyConfig { StrategyId = new StrategyId("Warmup-001") }) { }
+
+        public object MonitorView() => new { volatility = double.NaN };
+    }
+
+    [Fact]
+    public async Task A_monitor_value_that_fails_serialization_still_gets_a_view_reply()
+    {
+        Rig rig = new();
+        await using var node = rig.Node();
+        node.AddStrategy(new WarmingUpStrategy());
+        await node.StartAsync().WaitAsync(_timeout);
+
+        var messages = await SessionAsync(node, TimeSpan.Zero, Control.ControlProtocol.Status,
+            Control.ControlProtocol.CmdView, Control.ControlProtocol.CmdStatus);
+
+        var view = Assert.Single(messages, m => m.Type == Control.ControlProtocol.View);
+        Assert.False(string.IsNullOrWhiteSpace(view.Payload!.Value.GetProperty("error").GetString()));
+        Assert.Single(messages, m => m.Type == Control.ControlProtocol.Status);
+    }
+
     [Fact]
     public async Task Control_disables_zero_heartbeats_without_suppressing_replies()
     {
