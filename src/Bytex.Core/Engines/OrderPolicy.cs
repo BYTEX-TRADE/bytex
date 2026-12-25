@@ -775,10 +775,29 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        else if (instrument.IsInverse && (_config.MaxNotionalPerOrder.ContainsKey(instrument.Id) || _limits.MaxExposure is not null
-            || (_config.CheckMargin && _cache.AccountForVenue(instrument.Id.Venue) is MarginAccount)))
+        else
         {
-            return "NOTIONAL_UNAVAILABLE";
+            if (_config.CheckCashBalance && !order.IsReduceOnly && order.IsSell && !order.IsQuoteQuantity
+                && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount sellCash)
+            {
+                Money required = sellCash.CalculateBalanceLocked(instrument, order.Side, order.Quantity, Price.Zero(instrument.PricePrecision));
+                if (pending is { SharedExitInventory: false })
+                {
+                    required = pending.Reserve(order.MarketKey.Venue, required);
+                }
+
+                Money free = sellCash.BalanceFree(required.Currency) ?? Money.Zero(required.Currency);
+                if (free.Amount < required.Amount)
+                {
+                    return $"INSUFFICIENT_BALANCE: {required} required, {free} free";
+                }
+            }
+
+            if (instrument.IsInverse && (_config.MaxNotionalPerOrder.ContainsKey(instrument.Id) || _limits.MaxExposure is not null
+                || (_config.CheckMargin && _cache.AccountForVenue(instrument.Id.Venue) is MarginAccount)))
+            {
+                return "NOTIONAL_UNAVAILABLE";
+            }
         }
 
         return null;
