@@ -184,6 +184,23 @@ public sealed class HyperliquidSigningTests
             Convert.ToHexStringLower(HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, new byte[20])));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(19)]
+    [InlineData(21)]
+    [InlineData(32)]
+    public void Connection_id_rejects_nonempty_vault_address_that_is_not_twenty_bytes(int length)
+    {
+        HyperliquidAction action = HyperliquidActions.Order([Limit()]);
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(() =>
+            HyperliquidSigner.ConnectionId(action.Packed, 1700000000000L, new byte[length]));
+        Assert.Contains("20 bytes", ex.Message, StringComparison.Ordinal);
+
+        Assert.Throws<ArgumentException>(() =>
+            HyperliquidSigner.Digest(action.Packed, 1700000000000L, new byte[length], mainnet: true));
+    }
+
     [Fact]
     public void The_digest_is_the_one_the_live_venue_recovered_a_signer_from()
     {
