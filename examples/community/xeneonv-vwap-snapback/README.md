@@ -47,4 +47,36 @@ Period 2025-01-01T00:01Z to 2025-01-14T21:20Z, 20,000 bars:
 
 The sample catalog is a synthetic random walk, so there is no real mean reversion to harvest and fees dominate; the shipped EMA-cross example loses on the same data for the same reason. The point of the entry is the guarded structure (stretch + RSI + ADX trend guard + cooldown + VWAP target), which is what should be re-run on real archived bars before any live use. Tightening `bandK` to 2.0 and `adxMax` to 25 cut the loss to -232 USDT with 5 positions on the same data, at the cost of far fewer trades.
 
+## Parameters
+
+| Parameter | Submitted value | Role |
+|---|---|---|
+| `bandPeriod` | 120 bars | Rolling VWAP band window |
+| `bandK` | 1.5 sigma | How far below VWAP counts as a stretch |
+| `rsiMax` | 35 | Washed-out confirmation (RSI 14) |
+| `adxMax` | 30 | Trend guard: no fading a strong trend (ADX 14) |
+| `stopAtr` | 0.5 ATR | Stop distance below the lower band |
+| `size` | 0.25 BTC | Fixed entry size, one position at a time |
+
+Fixed in the graph: 30-bar post-loss cooldown, 240-bar time stop, target at
+the VWAP itself.
+
+## Limitations — what this result does not show
+
+- The only backtest here is the deterministic synthetic sample catalog (a
+  random walk). It validates that the document runs, validates with
+  0 warnings, and behaves as designed; it says nothing about profitability
+  on real BTCUSDT data, where mean reversion may or may not exist at the
+  1-minute scale after fees.
+- The tighter variant mentioned above (`bandK` 2.0, `adxMax` 25, loss cut to
+  about -232 USDT on 5 positions) was an exploratory sensitivity check on
+  the same synthetic data, not a second submitted result, and picking
+  parameters on the evaluation sample would be overfitting. It is reported
+  only to show the guards bind in the expected direction: stricter stretch
+  plus stricter trend guard means fewer, less-bad trades.
+- Fixed 0.25 BTC sizing ignores volatility and account equity; a production
+  version should size from ATR and a risk budget, and should be re-run on
+  real archived bars with the venue's actual fee schedule before any live
+  use. Nothing here is financial advice.
+
 This strategy document was prepared with AI assistance (Muse) and verified by running the validator and backtest above; every figure here is from that actual run.
