@@ -312,6 +312,22 @@ public sealed class CatalogAndBacktestCommandTests
         Assert.NotEqual(0, result.ExitCode);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Backtest_rejects_blank_output_option_before_running(string blankOutput)
+    {
+        using TempDirectory temp = new();
+        string catalog = await PreparedCatalogAsync(temp);
+        string config = temp.File("run.json", BacktestConfig(catalog, "blank-out", null));
+
+        CliResult result = await CliRunner.RunAsync(["backtest", "--config", config, "--output", blankOutput], temp.Path);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("--output must not be blank.", result.AllOutput, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(temp.Combine("blank-out")));
+    }
+
     [Fact]
     public void Batch_diagnostics_exclude_stopped_strategies_even_when_a_report_exists()
     {
