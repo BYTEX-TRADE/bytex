@@ -136,4 +136,24 @@ public class RateOfChangeTests
         roc.UpdateRaw(11m);
         Assert.Equal(10m, roc.Value);
     }
+
+    [Fact]
+    public void RateOfChange_preserves_window_and_readiness_when_ratio_overflows()
+    {
+        RateOfChange actual = new(1);
+        RateOfChange expected = new(1);
+
+        actual.UpdateRaw(1e-20m);
+        expected.UpdateRaw(1e-20m);
+
+        // (1e20 - 1e-20) / 1e-20 * 100 overflows decimal, after _window and IsInitialized were mutated.
+        Assert.Throws<OverflowException>(() => actual.UpdateRaw(1e20m));
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+        Assert.Equal(expected.Value, actual.Value);
+
+        actual.UpdateRaw(2e-20m);
+        expected.UpdateRaw(2e-20m);
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+        Assert.Equal(expected.Value, actual.Value);
+    }
 }
