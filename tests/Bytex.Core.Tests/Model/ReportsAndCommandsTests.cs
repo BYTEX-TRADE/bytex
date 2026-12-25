@@ -197,4 +197,17 @@ public class ReportsAndCommandsTests
         Assert.StartsWith(Topics.AllPositionEvents.TrimEnd('*'), Topics.PositionEvents(Strategy), StringComparison.Ordinal);
         Assert.StartsWith(Topics.AllAccountEvents.TrimEnd('*'), Topics.AccountEvents(Account), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Venue_less_instrument_subscriptions_use_the_all_instruments_topic()
+    {
+        SubscribeInstruments subscribe = new(null, new ClientId("MULTI"), Id(1), T0);
+        UnsubscribeInstruments unsubscribe = new(null, new ClientId("MULTI"), Id(2), T0);
+
+        Assert.Equal("data.instrument.*", subscribe.Topic);
+        Assert.Equal(subscribe.Topic, unsubscribe.Topic);
+        Assert.StartsWith(subscribe.Topic.TrimEnd('*'), Topics.Instrument(_btc), StringComparison.Ordinal);
+        Assert.Null(subscribe.Venue);
+        Assert.Null(unsubscribe.Venue);
+    }
 }
