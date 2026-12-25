@@ -191,4 +191,41 @@ public class AverageDirectionalIndexTests
         Check.Close(200m / 3m, adx.PlusDi);
         Assert.Equal(0m, adx.MinusDi);
     }
+
+    [Fact]
+    public void Overflowing_update_leaves_previous_bar_and_count_intact()
+    {
+        AverageDirectionalIndex adx = new(2);
+        AverageDirectionalIndex expected = new(2);
+
+        adx.Update(5e28m, 5e28m, 5e28m);
+        expected.Update(5e28m, 5e28m, 5e28m);
+
+        adx.Update(5e28m, 0m, 5e28m);
+        expected.Update(5e28m, 0m, 5e28m);
+
+        // Second true range of 5e28 overflows _smoothedTr (5e28 + 5e28 > decimal.MaxValue).
+        // The throwing update must not corrupt _lastHigh/_lastLow/_lastClose or _count.
+        Assert.Throws<OverflowException>(() => adx.Update(5e28m, 0m, 4e28m));
+
+        Assert.Equal(expected.PlusDi, adx.PlusDi);
+        Assert.Equal(expected.MinusDi, adx.MinusDi);
+        Assert.Equal(expected.Value, adx.Value);
+        Assert.Equal(expected.IsInitialized, adx.IsInitialized);
+
+        // Subsequent bars near 5e28 must evolve identically to an instance that never saw the overflowing bar.
+        adx.Update(5e28m, 5e28m - 100m, 5e28m);
+        expected.Update(5e28m, 5e28m - 100m, 5e28m);
+        Assert.Equal(expected.PlusDi, adx.PlusDi);
+        Assert.Equal(expected.MinusDi, adx.MinusDi);
+        Assert.Equal(expected.Value, adx.Value);
+        Assert.Equal(expected.IsInitialized, adx.IsInitialized);
+
+        adx.Update(5e28m + 200m, 5e28m - 100m, 5e28m + 100m);
+        expected.Update(5e28m + 200m, 5e28m - 100m, 5e28m + 100m);
+        Assert.True(adx.IsInitialized);
+        Assert.Equal(expected.PlusDi, adx.PlusDi);
+        Assert.Equal(expected.MinusDi, adx.MinusDi);
+        Assert.Equal(expected.Value, adx.Value);
+    }
 }
