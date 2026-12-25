@@ -588,4 +588,24 @@ public class OrderBookTests
         Assert.Empty(book.SimulateFills(OrderSide.Sell, Quantity.Parse("0")));
         Assert.Empty(book.SimulateFills(OrderSide.Buy, Quantity.Parse("0"), Price.Parse("200.00")));
     }
+
+    [Fact]
+    public void Quote_applied_to_an_L3_book_does_not_inject_synthetic_order_ids()
+    {
+        OrderBook book = new(_btc, BookType.L3);
+        QuoteTick quote = new(_btc, Price.Parse("100.00"), Price.Parse("101.00"), Quantity.Parse("5"), Quantity.Parse("6"), At(1), At(1));
+
+        book.Apply(quote);
+        book.Apply(Delta(BookAction.Delete, default, "0", "0", orderId: 1));
+        book.Apply(Delta(BookAction.Delete, default, "0", "0", orderId: 2));
+
+        Assert.Equal(Price.Parse("100.00"), book.BestBidPrice);
+        Assert.Equal(Quantity.Parse("5"), book.BestBidSize);
+        Assert.Equal(Price.Parse("101.00"), book.BestAskPrice);
+        Assert.Equal(Quantity.Parse("6"), book.BestAskSize);
+
+        book.Apply(Delta(BookAction.Add, OrderSide.Buy, "100.00", "2", orderId: 1));
+        Assert.Equal(Quantity.Parse("7"), book.BestBidSize);
+        Assert.Equal(2, Assert.Single(book.Bids()).Count);
+    }
 }

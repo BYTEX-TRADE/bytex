@@ -132,8 +132,8 @@ public sealed class OrderBook
     {
         RequireMarket(quote.MarketKey);
         Clear();
-        Add(new BookOrder(OrderSide.Buy, quote.Bid, quote.BidSize, 1));
-        Add(new BookOrder(OrderSide.Sell, quote.Ask, quote.AskSize, 2));
+        SetSnapshotLevel(OrderSide.Buy, new BookLevel(quote.Bid, quote.BidSize));
+        SetSnapshotLevel(OrderSide.Sell, new BookLevel(quote.Ask, quote.AskSize));
         TsLast = quote.EventTime;
         UpdateCount++;
     }
