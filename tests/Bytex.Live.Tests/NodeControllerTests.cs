@@ -340,4 +340,33 @@ public sealed class NodeControllerTests
 
         Assert.Fail("the condition never came about");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_inflight_or_emulated_order_keeps_its_owner_registered(bool emulated)
+    {
+        ProbeStrategy probe = new();
+        await using Rig rig = await StartAsync(initial: probe);
+        rig.Exec.AcceptNothing = true;
+        await rig.Node.Loop.InvokeAsync(() =>
+        {
+            if (emulated)
+            {
+                probe.Submit(probe.Orders.StopMarket(rig.Instrument.Id, OrderSide.Buy,
+                    rig.Instrument.MakeQuantity(.1m), rig.Instrument.MakePrice(60000m), emulationTrigger: TriggerType.LastPrice));
+            }
+            else
+            {
+                probe.Submit(probe.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(.1m)));
+            }
+        }).WaitAsync(_timeout);
+        await Eventually(rig, () => (emulated ? rig.Node.TradingRuntime.Cache.OrdersEmulated()
+            : rig.Node.TradingRuntime.Cache.OrdersInflight()).Count == 1);
+        await rig.Controller.StopAsync(probe.StrategyId).WaitAsync(_timeout);
+        var outcome = await rig.Controller.RemoveAsync(probe.StrategyId).WaitAsync(_timeout);
+        Assert.False(outcome.Done);
+        Assert.Contains("still holds 1", outcome.Refused, StringComparison.Ordinal);
+        Assert.Equal(1, Assert.Single(outcome.Strategies).OpenOrders);
+    }
 }

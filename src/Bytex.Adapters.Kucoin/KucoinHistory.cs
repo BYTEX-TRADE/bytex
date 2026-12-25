@@ -61,11 +61,13 @@ public static class KucoinHistory
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
         long lastClose = Math.Min(lastOpen / interval * interval + interval, now.Value / interval * interval);
         long endAt = lastOpen / UnixNanos.NanosPerSecond + 1;
-        long? startAt = start is { } s ? Math.Max(0, s.Value / UnixNanos.NanosPerSecond - intervalSeconds) : null;
+        bool monthly = candleSeries.Spec.Aggregation == SamplingMethod.Month;
+        long lookback = monthly ? 31L * 86_400 : intervalSeconds;
+        long? startAt = start is { } s ? Math.Max(0, s.Value / UnixNanos.NanosPerSecond - lookback) : null;
         int take = BarWindow.Wanted(limit, start, Page);
 
         List<Bar> bars = new();
-        while (bars.Count < take)
+        while (start is not null || bars.Count < take)
         {
             long pageStart = Math.Max(startAt ?? 0, endAt - Page * intervalSeconds);
             JsonElement data = await CandlesAsync(http, candleSeries, pageStart, endAt, ct).ConfigureAwait(false);
@@ -76,7 +78,9 @@ public static class KucoinHistory
                 count++;
                 long open = k[0].LongValue();
                 oldest = Math.Min(oldest, open);
-                UnixNanos close = new(open * UnixNanos.NanosPerSecond + interval);
+                UnixNanos close = monthly
+                    ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeSeconds(open).AddMonths(candleSeries.Spec.Step))
+                    : new(open * UnixNanos.NanosPerSecond + interval);
                 if (open * UnixNanos.NanosPerSecond > lastOpen || close > now || (start is { } from && close < from))
                 {
                     continue;
@@ -86,15 +90,23 @@ public static class KucoinHistory
             }
 
             // No rows, the start of the range reached, or an answer that goes no further back than the last one.
-            if (count == 0 || pageStart <= (startAt ?? 0) || oldest >= endAt)
+            if (pageStart <= (startAt ?? 0) || (count == 0 ? startAt is null : oldest >= endAt))
             {
                 break;
             }
 
-            endAt = oldest;
+            // Some pages include the requested end, so move before the
+            // oldest returned open even on an otherwise empty interval.
+            endAt = count == 0 ? pageStart : oldest - 1;
         }
 
         List<Bar> ordered = bars.DistinctBy(b => b.EventTime).OrderBy(b => b.EventTime).ToList();
+        if (monthly)
+        {
+            // Rows were bounded by their real opens and calendar closes above. The shared
+            // fixed-duration window and carry-forward grid both assume a 30-day month.
+            return BarWindow.Capped(ordered, start, take);
+        }
 
         if (start is { } windowStart)
         {
@@ -210,7 +222,10 @@ public static class KucoinHistory
 
         long intervalMs = interval / UnixNanos.NanosPerMillisecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long lastClose = Math.Min(lastOpen / interval * interval + interval, now.Value / interval * interval);
+        // Weekly futures opens are Mondays. Unix epoch falls on a Thursday.
+        long offset = candleSeries.Spec.Aggregation == SamplingMethod.Week ? 4 * UnixNanos.NanosPerDay : 0;
+        long lastClose = Math.Min((lastOpen - offset) / interval * interval + interval,
+            (now.Value - offset) / interval * interval) + offset;
         long toMs = lastOpen / UnixNanos.NanosPerMillisecond;
         int take = BarWindow.Wanted(limit, start, KucoinFuturesVenue.CandlePage);
 
@@ -254,18 +269,18 @@ public static class KucoinHistory
 
         List<Bar> ordered = bars.DistinctBy(b => b.EventTime).OrderBy(b => b.EventTime).ToList();
 
-        if (start is { } windowStart)
+        // Seed an empty leading stretch from the last real close, even for newest-N requests.
+        long firstClose = start is { } windowStart
+            ? (windowStart.Value - offset + interval - 1) / interval * interval + offset
+            : lastClose - Math.Min(Math.Max(0L, take - 1L), lastClose / interval) * interval;
+        if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
+            && await FuturesCloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
         {
-            long firstClose = (windowStart.Value + interval - 1) / interval * interval;
-            if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
-                && await FuturesCloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)
-            {
-                UnixNanos at = new(firstClose - interval);
-                ordered.Insert(0, new Bar(candleSeries, before, before, before, before, instrument.MakeQuantity(0m), at, at));
-                List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
-                seeded.RemoveAt(0);
-                return BarWindow.Capped(BarWindow.Closed(seeded, candleSeries, start, end, now), start, take);
-            }
+            UnixNanos at = new(firstClose - interval);
+            ordered.Insert(0, new Bar(candleSeries, before, before, before, before, instrument.MakeQuantity(0m), at, at));
+            List<Bar> seeded = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
+            seeded.RemoveAt(0);
+            return BarWindow.Capped(BarWindow.Closed(seeded, candleSeries, start, end, now), start, take);
         }
 
         List<Bar> filled = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
@@ -364,17 +379,34 @@ public static class KucoinHistory
             ["to"] = to.ToString(CultureInfo.InvariantCulture),
         };
 
-        JsonElement data = await http.GetPublicAsync("/api/v1/contract/funding-rates", query, ct).ConfigureAwait(false);
-        List<FundingRateUpdate> rates = new();
-        if (data.ValueKind != JsonValueKind.Array)
+        List<FundingRateUpdate> rates = [];
+        while (to >= (startMs ?? 0))
         {
-            return rates;
-        }
+            query["to"] = to.ToString(CultureInfo.InvariantCulture);
+            JsonElement data = await http.GetPublicAsync("/api/v1/contract/funding-rates", query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
 
-        foreach (JsonElement row in data.EnumerateArray())
-        {
-            UnixNanos at = row.Ms("timepoint");
-            rates.Add(new FundingRateUpdate(marketKey, row.Dec("fundingRate"), null, at, at));
+            long oldest = long.MaxValue;
+            foreach (JsonElement row in data.EnumerateArray())
+            {
+                long time = row.Long("timepoint");
+                oldest = Math.Min(oldest, time);
+                if (time >= (startMs ?? 0) && time <= to)
+                {
+                    UnixNanos at = UnixNanos.FromMilliseconds(time);
+                    rates.Add(new FundingRateUpdate(marketKey, row.Dec("fundingRate"), null, at, at));
+                }
+            }
+
+            if (data.GetArrayLength() < 100 || oldest <= (startMs ?? 0) || oldest > to)
+            {
+                break;
+            }
+
+            to = oldest - 1;
         }
 
         return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];

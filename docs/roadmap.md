@@ -1,8 +1,8 @@
 # Roadmap
 
-The releases ahead, in order. No dates: a release ships when it is ready, and
-the order may change. Fixes do not wait for a milestone; they ship
-continuously as patch releases (see the [changelog](../CHANGELOG.md)).
+See the [changelog](../CHANGELOG.md) for individual releases. The
+1.0 milestone describes the compatibility
+policy and the scope of venue verification.
 
 ## 0.1 · Foundation ✅
 
@@ -116,11 +116,23 @@ not define passed off as a warning, and thirteen settings read from a payload an
 They returned a number that looked like a number, which is the only kind of defect that
 survives a green test suite.
 
-## 1.0 · Stable
+## 1.0 · Engine API and verification
 
-Verification against live venues - the last frontier, and deliberately the only thing left ·
-the API freeze taking effect, the benchmarks and the support policy having shipped in 0.9.0 ·
-the recordings checked against the venues having shipped in 0.9.1 · documentation and paperwork
+Engine 1.0.1 establishes the [1.x compatibility policy](versioning.md) for
+the public SDK. Tests compare the exported types and members of all 19
+libraries with their [API snapshots](../api/). See the
+[migration guide](migration-v2.md) for plugin rebuilds, strategy documents
+and archive conversion. Simulator fixes can change historical results.
+The [reference backtests](../examples/reference/README.md) explain the
+changes for two strategies.
+
+Venue adapters remain **beta**. The 1.0.1 checks included 45 read-only
+cases against public endpoints across eight venues. These cover instrument
+listings, margin and leverage data, candle shape and history window
+boundaries. The [opt-in checks](integrations/README.md) require no account
+credentials. They do not test authenticated order submission, amendment
+or cancellation. Those operations require separate verification for each
+venue and account mode.
 
 ## Out of scope
 

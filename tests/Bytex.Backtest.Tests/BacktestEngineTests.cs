@@ -1,5 +1,7 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Instruments;
@@ -295,6 +297,173 @@ public sealed class BacktestEngineTests
         sim.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => sim.Engine.Run());
+    }
+
+    [Fact]
+    public void A_history_request_on_the_bar_boundary_excludes_the_undispatched_bar()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        List<Bar> received = [];
+        sim.Engine.AddRuntimeModule(new HistoryProbe(Scripted.MinuteBars(sim.Instrument), Scripted.Ms(120_000), received));
+        sim.Bar(60_000, 100, 100, 100, 100).Bar(120_000, 101, 101, 101, 101).Run();
+        Assert.Equal(Scripted.Ms(60_000), Assert.Single(received).EventTime);
+    }
+
+    [Fact]
+    public void Timers_created_by_an_intermediate_callback_run_before_the_next_quote()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100, 101)
+            .At(1200, s => s.Timer("inner", TimeSpan.FromMilliseconds(200), Scripted.Ms(1600)))
+            .Quote(2000, 110, 111).Run();
+        Assert.Equal(["1000|quote BTCUSDT 100.00/101.00", "1400|timer inner due 1400",
+            "1600|timer inner due 1600", "2000|quote BTCUSDT 110.00/111.00"], sim.Strategy.Journal);
+        Assert.Equal(Scripted.Ms(2000), sim.Engine.Clock.Timestamp);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_fault_stops_at_the_faulting_element_before_any_later_timer(bool strategy)
+    {
+        using BacktestEngine engine = new(new BacktestEngineConfig { StopOnRuntimeModuleFault = true });
+        CurrencyPair instrument = TestInstruments.Spot();
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = instrument.Venue });
+        if (strategy)
+        {
+            engine.AddStrategy(new ScriptedStrategy(new ScriptedStrategyConfig { QuoteSubscriptions = [instrument.Id] })
+            {
+                QuoteHandler = (_, _) => throw new InvalidOperationException("quote fault"),
+            });
+        }
+        else
+        {
+            engine.AddRuntimeModule(new FailingModule(instrument));
+        }
+
+        bool later = false;
+        engine.Clock.SetTimeAlert("later", Scripted.Ms(1500), _ => later = true);
+        engine.AddData([Scripted.Quote(instrument, 1000, 100, 101), Scripted.Quote(instrument, 2000, 102, 103)]);
+        engine.Run(end: Scripted.Ms(4000));
+        Assert.False(later);
+        Assert.Equal(1, engine.Iteration);
+        Assert.Equal(Scripted.Ms(1000), engine.Clock.Timestamp);
+        Assert.Equal(Scripted.Ms(1000), engine.BacktestEnd);
+    }
+
+    private sealed class FailingModule(CurrencyPair instrument) : Core.Trading.RuntimeModule(new Core.Trading.RuntimeModuleConfig
+    {
+        RuntimeModuleId = new Core.Model.Identifiers.RuntimeModuleId("Failing-001"),
+    })
+    {
+        protected override void OnStart() => SubscribeQuoteTicks(instrument.Id);
+        protected override void OnQuoteTick(QuoteTick tick) => throw new InvalidOperationException("quote fault");
+    }
+
+    [Fact]
+    public void Funding_history_is_typed_scoped_and_windowed_from_the_requested_edge()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        List<DataResponse> responses = [];
+        RuntimeModuleId requester = new("FundingProbe-001");
+        var bus = sim.Engine.TradingRuntime.MessageBus;
+        bus.Subscribe(Topics.DataResponses(requester), response => responses.Add((DataResponse)response));
+        sim.Funding(1000, 0.1m).Funding(2000, 0.2m).Funding(3000, 0.3m)
+            .At(3500, s =>
+            {
+                foreach (var (start, count) in new (UnixNanos?, int)[] { (Scripted.Ms(1000), 2), (null, 2), (null, 0), (null, -1) })
+                {
+                    bus.Send(Endpoints.MarketDataServiceRequest,
+                        new RequestFundingRates(sim.Id, start, null, count, null, Guid.NewGuid(), s.Now) { Requester = requester });
+                }
+            }).Funding(4000, 0.4m).Run();
+        Assert.Equal(4, responses.Count);
+        Assert.All(responses, response => Assert.Equal(typeof(FundingRateUpdate), response.DataType));
+        Assert.Equal([Scripted.Ms(1000), Scripted.Ms(2000)], responses[0].Data.Select(d => d.EventTime));
+        Assert.Equal([Scripted.Ms(2000), Scripted.Ms(3000)], responses[1].Data.Select(d => d.EventTime));
+        Assert.Empty(responses[2].Data);
+        Assert.Empty(responses[3].Data);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shutdown_fills_and_costs_are_in_the_final_mark(bool streaming)
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FlattenOnStop = true, FeeModel = new FixedFeeModel(new Money(7m, Currencies.USDT)) });
+        sim.Quote(1000, 1000, 1000)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 1000, 1000);
+        sim.Engine.Run(streaming: streaming);
+        sim.Engine.End();
+        var result = sim.Engine.GetResult();
+        Assert.Equal(2, result.Fills.Count);
+        Assert.Equal(99_986m, result.EquityCurves[Currencies.USDT][^1].Equity);
+        Assert.Equal(2, result.EquityCurves[Currencies.USDT].Count);
+    }
+
+    [Fact]
+    public void The_final_mark_includes_orders_from_timers_after_the_last_tick()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(new Money(7m, Currencies.USDT)) });
+        sim.Quote(1000, 1000, 1000).At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))));
+        sim.Engine.Run(end: Scripted.Ms(2000));
+        Assert.Equal(99_993m, sim.Engine.GetResult().EquityCurves[Currencies.USDT][^1].Equity);
+    }
+
+    [Fact]
+    public void Multiple_starting_amounts_of_one_currency_survive_creation_and_reset()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(700m, Currencies.USDT), new Money(300m, Currencies.USDT)],
+        });
+        sim.Quote(1000, 100, 101);
+        for (int i = 0; i < 2; i++)
+        {
+            sim.Run();
+            var currency = Assert.Single(sim.Engine.GetResult().Currencies);
+            Assert.Equal(1000m, currency.StartingBalance);
+            Assert.Equal(1000m, currency.EndingBalance);
+            sim.Engine.Reset();
+            Assert.Equal(1000m, sim.Balance(Currencies.USDT));
+        }
+    }
+
+    [Fact]
+    public void A_synchronous_history_reply_arrives_after_start_and_clears_the_request()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StartupHistory probe = new(Scripted.MinuteBars(sim.Instrument));
+        sim.Engine.AddRuntimeModule(probe);
+        sim.Bar(60_000, 100, 100, 100, 100).Bar(120_000, 101, 101, 101, 101).Bar(180_000, 102, 102, 102, 102);
+        sim.Engine.Run(Scripted.Ms(150_000), Scripted.Ms(180_000));
+        Assert.Equal([100m, 101m], probe.Closes);
+        Assert.Equal(probe.Request, probe.Response);
+        Assert.NotEqual(Guid.Empty, probe.Request);
+        Assert.False(probe.Pending);
+    }
+
+    private sealed class StartupHistory(CandleSeries bars) : Core.Trading.RuntimeModule(
+        new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("StartupHistory-001") })
+    {
+        public Guid Request { get; private set; }
+        public Guid Response { get; private set; }
+        public bool Pending => IsPendingRequest(Request);
+        public List<decimal> Closes { get; } = [];
+
+        protected override void OnStart() => Request = RequestBars(bars);
+
+        protected override void OnHistoricalData(IData data)
+        {
+            if (IsRunning && Request != Guid.Empty && data is Bar bar)
+            {
+                Closes.Add(bar.Close.Value);
+            }
+        }
+
+        protected override void OnDataResponse(DataResponse response) => Response = response.CorrelationId;
     }
 
     private sealed class HistoryProbe : Core.Trading.RuntimeModule

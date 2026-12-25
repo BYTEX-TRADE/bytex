@@ -2,6 +2,8 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
@@ -11,6 +13,86 @@ namespace Bytex.Backtest.Tests;
 // hand, so every balance below is asserted to the last decimal.
 public sealed class CashAccountTests
 {
+    [Fact]
+    public void An_equity_purchase_does_not_create_quote_cash_for_the_shares()
+    {
+        Equity equity = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ACME"), TestInstruments.Sim),
+            AssetClass = AssetClass.Equity, InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD, PricePrecision = 2, SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2), SizeIncrement = new Quantity(1m, 0),
+        });
+        using SimHarness sim = SimHarness.For(equity, new SimOptions
+        {
+            StartingBalances = [new Money(1000m, Currencies.USD)], BypassRisk = true,
+        });
+        sim.Quote(1000, 100m, 100m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10m))))
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(10m))))
+            .Quote(2000, 100m, 100m).Run();
+        Assert.Equal(2, sim.Events.OfType<OrderFilled>().Count());
+        var first = sim.Events.OfType<AccountState>().Last(e => e.EventTime == Scripted.Ms(1100));
+        Assert.Equal(0m, Assert.Single(first.Balances).Total.Amount);
+        Assert.Equal(1000m, sim.Balance(Currencies.USD));
+    }
+
+    [Theory]
+    [InlineData(1.25, true)]
+    [InlineData(1.26, false)]
+    public void Sale_commission_can_use_proceeds_and_free_cash_but_no_more(decimal fee, bool accepted)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(0.01m, Currencies.BTC), new Money(0.25m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(new Money(fee, Currencies.USDT)),
+            BypassRisk = true,
+        });
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(0.01m))))
+            .Quote(2000, 100m, 100.1m).Run();
+        Assert.Equal(accepted ? 0m : 0.25m, sim.Balance(Currencies.USDT));
+        Assert.Equal(accepted ? 0m : 0.01m, sim.Balance(Currencies.BTC));
+    }
+
+    [Fact]
+    public void Stop_buys_are_held_at_the_trigger_including_taker_fees()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(1000m, Currencies.USDT)], BypassRisk = true,
+        });
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1300, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(9m), sim.Px(120m))))
+            .At(1500, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(120m))))
+            .Quote(2000, 100m, 100.1m).Run();
+        Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(new Money(601.20m, Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
+    [Fact]
+    public void A_partial_fill_keeps_only_the_remaining_cash_locked_and_accepts_a_cancel()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        Money? held = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(99m))))
+            .Quote(2000, 98.9m, 99m, size: 2m)
+            .At(2200, s =>
+            {
+                held = sim.Account.BalanceLocked(Currencies.USDT);
+                s.Cancel(order!);
+            })
+            .Quote(2500, 98.9m, 99m, size: 5m)
+            .Run();
+
+        Assert.Equal(new Money(297m + 0.594m, Currencies.USDT), held);
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Equal(sim.Qty(2m), order.FilledQuantity);
+        Assert.Equal(Money.Zero(Currencies.USDT), sim.Account.BalanceLocked(Currencies.USDT));
+    }
+
     [Fact]
     public void Starting_balances_are_published_as_the_first_account_state_in_every_configured_currency()
     {
@@ -22,6 +104,7 @@ public sealed class CashAccountTests
 
         AccountState initial = Assert.Single(sim.Events.OfType<AccountState>());
         Assert.Equal(AccountType.Cash, initial.AccountType);
+        Assert.Empty(initial.Securities!);
         Assert.Equal("SIM-001", initial.AccountId.Value);
         Dictionary<string, decimal> totals = initial.Balances.ToDictionary(b => b.Currency.Code, b => b.Total.Amount);
         Assert.Equal(3, totals.Count);
@@ -30,6 +113,27 @@ public sealed class CashAccountTests
         Assert.Equal(30m, totals["ETH"]);
         Assert.All(initial.Balances, b => Assert.Equal(b.Total, b.Free));
         Assert.Equal(Scripted.Ms(1000), initial.EventTime);
+    }
+
+    [Fact]
+    public void An_equity_venue_keeps_unreported_holdings_unknown()
+    {
+        Equity equity = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ACME"), TestInstruments.Sim),
+            AssetClass = AssetClass.Equity,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD,
+            PricePrecision = 2,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(1m, 0),
+        });
+        using SimHarness sim = SimHarness.For(equity, new SimOptions { StartingBalances = [new Money(1000m, Currencies.USD)] });
+        sim.Quote(1000, 100m, 101m).Run();
+
+        Assert.Null(Assert.Single(sim.Events.OfType<AccountState>()).Securities);
+        Assert.Null(sim.Account.Securities);
     }
 
     [Fact]

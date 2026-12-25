@@ -67,7 +67,12 @@ public sealed record TradingNodeConfig
     /// </summary>
     public TimeSpan ReconciliationInterval { get; init; } = TimeSpan.Zero;
 
-    public TimeSpan ConnectionTimeout { get; init; } = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _defaultTimeout = TimeSpan.FromSeconds(30);
+
+    public TimeSpan ConnectionTimeout { get; init; } = _defaultTimeout;
+
+    // Waiting indefinitely for a transport to connect must not suppress all subsequent order checks.
+    internal TimeSpan AcknowledgementTimeout => ConnectionTimeout == Timeout.InfiniteTimeSpan ? _defaultTimeout : ConnectionTimeout;
 
     public bool CancelOrdersOnStop { get; init; }
 
@@ -131,6 +136,10 @@ public sealed class TradingNode : IAsyncDisposable
     public TradingNode(TradingNodeConfig config, PluginRegistry? registry = null, ILoggerFactory? loggerFactory = null, ICacheDatabase? cacheDatabase = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        if (config.TradingRuntime?.Environment is not (TradingEnvironment.Live or TradingEnvironment.Sandbox))
+        {
+            throw new ArgumentException("Set tradingRuntime.environment to sandbox or live for a trading node.", nameof(config));
+        }
         _registry = registry ?? new PluginRegistry();
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _log = _loggerFactory.CreateLogger<TradingNode>();
@@ -144,6 +153,11 @@ public sealed class TradingNode : IAsyncDisposable
         _loop = new LiveTradingRuntimeLoop(config.QueueCapacity, _loggerFactory);
         _clock = new LiveClock(handler => _loop.Post(handler.Handle));
         _tradingRuntime = new TradingRuntime(config.TradingRuntime, _clock, _loggerFactory, cacheDatabase, _loop.Post);
+        if (config.ReconciliationInterval > TimeSpan.Zero)
+        {
+            _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, _ => Interlocked.Increment(ref _executionRevision));
+            _tradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, _ => Interlocked.Increment(ref _executionRevision));
+        }
 
         if (config.PluginDirectory is { } pluginDir)
         {
@@ -270,7 +284,8 @@ public sealed class TradingNode : IAsyncDisposable
                 _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
                 foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
                 {
-                    ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions);
+                    var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
+                    ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, recovery);
                 }
             }
 
@@ -283,6 +298,10 @@ public sealed class TradingNode : IAsyncDisposable
     /// <summary>Lets a halted node trade again. A node that was not halted is left as it is.</summary>
     public void Resume()
     {
+        if (_executionClients.Any(client => client is Sandbox.SandboxExecutionClient { RecoveryCloseOnly: true }))
+        {
+            throw new InvalidOperationException("Cannot release a recovery-only venue.");
+        }
         _loop.Post(() =>
         {
             if (_tradingRuntime.OrderPolicy.TradingState == TradingState.Active)
@@ -290,6 +309,10 @@ public sealed class TradingNode : IAsyncDisposable
                 return;
             }
 
+            foreach (var sandbox in _executionClients.OfType<Sandbox.SandboxExecutionClient>())
+            {
+                sandbox.RequireFreshMarket();
+            }
             _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Active);
             _log.LogWarning("Trading node {ModuleHostId} released", ModuleHostId);
         });
@@ -324,7 +347,7 @@ public sealed class TradingNode : IAsyncDisposable
                 throw new InvalidOperationException($"No data client factory registered for '{entry.Factory}'.");
             }
 
-            DataClientConfig config = CoerceConfig<DataClientConfig>(entry.Config, factory.ConfigType);
+            DataClientConfig config = CoerceConfig<DataClientConfig>(entry, factory.ConfigType);
             EnsureVenueDoes(entry, config, c => c.MarketData, "market data");
             IDataClient client = factory.Create(new ClientId(entry.ClientId), config, _tradingRuntime.Services);
             AddDataClient(client);
@@ -337,7 +360,7 @@ public sealed class TradingNode : IAsyncDisposable
                 throw new InvalidOperationException($"No execution client factory registered for '{entry.Factory}'.");
             }
 
-            ExecutionClientConfig config = CoerceConfig<ExecutionClientConfig>(entry.Config, factory.ConfigType);
+            ExecutionClientConfig config = CoerceConfig<ExecutionClientConfig>(entry, factory.ConfigType);
             EnsureVenueDoes(entry, config, c => c.Execution, "execution");
             IExecutionClient client = factory.Create(new ClientId(entry.ClientId), config, _tradingRuntime.Services);
             AddExecutionClient(client);
@@ -387,8 +410,23 @@ public sealed class TradingNode : IAsyncDisposable
         }
     }
 
-    private static T CoerceConfig<T>(object config, Type expected) where T : class
+    private static T CoerceConfig<T>(ClientEntry entry, Type expected) where T : class
     {
+        object? config = entry.Config;
+        if (config is null or JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined })
+        {
+            // Read defaults through the same strict contract so required settings still fail.
+            try
+            {
+                return JsonSerializer.Deserialize("{}", expected, BytexJson.Strict) as T
+                    ?? throw new InvalidOperationException($"Client {entry.ClientId} requires {expected.Name}.");
+            }
+            catch (JsonException e)
+            {
+                throw new InvalidOperationException($"Client {entry.ClientId} requires a {expected.Name} configuration: {e.Message}", e);
+            }
+        }
+
         if (config is T typed && expected.IsInstanceOfType(config))
         {
             return typed;
@@ -439,6 +477,18 @@ public sealed class TradingNode : IAsyncDisposable
     public void AddExecutionClient(IExecutionClient client)
     {
         ArgumentNullException.ThrowIfNull(client);
+        if (_config.Store is { } store && client is Sandbox.SandboxExecutionClient sandbox)
+        {
+            if (_tradingRuntime.OrderPolicy.IsBypassed || !_config.ReconcileOnStart)
+            {
+                throw new InvalidOperationException("Durable Paper execution requires enforced order policy and startup reconciliation.");
+            }
+
+            sandbox.AttachDurableStore(store.Directory, _config.StartHalted,
+                () => _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted),
+                () => _tradingRuntime.OrderPolicy.TradingState == TradingState.Halted);
+        }
+
         _tradingRuntime.OrderCoordinator.RegisterClient(client);
         client.AttachSink(new DispatchingExecutionSink(_tradingRuntime.OrderCoordinator, _loop));
         _executionClients.Add(client);
@@ -495,6 +545,12 @@ public sealed class TradingNode : IAsyncDisposable
         List<IExecutionClient> connectedExecution = new();
         try
         {
+            if (_config.StartHalted)
+            {
+                await _loop.InvokeAsync(() => _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted)).ConfigureAwait(false);
+                _log.LogWarning("Trading node {ModuleHostId} starts halted: it will place nothing until it is released", ModuleHostId);
+            }
+
             foreach (IDataClient client in _dataClients)
             {
                 await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
@@ -511,7 +567,7 @@ public sealed class TradingNode : IAsyncDisposable
 
             if (_store is not null)
             {
-                JournalEvents();
+                await _loop.InvokeAsync(JournalEvents).ConfigureAwait(false);
             }
 
             if (_config.ReconcileOnStart)
@@ -524,7 +580,7 @@ public sealed class TradingNode : IAsyncDisposable
                 {
                     // Recorded before it is rethrown, so that a node which failed to start still says why on the
                     // page rather than only in a log a host may never read.
-                    _tradingRuntime.OrderCoordinator.RecordReconciliationFailure(e.Message);
+                    await _loop.InvokeAsync(() => _tradingRuntime.OrderCoordinator.RecordReconciliationFailure(e.Message)).ConfigureAwait(false);
                     throw;
                 }
             }
@@ -538,12 +594,6 @@ public sealed class TradingNode : IAsyncDisposable
             if (_config.DisplayPrices)
             {
                 await _loop.InvokeAsync(SubscribeDisplayPrices).ConfigureAwait(false);
-            }
-
-            if (_config.StartHalted)
-            {
-                await _loop.InvokeAsync(() => _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted)).ConfigureAwait(false);
-                _log.LogWarning("Trading node {ModuleHostId} starts halted: it will place nothing until it is released", ModuleHostId);
             }
 
             if (_config.HeartbeatInterval > TimeSpan.Zero)
@@ -586,6 +636,15 @@ public sealed class TradingNode : IAsyncDisposable
         _clock.CancelTimer(ReconcileTimer);
         _clock.CancelTimer(SaveTimer);
 
+        await _loop.InvokeAsync(() =>
+        {
+            Cleanup(UnsubscribeDisplayPrices, "display prices");
+            if (_tradingRuntime.IsRunning || _tradingRuntime.MarketDataService.IsRunning)
+            {
+                Cleanup(_tradingRuntime.Stop, "trading runtime");
+            }
+        }).ConfigureAwait(false);
+
         foreach (IExecutionClient client in connectedExecution)
         {
             try
@@ -610,6 +669,31 @@ public sealed class TradingNode : IAsyncDisposable
             }
         }
 
+        // ConnectAsync may have failed after StartComponent. Stop those components
+        // too, without disconnecting a client that never opened a connection.
+        await _loop.InvokeAsync(() =>
+        {
+            foreach (var client in _executionClients) { StopComponent(client); }
+            foreach (var client in _dataClients) { StopComponent(client); }
+            StopJournal();
+        }).ConfigureAwait(false);
+
+        void StopComponent(Core.Common.IComponent component)
+        {
+            if (component.State is ComponentState.Running or ComponentState.Degraded)
+            {
+                Cleanup(component.Stop, "client");
+            }
+        }
+
+        void Cleanup(Action undo, string resource)
+        {
+            try { undo(); }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                _log.LogWarning(e, "Could not stop {Resource} after failed startup", resource);
+            }
+        }
     }
 
     private static void StartComponent(Core.Common.IComponent component)
@@ -633,6 +717,11 @@ public sealed class TradingNode : IAsyncDisposable
 
     /// <summary>Where the last check looked back to, so the next one carries on from there.</summary>
     private UnixNanos? _reconciledTo;
+    private UnixNanos? _unverifiedFrom;
+    private long _executionRevision;
+
+    private int RecentInflight(UnixNanos now) => _tradingRuntime.Cache.OrdersInflight()
+        .Count(order => order.TsLast.Add(_config.AcknowledgementTimeout) > now);
 
     /// <summary>
     /// The periodic check. It runs on the tradingRuntime thread, where the cache can be read, and does the venue calls on a
@@ -647,7 +736,8 @@ public sealed class TradingNode : IAsyncDisposable
 
         // An order the node has sent and not yet heard back about is not a disagreement with the venue, it is a
         // conversation in progress. Reconciling over the top of it would adopt a position the fill already covers.
-        int inflight = _tradingRuntime.Cache.OrdersInflight().Count;
+        // A missing acknowledgement must eventually trigger a check, too.
+        int inflight = RecentInflight(_clock.Timestamp);
         if (inflight > 0)
         {
             _log.LogDebug("Skipping the check against the venues: {Inflight} order(s) are in flight", inflight);
@@ -672,7 +762,11 @@ public sealed class TradingNode : IAsyncDisposable
 
                 // Counted, not only logged: a node whose every check fails otherwise looks exactly like one
                 // reconciling cleanly with nothing to correct - checks nothing, differences nothing, running.
-                _tradingRuntime.OrderCoordinator.RecordReconciliationFailure(e.Message);
+                try
+                {
+                    await _loop.InvokeAsync(() => _tradingRuntime.OrderCoordinator.RecordReconciliationFailure(e.Message)).ConfigureAwait(false);
+                }
+                catch (System.Threading.Channels.ChannelClosedException) { /* Stop drained the runtime loop. */ }
             }
             finally
             {
@@ -686,32 +780,72 @@ public sealed class TradingNode : IAsyncDisposable
         // The first check looks back over the whole lookback; every one after it carries on from where the last one
         // looked, with an interval of overlap so nothing falls between two checks.
         UnixNanos now = _clock.Timestamp;
-        UnixNanos since = _reconciledTo is { } last && _config.ReconciliationInterval > TimeSpan.Zero
+        UnixNanos since = _unverifiedFrom ?? (_reconciledTo is { } last && _config.ReconciliationInterval > TimeSpan.Zero
             ? last - _config.ReconciliationInterval
-            : now - _config.ReconciliationLookback;
-        _reconciledTo = now;
+            : now - _config.ReconciliationLookback);
+        _unverifiedFrom = since;
+        bool complete = true;
+        bool periodic = _running;
         foreach (IExecutionClient client in _executionClients)
         {
             try
             {
+                long revision = Interlocked.Read(ref _executionRevision);
                 ExecutionMassStatus? status = await client.GenerateMassStatusAsync(since, ct).ConfigureAwait(false);
                 if (status is null)
                 {
+                    if (client is Sandbox.SandboxExecutionClient { OwnsDurableStore: true })
+                    {
+                        throw new InvalidDataException("Durable sandbox did not provide its reconciliation report.");
+                    }
                     _log.LogInformation("Execution client {ClientId} provided no mass status; skipping reconciliation", client.ClientId);
                     continue;
                 }
 
-                await _loop.InvokeAsync(() => _tradingRuntime.OrderCoordinator.ReconcileMassStatus(status)).ConfigureAwait(false);
+                bool applied = await _loop.InvokeAsync(() =>
+                {
+                    if (periodic && (!_running || revision != Interlocked.Read(ref _executionRevision)
+                        || RecentInflight(_clock.Timestamp) > 0))
+                    {
+                        _log.LogDebug("Discarding an outdated reconciliation report from {ClientId}", client.ClientId);
+                        return false;
+                    }
+
+                    var coordinator = _tradingRuntime.OrderCoordinator;
+                    long failures = coordinator.ReconciliationFailures;
+                    coordinator.ReconcileMassStatus(status);
+                    if (client is Sandbox.SandboxExecutionClient sandbox) { sandbox.OnHostReconciled(); }
+                    return failures == coordinator.ReconciliationFailures;
+                }).ConfigureAwait(false);
+                complete &= applied;
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 _log.LogError(e, "Reconciliation with {ClientId} failed", client.ClientId);
+                if (client is Sandbox.SandboxExecutionClient { OwnsDurableStore: true }) { throw; }
+                complete = false;
+                await _loop.InvokeAsync(() => _tradingRuntime.OrderCoordinator.RecordReconciliationFailure(e.Message)).ConfigureAwait(false);
             }
+        }
+
+        if (complete)
+        {
+            _reconciledTo = now;
+            _unverifiedFrom = null;
         }
     }
 
-    // Everything a supervisor would need to explain a run afterwards: the orders, the positions, the account and whatever
-    // a strategy published about its own decisions. Journal handlers run on the tradingRuntime thread, so they only enqueue.
+    private void StopJournal()
+    {
+        foreach ((string topic, Action<object> handler) in _journalTopics)
+        {
+            _tradingRuntime.MessageBus.Unsubscribe(topic, handler);
+        }
+        _journalTopics.Clear();
+    }
+
+    // Journal only after clients connect. Subscriptions belong to this startup attempt
+    // and stay on the runtime thread through its last acknowledgement.
     private void JournalEvents()
     {
         NodeStore store = _store!;
@@ -750,13 +884,16 @@ public sealed class TradingNode : IAsyncDisposable
     private List<(RuntimeModuleId Id, IDictionary<string, byte[]> State)> CollectState()
     {
         List<(RuntimeModuleId, IDictionary<string, byte[]>)> collected = [];
+        if (!_config.TradingRuntime.SaveState) { return collected; }
         foreach (RuntimeModule runtimeModule in _tradingRuntime.ModuleHost.Strategies.Cast<RuntimeModule>().Concat(_tradingRuntime.ModuleHost.RuntimeModules))
         {
+            // A newly registered strategy has not loaded its stored checkpoint yet.
+            if (runtimeModule.State == ComponentState.Ready) { continue; }
             try
             {
                 collected.Add((runtimeModule.RuntimeModuleId, runtimeModule.Save()));
             }
-            catch (Exception e) when (e is InvalidOperationException or NotSupportedException or JsonException)
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
                 // One runtimeModule that cannot describe itself must not cost the others their memory.
                 _log.LogError(e, "State of {RuntimeModuleId} could not be collected", runtimeModule.RuntimeModuleId);
@@ -779,22 +916,33 @@ public sealed class TradingNode : IAsyncDisposable
 
         SaveClock();
 
-        _ = Task.Run(async () =>
+        if (_stateWrites.IsCompleted)
         {
-            try
+            _ = SaveStatesAsync(CollectState());
+        }
+    }
+
+    // Captures are ordered by the runtime thread. Write off-thread in that same order,
+    // so a delayed periodic write cannot overwrite a later controller stop.
+    private Task _stateWrites = Task.CompletedTask;
+
+    internal Task SaveStatesAsync(IReadOnlyList<(RuntimeModuleId Id, IDictionary<string, byte[]> State)> states)
+    {
+        if (_store is null) { return Task.CompletedTask; }
+        Task previous = _stateWrites;
+        _stateWrites = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            foreach (var (id, state) in states)
             {
-                foreach ((RuntimeModuleId id, IDictionary<string, byte[]> state) in await _loop.InvokeAsync(CollectState).ConfigureAwait(false))
+                try { _store.SaveState(id, state); }
+                catch (Exception e) when (e is not OutOfMemoryException)
                 {
-                    _store.SaveState(id, state);
+                    _log.LogError(e, "Failed to write saved state for {RuntimeModuleId}", id);
                 }
             }
-            catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or ObjectDisposedException)
-            {
-                // A save that lost a race with a stop is not a failure worth alarming anybody about: the stop path
-                // writes the same state before it returns.
-                _log.LogDebug(e, "A periodic save did not complete; the node is stopping");
-            }
         });
+        return _stateWrites;
     }
 
     /// <summary>
@@ -904,17 +1052,7 @@ public sealed class TradingNode : IAsyncDisposable
         if (_store is not null)
         {
             SaveClock();
-            foreach ((RuntimeModuleId id, IDictionary<string, byte[]> state) in await _loop.InvokeAsync(CollectState).ConfigureAwait(false))
-            {
-                _store.SaveState(id, state);
-            }
-
-            foreach ((string topic, Action<object> handler) in _journalTopics)
-            {
-                _tradingRuntime.MessageBus.Unsubscribe(topic, handler);
-            }
-
-            _journalTopics.Clear();
+            await _loop.InvokeAsync(() => SaveStatesAsync(CollectState())).Unwrap().ConfigureAwait(false);
         }
 
         await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);
@@ -944,6 +1082,8 @@ public sealed class TradingNode : IAsyncDisposable
         }
 
         await _loop.StopAsync().ConfigureAwait(false);
+        // Keep journaling through OnStop and the last queued acknowledgements.
+        StopJournal();
         _running = false;
         _log.LogInformation("Trading node {ModuleHostId} stopped", ModuleHostId);
         if (_store is not null)
@@ -1001,6 +1141,7 @@ public sealed class TradingNode : IAsyncDisposable
             await _store.DisposeAsync().ConfigureAwait(false);
         }
 
+        foreach (var sandbox in _executionClients.OfType<Sandbox.SandboxExecutionClient>()) { sandbox.Dispose(); }
         _tradingRuntime.Dispose();
         _loop.Dispose();
         _clock.Dispose();
@@ -1012,29 +1153,11 @@ public sealed class TradingNode : IAsyncDisposable
 /// </summary>
 public static class ShutdownHelper
 {
-    public static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions)
-    {
-        ModuleHostId moduleHostId = tradingRuntime.ModuleHostId;
-        UnixNanos now = tradingRuntime.Clock.Timestamp;
-        if (cancelOrders)
-        {
-            foreach (MarketKey marketKey in tradingRuntime.Cache.OrdersOpen(strategyId: strategy.StrategyId).Select(o => o.MarketKey).Distinct().ToList())
-            {
-                tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
-                    new Core.Model.Commands.CancelAllOrders(moduleHostId, strategy.StrategyId, marketKey, null, null, Guid.NewGuid(), now));
-            }
-        }
+    public static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions) =>
+        Flatten(strategy, tradingRuntime, cancelOrders, closePositions, null);
 
-        if (closePositions)
-        {
-            OrderFactory factory = new(moduleHostId, strategy.StrategyId, tradingRuntime.Clock, tradingRuntime.Cache.Orders(strategyId: strategy.StrategyId).Count + 1000);
-            foreach (Core.Model.Positions.Position position in tradingRuntime.Cache.PositionsOpen(strategyId: strategy.StrategyId))
-            {
-                Core.Model.Orders.MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
-                tradingRuntime.Cache.AddOrder(order, position.Id);
-                tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.OrderPolicyExecute,
-                    new Core.Model.Commands.SubmitOrder(moduleHostId, strategy.StrategyId, order, position.Id, null, null, Guid.NewGuid(), now));
-            }
-        }
-    }
+    internal static void Flatten(Strategy strategy, TradingRuntime tradingRuntime, bool cancelOrders, bool closePositions,
+        Sandbox.SandboxExecutionClient? recovery) =>
+        Backtest.PaperShutdown.Flatten(strategy, tradingRuntime, cancelOrders, closePositions,
+            recovery is null ? null : recovery.SendRecoveryReduction);
 }

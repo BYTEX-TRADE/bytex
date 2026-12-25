@@ -218,8 +218,12 @@ public class ExtendedIndicatorTests
         ichimoku.Update(Make.Bar(14m, 12m, 13m));
         ichimoku.Update(Make.Bar(16m, 14m, 15m));
 
-        Assert.True(ichimoku.IsInitialized);
+        Assert.False(ichimoku.IsInitialized);
         Assert.Equal(9m, ichimoku.ChikouReference);
+        ichimoku.Update(Make.Bar(18m, 16m, 17m));
+        Assert.True(ichimoku.IsInitialized);
+        Assert.Equal(11m, ichimoku.ChikouReference);
+        Assert.Equal(10m, ichimoku.CloudTop);
     }
 
     [Fact]

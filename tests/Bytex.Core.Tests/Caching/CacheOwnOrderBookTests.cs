@@ -60,6 +60,90 @@ public class CacheOwnOrderBookTests
     }
 
     [Fact]
+    public void Equal_time_queue_entries_have_a_stable_join_order()
+    {
+        Cache cache = WithBook();
+        var first = Resting(cache, "Z", OrderSide.Buy, 49_000m);
+        var second = Resting(cache, "A", OrderSide.Buy, 49_000m);
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+    }
+
+    [Fact]
+    public void A_triggered_limit_stays_queued_through_a_partial_and_pending_edit_until_reset()
+    {
+        Cache cache = WithBook();
+        var stop = TestOrders.StopLimit("SL", Btc.Id, OrderSide.Buy, "2", "49000", "48900");
+        cache.AddOrder(stop);
+        stop.Apply(TestEvents.Submitted(stop));
+        stop.Apply(TestEvents.Accepted(stop, "V-SL"));
+        stop.Apply(Model.ModelFixtures.Triggered(stop));
+        cache.UpdateOrder(stop);
+        Assert.NotNull(cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+        stop.Apply(TestEvents.Filled(stop, "T1", "1", "49000"));
+        cache.UpdateOrder(stop);
+        Assert.NotNull(cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+        stop.Apply(TestEvents.PendingUpdate(stop));
+        cache.UpdateOrder(stop);
+        Assert.NotNull(cache.OwnOrders.SizeAhead(stop.ClientOrderId));
+        cache.Reset();
+        Assert.Equal(0, cache.OwnOrders.Count);
+    }
+
+    [Fact]
+    public void A_confirmed_maker_fill_reaches_the_front_without_changing_join_size()
+    {
+        Cache cache = WithBook();
+        var first = Resting(cache, "Z", OrderSide.Buy, 49_000m, "2.000");
+        Applied(cache, (OrderSide.Buy, 49_000m, 2m, 1UL));
+        var second = Resting(cache, "A", OrderSide.Buy, 49_000m);
+        first.Apply(TestEvents.Filled(first, "T1", "0.5", "49000") with { LiquiditySide = LiquiditySide.Maker });
+        cache.UpdateOrder(first);
+        Assert.Equal(5m, cache.OwnOrders.SizeAheadAtJoin(first.ClientOrderId));
+        Assert.Equal(0m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(second.ClientOrderId));
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void One_print_and_its_depth_update_reduce_queue_ahead_once(bool bookFirst)
+    {
+        Cache cache = WithBook();
+        var first = Resting(cache, "B", OrderSide.Buy, 49_000m);
+        void Observe() => cache.OwnOrders.Observe(Applied(cache, (OrderSide.Buy, 49_000m, 2m, 1UL)));
+        if (bookFirst)
+        {
+            Observe();
+        }
+
+        cache.AddTradeTick(Trade(49_000m, 3m, AggressorSide.Seller));
+        if (!bookFirst)
+        {
+            Observe();
+        }
+
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+        cache.AddTradeTick(Trade(49_000m, 1m, AggressorSide.Seller));
+        Assert.Equal(1m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+    }
+
+    [Fact]
+    public void Improving_L1_prices_do_not_reveal_the_size_behind_them()
+    {
+        Cache cache = WithBook();
+        var buy = Resting(cache, "B", OrderSide.Buy, 49_000m);
+        var sell = Resting(cache, "S", OrderSide.Sell, 49_001m);
+        OrderBook top = new(Btc.Id, BookType.L1);
+        top.Apply(new QuoteTick(Btc.Id, Btc.MakePrice(49000.5m), Btc.MakePrice(49000.75m),
+            Btc.MakeQuantity(1), Btc.MakeQuantity(1), TestOrders.T0, TestOrders.T0));
+        cache.OwnOrders.Observe(top);
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(buy.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(sell.ClientOrderId));
+    }
+
+    [Fact]
     public void An_order_resting_at_a_quoted_price_stands_behind_what_is_quoted_there()
     {
         Cache cache = WithBook();

@@ -183,6 +183,58 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_paper_venue_fills_a_bar_close_market_order_from_its_live_book()
+    {
+        // The book ask is 100.50. The candle would charge 101: the close, plus half the way up to the high.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        MarketOrder? order = null;
+        sim.BookDepth(1000, bid: 100.40m, ask: 100.50m, size: 10m, levels: 1)
+            .Bar(2000, open: 100.00m, high: 102.00m, low: 99.00m, close: 100.00m, volume: 20m)
+            .At(2500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(3000, open: 100.00m, high: 102.00m, low: 99.00m, close: 100.00m, volume: 20m)
+            .Run();
+
+        OrderFilled fill = Assert.Single(sim.Fills(order!));
+        Assert.Equal(100.50m, fill.LastPx.Value);
+        Assert.Equal(1m, fill.LastQty.Value);
+        Assert.Contains(SimulationCapabilities.BookDepth, sim.Engine.GetResult().Applied);
+    }
+
+    [Fact]
+    public void A_paper_venue_with_a_quote_in_hand_fills_a_bar_close_market_order_at_that_touch()
+    {
+        // The quote ask is 100.50. The candle would charge 101.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        MarketOrder? order = null;
+        sim.Quote(500, bid: 100.10m, ask: 100.20m, size: 10m)
+            .Quote(1000, bid: 100.40m, ask: 100.50m, size: 10m)
+            .Bar(2000, open: 100.00m, high: 102.00m, low: 99.00m, close: 100.00m, volume: 20m)
+            .At(2500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(3000, open: 100.00m, high: 102.00m, low: 99.00m, close: 100.00m, volume: 20m)
+            .Run();
+
+        OrderFilled fill = Assert.Single(sim.Fills(order!));
+        Assert.Equal(100.50m, fill.LastPx.Value);
+        Assert.Equal(1m, fill.LastQty.Value);
+        Assert.DoesNotContain(SimulationCapabilities.BookDepth, sim.Engine.GetResult().Applied);
+    }
+
+    [Fact]
+    public void A_paper_venue_with_no_book_yet_still_fills_inside_the_candle()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        MarketOrder? order = null;
+        sim.Bar(2000, open: 100.00m, high: 102.00m, low: 99.00m, close: 100.00m, volume: 20m)
+            .At(2500, s => order = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(3000, open: 100.00m, high: 102.00m, low: 99.00m, close: 100.00m, volume: 20m)
+            .Run();
+
+        OrderFilled fill = Assert.Single(sim.Fills(order!));
+        Assert.Equal(101.00m, fill.LastPx.Value);
+        Assert.DoesNotContain(SimulationCapabilities.BookDepth, sim.Engine.GetResult().Applied);
+    }
+
+    [Fact]
     public void A_fill_on_a_bar_is_bounded_by_the_bar_and_never_by_a_book()
     {
         // A bar covers a length of time; a book is one moment. A run holding both must not pay a minute's worth of

@@ -142,6 +142,7 @@ internal static class DataNodes
         private long _openedAtIndex = -1;
         private int _adds;
         private PositionId? _tracked;
+        private decimal _previousSize;
         private decimal? _pendingExitPrice;
         private long? _pendingExitTsNanos;
 
@@ -161,14 +162,17 @@ internal static class DataNodes
             {
                 case PositionOpened:
                     _tracked = e.PositionId;
+                    _previousSize = e.Quantity.Value;
                     _adds = 1;
                     break;
                 case PositionChanged changed when changed.PositionId == _tracked:
                     // A fill that grew the position; one that reduced it leaves the count alone.
-                    if (changed.Quantity.Value > changed.PeakQuantity.Value - changed.Quantity.Value)
+                    if (changed.Quantity.Value > _previousSize)
                     {
                         _adds++;
                     }
+
+                    _previousSize = changed.Quantity.Value;
 
                     break;
                 case PositionClosed closed when closed.PositionId == _tracked:
@@ -177,6 +181,7 @@ internal static class DataNodes
                     // The venue's own closing time when it gave one, rather than the moment this node heard about it.
                     _pendingExitTsNanos = (closed.TsClosed ?? closed.EventTime).Value;
                     _tracked = null;
+                    _previousSize = 0m;
                     break;
             }
         }
@@ -188,10 +193,20 @@ internal static class DataNodes
             lastExitTs = _lastExitTsNanos,
             openedAt = _openedAtIndex,
             adds = _adds,
+            tracked = _tracked?.Value,
+            previousSize = _previousSize,
+            pendingExit = _pendingExitPrice,
+            pendingExitTs = _pendingExitTsNanos,
         });
 
         public void LoadState(JsonElement state)
         {
+            _tracked = state.TryGetProperty("tracked", out JsonElement id) && id.ValueKind == JsonValueKind.String
+                ? new PositionId(id.GetString()!) : null;
+            _previousSize = state.TryGetProperty("previousSize", out JsonElement size) ? size.GetDecimal() : 0m;
+            _pendingExitPrice = state.TryGetProperty("pendingExit", out JsonElement pending) ? pending.Deserialize<decimal?>() : null;
+            _pendingExitTsNanos = state.TryGetProperty("pendingExitTs", out JsonElement time) ? time.Deserialize<long?>() : null;
+            _lastExitPrice = null;
             if (state.TryGetProperty("lastExitPrice", out JsonElement price) && price.ValueKind == JsonValueKind.Number)
             {
                 _lastExitPrice = price.GetDecimal();
@@ -229,32 +244,33 @@ internal static class DataNodes
                     // A position this node never saw open: adopted at start, or restored with the node's state gone.
                     _openedAtIndex = ctx.Index;
                     _adds = Math.Max(_adds, 1);
-                    _tracked ??= position!.Id;
                 }
 
-                Price last = ctx.Bar.Close;
+                _tracked = position!.Id;
+                _previousSize = position.Quantity.Value;
+                decimal? mark = MarketPrice(ctx);
                 decimal entry = position!.AvgPxOpen;
                 ctx.Set("quantity", position.Quantity);
-                ctx.Set("avgEntry", Ctx.Instrument?.MakePrice(entry) ?? last);
+                ctx.Set("avgEntry", RequireInstrument().MakePrice(entry));
                 ctx.Set("adds", (decimal)_adds);
                 ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
-                if (entry != 0m)
+                if (entry != 0m && mark is { } last)
                 {
-                    decimal move = (last.Value - entry) / entry * Scales.Percent;
+                    decimal move = (last - entry) / entry * Scales.Percent;
                     ctx.Set("unrealizedPct", position.IsLong ? move : -move);
                 }
 
-                if (ctx.Dec("stop") is { } stop && Math.Abs(entry - stop) > 0m)
+                if (mark is { } current && ctx.Dec("stop") is { } stop && Math.Abs(entry - stop) > 0m)
                 {
                     decimal risk = Math.Abs(entry - stop);
-                    decimal gain = position.IsLong ? last.Value - entry : entry - last.Value;
+                    decimal gain = position.IsLong ? current - entry : entry - current;
                     ctx.Set("unrealizedR", gain / risk);
                 }
             }
 
             if (_lastExitPrice is { } exitPrice)
             {
-                ctx.Set("lastExitPrice", Ctx.Instrument?.MakePrice(exitPrice) ?? ctx.Bar.Close);
+                ctx.Set("lastExitPrice", RequireInstrument().MakePrice(exitPrice));
                 ctx.Set("lastExitBarsAgo", (decimal)(ctx.Index - _lastExitIndex));
 
                 // Read from the clock and not from the bar, so a frame started by a tick counts the time that has
@@ -283,7 +299,7 @@ internal static class DataNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            ctx.Set("value", Ctx.Instrument?.MakePrice(ctx.Last).Value ?? ctx.Last);
+            ctx.Set("value", ctx.Last);
             ctx.Set("isTick", !ctx.IsBarClose);
         }
     }
@@ -429,7 +445,7 @@ internal static class DataNodes
             ctx.Set("rate", f.Rate * 100m);
             if (f.NextFundingTime is { } next)
             {
-                decimal hours = (decimal)(next.Value - ctx.Bar.EventTime.Value) / 3_600_000_000_000m;
+                decimal hours = ((decimal)next.Value - ctx.EventTime.Value) / 3_600_000_000_000m;
                 ctx.Set("hoursToNext", hours);
             }
         }

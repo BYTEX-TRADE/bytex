@@ -69,8 +69,31 @@ public sealed record DocumentMonitorFrame(long Index, long BarTs, string? Phase,
 
 internal static class WarmupPlan
 {
-    /// <summary>Parameters that make a node look back over bars; the largest one on a bar type, plus one, is what that bar type needs.</summary>
-    private static readonly string[] _lookbackKeys = ["lookback", "period", "slow", "k", "bars"];
+    // Count complete inputs before the evaluation bar. Match multi-window indicators' readiness.
+    internal static int Lookback(NodeTypeDescriptor descriptor, NodeParams p)
+    {
+        int Read(string name)
+        {
+            string? text = descriptor.Params.FirstOrDefault(s => s.Name == name && s.Type == ParamType.Int)?.Default;
+            int fallback = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+            decimal raw = p.Dec(name, fallback);
+            return raw is > 0 and < 1_000_000m ? (int)Math.Round(raw) : 0;
+        }
+
+        int period = Read("period");
+        return descriptor.Type switch
+        {
+            "ind.ichimoku" => Math.Max(Read("conversion"), Math.Max(Read("base"), Read("spanB"))) + Read("base"),
+            "ind.macd" => Math.Max(Read("slow"), Math.Max(Read("fast"), Read("signal"))),
+            "ind.keltner" => Math.Max(period, Read("atrPeriod")),
+            "ind.stoch" => Read("k") + Read("d") - 1,
+            "ind.hma" => period + (int)Math.Sqrt(period) - 1,
+            "ind.adx" => 2 * period,
+            "level.swing" => 2 * Read("strength") + 1,
+            "level.prevBar" => Read("back"),
+            _ => Math.Max(period, Math.Max(Read("lookback"), Read("bars"))),
+        };
+    }
 
     /// <summary>Exponential averages keep moving well past their period; three times the need lets them settle.</summary>
     private const int ConvergenceFactor = 3;
@@ -84,13 +107,7 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            foreach (string key in _lookbackKeys)
-            {
-                if (p.Has(key) && p.DecOrNull(key) is { } v && v > needed.GetValueOrDefault(candleSeries) && v < 1_000_000m)
-                {
-                    needed[candleSeries] = (int)v;
-                }
-            }
+            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), Lookback(node.Descriptor, p));
         }
 
         foreach (CandleSeries candleSeries in needed.Keys.ToList())
@@ -111,7 +128,7 @@ internal static class WarmupPlan
     /// </summary>
     public static UnixNanos RequestEnd(CandleSeries candleSeries, UnixNanos now, Bar? firstLive)
     {
-        long interval = candleSeries.Spec.IntervalNanos;
+        long interval = candleSeries.Spec.IsTimeAggregated ? candleSeries.Spec.IntervalNanos : 0L;
         if (interval <= 0)
         {
             return now;
@@ -130,10 +147,10 @@ internal static class WarmupPlan
     {
         null => string.Empty,
         bool b => b ? "true" : "false",
-        decimal d => d.ToString("0.########", CultureInfo.InvariantCulture),
-        Price p => p.Value.ToString("0.########", CultureInfo.InvariantCulture),
-        Quantity q => q.Value.ToString("0.########", CultureInfo.InvariantCulture),
-        Bar bar => bar.Close.Value.ToString("0.########", CultureInfo.InvariantCulture),
+        decimal d => d.ToString("0.############################", CultureInfo.InvariantCulture),
+        Price p => p.Value.ToString("0.############################", CultureInfo.InvariantCulture),
+        Quantity q => q.Value.ToString("0.############################", CultureInfo.InvariantCulture),
+        Bar bar => bar.Close.Value.ToString("0.############################", CultureInfo.InvariantCulture),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
@@ -154,14 +171,14 @@ internal static class WarmupPlan
                     result[property.Name] = property.Value.GetString()!;
                     break;
                 case JsonValueKind.Number:
-                    result[property.Name] = property.Value.GetDecimal().ToString("0.########", CultureInfo.InvariantCulture);
+                    result[property.Name] = property.Value.GetDecimal().ToString("0.############################", CultureInfo.InvariantCulture);
                     break;
                 case JsonValueKind.True or JsonValueKind.False:
                     result[property.Name] = property.Value.GetBoolean() ? "true" : "false";
                     break;
                 case JsonValueKind.Object when property.Value.TryGetProperty("$param", out JsonElement name) && name.ValueKind == JsonValueKind.String
                     && parameters.TryGetValue(name.GetString()!, out decimal resolved):
-                    result[property.Name] = resolved.ToString("0.########", CultureInfo.InvariantCulture);
+                    result[property.Name] = resolved.ToString("0.############################", CultureInfo.InvariantCulture);
                     break;
                 default:
                     break;
@@ -176,7 +193,7 @@ internal static class WarmupPlan
         List<ConditionSnapshot> conditions = new();
         foreach (PlannedNode node in plan.Nodes)
         {
-            if (node.Descriptor.Kind != NodeKind.Condition || (node.PhaseId is { } own && own != phase))
+            if (node.Descriptor.Kind != NodeKind.Condition || !node.IsActive(phase))
             {
                 continue;
             }

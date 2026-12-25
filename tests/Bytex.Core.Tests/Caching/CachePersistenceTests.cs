@@ -15,6 +15,98 @@ namespace Bytex.Core.Tests.Caching;
 // rebuild the same indexes from what the database returns.
 public class CachePersistenceTests
 {
+    [Fact]
+    public void Submitted_position_survives_reload_without_leaking_to_a_reused_client_id()
+    {
+        FakeDatabase database = new();
+        CacheConfig config = new() { Persist = true };
+        Cache source = new(config, database);
+        LimitOrder order = TestOrders.Limit("O", TestIds.BtcUsdt, OrderSide.Sell, "1", "100.00");
+        PositionId target = new("P");
+        source.AddOrder(order, target);
+        order.Apply(TestEvents.Accepted(order, "V"));
+        source.UpdateOrder(order);
+        database.Orders.Add(OrderUnpacker.FromEvents(order.Events));
+        Cache restored = new(config, database);
+        restored.LoadFromDatabase();
+        Assert.Equal(target, restored.PositionIdFor(order.ClientOrderId));
+        Assert.Same(database.Orders[0], Assert.Single(restored.OrdersForPosition(target)));
+        database.Orders[0] = OrderUnpacker.FromInitialized(order.InitEvent with { EventId = Guid.NewGuid() });
+        Cache next = new(config, database);
+        next.LoadFromDatabase();
+        Assert.Null(next.PositionIdFor(order.ClientOrderId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Restored_flip_keeps_both_histories_and_points_to_the_new_leg(bool closedLast)
+    {
+        FakeDatabase database = new();
+        CurrencyPair instrument = TestInstruments.BtcUsdt();
+        database.Instruments.Add(instrument);
+        MarketOrder entry = TestOrders.Market("ENTRY", instrument.Id, OrderSide.Buy, "0.50");
+        MarketOrder flip = TestOrders.Market("FLIP", instrument.Id, OrderSide.Sell, "0.75");
+        Position prior = new(instrument, TestEvents.Filled(entry, "T-1", "0.50", "100", positionId: new PositionId("OLD")));
+        OrderFilled closing = TestEvents.Filled(flip, "T-2-C", "0.50", "101", positionId: prior.Id);
+        OrderFilled opening = TestEvents.Filled(flip, "T-2-O", "0.25", "101", positionId: new PositionId("NEW"));
+        prior.Apply(closing);
+        Position next = new(instrument, opening);
+        database.Orders.Add(OrderUnpacker.FromEvents([flip.InitEvent, TestEvents.Accepted(flip, "V"), closing, opening]));
+        database.Positions.AddRange(closedLast ? [next, prior] : [prior, next]);
+        Cache restored = new(new CacheConfig { Persist = true }, database);
+        restored.LoadFromDatabase();
+        Order order = Assert.Single(database.Orders);
+        Assert.Equal(next.Id, order.PositionId);
+        Assert.Same(next, restored.PositionForOrder(order.ClientOrderId));
+        Assert.Same(order, Assert.Single(restored.OrdersForPosition(prior.Id)));
+        Assert.Same(order, Assert.Single(restored.OrdersForPosition(next.Id)));
+        Assert.True(restored.CheckIntegrity());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_restored_entry_releases_only_its_unsubmitted_children_once(bool reconcileBeforeStart)
+    {
+        Bytex.Core.Timing.TestClock clock = new(TestOrders.T0);
+        OrderList list = new Bytex.Core.Trading.OrderFactory(TestIds.ModuleHost, TestIds.Strategy, clock)
+            .BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("45000.00"), Price.Parse("55000.00"));
+        list.First.Apply(TestEvents.Submitted(list.First));
+        list.First.Apply(TestEvents.Accepted(list.First, "entry"));
+        FakeDatabase database = new();
+        database.Instruments.Add(TestInstruments.BtcUsdt());
+        database.Orders.AddRange(list.Orders);
+        database.OrderLists.Add(list);
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = new(new Bytex.Core.TradingRuntime.TradingRuntimeConfig
+        {
+            ModuleHostId = TestIds.ModuleHost,
+            Cache = new CacheConfig { Persist = true },
+        }, clock, cacheDatabase: database);
+        RecordingExecutionClient client = new(runtime.Services, TestIds.Binance);
+        runtime.AddExecutionClient(client);
+        Assert.Empty(client.Commands);
+        if (reconcileBeforeStart)
+        {
+            Bytex.Core.Model.Reports.OrderStatusReport report = new(client.AccountId, TestIds.BtcUsdt,
+                list.First.ClientOrderId, new VenueOrderId("entry"), OrderSide.Buy, OrderType.Market, TimeInForce.Gtc,
+                OrderStatus.PartiallyFilled, list.First.Quantity, Quantity.Parse("0.500"),
+                new UnixNanos(0), new UnixNanos(0), clock.Timestamp, Guid.NewGuid(), AvgPx: 50000m);
+            runtime.OrderCoordinator.ReconcileOrderReport(report, []);
+            Assert.Equal(2, client.Commands.Count);
+        }
+
+        runtime.Start();
+        if (!reconcileBeforeStart)
+        {
+            client.EmitFilled(list.First, "one", "0.500", "50000.00");
+        }
+
+        client.EmitFilled(list.First, "two", "0.500", "50000.00");
+        Assert.Equal(OrderStatus.Filled, list.First.Status);
+        Assert.Equal(list.Orders.Skip(1), client.Received<Bytex.Core.Model.Commands.SubmitOrder>().Select(c => c.Order));
+    }
+
     private sealed class FakeDatabase : ICacheDatabase
     {
         public List<string> Calls { get; } = new();

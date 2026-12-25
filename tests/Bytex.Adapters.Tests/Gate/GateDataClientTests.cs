@@ -33,7 +33,7 @@ public sealed class GateDataClientTests
         }
     }
 
-    private static async Task<Rig> ConnectAsync(GateProductType product)
+    private static async Task<Rig> ConnectAsync(GateProductType product, bool revised = false)
     {
         Routes routes = product switch
         {
@@ -47,6 +47,7 @@ public sealed class GateDataClientTests
         GateDataClientConfig config = new()
         {
             ProductType = product,
+            HandleRevisedBars = revised,
             BaseUrlHttp = server.HttpBase,
             BaseUrlWs = server.WsBase,
             InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
@@ -61,6 +62,109 @@ public sealed class GateDataClientTests
     }
 
     private static Core.Adapters.IDataClient Client(Rig rig) => rig.Client;
+
+    [Fact]
+    public async Task Ticker_requires_the_final_logical_release()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        var key = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        await rig.Client.SubscribeAsync(Commands.Mark(key), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(key, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Contains("futures.tickers", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(key, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(key), CancellationToken.None);
+        Assert.Contains("futures.trades", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(key, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        var release = await rig.Session.ReceiveTextAsync();
+        Assert.Contains("futures.tickers", release, StringComparison.Ordinal);
+        Assert.Contains("unsubscribe", release, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Funding_filters_both_bounds_before_applying_the_anchored_limit()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/futures/usdt/funding_rate", """
+            [{"t":1700000000,"r":"0.5"},{"t":1699999999,"r":"0.4"},{"t":1699999998,"r":"0.3"},
+             {"t":1699999997,"r":"0.2"},{"t":1699999996,"r":"0.1"}]
+            """).Handle;
+        var key = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        await rig.Client.RequestAsync(Commands.RequestFundingRates(key, UnixNanos.FromSeconds(1699999996).AddNanos(1),
+            UnixNanos.FromSeconds(1699999999), 2), CancellationToken.None);
+        var rates = (await rig.Sink.NextResponseAsync()).Data.Cast<FundingRateUpdate>();
+        Assert.Equal([UnixNanos.FromSeconds(1699999997), UnixNanos.FromSeconds(1699999998)], rates.Select(r => r.EventTime));
+    }
+
+    [Fact]
+    public async Task Trades_in_a_timestamp_tie_keep_exchange_order()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/futures/usdt/trades", """
+            [{"contract":"BTC_USDT","id":43,"size":4,"price":"200","create_time_ms":"1699999999.144"},
+             {"contract":"BTC_USDT","id":42,"size":3,"price":"199","create_time_ms":"1699999999.144"}]
+            """).Handle;
+        await rig.Client.RequestAsync(Commands.RequestTrades(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT")), CancellationToken.None);
+        var trades = (await rig.Sink.NextResponseAsync()).Data.Cast<TradeTick>();
+        Assert.Equal(["42", "43"], trades.Select(t => t.TradeId.Value));
+    }
+
+    [Fact]
+    public async Task Derivatives_negotiate_decimal_contracts_and_preserve_the_fraction()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        Assert.Equal("1", rig.Session.Headers["X-Gate-Size-Decimal"]);
+        await rig.Session.SendTextAsync("""
+            {"channel":"futures.book_ticker","event":"update","result":{"s":"BTC_USDT","t":1790359189815,
+              "b":"100","B":"12.3","a":"101","A":"0.1"}}
+            """);
+        var quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal((0.00123m, 0.00001m), (quote.BidSize.Value, quote.AskSize.Value));
+
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/futures/usdt/trades", """
+            [{"contract":"BTC_USDT","id":55,"size":"-0.1","price":"199","create_time_ms":"1699999999.144"}]
+            """).Handle;
+        await rig.Client.RequestAsync(Commands.RequestTrades(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT")), CancellationToken.None);
+        var trade = Assert.IsType<TradeTick>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+        Assert.Equal("1", Assert.Single(rig.Server.RequestsTo("/api/v4/futures/usdt/trades")).Header("X-Gate-Size-Decimal"));
+        Assert.Equal(AggressorSide.Seller, trade.Aggressor);
+        Assert.Equal(0.00001m, trade.Size.Value);
+    }
+
+    [Fact]
+    public async Task Vacant_prices_do_not_create_empty_quotes()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        await rig.Session.SendTextAsync("""
+            {"channel":"futures.book_ticker","event":"update","result":{"s":"BTC_USDT","t":1790359189814,
+              "b":"0","B":0,"a":"112","A":5}}
+            """);
+        await rig.Session.SendTextAsync(GatePayloads.FuturesBookTicker);
+        Assert.Equal(83746.8m, Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync()).Bid.Value);
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Only_a_currently_forming_candle_emits_a_revision(GateProductType product)
+    {
+        await using Rig rig = await ConnectAsync(product, revised: true);
+        CandleSeries series = new(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"), _oneMinute, CandleOrigin.Provider);
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+        const long start = 1790349960;
+        foreach (var (time, closed) in new[] { (start, false), (start, true), (start, true), (start - 60, false), (start + 60, false) })
+        {
+            await rig.Session.SendTextAsync(product == GateProductType.Spot
+                ? GatePayloads.SpotCandle(time, "100", "110", "95", "105", "4", closed)
+                : GatePayloads.FuturesCandle(time, "100", "110", "95", "105", 4, closed));
+        }
+
+        Assert.True(Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).IsRevision);
+        Assert.False(Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).IsRevision);
+        var following = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.True(following.IsRevision);
+        Assert.Equal(UnixNanos.FromSeconds(start + 120), following.EventTime);
+    }
 
     // ----- spot -----
 
@@ -174,6 +278,12 @@ public sealed class GateDataClientTests
         Assert.Equal(84005.7m, quote.Ask.Value);
         Assert.Equal(0.035056m, quote.BidSize.Value);
         Assert.Equal(0.115252m, quote.AskSize.Value);
+        var book = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(40013700725UL, book.Sequence);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, book.Flags);
+        Assert.Equal(BookAction.Clear, book.Deltas[0].Action);
+        Assert.Equal([0.035056m, 0.012887m, 0.043173m, 0.115252m, 0.011023m, 0.032386m],
+            book.Deltas.Skip(1).Select(d => d.Order.Size.Value));
     }
 
     [Fact]
@@ -265,6 +375,19 @@ public sealed class GateDataClientTests
         Assert.Equal(83956.4m, quote.Ask.Value);
         Assert.Equal(1.307m, quote.BidSize.Value);
         Assert.Equal(4.5979m, quote.AskSize.Value);
+        var book = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(126203785686UL, book.Sequence);
+        Assert.Equal(quote.EventTime, book.EventTime);
+        Assert.Equal(BookAction.Clear, book.Deltas[0].Action);
+        Assert.Equal([1.307m, 0.065m, 4.5979m, 0.0113m], book.Deltas.Skip(1).Select(d => d.Order.Size.Value));
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"futures.order_book","event":"all","result":{"id":126203785687,"contract":"BTC_USDT",
+             "t":1790360091670,"bids":[],"asks":[{"p":"83962.5","s":2}]}}
+            """);
+        var reset = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal([BookAction.Clear, BookAction.Add], reset.Deltas.Select(d => d.Action));
+        Assert.Equal(OrderSide.Sell, reset.Deltas[1].Order.Side);
     }
 
     [Fact]
@@ -320,6 +443,8 @@ public sealed class GateDataClientTests
 
         IndexPriceUpdate index = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
         Assert.Equal(83999.8m, index.Value.Value);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790360096905), mark.EventTime);
+        Assert.Equal(mark.EventTime, index.EventTime);
 
         QuoteTick next = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(84150.1m, next.Bid.Value);
@@ -520,5 +645,121 @@ public sealed class GateDataClientTests
         Assert.IsType<GateDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig(), tradingRuntime.Services));
         Assert.IsType<GateFuturesDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Futures }, tradingRuntime.Services));
         Assert.IsType<GateDeliveryDataClient>(factory.Create(new ClientId("GATE"), new GateDataClientConfig { ProductType = GateProductType.Delivery }, tradingRuntime.Services));
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "spot.book_ticker", "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "futures.book_ticker", "BTC_USDT")]
+    [InlineData(GateProductType.Delivery, "futures.book_ticker", "BTC_USDT_20261009")]
+    public async Task Reconnect_restores_the_original_channel_and_payload(GateProductType product, string channel, string raw)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        await rig.Client.SubscribeAsync(Commands.Quotes(MarketKey.Parse("bx-market:v2/GATE/" + raw)), CancellationToken.None);
+        string first = await rig.Session.ReceiveTextAsync();
+        rig.Session.Drop();
+        string second = await (await rig.Server.NextSessionAsync()).ReceiveTextAsync();
+        foreach (string message in new[] { first, second })
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(message);
+            Assert.Equal(channel, json.RootElement.GetProperty("channel").GetString());
+            Assert.Equal(raw, json.RootElement.GetProperty("payload")[0].GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData(SamplingMethod.Minute)]
+    [InlineData(SamplingMethod.Day)]
+    public async Task Delivery_refuses_unavailable_intervals_before_subscription(SamplingMethod method)
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Delivery);
+        var key = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT_20261009");
+        var command = Commands.Bars(new CandleSeries(key, new SamplingRule(3, method, PriceType.Last), CandleOrigin.Provider));
+        await rig.Client.SubscribeAsync(command, CancellationToken.None);
+        Assert.Same(command, Assert.Single(rig.Sink.SubscriptionFailures).Command);
+        await rig.Client.SubscribeAsync(Commands.Quotes(key), CancellationToken.None);
+        Assert.Contains("book_ticker", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Index_interest_holds_the_derivative_ticker_until_released()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        var key = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(key, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Contains("futures.tickers", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+        await rig.Client.SubscribeAsync(Commands.Mark(key), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(key, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(key), CancellationToken.None);
+        Assert.Contains("futures.trades", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(key, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Contains("unsubscribe", await rig.Session.ReceiveTextAsync(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "spot", "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "futures/usdt", "BTC_USDT")]
+    [InlineData(GateProductType.Delivery, "delivery/usdt", "BTC_USDT_20261009")]
+    public async Task Historical_trade_windows_use_exclusive_seconds_and_filter_fractional_edges(
+        GateProductType product, string prefix, string symbol)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        bool spot = product == GateProductType.Spot;
+        string rows = spot
+            ? """
+              [{"id":"3","create_time_ms":"1700000001750","price":"50000","amount":"0.02","side":"buy"},
+               {"id":"2","create_time_ms":"1700000001500","price":"50000","amount":"0.02","side":"buy"},
+               {"id":"1","create_time_ms":"1700000000250","price":"50000","amount":"0.02","side":"sell"},
+               {"id":"0","create_time_ms":"1700000000000","price":"50000","amount":"0.02","side":"sell"}]
+              """
+            : """
+              [{"id":3,"create_time_ms":1700000001.75,"price":"50000","size":1},
+               {"id":2,"create_time_ms":1700000001.5,"price":"50000","size":1},
+               {"id":1,"create_time_ms":1700000000.25,"price":"50000","size":-2},
+               {"id":0,"create_time_ms":1700000000,"price":"50000","size":-2}]
+              """;
+        rig.Server.Handler = new Routes()
+            .On("GET", "/api/v4/" + prefix + "/trades", r => StubResponse.Json(
+                r.Query("from") == "1700000000" && r.Query("to") == "1700000002" && r.Query("limit") == "1000" &&
+                r.Query(spot ? "currency_pair" : "contract") == symbol ? rows : "[]"))
+            .Handle;
+        var start = UnixNanos.FromMilliseconds(1700000000250);
+        var end = UnixNanos.FromMilliseconds(1700000001500);
+        await rig.Client.RequestAsync(Commands.RequestTrades(MarketKey.Parse("bx-market:v2/GATE/" + symbol), start, end), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal([start, end], response.Data.Cast<TradeTick>().Select(t => t.EventTime));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Gate_trade_history_splits_full_pages_and_refuses_an_ambiguous_second(bool saturated)
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Spot);
+        const string newer = """{"id":"2","create_time_ms":"1700000001000","price":"50000","amount":"0.02","side":"buy"}""";
+        const string older = """{"id":"1","create_time_ms":"1700000000500","price":"50000","amount":"0.02","side":"buy"}""";
+        string full = "[" + string.Join(',', Enumerable.Repeat(newer, 1000)) + "]";
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/spot/trades", r => StubResponse.Json(
+            (r.Query("from"), r.Query("to")) switch
+            {
+                ("1700000000", "1700000002") => full,
+                ("1700000001", "1700000002") => saturated ? full : "[" + newer + "]",
+                ("1700000000", "1700000001") => "[" + older + "]",
+                _ => "[]",
+            })).Handle;
+        var id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        await rig.Client.RequestAsync(Commands.RequestTrades(id, UnixNanos.FromSeconds(1700000000),
+            UnixNanos.FromSeconds(1700000001)), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        if (saturated)
+        {
+            Assert.Contains("saturated", response.Error, StringComparison.Ordinal);
+            Assert.Empty(response.Data);
+        }
+        else
+        {
+            Assert.Null(response.Error);
+            Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
+        }
     }
 }

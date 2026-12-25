@@ -114,7 +114,7 @@ internal sealed class BarRangeNode : INodeEvaluator
     public BarRangeNode(NodeBuildContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        _threshold = ctx.Params.Dec("threshold", 0.01m);
+        _threshold = ctx.Params.Dec("threshold", 0.002m);
     }
 
     public void Evaluate(EvalContext ctx)

@@ -27,7 +27,7 @@ public sealed class GateDataClient : DataClientBase
     private readonly GateHttp _http;
     private readonly GateInstrumentProvider _instruments;
     private readonly GateCandles _candles;
-    private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Channel, IReadOnlyList<string> Payload)> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -75,10 +75,10 @@ public sealed class GateDataClient : DataClientBase
                     // A reconnected socket carries no subscriptions, so they are asked for again; and the client was
                     // marked disconnected by the drop, so it has to be marked back or the mark stays for good while
                     // data flows.
-                    List<KeyValuePair<string, IReadOnlyList<string>>> again;
+                    List<(string Channel, IReadOnlyList<string> Payload)> again;
                     lock (_gate)
                     {
-                        again = _subscriptions.ToList();
+                        again = _subscriptions.Values.ToList();
                     }
 
                     foreach ((string channel, IReadOnlyList<string> payload) in again)
@@ -267,29 +267,9 @@ public sealed class GateDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
-        JsonElement data = await _http.GetPublicAsync(
-            "/spot/trades",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["currency_pair"] = Raw(request.MarketKey) },
-            ct).ConfigureAwait(false);
-
-        List<TradeTick> trades = new();
-        if (data.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        foreach (JsonElement row in data.EnumerateArray())
-        {
-            UnixNanos ts = row.FractionalMilliseconds("create_time_ms");
-            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
-            {
-                continue;
-            }
-
-            trades.Add(SpotTrade(instrument, row, ts, Clock.Timestamp));
-        }
-
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        return await GateHistory.TradesAsync(
+            _http, "/spot/trades", Raw(request.MarketKey), request,
+            row => SpotTrade(instrument, row, row.FractionalMilliseconds("create_time_ms"), Clock.Timestamp), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -316,7 +296,7 @@ public sealed class GateDataClient : DataClientBase
         bool added;
         lock (_gate)
         {
-            added = _subscriptions.TryAdd(Key(channel, payload), payload);
+            added = _subscriptions.TryAdd(Key(channel, payload), (channel, payload));
         }
 
         if (added)
@@ -431,12 +411,13 @@ public sealed class GateDataClient : DataClientBase
             d.Dec("a"),
             d.Bool("w"));
 
-        foreach (GateCandle closed in _candles.Accept(candleSeries, candle))
+        var completed = _candles.Accept(candleSeries, candle, out bool forming);
+        foreach (GateCandle closed in completed)
         {
             HandleData(Bar(candleSeries, instrument, closed));
         }
 
-        if (_config.HandleRevisedBars)
+        if (_config.HandleRevisedBars && forming)
         {
             HandleData(Bar(candleSeries, instrument, candle) with { IsRevision = true });
         }
@@ -464,21 +445,9 @@ public sealed class GateDataClient : DataClientBase
             return;
         }
 
-        JsonElement bids = d.GetProperty("bids");
-        JsonElement asks = d.GetProperty("asks");
-        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
-        {
-            return;
-        }
-
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0][0].DecValue()),
-            instrument.MakePrice(asks[0][0].DecValue()),
-            instrument.MakeQuantity(bids[0][1].DecValue()),
-            instrument.MakeQuantity(asks[0][1].DecValue()),
-            d.Ms("t"),
-            Clock.Timestamp));
+        var (quote, depth) = GateStream.Snapshot(instrument, d, Clock.Timestamp, derivative: false);
+        if (quote is { } best) { HandleData(best); }
+        HandleData(depth);
     }
 }
 
@@ -498,6 +467,7 @@ internal sealed class GateCandles
 {
     private readonly Dictionary<string, CandleSeries> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, GateCandle> _forming = new();
+    private readonly Dictionary<CandleSeries, long> _closedThrough = new();
     private readonly object _gate = new();
 
     /// <summary>Remembers that <paramref name="name"/> - the venue's "1m_BTC_USDT" - is this bar type.</summary>
@@ -516,6 +486,7 @@ internal sealed class GateCandles
             if (_byName.Remove(name, out CandleSeries candleSeries))
             {
                 _forming.Remove(candleSeries);
+                _closedThrough.Remove(candleSeries);
             }
         }
     }
@@ -533,10 +504,16 @@ internal sealed class GateCandles
     /// older than what is held is dropped: the delivery socket sends the previous candle alongside the forming one,
     /// so the same interval arrives again after it has been published.
     /// </summary>
-    public IReadOnlyList<GateCandle> Accept(CandleSeries candleSeries, GateCandle update)
+    public IReadOnlyList<GateCandle> Accept(CandleSeries candleSeries, GateCandle update, out bool forming)
     {
         lock (_gate)
         {
+            forming = false;
+            if (_closedThrough.TryGetValue(candleSeries, out long last) && update.OpenSeconds <= last)
+            {
+                return [];
+            }
+
             if (_forming.TryGetValue(candleSeries, out GateCandle? current))
             {
                 if (update.OpenSeconds < current.OpenSeconds)
@@ -551,9 +528,12 @@ internal sealed class GateCandles
                     if (update.WindowClosed)
                     {
                         _forming.Remove(candleSeries);
+                        _closedThrough[candleSeries] = update.OpenSeconds;
                         return [current, update];
                     }
 
+                    forming = true;
+                    _closedThrough[candleSeries] = current.OpenSeconds;
                     _forming[candleSeries] = update;
                     return [current];
                 }
@@ -564,9 +544,11 @@ internal sealed class GateCandles
                 // The venue says this interval is done, so nothing more will change it and holding it would only
                 // delay the bar until the next interval's first trade - which on a quiet pair is a long time.
                 _forming.Remove(candleSeries);
+                _closedThrough[candleSeries] = update.OpenSeconds;
                 return [update];
             }
 
+            forming = true;
             _forming[candleSeries] = update;
             return [];
         }

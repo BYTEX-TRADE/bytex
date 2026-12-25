@@ -1,16 +1,36 @@
 # Changelog
 
-Notable changes to BYTEX, newest first. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
-[Semantic Versioning](https://semver.org/). Until 1.0, a minor version may
-change public APIs; a patch version only fixes.
+Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The 0.11.0 candidate below is awaiting review and owner acceptance; it has not
-been published.
+## [1.0.1]
 
-## [0.11.0] - Unreleased
+### Engine and SDK
+
+- Establish the V2 public API baseline. See the [migration guide](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/docs/migration-v2.md) for earlier source, strategy and archive formats.
+- Binance Spot now declares its separate execution WebSocket origin in the optional `VenueFamily.ExecutionWsBase` property. The market data address remains in `WsBase`. The JSON field `executionWsBase` is omitted when unset. Read `venues --json` with `BytexJson.Options` so older clients can ignore new fields. Older readers that reject unknown properties must update their schema or use the wire options. Reserve `BytexJson.Strict` for hand-authored configuration.
+- Pin historical runs to a verified archive revision. Check full native coverage, including warm-up, before single and batch execution.
+- Preserve the logical candle fingerprint independently of capture and storage identifiers.
+- Persist Paper checkpoints and account for partial close fills during simulated shutdown.
+- Permit immutable commit reads during atomic publication on Windows while keeping incompatible writes excluded.
+
+### Simulator and reports
+
+- Document strategy sizing uses the original sizing price. Backtest order reports and CSV exports now show the estimated quote value, actual filled value and quote commission separately, including for partial fills.
+- Account events can carry a complete securities balance snapshot. An empty snapshot clears known holdings. An omitted snapshot preserves the last reported holdings.
+- When slippage applies, a candle-close market fill moves halfway from the close toward the high for a buy or the low for a sell. The optional fill event field `FillReferencePrice` preserves the reference for slippage during order reconstruction. Paper uses executable book or quote liquidity when available. Replays of previous releases require the Engine build used for the original run.
+- Corrected partial stop execution, hold counters across strategy phases and rounding on partial closes. Breakout Retest now ends with one open position, 28.837179 BTC and 368.77791204 USDT in cash. Total strategy P&L is +25,692.44248419 USDT, including +20,850.32741258 USDT realized. See the [reference backtests](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/examples/reference/README.md) for the corresponding results and differences from the preserved historical files.
+
+### Thank you to the DoraHacks community
+
+Your reports helped us catch problems that only show up partway through a trade. For example, a simulated stop order could stall after a [partial fill](https://github.com/BYTEX-TRADE/bytex/issues/189), and splitting an exit could change [realized profit and loss](https://github.com/BYTEX-TRADE/bytex/issues/1478) through rounding.
+
+For Engine 1.0.1 we reviewed 864 distinct reports. We made corrections for 843, verified existing behavior in 20, and confirmed the documented rule in one. The BYTEX team implemented and tested the changes independently.
+
+[Thank you to everyone who reported an issue or submitted a related pull request.](https://github.com/BYTEX-TRADE/bytex/blob/v1.0.1/ACKNOWLEDGMENTS.md)
+
+## [0.11.0] - Preview
 
 ### Changed
 
@@ -2685,7 +2705,8 @@ The first tagged release of the engine.
   can run the node's own cancel-and-flatten sequence (#3).
 - Line endings are normalized through `.gitattributes` (#1).
 
-[Unreleased]: https://github.com/BYTEX-TRADE/bytex/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/BYTEX-TRADE/bytex/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v1.0.1
 [0.6.0]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v0.6.0
 [0.5.0]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v0.5.0
 [0.4.0]: https://github.com/BYTEX-TRADE/bytex/releases/tag/v0.4.0

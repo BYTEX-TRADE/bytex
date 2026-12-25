@@ -17,7 +17,7 @@
   </PropertyGroup>
 
   <PropertyGroup Label="Package metadata">
-    <Version>0.11.0</Version>
+    <Version>1.0.1</Version>
     <Product>BYTEX</Product>
     <Authors>BYTEX</Authors>
     <Company>BYTEX</Company>

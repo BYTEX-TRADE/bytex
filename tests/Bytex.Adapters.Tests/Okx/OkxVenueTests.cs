@@ -183,11 +183,11 @@ public sealed class OkxVenueTests
     [InlineData(SamplingMethod.Minute, 1, "1m")]
     [InlineData(SamplingMethod.Minute, 15, "15m")]
     [InlineData(SamplingMethod.Hour, 1, "1H")]
-    [InlineData(SamplingMethod.Hour, 6, "6H")]
-    [InlineData(SamplingMethod.Hour, 12, "12H")]
-    [InlineData(SamplingMethod.Day, 1, "1D")]
-    [InlineData(SamplingMethod.Week, 1, "1W")]
-    [InlineData(SamplingMethod.Month, 1, "1M")]
+    [InlineData(SamplingMethod.Hour, 6, "6Hutc")]
+    [InlineData(SamplingMethod.Hour, 12, "12Hutc")]
+    [InlineData(SamplingMethod.Day, 1, "1Dutc")]
+    [InlineData(SamplingMethod.Week, 1, "1Wutc")]
+    [InlineData(SamplingMethod.Month, 1, "1Mutc")]
     public void A_bar_length_is_spelled_the_way_the_venue_spells_it(SamplingMethod aggregation, int step, string bar)
     {
         // Measured one length at a time against the live candle endpoint: every one of these was answered. The case

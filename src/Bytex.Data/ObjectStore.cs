@@ -97,7 +97,7 @@ public sealed class LocalObjectStore : IObjectStore
     public IReadOnlyList<StoredObject> List(string prefix)
     {
         ArgumentNullException.ThrowIfNull(prefix);
-        string directory = Resolve(prefix);
+        string directory = Resolve(prefix, allowRoot: true);
         if (!Directory.Exists(directory))
         {
             return [];
@@ -125,23 +125,45 @@ public sealed class LocalObjectStore : IObjectStore
 
     public bool Exists(string key) => File.Exists(Resolve(key));
 
-    public void Delete(string key) => File.Delete(Resolve(key));
+    public void Delete(string key)
+    {
+        string path = Resolve(key);
+        try { File.Delete(path); }
+        catch (DirectoryNotFoundException) { } // An absent parent also means the key is absent.
+    }
 
     public void Move(string fromKey, string toKey)
     {
+        string from = Resolve(fromKey);
         string to = Resolve(toKey);
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-        File.Move(Resolve(fromKey), to, overwrite: true);
+        File.Move(from, to, overwrite: true);
     }
 
-    public string ReadText(string key) => File.ReadAllText(Resolve(key));
-
-    public async Task WriteTextAsync(string key, string text, CancellationToken ct = default)
+    public string ReadText(string key)
     {
         string path = Resolve(key);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllTextAsync(path, text, ct).ConfigureAwait(false);
+        if (!key.EndsWith(".json", StringComparison.Ordinal)
+            || Path.GetFileName(Path.GetDirectoryName(path)) != "commits"
+            || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
+        {
+            return File.ReadAllText(path);
+        }
+
+        // A completed, immutable commit can be visible on Windows before the rename handle
+        // closes. Share its DELETE access, but never admit an in-place writer.
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using StreamReader reader = new(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
     }
+
+    public Task WriteTextAsync(string key, string text, CancellationToken ct = default) =>
+        WriteAsync(key, async stream =>
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            await using StreamWriter writer = new(stream, leaveOpen: true);
+            await writer.WriteAsync(text.AsMemory(), ct).ConfigureAwait(false);
+        }, ct);
 
     public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
         Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
@@ -150,19 +172,33 @@ public sealed class LocalObjectStore : IObjectStore
     {
         ArgumentNullException.ThrowIfNull(write);
         string path = Resolve(key);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        ct.ThrowIfCancellationRequested();
+        string directory = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(directory);
 
         // Written beside the destination and moved into place, so an interrupted write leaves a working file rather
         // than a partially published object that a reader could mistake for committed data.
-        string working = path + ".writing";
+        string working = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".writing");
+        FileStream staged = new(working, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
         try
         {
-            await using (FileStream stream = File.Create(working))
+            await using (staged.ConfigureAwait(false))
             {
-                await write(stream).ConfigureAwait(false);
+                await write(staged).ConfigureAwait(false);
             }
 
-            File.Move(working, path, overwrite: true);
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(working, path, overwrite: true);
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && File.Exists(path))
+            {
+                // Windows MoveFileEx can refuse an open destination even with delete sharing.
+                // ReplaceFile keeps existing readers on the old bytes and respects exclusive locks.
+                ct.ThrowIfCancellationRequested();
+                File.Replace(working, path, destinationBackupFileName: null);
+            }
         }
         catch
         {
@@ -175,7 +211,7 @@ public sealed class LocalObjectStore : IObjectStore
         }
     }
 
-    private string Resolve(string key)
+    private string Resolve(string key, bool allowRoot = false)
     {
         ArgumentNullException.ThrowIfNull(key);
         string relative = key.Replace('/', Path.DirectorySeparatorChar);
@@ -184,6 +220,11 @@ public sealed class LocalObjectStore : IObjectStore
         // A key that climbs out of the root is refused rather than followed: a catalog key comes from an instrument id,
         // and one holding "../" would read and write outside the catalog it was given.
         string within = Path.GetRelativePath(_root, full);
+        if (!allowRoot && within == ".")
+        {
+            throw new ArgumentException("An object key must name a file below the store root.", nameof(key));
+        }
+
         if (Path.IsPathRooted(within) || within == ".."
             || within.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
