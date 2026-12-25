@@ -196,6 +196,13 @@ public static class HyperliquidVenue
     public const decimal BaseTakerFee = 0.00045m;
 
     /// <summary>
+    /// The smallest order value the venue takes on a perpetual, in the collateral token. Below it an order is refused
+    /// with "Order must have minimum value of $10." (Hyperliquid API docs, error responses). One floor for every
+    /// asset, which is why <c>meta</c> does not repeat it per asset.
+    /// </summary>
+    internal const decimal MinOrderValue = 10m;
+
+    /// <summary>
     /// How often a perpetual settles funding here, in hours. One hour, from <c>predictedFundings</c>, where the
     /// venue publishes its own interval beside the other exchanges' four - so a rate off this venue is an hourly
     /// charge and a rate off Binance or Bybit is an eight-hourly one, and comparing them as printed is wrong by
