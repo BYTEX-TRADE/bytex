@@ -451,4 +451,47 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Theory]
+    [InlineData("true", "unknown")]
+    [InlineData("true", "")]
+    [InlineData("true", "BID")]
+    [InlineData("yes", "bid")]
+    [InlineData("", "ask")]
+    public async Task Malformed_incremental_book_side_or_snapshot_flag_is_rejected_instead_of_coerced(string isSnapshot, string side)
+    {
+        string csv =
+            "exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount\n" +
+            $"binance-futures,BTCUSDT,1585699200245000,1585699200355684,{isSnapshot},{side},6409.8,1.25\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            await Assert.ThrowsAsync<FormatException>(() =>
+                client.LoadBookDeltasAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), CancellationToken.None));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Whitespace_only_lines_in_tardis_csv_do_not_crash_parsing()
+    {
+        string csv = TradesCsv + "   \n\t\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var trades = await client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, CancellationToken.None);
+            Assert.Equal(3, trades.Count);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }

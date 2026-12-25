@@ -414,7 +414,12 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
-            bool snapshot = row[4] == "true";
+            bool snapshot = row[4] switch
+            {
+                "true" => true,
+                "false" => false,
+                _ => throw new FormatException($"Invalid Tardis incremental_book_L2 is_snapshot flag '{row[4]}'."),
+            };
             bool reset = snapshot && !inSnapshot;
             if (reset)
             {
@@ -428,7 +433,12 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
-            OrderSide side = row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell;
+            OrderSide side = row[5] switch
+            {
+                "bid" => OrderSide.Buy,
+                "ask" => OrderSide.Sell,
+                _ => throw new FormatException($"Invalid Tardis incremental_book_L2 side '{row[5]}'."),
+            };
             Price price = instrument.MakePrice(Dec(row[6]));
             decimal amount = Dec(row[7]);
             Quantity size = QuantityOf(instrument, amount);
@@ -548,7 +558,7 @@ public sealed class TardisDataClient : DataClientBase
             string? line;
             while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
             {
-                if (line.Length == 0)
+                if (string.IsNullOrWhiteSpace(line))
                 {
                     continue;
                 }
