@@ -1,0 +1,1 @@
+{"note":"C# entry; reproduce with BYTEX_CSV=<okx csv> dotnet run --project examples/Bytex.Examples -- backtest-atr-vwap","parameters":{"atrPeriod":14,"deviationMultiple":4,"volumeMultiple":3,"volumeWindow":20,"stopMultiple":1.5,"tradeSize":0.1}}
