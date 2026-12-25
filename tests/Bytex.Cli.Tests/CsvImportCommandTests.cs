@@ -40,6 +40,25 @@ public sealed class CsvImportCommandTests
     }
 
     [Theory]
+    [InlineData("\"")]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData("\0")]
+    public void Quote_newline_and_nul_separators_are_refused(string separator)
+    {
+        ArgumentException error = Assert.Throws<ArgumentException>(() => CsvImport.Columns("unix_ms", false, null, separator));
+        Assert.Contains("is not a separator", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Blank_timestamp_format_is_refused_and_tab_separator_is_case_insensitive()
+    {
+        Assert.Throws<ArgumentException>(() => CsvImport.Columns("", false, null, ","));
+        Assert.Throws<ArgumentException>(() => CsvImport.Columns("   ", false, null, ","));
+        Assert.Equal('\t', CsvImport.Columns("unix_ms", false, null, "tAb").Separator);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task A_position_in_a_named_file_and_a_padded_headerless_position_preserve_the_volume(bool header)
