@@ -1,0 +1,414 @@
+{
+  "engine": {
+    "runId": "newgodev-cross-venue-funding-arb-12majors-4h-2022-2026",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "defaultLeverage": 2.0,
+      "liquidate": true,
+      "barExecution": "ohlcPath"
+    },
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "defaultLeverage": 2.0,
+      "liquidate": true,
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOGEUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AAVEUSDT-PERP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/SOL-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/XRP-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/DOGE-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ADA-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/AVAX-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/LINK-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/DOT-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/LTC-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BCH-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/AAVE-USDT-SWAP/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/DOGEUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/ADAUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/AVAXUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LINKUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/DOTUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/LTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BCHUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/AAVEUSDT-PERP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/ETH-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/SOL-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/XRP-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/DOGE-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/ADA-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/AVAX-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/LINK-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/DOT-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/LTC-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/BCH-USDT-SWAP"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/OKX/AAVE-USDT-SWAP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Newgodev.Strategies.CrossVenueFundingArb.CrossVenueFundingArbStrategy",
+      "payload": {
+        "strategyId": "CrossVenueFundingArb-001",
+        "venueA": "BINANCE",
+        "venueB": "OKX",
+        "settlementCurrency": "USDT",
+        "pairs": [
+          {
+            "name": "BTC",
+            "venueAMarketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/BTC-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/BTC-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "ETH",
+            "venueAMarketKey": "bx-market:v2/BINANCE/ETHUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/ETH-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/ETH-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "SOL",
+            "venueAMarketKey": "bx-market:v2/BINANCE/SOLUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/SOLUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/SOL-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/SOL-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "XRP",
+            "venueAMarketKey": "bx-market:v2/BINANCE/XRPUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/XRPUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/XRP-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/XRP-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "DOGE",
+            "venueAMarketKey": "bx-market:v2/BINANCE/DOGEUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/DOGEUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/DOGE-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/DOGE-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "ADA",
+            "venueAMarketKey": "bx-market:v2/BINANCE/ADAUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/ADAUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/ADA-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/ADA-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "AVAX",
+            "venueAMarketKey": "bx-market:v2/BINANCE/AVAXUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/AVAXUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/AVAX-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/AVAX-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "LINK",
+            "venueAMarketKey": "bx-market:v2/BINANCE/LINKUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/LINKUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/LINK-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/LINK-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "DOT",
+            "venueAMarketKey": "bx-market:v2/BINANCE/DOTUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/DOTUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/DOT-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/DOT-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "LTC",
+            "venueAMarketKey": "bx-market:v2/BINANCE/LTCUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/LTCUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/LTC-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/LTC-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "BCH",
+            "venueAMarketKey": "bx-market:v2/BINANCE/BCHUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/BCHUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/BCH-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/BCH-USDT-SWAP/hour/4/last/provider"
+          },
+          {
+            "name": "AAVE",
+            "venueAMarketKey": "bx-market:v2/BINANCE/AAVEUSDT-PERP",
+            "venueACandleSeries": "bx-candle:v2/BINANCE/AAVEUSDT-PERP/hour/4/last/provider",
+            "venueBMarketKey": "bx-market:v2/OKX/AAVE-USDT-SWAP",
+            "venueBCandleSeries": "bx-candle:v2/OKX/AAVE-USDT-SWAP/hour/4/last/provider"
+          }
+        ],
+        "fastSpreadEmaPeriod": 12,
+        "slowSpreadEmaPeriod": 27,
+        "minFundingBuckets": 12,
+        "basisWindowBars": 90,
+        "entryMinFastSpread8h": 0.00016,
+        "entryMinSlowSpread8h": 0.00011,
+        "expectedHoldDays": 14.0,
+        "roundTripFeeRate": 0.0020,
+        "minNetEdgeOverFees": 0.0010,
+        "maxAdverseEntryBasis": 0.0015,
+        "exitSpreadRate8h": 0.0,
+        "exitConfirmBars": 4,
+        "emergencyAdverseSpread8h": -0.00012,
+        "maxAdverseBasisWiden": 0.0150,
+        "minHoldBars": 24,
+        "cooldownBarsAfterExit": 6,
+        "maxOpenPairs": 4,
+        "maxSinglePairSingleLegWeight": 0.35,
+        "maxPortfolioSingleLegWeight": 1.30,
+        "maxVenueNotionalRatio": 0.70,
+        "minVenueMarginHealth": 0.38,
+        "minVenueFreeMarginRatio": 0.18,
+        "maxMarginUtilization": 0.80,
+        "leverage": 2.0,
+        "rebalanceIntervalBars": 18,
+        "rebalanceDeadband": 0.08,
+        "usePassiveMaker": false,
+        "passiveOffsetBps": 0.0,
+        "softDrawdownLimit": 0.03,
+        "hardDrawdownLimit": 0.06,
+        "recoveryDrawdownLimit": 0.015,
+        "defensiveFloorScale": 0.50,
+        "minOrderNotionalQuote": 25.0,
+        "feeReserveRatio": 0.002
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
