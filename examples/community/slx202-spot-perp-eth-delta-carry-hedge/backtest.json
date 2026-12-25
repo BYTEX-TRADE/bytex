@@ -1,0 +1,91 @@
+{
+  "engine": {
+    "runId": "slx202-spot-perp-eth-delta-carry-hedge",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 0,
+      "probSlippage": 1,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.00016,
+        "taker": 0.00025
+      }
+    },
+    {
+      "venue": "BINANCEUSDM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 0,
+      "probSlippage": 1,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 2e-05,
+        "taker": 0.0002
+      },
+      "defaultLeverage": 1,
+      "liquidate": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCEUSDM/ETHUSDT-PERP/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.eth-delta-carry",
+      "name": "ETH Spot and Perpetual Delta Carry",
+      "payload": {
+        "strategyId": "DeltaCarry-001",
+        "omsType": "netting",
+        "series": [
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCEUSDM/ETHUSDT-PERP/hour/1/last/provider"
+        ],
+        "flattenAt": 1767139200000000000,
+        "legBudget": 6000,
+        "entryZ": 2,
+        "entryRms": 0.01,
+        "panicRms": 0.015,
+        "volBudget": 0.006,
+        "deltaBand": 0.02,
+        "maxHours": 12,
+        "spotTicks": 1,
+        "perpTicks": 1
+      }
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
