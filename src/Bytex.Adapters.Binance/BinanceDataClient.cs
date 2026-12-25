@@ -83,35 +83,32 @@ public sealed class BinanceDataClient : DataClientBase
         OnText = HandleMessageAsync,
         OnConnected = async isReconnect =>
         {
-            if (isReconnect)
+            List<(MarketKey Id, DepthStream Book)> refresh = [];
+            lock (_subscriptions)
             {
-                List<(MarketKey Id, DepthStream Book)> refresh = [];
-                lock (_subscriptions)
+                List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
+                if (!market)
                 {
-                    List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
-                    if (!market)
+                    foreach (var (id, prior) in _books.ToArray())
                     {
-                        foreach (var (id, prior) in _books.ToArray())
-                        {
-                            var next = new DepthStream(prior.Depth);
-                            _books[id] = next;
-                            refresh.Add((id, next));
-                        }
+                        var next = new DepthStream(prior.Depth);
+                        _books[id] = next;
+                        refresh.Add((id, next));
                     }
-                    if (streams.Count > 0) { SendSubscribe(streams); }
                 }
+                if (streams.Count > 0) { SendSubscribe(streams); }
+            }
 
-                foreach (var (id, book) in refresh)
+            foreach (var (id, book) in refresh)
+            {
+                try
                 {
-                    try
-                    {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                        await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.LogWarning(ex, "Binance book {Market} remains paused until a fresh snapshot is available", id);
-                    }
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Log.LogWarning(ex, "Binance book {Market} remains paused until a fresh snapshot is available", id);
                 }
             }
 
@@ -129,8 +126,10 @@ public sealed class BinanceDataClient : DataClientBase
         },
     };
 
+    // On a manual restart the public socket opens before the USD-M market socket exists.
     private bool IsMarketStream(string stream) =>
-        _wsMarket is not null && (stream.Contains("@kline_", StringComparison.Ordinal) || stream.Contains("@markPrice", StringComparison.Ordinal) || stream.Contains("@aggTrade", StringComparison.Ordinal));
+        _config.AccountType == BinanceAccountType.UsdMFutures
+        && (stream.Contains("@kline_", StringComparison.Ordinal) || stream.Contains("@markPrice", StringComparison.Ordinal) || stream.Contains("@aggTrade", StringComparison.Ordinal));
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
