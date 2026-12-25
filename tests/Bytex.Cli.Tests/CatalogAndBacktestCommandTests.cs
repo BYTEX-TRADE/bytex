@@ -354,4 +354,38 @@ public sealed class CatalogAndBacktestCommandTests
         Assert.True(File.Exists(Path.Combine(reports, "cli-batch-000", "summary.txt")), "the first run wrote no report");
         Assert.True(File.Exists(Path.Combine(reports, "cli-batch-001", "summary.txt")), "the second run wrote no report");
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    [InlineData("[]")]
+    public async Task Backtest_refuses_null_and_empty_run_configurations_with_a_clear_error(string json)
+    {
+        using TempDirectory temp = new();
+        CliResult result = await CliRunner.RunAsync(["backtest", "--config", temp.File("runs.json", json)], temp.Path);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain("NullReferenceException", result.AllOutput, StringComparison.Ordinal);
+        Assert.Contains("backtest run", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Batch_document_diagnostics_refuses_blank_output_directory_before_running()
+    {
+        using TempDirectory temp = new();
+        string catalog = await PreparedCatalogAsync(temp);
+        string batch = JsonSerializer.Serialize(new
+        {
+            run = JsonSerializer.Deserialize<JsonElement>(BacktestConfig(catalog, "cli-batch-blank", "   ")),
+            periods = new[] { new { start = (string?)null, end = (string?)null, label = "only" } },
+        });
+
+        CliResult result = await CliRunner.RunAsync(
+            ["--log-level", "Warning", "backtest", "--config", temp.File("batch.json", batch), "--document-diagnostics"],
+            temp.Path);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("output directory is required", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(Path.Combine(temp.Path, "members.json")));
+    }
 }
