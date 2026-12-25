@@ -315,4 +315,30 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
         Assert.False(target.Exists("migration/completed.json"));
     }
+
+    [Fact]
+    public async Task Legacy_directory_names_with_lowercase_percent_escapes_migrate_to_canonical_market_key()
+    {
+        IObjectStore source = new MemoryObjectStore();
+        IObjectStore target = new MemoryObjectStore();
+        LegacyQuote row = new()
+        {
+            TsEvent = 10,
+            TsInit = 20,
+            Bid = 1.08000m,
+            Ask = 1.08010m,
+            BidSize = 1m,
+            AskSize = 2m,
+            PricePrecision = 5,
+            SizePrecision = 0,
+        };
+        await source.WriteAsync("quotes/EUR%2fUSD.SIM/10-20.parquet", stream => ParquetSerializer.SerializeAsync(new[] { row }, stream));
+
+        Assert.Equal(1, await LegacyArchiveMigration.ConvertAsync(source, target));
+
+        MarketArchive migrated = new(target);
+        var eurUsd = Bytex.Core.Model.Identifiers.MarketKey.Parse("bx-market:v2/SIM/EUR%2FUSD");
+        var restored = Assert.Single(await migrated.QuoteTicksAsync(eurUsd));
+        Assert.Equal(1.08m, restored.Bid.Value);
+    }
 }
