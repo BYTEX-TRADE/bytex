@@ -404,4 +404,15 @@ public class AccountTests
 
         Assert.Empty(account.CalculatePnls(perp, open, position));
     }
+
+    [Theory]
+    [InlineData((OrderSide)0)]
+    [InlineData((OrderSide)99)]
+    public void Cash_account_balance_locked_rejects_undefined_order_side(OrderSide invalid)
+    {
+        CashAccount account = MultiCurrencyCash();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            account.CalculateBalanceLocked(BtcUsdt(), invalid, Quantity.Parse("0.500000"), Price.Parse("50000.00")));
+    }
 }

@@ -158,6 +158,11 @@ public sealed class CashAccount : Account
     public Money CalculateBalanceLocked(Instrument instrument, OrderSide side, Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        if (side is not (OrderSide.Buy or OrderSide.Sell))
+        {
+            throw new ArgumentOutOfRangeException(nameof(side), side, "OrderSide must be Buy or Sell.");
+        }
+
         if (side == OrderSide.Buy)
         {
             Money notional = instrument.NotionalValue(quantity, price, useQuoteForInverse);
