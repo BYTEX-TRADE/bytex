@@ -141,6 +141,19 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Run_with_start_after_end_is_refused()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100.00m, 100.10m).Quote(2000, 101.00m, 101.10m);
+
+        Assert.Throws<ArgumentException>(() => sim.Engine.Run(Scripted.Ms(2000), Scripted.Ms(1000)));
+
+        // Equal bounds remain valid as a single-instant inclusive window.
+        sim.Engine.Run(Scripted.Ms(1000), Scripted.Ms(1000));
+        Assert.Equal(1, sim.Engine.Iteration);
+    }
+
+    [Fact]
     public void Timers_fire_in_simulated_time_between_data_events_and_before_data_with_the_same_timestamp()
     {
         using SimHarness sim = SimHarness.Spot();

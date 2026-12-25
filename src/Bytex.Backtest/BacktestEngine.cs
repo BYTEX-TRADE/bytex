@@ -273,6 +273,11 @@ public sealed class BacktestEngine : IDisposable
     public void Run(UnixNanos? start = null, UnixNanos? end = null, bool streaming = false)
     {
         ThrowIfDisposed();
+        if (start is { } s && end is { } e && s > e)
+        {
+            throw new ArgumentException("Backtest start time cannot be after end time.", nameof(start));
+        }
+
         EnsureSorted();
         if (_sorted.Count == 0)
         {
