@@ -240,4 +240,47 @@ public sealed class SandboxRestoreTests
         Assert.Equal(["O-8"], stop.LinkedOrderIds);
         Assert.Equal((OrderType.Limit, 60_000m, true), (config.Restore.Orders[1].Type, config.Restore.Orders[1].Price, config.Restore.Orders[1].PostOnly));
     }
+
+    [Fact]
+    public async Task Restoring_an_inverse_position_records_zero_commission_in_settlement_currency()
+    {
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-PERP"), new Venue("FAKE")),
+            RawSymbol = new Symbol("BTCUSD"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.BTC,
+            IsInverse = true,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.5m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            MakerFee = 0m,
+            TakerFee = 0m,
+        });
+
+        SandboxExecutionClientConfig config = new()
+        {
+            Venue = "FAKE",
+            AccountType = AccountType.Margin,
+            OmsType = OmsType.Netting,
+            StartingBalances = ["2 BTC"],
+            DefaultLeverage = 5m,
+            Restore = new SandboxRestoreConfig
+            {
+                Positions = [new SandboxRestoredPosition { MarketKey = "bx-market:v2/FAKE/BTCUSD-PERP", Side = PositionSide.Long, Quantity = 100m, AvgPx = 50_000m }],
+            },
+        };
+
+        await using Rig rig = await StartAsync(config, inverse);
+        SandboxExecutionClient sandbox = (SandboxExecutionClient)rig.Node.ExecutionClients.Single();
+        var mass = await sandbox.GenerateMassStatusAsync(null, CancellationToken.None);
+        var restoredFill = Assert.Single(mass!.FillReports);
+
+        Assert.Equal(Currencies.BTC, restoredFill.Commission.Currency);
+        Assert.Equal(0m, restoredFill.Commission.Amount);
+    }
 }

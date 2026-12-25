@@ -337,7 +337,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
                 OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: price.Value);
             FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, price,
-                Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
+                Money.Zero(instrument.SettlementCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
             fills.Add((order, fill));
         }
 
