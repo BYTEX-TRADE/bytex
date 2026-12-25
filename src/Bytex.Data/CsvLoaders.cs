@@ -212,7 +212,10 @@ public static class CsvLoader
     private static string Get(Dictionary<string, string> row, string column) =>
         row.TryGetValue(column, out string? value) ? value : throw new FormatException($"CSV is missing column '{column}'.");
 
-    private static string? GetOptional(Dictionary<string, string> row, string column) => row.TryGetValue(column, out string? value) ? value : null;
+    // A blank cell is the same absence as a missing column or a short row, which is how a writer spells "nothing
+    // here" when the column exists: it takes the default rather than being parsed as a number that is not there.
+    private static string? GetOptional(Dictionary<string, string> row, string column) =>
+        row.TryGetValue(column, out string? value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 
     private static decimal Dec(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
 

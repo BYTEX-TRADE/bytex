@@ -1,3 +1,4 @@
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Data;
 using Bytex.Data.Tests.Support;
@@ -88,5 +89,55 @@ public sealed class CsvEdgeCaseTests : IDisposable
             "2026-09-27T00:00:00Z,100.0,110.0,90.0,105.0,12.5");
 
         Assert.Single(CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
+    }
+
+    [Fact]
+    public void A_blank_volume_cell_means_zero_volume_like_a_missing_column()
+    {
+        // The optional columns already have defaults for when they are not there at all, and a short row reads the
+        // same way. A row that ends in a separator - which is how a writer says "nothing here" - must not be the
+        // one spelling of absent that crashes the load.
+        string path = _temp.WriteLines(
+            "bars.csv",
+            "timestamp,open,high,low,close,volume",
+            "2026-09-27T00:00:00Z,100.0,110.0,90.0,105.0,",
+            "2026-09-27T00:01:00Z,105.0,115.0,95.0,110.0, ");
+
+        IReadOnlyList<Bar> bars = CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute);
+
+        Assert.Equal(2, bars.Count);
+        Assert.All(bars, bar => Assert.Equal(0m, bar.Volume.Value));
+    }
+
+    [Fact]
+    public void Blank_quote_size_cells_default_to_one_like_missing_columns()
+    {
+        string path = _temp.WriteLines(
+            "quotes.csv",
+            "timestamp,bid,ask,bid_size,ask_size",
+            "2026-09-27T00:00:00Z,100.0,100.5,,");
+
+        QuoteTick quote = Assert.Single(CsvLoader.LoadQuoteTicks(path, TestInstruments.BtcUsdt()));
+
+        Assert.Equal(1m, quote.BidSize.Value);
+        Assert.Equal(1m, quote.AskSize.Value);
+    }
+
+    [Fact]
+    public void Blank_trade_side_and_id_cells_are_numbered_like_missing_columns()
+    {
+        string path = _temp.WriteLines(
+            "trades.csv",
+            "timestamp,price,size,side,trade_id",
+            "2026-09-27T00:00:00Z,100.0,1.5,,",
+            "2026-09-27T00:01:00Z,101.0,2.5,buy,");
+
+        IReadOnlyList<TradeTick> trades = CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt());
+
+        Assert.Equal(2, trades.Count);
+        Assert.Equal(AggressorSide.None, trades[0].Aggressor);
+        Assert.Equal("1", trades[0].TradeId.Value);
+        Assert.Equal(AggressorSide.Buyer, trades[1].Aggressor);
+        Assert.Equal("2", trades[1].TradeId.Value);
     }
 }
