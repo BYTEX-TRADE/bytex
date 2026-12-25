@@ -424,3 +424,141 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index (E.W. Dreiss): calculates
+/// <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>
+/// for <c>period >= 2</c>. Returns <c>100</c> when the window's high-low span is zero.
+/// Logarithms are evaluated in <see cref="decimal"/> for machine-independent determinism.
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly decimal _lnPeriod;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"CHOP({period})"))
+    {
+        // log10(1) == 0 makes a 1-bar Choppiness Index undefined; period must be at least 2.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _lnPeriod = DecimalLog.Ln(period);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        IsInitialized = _trueRanges.IsFull;
+
+        if (!IsInitialized)
+        {
+            Value = 0m;
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        decimal sumTr = _trueRanges.Sum;
+        if (range <= 0m)
+        {
+            // Zero directional span across the window represents complete sideways consolidation.
+            Value = Scales.Percent;
+            return;
+        }
+
+        if (sumTr <= 0m)
+        {
+            Value = 0m;
+            return;
+        }
+
+        decimal ratio = sumTr / range;
+        Value = Scales.Percent * (DecimalLog.Ln(ratio) / _lnPeriod);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
+internal static class DecimalLog
+{
+    // ln(2) rounded to the 28 fractional digits decimal supports.
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    // Range-reduces into [1, 2) by exact powers of two, then evaluates
+    // ln(m) = 2 * (z + z^3/3 + z^5/5 + ...) with z = (m - 1) / (m + 1) < 1/3.
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int twos = 0;
+        while (value >= 2m)
+        {
+            value /= 2m;
+            twos++;
+        }
+
+        while (value < 1m)
+        {
+            value *= 2m;
+            twos--;
+        }
+
+        decimal z = (value - 1m) / (value + 1m);
+        decimal z2 = z * z;
+        decimal power = z;
+        decimal sum = 0m;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            decimal next = sum + power / n;
+            if (next == sum)
+            {
+                break;
+            }
+
+            sum = next;
+            power *= z2;
+        }
+
+        return 2m * sum + twos * Ln2;
+    }
+}
