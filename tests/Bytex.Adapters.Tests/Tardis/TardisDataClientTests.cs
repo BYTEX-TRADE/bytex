@@ -451,4 +451,29 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Book_loaders_reject_nonpositive_prices_and_negative_delta_amounts()
+    {
+        string badSnap = "h\nbinance-futures,BTCUSDT,1585699200245000,1585699200355684,0,1.0,6409.8,1.25\n";
+        string badDeltaPrice = "h\nbinance-futures,BTCUSDT,1585699200245000,1585699200355684,true,bid,0,1.25\n";
+        string badDeltaNeg = "h\nbinance-futures,BTCUSDT,1585699200245000,1585699200355684,true,bid,6409.8,-2.5\n";
+        string payload = badSnap;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(payload)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            UnixNanos end = _dayStart.Add(TimeSpan.FromHours(1));
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadBookSnapshotsAsync(_perpId, _dayStart, end, 10, CancellationToken.None));
+            payload = badDeltaPrice;
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadBookDeltasAsync(_perpId, _dayStart, end, CancellationToken.None));
+            payload = badDeltaNeg;
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadBookDeltasAsync(_perpId, _dayStart, end, CancellationToken.None));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
