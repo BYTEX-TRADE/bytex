@@ -1303,7 +1303,7 @@ public sealed class Cache : ICache
     public void UpdateAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        _accounts[account.Id] = account;
+        AddAccountInternal(account);
         if (_config.Persist)
         {
             // A balance can arrive in a currency the account did not hold before, so the currencies are written on
