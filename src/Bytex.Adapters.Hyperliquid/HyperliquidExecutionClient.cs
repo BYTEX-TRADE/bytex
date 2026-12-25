@@ -487,6 +487,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        string oid = f.Str(HyperliquidChannels.Oid); decimal size = f.Dec(HyperliquidChannels.Size); decimal price = f.Dec(HyperliquidChannels.Price);
+        if (oid.Length == 0 || size <= 0m || price <= 0m) { return; }
+        long timeMs = f.Long(HyperliquidChannels.Time);
         ClientOrderId id = order.ClientOrderId;
         string tradeId = f.Str(HyperliquidChannels.TradeId);
         if (tradeId.Length > 0)
@@ -505,19 +508,19 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             order.StrategyId,
             instrument.Id,
             id,
-            new VenueOrderId(f.Str(HyperliquidChannels.Oid)),
+            new VenueOrderId(oid),
             null,
             new TradeId(tradeId.Length > 0 ? tradeId : Guid.NewGuid().ToString("N")),
 
             // The side is the ACCOUNT's, spelled with the venue's one letter: B is a buy.
             f.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             order?.Type ?? OrderType.Limit,
-            instrument.MakeQuantity(f.Dec(HyperliquidChannels.Size)),
-            instrument.MakePrice(f.Dec(HyperliquidChannels.Price)),
+            instrument.MakeQuantity(size),
+            instrument.MakePrice(price),
             instrument.QuoteCurrency,
             new Money(f.Dec(HyperliquidChannels.Fee), fee),
             f.Bool(HyperliquidChannels.Crossed) ? LiquiditySide.Taker : LiquiditySide.Maker,
-            f.Ms(HyperliquidChannels.Time));
+            timeMs > 0 ? UnixNanos.FromMilliseconds(timeMs) : Clock.Timestamp);
     }
 
     // ----- commands -----
@@ -977,13 +980,16 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            UnixNanos ts = f.Ms(HyperliquidChannels.Time);
+            string oid = f.Str(HyperliquidChannels.Oid); string tradeId = f.Str(HyperliquidChannels.TradeId); decimal size = f.Dec(HyperliquidChannels.Size); decimal price = f.Dec(HyperliquidChannels.Price);
+            if (oid.Length == 0 || tradeId.Length == 0 || size <= 0m || price <= 0m) { continue; }
+            long timeMs = f.Long(HyperliquidChannels.Time);
+            UnixNanos ts = timeMs > 0 ? UnixNanos.FromMilliseconds(timeMs) : Clock.Timestamp;
             if ((start is { } from && ts < from) || (end is { } to && ts > to))
             {
                 continue;
             }
 
-            VenueOrderId orderId = new(f.Str(HyperliquidChannels.Oid));
+            VenueOrderId orderId = new(oid);
             if (venueOrderId is { } only && orderId != only)
             {
                 continue;
@@ -997,10 +1003,10 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 AccountId,
                 instrument.Id,
                 orderId,
-                new TradeId(f.Str(HyperliquidChannels.TradeId)),
+                new TradeId(tradeId),
                 f.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
-                instrument.MakeQuantity(f.Dec(HyperliquidChannels.Size)),
-                instrument.MakePrice(f.Dec(HyperliquidChannels.Price)),
+                instrument.MakeQuantity(size),
+                instrument.MakePrice(price),
                 new Money(f.Dec(HyperliquidChannels.Fee), fee),
                 f.Bool(HyperliquidChannels.Crossed) ? LiquiditySide.Taker : LiquiditySide.Maker,
                 ts,
