@@ -261,6 +261,11 @@ public static class ObjectStores
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
         ArgumentNullException.ThrowIfNull(open);
+        if (!IsValidScheme(scheme))
+        {
+            throw new ArgumentException($"Invalid object store scheme '{scheme}'.", nameof(scheme));
+        }
+
         lock (Schemes)
         {
             Schemes[scheme] = open;
@@ -279,7 +284,8 @@ public static class ObjectStores
     public static IObjectStore Open(string location)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(location);
-        if (SchemeOf(location) is not { } scheme)
+        string trimmed = location.Trim();
+        if (SchemeOf(trimmed) is not { } scheme)
         {
             return new LocalObjectStore(location);
         }
@@ -299,7 +305,7 @@ public static class ObjectStores
                 nameof(location));
         }
 
-        return open(location);
+        return open(trimmed);
     }
 
     /// <summary>
@@ -319,6 +325,11 @@ public static class ObjectStores
         }
 
         string scheme = location[..colon];
-        return scheme.All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.') ? scheme : null;
+        return IsValidScheme(scheme) ? scheme : null;
     }
+
+    private static bool IsValidScheme(string scheme) =>
+        scheme.Length > 0
+        && char.IsAsciiLetter(scheme[0])
+        && scheme.All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.');
 }
