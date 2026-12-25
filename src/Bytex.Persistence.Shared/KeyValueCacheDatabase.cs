@@ -363,12 +363,22 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     public IDictionary<string, byte[]>? LoadRuntimeModuleState(RuntimeModuleId runtimeModuleId)
     {
+        if (string.IsNullOrWhiteSpace(runtimeModuleId.Value))
+        {
+            throw new ArgumentException("Runtime module id is required.", nameof(runtimeModuleId));
+        }
+
         IReadOnlyDictionary<string, byte[]> entries = _db.HashGetAll(Key("runtimeModules", runtimeModuleId.Value));
         return entries.Count == 0 ? null : new Dictionary<string, byte[]>(entries, StringComparer.Ordinal);
     }
 
     public void SaveRuntimeModuleState(RuntimeModuleId runtimeModuleId, IDictionary<string, byte[]> state)
     {
+        if (string.IsNullOrWhiteSpace(runtimeModuleId.Value))
+        {
+            throw new ArgumentException("Runtime module id is required.", nameof(runtimeModuleId));
+        }
+
         ArgumentNullException.ThrowIfNull(state);
         Dictionary<string, byte[]> snapshot = new(StringComparer.Ordinal);
         foreach ((string name, byte[] value) in state)

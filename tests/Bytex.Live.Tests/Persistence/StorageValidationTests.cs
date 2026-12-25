@@ -73,6 +73,19 @@ public sealed class StorageValidationTests
     }
 
     [Fact]
+    public void Default_runtime_module_id_is_rejected_before_reading_or_writing_state()
+    {
+        MemoryRedisStore store = new();
+        using RedisCacheDatabase db = new(new RedisCacheConfig { ModuleHostId = "runner" }, store);
+
+        Assert.Throws<ArgumentException>(() =>
+            db.SaveRuntimeModuleState(default, new Dictionary<string, byte[]> { ["phase"] = [1] }));
+        Assert.Throws<ArgumentException>(() => db.LoadRuntimeModuleState(default));
+        Assert.Empty(store.SetMembers("bytex:runner:index:runtimeModules"));
+        Assert.Empty(store.Deleted);
+    }
+
+    [Fact]
     public void Invalid_general_entries_cannot_erase_or_alias_a_valid_entry()
     {
         using RedisCacheDatabase db = new(new RedisCacheConfig { ModuleHostId = "runner" }, new MemoryRedisStore());
