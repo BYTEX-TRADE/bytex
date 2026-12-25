@@ -78,16 +78,25 @@ public static class ControlProtocol
 
 public sealed record ControlMessage(string Type, JsonElement? Payload, long Ts)
 {
-    public static ControlMessage Of(string type, object? payload, long ts) =>
-        new(type, payload is null ? null : JsonSerializer.SerializeToElement(payload, BytexJson.Options), ts);
+    public static ControlMessage Of(string type, object? payload, long ts)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(type);
+        return new(type, payload is null ? null : JsonSerializer.SerializeToElement(payload, BytexJson.Options), ts);
+    }
 
     public string ToLine() => JsonSerializer.Serialize(this, BytexJson.Options);
 
     public static ControlMessage? Parse(string line)
     {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return null;
+        }
+
         try
         {
-            return JsonSerializer.Deserialize<ControlMessage>(line, BytexJson.Options);
+            ControlMessage? message = JsonSerializer.Deserialize<ControlMessage>(line, BytexJson.Options);
+            return string.IsNullOrWhiteSpace(message?.Type) ? null : message;
         }
         catch (JsonException)
         {
