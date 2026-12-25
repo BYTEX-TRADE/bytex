@@ -247,3 +247,111 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Kaufman's adaptive moving average: an exponential average whose smoothing constant follows the efficiency ratio
+/// of its own window, so it stays close to a market that is going somewhere and flattens in one that is not (R7.8).
+///
+/// <para>
+/// The efficiency ratio is the net move across the window divided by the distance travelled getting there: 1 when
+/// every bar moved the same way, 0 when the price ended where it started. Kaufman maps that ratio onto the smoothing
+/// constants of two exponential averages, a fast one and a slow one, and squares the result. The two periods are
+/// parameters here, and the defaults are the ones he published.
+/// </para>
+///
+/// <para>
+/// The first value is the close at the first bar where the ratio is defined, because there is no earlier average for
+/// the formula to adapt from; a zero seed would spend the whole first window climbing out of a value nothing
+/// produced.
+/// </para>
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    public const int DefaultPeriod = 10;
+
+    public const int DefaultFastPeriod = 2;
+
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _closes;
+    private readonly RollingWindow _travel;
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+    private bool _seeded;
+
+    public KaufmanAdaptiveMovingAverage(int period = DefaultPeriod, int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod, PriceType priceType = PriceType.Last)
+        : base($"KAMA({period},{fastPeriod},{slowPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, fastPeriod);
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastConstant = 2m / (fastPeriod + 1m);
+        _slowConstant = 2m / (slowPeriod + 1m);
+        _closes = new RollingWindow(period + 1);
+        _travel = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>The efficiency ratio of the last window, from 0 (no net move) to 1 (every bar moved the same way).</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (_hasPrevious)
+        {
+            _travel.Add(Math.Abs(value - _previousClose));
+        }
+
+        _previousClose = value;
+        _hasPrevious = true;
+        _closes.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (!_closes.IsFull || !_travel.IsFull)
+        {
+            return;
+        }
+
+        // A window in which the price never moved has no distance to divide by and no trend either, so the ratio is
+        // zero rather than undefined.
+        decimal net = Math.Abs(_closes.Latest - _closes.Oldest);
+        EfficiencyRatio = _travel.Sum == 0m ? 0m : net / _travel.Sum;
+
+        decimal smoothing = EfficiencyRatio * (_fastConstant - _slowConstant) + _slowConstant;
+        smoothing *= smoothing;
+
+        Value = _seeded ? Value + smoothing * (value - Value) : value;
+        _seeded = true;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _closes.Clear();
+        _travel.Clear();
+        _previousClose = 0m;
+        _hasPrevious = false;
+        _seeded = false;
+        Value = 0m;
+        EfficiencyRatio = 0m;
+        Count = 0;
+    }
+}
