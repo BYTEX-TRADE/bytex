@@ -354,4 +354,19 @@ public class AdapterSdkTests
         LeverageGuard.EnsureGranted(null, [], "test");
         LeverageGuard.EnsureGranted(1m, [TestInstruments.BtcUsdt()], "test");
     }
+
+    [Fact]
+    public async Task Default_cancel_all_cancels_orders_on_another_venue_routed_to_this_client()
+    {
+        TradingRuntimeServices services = Services(out _, out Cache cache);
+        DefaultsExecutionClient client = new(services, TestIds.Binance);
+        LimitOrder routed = Open(cache, TestOrders.Limit("O-BYBIT", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000", "50000.00"));
+
+        await client.CancelAllOrdersAsync(
+            new CancelAllOrders(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdtBybit, OrderSide.Buy, null, Guid.NewGuid(), TestOrders.T0),
+            CancellationToken.None);
+
+        CancelOrder cancel = Assert.Single(client.Cancels);
+        Assert.Equal((routed.ClientOrderId, routed.VenueOrderId), (cancel.ClientOrderId, cancel.VenueOrderId));
+    }
 }
