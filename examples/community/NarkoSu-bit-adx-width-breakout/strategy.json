@@ -1,0 +1,396 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long only. Buys a close above the prior Donchian channel only when ADX confirms a directional trend (+DI above -DI, close above EMA50) and Bollinger width is expanding against its own 50-bar history (width z-score above zero). Risk-sized at 0.75% per trade, stop anchored under the Bollinger middle band minus 1 ATR, 2.5R target, breakeven trail after 1R, 240-bar time stop, 48-bar cooldown after a losing close.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bands:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "channel:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diUp:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "widthExpanding:a"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "diUp:out",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "trendOk:c"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "widthExpanding:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bands:middle",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bands:middle",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "narkosu-bit-adx-width-breakout",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "breakout",
+      "trend",
+      "volatility-expansion",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "ADX width breakout",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "channel",
+      "params": {
+        "excludeCurrent": true,
+        "period": {
+          "$param": "channelPeriod"
+        }
+      },
+      "type": "ind.donchian"
+    },
+    {
+      "id": "bands",
+      "params": {
+        "k": 2,
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "widthZ",
+      "params": {
+        "period": {
+          "$param": "widthLookback"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "breakout",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "adxStrong",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "diUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "widthExpanding",
+      "params": {
+        "op": "gt",
+        "value": 0
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 48
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "1"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Donchian channel (bars, current excluded)",
+      "max": "120",
+      "min": "10",
+      "name": "channelPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "ADX period",
+      "max": "50",
+      "min": "5",
+      "name": "adxPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Minimum ADX",
+      "max": "40",
+      "min": "10",
+      "name": "adxFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Trend EMA (bars)",
+      "max": "200",
+      "min": "20",
+      "name": "trendEma",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Bollinger width z-score lookback (bars)",
+      "max": "200",
+      "min": "20",
+      "name": "widthLookback",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "3",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.75"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "adxStrong",
+        "diUp",
+        "aboveTrend",
+        "widthExpanding",
+        "trendOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
