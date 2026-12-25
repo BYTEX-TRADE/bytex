@@ -831,7 +831,18 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         if (data is Annotation annotation)
         {
             _annotations.Add(annotation);
-            long cutoff = Clock.Timestamp.Value - (long)Config.AnnotationWindow.TotalSeconds * UnixNanos.NanosPerSecond;
+            long windowNanos;
+            if (Config.AnnotationWindow <= TimeSpan.Zero)
+            {
+                windowNanos = 0L;
+            }
+            else
+            {
+                double rawNanos = Config.AnnotationWindow.TotalSeconds * UnixNanos.NanosPerSecond;
+                windowNanos = rawNanos >= Clock.Timestamp.Value ? Clock.Timestamp.Value : (long)rawNanos;
+            }
+
+            long cutoff = Clock.Timestamp.Value - windowNanos;
             _annotations.RemoveAll(a => (a.TsEnd ?? a.EventTime).Value < cutoff);
             foreach (IAnnotationObserver observer in _annotationObservers)
             {

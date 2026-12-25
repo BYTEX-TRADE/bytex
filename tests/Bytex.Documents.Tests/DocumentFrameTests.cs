@@ -300,4 +300,34 @@ public class DocumentFrameTests
             strategy.Stop();
         }
     }
+
+    [Theory]
+    [InlineData(-5.0)]
+    [InlineData(288_000_000.0)]
+    public void Extreme_annotation_windows_do_not_evict_current_annotations(double minutes)
+    {
+        StrategyDocument d = Document(
+            [Node("prox", "event.proximity", new { before = 30, after = 30, minSeverity = "info" })],
+            [Wire("prox:near", "buy:trigger")]);
+        using BacktestEngine engine = Engine();
+        var bars = Fixtures.RandomWalkBars(Fixtures.BtcUsdt(), Fixtures.MinuteBars(Fixtures.BtcUsdt()), 5);
+        UnixNanos ts = bars[2].EventTime.AddNanos(-1);
+        Bytex.Documents.Annotations.Annotation ann = new(
+            Guid.NewGuid(), ts, ts, null,
+            [Bytex.Documents.Annotations.AnnotationScope.Global],
+            "news", Bytex.Documents.Annotations.AnnotationSeverity.Critical,
+            "Live event", null, null, "fixture");
+        engine.AddData(bars.Cast<IData>().Prepend(ann));
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = d,
+            StrategyId = new StrategyId("Doc-001"),
+            AnnotationWindow = TimeSpan.FromMinutes(minutes),
+        });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        Assert.Equal(true, strategy.LastValues["prox:near"]);
+        Assert.Equal(1m, strategy.LastValues["prox:count"]);
+    }
 }
