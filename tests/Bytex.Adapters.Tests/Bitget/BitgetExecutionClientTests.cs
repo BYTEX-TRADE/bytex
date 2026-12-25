@@ -1198,4 +1198,41 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Self_trade_legs_sharing_a_trade_id_are_each_recorded_once()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder buy = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        LimitOrder sell = rig.Orders.Limit(rig.Instrument, OrderSide.Sell, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(buy);
+        await rig.SubmitAsync(sell);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        string Frame(string orderId, string clientOid, string side, string tradeId) => $$"""
+            {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+             "data":[{"instId":"BTCUSDT","orderId":"{{orderId}}","clientOid":"{{clientOid}}","price":"50000",
+                      "size":"0.01","orderType":"limit","force":"gtc","side":"{{side}}","status":"filled",
+                      "baseVolume":"0.01","fillPrice":"50000","tradeId":"{{tradeId}}","tradeScope":"M",
+                      "fillFee":"-0.05","fillFeeCoin":"USDT","fillTime":"1790358274900","cTime":"1790358274804","uTime":"1790358274900"}],"ts":1790358274900}
+            """;
+
+        string buyLeg = Frame("101", buy.ClientOrderId.Value, "buy", "shared-trade-1");
+        string sellLeg = Frame("102", sell.ClientOrderId.Value, "sell", "shared-trade-1");
+
+        await rig.Session.SendTextAsync(buyLeg);
+        await rig.Session.SendTextAsync(buyLeg);
+        await rig.Session.SendTextAsync(sellLeg);
+        await rig.Session.SendTextAsync(sellLeg);
+        await rig.Session.SendTextAsync(Frame("101", buy.ClientOrderId.Value, "buy", "sync-trade-2"));
+
+        OrderFilled first = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        OrderFilled second = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        OrderFilled third = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+
+        Assert.Equal((buy.ClientOrderId, "shared-trade-1"), (first.ClientOrderId, first.TradeId.Value));
+        Assert.Equal((sell.ClientOrderId, "shared-trade-1"), (second.ClientOrderId, second.TradeId.Value));
+        Assert.Equal((buy.ClientOrderId, "sync-trade-2"), (third.ClientOrderId, third.TradeId.Value));
+    }
 }
