@@ -73,6 +73,11 @@ public static class BybitHistory
         // shared rule decides what belongs.
         long? from = start is { } widened ? Math.Max(0, widened.ToMilliseconds() - intervalMs) : null;
         long to = Math.Min((end ?? now).ToMilliseconds(), now.ToMilliseconds());
+        if (start is { } firstBound && (firstBound > now || (end is { } lastBound && firstBound > lastBound)))
+        {
+            return [];
+        }
+
         HashSet<long> seen = [];
         while (count > 0 && to >= (from ?? 0) && (from.HasValue || bars.Count < count))
         {

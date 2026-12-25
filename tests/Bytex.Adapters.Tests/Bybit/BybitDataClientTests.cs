@@ -486,6 +486,32 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Bar_history_short_circuits_inverted_and_future_windows_without_http_calls()
+    {
+        await using Rig rig = new(barsAtVenue: 10);
+        await rig.Client.Instruments.LoadAllAsync(CancellationToken.None);
+        using BybitHttp http = new(new BybitDataClientConfig { BaseUrlHttp = rig.Server.HttpBase, ProductType = BybitProductType.Linear });
+        var instrument = rig.Client.Instruments.Find(_candleSeries.MarketKey)!;
+        UnixNanos now = UnixNanos.FromMilliseconds(OpenOf(5));
+
+        IReadOnlyList<Bar> inverted = await BybitHistory.FetchBarsAsync(
+            http, instrument, _candleSeries,
+            UnixNanos.FromMilliseconds(OpenOf(3) + 60_000),
+            UnixNanos.FromMilliseconds(OpenOf(3)),
+            10, now);
+
+        IReadOnlyList<Bar> future = await BybitHistory.FetchBarsAsync(
+            http, instrument, _candleSeries,
+            UnixNanos.FromMilliseconds(OpenOf(5) + 60_000),
+            null,
+            10, now);
+
+        Assert.Empty(inverted);
+        Assert.Empty(future);
+        Assert.Empty(rig.Server.RequestsTo("/v5/market/kline"));
+    }
+
+    [Fact]
     public async Task Recent_trades_arrive_newest_first_and_are_returned_oldest_first()
     {
         await using Rig rig = new();
