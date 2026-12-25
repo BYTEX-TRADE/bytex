@@ -699,6 +699,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         }
 
         decimal touch = side[0].Dec(HyperliquidChannels.Price);
+        if (touch <= 0m)
+        {
+            throw new NotSupportedException($"Hyperliquid published a non-positive {(isBuy ? "ask" : "bid")} price for {asset.Coin}, so a market order cannot cross");
+        }
+
         return isBuy
             ? touch * (1m + HyperliquidVenue.MarketOrderSlippage)
             : touch * (1m - HyperliquidVenue.MarketOrderSlippage);
