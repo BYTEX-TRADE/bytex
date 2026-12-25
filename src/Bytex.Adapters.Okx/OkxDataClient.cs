@@ -575,11 +575,17 @@ public sealed class OkxDataClient : DataClientBase
 
                 foreach (JsonElement level in d.GetProperty(side).EnumerateArray())
                 {
+                    decimal price = level[0].DecValue();
                     decimal size = level[1].DecValue();
+                    if (price <= 0m || (snapshot && size <= 0m))
+                    {
+                        continue;
+                    }
+
                     deltas.Add(new OrderBookDelta(
                         instrument.Id,
-                        size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
-                        new BookOrder(bookSide, instrument.MakePrice(level[0].DecValue()), OkxVenue.FromVenueSize(instrument, size), ++orderId),
+                        size <= 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
+                        new BookOrder(bookSide, instrument.MakePrice(price), OkxVenue.FromVenueSize(instrument, Math.Max(0m, size)), ++orderId),
                         RecordFlags.None,
                         sequence,
                         ts,
