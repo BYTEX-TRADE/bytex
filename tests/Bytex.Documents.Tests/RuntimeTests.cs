@@ -58,6 +58,44 @@ public sealed class RuntimeTests
     }
 
     [Fact]
+    public void Fired_once_document_does_not_trade_again_after_a_restart_from_its_saved_state()
+    {
+        StrategyDocument doc = Fixtures.Example("ema-cross") with { Repeat = new RepeatSettings { Enabled = false } };
+        (BacktestResult result, DocumentStrategy completed) = Fixtures.RunBacktest(doc);
+        Assert.Equal(1, result.TotalPositions);
+        Assert.Equal("finished", completed.StopReason);
+
+        DocumentStrategy restarted = Fixtures.RunWithSavedState(doc, completed.Save(), bars: 3000);
+
+        Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "order");
+        Assert.Equal("finished", restarted.StopReason);
+    }
+
+    [Fact]
+    public void Fired_once_state_saved_before_the_position_closes_still_runs_after_a_restart()
+    {
+        StrategyDocument doc = Fixtures.Example("ema-cross") with { Repeat = new RepeatSettings { Enabled = false } };
+        (_, DocumentStrategy waiting) = Fixtures.RunBacktest(doc, bars: 5);
+        Assert.Null(waiting.StopReason);
+
+        DocumentStrategy restarted = Fixtures.RunWithSavedState(doc, waiting.Save(), bars: 3000);
+
+        Assert.Contains(restarted.Decisions, d => d.Kind == "order");
+    }
+
+    [Fact]
+    public void A_completed_state_runs_again_once_the_document_is_set_to_repeat()
+    {
+        StrategyDocument once = Fixtures.Example("ema-cross") with { Repeat = new RepeatSettings { Enabled = false } };
+        (_, DocumentStrategy completed) = Fixtures.RunBacktest(once);
+
+        DocumentStrategy restarted = Fixtures.RunWithSavedState(Fixtures.Example("ema-cross"), completed.Save(), bars: 3000);
+
+        Assert.Contains(restarted.Decisions, d => d.Kind == "order");
+        Assert.Null(restarted.StopReason);
+    }
+
+    [Fact]
     public void Provider_creates_a_strategy_from_a_definition()
     {
         PluginRegistry registry = new();

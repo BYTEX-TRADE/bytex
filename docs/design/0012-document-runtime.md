@@ -51,9 +51,10 @@ say what the strategy did and why without reading its graph.
 
 ### It survives a restart
 
-`OnSave` and `OnLoad` persist the phase, the bar index and the state of the
-nodes that carry state - tracked orders, latches, counters, managed exits - so a
-sandbox or live node restarts where it left off rather than flat and blind. On
+`OnSave` and `OnLoad` persist the phase, the bar index, whether a fired-once run
+has completed and the state of the nodes that carry state - tracked orders,
+latches, counters, managed exits - so a sandbox or live node restarts where it
+left off rather than flat and blind, and a completed run does not trade again. On
 start a document asks for recent closed bars and replays them without placing
 anything, so a strategy with a 200-bar lookback is ready on its first live bar
 instead of two days later.
