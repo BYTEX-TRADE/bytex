@@ -284,6 +284,13 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     private void HandleMatch(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, Instrument instrument, UnixNanos ts)
     {
+        decimal matchSize = o.Dec("matchSize");
+        decimal matchPrice = o.Dec("matchPrice");
+        if (matchSize <= 0m || matchPrice <= 0m)
+        {
+            return;
+        }
+
         string tradeId = o.Str("tradeId");
         if (tradeId.Length > 0)
         {
@@ -296,8 +303,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             }
         }
 
-        Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("matchSize"));
-        Price price = instrument.MakePrice(o.Dec("matchPrice"));
+        Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, matchSize);
+        Price price = instrument.MakePrice(matchPrice);
         OrderSide side = o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
         LiquiditySide liquidity = Json.Liquidity(o);
 

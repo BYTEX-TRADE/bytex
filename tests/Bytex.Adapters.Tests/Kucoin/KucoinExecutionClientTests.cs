@@ -871,4 +871,72 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Zero_size_or_price_match_frames_are_ignored_and_do_not_poison_trade_dedup()
+    {
+        await using Rig spot = await new Rig().ConnectAsync();
+        LimitOrder spotOrder = spot.Track(spot.Orders.Limit(spot.Instrument.Id, OrderSide.Buy, spot.Qty(1m), spot.Px(50_000m)));
+        TrackedOrders.Accept(spotOrder, spot.Client.AccountId, "spot-m-1");
+
+        await spot.Session.SendTextAsync(KucoinPayloads.OrderChange(spotOrder.ClientOrderId.Value, "match", "match",
+            ",\"tradeId\":\"T-1\",\"liquidity\":\"maker\",\"matchPrice\":\"50000\",\"matchSize\":\"0\""));
+        await spot.Session.SendTextAsync(KucoinPayloads.OrderChange(spotOrder.ClientOrderId.Value, "match", "match",
+            ",\"tradeId\":\"T-2\",\"liquidity\":\"maker\",\"matchPrice\":\"0\",\"matchSize\":\"0.2\""));
+        await spot.Session.SendTextAsync(KucoinPayloads.OrderChange(spotOrder.ClientOrderId.Value, "match", "match",
+            ",\"tradeId\":\"T-1\",\"liquidity\":\"maker\",\"matchPrice\":\"50000\",\"matchSize\":\"0.2\""));
+
+        OrderFilled spotFill = await spot.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(("T-1", 0.2m, 50_000m), (spotFill.TradeId.Value, spotFill.LastQty.Value, spotFill.LastPx.Value));
+
+        LoopbackServer? futServer = null;
+        Routes futRoutes = new Routes()
+            .On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts)
+            .On("POST", "/api/v1/bullet-private", _ => StubResponse.Json(KucoinPayloads.Bullet(futServer!.WsBase, "fut-m-token")))
+            .On("GET", "/api/v1/account-overview", KucoinPayloads.Envelope("""{"accountEquity":100000.0,"availableBalance":99000.0,"currency":"USDT"}"""));
+        await using LoopbackServer server = futServer = new LoopbackServer(futRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinFuturesExecutionClient futures = new(new ClientId("KUCOIN"), new KucoinExecutionClientConfig
+        {
+            ProductType = KucoinProductType.Futures,
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            ApiPassphrase = Passphrase,
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingExecutionSink futSink = new();
+            futures.AttachSink(futSink);
+            await futures.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession futSession = await server.NextSessionAsync();
+            await futSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            Instrument contract = futures.Instruments.Find(MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"))!;
+            OrderFactory futOrders = new(runtime.Services.ModuleHostId, Rig.Strategy, runtime.Clock);
+            LimitOrder futOrder = futOrders.Limit(contract.Id, OrderSide.Buy, contract.MakeQuantity(0.05m), contract.MakePrice(84_000m));
+            TrackedOrders.Accept(futOrder, futures.AccountId, "fut-m-1");
+            runtime.TradingRuntime.Cache.AddOrder(futOrder);
+
+            string FutMatch(string tradeId, string size, string price) => $$$"""
+                {"topic":"/contractMarket/tradeOrders","type":"message","subject":"orderChange","data":
+                 {"symbol":"XBTUSDTM","orderType":"limit","side":"buy","orderId":"fut-m-1",
+                  "clientOid":"{{{futOrder.ClientOrderId.Value}}}","type":"match","status":"match","matchSize":"{{{size}}}",
+                  "matchPrice":"{{{price}}}","liquidity":"maker","tradeId":"{{{tradeId}}}","ts":1729177117878000000}}
+                """;
+
+            await futSession.SendTextAsync(FutMatch("FT-1", "0", "84000"));
+            await futSession.SendTextAsync(FutMatch("FT-2", "10", "0"));
+            await futSession.SendTextAsync(FutMatch("FT-1", "10", "84000"));
+
+            OrderFilled futFill = await futSink.NextOrderEventAsync<OrderFilled>();
+            Assert.Equal(("FT-1", 0.01m, 84_000m), (futFill.TradeId.Value, futFill.LastQty.Value, futFill.LastPx.Value));
+        }
+        finally
+        {
+            await futures.DisconnectAsync(CancellationToken.None);
+            futures.Dispose();
+        }
+    }
 }
