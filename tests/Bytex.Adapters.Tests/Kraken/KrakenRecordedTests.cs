@@ -237,6 +237,34 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Private_futures_messages_with_a_conflicting_instrument_do_not_mutate_the_cached_order()
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("901");
+        string id = order.ClientOrderId.Value;
+        await f.Account($$$"""
+            {"feed":"open_orders","reason":"edited_by_user","order":
+             {"instrument":"PF_ETHUSD","cli_ord_id":"{{{id}}}","order_id":"902","qty":1,"limit_price":2100}}
+            """);
+        await f.Account($$$"""
+            {"feed":"open_orders","is_cancel":true,"reason":"cancelled_by_user","order":
+             {"instrument":"PF_ETHUSD","cli_ord_id":"{{{id}}}","order_id":"902"}}
+            """);
+        string fill = $$$"""
+            {"feed":"fills","fills":[{"instrument":"PF_XBTUSD","cli_ord_id":"{{{id}}}",
+             "order_id":"901","fill_id":"F1","qty":0.1,"price":50200,"buy":true}]}
+            """;
+        await f.Account(fill.Replace("PF_XBTUSD", "PF_ETHUSD", StringComparison.Ordinal));
+        Assert.Empty(f.Sink.AllOrderEvents);
+
+        await f.Account(fill);
+        var accepted = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(order.MarketKey, accepted.MarketKey);
+        Assert.Equal(new TradeId("F1"), accepted.TradeId);
+    }
+
+    [Fact]
     public async Task Removing_an_order_by_venue_id_distinguishes_cancellation_from_completion()
     {
         using Fixture f = new(true);

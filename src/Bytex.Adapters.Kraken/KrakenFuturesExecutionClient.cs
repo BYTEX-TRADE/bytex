@@ -388,16 +388,27 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         // Completion by execution belongs to the fills stream, never cancel it here.
         JsonElement entry = nested ? single : root;
         if (reason != "full_fill" && entry.Str("order_id") is { Length: > 0 } venueId &&
-            OrderPlacedHere(entry.Str("cli_ord_id"), venueId) is { IsClosed: false } owned)
+            StreamOrder(entry) is { IsClosed: false } owned)
         {
             GenerateOrderCanceled(owned.StrategyId, owned.MarketKey, owned.ClientOrderId,
                 new VenueOrderId(venueId), entry.Has("time") ? entry.Ms("time") : Clock.Timestamp);
         }
     }
 
+    private Order? StreamOrder(JsonElement row)
+    {
+        Order? order = OrderPlacedHere(row.Str("cli_ord_id"), row.Str("order_id"));
+        if (order is not null && row.Str("instrument") is { Length: > 0 } symbol && symbol != Raw(order.MarketKey))
+        {
+            return null;
+        }
+
+        return order;
+    }
+
     private void ReportOrder(JsonElement o, string reason)
     {
-        if (OrderPlacedHere(o.Str("cli_ord_id"), o.Str("order_id")) is not { IsClosed: false } order) { return; }
+        if (StreamOrder(o) is not { IsClosed: false } order) { return; }
         VenueOrderId id = new(o.Str("order_id"));
         var ts = o.Has("time") ? o.Ms("time") : Clock.Timestamp;
         if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
@@ -426,7 +437,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
         foreach (JsonElement f in fills.EnumerateArray())
         {
-            if (OrderPlacedHere(f.Str("cli_ord_id"), f.Str("order_id")) is not { } order
+            if (StreamOrder(f) is not { } order
                 || Find(order.MarketKey) is not { } instrument)
             {
                 continue;
