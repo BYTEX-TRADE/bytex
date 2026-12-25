@@ -95,6 +95,24 @@ public class ModelJsonTests
     }
 
     [Fact]
+    public void Money_json_preserves_a_finer_settlement_scale_without_changing_the_registry()
+    {
+        Currency usd = Currency.FromCode("USD");
+        Currency settlement = new(usd.Code, 6, usd.IsoCode, usd.Name, usd.Type);
+        Money fee = new(0.004125m, settlement);
+
+        string json = BytexJson.Serialize(fee);
+        Assert.Equal("\"0.004125 USD\"", json);
+        Money restored = BytexJson.Deserialize<Money>(json);
+
+        Assert.Equal(fee.Amount, restored.Amount);
+        Assert.True(settlement.IsSameDefinition(restored.Currency));
+        Assert.Equal(json, BytexJson.Serialize(restored));
+        Assert.Same(usd, Currency.FromCode("USD"));
+        Assert.Equal(0m, Money.Parse("0.004125 USD").Amount);
+    }
+
+    [Fact]
     public void Currency_is_written_as_its_code_and_resolved_from_the_registry()
     {
         Assert.Equal("\"BTC\"", BytexJson.Serialize(Currencies.BTC));
