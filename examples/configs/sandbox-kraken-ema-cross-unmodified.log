@@ -1,0 +1,14 @@
+09:53:03.702 info: Bytex.Core.Engines.MarketDataService[0] Registered data client KRAKEN
+09:53:03.830 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client KRAKEN-SANDBOX for KRAKEN
+09:53:04.028 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+09:53:04.030 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+09:53:05.861 info: Bytex.Adapters.Kraken.KrakenDataClient[0] WebSocket connected to wss://ws.kraken.com/v2
+09:53:05.866 info: Bytex.Core.Engines.MarketDataService[0] Data client KRAKEN connected
+09:53:05.901 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked KRAKEN for the book of bx-market:v2/KRAKEN/BTC-USD: this node's paper venue matches against it
+09:53:05.925 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=KRAKEN-SANDBOX, type=Cash, base=None, balances=[100000.00 USD, 1.00000000 BTC])
+09:53:05.973 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client KRAKEN-SANDBOX connected
+09:53:05.975 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance d9884dd35d8b41fda11ef3eece88763c)
+09:53:05.993 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+09:53:05.995 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+09:54:05.998 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1750 processed, orders open 0, positions open 0, data 1742, events 1
+09:54:17.305 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
