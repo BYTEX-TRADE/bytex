@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Winwinya.LiquiditySweepIfvg</AssemblyName>
+    <RootNamespace>Winwinya.Strategies</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Standalone defaults so the project also builds outside the Bytex repo;
+         inside the repo, Directory.Build.props supplies the same values. -->
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Path assumes this folder lives at examples/community/<name>/ in the Bytex repo. -->
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+  </ItemGroup>
+
+</Project>
