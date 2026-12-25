@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-stopmarket-breakout-trail",
+  "name": "Stop-Market Range-High Breakout + Standalone ATR Trail & Order Cap",
+  "description": "Places a resting stop-market buy order two ticks above the 20-bar rolling range high (with 8-bar automatic expiry) whenever Aroon directional dominance, Double EMA trend, and Money Flow Index confirm bullish pressure, layering a standalone act.trail node over risk.exit once profit reaches +1.6R.",
+  "metadata": {
+    "tags": ["stop-market", "range-breakout", "act-trail", "aroon", "dema", "mfi", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "rangeLookback", "type": "int", "label": "Breakout range lookback", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "aroonMin", "type": "decimal", "label": "Minimum Aroon oscillator", "value": "35", "min": "0", "max": "80", "step": "5" },
+    { "name": "demaPeriod", "type": "int", "label": "DEMA period", "value": "34", "min": "10", "max": "120", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI threshold", "value": "52", "min": "30", "max": "75", "step": "1" },
+    { "name": "cancelBars", "type": "int", "label": "Cancel unfilled stop-entry after bars", "value": "8", "min": "1", "max": "20", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial protective stop (ATR)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.8", "min": "1.5", "max": "5.0", "step": "0.1" },
+    { "name": "trailEnableR", "type": "decimal", "label": "Enable standalone act.trail at (R)", "value": "1.6", "min": "0.5", "max": "3.0", "step": "0.1" },
+    { "name": "trailAtr", "type": "decimal", "label": "Standalone act.trail ATR distance", "value": "5.0", "min": "1.5", "max": "8.0", "step": "0.5" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "aroon", "type": "ind.aroon", "params": { "period": 25 } },
+    { "id": "dema", "type": "ind.dema", "params": { "period": { "$param": "demaPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aroonBull", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "aroonMin" } } },
+    { "id": "aboveDema", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "mfiBull", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "mfiMin" } } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "maxOrd", "type": "risk.maxOrders", "params": { "max": 3 } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "stopBuy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "stopMarket",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "offset": { "unit": "ticks", "value": "2" },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": { "$param": "cancelBars" },
+        "tag": "stopmarket-breakout"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": false, "afterR": "1.0", "to": "breakeven", "value": "0" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    },
+    { "id": "inProfitTrail", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "trailEnableR" } } },
+    { "id": "atrTrailer", "type": "act.trail", "params": { "distance": { "unit": "atr", "value": { "$param": "trailAtr" } } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "aroon:bars" },
+    { "from": "bars:bars", "to": "dema:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "aroon:value", "to": "aroonBull:a" },
+    { "from": "bars:close", "to": "aboveDema:a" },
+    { "from": "dema:value", "to": "aboveDema:b" },
+    { "from": "mfi:value", "to": "mfiBull:a" },
+    { "from": "aroonBull:out", "to": "setupOk:a" },
+    { "from": "aboveDema:out", "to": "setupOk:b" },
+    { "from": "mfiBull:out", "to": "setupOk:c" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "maxOrd:ok", "to": "entryGate:d" },
+    { "from": "entryGate:out", "to": "stopBuy:trigger" },
+    { "from": "range:high", "to": "stopBuy:price" },
+    { "from": "stopBuy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "protect:rMultiple", "to": "inProfitTrail:a" },
+    { "from": "inProfitTrail:out", "to": "atrTrailer:enable" },
+    { "from": "bars:close", "to": "atrTrailer:reference" },
+    { "from": "atr:value", "to": "atrTrailer:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
