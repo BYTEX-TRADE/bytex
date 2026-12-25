@@ -44,7 +44,8 @@ internal sealed class ArchiveJournal(IObjectStore store)
                 ValidateObjectKey(prefix, segment.ObjectKey);
                 if (segment.Start > segment.End || segment.Rows is < 1 or > MarketArchive.MaxRowsPerFile
                     || segment.Bytes < 1 || segment.Ordinal != i || segment.Sha256 is null
-                    || segment.Sha256.Length != 64 || !segment.Sha256.All(Uri.IsHexDigit))
+                    || segment.Sha256.Length != 64 || !segment.Sha256.All(Uri.IsHexDigit)
+                    || (i > 0 && segment.Start < commit.Segments[i - 1].End))
                 {
                     throw new InvalidDataException($"Invalid segment metadata: {file.Key}");
                 }

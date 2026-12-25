@@ -225,6 +225,31 @@ public sealed class ArchiveIntegrityTests
         Assert.Equal(new[] { oldRate, 1e-24m }, (await archive.FundingRatesAsync(Sample.Btc)).Select(t => t.Rate));
     }
 
+    [Fact]
+    public async Task Non_monotonic_segment_ranges_within_a_single_commit_are_rejected()
+    {
+        IObjectStore store = new MemoryObjectStore();
+        MarketArchive archive = new(store, maxRowsPerFile: 1);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1), Sample.Quote(2)]);
+
+        string commitKey = Assert.Single(store.List("quotes"), o => o.Key.Contains("/commits/", StringComparison.Ordinal)).Key;
+        JsonNode manifest = JsonNode.Parse(store.ReadText(commitKey))!;
+        JsonArray segments = manifest["Segments"]!.AsArray();
+        Assert.Equal(2, segments.Count);
+
+        JsonObject first = segments[0]!.AsObject().DeepClone().AsObject();
+        JsonObject second = segments[1]!.AsObject().DeepClone().AsObject();
+        second["Ordinal"] = 0;
+        first["Ordinal"] = 1;
+        segments[0] = second;
+        segments[1] = first;
+        await store.WriteTextAsync(commitKey, manifest.ToJsonString());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.QuoteTicksAsync(Sample.Btc));
+        CatalogProblem problem = Assert.Single(archive.Check());
+        Assert.Equal("manifest", problem.File);
+    }
+
     public sealed class EarlierFunding
     {
         public long EventTime { get; set; }
