@@ -1,0 +1,759 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-fib-vwap-cmo-trend",
+  "name": "Fibonacci Impulse-Zone & Daily VWAP-Band Momentum Trend with Golden-Ratio Exit (2-Phase Pure Document v2.0)",
+  "description": "Long-only 2-phase finite-state-machine structural trend strategy (scan -> manage) in pure BYTEX Strategy Document v2.0. Projects dynamic Fibonacci retracement levels (level.fib: r236, r618, r786) across the 60-bar completed range (level.range) inside an efficient 120-bar Linear Regression macro uptrend (ind.linreg: slope > 0, rSquared >= 0.20, close > linreg:value). Enters via either a flow.latch-gated reclaim of the upper 23.6% Fibonacci impulse zone (close > fib:r236 after dipping <= fib:r236) or a fresh 60-bar range breakout, confirmed by unsmoothed Chande Momentum (CMO(14) >= 15), 4-day Rate of Change (ROC(24) >= 1.5%), and daily institutional VWAP band positioning (vwapBands:vwap < close <= vwapBands:upper at 2.0 sigma to avoid intraday blow-off chases). Sizes via volatility-normalized riskPercent (2.5% risked to a 3.5x ATR initial stop, capped at 90% balance), locks fee-buffered breakeven (1.005x avgEntry) at +2.0R via act.moveStop, harvests 25% partial profit at +2.5R via act.scaleOut, trails a deep protective floor 0.5x ATR below fib:r786 via flow.latch-armed act.trail after +1.5R, and actively exits trends via act.close when price breaks below the 61.8% Golden Ratio support (fib:r618) with negative CMO (< 0) for 2 consecutive 4h closes.",
+  "metadata": {
+    "tags": [
+      "fibonacci",
+      "vwap-bands",
+      "cmo",
+      "roc",
+      "linear-regression",
+      "scale-out",
+      "golden-ratio-exit",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "fibonacci-structural-trend",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rangeLookback",
+      "type": "int",
+      "label": "Fibonacci structural range lookback (4h bars)",
+      "value": "60",
+      "min": "20",
+      "max": "180",
+      "step": "10"
+    },
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Macro linear regression period (4h bars)",
+      "value": "120",
+      "min": "40",
+      "max": "300",
+      "step": "10"
+    },
+    {
+      "name": "minRSquared",
+      "type": "decimal",
+      "label": "Minimum macro regression R-squared (anti-chop)",
+      "value": "0.20",
+      "min": "0.05",
+      "max": "0.80",
+      "step": "0.05"
+    },
+    {
+      "name": "vwapBandK",
+      "type": "decimal",
+      "label": "Daily VWAP upper anti-chase band (sigma)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "vwapDevPeriod",
+      "type": "int",
+      "label": "Daily VWAP deviation window (4h bars/day)",
+      "value": "6",
+      "min": "2",
+      "max": "24",
+      "step": "1"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "Chande Momentum Oscillator period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "cmoMinEntry",
+      "type": "decimal",
+      "label": "Minimum CMO momentum on entry",
+      "value": "15",
+      "min": "0",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "rocPeriod",
+      "type": "int",
+      "label": "Rate of Change impulse period (bars)",
+      "value": "24",
+      "min": "6",
+      "max": "72",
+      "step": "6"
+    },
+    {
+      "name": "rocMinPct",
+      "type": "decimal",
+      "label": "Minimum 4-day Rate of Change impulse (%)",
+      "value": "1.5",
+      "min": "0.0",
+      "max": "10.0",
+      "step": "0.5"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial hard stop distance (ATR multiple)",
+      "value": "3.5",
+      "min": "1.5",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Arm Fib-78.6 protective trail after profit (R)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailBufferAtr",
+      "type": "decimal",
+      "label": "Trail buffer below Fib 78.6% support (ATR)",
+      "value": "0.5",
+      "min": "0.0",
+      "max": "2.5",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock profit threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "scaleOutR",
+      "type": "decimal",
+      "label": "Partial profit scale-out threshold (R)",
+      "value": "2.5",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "scaleOutPct",
+      "type": "decimal",
+      "label": "Partial take-profit scale-out fraction (%)",
+      "value": "25",
+      "min": "10",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "fibExitHoldBars",
+      "type": "int",
+      "label": "Consecutive bars below Fib 61.8% + CMO < 0 to exit",
+      "value": "2",
+      "min": "1",
+      "max": "8",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "range60",
+      "type": "level.range",
+      "params": {
+        "lookback": { "$param": "rangeLookback" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "fib",
+      "type": "level.fib",
+      "params": {
+        "direction": "up"
+      }
+    },
+    {
+      "id": "vwapBands",
+      "type": "level.vwapBands",
+      "params": {
+        "k": { "$param": "vwapBandK" },
+        "period": { "$param": "vwapDevPeriod" }
+      }
+    },
+    {
+      "id": "linregMacro",
+      "type": "ind.linreg",
+      "params": {
+        "period": { "$param": "linregPeriod" }
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": { "$param": "cmoPeriod" }
+      }
+    },
+    {
+      "id": "roc",
+      "type": "ind.roc",
+      "params": {
+        "period": { "$param": "rocPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrMult" }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "macroSlopeUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "macroSlopeDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": "0"
+      }
+    },
+    {
+      "id": "macroFitOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "minRSquared" }
+      }
+    },
+    {
+      "id": "aboveLinreg",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "macroGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "belowFib236",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "retraceLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "aboveFib236",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "fibReclaim",
+      "type": "cond.all"
+    },
+    {
+      "id": "rangeBreakout",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "priceTrigger",
+      "type": "cond.any"
+    },
+    {
+      "id": "inVwapUpperBand",
+      "type": "cond.inBand",
+      "params": {
+        "inclusive": true
+      }
+    },
+    {
+      "id": "cmoBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "cmoMinEntry" }
+      }
+    },
+    {
+      "id": "rocBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "rocMinPct" }
+      }
+    },
+    {
+      "id": "momentumVwapGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "trendEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "FIB_VWAP_CMO_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "trailAfterR" }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "aboveFib786",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trailEnable",
+      "type": "cond.all"
+    },
+    {
+      "id": "fibFloorTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": { "$param": "trailBufferAtr" }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "beLockR" }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "tpReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "scaleOutR" }
+      }
+    },
+    {
+      "id": "tpOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "scaleOut1",
+      "type": "act.scaleOut",
+      "params": {
+        "fraction": { "$param": "scaleOutPct" }
+      }
+    },
+    {
+      "id": "belowFib618",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "cmoBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "fibBreakdown",
+      "type": "cond.all"
+    },
+    {
+      "id": "fibBreakdownHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": { "$param": "fibExitHoldBars" }
+      }
+    },
+    {
+      "id": "fibStructExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range60:bars" },
+    { "from": "range60:high", "to": "fib:high" },
+    { "from": "range60:low", "to": "fib:low" },
+    { "from": "bars:bars", "to": "vwapBands:bars" },
+    { "from": "bars:bars", "to": "linregMacro:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "roc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "pos:avgEntry", "to": "breakevenPx:a" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "linregMacro:slope", "to": "macroSlopeUp:a" },
+    { "from": "linregMacro:slope", "to": "macroSlopeDown:a" },
+    { "from": "linregMacro:rSquared", "to": "macroFitOk:a" },
+    { "from": "bars:close", "to": "aboveLinreg:a" },
+    { "from": "linregMacro:value", "to": "aboveLinreg:b" },
+    { "from": "macroSlopeUp:out", "to": "macroGate:a" },
+    { "from": "macroFitOk:out", "to": "macroGate:b" },
+    { "from": "aboveLinreg:out", "to": "macroGate:c" },
+    { "from": "linregMacro:ready", "to": "macroGate:d" },
+
+    { "from": "bars:close", "to": "belowFib236:a" },
+    { "from": "fib:r236", "to": "belowFib236:b" },
+    { "from": "belowFib236:out", "to": "retraceLatch:set" },
+    { "from": "macroSlopeDown:out", "to": "retraceLatch:reset" },
+
+    { "from": "bars:close", "to": "aboveFib236:a" },
+    { "from": "fib:r236", "to": "aboveFib236:b" },
+    { "from": "retraceLatch:out", "to": "fibReclaim:a" },
+    { "from": "aboveFib236:out", "to": "fibReclaim:b" },
+    { "from": "range60:ready", "to": "fibReclaim:c" },
+
+    { "from": "bars:close", "to": "rangeBreakout:a" },
+    { "from": "range60:high", "to": "rangeBreakout:b" },
+    { "from": "fibReclaim:out", "to": "priceTrigger:a" },
+    { "from": "rangeBreakout:out", "to": "priceTrigger:b" },
+
+    { "from": "bars:close", "to": "inVwapUpperBand:value" },
+    { "from": "vwapBands:vwap", "to": "inVwapUpperBand:lower" },
+    { "from": "vwapBands:upper", "to": "inVwapUpperBand:upper" },
+    { "from": "cmo:value", "to": "cmoBull:a" },
+    { "from": "roc:value", "to": "rocBull:a" },
+    { "from": "inVwapUpperBand:out", "to": "momentumVwapGate:a" },
+    { "from": "vwapBands:ready", "to": "momentumVwapGate:b" },
+    { "from": "cmoBull:out", "to": "momentumVwapGate:c" },
+    { "from": "rocBull:out", "to": "momentumVwapGate:d" },
+
+    { "from": "priceTrigger:out", "to": "trendEntry:a" },
+    { "from": "macroGate:out", "to": "trendEntry:b" },
+    { "from": "momentumVwapGate:out", "to": "trendEntry:c" },
+    { "from": "riskOk:out", "to": "trendEntry:d" },
+
+    { "from": "trendEntry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "trailArmed:a" },
+    { "from": "trailArmed:out", "to": "trailLatch:set" },
+    { "from": "bars:close", "to": "aboveFib786:a" },
+    { "from": "fib:r786", "to": "aboveFib786:b" },
+    { "from": "trailLatch:out", "to": "trailEnable:a" },
+    { "from": "aboveFib786:out", "to": "trailEnable:b" },
+    { "from": "trailEnable:out", "to": "fibFloorTrail:enable" },
+    { "from": "fib:r786", "to": "fibFloorTrail:reference" },
+    { "from": "atr:value", "to": "fibFloorTrail:atr" },
+
+    { "from": "protect:rMultiple", "to": "beReached:a" },
+    { "from": "beReached:out", "to": "beOnce:in" },
+    { "from": "beOnce:out", "to": "moveStopBe:trigger" },
+    { "from": "breakevenPx:value", "to": "moveStopBe:price" },
+
+    { "from": "protect:rMultiple", "to": "tpReached:a" },
+    { "from": "tpReached:out", "to": "tpOnce:in" },
+    { "from": "tpOnce:out", "to": "scaleOut1:trigger" },
+
+    { "from": "bars:close", "to": "belowFib618:a" },
+    { "from": "fib:r618", "to": "belowFib618:b" },
+    { "from": "cmo:value", "to": "cmoBear:a" },
+    { "from": "belowFib618:out", "to": "fibBreakdown:a" },
+    { "from": "cmoBear:out", "to": "fibBreakdown:b" },
+    { "from": "fibBreakdown:out", "to": "fibBreakdownHeld:in" },
+    { "from": "fibBreakdownHeld:out", "to": "fibStructExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for Fibonacci impulse-zone reclaim & daily VWAP-band momentum alignment",
+      "nodes": [
+        "macroSlopeUp",
+        "macroSlopeDown",
+        "macroFitOk",
+        "aboveLinreg",
+        "macroGate",
+        "belowFib236",
+        "retraceLatch",
+        "aboveFib236",
+        "fibReclaim",
+        "rangeBreakout",
+        "priceTrigger",
+        "inVwapUpperBand",
+        "cmoBull",
+        "rocBull",
+        "momentumVwapGate",
+        "trendEntry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage 25% scale-out, BE lock, Fib-78.6 floor trail & Golden-Ratio 61.8% structural close",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "aboveFib786",
+        "trailEnable",
+        "fibFloorTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "tpReached",
+        "tpOnce",
+        "scaleOut1",
+        "belowFib618",
+        "cmoBear",
+        "fibBreakdown",
+        "fibBreakdownHeld",
+        "fibStructExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
