@@ -375,6 +375,44 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(0.75m, ((OrderUpdated)rig.Sink.AllOrderEvents[1]).Quantity.Value);
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order")]
+    [InlineData(BinanceAccountType.CoinMFutures, "/dapi/v1/order")]
+    public async Task Futures_modification_without_command_venue_order_id_preserves_order_and_response_venue_order_id(
+        BinanceAccountType type,
+        string path)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("PUT", path, AckJson);
+        Order order = rig.Orders.Limit(
+            rig.Instrument.Id,
+            OrderSide.Buy,
+            type == BinanceAccountType.CoinMFutures ? rig.Qty(1m) : rig.Qty(0.5m),
+            rig.Px(25_000.1m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "28");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        ModifyOrder command = new(
+            rig.TradingRuntime.Services.ModuleHostId,
+            BinanceExecRig.Strategy,
+            order.MarketKey,
+            order.ClientOrderId,
+            null,
+            type == BinanceAccountType.CoinMFutures ? rig.Qty(2m) : rig.Qty(0.75m),
+            rig.Px(24_900m),
+            null,
+            null,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderPendingUpdate pending = Assert.IsType<OrderPendingUpdate>(rig.Sink.AllOrderEvents[0]);
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(rig.Sink.AllOrderEvents[1]);
+        Assert.Equal(new VenueOrderId("28"), pending.VenueOrderId);
+        Assert.Equal(new VenueOrderId("28"), updated.VenueOrderId);
+    }
+
     [Fact]
     public async Task Modifying_anything_but_a_limit_order_is_refused_locally()
     {
