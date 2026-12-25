@@ -417,4 +417,18 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(new Venue("BINANCE"), rig.Client.Venue);
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Futures_iceberg_orders_are_rejected_locally_instead_of_exposing_full_quantity()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("POST", "/fapi/v1/order", AckJson);
+        Order order = Build(rig, "limit-iceberg");
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.Requests);
+    }
 }

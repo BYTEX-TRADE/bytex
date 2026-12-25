@@ -643,6 +643,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return null;
         }
 
+        if (order.DisplayQuantity is not null && (_futures || order.Type != OrderType.Limit))
+        {
+            error = $"Binance {_config.AccountType} does not support iceberg display quantities on {order.Type} orders.";
+            return null;
+        }
+
         Dictionary<string, string> q = new()
         {
             ["symbol"] = instrument.RawSymbol.Value,
