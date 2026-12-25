@@ -240,4 +240,19 @@ public sealed class VenueConfigCoverageTests
         Assert.Contains("amount", Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = FeeModelConfig.Fixed }.Build()).Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("discount", Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = "discount" }.Build()).Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Simulated_venue_rejects_nonpositive_walk_steps_null_modules_and_foreign_leverages()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimHarness.Spot(new SimOptions { MaxBarWalkSteps = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimHarness.Spot(new SimOptions { MaxBarWalkSteps = -5 }));
+        Assert.Throws<ArgumentException>(() => SimHarness.Spot(new SimOptions { Modules = [null!] }));
+        Assert.Throws<ArgumentException>(() => SimHarness.Perp(new SimOptions
+        {
+            Leverages = new Dictionary<Bytex.Core.Model.Identifiers.MarketKey, decimal>
+            {
+                [TestInstruments.EthSpot(TestInstruments.Alt).Id] = 10m,
+            },
+        }));
+    }
 }

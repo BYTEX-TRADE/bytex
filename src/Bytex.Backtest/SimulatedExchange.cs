@@ -205,11 +205,25 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // arithmetic by nothing. An account's own setter refuses both; the venue that feeds it has to refuse them
         // too, at the point where someone wrote the number, rather than when the first position is opened.
         ArgumentOutOfRangeException.ThrowIfLessThan(config.DefaultLeverage, 1m, nameof(config.DefaultLeverage));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxBarWalkSteps, 1, nameof(config.MaxBarWalkSteps));
         foreach ((MarketKey marketKey, decimal leverage) in config.Leverages)
         {
+            if (marketKey.Venue != config.Venue)
+            {
+                throw new ArgumentException($"Leverage override for {marketKey} does not belong to venue {config.Venue}.", nameof(config));
+            }
+
             if (leverage < 1m)
             {
                 throw new ArgumentOutOfRangeException(nameof(config), leverage, $"Leverage for {marketKey} must be at least 1.");
+            }
+        }
+
+        foreach (ISimulationModule module in config.Modules)
+        {
+            if (module is null)
+            {
+                throw new ArgumentException("Simulation modules cannot contain null entries.", nameof(config));
             }
         }
 
