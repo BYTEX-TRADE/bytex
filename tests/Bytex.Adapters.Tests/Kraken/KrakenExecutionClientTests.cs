@@ -1141,4 +1141,35 @@ public sealed class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Fact]
+    public async Task Closed_and_already_triggered_spot_execution_events_are_ignored()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        var push = OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleExecution");
+        var now = TestTradingRuntime.Now;
+
+        LimitOrder closed = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m), rig.Instrument.MakePrice(50_000m));
+        TrackedOrders.Accept(closed, rig.Client.AccountId, "KR-CLOSED");
+        closed.Apply(new OrderCanceled(rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, closed.ClientOrderId, new VenueOrderId("KR-CLOSED"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(closed);
+
+        StopLimitOrder triggered = rig.Orders.StopLimit(_btc, OrderSide.Sell, rig.Instrument.MakeQuantity(0.1m), rig.Instrument.MakePrice(48_000m), rig.Instrument.MakePrice(49_000m));
+        TrackedOrders.Accept(triggered, rig.Client.AccountId, "KR-TRIG");
+        triggered.Apply(new OrderTriggered(rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, triggered.ClientOrderId, new VenueOrderId("KR-TRIG"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(triggered);
+
+        static JsonElement Frame(string clOrdId, string orderId, string execType) => JsonSerializer.Deserialize<JsonElement>($$"""
+            {"exec_type":"{{execType}}","cl_ord_id":"{{clOrdId}}","order_id":"{{orderId}}","order_qty":"0.1","limit_price":"50000","reason":"dup","timestamp":"2026-09-25T15:26:40.123Z"}
+            """);
+
+        push(Frame(closed.ClientOrderId.Value, "KR-CLOSED", "canceled"));
+        push(Frame(closed.ClientOrderId.Value, "KR-CLOSED", "expired"));
+        push(Frame(closed.ClientOrderId.Value, "KR-CLOSED", "rejected"));
+        push(Frame(closed.ClientOrderId.Value, "KR-CLOSED", "amended"));
+        push(Frame(closed.ClientOrderId.Value, "KR-CLOSED", "restated"));
+        push(Frame(triggered.ClientOrderId.Value, "KR-TRIG", "triggered"));
+
+        Assert.Empty(rig.Sink.AllOrderEvents);
+    }
 }

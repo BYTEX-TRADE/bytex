@@ -369,31 +369,51 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
             case "amended":
             case "restated":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    known,
-                    venueOrderId,
-                    instrument.MakeQuantity(e.Dec("order_qty")),
-                    e.Dec("limit_price") > 0m ? instrument.MakePrice(e.Dec("limit_price")) : null,
-                    e.Dec("stop_price") > 0m ? instrument.MakePrice(e.Dec("stop_price")) : null,
-                    ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderUpdated(
+                        strategyId,
+                        marketKey,
+                        known,
+                        venueOrderId,
+                        instrument.MakeQuantity(e.Dec("order_qty")),
+                        e.Dec("limit_price") > 0m ? instrument.MakePrice(e.Dec("limit_price")) : null,
+                        e.Dec("stop_price") > 0m ? instrument.MakePrice(e.Dec("stop_price")) : null,
+                        ts);
+                }
+
                 break;
 
             case "canceled":
-                GenerateOrderCanceled(strategyId, marketKey, known, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, known, venueOrderId, ts);
+                }
+
                 break;
 
             case "expired":
-                GenerateOrderExpired(strategyId, marketKey, known, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderExpired(strategyId, marketKey, known, venueOrderId, ts);
+                }
+
                 break;
 
             case "triggered":
-                GenerateOrderTriggered(strategyId, marketKey, known, venueOrderId, ts);
+                if (order.Status is OrderStatus.Initialized or OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.PendingUpdate)
+                {
+                    GenerateOrderTriggered(strategyId, marketKey, known, venueOrderId, ts);
+                }
+
                 break;
 
             case "rejected":
-                GenerateOrderRejected(strategyId, marketKey, known, e.Str("reason"), ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderRejected(strategyId, marketKey, known, e.Str("reason"), ts);
+                }
+
                 break;
         }
     }
