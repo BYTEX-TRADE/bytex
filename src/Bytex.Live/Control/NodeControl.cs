@@ -524,6 +524,15 @@ public sealed class NodeControlServer : IAsyncDisposable
     private static Price? Reference(Bytex.Core.Caching.Cache cache, MarketKey id) =>
         cache.Price(id, PriceType.Last) ?? cache.Price(id, PriceType.Mid);
 
+    private static bool ValidLimits(RiskLimits limits) =>
+        limits.LossPeriod > TimeSpan.Zero
+        && limits.LossReset >= TimeSpan.Zero
+        && limits.MaxOpenPositions is not < 0
+        && limits.MaxOpenPositionsPerInstrument is not < 0
+        && limits.MaxWorkingOrders is not < 0
+        && limits.MaxWorkingOrdersPerInstrument is not < 0
+        && (limits.MaxPositionBase is null || limits.MaxPositionBase.Values.All(cap => cap > 0m));
+
     private static string Text(decimal value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task RunAsync(CancellationToken ct)
@@ -686,8 +695,13 @@ public sealed class NodeControlServer : IAsyncDisposable
                         break;
                     }
 
-                    if (limits is null)
+                    if (limits is null || !ValidLimits(limits))
                     {
+                        if (limits is not null)
+                        {
+                            _log.LogWarning("Control channel: limits out of range; nothing changed");
+                        }
+
                         SendFromLoop(ControlProtocol.Status, StatusPayload);
                         break;
                     }
