@@ -177,10 +177,13 @@ public sealed class RolloverInterestModule : ISimulationModule
             ? DateOnly.FromDateTime(clock.UtcDateTime)
             : DateOnly.FromDateTime(clock.UtcDateTime).AddDays(-1);
 
-        if (_chargedThrough is null)
+        if (_chargedThrough is null || due < _chargedThrough)
         {
             // Nothing is charged on the first sight of the clock: a run starting after the rollover has not held
-            // anything across it, and charging here would bill a position for a day before it was opened.
+            // anything across it, and charging here would bill a position for a day before it was opened. A clock
+            // behind the last day charged is the same sight again - the venue was reset and this module, which the
+            // configuration holds onto, is being run over the same days a second time. Without this the second run
+            // crosses every rollover the first one charged for and pays for none of them.
             _chargedThrough = due;
             return;
         }
