@@ -93,19 +93,19 @@ public sealed class KucoinDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<string> topics;
+                lock (_gate)
+                {
+                    topics = _topics.ToList();
+                }
+
+                foreach (string topic in topics)
+                {
+                    _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+                }
+
                 if (isReconnect)
                 {
-                    List<string> topics;
-                    lock (_gate)
-                    {
-                        topics = _topics.ToList();
-                    }
-
-                    foreach (string topic in topics)
-                    {
-                        _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
-                    }
-
                     // The drop marked the client disconnected and the socket reconnects by itself: say so, or the mark stays for good while data flows.
                     NotifyConnected();
                 }
