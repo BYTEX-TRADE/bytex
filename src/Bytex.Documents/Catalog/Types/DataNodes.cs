@@ -344,7 +344,7 @@ internal static class DataNodes
         public override void Evaluate(EvalContext ctx)
         {
             QuoteTick? q = Services.Cache.QuoteTick(Ctx.MarketKey);
-            if (q is null)
+            if (q is null || q.Value.EventTime > ctx.EventTime)
             {
                 return;
             }
@@ -367,7 +367,7 @@ internal static class DataNodes
         public override void Evaluate(EvalContext ctx)
         {
             TradeTick? t = Services.Cache.TradeTick(Ctx.MarketKey);
-            if (t is null)
+            if (t is null || t.Value.EventTime > ctx.EventTime)
             {
                 return;
             }
@@ -420,7 +420,7 @@ internal static class DataNodes
         public override void Evaluate(EvalContext ctx)
         {
             MarkPriceUpdate? m = Services.Cache.MarkPrice(Ctx.MarketKey);
-            if (m is not null)
+            if (m is not null && m.EventTime <= ctx.EventTime)
             {
                 ctx.Set("mark", m.Value.Value);
             }
@@ -437,7 +437,7 @@ internal static class DataNodes
         public override void Evaluate(EvalContext ctx)
         {
             FundingRateUpdate? f = Services.Cache.FundingRate(Ctx.MarketKey);
-            if (f is null)
+            if (f is null || f.EventTime > ctx.EventTime)
             {
                 return;
             }

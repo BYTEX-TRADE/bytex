@@ -286,4 +286,32 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Market_data_nodes_do_not_leak_future_cached_updates_into_earlier_frames()
+    {
+        using NodeHarness h = new();
+        UnixNanos future = UnixNanos.FromSeconds(120);
+        h.Store.AddQuoteTick(new QuoteTick(h.Market.Id, h.Market.MakePrice(99m), h.Market.MakePrice(101m), h.Market.MakeQuantity(1m), h.Market.MakeQuantity(1m), future, future));
+        h.Store.AddTradeTick(new TradeTick(h.Market.Id, h.Market.MakePrice(100m), h.Market.MakeQuantity(2m), AggressorSide.Buyer, new TradeId("T-fut"), future, future));
+        h.Store.AddMarkPrice(new MarkPriceUpdate(h.Market.Id, h.Market.MakePrice(100.5m), future, future));
+        h.Store.AddFundingRate(new FundingRateUpdate(h.Market.Id, 0.0005m, UnixNanos.FromSeconds(7200), future, future));
+
+        INodeEvaluator quotes = h.Create("data.quotes");
+        INodeEvaluator trades = h.Create("data.trades");
+        INodeEvaluator mark = h.Create("data.markPrice");
+        INodeEvaluator funding = h.Create("data.funding");
+
+        // Bar at minute 1 (60s) must not read cached market data stamped at minute 2 (120s).
+        Assert.Empty(h.Eval(quotes, 1));
+        Assert.Empty(h.Eval(trades, 1));
+        Assert.Empty(h.Eval(mark, 1));
+        Assert.Empty(h.Eval(funding, 1));
+
+        // Once the frame reaches minute 2 (120s), all four publish normally.
+        Assert.Equal(100m, h.Eval(quotes, 2)["mid"]);
+        Assert.Equal(100m, h.Eval(trades, 2)["last"]);
+        Assert.Equal(100.5m, h.Eval(mark, 2)["mark"]);
+        Assert.Equal(0.05m, h.Eval(funding, 2)["rate"]);
+    }
 }
