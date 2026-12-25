@@ -1,0 +1,387 @@
+[
+ {
+  "name": "baseline",
+  "iterations": 30000,
+  "orders": 93,
+  "positions": 31,
+  "open": 0,
+  "winRate": 38.7,
+  "net": -669.37,
+  "ret": -0.0669,
+  "fees": 1240.44,
+  "gross": 571.07,
+  "maxDD": 780.45,
+  "sharpe": -6.4,
+  "pf": 0.464,
+  "largestLoss": -91.56162329,
+  "exits": {
+   "stop": 19,
+   "target": 12
+  }
+ },
+ {
+  "name": "adx20",
+  "iterations": 30000,
+  "orders": 231,
+  "positions": 77,
+  "open": 0,
+  "winRate": 26.0,
+  "net": -3523.01,
+  "ret": -0.3523,
+  "fees": 3074.83,
+  "gross": -448.18,
+  "maxDD": 3523.01,
+  "sharpe": -33.46,
+  "pf": 0.226,
+  "largestLoss": -91.39413952,
+  "exits": {
+   "stop": 57,
+   "target": 20
+  }
+ },
+ {
+  "name": "adx35",
+  "iterations": 30000,
+  "orders": 18,
+  "positions": 6,
+  "open": 0,
+  "winRate": 0,
+  "net": -378.87,
+  "ret": -0.0379,
+  "fees": 239.89,
+  "gross": -138.97,
+  "maxDD": 410.46,
+  "sharpe": -8.94,
+  "pf": 0,
+  "largestLoss": -88.84888365,
+  "exits": {
+   "stop": 6
+  }
+ },
+ {
+  "name": "atr10",
+  "iterations": 30000,
+  "orders": 99,
+  "positions": 33,
+  "open": 0,
+  "winRate": 42.4,
+  "net": -997.73,
+  "ret": -0.0998,
+  "fees": 1320.11,
+  "gross": 322.39,
+  "maxDD": 1059.3,
+  "sharpe": -11.5,
+  "pf": 0.214,
+  "largestLoss": -75.00123721,
+  "exits": {
+   "target": 14,
+   "stop": 19
+  }
+ },
+ {
+  "name": "atr20",
+  "iterations": 30000,
+  "orders": 90,
+  "positions": 30,
+  "open": 0,
+  "winRate": 43.3,
+  "net": -160.93,
+  "ret": -0.0161,
+  "fees": 1201.23,
+  "gross": 1040.31,
+  "maxDD": 419.18,
+  "sharpe": -1.26,
+  "pf": 0.87,
+  "largestLoss": -102.42909507,
+  "exits": {
+   "stop": 17,
+   "target": 13
+  }
+ },
+ {
+  "name": "trail-off",
+  "iterations": 30000,
+  "orders": 93,
+  "positions": 31,
+  "open": 0,
+  "winRate": 54.8,
+  "net": -339.08,
+  "ret": -0.0339,
+  "fees": 1241.09,
+  "gross": 902.0,
+  "maxDD": 636.61,
+  "sharpe": -3.04,
+  "pf": 0.712,
+  "largestLoss": -91.59398115,
+  "exits": {
+   "target": 17,
+   "stop": 14
+  }
+ },
+ {
+  "name": "trail15",
+  "iterations": 30000,
+  "orders": 93,
+  "positions": 31,
+  "open": 0,
+  "winRate": 54.8,
+  "net": -294.87,
+  "ret": -0.0295,
+  "fees": 1241.18,
+  "gross": 946.31,
+  "maxDD": 636.64,
+  "sharpe": -2.64,
+  "pf": 0.74,
+  "largestLoss": -91.59773279,
+  "exits": {
+   "target": 17,
+   "stop": 14
+  }
+ },
+ {
+  "name": "real-15m",
+  "iterations": 35041,
+  "orders": 108,
+  "positions": 36,
+  "open": 0,
+  "winRate": 36.1,
+  "net": -1072.21,
+  "ret": -0.1072,
+  "fees": 1439.62,
+  "gross": 367.4,
+  "maxDD": 1554.48,
+  "sharpe": -0.87,
+  "pf": 0.663,
+  "largestLoss": -234.86792328,
+  "exits": {
+   "stop": 23,
+   "target": 13
+  }
+ },
+ {
+  "name": "real-1h",
+  "iterations": 8761,
+  "orders": 27,
+  "positions": 9,
+  "open": 0,
+  "winRate": 44.4,
+  "net": -2.65,
+  "ret": -0.0003,
+  "fees": 360.75,
+  "gross": 358.11,
+  "maxDD": 695.42,
+  "sharpe": -0.0,
+  "pf": 0.998,
+  "largestLoss": -480.03185448,
+  "exits": {
+   "target": 4,
+   "stop": 5
+  }
+ },
+ {
+  "name": "cooldown1",
+  "iterations": 30000,
+  "orders": 141,
+  "positions": 47,
+  "open": 0,
+  "winRate": 36.2,
+  "net": -1272.16,
+  "ret": -0.1272,
+  "fees": 1879.87,
+  "gross": 607.71,
+  "maxDD": 1343.24,
+  "sharpe": -8.42,
+  "pf": 0.393,
+  "largestLoss": -91.52223111,
+  "exits": {
+   "stop": 30,
+   "target": 17
+  }
+ },
+ {
+  "name": "combo",
+  "iterations": 30000,
+  "orders": 90,
+  "positions": 30,
+  "open": 0,
+  "winRate": 56.7,
+  "net": 251.34,
+  "ret": 0.0251,
+  "fees": 1201.97,
+  "gross": 1453.31,
+  "maxDD": 355.24,
+  "sharpe": 1.88,
+  "pf": 1.221,
+  "largestLoss": -102.45986676,
+  "exits": {
+   "target": 17,
+   "stop": 13
+  }
+ },
+ {
+  "name": "combo-real-15m",
+  "iterations": 35041,
+  "orders": 105,
+  "positions": 35,
+  "open": 0,
+  "winRate": 42.9,
+  "net": 332.07,
+  "ret": 0.0332,
+  "fees": 1401.96,
+  "gross": 1734.02,
+  "maxDD": 1636.74,
+  "sharpe": 0.2,
+  "pf": 1.099,
+  "largestLoss": -299.76976122,
+  "exits": {
+   "stop": 20,
+   "target": 15
+  }
+ },
+ {
+  "name": "trail15-real-15m",
+  "iterations": 35041,
+  "orders": 108,
+  "positions": 36,
+  "open": 0,
+  "winRate": 36.1,
+  "net": -1072.21,
+  "ret": -0.1072,
+  "fees": 1439.62,
+  "gross": 367.4,
+  "maxDD": 1554.48,
+  "sharpe": -0.87,
+  "pf": 0.663,
+  "largestLoss": -234.86792328,
+  "exits": {
+   "stop": 23,
+   "target": 13
+  }
+ },
+ {
+  "name": "combo-real-1h",
+  "iterations": 8761,
+  "orders": 27,
+  "positions": 9,
+  "open": 0,
+  "winRate": 44.4,
+  "net": 175.75,
+  "ret": 0.0176,
+  "fees": 360.88,
+  "gross": 536.63,
+  "maxDD": 1150.34,
+  "sharpe": 0.12,
+  "pf": 1.107,
+  "largestLoss": -626.75985304,
+  "exits": {
+   "target": 4,
+   "stop": 5
+  }
+ },
+ {
+  "name": "trail15-real-1h",
+  "iterations": 8761,
+  "orders": 27,
+  "positions": 9,
+  "open": 0,
+  "winRate": 44.4,
+  "net": -2.65,
+  "ret": -0.0003,
+  "fees": 360.75,
+  "gross": 358.11,
+  "maxDD": 695.42,
+  "sharpe": -0.0,
+  "pf": 0.998,
+  "largestLoss": -480.03185448,
+  "exits": {
+   "target": 4,
+   "stop": 5
+  }
+ },
+ {
+  "name": "btc15-scaled",
+  "iterations": 35041,
+  "orders": 168,
+  "positions": 52,
+  "open": 0,
+  "winRate": 36.5,
+  "net": -1796.88,
+  "ret": -0.1797,
+  "fees": 2078.7,
+  "gross": 281.82,
+  "maxDD": 1930.09,
+  "sharpe": -1.03,
+  "pf": 0.668,
+  "largestLoss": -338.94620452,
+  "exposurePct": 2.53,
+  "exits": {
+   "stop": 28,
+   "market": 12,
+   "target": 12
+  }
+ },
+ {
+  "name": "eth15",
+  "iterations": 35041,
+  "orders": 117,
+  "positions": 39,
+  "open": 0,
+  "winRate": 35.9,
+  "net": 390.02,
+  "ret": 0.039,
+  "fees": 1562.34,
+  "gross": 1952.37,
+  "maxDD": 1798.81,
+  "sharpe": 0.16,
+  "pf": 1.071,
+  "largestLoss": -474.80552426,
+  "exposurePct": 3.05,
+  "exits": {
+   "stop": 25,
+   "target": 14
+  }
+ },
+ {
+  "name": "synth-dl005",
+  "note": "dailyLoss halt runtime-trigger test, temporary tightened limit, not the submitted parameter",
+  "iterations": 30000,
+  "orders": 78,
+  "positions": 26,
+  "open": 0,
+  "winRate": 57.7,
+  "net": 273.98,
+  "ret": 0.0274,
+  "fees": 1041.8,
+  "gross": 1315.78,
+  "maxDD": 441.19,
+  "sharpe": 2.16,
+  "pf": 1.29,
+  "largestLoss": -102.36713465,
+  "exits": {
+   "target": 15,
+   "stop": 11
+  }
+ },
+ {
+  "name": "scaled-dl01",
+  "note": "dailyLoss halt runtime-trigger test, temporary tightened limit, not the submitted parameter",
+  "iterations": 35041,
+  "orders": 165,
+  "positions": 51,
+  "open": 0,
+  "winRate": 35.3,
+  "net": -2096.27,
+  "ret": -0.2096,
+  "fees": 2037.96,
+  "gross": -58.31,
+  "maxDD": 2229.43,
+  "sharpe": -1.21,
+  "pf": 0.613,
+  "largestLoss": -338.84435415,
+  "exits": {
+   "stop": 28,
+   "market": 12,
+   "target": 11
+  }
+ }
+]
