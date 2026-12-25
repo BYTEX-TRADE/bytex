@@ -413,6 +413,24 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Trade_frames_skip_nonpositive_price_or_size_without_advancing_dedup_cursor()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"trades","data":[
+              {"coin":"BTC","side":"B","px":"0","sz":"0.5","time":1790358699999,"tid":9001},
+              {"coin":"BTC","side":"A","px":"83770.0","sz":"0","time":1790358699999,"tid":9002}
+            ]}
+            """);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.TradesChannel);
+
+        TradeTick first = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new TradeId("437413095582311"), first.TradeId);
+        Assert.Equal(83770.0m, first.Price.Value);
+    }
+
+    [Fact]
     public async Task Index_interest_holds_the_asset_context_until_released()
     {
         await using Rig rig = await new Rig().ConnectAsync();
