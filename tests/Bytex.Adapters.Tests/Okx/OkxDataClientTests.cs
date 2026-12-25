@@ -318,6 +318,21 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Book_snapshot_skips_zero_size_and_nonpositive_price_levels()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+
+        await rig.Public.SendTextAsync("""
+            {"arg":{"channel":"books5","instId":"BTC-USDT"},"data":[{"bids":[["0","1","0","1"],["83700.0","0","0","1"],["83699.0","2.5","0","1"]],"asks":[["0","1","0","1"],["83701.0","1.5","0","1"]],"ts":"1790358817778","seqId":55}]}
+            """);
+
+        OrderBookDeltas snapshot = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal([BookAction.Clear, BookAction.Add, BookAction.Add], snapshot.Deltas.Select(d => d.Action));
+        Assert.Equal([83_699m, 83_701m], snapshot.Deltas.Skip(1).Select(d => d.Order.Price.Value).ToArray());
+    }
+
+    [Fact]
     public async Task A_change_to_the_deep_book_is_an_update_and_a_level_at_zero_is_a_deletion()
     {
         // The venue says which a message is, so nothing here has to guess. A level at size zero has gone, and
