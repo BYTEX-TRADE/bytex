@@ -1082,17 +1082,21 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         Dictionary<string, string> q = new() { ["symbol"] = instrument.RawSymbol.Value };
         if (venueOrderId is { } v)
         {
+            // Binance rejects orderId combined with startTime or endTime on /myTrades and /userTrades;
+            // FillRows still enforces [start, end] locally on every returned trade.
             q["orderId"] = v.Value;
         }
-
-        if (start is { } s)
+        else
         {
-            q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
+            if (start is { } s)
+            {
+                q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+            }
 
-        if (end is { } e)
-        {
-            q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+            if (end is { } e)
+            {
+                q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+            }
         }
 
         string path = BinanceVenue.UserTradesPath(_config.AccountType);
