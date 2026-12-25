@@ -131,4 +131,45 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("123")]
+    public void Loading_non_object_tracked_order_state_resets_all_fields_without_throwing(string json)
+    {
+        TrackedOrder order = new()
+        {
+            Id = new ClientOrderId("prior"),
+            SubmittedAt = 12,
+            IsWorking = true,
+            PendingSubmitted = true,
+            PendingFilled = true,
+            PendingRejected = true,
+            PositionId = new PositionId("old"),
+            FillPrice = 42m,
+            LastReason = "rejected",
+            IsWorked = true,
+            WorkedQuantity = 5m,
+            FilledQuantity = 2m,
+            FilledValue = 100m,
+            WorkedUntil = new Bytex.Core.Model.Primitives.UnixNanos(1_700_000_000_000_000_000L),
+        };
+
+        using JsonDocument doc = JsonDocument.Parse(json);
+        order.Load(doc.RootElement);
+
+        Assert.Null(order.Id);
+        Assert.Equal(0, order.SubmittedAt);
+        Assert.False(order.IsWorking);
+        Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
+        Assert.Null(order.PositionId);
+        Assert.Null(order.FillPrice);
+        Assert.Null(order.LastReason);
+        Assert.False(order.IsWorked);
+        Assert.Equal(0m, order.WorkedQuantity);
+        Assert.Equal(0m, order.FilledQuantity);
+        Assert.Equal(0m, order.FilledValue);
+        Assert.Null(order.WorkedUntil);
+    }
 }
