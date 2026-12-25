@@ -102,4 +102,32 @@ public class DoubleExponentialMovingAverageTests
         dema.UpdateRaw(4m);
         Assert.Equal(3.5m, dema.Value);
     }
+
+    [Fact]
+    public void DoubleExponentialMovingAverage_preserves_internal_emas_when_output_overflows()
+    {
+        foreach (decimal sign in new[] { -1m, 1m })
+        {
+            DoubleExponentialMovingAverage actual = new(4);
+            DoubleExponentialMovingAverage expected = new(4);
+
+            foreach (decimal v in new[] { 0m, sign * 7e28m, sign * 7.8e28m })
+            {
+                actual.UpdateRaw(v);
+                expected.UpdateRaw(v);
+            }
+
+            // On the 4th input, EMA1 = 6.0e28 and EMA2 = 3.9552e28 both fit, but DEMA = 8.0448e28 overflows decimal.
+            Assert.Throws<OverflowException>(() => actual.UpdateRaw(sign * 7.8e28m));
+            Assert.Equal(expected.Count, actual.Count);
+            Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+            Assert.Equal(expected.Value, actual.Value);
+
+            actual.UpdateRaw(0m);
+            expected.UpdateRaw(0m);
+            Assert.Equal(expected.Count, actual.Count);
+            Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+            Assert.Equal(expected.Value, actual.Value);
+        }
+    }
 }
