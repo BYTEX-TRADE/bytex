@@ -9,7 +9,7 @@ without that builder.
 document is read, described, checked and run. The same document backtests,
 paper trades and trades live, exactly like a hand-written strategy.
 
-The catalog is complete at 80 types: the families a graph reads from (data,
+The catalog is complete at 88 types: the families a graph reads from (data,
 indicators, levels) and the families it acts with (conditions, actions, risk,
 flow, events).
 
@@ -246,8 +246,8 @@ reverse, and `bars` and `position` connect only to themselves.
 
 | Family | Types |
 |---|---|
-| Data (7) | bars, quotes, trades, book, mark price, funding, position |
-| Indicators (20) | every engine indicator, plus slope, distance, z-score |
+| Data (8) | bars, quotes, trades, book, price, mark price, funding, position |
+| Indicators (28) | every engine indicator, plus math, slope, distance, z-score |
 | Levels (9) | range, swing points, session levels, VWAP bands, Fibonacci, pinned price, previous bar, regression channel, round numbers |
 | Conditions (14) | cross, compare, inside band, hold for N bars, pin bar, engulfing, divergence, time window, session phase, after N bars, all of, any of, not, once |
 | Actions (13) | place order, bracket, ladder, safety orders, grid, cancel, close, modify, trail, move stop, scale out, publish signal, note |
@@ -298,8 +298,10 @@ ParamValue period = DocumentJson.ReadParamValue(entry!.Params!.Value.GetProperty
 decimal resolved = period.Resolve(new Dictionary<string, decimal> { ["fast"] = 8m });
 ```
 
-`schemaVersion` is `1.0` and grows additively within 1.x: a reader may meet
-members it does not know and ignores them.
+`schemaVersion` is `2.0` and grows additively within 2.x: a new type or
+parameter is a new descriptor, never a change to the format. A member the
+reader does not model is refused by name rather than ignored; a 1.x document
+is converted with `bytex migrate document`.
 
 ## Running one
 
