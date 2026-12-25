@@ -372,6 +372,26 @@ public sealed class OkxHistoryTests
     }
 
     [Fact]
+    public async Task A_settlement_for_another_swap_cannot_replace_the_realized_btc_rate()
+    {
+        const string response = """
+            {"code":"0","msg":"","data":[
+                {"instId":"ETH-USDT-SWAP","fundingTime":"1699999200000","realizedRate":"-0.0008","fundingRate":"0.0001"},
+                {"instId":"BTC-USDT-SWAP","fundingTime":"1699999200000","realizedRate":"0.0006","fundingRate":"0.0003"}
+            ]}
+            """;
+        await using LoopbackServer server = new(new Routes().On("GET", FundingPath, response).Handle);
+        using var http = Http(server, OkxInstrumentType.Swap);
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(1_699_999_200_000L);
+
+        var rates = await OkxHistory.FetchFundingRatesAsync(http, _swapBars.MarketKey, at, at);
+
+        var rate = Assert.Single(rates);
+        Assert.Equal(0.0006m, rate.Rate);
+        Assert.Equal(UnixNanos.FromDateTimeOffset(at), rate.EventTime);
+    }
+
+    [Fact]
     public async Task A_funding_request_walks_backwards_from_the_end_of_the_window()
     {
         // Measured: this endpoint's `after` means settlements OLDER than the timestamp, which is the opposite of
