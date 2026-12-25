@@ -67,7 +67,13 @@ public static class HyperliquidHistory
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Hyperliquid history has time bars only.", nameof(candleSeries), e);
         }
 
+        _ = HyperliquidVenue.Interval(candleSeries.Spec);
         int take = BarWindow.Wanted(limit, start, HyperliquidVenue.CandleRetention);
+        if (take <= 0 || (start is { } first && (first > now || (end is { } last && first > last))))
+        {
+            return [];
+        }
+
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
         long toMs = lastOpen / UnixNanos.NanosPerMillisecond;
         long intervalMs = interval / UnixNanos.NanosPerMillisecond;
