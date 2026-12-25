@@ -435,9 +435,10 @@ internal static class KeyCommands
             report.Checks.Add(new Check("ok", "permissions", (spot || futures ? "trade" : "read-only") + (permissions.Count > 0 ? " · " + string.Join(", ", permissions) : string.Empty)));
             report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-            bool restricted = Field(info, "ipWhitelist").Length > 0;
+            string ips = IpList(info, "ipWhitelist");
+            bool restricted = ips.Length > 0;
             report.IpRestricted = restricted;
-            report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? Field(info, "ipWhitelist") : "no IP restriction; restrict the key to this machine"));
+            report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
 
             try
             {
@@ -486,7 +487,7 @@ internal static class KeyCommands
         report.Checks.Add(new Check("ok", "permissions", (canTrade ? "trade" : "read-only") + (permissions.Length > 0 ? " · " + string.Join(", ", permissions) : string.Empty)));
         report.Checks.Add(new Check(canWithdraw ? "warn" : "ok", "withdraw", canWithdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-        string ips = Field(config, "ip");
+        string ips = IpList(config, "ip");
         bool restricted = ips.Length > 0;
         report.IpRestricted = restricted;
         report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));

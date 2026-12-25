@@ -753,4 +753,28 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Theory]
+    [InlineData("\"*\"", false)]
+    [InlineData("\"[]\"", false)]
+    [InlineData("\"   \"", false)]
+    [InlineData("""["203.0.113.7"]""", true)]
+    public async Task KuCoin_and_OKX_parse_wildcard_whitespace_and_array_ip_allow_lists(string ipJson, bool expectedRestricted)
+    {
+        string kucoinInfo = $$$"""{"code":"200000","data":{"remark":"bot","apiKey":"6705f5c311545b000157d3eb","apiVersion":3,"permission":"General,Spot","ipWhitelist":{{{ipJson}}},"createdAt":1728443843000,"uid":165111215,"isMaster":true}}""";
+        Run kucoin = await VerifyAsync("KUCOIN", KucoinEnv, r => Kucoin(r, kucoinInfo));
+        Assert.Equal(0, kucoin.Cli.ExitCode);
+        Assert.Equal(expectedRestricted, Fact(kucoin.Json, "ipRestricted"));
+        JsonElement kucoinCheck = Assert.Single(kucoin.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal(expectedRestricted ? "ok" : "warn", kucoinCheck.GetProperty("status").GetString());
+
+        string okxEnv = $"OKX_API_KEY={Key}\nOKX_API_SECRET={Secret}\nOKX_API_PASSPHRASE=open-sesame\n";
+        string okxConfig = $$$"""{"code":"0","msg":"","data":[{"uid":"44705892343619584","acctLv":"2","posMode":"net_mode","level":"Lv1","kycLv":"3","label":"bytex","ip":{{{ipJson}}},"perm":"read_only,trade","mainUid":"44705892343619584"}]}""";
+        string okxBalance = """{"code":"0","msg":"","data":[{"uTime":"1700000000000","totalEq":"1000","details":[{"ccy":"USDT","eq":"1000","availEq":"1000"}]}]}""";
+        Run okx = await VerifyAsync("OKX", okxEnv, r => r.Path == "/api/v5/account/config" ? StubResponse.Json(okxConfig) : StubResponse.Json(okxBalance));
+        Assert.Equal(0, okx.Cli.ExitCode);
+        Assert.Equal(expectedRestricted, Fact(okx.Json, "ipRestricted"));
+        JsonElement okxCheck = Assert.Single(okx.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal(expectedRestricted ? "ok" : "warn", okxCheck.GetProperty("status").GetString());
+    }
 }
