@@ -1,0 +1,63 @@
+{
+  "engine": {
+    "runId": "slx202-perp-mtf-hurst-regime-adapter",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "probFillOnLimit": 0,
+      "fillModelSeed": 101,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0002,
+        "taker": 0.0005
+      },
+      "defaultLeverage": 1,
+      "liquidate": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.perp-mtf-hurst",
+      "name": "ETH Dual-Clock Variance-Ratio Regime Adapter",
+      "payload": {
+        "strategyId": "HurstAdapter-001",
+        "omsType": "netting",
+        "hourly": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/1/last/provider",
+        "fourHourly": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/4/last/provider",
+        "riskBudgetUsdt": 250,
+        "exposureCapUsdt": 15000,
+        "flattenAt": 1767139200000000000
+      }
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
