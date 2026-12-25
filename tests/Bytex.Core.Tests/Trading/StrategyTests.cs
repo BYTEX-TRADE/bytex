@@ -502,4 +502,35 @@ public class StrategyTests
         Assert.Same(buy, h.Cache.Order(buy.ClientOrderId));
         Assert.Same(sell, h.Cache.Order(sell.ClientOrderId));
     }
+
+    [Fact]
+    public void Strategy_refuses_to_modify_cancel_query_or_close_another_strategys_orders_or_positions()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy owner = h.AddStrategy(new StrategyConfig { StrategyId = TestIds.Strategy });
+        ProbeStrategy other = h.AddStrategy(new StrategyConfig { StrategyId = TestIds.OtherStrategy });
+        h.TradingRuntime.Start();
+
+        LimitOrder ownersOpen = owner.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"));
+        owner.DoSubmit(ownersOpen);
+        h.Accept(ownersOpen);
+
+        MarketOrder ownersEntry = owner.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, _one);
+        owner.DoSubmit(ownersEntry);
+        h.Accept(ownersEntry);
+        h.Client.EmitFilled(ownersEntry, "T-OWN-1", "1.000", "50000.00");
+        Position ownersPosition = Assert.Single(h.Cache.PositionsOpen(strategyId: TestIds.Strategy));
+
+        LimitOrder othersOpen = other.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("49000.00"));
+        other.DoSubmit(othersOpen);
+        h.Accept(othersOpen);
+        h.Client.Commands.Clear();
+
+        Assert.Throws<ArgumentException>(() => other.DoModify(ownersOpen, price: Price.Parse("49500.00")));
+        Assert.Throws<ArgumentException>(() => other.DoCancel(ownersOpen));
+        Assert.Throws<ArgumentException>(() => other.DoCancelOrders([othersOpen, ownersOpen]));
+        Assert.Throws<ArgumentException>(() => other.DoClosePosition(ownersPosition));
+        Assert.Throws<ArgumentException>(() => other.DoQuery(ownersOpen));
+        Assert.Empty(h.Client.Commands);
+    }
 }
