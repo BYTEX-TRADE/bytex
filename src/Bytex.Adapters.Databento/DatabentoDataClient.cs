@@ -101,13 +101,14 @@ public sealed class DatabentoDataClient : DataClientBase
             }
 
             UnixNanos ts = Nanos(row, "ts_recv");
+            UnixNanos eventTs = UndefinedTimestamp(row, "ts_event") ? ts : Nanos(row, "ts_event");
             trades.Add(new TradeTick(
                 instrument.Id,
                 instrument.MakePrice(Price(row, "price")),
                 instrument.MakeQuantity(Dec(Field(row, "size"))),
                 Side(row.TryGetValue("side", out string? side) ? side : null),
                 new TradeId(row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0 ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture)),
-                Nanos(row, "ts_event"),
+                eventTs,
                 ts));
         }
 
@@ -133,14 +134,16 @@ public sealed class DatabentoDataClient : DataClientBase
                 continue;
             }
 
+            UnixNanos recvTs = Nanos(row, "ts_recv");
+            UnixNanos eventTs = UndefinedTimestamp(row, "ts_event") ? recvTs : Nanos(row, "ts_event");
             quotes.Add(new QuoteTick(
                 instrument.Id,
                 instrument.MakePrice(Price(row, "bid_px_00")),
                 instrument.MakePrice(Price(row, "ask_px_00")),
                 instrument.MakeQuantity(Dec(Field(row, "bid_sz_00"))),
                 instrument.MakeQuantity(Dec(Field(row, "ask_sz_00"))),
-                Nanos(row, "ts_event"),
-                Nanos(row, "ts_recv")));
+                eventTs,
+                recvTs));
         }
 
         return quotes;
@@ -174,7 +177,7 @@ public sealed class DatabentoDataClient : DataClientBase
     /// <summary>One of this vendor's aggregation rows as a bar, in one place so both ways of asking agree.</summary>
     internal static Bar? BarFrom(IReadOnlyDictionary<string, string> row, Instrument instrument, CandleSeries candleSeries)
     {
-        if (Undefined(row, "open") || Undefined(row, "high") || Undefined(row, "low") || Undefined(row, "close"))
+        if (UndefinedTimestamp(row, "ts_event") || Undefined(row, "open") || Undefined(row, "high") || Undefined(row, "low") || Undefined(row, "close"))
         {
             return null;
         }
@@ -319,8 +322,27 @@ public sealed class DatabentoDataClient : DataClientBase
     private static decimal Price(IReadOnlyDictionary<string, string> row, string column) =>
         Dec(Field(row, column)) / PriceScale;
 
-    private static bool Undefined(IReadOnlyDictionary<string, string> row, string column) =>
-        Field(row, column) == "9223372036854775807";
+    private const string UndefTimestamp = "18446744073709551615";
+
+    private static bool Undefined(IReadOnlyDictionary<string, string> row, string column)
+    {
+        if (!row.TryGetValue(column, out string? value))
+        {
+            throw new FormatException($"This vendor's answer has no '{column}' column; it carries: {string.Join(", ", row.Keys)}");
+        }
+
+        return value.Length == 0 || value == "9223372036854775807";
+    }
+
+    private static bool UndefinedTimestamp(IReadOnlyDictionary<string, string> row, string column)
+    {
+        if (!row.TryGetValue(column, out string? value))
+        {
+            throw new FormatException($"This vendor's answer has no '{column}' column; it carries: {string.Join(", ", row.Keys)}");
+        }
+
+        return value.Length == 0 || value == UndefTimestamp;
+    }
 
     private static UnixNanos Nanos(IReadOnlyDictionary<string, string> row, string column) =>
         new(long.Parse(Field(row, column), NumberStyles.Integer, CultureInfo.InvariantCulture));
