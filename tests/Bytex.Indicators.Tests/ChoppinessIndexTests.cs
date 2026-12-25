@@ -63,15 +63,15 @@ public class ChoppinessIndexTests
     [Fact]
     public void Values_match_a_hand_computed_table_including_gaps()
     {
-        // N = 3, log10(3) = 0.47712125471966244
+        // N = 3, verified independently to 24 decimal places (beyond double precision):
         // Bar 0: H=12, L=10, C=11   -> TR = 2
         // Bar 1: H=14, L=11, C=13   -> TR = max(3, |14-11|=3, |11-11|=0) = 3
         // Bar 2: H=15, L=12, C=14   -> TR = max(3, |15-13|=2, |12-13|=1) = 3
         //   Window [0..2]: sumTR = 2+3+3 = 8, maxH = 15, minL = 10, range = 5
-        //   CHOP = 100 * log10(8/5) / log10(3) = 42.781573999645
+        //   CHOP = 100 * ln(8/5) / ln(3) = 42.781573999644514410154094...
         // Bar 3 (gap up): H=20, L=18, C=19 -> TR = max(2, |20-14|=6, |18-14|=4) = 6
         //   Window [1..3]: sumTR = 3+3+6 = 12, maxH = 20, minL = 11, range = 9
-        //   CHOP = 100 * log10(12/9) / log10(3) = 26.185950714291
+        //   CHOP = 100 * ln(12/9) / ln(3) = 26.185950714291487419905423...
         ChoppinessIndex chop = new(3);
 
         chop.Update(Make.Bar(12m, 10m, 11m));
@@ -84,11 +84,11 @@ public class ChoppinessIndexTests
 
         chop.Update(Make.Bar(15m, 12m, 14m));
         Assert.True(chop.IsInitialized);
-        Check.Close(42.781573999645m, chop.Value, tolerance: 1e-8m);
+        Check.Close(42.781573999644514410154094m, chop.Value, tolerance: 1e-22m);
 
         chop.Update(Make.Bar(20m, 18m, 19m));
         Assert.True(chop.IsInitialized);
-        Check.Close(26.185950714291m, chop.Value, tolerance: 1e-8m);
+        Check.Close(26.185950714291487419905423m, chop.Value, tolerance: 1e-22m);
     }
 
     [Theory]
@@ -130,18 +130,22 @@ public class ChoppinessIndexTests
         Assert.Equal(0m, chop.Value);
     }
 
-    [Fact]
-    public void Repeated_identical_range_bars_give_one_hundred()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(14)]
+    public void Repeated_identical_range_bars_give_exact_one_hundred(int period)
     {
-        // Every bar spans [100, 110]: sum(TR) = N * 10, range = 10 => ratio = N => 100 * log10(N) / log10(N) = 100.
-        ChoppinessIndex chop = new(4);
-        for (int i = 0; i < 6; i++)
+        // Every bar spans [100, 110]: sum(TR) = N * 10, range = 10 => ratio = N => 100 * ln(N) / ln(N) = 100.
+        ChoppinessIndex chop = new(period);
+        for (int i = 0; i < period + 2; i++)
         {
             chop.Update(Make.Bar(110m, 100m, 105m));
         }
 
         Assert.True(chop.IsInitialized);
-        Check.Close(100m, chop.Value, tolerance: 1e-9m);
+        Assert.Equal(100m, chop.Value);
     }
 
     [Fact]
@@ -174,7 +178,7 @@ public class ChoppinessIndexTests
         Assert.False(chop.IsInitialized);
         chop.Update(Make.Bar(2m, 0m, 1m));
         Assert.True(chop.IsInitialized);
-        Check.Close(100m, chop.Value, tolerance: 1e-9m);
+        Assert.Equal(100m, chop.Value);
     }
 
     [Fact]
@@ -183,7 +187,7 @@ public class ChoppinessIndexTests
         // Window [1..3] after bar 0 at 10:
         //   TR_1 = max(0.5, |100.5 - 10|, |100 - 10|) = 90.5
         //   TR_2 = 0.5, TR_3 = 0.5 => sumTR = 91.5, range = 100.5 - 100 = 0.5 => ratio = 183
-        //   CHOP = 100 * log10(183) / log10(3) = 474.187864688559
+        //   CHOP = 100 * ln(183) / ln(3) = 474.187864688559341941585625...
         ChoppinessIndex chop = new(3);
         chop.Update(Make.Bar(10m, 10m, 10m));
         chop.Update(Make.Bar(100.5m, 100m, 100.2m));
@@ -191,7 +195,7 @@ public class ChoppinessIndexTests
         chop.Update(Make.Bar(100.5m, 100m, 100.4m));
 
         Assert.True(chop.IsInitialized);
-        Check.Close(474.187864688559m, chop.Value, tolerance: 1e-8m);
+        Check.Close(474.187864688559341941585625m, chop.Value, tolerance: 1e-22m);
     }
 
     [Theory]

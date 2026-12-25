@@ -429,6 +429,7 @@ public sealed class AroonOscillator : Indicator
 /// Choppiness Index (E.W. Dreiss): calculates
 /// <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>
 /// for <c>period >= 2</c>. Returns <c>100</c> when the window's high-low span is zero.
+/// Logarithms are evaluated in <see cref="decimal"/> for machine-independent determinism.
 /// </summary>
 public sealed class ChoppinessIndex : Indicator
 {
@@ -436,7 +437,7 @@ public sealed class ChoppinessIndex : Indicator
     public const int DefaultPeriod = 14;
 
     private readonly int _period;
-    private readonly double _log10Period;
+    private readonly decimal _lnPeriod;
     private readonly RollingWindow _trueRanges;
     private readonly RollingWindow _highs;
     private readonly RollingWindow _lows;
@@ -448,7 +449,7 @@ public sealed class ChoppinessIndex : Indicator
         // log10(1) == 0 makes a 1-bar Choppiness Index undefined; period must be at least 2.
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
         _period = period;
-        _log10Period = Math.Log10(period);
+        _lnPeriod = DecimalLog.Ln(period);
         _trueRanges = new RollingWindow(period);
         _highs = new RollingWindow(period);
         _lows = new RollingWindow(period);
@@ -499,8 +500,8 @@ public sealed class ChoppinessIndex : Indicator
             return;
         }
 
-        double ratio = (double)sumTr / (double)range;
-        Value = (decimal)(100.0 * Math.Log10(ratio) / _log10Period);
+        decimal ratio = sumTr / range;
+        Value = Scales.Percent * (DecimalLog.Ln(ratio) / _lnPeriod);
     }
 
     public override void Reset()
@@ -511,5 +512,53 @@ public sealed class ChoppinessIndex : Indicator
         _lows.Clear();
         _lastClose = 0m;
         Value = 0m;
+    }
+}
+
+internal static class DecimalLog
+{
+    // ln(2) rounded to the 28 fractional digits decimal supports.
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    // Range-reduces into [1, 2) by exact powers of two, then evaluates
+    // ln(m) = 2 * (z + z^3/3 + z^5/5 + ...) with z = (m - 1) / (m + 1) < 1/3.
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int twos = 0;
+        while (value >= 2m)
+        {
+            value /= 2m;
+            twos++;
+        }
+
+        while (value < 1m)
+        {
+            value *= 2m;
+            twos--;
+        }
+
+        decimal z = (value - 1m) / (value + 1m);
+        decimal z2 = z * z;
+        decimal power = z;
+        decimal sum = 0m;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            decimal next = sum + power / n;
+            if (next == sum)
+            {
+                break;
+            }
+
+            sum = next;
+            power *= z2;
+        }
+
+        return 2m * sum + twos * Ln2;
     }
 }
