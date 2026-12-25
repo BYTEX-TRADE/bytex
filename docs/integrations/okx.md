@@ -80,6 +80,40 @@ A family declares one socket base, so the demo socket address has nowhere to liv
 declaration: it is reached by setting `baseUrlWs` on the client configuration. That is a
 gap in the declaration rather than in this venue, and it is recorded as one.
 
+### Paper trading without a key
+
+Demo trading (`x-simulated-trading: 1`) needs an OKX key. The `SANDBOX` execution client
+needs none: it matches orders locally against prices and one-minute bars from OKX's public
+WebSocket feed, while `tradingRuntime.environment` stays `"sandbox"`.
+
+`examples/configs/sandbox-okx-ema-cross.json` is that node for `BTC-USDT` spot. It uses the
+`OKX` data factory with `instrumentType` `"spot"`, loads `bx-market:v2/OKX/BTC-USDT` through
+`instrumentProvider.loadIds`, subscribes the computed one-minute candle series
+`bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed`, and keeps `SANDBOX` as the only execution
+factory (venue `OKX`, cash account with `100000 USDT` and `1 BTC`). Its EMA cross strategy is
+`Bytex.Examples.Strategies.EmaCross` (`fastPeriod` 5, `slowPeriod` 13, `tradeSize` 0.01) from
+the examples plugin (`providerId` `bytex.importable`).
+
+Build `examples/Bytex.Examples` into `./plugins/` and run from the repository root. `--plugins`
+is a root command option, so pass it **before** `run`:
+
+```powershell
+dotnet build examples/Bytex.Examples -c Release
+New-Item -ItemType Directory -Force ./plugins | Out-Null
+Copy-Item examples/Bytex.Examples/bin/Release/net10.0/Bytex.Examples.dll ./plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json
+```
+
+On bash, use `mkdir -p ./plugins` and `cp` for the first three lines, and invoke the built
+binary with `dotnet src/Bytex.Cli/bin/Debug/net10.0/bytex.dll --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json` if preferred.
+
+The node logs its 30-second heartbeat with `data` (messages received) and `positions open`
+counts, and logs `OrderSubmitted` / `OrderFilled` events on EMA crosses. By default the
+sandbox venue matches against the computed bars and asks OKX for the book. Adding
+`--display-prices` also subscribes live quotes for the instruments (and in a sandbox node the
+paper venue matches on those quotes as well as on the bars). `--duration` bounds the run; if
+you pass a short `--duration`, leave at least ~15–20 seconds for WebSocket connect and
+instrument loading to finish first.
 ## Candles
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close before
