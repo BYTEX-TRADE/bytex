@@ -95,6 +95,16 @@ internal static class StatisticRunner
         Dictionary<string, decimal?> figures = new(StringComparer.Ordinal);
         foreach (IPerformanceStatistic statistic in statistics)
         {
+            if (statistic is null)
+            {
+                throw new InvalidOperationException("A performance statistic cannot be null.");
+            }
+
+            if (string.IsNullOrWhiteSpace(statistic.Name))
+            {
+                throw new InvalidOperationException("A performance statistic must have a non-empty name.");
+            }
+
             if (figures.ContainsKey(statistic.Name))
             {
                 throw new InvalidOperationException(

@@ -160,4 +160,32 @@ public sealed class PerformanceStatisticTests
         Assert.Contains("turnover 50,000.0000", text, StringComparison.Ordinal);
         Assert.Contains("nothing -", text, StringComparison.Ordinal);
     }
+
+    private sealed class BlankNameStatistic(string name) : IPerformanceStatistic
+    {
+        public string Name { get; } = name;
+
+        public decimal? Compute(StatisticInput input) => 1m;
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void Custom_statistics_with_null_or_blank_names_are_refused(string? name)
+    {
+        using SimHarness sim = SimHarness.Perp(Options(new BlankNameStatistic(name!)));
+        OneWinner(sim);
+
+        Assert.Throws<InvalidOperationException>(sim.Engine.GetResult);
+    }
+
+    [Fact]
+    public void Null_statistic_entries_are_refused()
+    {
+        using SimHarness sim = SimHarness.Perp(Options((IPerformanceStatistic)null!));
+        OneWinner(sim);
+
+        Assert.Throws<InvalidOperationException>(sim.Engine.GetResult);
+    }
 }
