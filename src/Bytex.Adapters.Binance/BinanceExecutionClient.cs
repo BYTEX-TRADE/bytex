@@ -809,8 +809,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
                 };
-                using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
+                VenueOrderId? fallbackId = command.VenueOrderId ?? order.VenueOrderId;
+                try
+                {
+                    using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+                }
+                catch (VenueHttpException e) when (IsUnknownOrder(e) && fallbackId is { Value.Length: > 0 } venueId)
+                {
+                    q.Remove("origClientOrderId");
+                    q["orderId"] = venueId.Value;
+                    using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+                }
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, fallbackId, quantity, price, null, Clock.Timestamp);
             }
             else
             {
@@ -847,16 +857,29 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 VenueOrderId? active = previous;
                 try
                 {
-                    using var response = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
-                    var root = response.RootElement;
-                    if (root.StrOpt("newOrderResult") is { } status && status != "SUCCESS")
+                    JsonDocument response;
+                    try
                     {
-                        throw new InvalidOperationException("Binance did not place the replacement order.");
+                        response = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
                     }
-                    if (root.TryGetProperty("newOrderResponse", out var placed) && placed.ValueKind == JsonValueKind.Object
-                        && placed.Has("orderId") && placed.Long("orderId") > 0)
+                    catch (VenueHttpException e) when (IsUnknownOrder(e) && previous is { Value.Length: > 0 } venueId)
                     {
-                        active = new VenueOrderId(placed.Long("orderId").ToString(CultureInfo.InvariantCulture));
+                        q.Remove("cancelOrigClientOrderId");
+                        q["cancelOrderId"] = venueId.Value;
+                        response = await _http.PostSignedAsync("/api/v3/order/cancelReplace", q, 1, ct).ConfigureAwait(false);
+                    }
+                    using (response)
+                    {
+                        var root = response.RootElement;
+                        if (root.StrOpt("newOrderResult") is { } status && status != "SUCCESS")
+                        {
+                            throw new InvalidOperationException("Binance did not place the replacement order.");
+                        }
+                        if (root.TryGetProperty("newOrderResponse", out var placed) && placed.ValueKind == JsonValueKind.Object
+                            && placed.Has("orderId") && placed.Long("orderId") > 0)
+                        {
+                            active = new VenueOrderId(placed.Long("orderId").ToString(CultureInfo.InvariantCulture));
+                        }
                     }
                 }
                 catch
@@ -885,8 +908,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
-            using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+            string rawSymbol = BinanceVenue.ToRawSymbol(command.MarketKey);
+            Dictionary<string, string> q = new() { ["symbol"] = rawSymbol, ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
+            VenueOrderId? fallbackId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+            try
+            {
+                using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+            }
+            catch (VenueHttpException e) when (IsUnknownOrder(e) && fallbackId is { Value.Length: > 0 } venueId)
+            {
+                Dictionary<string, string> byId = new() { ["symbol"] = rawSymbol, ["orderId"] = venueId.Value };
+                using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, byId, 1, ct).ConfigureAwait(false);
+            }
             // The cancel confirmation arrives on the user stream.
         }
         catch (VenueHttpException e)
@@ -965,6 +998,20 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         {
             using JsonDocument doc = await _http.GetSignedAsync(OrderPath, q, BinanceVenue.Weights.Order, ct).ConfigureAwait(false);
             return ParseOrderReport(doc.RootElement);
+        }
+        catch (VenueHttpException e) when (clientOrderId is not null && venueOrderId is { Value.Length: > 0 } fallback && IsUnknownOrder(e))
+        {
+            try
+            {
+                Dictionary<string, string> byId = new() { ["symbol"] = BinanceVenue.ToRawSymbol(marketKey), ["orderId"] = fallback.Value };
+                using JsonDocument doc = await _http.GetSignedAsync(OrderPath, byId, BinanceVenue.Weights.Order, ct).ConfigureAwait(false);
+                return ParseOrderReport(doc.RootElement);
+            }
+            catch (VenueHttpException fallbackError)
+            {
+                Log.LogWarning("Order status query failed: {Message}", ErrorMessage(fallbackError));
+                return null;
+            }
         }
         catch (VenueHttpException e)
         {
@@ -1219,6 +1266,29 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         "NEW_INSURANCE" or "NEW_ADL" => OrderStatus.Accepted,
         _ => OrderStatus.Accepted,
     };
+
+    private static bool IsUnknownOrder(VenueHttpException e)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(e.Body);
+            JsonElement root = doc.RootElement;
+            if (root.TryGetProperty("code", out JsonElement code) && code.ValueKind == JsonValueKind.Number && code.GetInt32() is -2011 or -2013)
+            {
+                return true;
+            }
+            if (root.TryGetProperty("data", out JsonElement data) && data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("cancelResponse", out JsonElement cancel) && cancel.ValueKind == JsonValueKind.Object
+                && cancel.TryGetProperty("code", out JsonElement cancelCode) && cancelCode.ValueKind == JsonValueKind.Number && cancelCode.GetInt32() is -2011 or -2013)
+            {
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return false;
+    }
 
     private static string ErrorMessage(VenueHttpException e)
     {
