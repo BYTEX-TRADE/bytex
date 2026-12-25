@@ -1,0 +1,52 @@
+{
+  "engine": {
+    "runId": "event-blackout-arm-a-off",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.EventBlackout.EventBlackoutStrategy",
+      "payload": {
+        "strategyId": "EventBlackout-A-off",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "blackoutEnabled": false,
+        "calendarPath": "examples/community/kaikidus717-event-blackout/calendar.json",
+        "blackoutBeforeMinutes": 120,
+        "blackoutAfterMinutes": 120,
+        "breakoutBars": 48,
+        "exitBars": 24,
+        "atrPeriod": 14,
+        "atrStopMultiple": 2,
+        "riskFraction": 0.005,
+        "referenceCapital": 100000,
+        "maxNotionalFraction": 0.25,
+        "cooldownBars": 4
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
