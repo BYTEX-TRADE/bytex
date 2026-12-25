@@ -834,4 +834,32 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Fact]
+    public async Task Market_order_rejects_locally_when_l2_book_touch_price_is_nonpositive()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = request =>
+        {
+            if (request.Path == HyperliquidVenue.ExchangePath)
+            {
+                return StubResponse.Json(HyperliquidPayloads.ExchangeOrderAccepted);
+            }
+
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            return doc.RootElement.GetProperty("type").GetString() switch
+            {
+                HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
+                HyperliquidReads.L2Book => StubResponse.Json("""{"coin":"BTC","time":1790358575700,"levels":[[{"px":"0","sz":"1.0","n":1}],[{"px":"0","sz":"1.0","n":1}]]}"""),
+                _ => StubResponse.Json("[]"),
+            };
+        };
+
+        MarketOrder order = rig.Track(rig.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m)));
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("non-positive", rejected.Reason, StringComparison.Ordinal);
+        Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+    }
 }
