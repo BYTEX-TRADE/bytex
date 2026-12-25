@@ -227,6 +227,8 @@ public static class BinanceHistory
             long newest = long.MinValue;
             foreach (JsonElement r in doc.RootElement.EnumerateArray())
             {
+                if (r.TryGetProperty("symbol", out JsonElement symbol) && !symbol.ValueEquals(query["symbol"])) { continue; }
+
                 long ms = r.Long("fundingTime");
                 newest = Math.Max(newest, ms);
                 if (ms < from || (endMs.HasValue && ms > endMs.Value) || !seen.Add(ms)) { continue; }

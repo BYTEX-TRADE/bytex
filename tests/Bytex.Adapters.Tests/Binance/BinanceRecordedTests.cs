@@ -111,6 +111,26 @@ public sealed class BinanceRecordedTests
         .Select(i => new { symbol = "BTCUSDT", fundingTime = i, fundingRate = "0.001" }));
 
     [Theory]
+    [InlineData(Usd, "ETHUSDT")]
+    [InlineData(Coin, "ETHUSD_PERP")]
+    public async Task A_foreign_contract_cannot_claim_the_requested_funding_timestamp(BinanceAccountType type, string other)
+    {
+        using Fixture f = new(type);
+        const long time = 1_700_000_000_000L;
+        f.Reply = _ => JsonSerializer.Serialize(new[]
+        {
+            new { symbol = other, fundingTime = time, fundingRate = "-0.002" },
+            new { symbol = f.Instrument.RawSymbol.Value, fundingTime = time, fundingRate = "0.001" },
+        });
+
+        var rate = Assert.Single(await f.Funding(time, null));
+
+        Assert.Equal(0.001m, rate.Rate);
+        Assert.Equal(UnixNanos.FromMilliseconds(time), rate.EventTime);
+        Assert.Equal(f.Key, rate.MarketKey);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Only_the_requested_settlements_are_requested_and_returned(bool anchored)
