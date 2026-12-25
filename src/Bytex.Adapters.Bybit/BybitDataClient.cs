@@ -484,14 +484,14 @@ public sealed class BybitDataClient : DataClientBase
             HandleOptionTopOfBook(instrument, d, ts, now);
         }
 
-        if (d.Has("markPrice"))
+        if (d.Has("markPrice") && d.Dec("markPrice") is > 0m and var mark)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
+            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(mark), ts, now));
         }
 
-        if (d.Has("indexPrice"))
+        if (d.Has("indexPrice") && d.Dec("indexPrice") is > 0m and var index)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
+            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(index), ts, now));
         }
 
         if (instrument.InstrumentClass != InstrumentClass.Swap) { return; }

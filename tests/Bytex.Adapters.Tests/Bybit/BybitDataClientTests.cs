@@ -316,6 +316,21 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Ticker_deltas_with_empty_or_zero_mark_and_index_prices_do_not_emit_zero_price_updates()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"delta","ts":1673272861686,"data":{"symbol":"BTCUSDT","markPrice":"","indexPrice":"0"}}
+            """);
+        await rig.Session.SendTextAsync(BybitPayloads.PublicTrades);
+
+        // The trade must arrive first with no bogus zero-valued MarkPriceUpdate or IndexPriceUpdate before it.
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.DoesNotContain(rig.Sink.TakeData(), d => d is MarkPriceUpdate or IndexPriceUpdate);
+    }
+
+    [Fact]
     public async Task Mark_price_subscriptions_are_refused_on_spot_with_a_reason()
     {
         await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
