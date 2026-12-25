@@ -55,6 +55,10 @@ public sealed partial class BacktestNode
             UnixNanos? from = stream.Start ?? run.Start;
             UnixNanos? through = stream.End;
             if (run.End is { } limit && (through == null || through > limit)) { through = limit; }
+            if (from is { } lowerBound && through is { } upperBound && lowerBound > upperBound)
+            {
+                throw new InvalidDataException($"Historical stream window for {MarketOf(stream)} is empty ({lowerBound} > {upperBound}).");
+            }
             IReadOnlyList<IData> data = await archive.ReadByEventTimeAsync(stream.DataKind, MarketOf(stream),
                 stream.CandleSeries, from, through, ct).ConfigureAwait(false);
             if (session != null && data.Count == 0)
@@ -188,6 +192,10 @@ public sealed partial class BacktestNode
     // are not requested slots. An unrelated instrument or tick cannot cover a missing candle.
     private static void CheckCoverage(CandleSeries series, UnixNanos? from, UnixNanos? through, IReadOnlyList<IData> rows)
     {
+        if (from is { } startBound && through is { } endBound && startBound > endBound)
+        {
+            throw new InvalidDataException($"Incomplete historical candle coverage for {series}: stream window is empty.");
+        }
         long step = HistoricalInputs.Interval(series);
         long? expected = from is { } first ? first.Value / step + (first.Value % step == 0 ? 0 : 1) : null;
         long? limit = through?.Value / step;
