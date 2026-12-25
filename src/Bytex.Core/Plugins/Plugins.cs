@@ -254,12 +254,22 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
             return ValidationResult.Invalid($"Type '{definition.Name}' is not a Strategy.");
         }
 
+        if (type.IsAbstract || type.ContainsGenericParameters)
+        {
+            return ValidationResult.Invalid($"Type '{definition.Name}' is not a concrete Strategy.");
+        }
+
         return ValidationResult.Valid;
     }
 
     public Strategy Create(StrategyDefinition definition)
     {
         Type type = ResolveType(definition.Name) ?? throw new InvalidOperationException($"Type '{definition.Name}' could not be resolved.");
+        if (!typeof(Strategy).IsAssignableFrom(type) || type.IsAbstract || type.ContainsGenericParameters)
+        {
+            throw new InvalidOperationException($"Type '{definition.Name}' is not a concrete Strategy.");
+        }
+
         return (Strategy)TypeActivator.Create(type, definition.Payload, definition.Config);
     }
 

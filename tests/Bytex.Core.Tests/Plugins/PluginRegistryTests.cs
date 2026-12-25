@@ -270,6 +270,32 @@ public class PluginRegistryTests
         Assert.Empty(fine.Errors);
     }
 
+    private abstract class AbstractProbeStrategy : Strategy
+    {
+    }
+
+    private sealed class OpenGenericProbeStrategy<T> : Strategy
+    {
+    }
+
+    [Fact]
+    public void Importable_strategy_provider_rejects_abstract_and_open_generic_strategy_types()
+    {
+        ImportableStrategyProvider provider = new();
+        StrategyDefinition abstractDef = new(provider.Id, typeof(AbstractProbeStrategy).AssemblyQualifiedName!, Json("{}"));
+        StrategyDefinition genericDef = new(provider.Id, typeof(OpenGenericProbeStrategy<>).FullName!, Json("{}"));
+
+        ValidationResult abstractValidation = provider.Validate(abstractDef);
+        ValidationResult genericValidation = provider.Validate(genericDef);
+
+        Assert.False(abstractValidation.IsValid);
+        Assert.Contains("not a concrete Strategy", Assert.Single(abstractValidation.Errors), StringComparison.Ordinal);
+        Assert.False(genericValidation.IsValid);
+        Assert.Contains("not a concrete Strategy", Assert.Single(genericValidation.Errors), StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => provider.Create(abstractDef));
+        Assert.Throws<InvalidOperationException>(() => provider.Create(genericDef));
+    }
+
     [Fact]
     public void Importable_runtimeModule_provider_builds_an_runtimeModule_with_its_configured_id()
     {
