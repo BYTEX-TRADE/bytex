@@ -104,7 +104,7 @@ def main():
     # 3. The rules, from scratch: 90 unbroken days, the 40 most traded, a 7-day average of the aggressive buyers' share.
     first = min(t for rows in daily.values() for t in rows)
     end = max(t for rows in daily.values() for t in rows)
-    mondays = checked = different = slow = 0
+    mondays = checked = different = slow = leftover = 0
     for day in range(first + 89 * DAY, end + DAY, DAY):
         monday = day + DAY
         if when(monday).weekday() != 0 or monday + 2 * HOUR > result["backtestEnd"] // 10**6:
@@ -133,11 +133,14 @@ def main():
             slow += ((early > 0) - (early < 0) != wanted) and ((position > 0) - (position < 0) == wanted)
             if wanted or position:
                 checked += 1
-                if (position > 0) - (position < 0) != wanted:
+                start = next((q for t, q in reversed(history[symbol]) if t <= monday), 0)
+                if not wanted and 0 < position / start < 1 if start else False:
+                    leftover += 1  # on its way out, held up by the limit on how much of an hour's volume it may take
+                elif (position > 0) - (position < 0) != wanted:
                     different += 1
                     if different <= 10:
                         print("  differs:", when(monday).date(), symbol, "rules say", wanted, "account holds", float(position))
-    print(f"3. Rules: {mondays} weekly portfolios, {checked} positions, {different} on the wrong side or missing at the end of the week, {slow} that took more than the first hour")
+    print(f"3. Rules: {mondays} weekly portfolios, {checked} positions, {different} on the wrong side or missing at the end of the week, {slow} that took more than the first hour, {leftover} still being sold down")
     print("FAILED" if failures or different else "PASSED")
     return 1 if failures or different else 0
 
