@@ -354,7 +354,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, locked), currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: _config.Leverage);
+        GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: BybitVenue.AppliesLeverage(_config.ProductType) ? _config.Leverage : null);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)

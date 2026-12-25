@@ -409,6 +409,29 @@ public sealed class BybitExecutionClientTests
         Assert.Equal(1_700_034_722_104_000_000L, state.EventTime.Value);
     }
 
+    [Theory]
+    [InlineData(BybitProductType.Spot, false)]
+    [InlineData(BybitProductType.Option, false)]
+    [InlineData(BybitProductType.Linear, true)]
+    public async Task Wallet_account_states_apply_default_leverage_only_on_leveraged_families(
+        BybitProductType type,
+        bool expectsLeverage)
+    {
+        await using BybitExecRig rig = new(type, leverage: 5m);
+        rig.Routes.On("POST", BybitVenue.LeveragePath, BybitPayloads.Envelope("{}"));
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+
+        AccountState snapshot = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(expectsLeverage ? 5m : (decimal?)null, snapshot.DefaultLeverage);
+
+        await session.SendTextAsync("""
+            {"id":"w-lev","topic":"wallet","creationTime":1700034722104,"data":[{"accountType":"UNIFIED","coin":[{"coin":"USDT","equity":"2000","walletBalance":"2000","locked":"0","totalOrderIM":"0","totalPositionIM":"0"}]}]}
+            """);
+
+        AccountState push = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(expectsLeverage ? 5m : (decimal?)null, push.DefaultLeverage);
+    }
+
     // ----- Reports -----
 
     private static string OrderRow(string status = "New", string orderType = "Limit", string stopOrderType = "", string tif = "GTC", string symbol = "BTCUSDT") => $$"""
