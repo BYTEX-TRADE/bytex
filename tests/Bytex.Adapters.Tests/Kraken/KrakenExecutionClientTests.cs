@@ -1035,6 +1035,32 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task Futures_balances_normalize_legacy_and_lowercase_currency_codes_and_clear_removed_currencies_on_snapshot()
+    {
+        await using FuturesRig rig = new();
+        rig.Routes.On("GET", "/derivatives/api/v3/accounts", """
+            {"result":"success","serverTime":"2026-09-25T18:00:00.000Z","accounts":{"flex":{"currencies":{"usd":{"quantity":5000.0,"available":4500.0},"xbt":{"quantity":0.25,"available":0.25},"xdg":{"quantity":1000.0,"available":1000.0}}}}}
+            """);
+
+        await rig.ConnectAsync();
+
+        AccountState initial = await rig.Sink.NextAccountStateAsync();
+        Assert.Contains(initial.Balances, b => b.Currency == Currencies.USD && b.Total.Amount == 5000m && b.Locked.Amount == 500m);
+        Assert.Contains(initial.Balances, b => b.Currency == Currencies.BTC && b.Total.Amount == 0.25m);
+        Assert.Contains(initial.Balances, b => b.Currency == Currencies.DOGE && b.Total.Amount == 1000m);
+        Assert.DoesNotContain(initial.Balances, b => b.Currency.Code is "usd" or "xbt" or "XBT" or "xdg" or "XDG");
+
+        await rig.Session.SendTextAsync("""
+            {"feed":"balances_snapshot","flex_futures":{"currencies":{"usd":{"quantity":6000.0,"available":6000.0},"XBT":{"quantity":0.5,"available":0.5}}}}
+            """);
+
+        AccountState refreshed = await rig.Sink.NextAccountStateAsync();
+        Assert.Contains(refreshed.Balances, b => b.Currency == Currencies.USD && b.Total.Amount == 6000m && b.Locked.Amount == 0m);
+        Assert.Contains(refreshed.Balances, b => b.Currency == Currencies.BTC && b.Total.Amount == 0.5m);
+        Assert.DoesNotContain(refreshed.Balances, b => b.Currency == Currencies.DOGE);
+    }
+
+    [Fact]
     public async Task This_family_holds_positions_and_reports_them()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();

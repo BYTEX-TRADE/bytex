@@ -472,6 +472,9 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         }
     }
 
+    private static Currency BalanceCurrency(string code) =>
+        Currency.FromCode(KrakenVenue.Current(code.ToUpperInvariant()));
+
     private void HandleBalances(JsonElement root)
     {
         // The multi-collateral account is the one this family is margined out of; the others under the same key hold
@@ -483,11 +486,17 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        bool snapshot = root.Str("feed") == "balances_snapshot";
         lock (_gate)
         {
+            if (snapshot)
+            {
+                _balances.Clear();
+            }
+
             foreach (JsonProperty holding in currencies.EnumerateObject())
             {
-                Currency currency = Currency.FromCode(holding.Name);
+                Currency currency = BalanceCurrency(holding.Name);
                 decimal quantity = holding.Value.Dec("quantity");
                 decimal available = holding.Value.Dec("available");
                 _balances[currency] = AccountBalance.Of(
@@ -519,9 +528,10 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             {
                 lock (_gate)
                 {
+                    _balances.Clear();
                     foreach (JsonProperty holding in currencies.EnumerateObject())
                     {
-                        Currency currency = Currency.FromCode(holding.Name);
+                        Currency currency = BalanceCurrency(holding.Name);
                         decimal quantity = holding.Value.Dec("quantity");
                         decimal available = holding.Value.Dec("available");
                         _balances[currency] = AccountBalance.Of(
