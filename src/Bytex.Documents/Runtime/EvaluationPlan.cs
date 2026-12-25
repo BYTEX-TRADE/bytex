@@ -142,9 +142,29 @@ public sealed class EvaluationPlan
         IReadOnlyDictionary<string, decimal> parameters = DocumentValidator.ResolveParameters(document, overrides);
         IReadOnlyDictionary<string, string> textParameters = DocumentValidator.ResolveTextParameters(document);
 
+        if (document.Instruments.Count == 0)
+        {
+            throw new InvalidOperationException("The document declares no instrument; validate it before running.");
+        }
+
+        if (document.CandleSeriesDefinitions.Count == 0)
+        {
+            throw new InvalidOperationException("The document declares no bar type; validate it before running.");
+        }
+
         Dictionary<string, MarketKey> instrumentRefs = document.Instruments.ToDictionary(i => i.Ref, i => MarketKey.Parse(i.MarketKey), StringComparer.Ordinal);
         MarketKey primaryInstrument = instrumentRefs[document.Instruments[0].Ref];
-        Dictionary<string, CandleSeries> candleSeriesDefinitions = document.CandleSeriesDefinitions.ToDictionary(b => b.Ref, b => DocumentValidator.ToCandleSeries(b, instrumentRefs[b.Instrument]), StringComparer.Ordinal);
+        Dictionary<string, CandleSeries> candleSeriesDefinitions = new(StringComparer.Ordinal);
+        foreach (CandleSeriesRef b in document.CandleSeriesDefinitions)
+        {
+            if (!instrumentRefs.TryGetValue(b.Instrument, out MarketKey seriesMarketKey))
+            {
+                throw new InvalidOperationException($"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'; validate the document before running.");
+            }
+
+            candleSeriesDefinitions[b.Ref] = DocumentValidator.ToCandleSeries(b, seriesMarketKey);
+        }
+
         CandleSeries primaryCandleSeries = candleSeriesDefinitions[document.CandleSeriesDefinitions[0].Ref];
 
         List<NodeDef> active = document.Nodes.Where(n => !n.Disabled).ToList();
@@ -220,7 +240,16 @@ public sealed class EvaluationPlan
             NodeParams nodeParams = new(node.Params, parameters, textParameters);
             Dictionary<string, string> nodeInputs = inputs.GetValueOrDefault(id) ?? new Dictionary<string, string>(StringComparer.Ordinal);
 
-            CandleSeries? source = sources[id] is { } reference ? candleSeriesDefinitions[reference] : null;
+            CandleSeries? source = null;
+            if (sources[id] is { } reference)
+            {
+                if (!candleSeriesDefinitions.TryGetValue(reference, out var resolvedSeries))
+                {
+                    throw new InvalidOperationException($"Node '{id}' refers to unknown bar type '{reference}'; validate the document before running.");
+                }
+
+                source = resolvedSeries;
+            }
 
             MarketKey marketKey = nodeParams.StrOrNull("instrument") is { } iref && instrumentRefs.TryGetValue(iref, out MarketKey resolved) ? resolved : source?.MarketKey ?? primaryInstrument;
             Instrument? instrument = services.Cache.Instrument(marketKey);

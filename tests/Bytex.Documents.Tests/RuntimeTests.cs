@@ -97,4 +97,32 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EvaluationPlan_Compile_throws_InvalidOperationException_on_missing_instruments_or_series()
+    {
+        using NodeHarness h = new();
+        StrategyDocument baseline = Fixtures.Example("ema-cross");
+
+        Assert.Throws<InvalidOperationException>(() => EvaluationPlan.Compile(
+            baseline with { Instruments = [] },
+            Bytex.Documents.Catalog.NodeCatalog.Default,
+            null,
+            h));
+
+        Assert.Throws<InvalidOperationException>(() => EvaluationPlan.Compile(
+            baseline with { CandleSeriesDefinitions = [] },
+            Bytex.Documents.Catalog.NodeCatalog.Default,
+            null,
+            h));
+
+        Assert.Throws<InvalidOperationException>(() => EvaluationPlan.Compile(
+            baseline with
+            {
+                CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "missing", Step = 1, Aggregation = "minute" }],
+            },
+            Bytex.Documents.Catalog.NodeCatalog.Default,
+            null,
+            h));
+    }
 }
