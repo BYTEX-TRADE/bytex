@@ -39,6 +39,41 @@ public class OrderBoundaryTests
     }
 
     [Fact]
+    public void Bracket_reports_a_close_once_when_checkpointed_between_frames()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.bracket");
+        h.Eval(node, 1, new() { ["trigger"] = true, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m });
+        h.Execute(node, h.Orders[0], 1m, 100m);
+        var filled = h.Eval(node, 2);
+        PositionId position = Assert.IsType<PositionId>(filled["position"]);
+        Assert.Equal(false, filled["closed"]);
+
+        ((IPositionEventObserver)node).OnPositionEvent(h.CloseEvent() with { PositionId = position });
+        node = h.Restart(node, "act.bracket");
+        var restored = h.Eval(node, 3);
+        Assert.Equal(true, restored["closed"]);
+        Assert.Equal(false, restored["filled"]);
+        Assert.Equal(position, restored["position"]);
+
+        node = h.Restart(node, "act.bracket");
+        Assert.Equal(false, h.Eval(node, 4)["closed"]);
+    }
+
+    [Fact]
+    public void Bracket_still_loads_an_entry_only_checkpoint()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.bracket");
+        TrackedOrder entry = new() { PositionId = new PositionId("P1") };
+        ((IStatefulNode)node).LoadState(entry.Save());
+
+        var restored = h.Eval(node, 1);
+        Assert.Equal(entry.PositionId, restored["position"]);
+        Assert.Equal(false, restored["closed"]);
+    }
+
+    [Fact]
     public void Bracket_skips_quantity_below_size_step()
     {
         using NodeHarness h = new();
