@@ -151,12 +151,12 @@ public sealed class NodeLevels
 
     public void Load(JsonElement state)
     {
+        Clear();
         if (state.ValueKind != JsonValueKind.Array)
         {
             return;
         }
 
-        Clear();
         foreach (JsonElement saved in state.EnumerateArray())
         {
             if (saved.ValueKind != JsonValueKind.Object || !saved.TryGetProperty("key", out JsonElement key) || key.ValueKind != JsonValueKind.String)
@@ -164,7 +164,13 @@ public sealed class NodeLevels
                 continue;
             }
 
-            Ensure(key.GetString()!).Load(saved);
+            string? name = key.GetString();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                continue;
+            }
+
+            Ensure(name).Load(saved);
         }
     }
 
