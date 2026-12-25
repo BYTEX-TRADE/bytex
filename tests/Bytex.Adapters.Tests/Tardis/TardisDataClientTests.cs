@@ -451,4 +451,26 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Truncated_tardis_csv_rows_fail_with_format_exception_instead_of_index_out_of_range()
+    {
+        const string truncated =
+            "exchange,symbol,timestamp,local_timestamp,c4,c5,c6,c7\n" +
+            "binance-futures,BTCUSDT,1585699200245000\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(truncated)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var end = _dayStart.Add(TimeSpan.FromHours(1));
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadTradesAsync(_perpId, _dayStart, end, null, CancellationToken.None));
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadQuotesAsync(_perpId, _dayStart, end, null, CancellationToken.None));
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadBookDeltasAsync(_perpId, _dayStart, end, CancellationToken.None));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }

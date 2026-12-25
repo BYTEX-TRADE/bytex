@@ -554,6 +554,11 @@ public sealed class TardisDataClient : DataClientBase
                 }
 
                 string[] cells = line.Split(',');
+                if (dataType is "trades" or "quotes" or "incremental_book_L2" && cells.Length < 8)
+                {
+                    throw new FormatException($"Truncated Tardis {dataType} CSV row {rowNumber + 1}: expected at least 8 columns, got {cells.Length}.");
+                }
+
                 rowNumber++;
                 if (dataType == "trades" && string.IsNullOrWhiteSpace(cells[4]))
                 {
