@@ -47,6 +47,17 @@ public sealed class AverageTrueRange : Indicator
         IsInitialized = _count >= _period;
     }
 
+    internal decimal Preview(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        return Value + (trueRange - Value) / Math.Min(_count + 1, _period);
+    }
+
     public override void Reset()
     {
         base.Reset();
@@ -137,23 +148,26 @@ public sealed class KeltnerChannel : Indicator
     public override void Update(Bar bar)
     {
         decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+        UpdateValues(typical, bar.High.Value, bar.Low.Value, bar.Close.Value);
+    }
+
+    public override void UpdateRaw(decimal value) => UpdateValues(value, value, value, value);
+
+    private void UpdateValues(decimal typical, decimal high, decimal low, decimal close)
+    {
+        decimal nextMiddle = !_ema.HasInputs || typical == _ema.Value
+            ? typical
+            : _ema.Alpha * typical + (1m - _ema.Alpha) * _ema.Value;
+        decimal nextAtr = _atr.Preview(high, low, close);
+        decimal band = _k * nextAtr;
+        decimal nextUpper = nextMiddle + band;
+        decimal nextLower = nextMiddle - band;
+
         _ema.UpdateRaw(typical);
-        _atr.Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
-        Compute();
-    }
-
-    public override void UpdateRaw(decimal value)
-    {
-        _ema.UpdateRaw(value);
-        _atr.Update(value, value, value);
-        Compute();
-    }
-
-    private void Compute()
-    {
-        Middle = _ema.Value;
-        Upper = Middle + _k * _atr.Value;
-        Lower = Middle - _k * _atr.Value;
+        _atr.Update(high, low, close);
+        Middle = nextMiddle;
+        Upper = nextUpper;
+        Lower = nextLower;
         HasInputs = true;
         IsInitialized = _ema.IsInitialized && _atr.IsInitialized;
     }
