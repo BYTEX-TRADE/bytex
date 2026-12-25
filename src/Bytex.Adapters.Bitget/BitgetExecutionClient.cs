@@ -1160,6 +1160,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             // fields differently and mean the same thing.
             decimal price = x.Has("priceAvg") ? x.Dec("priceAvg") : x.Dec("price");
             decimal size = x.Has("baseVolume") ? x.Dec("baseVolume") : x.Dec("size");
+            if (size <= 0m || price <= 0m)
+            {
+                continue;
+            }
+
             (decimal fee, Currency feeCurrency) = Fee(x, instrument);
 
             fills.Add(new FillReport(
