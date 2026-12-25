@@ -749,6 +749,56 @@ public sealed class Cache : ICache
             }
         }
 
+        // One hop chained (from/M * M/to), common-base (M/to / M/from), or reverse-chained (1 / (M/from * to/M)).
+        foreach (Instrument a in _instruments.Values)
+        {
+            if (a.InstrumentClass == InstrumentClass.Option || a.BaseCurrency is null)
+            {
+                continue;
+            }
+
+            if (a.BaseCurrency.Equals(from))
+            {
+                foreach (Instrument b in _instruments.Values)
+                {
+                    if (b.InstrumentClass == InstrumentClass.Option || b.BaseCurrency is null || !b.BaseCurrency.Equals(a.QuoteCurrency) || !b.QuoteCurrency.Equals(to))
+                    {
+                        continue;
+                    }
+
+                    if (Price(a.Id, priceType) is { Value: > 0m } ra && Price(b.Id, priceType) is { Value: > 0m } rb)
+                    {
+                        return ra.Value * rb.Value;
+                    }
+                }
+            }
+            else if (a.QuoteCurrency.Equals(from))
+            {
+                foreach (Instrument b in _instruments.Values)
+                {
+                    if (b.InstrumentClass == InstrumentClass.Option || b.BaseCurrency is null)
+                    {
+                        continue;
+                    }
+
+                    if (b.BaseCurrency.Equals(a.BaseCurrency) && b.QuoteCurrency.Equals(to))
+                    {
+                        if (Price(a.Id, inverseType) is { Value: > 0m } ra && Price(b.Id, priceType) is { Value: > 0m } rb)
+                        {
+                            return rb.Value / ra.Value;
+                        }
+                    }
+                    else if (b.BaseCurrency.Equals(to) && b.QuoteCurrency.Equals(a.BaseCurrency))
+                    {
+                        if (Price(a.Id, inverseType) is { Value: > 0m } ra && Price(b.Id, inverseType) is { Value: > 0m } rb)
+                        {
+                            return 1m / (ra.Value * rb.Value);
+                        }
+                    }
+                }
+            }
+        }
+
         return null;
     }
 

@@ -304,4 +304,32 @@ public class CacheMarketDataTests
 
         Assert.Empty(cache.Instruments());
     }
+
+    [Fact]
+    public void Exchange_rate_resolves_chained_and_common_base_one_hop_paths_with_bid_ask_direction()
+    {
+        Cache cache = new();
+        MarketKey btcEur = new(new Symbol("BTCEUR"), TestIds.Binance);
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddInstrument(TestInstruments.EthBtc());
+        cache.AddInstrument(TestInstruments.Spot(btcEur, Currencies.BTC, Currencies.EUR, 2, 3));
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49990.00", "50010.00"));
+        cache.AddQuoteTick(new QuoteTick(TestIds.EthBtc, Price.Parse("0.04900"), Price.Parse("0.05100"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), Sec(0), Sec(0)));
+        cache.AddQuoteTick(Quote(btcEur, "45990.00", "46010.00"));
+
+        // Chained forward: ETH -> BTC -> USDT
+        Assert.Equal(2500m, cache.ExchangeRate(Currencies.ETH, Currencies.USDT));
+        Assert.Equal(0.049m * 49_990m, cache.ExchangeRate(Currencies.ETH, Currencies.USDT, PriceType.Bid));
+        Assert.Equal(0.051m * 50_010m, cache.ExchangeRate(Currencies.ETH, Currencies.USDT, PriceType.Ask));
+
+        // Chained reverse: USDT -> BTC -> ETH
+        Assert.Equal(1m / 2500m, cache.ExchangeRate(Currencies.USDT, Currencies.ETH));
+        Assert.Equal(1m / (50_010m * 0.051m), cache.ExchangeRate(Currencies.USDT, Currencies.ETH, PriceType.Bid));
+        Assert.Equal(1m / (49_990m * 0.049m), cache.ExchangeRate(Currencies.USDT, Currencies.ETH, PriceType.Ask));
+
+        // Common base: EUR -> BTC -> USDT
+        Assert.Equal(50_000m / 46_000m, cache.ExchangeRate(Currencies.EUR, Currencies.USDT));
+        Assert.Equal(49_990m / 46_010m, cache.ExchangeRate(Currencies.EUR, Currencies.USDT, PriceType.Bid));
+        Assert.Equal(50_010m / 45_990m, cache.ExchangeRate(Currencies.EUR, Currencies.USDT, PriceType.Ask));
+    }
 }
