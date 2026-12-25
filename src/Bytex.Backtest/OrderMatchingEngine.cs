@@ -810,7 +810,7 @@ internal sealed class OrderMatchingEngine
 
         if (newQuantity > order.Quantity || (price is { } amended && amended != order.Price))
         {
-            RejoinQueue(order);
+            RejoinQueue(order, price?.Value);
         }
 
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
@@ -873,14 +873,21 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    private void RejoinQueue(Order order)
+    private void RejoinQueue(Order order, decimal? targetPrice = null)
     {
         if (_queue.PriceOf(order.ClientOrderId) is not null && _orders.Remove(order))
         {
             _orders.Add(order);
             _queue.Left(order.ClientOrderId);
             _displayLeft.Remove(order.ClientOrderId);
-            ReconcileQueue();
+            if (targetPrice is { } repriced && RestingPrice(order) is not null)
+            {
+                _queue.Joined(order, repriced, _bookFromQuote ? null : _book, _now);
+            }
+            else
+            {
+                ReconcileQueue();
+            }
         }
     }
 

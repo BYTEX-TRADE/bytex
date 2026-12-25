@@ -164,6 +164,29 @@ public sealed class QueuePositionTests
     }
 
     [Fact]
+    public void Repricing_updates_queue_ahead_before_order_updated_callbacks_observe_it()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        decimal? aheadOnUpdate = null;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", e =>
+        {
+            if (order is not null && e is Core.Model.Events.OrderUpdated updated && updated.ClientOrderId == order.ClientOrderId)
+            {
+                aheadOnUpdate = sim.Exchange.SizeAhead(order);
+            }
+        });
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.95m))))
+            .At(2500, s => s.Modify(order!, price: sim.Px(99.99m)))
+            .BookDepth(3000, bid: 99.99m, ask: 100.00m, size: 5m, levels: 3)
+            .Run();
+
+        Assert.Equal(5m, aheadOnUpdate);
+        Assert.Equal(5m, sim.Exchange.SizeAhead(order!));
+    }
+
+    [Fact]
     public void Two_of_our_own_orders_at_one_price_are_ranked_by_who_arrived_first()
     {
         using SimHarness sim = SimHarness.Spot();
