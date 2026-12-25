@@ -211,6 +211,38 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Cached_top_of_book_is_cleared_on_disconnect_and_quote_unsubscribe()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BybitPayloads.TopOfBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        // Disconnect clears cached top-of-book so a one-sided delta cannot pair with a stale pre-disconnect ask.
+        rig.Session.Drop();
+        WsSession reconnected = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync(reconnected));
+
+        await reconnected.SendTextAsync(BybitPayloads.TopOfBookDelta);
+        await reconnected.SendTextAsync(BybitPayloads.PublicTrades);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        // A fresh snapshot restores the top-of-book; unsubscribing quotes clears it again.
+        await reconnected.SendTextAsync(BybitPayloads.TopOfBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync(reconnected));
+
+        await reconnected.SendTextAsync(BybitPayloads.TopOfBookDelta);
+        await reconnected.SendTextAsync(BybitPayloads.PublicTrades);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task Public_trades_map_the_taker_side_to_the_aggressor_and_keep_the_venue_trade_id()
     {
         await using Rig rig = await new Rig().ConnectAsync();
