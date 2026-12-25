@@ -117,3 +117,9 @@ The Engine writes `reports/newgodev-ichimoku-aroon-trend-btcusdt-4h-2020-2026/re
 - **Trend-Following Win Rate & Whipsaw Exposure:** As a medium-horizon trend-following system (`~39%–42%` win rate across the four majors), profitability relies on right-tail asymmetric trend runs (`Kijun-sen - 1.0 × ATR` uncapped trail) outweighing stopped breakouts; extended sideways regimes can produce multi-trade drawdowns (`21.99%` on `BTCUSDT`, `24.92%` on `ETHUSDT`, `25.82%` on `SOLUSDT`, and `34.09%` on `BNBUSDT`).
 - **Long-Only Spot Mandate:** Operates strictly long-only on Binance Spot (`cash` / `netting`, zero leverage) and stays flat when price trades inside or below the Kumo cloud and `DEMA(200)`.
 - **Execution & Fee Assumptions:** All figures deduct Binance's full `0.10%` maker / `0.10%` taker spot commissions (`$30,790.32 USDT` across `164` orders on `BTCUSDT`), though live trading on thin liquidity books can incur additional slippage beyond OHLC-path simulation.
+
+---
+
+### Provenance & Verification Notes
+
+- **AI disclosure:** Strategy design, verification scripts, and documentation were assisted by an AI coding assistant under human direction; all builds, tests, validations, and backtests were executed directly by the BYTEX Engine (`v1.0.1` @ `0cc833da`).
