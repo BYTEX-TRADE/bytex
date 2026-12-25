@@ -188,6 +188,18 @@ public sealed class NodeControlTests
         Assert.Equal(before, bus.Topics);
     }
 
+    [Fact]
+    public async Task Blank_or_null_control_channel_names_are_rejected_immediately()
+    {
+        await using TradingNode node = new(new TradingNodeConfig());
+
+        Assert.Throws<ArgumentNullException>(() => new NodeControlServer(null!, node));
+        Assert.Throws<ArgumentException>(() => new NodeControlServer("", node));
+        Assert.Throws<ArgumentException>(() => new NodeControlServer("   ", node));
+        await Assert.ThrowsAsync<ArgumentException>(() => ControlTransport.AcceptAsync("   ", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => ControlTransport.ConnectAsync("   ", TimeSpan.FromSeconds(1), CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
