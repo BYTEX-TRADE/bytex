@@ -331,6 +331,44 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Botes &amp; Siepman's Vortex Indicator (2010): rolling <paramref name="period"/>-transition sums of
+    /// +VM = |high − prevLow| and −VM = |low − prevHigh|, each divided by the rolling sum of true ranges.
+    /// Defined once <paramref name="period"/> bar-to-bar transitions have occurred (bar index <paramref name="period"/>).
+    /// </summary>
+    public static (decimal?[] PlusVi, decimal?[] MinusVi) Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] plusVi = new decimal?[bars.Count];
+        decimal?[] minusVi = new decimal?[bars.Count];
+        decimal[] tr = TrueRange(bars);
+
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal sumPlus = 0m;
+            decimal sumMinus = 0m;
+            decimal sumTr = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                sumPlus += Math.Abs(bars[j].High - bars[j - 1].Low);
+                sumMinus += Math.Abs(bars[j].Low - bars[j - 1].High);
+                sumTr += tr[j];
+            }
+
+            if (sumTr == 0m)
+            {
+                plusVi[i] = 0m;
+                minusVi[i] = 0m;
+            }
+            else
+            {
+                plusVi[i] = sumPlus / sumTr;
+                minusVi[i] = sumMinus / sumTr;
+            }
+        }
+
+        return (plusVi, minusVi);
+    }
+
+    /// <summary>
     /// Chande's Aroon over the last period + 1 bars: 100 * (period - bars since the extreme) / period.
     /// When the extreme occurs more than once the most recent occurrence counts (the TA-Lib rule).
     /// </summary>

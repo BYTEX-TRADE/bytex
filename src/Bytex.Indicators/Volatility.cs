@@ -424,3 +424,141 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex Indicator (<c>VI+</c> and <c>VI−</c>): rolling directional movement ratios normalized by summed true range.
+/// </summary>
+/// <remarks>
+/// Introduced by Etienne Botes and Douglas Siepman (2010). On each bar-to-bar transition after the initial reference
+/// bar, positive vortex movement is <c>|high − previousLow|</c>, negative vortex movement is
+/// <c>|low − previousHigh|</c>, and true range is
+/// <c>max(high − low, |high − previousClose|, |low − previousClose|)</c>. Over a rolling window of
+/// <see cref="Period"/> transitions, <see cref="PlusVi"/> is <c>sum(+VM) / sum(TR)</c>, <see cref="MinusVi"/> is
+/// <c>sum(−VM) / sum(TR)</c>, and <see cref="Value"/> is <c>PlusVi − MinusVi</c>.
+///
+/// <para>
+/// <b>Warm-up:</b> The first bar only seeds the previous high, low, and close (<see cref="Indicator.HasInputs"/> is
+/// <see langword="true"/>, <see cref="Indicator.IsInitialized"/> is <see langword="false"/>). Outputs remain <c>0</c>
+/// until <see cref="Period"/> bar-to-bar transitions have completed, so <see cref="Indicator.IsInitialized"/> becomes
+/// <see langword="true"/> on bar <c>period + 1</c>.
+/// </para>
+///
+/// <para>
+/// <b>Zero-range windows:</b> When the rolling sum of true ranges is <c>0</c> (flat zero-range bars, including a
+/// period-1 flat bar sitting at the previous close), <see cref="PlusVi"/>, <see cref="MinusVi"/>, and
+/// <see cref="Value"/> all report <c>0</c> rather than dividing by zero, and recover as soon as a non-zero true-range
+/// transition enters the window.
+/// </para>
+/// </remarks>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _plusVm;
+    private readonly RollingWindow _minusVm;
+    private readonly RollingWindow _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    /// <summary>
+    /// Initializes a new <see cref="VortexIndicator"/> over <paramref name="period"/> bar-to-bar transitions.
+    /// </summary>
+    /// <param name="period">Number of bar-to-bar transitions in the rolling sum window (must be at least 1).</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="period"/> is less than 1.</exception>
+    public VortexIndicator(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"VORTEX({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _plusVm = new RollingWindow(period);
+        _minusVm = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    /// <summary>Number of bar-to-bar transitions summed in the rolling window.</summary>
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive Vortex ratio (<c>VI+ = sum(+VM) / sum(TR)</c>), or <c>0</c> before warm-up or when <c>sum(TR) = 0</c>.</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>Negative Vortex ratio (<c>VI− = sum(−VM) / sum(TR)</c>), or <c>0</c> before warm-up or when <c>sum(TR) = 0</c>.</summary>
+    public decimal MinusVi { get; private set; }
+
+    /// <summary>Net Vortex spread (<see cref="PlusVi"/> minus <see cref="MinusVi"/>); positive when upward vortex movement dominates.</summary>
+    public decimal Value => PlusVi - MinusVi;
+
+    /// <summary>Updates the indicator from the high, low, and close of <paramref name="bar"/>.</summary>
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    /// <summary>Refuses single-price input because Vortex requires bar high, low, and close.</summary>
+    /// <exception cref="NotSupportedException">Always thrown.</exception>
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Vortex is built from the high, low and close of a bar, so a single value cannot feed it.");
+
+    /// <summary>Refuses quote ticks because Vortex requires bar high, low, and close.</summary>
+    /// <exception cref="NotSupportedException">Always thrown.</exception>
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("Vortex needs bars.");
+
+    /// <summary>Refuses trade ticks because Vortex requires bar high, low, and close.</summary>
+    /// <exception cref="NotSupportedException">Always thrown.</exception>
+    public override void Update(TradeTick tick) => throw new NotSupportedException("Vortex needs bars.");
+
+    /// <summary>Updates the indicator with a bar's <paramref name="high"/>, <paramref name="low"/>, and <paramref name="close"/>.</summary>
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        decimal plusVm = Math.Abs(high - _lastLow);
+        decimal minusVm = Math.Abs(low - _lastHigh);
+        decimal tr = Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        _plusVm.Add(plusVm);
+        _minusVm.Add(minusVm);
+        _trueRange.Add(tr);
+
+        if (!_trueRange.IsFull)
+        {
+            return;
+        }
+
+        decimal sumTr = _trueRange.Sum;
+        if (sumTr == 0m)
+        {
+            PlusVi = 0m;
+            MinusVi = 0m;
+        }
+        else
+        {
+            PlusVi = _plusVm.Sum / sumTr;
+            MinusVi = _minusVm.Sum / sumTr;
+        }
+
+        IsInitialized = true;
+    }
+
+    /// <summary>Clears all rolling windows, previous-bar references, and outputs back to their initial state.</summary>
+    public override void Reset()
+    {
+        base.Reset();
+        _plusVm.Clear();
+        _minusVm.Clear();
+        _trueRange.Clear();
+        _lastHigh = 0m;
+        _lastLow = 0m;
+        _lastClose = 0m;
+        PlusVi = 0m;
+        MinusVi = 0m;
+    }
+}
