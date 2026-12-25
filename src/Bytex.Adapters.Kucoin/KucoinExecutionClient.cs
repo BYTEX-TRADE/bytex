@@ -893,9 +893,16 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                     continue;
                 }
 
+                decimal size = x.Dec("size");
+                decimal price = x.Dec("price");
+                if (size <= 0m || price <= 0m)
+                {
+                    continue;
+                }
+
                 Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
                 fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("tradeId")), x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                    instrument.MakeQuantity(x.Dec("size")), instrument.MakePrice(x.Dec("price")), new Money(x.Dec("fee"), feeCurrency),
+                    instrument.MakeQuantity(size), instrument.MakePrice(price), new Money(x.Dec("fee"), feeCurrency),
                     x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("createdAt"), Clock.Timestamp, Guid.NewGuid(), null));
             }
         }

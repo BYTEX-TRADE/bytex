@@ -871,4 +871,61 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Rest_fill_reports_skip_rows_with_non_positive_quantity_or_price_on_spot_and_futures()
+    {
+        await using Rig spot = await new Rig().ConnectAsync();
+        spot.Routes.On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""
+            {"items":[
+              {"symbol":"BTC-USDT","tradeId":"S-ZERO-SZ","orderId":"O1","side":"buy","size":"0","price":"50000","fee":"0","feeCurrency":"USDT","liquidity":"maker","createdAt":1729577515471},
+              {"symbol":"BTC-USDT","tradeId":"S-ZERO-PX","orderId":"O1","side":"buy","size":"0.1","price":"0","fee":"0","feeCurrency":"USDT","liquidity":"maker","createdAt":1729577515472},
+              {"symbol":"BTC-USDT","tradeId":"S-OK","orderId":"O1","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"maker","createdAt":1729577515473}
+            ],"lastId":3}
+            """));
+
+        FillReport spotFill = Assert.Single(await spot.Client.GenerateFillReportsAsync(spot.Instrument.Id, null, null, null, CancellationToken.None));
+        Assert.Equal(("S-OK", 0.1m, 50_000m), (spotFill.TradeId.Value, spotFill.LastQty.Value, spotFill.LastPx.Value));
+
+        LoopbackServer? futServer = null;
+        Routes futRoutes = new Routes()
+            .On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts)
+            .On("POST", "/api/v1/bullet-private", _ => StubResponse.Json(KucoinPayloads.Bullet(futServer!.WsBase, "fut-rf-token")))
+            .On("GET", "/api/v1/account-overview", KucoinPayloads.Envelope("""{"accountEquity":100000.0,"availableBalance":99000.0,"currency":"USDT"}"""))
+            .On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""
+                {"items":[
+                  {"symbol":"XBTUSDTM","tradeId":"F-OK","orderId":"O2","side":"buy","size":0,"price":"84000","fee":"0","feeCurrency":"USDT","liquidity":"maker","tradeTime":1729177117877000000},
+                  {"symbol":"XBTUSDTM","tradeId":"F-ZERO-PX","orderId":"O2","side":"buy","size":10,"price":"0","fee":"0","feeCurrency":"USDT","liquidity":"maker","tradeTime":1729177117878000000},
+                  {"symbol":"XBTUSDTM","tradeId":"F-OK","orderId":"O2","side":"buy","size":10,"price":"84000","fee":"0.1","feeCurrency":"USDT","liquidity":"maker","tradeTime":1729177117879000000}
+                ]}
+                """));
+        await using LoopbackServer server = futServer = new LoopbackServer(futRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinFuturesExecutionClient futures = new(new ClientId("KUCOIN"), new KucoinExecutionClientConfig
+        {
+            ProductType = KucoinProductType.Futures,
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            ApiPassphrase = Passphrase,
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingExecutionSink futSink = new();
+            futures.AttachSink(futSink);
+            await futures.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession futSession = await server.NextSessionAsync();
+            await futSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            FillReport futFill = Assert.Single(await futures.GenerateFillReportsAsync(
+                MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"), null, null, null, CancellationToken.None));
+            Assert.Equal(("F-OK", 0.01m, 84_000m), (futFill.TradeId.Value, futFill.LastQty.Value, futFill.LastPx.Value));
+        }
+        finally
+        {
+            await futures.DisconnectAsync(CancellationToken.None);
+            futures.Dispose();
+        }
+    }
 }

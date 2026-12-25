@@ -772,7 +772,9 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         await foreach (JsonElement x in Pages("/api/v1/fills", query, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
-            if (instrument is null || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
+            decimal size = x.Dec("size");
+            decimal price = x.Dec("price");
+            if (instrument is null || size <= 0m || price <= 0m || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
             {
                 continue;
             }
@@ -784,8 +786,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 new VenueOrderId(x.Str("orderId")),
                 new TradeId(x.Str("tradeId")),
                 x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                KucoinFuturesVenue.ToQuantity(instrument, x.Dec("size")),
-                instrument.MakePrice(x.Dec("price")),
+                KucoinFuturesVenue.ToQuantity(instrument, size),
+                instrument.MakePrice(price),
                 new Money(x.Dec("fee"), feeCurrency),
                 x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
                 x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt"),
