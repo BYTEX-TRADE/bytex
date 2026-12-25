@@ -915,4 +915,16 @@ public class OrderCoordinatorReconciliationTests
         Assert.True(unknown.IsClosed);
         Assert.Same(known, Assert.Single(h.Cache.OrdersOpen()));
     }
+
+    [Fact]
+    public void Reconcile_order_report_rejects_null_fills_before_adopting_or_mutating_cache()
+    {
+        ExecHarness h = new();
+        OrderStatusReport report = Report("V-NULL", OrderStatus.Accepted, "1.000", "0.000");
+
+        Assert.Throws<ArgumentNullException>(() => h.Engine.ReconcileOrderReport(report, null!));
+        Assert.Throws<ArgumentNullException>(() => h.Engine.ReconcileOrderReport(report, [null!]));
+        Assert.Empty(h.Cache.Orders());
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+    }
 }
