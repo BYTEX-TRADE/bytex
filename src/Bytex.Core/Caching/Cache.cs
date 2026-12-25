@@ -714,12 +714,12 @@ public sealed class Cache : ICache
                 continue;
             }
 
-            if (instrument.BaseCurrency.Equals(from) && instrument.QuoteCurrency.Equals(to) && Price(instrument.Id, priceType) is { } direct)
+            if (instrument.BaseCurrency.Equals(from) && instrument.QuoteCurrency.Equals(to) && Price(instrument.Id, priceType) is { IsPositive: true } direct)
             {
                 return direct.Value;
             }
 
-            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, inverseType) is { } inverse && inverse.Value != 0m)
+            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, inverseType) is { IsPositive: true } inverse)
             {
                 return 1m / inverse.Value;
             }
@@ -742,7 +742,7 @@ public sealed class Cache : ICache
 
                 Price? pa = Price(a.Id, priceType);
                 Price? pb = Price(b.Id, inverseType);
-                if (pa is { } ra && pb is { } rb && rb.Value != 0m)
+                if (pa is { IsPositive: true } ra && pb is { IsPositive: true } rb)
                 {
                     return ra.Value / rb.Value;
                 }
