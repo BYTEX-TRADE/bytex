@@ -238,6 +238,38 @@ public sealed class BinanceExecutionReportTests
         BinanceExecRig.AssertParameters(Assert.Single(rig.Server.Requests), "symbol=BTCUSDT;orderId=25851813", "startTime;endTime");
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/myTrades")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/userTrades")]
+    [InlineData(BinanceAccountType.CoinMFutures, "/dapi/v1/userTrades")]
+    public async Task Fill_reports_with_venue_order_id_never_send_startTime_or_endTime_and_still_filter_locally(BinanceAccountType type, string path)
+    {
+        await using BinanceExecRig rig = new(type);
+        string raw = rig.Instrument.RawSymbol.Value;
+        string qty = type == BinanceAccountType.CoinMFutures ? "2" : "0.200";
+        rig.Routes.On("GET", path, $$"""
+            [
+              {"symbol":"{{raw}}","id":101,"orderId":4293153,"price":"25000.0","qty":"{{qty}}","commission":"0.01","commissionAsset":"USDT","time":1600000000000,"isBuyer":true,"isMaker":true,"side":"BUY","maker":true},
+              {"symbol":"{{raw}}","id":102,"orderId":4293153,"price":"25001.0","qty":"{{qty}}","commission":"0.01","commissionAsset":"USDT","time":1600000050000,"isBuyer":true,"isMaker":false,"side":"BUY","maker":false},
+              {"symbol":"{{raw}}","id":103,"orderId":4293153,"price":"25002.0","qty":"{{qty}}","commission":"0.01","commissionAsset":"USDT","time":1600000100000,"isBuyer":true,"isMaker":false,"side":"BUY","maker":false}
+            ]
+            """);
+
+        UnixNanos start = UnixNanos.FromMilliseconds(1_600_000_020_000);
+        UnixNanos end = UnixNanos.FromMilliseconds(1_600_000_080_000);
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(
+            rig.Instrument.Id,
+            new VenueOrderId("4293153"),
+            start,
+            end,
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo(path));
+        BinanceExecRig.AssertParameters(request, $"symbol={raw};orderId=4293153", "startTime;endTime");
+        FillReport fill = Assert.Single(fills);
+        Assert.Equal(new TradeId("102"), fill.TradeId);
+    }
+
     [Fact]
     public async Task Futures_positions_report_side_from_the_sign_of_positionAmt_and_skip_flat_rows()
     {
