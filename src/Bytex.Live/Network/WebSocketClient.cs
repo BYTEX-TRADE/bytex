@@ -296,7 +296,10 @@ public sealed class WebSocketClient : IAsyncDisposable
                     }
                 }
 
-                await ReconnectAsync(socket, ct).ConfigureAwait(false);
+                if (!await ReconnectAsync(socket, ct).ConfigureAwait(false))
+                {
+                    return;
+                }
             }
             catch (Exception e)
             {
@@ -305,13 +308,13 @@ public sealed class WebSocketClient : IAsyncDisposable
         }
     }
 
-    private async Task ReconnectAsync(ClientWebSocket failed, CancellationToken ct)
+    private async Task<bool> ReconnectAsync(ClientWebSocket failed, CancellationToken ct)
     {
         // A disconnect handler can open a replacement before returning or throwing.
         // This receive loop owns only the socket on which its read failed.
         ClientWebSocket? current = Interlocked.CompareExchange(ref _socket, null, failed);
         failed.Dispose();
-        if (!ReferenceEquals(current, failed)) { return; }
+        if (!ReferenceEquals(current, failed)) { return !ct.IsCancellationRequested; }
 
         while (!ct.IsCancellationRequested && _reconnectAttempts < _config.MaxReconnectAttempts)
         {
@@ -325,17 +328,19 @@ public sealed class WebSocketClient : IAsyncDisposable
             {
                 await Task.Delay(delay, ct).ConfigureAwait(false);
                 await OpenSocketAsync(ct, isReconnect: true).ConfigureAwait(false);
-                return;
+                return true;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return;
+                return false;
             }
             catch (Exception e)
             {
                 _log.LogWarning("Reconnect attempt {Attempt} failed: {Message}", _reconnectAttempts, e.Message);
             }
         }
+
+        return false;
     }
 
     public async ValueTask DisposeAsync()

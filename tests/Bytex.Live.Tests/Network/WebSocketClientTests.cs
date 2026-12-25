@@ -330,4 +330,24 @@ public sealed class WebSocketClientTests
         Assert.Equal(new byte[] { 1, 1, 2, 3, 4, 5 }, attempts);
         Assert.Equal(0, frames.Reader.Count);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ReceiveLoop_exits_cleanly_once_MaxReconnectAttempts_is_exhausted(int maxReconnectAttempts)
+    {
+        await using LoopbackServer server = new();
+        await using WebSocketClient client = new(Config(server) with { MaxReconnectAttempts = maxReconnectAttempts });
+
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession first = await server.NextSessionAsync();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Task receiveLoop = Assert.IsAssignableFrom<Task>(typeof(WebSocketClient).GetField("_receiveLoop", flags)!.GetValue(client));
+
+        server.AcceptWebSockets = false;
+        first.Drop();
+
+        await receiveLoop.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(client.IsConnected);
+    }
 }
