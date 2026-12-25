@@ -256,6 +256,20 @@ public sealed class HyperliquidHistoryTests
             CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Nonpositive_limit_and_inverted_windows_return_empty_without_calling_the_venue()
+    {
+        await using Rig rig = await new Rig(Info(
+            (HyperliquidReads.Meta, HyperliquidPayloads.Meta),
+            (HyperliquidReads.CandleSnapshot, HyperliquidPayloads.BtcHourlyCandles))).ReadyAsync();
+
+        Assert.Empty(await BarsAsync(rig, limit: 0));
+        Assert.Empty(await BarsAsync(rig, limit: -5));
+        Assert.Empty(await BarsAsync(rig, UnixNanos.FromMilliseconds(NowMs - (HourMs / 2)), UnixNanos.FromMilliseconds(NowMs - HourMs)));
+        Assert.Empty(await BarsAsync(rig, UnixNanos.FromMilliseconds(NowMs + (HourMs / 2))));
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Body.Contains(HyperliquidReads.CandleSnapshot, StringComparison.Ordinal));
+    }
+
     // ----- funding -----
 
     [Fact]
