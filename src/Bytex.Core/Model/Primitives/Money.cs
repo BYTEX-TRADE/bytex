@@ -29,7 +29,9 @@ public readonly record struct Money : IComparable<Money>, IComparable
     /// <summary>
     /// Parses text in the form "123.45 USD".
     /// </summary>
-    public static Money Parse(string text)
+    public static Money Parse(string text) => Parse(text, preserveScale: false);
+
+    internal static Money Parse(string text, bool preserveScale)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         string[] parts = text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -40,7 +42,15 @@ public readonly record struct Money : IComparable<Money>, IComparable
 
         decimal amount = decimal.Parse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture);
         string code = parts[1];
-        return new Money(amount, Currency.Find(code.ToUpperInvariant()) ?? Currency.FromCode(code));
+        Currency currency = Currency.Find(code.ToUpperInvariant()) ?? Currency.FromCode(code);
+        if (preserveScale && amount.Scale > currency.Precision)
+        {
+            // Serialized amounts carry their settlement precision. Do not change the process-wide definition.
+            currency = new Currency(currency.Code, Math.Min(amount.Scale, Currency.MaxPrecision),
+                currency.IsoCode, currency.Name, currency.Type);
+        }
+
+        return new Money(amount, currency);
     }
 
     public Money Negate() => new(-Amount, Currency);
