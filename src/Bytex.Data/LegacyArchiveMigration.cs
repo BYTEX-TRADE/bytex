@@ -21,8 +21,8 @@ public static class LegacyArchiveMigration
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
-        string from = source.Location.Replace('\\', '/').TrimEnd('/');
-        string to = destination.Location.Replace('\\', '/').TrimEnd('/');
+        string from = NormalizeLocation(source.Location);
+        string to = NormalizeLocation(destination.Location);
         StringComparison comparison = from.Contains("://", StringComparison.Ordinal) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (from.Equals(to, comparison) || from.StartsWith(to + "/", comparison) || to.StartsWith(from + "/", comparison))
         {
@@ -298,6 +298,13 @@ public static class LegacyArchiveMigration
         }
 
         static bool Matches(TRow a, TRow b) => JsonNode.DeepEquals(JsonSerializer.SerializeToNode(a), JsonSerializer.SerializeToNode(b));
+    }
+
+    private static string NormalizeLocation(string location)
+    {
+        string normalized = location.Replace('\\', '/').TrimEnd('/');
+        int schemeEnd = normalized.IndexOf("://", StringComparison.Ordinal);
+        return schemeEnd > 0 ? normalized[..schemeEnd].ToLowerInvariant() + normalized[schemeEnd..] : normalized;
     }
 
     private static MarketKey Market(string value) => value.StartsWith("bx-market:", StringComparison.Ordinal) ? MarketKey.Parse(value) : LegacyIdentityReader.ReadMarket(value);
