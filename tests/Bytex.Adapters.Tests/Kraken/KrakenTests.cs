@@ -524,4 +524,20 @@ public sealed class KrakenTests
         Assert.Empty(spot.FreeDatasets);
         Assert.Empty(futures.FreeDatasets);
     }
+
+    [Fact]
+    public async Task A_pair_with_negative_lot_decimals_keeps_its_integer_lot_step()
+    {
+        string payload = KrakenPayloads.Envelope("""
+            {
+              "SHIBUSD":{"altname":"SHIBUSD","wsname":"SHIB/USD","aclass_base":"currency","base":"SHIB","aclass_quote":"currency","quote":"ZUSD","lot":"unit","cost_decimals":5,"pair_decimals":6,"lot_decimals":-2,"lot_multiplier":1,"fees":[],"fees_maker":[],"fee_volume_currency":"ZUSD","ordermin":"100","costmin":"0.5","tick_size":"0.000001","status":"online"}
+            }
+            """);
+        await using LoopbackServer server = new(new Routes().On("GET", "/0/public/AssetPairs", payload).Handle);
+        KrakenInstrumentProvider provider = await LoadedAsync(server);
+
+        CurrencyPair pair = Assert.IsType<CurrencyPair>(provider.Find(MarketKey.Parse("bx-market:v2/KRAKEN/SHIB-USD")));
+        Assert.Equal((byte)0, pair.SizePrecision);
+        Assert.Equal(new Quantity(100m, 0), pair.SizeIncrement);
+    }
 }
