@@ -256,7 +256,8 @@ internal static class DataNodes
                 ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
                 if (entry != 0m && mark is { } last)
                 {
-                    decimal move = (last - entry) / entry * Scales.Percent;
+                    // Percent is measured against the size of the entry. A negative entry must not flip the sign of the move.
+                    decimal move = (last - entry) / Math.Abs(entry) * Scales.Percent;
                     ctx.Set("unrealizedPct", position.IsLong ? move : -move);
                 }
 
