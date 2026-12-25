@@ -640,7 +640,8 @@ internal static class KeyCommands
         report.Checks.Add(new Check("ok", "auth", $"key of user {Mask(Field(info, "userId"))}"));
 
         List<string> authorities = BitgetAuthorities(info);
-        bool withdraw = authorities.Exists(a => a.Contains("withdraw", StringComparison.OrdinalIgnoreCase));
+        // The venue sends codes: a trailing "w" is read-and-write, and "wwow" is the right to withdraw.
+        bool withdraw = authorities.Exists(a => a.Equals("wwow", StringComparison.OrdinalIgnoreCase) || a.Contains("withdraw", StringComparison.OrdinalIgnoreCase));
         var rights = BitgetTradeRights(authorities);
         bool readOnly = !rights.Spot && !rights.Futures;
         report.CanWithdraw = withdraw;
@@ -902,7 +903,9 @@ internal static class KeyCommands
             switch (authority.ToUpperInvariant())
             {
                 case "TRADE": return (true, true);
+                case "STOW":
                 case "SPOT_TRADE": spot = true; break;
+                case "COOW":
                 case "FUTURES_TRADE":
                 case "CONTRACT_TRADE":
                 case "MIX_TRADE": futures = true; break;

@@ -66,6 +66,21 @@ public sealed class VerifyKeysCommandTests
         Assert.DoesNotContain(key, run.Cli.AllOutput, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_Bitget_key_is_read_from_the_permission_codes_the_venue_sends()
+    {
+        // Bitget's account record lists codes: coow futures orders write, stow spot trade write, wwow wallet withdraw.
+        const string env = "BITGET_API_KEY=key\nBITGET_API_SECRET=secret\nBITGET_API_PASSPHRASE=phrase\n";
+        Run run = await VerifyAsync("BITGET", env, r => StubResponse.Json(r.Path == "/api/v2/spot/account/info"
+            ? """{"code":"00000","msg":"success","data":{"userId":"1234567890","ips":"203.0.113.7","authorities":["coow","cpow","stow","wwow"]}}"""
+            : """{"code":"00000","msg":"success","data":[]}"""));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.Equal(
+            (true, true, true, true),
+            (Fact(run.Json, "canWithdraw"), Fact(run.Json, "canTrade"), Fact(run.Json, "markets", "spot"), Fact(run.Json, "markets", "futures")));
+    }
+
     private static async Task<Run> VerifyAsync(string venue, string env, Func<RecordedRequest, StubResponse> handler, params string[] extra)
     {
         using TempDirectory temp = new();
