@@ -12,6 +12,7 @@ public sealed class NodeParams
 
     public NodeParams(JsonElement? root, IReadOnlyDictionary<string, decimal> parameters, IReadOnlyDictionary<string, string>? texts = null)
     {
+        ArgumentNullException.ThrowIfNull(parameters);
         _root = root ?? default;
         _parameters = parameters;
         _texts = texts ?? EmptyTexts;
@@ -49,7 +50,11 @@ public sealed class NodeParams
         return v?.Resolve(_parameters);
     }
 
-    public int Int(string name, int @default) => (int)Math.Round(Dec(name, @default), MidpointRounding.ToEven);
+    public int Int(string name, int @default)
+    {
+        decimal rounded = Math.Round(Dec(name, @default), MidpointRounding.ToEven);
+        return rounded is >= int.MinValue and <= int.MaxValue ? (int)rounded : @default;
+    }
 
     public bool Bool(string name, bool @default)
     {

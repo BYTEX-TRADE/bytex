@@ -97,4 +97,17 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void NodeParams_validates_parameters_and_guards_int_overflow()
+    {
+        Assert.Throws<ArgumentNullException>(() => new NodeParams(null, null!));
+
+        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse("""{"big": 5000000000, "neg": -5000000000, "ok": 42}""");
+        NodeParams p = new(doc.RootElement.Clone(), new Dictionary<string, decimal>());
+
+        Assert.Equal(7, p.Int("big", 7));
+        Assert.Equal(7, p.Int("neg", 7));
+        Assert.Equal(42, p.Int("ok", 7));
+    }
 }
