@@ -472,9 +472,10 @@ public sealed class HyperliquidDataClient : DataClientBase
             BookOrder? top = null;
             foreach (JsonElement row in rows.EnumerateArray())
             {
+                decimal price = row.Dec(HyperliquidChannels.Price);
                 decimal size = row.Dec(HyperliquidChannels.Size);
-                if (size <= 0m) { continue; }
-                BookOrder level = new(side, instrument.MakePrice(row.Dec(HyperliquidChannels.Price)),
+                if (price <= 0m || size <= 0m) { continue; }
+                BookOrder level = new(side, instrument.MakePrice(price),
                     instrument.MakeQuantity(size), (ulong)deltas.Count);
                 top ??= level;
                 deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, time, received));
