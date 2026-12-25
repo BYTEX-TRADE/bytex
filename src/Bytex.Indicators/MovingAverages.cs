@@ -217,7 +217,15 @@ public sealed class VolumeWeightedAveragePrice : Indicator
 
     public override void Update(TradeTick tick) => UpdateRaw(tick.Price.Value, tick.Size.Value, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
 
-    public override void Update(QuoteTick tick) => UpdateRaw(tick.Mid.Value, (tick.BidSize.Value + tick.AskSize.Value) / 2m, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
+    public override void Update(QuoteTick tick)
+    {
+        decimal bidSize = tick.BidSize.Value;
+        decimal askSize = tick.AskSize.Value;
+        decimal meanSize = bidSize > decimal.MaxValue - askSize
+            ? bidSize / 2m + askSize / 2m
+            : (bidSize + askSize) / 2m;
+        UpdateRaw(tick.Mid.Value, meanSize, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
+    }
 
     public override void UpdateRaw(decimal value) => UpdateRaw(value, 1m, _day);
 

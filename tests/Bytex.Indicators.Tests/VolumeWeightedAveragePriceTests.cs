@@ -150,4 +150,23 @@ public class VolumeWeightedAveragePriceTests
             Check.Close(priceVolume / volume, vwap.Value, because: $"index {i}");
         }
     }
+
+    [Fact]
+    public void Quote_with_large_bid_and_ask_sizes_does_not_overflow_mean_size()
+    {
+        VolumeWeightedAveragePrice vwap = new();
+        Bytex.Core.Model.Data.QuoteTick quote = new(
+            Make.Instrument,
+            new Price(1m, 4),
+            new Price(1m, 4),
+            new Quantity(5e28m, 0),
+            new Quantity(5e28m, 0),
+            Day1,
+            Day1);
+
+        vwap.Update(quote);
+
+        Assert.True(vwap.IsInitialized);
+        Assert.Equal(1m, vwap.Value);
+    }
 }
