@@ -746,6 +746,27 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
     }
 
+    [Fact]
+    public async Task An_amendment_with_no_changes_is_refused_locally_without_sending_a_request()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId));
+        await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        int sentBefore = rig.Server.RequestsTo(HyperliquidVenue.ExchangePath).Count;
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, null,
+                null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(sentBefore, rig.Server.RequestsTo(HyperliquidVenue.ExchangePath).Count);
+    }
+
     // ----- reports -----
 
     [Fact]
