@@ -404,8 +404,16 @@ internal static class DataNodes
 
             if (book.BestBidSize is { } bidSize && book.BestAskSize is { } askSize)
             {
-                decimal total = bidSize.Value + askSize.Value;
-                ctx.Set("imbalance", total == 0m ? 0m : (bidSize.Value - askSize.Value) / total);
+                decimal bidQty = bidSize.Value;
+                decimal askQty = askSize.Value;
+                if (bidQty > decimal.MaxValue - askQty)
+                {
+                    bidQty /= 10m;
+                    askQty /= 10m;
+                }
+
+                decimal total = bidQty + askQty;
+                ctx.Set("imbalance", total == 0m ? 0m : (bidQty - askQty) / total);
             }
         }
     }
