@@ -286,4 +286,25 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void After_bars_clears_stale_anchor_across_a_phase_gap()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.afterBars", new { bars = 3 });
+        h.Eval(node, 10, new() { ["since"] = true });
+        Assert.Equal(false, h.Eval(node, 11, new() { ["since"] = false })["out"]);
+
+        IPhaseAware phase = Assert.IsAssignableFrom<IPhaseAware>(node);
+        phase.OnPhaseExited();
+        phase.OnPhaseEntered();
+
+        var afterReentry = h.Eval(node, 25, new() { ["since"] = false });
+        Assert.Equal(false, afterReentry["out"]);
+        Assert.False(afterReentry.ContainsKey("elapsed"));
+
+        h.Eval(node, 26, new() { ["since"] = true });
+        Assert.Equal(false, h.Eval(node, 28, new() { ["since"] = false })["out"]);
+        Assert.Equal(true, h.Eval(node, 29, new() { ["since"] = false })["out"]);
+    }
 }
