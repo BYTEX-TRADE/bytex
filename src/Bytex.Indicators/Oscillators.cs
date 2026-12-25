@@ -111,11 +111,22 @@ public sealed class MovingAverageConvergenceDivergence : Indicator
 
     public override void UpdateRaw(decimal value)
     {
+        decimal nextFast = !_fast.HasInputs || value == _fast.Value
+            ? value
+            : _fast.Alpha * value + (1m - _fast.Alpha) * _fast.Value;
+        decimal nextSlow = !_slow.HasInputs || value == _slow.Value
+            ? value
+            : _slow.Alpha * value + (1m - _slow.Alpha) * _slow.Value;
+        decimal nextValue = nextFast - nextSlow;
+        decimal nextSignal = !_signal.HasInputs || nextValue == _signal.Value
+            ? nextValue
+            : _signal.Alpha * nextValue + (1m - _signal.Alpha) * _signal.Value;
+
         _fast.UpdateRaw(value);
         _slow.UpdateRaw(value);
-        Value = _fast.Value - _slow.Value;
+        Value = nextValue;
         _signal.UpdateRaw(Value);
-        Signal = _signal.Value;
+        Signal = nextSignal;
         HasInputs = true;
         IsInitialized = _fast.IsInitialized && _slow.IsInitialized && _signal.IsInitialized;
     }
