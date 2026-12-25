@@ -102,6 +102,22 @@ public sealed class StorageValidationTests
     }
 
     [Fact]
+    public void PostgresStore_validates_arguments_before_opening_a_connection()
+    {
+        using NpgsqlDataSource source = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Timeout=1;Database=bytex");
+        using PostgresStore store = new(source, "bytex_state");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.ReplaceList("k", -1, ["e1"]));
+        Assert.Throws<ArgumentNullException>(() => store.ReplaceList("k", 0, null!));
+        Assert.Throws<ArgumentNullException>(() => store.ReplaceList(null!, 0, ["e1"]));
+        Assert.Throws<ArgumentNullException>(() => store.StringSet("k", null!));
+        Assert.Throws<ArgumentNullException>(() => store.StringSet(null!, [1]));
+        Assert.Throws<ArgumentNullException>(() => store.SetAdd("k", null!));
+        Assert.Throws<ArgumentNullException>(() => store.ListRightPush("k", null!));
+        Assert.Throws<ArgumentNullException>(() => store.HashSet(null!, new Dictionary<string, byte[]> { ["a"] = [1] }));
+    }
+
+    [Fact]
     public void PostgreSql_reserves_space_for_the_longest_suffix_and_requires_a_complete_namespace()
     {
         PostgresCacheConfig config = new() { ModuleHostId = "node", TablePrefix = "_" + new string('a', 49), CreateSchema = false };

@@ -89,35 +89,56 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
 
     public byte[]? StringGet(string key)
     {
+        ArgumentNullException.ThrowIfNull(key);
         using NpgsqlConnection connection = _source.OpenConnection();
         using NpgsqlCommand command = new($"SELECT value FROM {_kv} WHERE key = @key", connection);
         command.Parameters.AddWithValue("key", key);
         return command.ExecuteScalar() as byte[];
     }
 
-    public void StringSet(string key, byte[] value) =>
+    public void StringSet(string key, byte[] value)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(value);
         Execute(
             $"INSERT INTO {_kv} (key, value) VALUES (@key, @value) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
             ("key", key),
             ("value", value));
+    }
 
-    public IReadOnlyList<string> SetMembers(string key) => Strings($"SELECT member FROM {_set} WHERE key = @key", key);
+    public IReadOnlyList<string> SetMembers(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return Strings($"SELECT member FROM {_set} WHERE key = @key", key);
+    }
 
     /// <summary>Adding a member twice leaves one, which the primary key decides rather than a read before the write.</summary>
-    public void SetAdd(string key, string member) =>
+    public void SetAdd(string key, string member)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(member);
         Execute(
             $"INSERT INTO {_set} (key, member) VALUES (@key, @member) ON CONFLICT DO NOTHING",
             ("key", key),
             ("member", member));
+    }
 
-    public void SetRemove(string key, string member) =>
+    public void SetRemove(string key, string member)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(member);
         Execute($"DELETE FROM {_set} WHERE key = @key AND member = @member", ("key", key), ("member", member));
+    }
 
-    public IReadOnlyList<string> ListRange(string key) =>
-        Strings($"SELECT value FROM {_list} WHERE key = @key ORDER BY seq", key);
+    public IReadOnlyList<string> ListRange(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return Strings($"SELECT value FROM {_list} WHERE key = @key ORDER BY seq", key);
+    }
 
     public long ListLength(string key)
     {
+        ArgumentNullException.ThrowIfNull(key);
         using NpgsqlConnection connection = _source.OpenConnection();
         using NpgsqlCommand command = new($"SELECT count(*) FROM {_list} WHERE key = @key", connection);
         command.Parameters.AddWithValue("key", key);
@@ -129,6 +150,9 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
 
     public void ReplaceList(string key, int expectedCount, IReadOnlyList<string> values)
     {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+        ArgumentNullException.ThrowIfNull(values);
         using NpgsqlConnection connection = _source.OpenConnection();
         using NpgsqlTransaction transaction = connection.BeginTransaction();
         using NpgsqlCommand remove = new($"DELETE FROM {_list} WHERE key = @key", connection, transaction);
@@ -138,17 +162,25 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
             throw new InvalidOperationException("The saved event stream changed during repair.");
         }
 
-        using NpgsqlCommand insert = new(
-            $"INSERT INTO {_list} (key, value) SELECT @key, item FROM unnest(@items) WITH ORDINALITY AS entries(item, n) ORDER BY n",
-            connection, transaction);
-        insert.Parameters.AddWithValue("key", key);
-        insert.Parameters.AddWithValue("items", values.ToArray());
-        insert.ExecuteNonQuery();
+        if (values.Count > 0)
+        {
+            using NpgsqlCommand insert = new(
+                $"INSERT INTO {_list} (key, value) SELECT @key, item FROM unnest(@items) WITH ORDINALITY AS entries(item, n) ORDER BY n",
+                connection, transaction);
+            insert.Parameters.AddWithValue("key", key);
+            insert.Parameters.AddWithValue("items", values.ToArray());
+            insert.ExecuteNonQuery();
+        }
+
         transaction.Commit();
     }
 
-    public void ListRightPush(string key, string value) =>
+    public void ListRightPush(string key, string value)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(value);
         Execute($"INSERT INTO {_list} (key, value) VALUES (@key, @value)", ("key", key), ("value", value));
+    }
 
     /// <summary>
     /// Removes a key of any kind, which is why all four tables are named here: the caller deletes a key without
@@ -183,6 +215,7 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     /// </summary>
     public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
     {
+        ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(fields);
         if (fields.Count == 0)
         {
