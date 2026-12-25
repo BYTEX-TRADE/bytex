@@ -340,6 +340,47 @@ public sealed class DatabentoDataClientTests
         }
     }
 
+    [Theory]
+    [InlineData(SamplingMethod.Minute, 1)]
+    [InlineData(SamplingMethod.Second, null)]
+    public async Task Newest_bars_are_found_across_a_weekend_closure(SamplingMethod aggregation, int? limit)
+    {
+        // CME Globex closes Friday 22:00 UTC and reopens Sunday 23:00 UTC. Asked on Sunday 18:00 UTC for the newest
+        // bars, the vendor only has bars that opened on Friday afternoon, 44 hours earlier.
+        long close = DateTimeOffset.Parse("2024-01-05T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeSeconds() * 1_000_000_000L;
+        long sunday = DateTimeOffset.Parse("2024-01-07T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeSeconds() * 1_000_000_000L;
+        var series = new CandleSeries(_instrument, new SamplingRule(1, aggregation, PriceType.Last));
+        long interval = series.Spec.IntervalNanos;
+        await using LoopbackServer server = new(request =>
+        {
+            Dictionary<string, string> form = request.Body.Split('&')
+                .Select(pair => pair.Split('='))
+                .ToDictionary(kv => kv[0], kv => Uri.UnescapeDataString(kv[1]));
+            long from = long.Parse(form["start"], System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(form["end"], System.Globalization.CultureInfo.InvariantCulture);
+            var csv = new System.Text.StringBuilder("ts_event,rtype,publisher_id,instrument_id,open,high,low,close,volume\n");
+
+            // One bar per interval through Friday's last hour of trading, none over the weekend.
+            for (long open = close - (3600L * 1_000_000_000L); open < close; open += interval)
+            {
+                if (open >= from && open < to)
+                {
+                    csv.Append(FormattableString.Invariant($"{open},34,1,42,4750000000000,4752000000000,4749000000000,4751000000000,1\n"));
+                }
+            }
+
+            return StubResponse.Json(csv.ToString());
+        });
+
+        var bars = await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            end: new UnixNanos(sunday), limit: limit, apiKey: "fixture", baseUrl: server.HttpBase);
+
+        int wanted = limit ?? 1000;
+        Assert.True(bars.Count == wanted,
+            FormattableString.Invariant($"{bars.Count} of the newest {wanted} {aggregation} bars after {server.Requests.Count} requests; the newest closed at Friday 22:00 UTC"));
+        Assert.Equal(close, bars[^1].EventTime.Value);
+    }
+
     [Fact]
     public async Task Newest_bars_ask_for_a_bounded_range_before_the_end()
     {

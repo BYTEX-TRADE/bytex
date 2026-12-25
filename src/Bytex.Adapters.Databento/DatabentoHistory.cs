@@ -23,6 +23,8 @@ namespace Bytex.Adapters.Databento;
 /// </summary>
 public static class DatabentoHistory
 {
+    private const long LongestClosureNanos = 4L * 24 * 60 * 60 * 1_000_000_000;
+
     /// <summary>
     /// Bars for one symbol over a period, at whichever aggregation this vendor publishes for that bar type.
     ///
@@ -66,7 +68,10 @@ public static class DatabentoHistory
 
         // Without a lower bound, read small adjoining ranges backwards through market closures.
         // Bound both the search and each request, since the vendor bills per byte.
+        // The page count alone does not reach past a weekend for fine bars or a small limit, so keep looking until
+        // the search also covers the longest routine closure: a weekend next to a holiday.
         long steps = Math.Min(10_000, take + 1L);
+        UnixNanos last = until;
         for (int page = 0; ; page++)
         {
             long width = (long)Math.Min(until.Value, (decimal)steps * interval);
@@ -82,7 +87,8 @@ public static class DatabentoHistory
             }
 
             IReadOnlyList<Bar> closed = BarWindow.Closed(bars, candleSeries, start, end, now);
-            if (start.HasValue || closed.Count >= take || first.Value <= 0 || page >= 9 + take / 10_000)
+            bool searched = page >= 9 + take / 10_000 && last.Value - first.Value >= LongestClosureNanos;
+            if (start.HasValue || closed.Count >= take || first.Value <= 0 || searched)
             {
                 return BarWindow.Capped(closed, start, take);
             }
