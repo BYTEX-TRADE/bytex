@@ -185,4 +185,40 @@ public sealed class TardisExchangeMapTests
                 $"'{key}' does not name an instrument class this engine has.");
         }
     }
+
+    [Fact]
+    public async Task Blank_exchange_map_entries_and_null_map_resolve_to_null_instead_of_malformed_paths()
+    {
+        Instrument inverse = Instrument("BINANCE", "BTCUSD_PERP", InstrumentClass.Swap, inverse: true);
+        Instrument spot = Instrument("BINANCE", "BTCUSDT", InstrumentClass.Spot);
+
+        TardisDataClientConfig blankOverride = new()
+        {
+            ExchangeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["BINANCE:Swap:INVERSE"] = "   ",
+                ["BINANCE:Swap"] = "binance-futures",
+                ["BINANCE:Spot"] = "  binance  ",
+            },
+        };
+        Assert.Null(blankOverride.DatasetFor(inverse));
+        Assert.Equal("binance", blankOverride.DatasetFor(spot));
+
+        TardisDataClientConfig nullMap = new() { ExchangeMap = null! };
+        Assert.Null(nullMap.DatasetFor(spot));
+
+        await using LoopbackServer server = new(_ => new StubResponse(404, "not found"));
+        using TestTradingRuntime runtime = new();
+        runtime.TradingRuntime.Cache.AddInstrument(inverse);
+        TardisDataClient client = new(new ClientId("TARDIS"), blankOverride with { ApiKey = "k", BaseUrl = server.HttpBase + "/v1" }, runtime.Services);
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => client.LoadTradesAsync(inverse.Id, null, null, null, CancellationToken.None));
+            Assert.Empty(server.Requests);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }

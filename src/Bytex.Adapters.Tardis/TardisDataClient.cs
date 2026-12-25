@@ -98,15 +98,22 @@ public sealed record TardisDataClientConfig : DataClientConfig
     public string? DatasetFor(Instrument instrument)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        if (ExchangeMap is null)
+        {
+            return null;
+        }
+
         string venue = instrument.Venue.Value;
         string clazz = instrument.InstrumentClass.ToString();
 
         if (instrument.IsInverse && ExchangeMap.TryGetValue($"{venue}:{clazz}:INVERSE", out string? coin))
         {
-            return coin;
+            return string.IsNullOrWhiteSpace(coin) ? null : coin.Trim();
         }
 
-        return ExchangeMap.TryGetValue($"{venue}:{clazz}", out string? exchange) ? exchange : null;
+        return ExchangeMap.TryGetValue($"{venue}:{clazz}", out string? exchange) && !string.IsNullOrWhiteSpace(exchange)
+            ? exchange.Trim()
+            : null;
     }
 
     /// <summary>Directory for downloaded files; null keeps them in memory only.</summary>
@@ -512,7 +519,7 @@ public sealed class TardisDataClient : DataClientBase
         // data - so the mistake would look like the vendor's rather than ours.
         ?? throw new InvalidOperationException(
             $"This vendor is not set up for {instrument.Venue.Value}'s {instrument.InstrumentClass} market here. It serves: "
-            + string.Join(", ", _config.ExchangeMap.Keys.Order(StringComparer.Ordinal))
+            + string.Join(", ", (_config.ExchangeMap?.Keys ?? []).Order(StringComparer.Ordinal))
             + ". A market absent from that list is one nobody has verified the vendor's own name for, and asking "
             + "under a guessed name is answered with silence rather than an error.");
 
