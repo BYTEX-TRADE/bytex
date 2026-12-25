@@ -119,6 +119,29 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(OrderStatus.Canceled, Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None)).OrderStatus);
     }
 
+    [Fact]
+    public async Task A_resting_close_position_order_does_not_become_a_zero_sized_report_that_breaks_reconciliation()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Runtime.TradingRuntime.Cache.AddInstrument(f.Instruments.Find(_btc)!);
+
+        // The venue's close-position order: placed with `size` 0 and `close` true, sized from the position only when
+        // it fills, so it rests with a size of zero and `is_close` set. This one was placed in the venue's own app.
+        string close = GatePayloads.FuturesOrder("web", 0, "90000")
+            .Replace("\"id\":900000001", "\"id\":900000002", StringComparison.Ordinal)
+            .Replace("\"is_close\":false", "\"is_close\":true", StringComparison.Ordinal);
+        string own = GatePayloads.FuturesOrder("t-O-1", 500, left: 500);
+        f.Reply = uri => uri.AbsolutePath.EndsWith("/orders", StringComparison.Ordinal) ? $"[{own},{close}]" : "[]";
+
+        ExecutionMassStatus status = (await f.Client.GenerateMassStatusAsync(null, CancellationToken.None))!;
+        Assert.All(status.OrderReports, r => Assert.True(r.Quantity.Value > 0m, $"order {r.VenueOrderId} reported with quantity {r.Quantity}"));
+        Assert.Equal("900000001", Assert.Single(status.OrderReports).VenueOrderId.Value);
+
+        Exception? failure = Record.Exception(() => f.Runtime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status));
+        Assert.Null(failure);
+    }
+
     [Theory]
     [InlineData("poc")]
     [InlineData("fok")]
