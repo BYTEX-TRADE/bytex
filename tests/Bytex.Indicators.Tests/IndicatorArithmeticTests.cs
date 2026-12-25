@@ -175,6 +175,22 @@ public class IndicatorArithmeticTests
     }
 
     [Fact]
+    public void Atr_does_not_stay_stuck_at_zero_on_sub_unit_true_ranges()
+    {
+        // A true range of 1e-28 is representable but (1e-28 - 0) / 2 banker-rounds to 0, which pinned
+        // the ATR at 0 forever. Summing true ranges keeps the sub-unit precision instead.
+        AverageTrueRange atr = new(14);
+        atr.Update(0m, 0m, 0m);
+        for (int i = 0; i < 100; i++)
+        {
+            atr.Update(1e-28m, 0m, 0m);
+        }
+
+        Assert.True(atr.IsInitialized);
+        Assert.True(atr.Value > 0m, $"Expected positive ATR after 100 bars of 1e-28 true range, got {atr.Value}");
+    }
+
+    [Fact]
     public void Large_directional_ratios_stay_bounded()
     {
         ChandeMomentumOscillator momentum = new(2);

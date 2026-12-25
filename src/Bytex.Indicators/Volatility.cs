@@ -15,6 +15,8 @@ public sealed class AverageTrueRange : Indicator
     private readonly int _period;
     private decimal _lastClose;
     private int _count;
+    private decimal _sum;
+    private bool _useIncremental;
 
     public AverageTrueRange(int period = DefaultPeriod)
         : base($"ATR({period})")
@@ -42,7 +44,40 @@ public sealed class AverageTrueRange : Indicator
         _lastClose = close;
         HasInputs = true;
         _count++;
-        Value += (trueRange - Value) / Math.Min(_count, _period);
+
+        if (_useIncremental)
+        {
+            Value += (trueRange - Value) / Math.Min(_count, _period);
+        }
+        else if (_count <= _period)
+        {
+            // Sum true ranges while seeding. Per-step division rounds a sub-unit true range to zero
+            // (ties-to-even), which pinned Value at 0m forever; a running sum keeps the precision.
+            if (trueRange <= 0m || _sum <= decimal.MaxValue - trueRange)
+            {
+                _sum += trueRange;
+                Value = _sum / _count;
+            }
+            else
+            {
+                _useIncremental = true;
+                Value += (trueRange - Value) / _count;
+            }
+        }
+        else
+        {
+            decimal delta = trueRange - _sum / _period;
+            if (delta >= 0m ? _sum <= decimal.MaxValue - delta : true)
+            {
+                _sum += delta;
+                Value = _sum / _period;
+            }
+            else
+            {
+                _useIncremental = true;
+                Value += (trueRange - Value) / _period;
+            }
+        }
 
         IsInitialized = _count >= _period;
     }
@@ -52,6 +87,8 @@ public sealed class AverageTrueRange : Indicator
         base.Reset();
         _lastClose = 0m;
         _count = 0;
+        _sum = 0m;
+        _useIncremental = false;
         Value = 0m;
     }
 }
