@@ -512,4 +512,13 @@ public class OrderConstructionTests
         Assert.Equal(TimeInForce.Gtd, order.TimeInForce);
         Assert.Equal(expiry, order.ExpireTime);
     }
+
+    [Theory]
+    [InlineData((OrderSide)0)]
+    [InlineData((OrderSide)99)]
+    public void Invalid_order_side_is_rejected(OrderSide side)
+    {
+        Assert.Throws<ArgumentException>(() => MarketOrder.Create(BtcParams(side)));
+        Assert.Throws<ArgumentException>(() => LimitOrder.Create(BtcParams(side), _limit));
+    }
 }
