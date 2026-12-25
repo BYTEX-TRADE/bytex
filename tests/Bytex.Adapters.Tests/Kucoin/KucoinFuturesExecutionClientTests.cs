@@ -692,4 +692,36 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Order_reports_unbounded_stops_and_7d_done()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        long now = TestTradingRuntime.Now.ToMilliseconds();
+        const long day = 86_400_000L, week = 7L * day;
+        int n = 0;
+        static long Q(RecordedRequest r, string k) => long.Parse(r.Query(k)!, System.Globalization.CultureInfo.InvariantCulture);
+        static bool Free(RecordedRequest r) => r.Query("startAt") is null && r.Query("endAt") is null;
+        static StubResponse P(params string[] rows) => StubResponse.Json(KucoinPayloads.Envelope("{\"items\":[" + string.Join(",", rows) + "],\"currentPage\":1,\"totalPage\":1}"));
+        static string Ord(string id, bool a) => $$"""{"id":"{{id}}","isActive":{{(a ? "true" : "false")}},"type":"market","symbol":"XBTUSDTM","side":"buy","size":1}""";
+        Task<IReadOnlyList<OrderStatusReport>> Read(long a, long? b) => rig.Client.GenerateOrderStatusReportsAsync(rig.Contract.Id, UnixNanos.FromMilliseconds(a), b is { } e ? UnixNanos.FromMilliseconds(e) : null, false, CancellationToken.None);
+        rig.Routes.On("GET", "/api/v1/orders", r =>
+        {
+            if (r.Query("status") == "active") { return Free(r) ? P(Ord("A1", true)) : P(); }
+            if (r.Query("startAt") is null || r.Query("endAt") is null || Q(r, "endAt") - Q(r, "startAt") is < 0 or >= week) { return StubResponse.Error(400, "{}"); }
+            n++;
+            return n == 2 ? P(Ord("D2", false), Ord("D1", false)) : P(Ord("D" + n, false));
+        });
+        rig.Routes.On("GET", "/api/v1/stopOrders", r => Free(r) ? P(Ord("S1", true)) : P());
+        var all = await Read(now - (15L * day), null);
+        var reqs = rig.Server.RequestsTo("/api/v1/orders");
+        Assert.All(reqs.Where(r => r.Query("status") == "active"), r => Assert.True(Free(r)));
+        Assert.All(rig.Server.RequestsTo("/api/v1/stopOrders"), r => Assert.True(Free(r)));
+        var done = reqs.Where(r => r.Query("status") == "done").ToList();
+        Assert.Equal(3, done.Count);
+        Assert.All(done, r => Assert.InRange(Q(r, "endAt") - Q(r, "startAt"), 0, week - 1));
+        Assert.Equal(["A1", "D1", "D2", "D3", "S1"], all.Select(o => o.VenueOrderId.Value).Order(StringComparer.Ordinal));
+        await Read(now + day, now);
+        Assert.Equal(3, rig.Server.RequestsTo("/api/v1/orders").Count(r => r.Query("status") == "done"));
+    }
 }
