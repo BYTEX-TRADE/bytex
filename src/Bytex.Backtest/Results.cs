@@ -391,12 +391,19 @@ public sealed class BacktestResult
                 .Distinct()
                 .Select(id => (Id: id, Instrument: cache.Instrument(id)))
                 .Where(x => x.Instrument is not null)
-                .Select(x => LeverageReportRow.For(
-                    x.Instrument!,
-                    engine.Exchanges.TryGetValue(x.Id.Venue, out SimulatedExchange? exchange)
+                .Select(x =>
+                {
+                    if (engine.Exchanges.TryGetValue(x.Id.Venue, out SimulatedExchange? exchange)
+                        && exchange.Config.AccountType == AccountType.Cash)
+                    {
+                        return null;
+                    }
+
+                    decimal requested = exchange is not null
                         ? exchange.Config.Leverages.GetValueOrDefault(x.Id, exchange.Config.DefaultLeverage)
-                        : 1m,
-                    exchange?.Config.MarginModel))
+                        : 1m;
+                    return LeverageReportRow.For(x.Instrument!, requested, exchange?.Config.MarginModel);
+                })
                 .OfType<LeverageReportRow>()
                 .OrderBy(row => row.MarketKey.Value, StringComparer.Ordinal)
                 .ToList(),
