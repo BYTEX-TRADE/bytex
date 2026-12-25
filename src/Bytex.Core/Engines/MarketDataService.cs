@@ -557,11 +557,21 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case OrderBookDelta delta:
+                if (!ValidateSequence(Topics.BookDeltas(delta.MarketKey), delta.EventTime))
+                {
+                    return;
+                }
+
                 ApplyDelta(delta);
                 _bus.Publish(Topics.BookDeltas(delta.MarketKey), new OrderBookDeltas(delta.MarketKey, [delta], delta.Flags, delta.Sequence, delta.EventTime, delta.CreatedTime));
                 break;
 
             case OrderBookDeltas deltas:
+                if (!ValidateSequence(Topics.BookDeltas(deltas.MarketKey), deltas.EventTime))
+                {
+                    return;
+                }
+
                 OrderBook updated = _cache.GetOrCreateOrderBook(deltas.MarketKey, _bookTypes.GetValueOrDefault(deltas.MarketKey, BookType.L2));
                 updated.Apply(deltas);
                 _cache.OwnOrders.Observe(updated);
@@ -571,6 +581,11 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             case OrderBookDepth depth:
                 {
+                    if (!ValidateSequence(Topics.BookSnapshots(depth.MarketKey), depth.EventTime))
+                    {
+                        return;
+                    }
+
                     OrderBook book = _cache.GetOrCreateOrderBook(depth.MarketKey, _bookTypes.GetValueOrDefault(depth.MarketKey, BookType.L2));
                     book.Apply(depth);
                     _cache.OwnOrders.Observe(book);
@@ -579,6 +594,11 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
             case InstrumentStatus status:
+                if (!ValidateSequence(Topics.Status(status.MarketKey), status.EventTime))
+                {
+                    return;
+                }
+
                 _bus.Publish(Topics.Status(status.MarketKey), status);
                 break;
 

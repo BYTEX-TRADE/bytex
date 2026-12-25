@@ -134,6 +134,39 @@ public class MarketDataServiceTests
         Assert.Equal(At(2, 0), h.Cache.IndexPrice(key)?.EventTime);
         Assert.Equal(At(2, 0), h.Cache.FundingRate(key)?.EventTime);
     }
+    [Fact]
+    public void Sequence_checks_cover_order_books_and_instrument_status_before_cache_or_publication()
+    {
+        Harness h = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        var key = TestIds.BtcUsdt;
+        BusRecorder seen = h.Record("data.*");
+
+        OrderBookDelta newerDelta = new(key, BookAction.Add, new BookOrder(OrderSide.Buy, Price.Parse("100.00"), Quantity.Parse("2.000"), 1), RecordFlags.None, 2, At(2, 0), At(2, 0));
+        OrderBookDelta olderDelta = OrderBookDelta.Clear(key, 1, At(1, 0), At(1, 0));
+        OrderBookDeltas olderBatch = new(key, [olderDelta], RecordFlags.Snapshot, 1, At(1, 0), At(1, 0));
+
+        h.Engine.Process(newerDelta);
+        h.Engine.Process(olderDelta);
+        h.Engine.Process(olderBatch);
+
+        OrderBookDepth newerDepth = new(key, [new BookLevel(Price.Parse("101.00"), Quantity.Parse("3.000"))], [new BookLevel(Price.Parse("102.00"), Quantity.Parse("4.000"))], RecordFlags.Snapshot, 4, At(4, 0), At(4, 0));
+        OrderBookDepth olderDepth = new(key, [new BookLevel(Price.Parse("50.00"), Quantity.Parse("1.000"))], [new BookLevel(Price.Parse("51.00"), Quantity.Parse("1.000"))], RecordFlags.Snapshot, 3, At(3, 0), At(3, 0));
+
+        h.Engine.Process(newerDepth);
+        h.Engine.Process(olderDepth);
+
+        InstrumentStatus newerStatus = new(key, MarketStatus.Halted, "halt", At(6, 0), At(6, 0));
+        InstrumentStatus olderStatus = new(key, MarketStatus.Open, "stale", At(5, 0), At(5, 0));
+
+        h.Engine.Process(newerStatus);
+        h.Engine.Process(olderStatus);
+
+        Assert.Equal(3, seen.Messages.Count);
+        OrderBook book = h.Cache.OrderBook(key)!;
+        Assert.Equal(Price.Parse("101.00"), book.BestBidPrice);
+        Assert.Equal(At(4, 0), book.TsLast);
+        Assert.Equal(MarketStatus.Halted, Assert.IsType<InstrumentStatus>(seen.Messages[2]).Status);
+    }
 
     [Fact]
     public void Snapshot_batch_observes_the_rebuilt_book_once_and_validates_before_clear()
