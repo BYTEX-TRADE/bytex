@@ -71,3 +71,9 @@ Run step 3 twice to confirm identical results (ignoring `runStarted`, `runFinish
 - **One margin account:** spot and perp share one `BINANCE` margin account (`2.0x`), as under portfolio margin. With separate spot and futures wallets, a sharp rally would require moving collateral to the futures side to keep the short perp from liquidating.
 - **Low-funding regimes:** when funding is near zero or negative the strategy stays in cash and earns nothing.
 - **Execution model:** every fill pays full taker fees at the bar close under `BarExecutionMode.OhlcPath`. Bar-level tests do not model order-book depth, delistings, or exchange auto-deleveraging. A live version would need a monitor for leg imbalance.
+
+---
+
+### Provenance & Verification Notes
+
+- **AI disclosure:** Strategy design, verification scripts, and documentation were assisted by an AI coding assistant under human direction; all builds, tests, validations, and backtests were executed directly by the BYTEX Engine (`v1.0.1` @ `0cc833da`).
