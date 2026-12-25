@@ -1198,4 +1198,28 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot)]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    public async Task Modify_order_with_non_positive_quantity_or_price_is_rejected_locally(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.02m), rig.At(50_000m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "bg-1");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, order.VenueOrderId,
+            rig.Qty(0m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, order.VenueOrderId,
+            null, new Price(0m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+
+        Assert.Empty(rig.Server.RequestsTo(FuturesModifyOrder));
+        Assert.Empty(rig.Server.RequestsTo("/api/v2/spot/trade/cancel-replace-order"));
+    }
 }
