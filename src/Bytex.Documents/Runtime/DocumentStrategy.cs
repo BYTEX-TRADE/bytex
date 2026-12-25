@@ -1094,7 +1094,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             }
         }
 
-        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, nodes };
+        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, finished = _finished, nodes };
         state["document"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         return state;
     }
@@ -1124,6 +1124,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         EvaluationPlan plan = _plan!;
         _index = root.TryGetProperty("index", out JsonElement i) && i.ValueKind == JsonValueKind.Number ? i.GetInt64() : 0;
         _hadPosition = root.TryGetProperty("hadPosition", out JsonElement h) && h.ValueKind == JsonValueKind.True;
+
+        // A fired-once run that completed stays completed: its position is closed, so nothing else would stop a second entry.
+        // A document since set to repeat has more to do.
+        if (!Document.Repeat.Enabled && root.TryGetProperty("finished", out JsonElement f) && f.ValueKind == JsonValueKind.True)
+        {
+            _finished = true;
+            _stopReason = "finished";
+        }
+
         string? phase = root.TryGetProperty("phase", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : plan.InitialPhase;
         _phase = phase;
         if (root.TryGetProperty("nodes", out JsonElement nodes) && nodes.ValueKind == JsonValueKind.Object)
