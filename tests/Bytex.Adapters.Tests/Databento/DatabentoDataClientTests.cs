@@ -350,4 +350,29 @@ public sealed class DatabentoDataClientTests
         Assert.Single(bars);
         Assert.Contains("start=1704067140000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Duplicate_csv_headers_and_inconsistent_ohlc_bars_are_rejected()
+    {
+        const string dupHeaderCsv =
+            "ts_recv,ts_event,price,size,price\n" +
+            "1704067200500000000,1704067200000000000,4750250000000,3,1000000000\n";
+        const string badOhlcCsv =
+            "ts_event,rtype,publisher_id,instrument_id,open,high,low,close,volume\n" +
+            "1704067200000000000,34,1,42,4750000000000,4749000000000,4752000000000,4751000000000,1234\n";
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", r =>
+            StubResponse.Json(r.Body.Contains("trades", StringComparison.Ordinal) ? dupHeaderCsv : badOhlcCsv)).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            CandleSeries series = new(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadBarsAsync(series, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
