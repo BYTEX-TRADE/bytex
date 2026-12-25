@@ -706,24 +706,13 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             query["symbol"] = Raw(id);
         }
 
-        if (!openOnly && start is { } s)
-        {
-            query["startAt"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (!openOnly && end is { } e)
-        {
-            query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
         Dictionary<VenueOrderId, OrderStatusReport> reports = [];
-        async Task ReadOrders(string path, string? status)
+        async Task ReadOrders(string path, string? status, long? startAt = null, long? endAt = null)
         {
             var parameters = new Dictionary<string, string>(query, StringComparer.Ordinal);
-            if (status is not null)
-            {
-                parameters["status"] = status;
-            }
+            if (status is not null) { parameters["status"] = status; }
+            if (startAt is { } a) { parameters["startAt"] = a.ToString(CultureInfo.InvariantCulture); }
+            if (endAt is { } b) { parameters["endAt"] = b.ToString(CultureInfo.InvariantCulture); }
 
             await foreach (var row in Pages(path, parameters, ct).ConfigureAwait(false))
             {
@@ -737,7 +726,18 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         await ReadOrders("/api/v1/orders", "active").ConfigureAwait(false);
         if (!openOnly)
         {
-            await ReadOrders("/api/v1/orders", "done").ConfigureAwait(false);
+            if (start is { } s)
+            {
+                long from = s.ToMilliseconds(), through = (end ?? Clock.Timestamp).ToMilliseconds();
+                while (from <= through)
+                {
+                    long until = Math.Min(through, from + (7L * 86_400_000L) - 1);
+                    await ReadOrders("/api/v1/orders", "done", from, until).ConfigureAwait(false);
+                    if (until == through) { break; }
+                    from = until + 1;
+                }
+            }
+            else { await ReadOrders("/api/v1/orders", "done", null, end?.ToMilliseconds()).ConfigureAwait(false); }
         }
 
         await ReadOrders("/api/v1/stopOrders", null).ConfigureAwait(false);
