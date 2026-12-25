@@ -131,4 +131,19 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(-20, 100)]
+    [InlineData(100, -20)]
+    [InlineData(-50, -10)]
+    public void Ladder_skips_range_with_non_positive_bounds(int from, int to)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.ladder", new { levels = 3, sizing = new { mode = "fixed", value = 1m } });
+        var v = h.Eval(node, 1, new() { ["trigger"] = true, ["from"] = (decimal)from, ["to"] = (decimal)to });
+
+        Assert.Equal(false, v["submitted"]);
+        Assert.Empty(h.Orders);
+    }
 }
