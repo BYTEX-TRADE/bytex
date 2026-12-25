@@ -665,20 +665,27 @@ public static class HyperliquidActions
             ("grouping", new PackText(NoGrouping))));
 
     /// <summary>A cancel by the venue's own order id, which is what the venue answers an accepted order with.</summary>
-    public static HyperliquidAction Cancel(int asset, ulong orderId) =>
-        new(PackMap.Of(
+    public static HyperliquidAction Cancel(int asset, ulong orderId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(asset);
+        return new(PackMap.Of(
             ("type", new PackText("cancel")),
             ("cancels", PackArray.Of([PackMap.Of(("a", new PackNumber((ulong)asset)), ("o", new PackNumber(orderId)))]))));
+    }
 
     /// <summary>
     /// A cancel by client order id. A separate action from <see cref="Cancel"/> with differently spelled fields -
     /// <c>asset</c> and <c>cloid</c> where the other says <c>a</c> and <c>o</c> - which is the venue's choice and
     /// part of both digests.
     /// </summary>
-    public static HyperliquidAction CancelByCloid(int asset, string cloid) =>
-        new(PackMap.Of(
+    public static HyperliquidAction CancelByCloid(int asset, string cloid)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(asset);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cloid);
+        return new(PackMap.Of(
             ("type", new PackText("cancelByCloid")),
             ("cancels", PackArray.Of([PackMap.Of(("asset", new PackNumber((ulong)asset)), ("cloid", new PackText(cloid)))]))));
+    }
 
     /// <summary>
     /// An amendment: the order to change, and the order it becomes. The venue replaces the whole order rather than
@@ -694,12 +701,16 @@ public static class HyperliquidActions
     /// The leverage of one asset, and the margin mode with it. Per asset and not per account, and the two cannot be
     /// set separately: whoever sets a leverage here has also said whether the position is on shared collateral.
     /// </summary>
-    public static HyperliquidAction UpdateLeverage(int asset, bool isCross, int leverage) =>
-        new(PackMap.Of(
+    public static HyperliquidAction UpdateLeverage(int asset, bool isCross, int leverage)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(asset);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(leverage);
+        return new(PackMap.Of(
             ("type", new PackText("updateLeverage")),
             ("asset", new PackNumber((ulong)asset)),
             ("isCross", new PackBool(isCross)),
             ("leverage", new PackNumber((ulong)leverage))));
+    }
 }
 
 /// <summary>
@@ -741,6 +752,7 @@ public sealed record HyperliquidOrderWire
 
     internal PackMap Pack()
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(Asset);
         List<(string, PackValue)> fields =
         [
             ("a", new PackNumber((ulong)Asset)),

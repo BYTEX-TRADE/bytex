@@ -162,6 +162,18 @@ public sealed class HyperliquidSigningTests
     }
 
     [Fact]
+    public void Actions_reject_negative_asset_nonpositive_leverage_and_blank_cloid()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => HyperliquidActions.Cancel(-1, 1UL));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HyperliquidActions.CancelByCloid(-1, "0x01"));
+        Assert.Throws<ArgumentException>(() => HyperliquidActions.CancelByCloid(0, "   "));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HyperliquidActions.UpdateLeverage(-1, true, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HyperliquidActions.UpdateLeverage(0, true, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HyperliquidActions.UpdateLeverage(0, true, -3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => HyperliquidActions.Order([Limit() with { Asset = -1 }]));
+    }
+
+    [Fact]
     public void The_connection_id_appends_the_nonce_and_a_vault_byte()
     {
         // The first half of the digest, which the live venue agreed with. A bare zero says "no vault"; with one the
