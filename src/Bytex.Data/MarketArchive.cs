@@ -510,6 +510,11 @@ public sealed class MarketArchive
 
     private static bool Overlaps(ArchiveSegment segment, UnixNanos? start, UnixNanos? end)
     {
+        if (start is { } s0 && end is { } e0 && e0 < s0)
+        {
+            return false;
+        }
+
         if (start is { } s && segment.End < s.Value)
         {
             return false;
