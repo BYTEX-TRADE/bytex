@@ -286,4 +286,21 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Inverted_annotation_end_time_still_matches_and_blocks_at_event_time()
+    {
+        using NodeHarness h = new();
+        UnixNanos start = UnixNanos.FromSeconds(8 * 3600);
+        UnixNanos earlierEnd = start.AddNanos(-2 * UnixNanos.NanosPerHour);
+        h.Annotations = [new Annotation(Guid.NewGuid(), start, start, earlierEnd,
+            [AnnotationScope.Global], "news", AnnotationSeverity.Critical, "Event", null, null, "fixture")];
+
+        var proximity = h.Eval(h.Create("event.proximity", new { before = 30, after = 30 }), 480);
+        Assert.Equal(true, proximity["near"]);
+        Assert.Equal(1m, proximity["count"]);
+
+        var guard = h.Eval(h.Create("risk.noEntryNear", new { before = 30, after = 30 }), 480);
+        Assert.Equal(false, guard["ok"]);
+    }
 }

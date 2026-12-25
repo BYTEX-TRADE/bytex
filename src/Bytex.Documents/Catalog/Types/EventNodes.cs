@@ -92,7 +92,7 @@ internal static class EventNodes
             foreach (Annotation a in Matching(this, Ctx, Instrument))
             {
                 long start = a.EventTime.Value - before;
-                long end = (a.TsEnd?.Value ?? a.EventTime.Value) + after;
+                long end = Math.Max(a.EventTime.Value, a.TsEnd?.Value ?? a.EventTime.Value) + after;
                 if (now >= start && now <= end)
                 {
                     near = true;
