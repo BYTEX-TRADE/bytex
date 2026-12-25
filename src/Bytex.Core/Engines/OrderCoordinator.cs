@@ -298,6 +298,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     public void Execute(object message)
     {
+        ArgumentNullException.ThrowIfNull(message);
         CommandCount++;
         if (message is not TradingCommand command)
         {
@@ -852,6 +853,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     public void Process(object message)
     {
+        ArgumentNullException.ThrowIfNull(message);
         EventCount++;
         switch (message)
         {
