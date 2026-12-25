@@ -90,6 +90,20 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Adding_data_containing_null_is_refused_atomically_without_corrupting_existing_data()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100.00m, 100.10m);
+
+        Assert.Throws<ArgumentException>(() =>
+            sim.Engine.AddData([Scripted.Quote(sim.Instrument, 2000, 101.00m, 101.10m), null!]));
+
+        Assert.Single(sim.Engine.Data);
+        sim.Run();
+        Assert.Equal(1, sim.Engine.Iteration);
+    }
+
+    [Fact]
     public void Elements_with_equal_timestamps_keep_their_insertion_order_across_data_types()
     {
         using SimHarness sim = SimHarness.Spot();
