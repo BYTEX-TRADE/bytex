@@ -509,4 +509,27 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(OrderType.StopLimit)]
+    [InlineData(OrderType.LimitIfTouched)]
+    public async Task Spot_rejects_iceberg_display_quantity_on_triggered_limit_orders_before_sending(OrderType type)
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (_, _) => KrakenPayloads.AddOrder;
+        Quantity size = new(0.5m, 4);
+        Quantity display = new(0.1m, 4);
+        Price price = new(50_000m, 1);
+        Price trigger = new(49_500m, 1);
+
+        Order order = type == OrderType.StopLimit
+            ? f.Orders.StopLimit(_btc, OrderSide.Buy, size, price, trigger, displayQuantity: display)
+            : f.Orders.LimitIfTouched(_btc, OrderSide.Buy, size, price, trigger, displayQuantity: display);
+
+        await f.Submit(order);
+
+        Assert.Empty(f.Calls);
+        Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
+    }
 }
