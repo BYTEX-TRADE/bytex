@@ -35,6 +35,21 @@ public sealed class DatabentoDataClientTests
         "1704067200000000000,34,1,42,4750000000000,4752000000000,4749000000000,4751000000000,1234\n";
 
     [Fact]
+    public async Task History_rejects_a_series_for_a_different_instrument_before_buying_data()
+    {
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", BarsCsv).Handle);
+        var other = MarketKey.Parse("bx-market:v2/DATABENTO/NQZ4");
+        var series = new CandleSeries(other, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => DatabentoHistory.FetchBarsAsync(
+            Future(), series, "ESZ4", "GLBX.MDP3", UnixNanos.FromSeconds(1704067200), UnixNanos.FromSeconds(1704067260),
+            apiKey: "test-key", baseUrl: server.HttpBase));
+
+        Assert.Equal("candleSeries", error.ParamName);
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
     public async Task History_includes_the_close_at_start_and_excludes_a_forming_bar()
     {
         const long start = 1_704_067_260_000_000_000;
