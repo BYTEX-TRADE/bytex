@@ -927,7 +927,20 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
+            string path = IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath;
+            try
+            {
+                await _http.PostSignedAsync(path, body, ct).ConfigureAwait(false);
+            }
+            catch (BitgetApiException) when (command.VenueOrderId is { } venueId)
+            {
+                // An adopted order's local client id was never sent to the venue.
+                // Retry with the venue order id only on an explicit API refusal, never on a transport failure.
+                body.Remove("clientOid");
+                body["orderId"] = venueId.Value;
+                await _http.PostSignedAsync(path, body, ct).ConfigureAwait(false);
+            }
+
             if (replacement is not null)
             {
                 lock (_gate)
@@ -998,7 +1011,19 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(IsFutures ? FuturesCancelOrderPath : SpotCancelOrderPath, body, ct).ConfigureAwait(false);
+            string path = IsFutures ? FuturesCancelOrderPath : SpotCancelOrderPath;
+            try
+            {
+                await _http.PostSignedAsync(path, body, ct).ConfigureAwait(false);
+            }
+            catch (BitgetApiException) when (command.VenueOrderId is { } venueId)
+            {
+                // An adopted order's local client id was never sent to the venue.
+                // Retry with the venue order id only on an explicit API refusal, never on a transport failure.
+                body.Remove("clientOid");
+                body["orderId"] = venueId.Value;
+                await _http.PostSignedAsync(path, body, ct).ConfigureAwait(false);
+            }
         }
         catch (BitgetApiException e)
         {
