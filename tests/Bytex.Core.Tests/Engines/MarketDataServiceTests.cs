@@ -1003,4 +1003,16 @@ public class MarketDataServiceTests
         h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
         Assert.True(received);
     }
+
+    [Fact]
+    public void Execute_and_process_custom_reject_null_without_incrementing_counters()
+    {
+        Harness h = new();
+
+        Assert.Throws<ArgumentNullException>(() => h.Engine.Execute(null!));
+        Assert.Equal(0, h.Engine.CommandCount);
+
+        Assert.Throws<ArgumentNullException>(() => h.Engine.ProcessCustom(DataType.Of<Signal>(), null!));
+        Assert.Equal(0, h.Engine.DataCount);
+    }
 }

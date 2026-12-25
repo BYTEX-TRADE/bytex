@@ -240,6 +240,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     public void Execute(object message)
     {
+        ArgumentNullException.ThrowIfNull(message);
         CommandCount++;
         switch (message)
         {
@@ -636,6 +637,7 @@ public sealed class MarketDataService : Component, IDataClientSink
     public void ProcessCustom(DataType dataType, IData data)
     {
         ArgumentNullException.ThrowIfNull(dataType);
+        ArgumentNullException.ThrowIfNull(data);
         DataCount++;
         _bus.Publish(Topics.Custom(dataType), data);
     }
