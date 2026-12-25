@@ -884,7 +884,8 @@ public sealed class DocumentValidator
             if (n.Type == "act.order")
             {
                 NodeParams p = new(n.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
-                if (p.Obj(OrderWork.Param).Str(OrderWork.Algorithm, OrderWork.None) != OrderWork.None)
+                NodeParams work = p.Obj(OrderWork.Param);
+                if (work.Str(OrderWork.Algorithm, OrderWork.None) != OrderWork.None)
                 {
                     string orderType = p.Str("orderType", "market");
                     if (!OrderWork.WorkableOrderTypes.Contains(orderType))
@@ -903,6 +904,15 @@ public sealed class DocumentValidator
                         f.Add(new Finding(FindingLevel.Block, Codes.OrderCannotBeWorked,
                             $"Node '{n.Id}' both works its order in pieces and cancels it after bars; a worked order ends when its horizon is up and cannot be cancelled after bars.", n.Id,
                             Fix: "Set cancelAfterBars to 0 and let the horizon bound the order, or send the order in one piece."));
+                    }
+
+                    decimal horizon = work.Dec(OrderWork.HorizonMinutes, OrderWork.DefaultHorizonMinutes);
+                    decimal interval = work.Dec(OrderWork.IntervalMinutes, OrderWork.DefaultIntervalMinutes);
+                    if (interval > horizon)
+                    {
+                        f.Add(new Finding(FindingLevel.Block, Codes.ParamOutOfRange,
+                            $"Node '{n.Id}' work interval ({DocumentJson.FormatDecimal(interval)} min) cannot exceed its horizon ({DocumentJson.FormatDecimal(horizon)} min).", n.Id,
+                            Fix: "Set work.intervalMinutes to at most work.horizonMinutes."));
                     }
                 }
             }
