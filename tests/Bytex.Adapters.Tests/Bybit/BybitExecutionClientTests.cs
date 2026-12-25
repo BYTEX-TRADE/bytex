@@ -591,4 +591,37 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Modify_and_cancel_without_command_venue_order_id_preserve_cached_venue_order_id()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        LimitOrder order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(25_000m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "bybit-venue-order-99");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        rig.Routes
+            .On("POST", "/v5/order/amend", BybitPayloads.Error(10001, "Amend refused"))
+            .On("POST", "/v5/order/cancel", BybitPayloads.Error(110001, "Cancel refused"));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, order.ClientOrderId, null,
+                rig.Qty(0.75m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, order.ClientOrderId, null,
+                null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        VenueOrderId expected = new("bybit-venue-order-99");
+        OrderPendingUpdate pendingUpdate = await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderModifyRejected modifyRejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        OrderPendingCancel pendingCancel = await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        OrderCancelRejected cancelRejected = await rig.Sink.NextOrderEventAsync<OrderCancelRejected>();
+        Assert.Equal(expected, pendingUpdate.VenueOrderId);
+        Assert.Equal(expected, modifyRejected.VenueOrderId);
+        Assert.Equal(expected, pendingCancel.VenueOrderId);
+        Assert.Equal(expected, cancelRejected.VenueOrderId);
+    }
 }
