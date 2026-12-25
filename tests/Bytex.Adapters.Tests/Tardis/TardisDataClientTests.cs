@@ -451,4 +451,34 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Post_end_rows_do_not_hide_subsequent_in_window_snapshot_resets()
+    {
+        // File order follows local_timestamp while end filters exchange timestamp.
+        // An out-of-window incremental row (ts > end) must still end inSnapshot so a
+        // later in-window reconnect snapshot emits BookAction.Clear instead of merging onto stale levels.
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            x,s,1585699200300000,1585699200300000,true,bid,100,2
+            x,s,1585699200600000,1585699200400000,false,bid,100,3
+            x,s,1585699200450000,1585699200460000,true,bid,95,1
+            """;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var end = _dayStart.Add(TimeSpan.FromMilliseconds(500));
+            var data = await client.LoadBookDeltasAsync(_perpId, _dayStart, end, CancellationToken.None);
+            var deltas = data.Cast<OrderBookDelta>().ToList();
+
+            Assert.Equal([BookAction.Add, BookAction.Clear, BookAction.Add], deltas.Select(d => d.Action));
+            Assert.Equal([100m, 95m], deltas.Where(d => d.Action != BookAction.Clear).Select(d => d.Order.Price.Value));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
