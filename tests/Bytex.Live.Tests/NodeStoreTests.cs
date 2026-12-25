@@ -211,6 +211,15 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal("{\"key\":\"AQ==\"}", store.LoadComponentState("clock"));
     }
 
+    [Fact]
+    public async Task FlushAsync_rejects_negative_timeout_and_handles_max_or_infinite_timeout()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.FlushAsync(TimeSpan.FromMilliseconds(-5)));
+        await store.FlushAsync(TimeSpan.MaxValue).WaitAsync(_timeout);
+        await store.FlushAsync(Timeout.InfiniteTimeSpan).WaitAsync(_timeout);
+    }
+
     private sealed class StopStrategy(Instrument instrument, bool failSave)
         : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
     {
