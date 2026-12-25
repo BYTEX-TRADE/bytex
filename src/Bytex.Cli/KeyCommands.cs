@@ -559,9 +559,10 @@ internal static class KeyCommands
                     await spot.PostSignedAsync(KrakenKeyPaths.SpotWebSocketsToken, null, ct).ConfigureAwait(false);
                     report.Checks.Add(new Check("ok", "stream", "socket token issued; order events can be received"));
                 }
-                catch (KrakenApiException e)
+                catch (Exception e) when (e is KrakenApiException or VenueHttpException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
                 {
-                    report.Checks.Add(new Check("warn", "stream", "no socket token: " + e.Code));
+                    string reason = e is KrakenApiException kraken ? kraken.Code : $"HTTP {(int)((VenueHttpException)e).StatusCode}";
+                    report.Checks.Add(new Check("warn", "stream", "no socket token: " + reason));
                 }
             }
             catch (KrakenApiException e)

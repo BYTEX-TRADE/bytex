@@ -695,6 +695,28 @@ public sealed class VerifyKeysCommandTests
         Assert.DoesNotContain(Secret, run.Cli.AllOutput, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task A_Kraken_spot_key_degrades_http_auth_failure_on_ws_token_probe_to_a_stream_warning(int status)
+    {
+        Run run = await VerifyAsync("kraken", KrakenEnv, r => r.Path switch
+        {
+            "/0/private/BalanceEx" => StubResponse.Json(KrakenBalance),
+            "/0/private/GetWebSocketsToken" => StubResponse.Error(status, "forbidden"),
+            "/derivatives/api/v3/accounts" => StubResponse.Json(KrakenAuthError),
+            _ => StubResponse.Error(404, "{}"),
+        });
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(run.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(run.Json, "keyAccepted"));
+        Assert.True(Fact(run.Json, "markets", "spot"));
+        Assert.False(Fact(run.Json, "markets", "futures"));
+        JsonElement stream = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "stream");
+        Assert.Equal("warn", stream.GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task A_Kraken_futures_key_is_reported_as_a_futures_key_rather_than_as_a_bad_key()
     {
