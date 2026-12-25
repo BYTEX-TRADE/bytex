@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "trend-dip-rider",
   "name": "Trend-dip rider",
-  "description": "Buys pullbacks inside an established uptrend only: fast EMA above slow EMA, ADX confirms trend strength, and RSI crossing back up through the dip threshold triggers entry. Protects with a 2.0 ATR stop, targets 2R, trails to breakeven after 1.5R, and cools down after each close so one trend leg is not re-bought bar after bar.",
+  "description": "Buys pullbacks inside an established uptrend only: fast EMA above slow EMA, ADX confirms trend strength, and RSI crossing back up through the dip threshold triggers entry. Protects with a 2.0 ATR stop, targets 2R, trails to breakeven after 1.5R, and cools down after each close so one trend leg is not re-bought bar after bar. Entries also halt for the rest of the UTC day once realised loss reaches 0.25% of free balance (risk.dailyLoss).",
   "metadata": {
     "tags": [
       "trend-following",
@@ -93,6 +93,15 @@
       "min": "0",
       "max": "500",
       "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss halt (% of free balance)",
+      "value": "0.25",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
     }
   ],
   "nodes": [
@@ -231,6 +240,20 @@
         },
         "timeStopBars": 480
       }
+    },
+    {
+      "id": "daily",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "gate",
+      "type": "cond.all"
     }
   ],
   "edges": [
@@ -292,7 +315,7 @@
     },
     {
       "from": "entry:out",
-      "to": "buy:trigger"
+      "to": "gate:a"
     },
     {
       "from": "slow:value",
@@ -309,6 +332,14 @@
     {
       "from": "atr:value",
       "to": "protect:atr"
+    },
+    {
+      "from": "daily:ok",
+      "to": "gate:b"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
     }
   ],
   "phases": [

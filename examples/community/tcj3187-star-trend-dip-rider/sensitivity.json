@@ -297,5 +297,48 @@
       "target": 4,
       "stop": 5
     }
+  },
+  {
+    "name": "btc15-scaled",
+    "iterations": 35041,
+    "orders": 168,
+    "positions": 52,
+    "open": 0,
+    "winRate": 36.5,
+    "net": -1796.88,
+    "ret": -0.1797,
+    "fees": 2078.7,
+    "gross": 281.82,
+    "maxDD": 1930.09,
+    "sharpe": -1.03,
+    "pf": 0.668,
+    "largestLoss": -338.94620452,
+    "exposurePct": 2.53,
+    "exits": {
+      "stop": 28,
+      "market": 12,
+      "target": 12
+    }
+  },
+  {
+    "name": "eth15",
+    "iterations": 35041,
+    "orders": 117,
+    "positions": 39,
+    "open": 0,
+    "winRate": 35.9,
+    "net": 390.02,
+    "ret": 0.039,
+    "fees": 1562.34,
+    "gross": 1952.37,
+    "maxDD": 1798.81,
+    "sharpe": 0.16,
+    "pf": 1.071,
+    "largestLoss": -474.80552426,
+    "exposurePct": 3.05,
+    "exits": {
+      "stop": 25,
+      "target": 14
+    }
   }
 ]
