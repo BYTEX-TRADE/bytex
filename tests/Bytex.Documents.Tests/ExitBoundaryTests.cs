@@ -194,4 +194,53 @@ public sealed class ExitBoundaryTests
         Assert.Equal(99m, amend.Trigger?.Value);
         Assert.Equal(97m, amend.Price?.Value);
     }
+
+    [Fact]
+    public void Amending_action_nodes_skip_non_positive_target_or_shifted_limit_prices()
+    {
+        // act.modify must not amend open limit orders to zero or negative prices.
+        using (NodeHarness h = Started())
+        {
+            var limit = h.OrderFactory.Limit(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m), h.Market.MakePrice(100m));
+            h.SubmitOrder(limit);
+            var modify = h.Create("act.modify");
+            h.Eval(modify, 1, new() { ["trigger"] = true, ["price"] = 0m });
+            h.Eval(modify, 2, new() { ["trigger"] = false });
+            h.Eval(modify, 3, new() { ["trigger"] = true, ["price"] = -10m });
+            Assert.Empty(h.Modified);
+        }
+
+        // act.moveStop must not amend protective stops to non-positive trigger or StopLimit shifted limit prices.
+        using (NodeHarness h = Started())
+        {
+            var buyStop = h.OrderFactory.StopMarket(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m), h.Market.MakePrice(105m), reduceOnly: true);
+            h.SubmitOrder(buyStop);
+            var moveStop = h.Create("act.moveStop");
+            h.Eval(moveStop, 1, new() { ["trigger"] = true, ["price"] = 0m });
+            h.Eval(moveStop, 2, new() { ["trigger"] = false });
+            h.Eval(moveStop, 3, new() { ["trigger"] = true, ["price"] = -5m });
+            Assert.Empty(h.Modified);
+        }
+
+        using (NodeHarness h = Started())
+        {
+            var stopLimit = h.OrderFactory.StopLimit(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m),
+                h.Market.MakePrice(95m), h.Market.MakePrice(105m), reduceOnly: true);
+            h.SubmitOrder(stopLimit);
+            var moveStop = h.Create("act.moveStop");
+            // Trigger 5m is positive, but keeping the -10m spread shifts the limit price to -5m.
+            h.Eval(moveStop, 1, new() { ["trigger"] = true, ["price"] = 5m });
+            Assert.Empty(h.Modified);
+        }
+
+        // act.trail must not amend a short protective buy stop to a non-positive trigger price.
+        using (NodeHarness h = Started())
+        {
+            var buyStop = h.OrderFactory.StopMarket(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m), h.Market.MakePrice(105m), reduceOnly: true);
+            h.SubmitOrder(buyStop);
+            var trail = h.Create("act.trail");
+            h.Eval(trail, 1, new() { ["enable"] = true, ["reference"] = -20m });
+            Assert.Empty(h.Modified);
+        }
+    }
 }
