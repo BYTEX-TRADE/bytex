@@ -355,6 +355,10 @@ internal static class TypeActivator
                     throw new JsonException($"Configuration member '{member.Name}' is unsupported by {type.Name}.");
                 }
             }
+            else if (payload.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            {
+                throw new JsonException($"Configuration payload of kind '{payload.ValueKind}' is unsupported by {type.Name}.");
+            }
 
             return defaultCtor.Invoke([]);
         }

@@ -438,6 +438,19 @@ public class PluginRegistryTests
         Assert.True(imported.Validate(wrong with { Name = typeof(ProbeRuntimeModule).AssemblyQualifiedName! }).IsValid);
     }
 
+    [Theory]
+    [InlineData("[1,2]")]
+    [InlineData("\"unexpected\"")]
+    [InlineData("42")]
+    [InlineData("true")]
+    public void Parameterless_type_refuses_non_object_json_payloads(string json)
+    {
+        ImportableStrategyProvider provider = new();
+        StrategyDefinition definition = new(provider.Id, typeof(ParameterlessStrategy).AssemblyQualifiedName!, Json(json));
+
+        Assert.Throws<JsonException>(() => provider.Create(definition));
+    }
+
     private sealed class ParameterlessStrategy : Strategy
     {
         public ParameterlessStrategy()
