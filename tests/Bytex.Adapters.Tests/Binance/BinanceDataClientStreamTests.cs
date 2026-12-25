@@ -229,6 +229,39 @@ public sealed class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task Depth_snapshot_skips_zero_size_and_nonpositive_price_levels()
+    {
+        Routes routes = new Routes()
+            .On("GET", "/api/v3/exchangeInfo", BinancePayloads.SpotExchangeInfo)
+            .On("GET", "/api/v3/depth", """{"lastUpdateId":500,"bids":[["0","1.0"],["25000.00","0"],["24999.00","1.5"]],"asks":[["0","1.0"],["25001.00","0"],["25002.00","2.0"]]}""");
+        await using LoopbackServer server = new(routes.Handle);
+        using TestTradingRuntime tradingRuntime = new();
+        BinanceDataClient client = new(new ClientId("BINANCE"), new BinanceDataClientConfig
+        {
+            AccountType = BinanceAccountType.Spot,
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+        RecordingDataSink sink = new();
+        client.AttachSink(sink);
+        try
+        {
+            await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            _ = await server.NextSessionAsync();
+            await client.SubscribeAsync(Commands.Book(_spotBtc), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+            OrderBookDeltas snapshot = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+            Assert.Equal([BookAction.Clear, BookAction.Add, BookAction.Add], snapshot.Deltas.Select(d => d.Action));
+            Assert.Equal([24_999m, 25_002m], snapshot.Deltas.Skip(1).Select(d => d.Order.Price.Value).ToArray());
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_quote_subscription_requests_the_lower_case_bookTicker_stream_once()
     {
         await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.UsdMFutures);
