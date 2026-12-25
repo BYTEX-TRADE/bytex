@@ -701,9 +701,13 @@ public sealed record PositionReportRow(
             {
                 return "shutdown";
             }
-            if (tag.StartsWith("exit:", StringComparison.OrdinalIgnoreCase) && tag.Length > 5)
+            if (tag.StartsWith("exit:", StringComparison.OrdinalIgnoreCase))
             {
-                return tag[5..].Trim().ToLowerInvariant();
+                string reason = tag[5..].Trim();
+                if (reason.Length > 0)
+                {
+                    return reason.ToLowerInvariant();
+                }
             }
         }
 
