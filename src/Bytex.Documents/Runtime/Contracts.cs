@@ -285,7 +285,9 @@ public sealed class EvalContext
     /// </summary>
     public decimal Last => _frame.Trigger switch
     {
-        FrameTrigger.Quote when _frame.Quote is { } q => (q.Bid.Value + q.Ask.Value) / 2m,
+        FrameTrigger.Quote when _frame.Quote is { } q => Math.Abs(q.Bid.Value) > decimal.MaxValue / 2m || Math.Abs(q.Ask.Value) > decimal.MaxValue / 2m
+            ? q.Bid.Value / 2m + q.Ask.Value / 2m
+            : (q.Bid.Value + q.Ask.Value) / 2m,
         FrameTrigger.Trade when _frame.Trade is { } t => t.Price.Value,
         _ => _frame.Bar.Close.Value,
     };

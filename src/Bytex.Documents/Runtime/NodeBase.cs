@@ -46,7 +46,9 @@ internal abstract class NodeBase : INodeEvaluator
 
         if (Services.Cache.QuoteTick(key) is { } quote && quote.EventTime <= ctx.EventTime && (price is null || quote.EventTime > time))
         {
-            price = (quote.Bid.Value + quote.Ask.Value) / 2m;
+            price = Math.Abs(quote.Bid.Value) > decimal.MaxValue / 2m || Math.Abs(quote.Ask.Value) > decimal.MaxValue / 2m
+                ? quote.Bid.Value / 2m + quote.Ask.Value / 2m
+                : (quote.Bid.Value + quote.Ask.Value) / 2m;
             time = quote.EventTime;
         }
 
@@ -148,7 +150,16 @@ internal sealed class History
 
 internal static class BarMath
 {
-    public static decimal Typical(Bar bar) => (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+    public static decimal Typical(Bar bar)
+    {
+        decimal high = bar.High.Value;
+        decimal low = bar.Low.Value;
+        decimal close = bar.Close.Value;
+        const decimal thirdMax = decimal.MaxValue / 3m;
+        return Math.Abs(high) > thirdMax || Math.Abs(low) > thirdMax || Math.Abs(close) > thirdMax
+            ? high / 3m + low / 3m + close / 3m
+            : (high + low + close) / 3m;
+    }
 
     public static decimal Range(Bar bar) => bar.High.Value - bar.Low.Value;
 
