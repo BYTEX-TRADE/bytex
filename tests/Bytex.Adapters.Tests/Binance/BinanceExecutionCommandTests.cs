@@ -137,6 +137,64 @@ public sealed class BinanceExecutionCommandTests
         Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents));
     }
 
+    private const string CoinMAlgoAckJson = """{"algoId":3100401,"clientAlgoId":"x","algoType":"CONDITIONAL","orderType":"STOP_MARKET","symbol":"BTCUSD_PERP","side":"SELL","algoStatus":"NEW"}""";
+
+    private static Order BuildCoinM(BinanceExecRig rig, string kind)
+    {
+        MarketKey id = rig.Instrument.Id;
+        return kind switch
+        {
+            "stop-market" => rig.Orders.StopMarket(id, OrderSide.Sell, rig.Qty(2m), rig.Px(24_000m)),
+            "stop-limit" => rig.Orders.StopLimit(id, OrderSide.Sell, rig.Qty(2m), rig.Px(23_990m), rig.Px(24_000m)),
+            "market-if-touched" => rig.Orders.MarketIfTouched(id, OrderSide.Sell, rig.Qty(2m), rig.Px(26_000m)),
+            "limit-if-touched" => rig.Orders.LimitIfTouched(id, OrderSide.Sell, rig.Qty(2m), rig.Px(26_010m), rig.Px(26_000m)),
+            "trailing-stop" => rig.Orders.TrailingStopMarket(id, OrderSide.Sell, rig.Qty(2m), 150m, TrailingOffsetType.BasisPoints, activationPrice: rig.Px(26_000m)),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+    }
+
+    // The coin-margined market moved its conditional orders to the algo service too: /dapi/v1/order now answers
+    // -4120 for STOP, STOP_MARKET, TAKE_PROFIT, TAKE_PROFIT_MARKET and TRAILING_STOP_MARKET, and the venue sends
+    // them to POST /dapi/v1/algoOrder (added 2026-11-27), with the same field names as the USD-margined service.
+    [Theory]
+    [InlineData("stop-market", "symbol=BTCUSD_PERP;algoType=CONDITIONAL;type=STOP_MARKET;triggerPrice=24000;workingType=CONTRACT_PRICE;quantity=2", "price;timeInForce;stopPrice;newClientOrderId")]
+    [InlineData("stop-limit", "algoType=CONDITIONAL;type=STOP;price=23990;triggerPrice=24000;timeInForce=GTC", "stopPrice")]
+    [InlineData("market-if-touched", "algoType=CONDITIONAL;type=TAKE_PROFIT_MARKET;triggerPrice=26000", "price;stopPrice")]
+    [InlineData("limit-if-touched", "algoType=CONDITIONAL;type=TAKE_PROFIT;price=26010;triggerPrice=26000;timeInForce=GTC", "stopPrice")]
+    [InlineData("trailing-stop", "algoType=CONDITIONAL;type=TRAILING_STOP_MARKET;callbackRate=1.5;activatePrice=26000;quantity=2", "price;stopPrice;activationPrice")]
+    public async Task Coinm_conditional_orders_are_posted_to_the_algo_order_endpoint(string kind, string expected, string absent)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        rig.Routes.On("POST", "/dapi/v1/algoOrder", CoinMAlgoAckJson);
+        Order order = BuildCoinM(rig, kind);
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        Assert.Equal("/dapi/v1/algoOrder", request.Path);
+        Assert.Equal(order.ClientOrderId.Value, request.Query("clientAlgoId"));
+        BinanceExecRig.AssertParameters(request, expected, absent);
+        BinanceExecRig.AssertSigned(request);
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
+    [Fact]
+    public async Task An_untriggered_coinm_stop_is_cancelled_on_the_algo_order_endpoint()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        rig.Routes.On("DELETE", "/dapi/v1/algoOrder", """{"algoId":3100401,"clientAlgoId":"x","code":"200","msg":"success"}""");
+        Order order = BuildCoinM(rig, "stop-market");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        CancelOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, order.ClientOrderId, new VenueOrderId("3100401"), null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.CancelOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        RecordedRequest request = Assert.Single(rig.Server.Requests);
+        Assert.Equal("DELETE", request.Method);
+        Assert.Equal("/dapi/v1/algoOrder", request.Path);
+        BinanceExecRig.AssertParameters(request, "clientAlgoId=" + order.ClientOrderId.Value, "origClientOrderId");
+    }
+
     [Fact]
     public async Task The_configured_default_trigger_type_selects_the_working_type_of_futures_stops()
     {

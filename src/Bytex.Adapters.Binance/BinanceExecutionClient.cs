@@ -69,14 +69,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private string OrderPath => _http.Prefix + "/order";
 
     /// <summary>
-    /// Where USD-margined futures take a conditional order. The venue moved STOP_MARKET, STOP, TAKE_PROFIT_MARKET,
-    /// TAKE_PROFIT and TRAILING_STOP_MARKET to its algo service on 2025-12-09 and refuses them on /fapi/v1/order
-    /// with -4120 since.
+    /// Where futures take a conditional order. The venue moved STOP_MARKET, STOP, TAKE_PROFIT_MARKET, TAKE_PROFIT and
+    /// TRAILING_STOP_MARKET to its algo service, on 2025-12-09 for the USD-margined family and with the coin-margined
+    /// one's /dapi/v1/algoOrder (2026-11-27) for that family, and refuses them on the family's own /order with -4120.
     /// </summary>
-    private const string AlgoOrderPath = "/fapi/v1/algoOrder";
+    private string AlgoOrderPath => _http.Prefix + "/algoOrder";
 
     private bool IsAlgo(OrderType type) =>
-        _config.AccountType == BinanceAccountType.UsdMFutures
+        _futures
         && type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched or OrderType.TrailingStopMarket;
 
     /// <summary>
@@ -365,7 +365,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 case "ACCOUNT_UPDATE":
                     HandleFuturesAccount(root);
                     break;
-                case "ALGO_UPDATE" when _config.AccountType == BinanceAccountType.UsdMFutures:
+                case "ALGO_UPDATE" when _futures:
                     HandleAlgoUpdate(root.GetProperty("o"), root.Ms("E"));
                     break;
                 case "eventStreamTerminated" when !_futures:
