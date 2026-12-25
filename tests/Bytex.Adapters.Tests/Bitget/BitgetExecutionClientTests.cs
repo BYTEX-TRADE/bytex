@@ -1198,4 +1198,18 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Futures_balance_clamps_locked_margin()
+    {
+        await using Rig rig = new(BitgetProductType.UsdtFutures);
+        rig.Routes.On("GET", FuturesAccounts, BitgetPayloads.Envelope("""[{"marginCoin":"USDT","available":"-25","accountEquity":"100"}]"""));
+        await rig.ConnectAsync();
+        async Task<AccountBalance> Bal() => Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        var rest = await Bal();
+        Assert.Equal((100m, 100m, 0m), (rest.Total.Amount, rest.Locked.Amount, rest.Free.Amount));
+        await rig.Session.SendTextAsync("""{"arg":{"channel":"account"},"data":[{"marginCoin":"USDT","available":"-50","accountEquity":"-10"}]}""");
+        var ws = await Bal();
+        Assert.Equal((-10m, 0m, -10m), (ws.Total.Amount, ws.Locked.Amount, ws.Free.Amount));
+    }
 }
