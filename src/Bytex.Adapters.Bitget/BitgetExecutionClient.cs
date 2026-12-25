@@ -1148,10 +1148,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         string path = IsFutures ? FuturesFillsPath : SpotFillsPath;
         List<FillReport> fills = [];
+        HashSet<(MarketKey Market, string Order, string Trade)> seen = [];
         await foreach (JsonElement x in ReportRows(path, parameters, "tradeId", ct).ConfigureAwait(false))
         {
             Instrument? instrument = Find(_http.ToMarketKey(x.Str("symbol")));
-            if (instrument is null)
+            if (instrument is null || !seen.Add((instrument.Id, x.Str("orderId"), x.Str("tradeId"))))
             {
                 continue;
             }

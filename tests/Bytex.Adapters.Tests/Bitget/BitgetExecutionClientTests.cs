@@ -133,6 +133,34 @@ public sealed class BitgetExecutionClientTests
     [Theory]
     [InlineData(BitgetProductType.UsdtFutures)]
     [InlineData(BitgetProductType.Spot)]
+    public async Task Overlapping_fill_pages_keep_each_order_and_trade_pair_once(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+        string path = futures ? FuturesFills : SpotFills;
+        rig.Routes.On("GET", path, request =>
+        {
+            if (request.Query("idLessThan") is null) { return Page(request, futures, true); }
+
+            // The last trade on the first page also has a distinct second order on this account.
+            string rows = """
+                [{"orderId":"34","tradeId":"4","symbol":"BTCUSDT","size":"1","price":"33","side":"buy","cTime":"1700000000000"},
+                 {"orderId":"35","tradeId":"4","symbol":"BTCUSDT","size":"1","price":"33","side":"sell","cTime":"1700000000000"},
+                 {"orderId":"34","tradeId":"3","symbol":"BTCUSDT","size":"1","price":"33","side":"buy","cTime":"1699999999999"}]
+                """;
+            return StubResponse.Json(BitgetPayloads.Envelope(futures ? "{\"fillList\":" + rows + "}" : rows));
+        });
+
+        var fills = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+
+        Assert.Equal(102, fills.Count);
+        Assert.Equal(["34", "35"], fills.Where(f => f.TradeId.Value == "4").Select(f => f.VenueOrderId.Value));
+        Assert.Equal("3", fills[^1].TradeId.Value);
+    }
+
+    [Theory]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    [InlineData(BitgetProductType.Spot)]
     public async Task Fills_page_by_trade_id_with_order_filter(BitgetProductType product)
     {
         await using Rig rig = await new Rig(product).ConnectAsync();
