@@ -336,6 +336,40 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task Self_trade_legs_sharing_exec_id_across_distinct_orders_are_both_recorded()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+        rig.Placed("O-1");
+        rig.Placed("O-2");
+
+        string leg1 = ExecutionMessage("self-exec-1", linkId: "O-1");
+        string leg2 = ExecutionMessage("self-exec-1", linkId: "O-2")
+            .Replace("5cf98598-39a7-459e-97bf-76ca765ee020", "6df98598-39a7-459e-97bf-76ca765ee021", StringComparison.Ordinal);
+
+        await session.SendTextAsync(leg1);
+        await session.SendTextAsync(leg1);
+        await session.SendTextAsync(leg2);
+
+        OrderFilled first = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        OrderFilled second = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(new ClientOrderId("O-1"), first.ClientOrderId);
+        Assert.Equal(new ClientOrderId("O-2"), second.ClientOrderId);
+        Assert.Equal(2, rig.Sink.AllOrderEvents.OfType<OrderFilled>().Count());
+
+        rig.Routes.On("GET", "/v5/execution/list", BybitPayloads.Envelope("""
+            {"list":[
+              {"symbol":"BTCUSDT","orderId":"ord-1","orderLinkId":"O-1","side":"Buy","execId":"self-exec-2","execPrice":"25001.0","execQty":"0.400","execFee":"0.0060","feeCurrency":"","isMaker":true,"execType":"Trade","execTime":"1672282722429"},
+              {"symbol":"BTCUSDT","orderId":"ord-1","orderLinkId":"O-1","side":"Buy","execId":"self-exec-2","execPrice":"25001.0","execQty":"0.400","execFee":"0.0060","feeCurrency":"","isMaker":true,"execType":"Trade","execTime":"1672282722429"},
+              {"symbol":"BTCUSDT","orderId":"ord-2","orderLinkId":"O-2","side":"Sell","execId":"self-exec-2","execPrice":"25001.0","execQty":"0.400","execFee":"0.0060","feeCurrency":"","isMaker":false,"execType":"Trade","execTime":"1672282722429"}
+            ],"nextPageCursor":""}
+            """));
+
+        IReadOnlyList<FillReport> reports = await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.Equal(["ord-1", "ord-2"], reports.Select(r => r.VenueOrderId.Value).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
     public async Task A_funding_fee_record_on_the_execution_topic_is_not_booked_as_a_fill()
     {
         await using BybitExecRig rig = new(BybitProductType.Linear);
