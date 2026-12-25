@@ -315,4 +315,27 @@ public sealed class LegacyArchiveMigrationTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => LegacyArchiveMigration.ConvertAsync(source, target));
         Assert.False(target.Exists("migration/completed.json"));
     }
+
+    private sealed class NamedStore(string loc, IObjectStore inner) : IObjectStore
+    {
+        public string Location => loc;
+        public IReadOnlyList<StoredObject> List(string p) => inner.List(p);
+        public bool Exists(string k) => inner.Exists(k);
+        public void Delete(string k) => inner.Delete(k);
+        public void Move(string a, string b) => inner.Move(a, b);
+        public string ReadText(string k) => inner.ReadText(k);
+        public Task WriteTextAsync(string k, string t, CancellationToken ct = default) => inner.WriteTextAsync(k, t, ct);
+        public Task<Stream> OpenReadAsync(string k, CancellationToken ct = default) => inner.OpenReadAsync(k, ct);
+        public Task WriteAsync(string k, Func<Stream, Task> w, CancellationToken ct = default) => inner.WriteAsync(k, w, ct);
+    }
+
+    [Fact]
+    public async Task Scheme_case_identical_or_nested_uri_stores_are_rejected_before_writing()
+    {
+        IObjectStore m = new MemoryObjectStore();
+        await Assert.ThrowsAsync<ArgumentException>(() => LegacyArchiveMigration.ConvertAsync(new NamedStore("S3://b/a", m), new NamedStore("s3://b/a", new MemoryObjectStore())));
+        await Assert.ThrowsAsync<ArgumentException>(() => LegacyArchiveMigration.ConvertAsync(new NamedStore("S3://b/a", m), new NamedStore("s3://b/a/sub", new MemoryObjectStore())));
+        await Assert.ThrowsAsync<ArgumentException>(() => LegacyArchiveMigration.ConvertAsync(new NamedStore("s3://b/a/sub", m), new NamedStore("S3://b/a", new MemoryObjectStore())));
+        Assert.Empty(m.List(string.Empty));
+    }
 }
