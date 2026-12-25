@@ -634,7 +634,8 @@ internal static class ActionNodes
                 decimal stopPrice = instrument.MakePrice(stopValue).Value;
                 decimal targetPrice = instrument.MakePrice(targetValue).Value;
                 Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
-                bool validLevels = isBuy ? stopPrice < entryPrice && targetPrice > entryPrice : stopPrice > entryPrice && targetPrice < entryPrice;
+                bool positiveLevels = entryPrice > 0m && stopPrice > 0m && targetPrice > 0m;
+                bool validLevels = positiveLevels && (isBuy ? stopPrice < entryPrice && targetPrice > entryPrice : stopPrice > entryPrice && targetPrice < entryPrice);
                 if (quantity is null && validLevels)
                 {
                     NodeParams sizing = P.Obj("sizing");
@@ -643,7 +644,11 @@ internal static class ActionNodes
 
                 // A bracket is an entry with a stop behind it and a target beyond it. A level on the wrong side would fill or be
                 // refused the moment the entry fills, leaving a trade nobody designed; the setup is not taken and the log says why.
-                if (isBuy ? targetPrice <= entryPrice : targetPrice >= entryPrice)
+                if (!positiveLevels)
+                {
+                    ctx.Emit("skip", $"trigger ignored: bracket prices must be positive (entry {F(entryPrice)}, stop {F(stopPrice)}, target {F(targetPrice)})");
+                }
+                else if (isBuy ? targetPrice <= entryPrice : targetPrice >= entryPrice)
                 {
                     ctx.Emit("skip", $"trigger ignored: target {F(targetPrice)} is not {(isBuy ? "above" : "below")} the entry {F(entryPrice)}");
                 }
