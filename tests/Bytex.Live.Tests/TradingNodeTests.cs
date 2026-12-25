@@ -1050,4 +1050,42 @@ public sealed class TradingNodeTests
         Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
         Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
     }
+
+    [Fact]
+    public async Task Build_rolls_back_partially_registered_clients_when_a_later_entry_fails()
+    {
+        Rig rig = new();
+        TradingNodeConfig badData = Rig.Config() with
+        {
+            DataClients =
+            [
+                new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig()),
+                new ClientEntry("UNKNOWN", "MISSING-DATA", new FakeDataClientConfig()),
+            ],
+            ExecutionClients = [],
+        };
+        await using (TradingNode node = rig.Node(badData))
+        {
+            Assert.Throws<InvalidOperationException>(node.Build);
+            Assert.Empty(node.DataClients);
+            Assert.Empty(node.TradingRuntime.MarketDataService.RegisteredClients);
+        }
+
+        TradingNodeConfig badExec = Rig.Config() with
+        {
+            ExecutionClients =
+            [
+                new ClientEntry("FAKE", "FAKE-EXEC", new FakeExecutionClientConfig()),
+                new ClientEntry("UNKNOWN", "MISSING-EXEC", new FakeExecutionClientConfig()),
+            ],
+        };
+        await using (TradingNode node = rig.Node(badExec))
+        {
+            Assert.Throws<InvalidOperationException>(node.Build);
+            Assert.Empty(node.DataClients);
+            Assert.Empty(node.ExecutionClients);
+            Assert.Empty(node.TradingRuntime.MarketDataService.RegisteredClients);
+            Assert.Empty(node.TradingRuntime.OrderCoordinator.RegisteredClients);
+        }
+    }
 }
