@@ -502,4 +502,21 @@ public class StrategyTests
         Assert.Same(buy, h.Cache.Order(buy.ClientOrderId));
         Assert.Same(sell, h.Cache.Order(sell.ClientOrderId));
     }
+
+    [Fact]
+    public void Submitting_an_order_list_containing_another_strategys_order_is_refused_atomically()
+    {
+        using TradingRuntimeHarness h = new();
+        ProbeStrategy strategy = h.StartWithStrategy();
+        LimitOrder own = strategy.Factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"));
+        LimitOrder foreign = TestOrders.Limit("O-FOREIGN", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "51000.00", TestIds.OtherStrategy);
+        OrderList list = new(strategy.Factory.GenerateOrderListId(), [own, foreign]);
+
+        Assert.Throws<ArgumentException>(() => strategy.DoSubmitList(list));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Null(h.Cache.OrderList(list.Id));
+        Assert.False(h.Cache.OrderExists(own.ClientOrderId));
+        Assert.False(h.Cache.OrderExists(foreign.ClientOrderId));
+    }
 }
