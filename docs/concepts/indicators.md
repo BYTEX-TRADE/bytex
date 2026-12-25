@@ -55,10 +55,9 @@ from flat `8` to flat `16` outputs `15`, `16.5`, `16.5`, `16.25`, `16.0625`
 before settling at `16`), so crossover rules built on TEMA should expect brief
 readings beyond the underlying price that produced them.
 
-
 | Bar | Input | `EMA1` | `EMA2` | `EMA3` | `TEMA = 3*EMA1 - 3*EMA2 + EMA3` |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1–7 | `8` | `8` | `8` | `8` | `8` *(steady state; `IsInitialized` true on bar 7 for `period = 3`)* |
+| 1–7 | `8` | `8` | `8` | `8` | `8` *(steady state; `IsInitialized` true on bar 3 for `period = 3`)* |
 | 8 | `16` | `12` | `10` | `9` | `15` *(jumps 87.5% of step in 1 bar)* |
 | 9 | `16` | `14` | `12` | `10.5` | **`16.5`** *(+0.5 overshoot above step ceiling `16`)* |
 | 10 | `16` | `15` | `13.5` | `12` | **`16.5`** *(plateau at peak overshoot)* |
