@@ -346,7 +346,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 $"A restored position needs a quantity other than zero and an average price above zero (got {signedQuantity} at {avgPx})."));
         }
 
-        if (_positions.TryGetValue(marketKey, out VenuePosition? existing) && existing.SignedQuantity != 0m)
+        // Equal and opposite hedge legs still hold margin even when the market net is zero.
+        if ((_positions.TryGetValue(marketKey, out VenuePosition? existing) && existing.SignedQuantity != 0m) ||
+            (_hedges.TryGetValue(marketKey, out var legs) && legs.Count != 0))
         {
             throw new InvalidOperationException($"Venue {Venue} already holds a position on {marketKey}.");
         }

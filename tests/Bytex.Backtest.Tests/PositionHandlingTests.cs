@@ -86,6 +86,24 @@ public sealed class PositionHandlingTests
     }
 
     [Fact]
+    public void Restoring_a_position_cannot_replace_two_open_legs_that_net_to_zero()
+    {
+        using SimHarness sim = SimHarness.Perp(ZeroFees(OmsType.Hedging));
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .Quote(2000, 50_000m, 50_000m)
+            .Run();
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(2, sim.Exchange.GenerateMassStatus().PositionReports.Count);
+
+        Assert.Throws<InvalidOperationException>(() => sim.Exchange.RestorePosition(sim.Id, 3m, 49_000m));
+
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(2, sim.Exchange.GenerateMassStatus().PositionReports.Count);
+    }
+
+    [Fact]
     public void Hedging_opens_a_separate_position_for_every_entry_order_even_in_opposite_directions()
     {
         using SimHarness sim = SimHarness.Perp(ZeroFees(OmsType.Hedging));
