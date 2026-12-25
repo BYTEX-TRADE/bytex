@@ -208,4 +208,43 @@ public sealed class LeverageReportTests
         Assert.True(row.GetProperty("capped").GetBoolean());
         Assert.Equal("venueWideDefault", row.GetProperty("marginSource").GetString());
     }
+
+    [Fact]
+    public void Cash_venue_reports_no_leverage_even_when_default_leverage_or_instrument_margin_is_set()
+    {
+        using SimHarness leveragedCash = SimHarness.Spot(new SimOptions { DefaultLeverage = 10m });
+        leveragedCash.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(leveragedCash.Id, OrderSide.Buy, leveragedCash.Qty(0.1m))))
+            .Quote(2000, 50_100.0m, 50_100.0m, size: 100m)
+            .Run();
+
+        Assert.Empty(leveragedCash.Engine.GetResult().Leverages);
+
+        CurrencyPair marginedSpot = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 2,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.01m, 2),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+        using SimHarness spotWithMarginInit = SimHarness.For(marginedSpot, new SimOptions
+        {
+            AccountType = AccountType.Cash,
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            DefaultLeverage = 1m,
+        });
+        spotWithMarginInit.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(spotWithMarginInit.Id, OrderSide.Buy, spotWithMarginInit.Qty(0.1m))))
+            .Quote(2000, 50_100.0m, 50_100.0m, size: 100m)
+            .Run();
+
+        Assert.Empty(spotWithMarginInit.Engine.GetResult().Leverages);
+    }
 }
