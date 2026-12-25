@@ -91,11 +91,24 @@ that file is what belongs in this directory as `result.json`.
 
 ## Status of the evidence — read this first
 
-**The engine backtest has not been run by the author yet.** `result.json`
-is an explicit `not_run` placeholder and no engine figures are claimed.
-Before this entry is submitted, the commands above must be run, the real
-`result.json` committed, and the headline figures (fills, closed positions,
-final balance, max drawdown, commissions) quoted here from that file.
+**The engine backtest has been run for real** (GitHub Actions, ubuntu,
+.NET SDK 10.0.100, 2026-12-25) and `result.json` in this directory is the
+engine-generated `reports/squeeze-release-btcusdt-4h-2024-2025/result.json`
+from that run. `documents validate` output:
+`Squeeze release with ADX direction filter: valid (0 warnings)`.
+Headline engine figures, copied from `result.json` — note the result is
+**negative**; no profit is claimed:
+
+| Engine backtest | Value |
+| --- | --- |
+| Period | 2024-01-01 to 2025-12-31 UTC, 4,386 bars |
+| Orders / fills | 69 / 46 |
+| Closed positions | 23 (11 winners, 12 losers, 47.8% win rate) |
+| End balance | 99,210.91 USDT (-0.789%) |
+| Fees | 1,142.70 USDT |
+| Max drawdown | 4,379.63 USDT (4.31%) |
+| Profit factor | 0.90 |
+| Sharpe | -0.11 |
 
 What *has* been run is an independent plain-Python re-implementation of the
 same rules (`independent_check.py`, output in
@@ -130,5 +143,6 @@ behaviour a reviewer can re-run exactly.
 AI tools were used to draft the strategy document, the fetch/independent
 check scripts and this README, per the hackathon rules. The independent
 check numbers above are real output from running `independent_check.py` on
-the checksummed data on 2026-12-25. Engine validation/backtest evidence
-will be added from a real run before submission; nothing here claims it yet.
+the checksummed data on 2026-12-25. Engine validation/backtest figures
+above are from a real GitHub Actions run on 2026-12-25 (ubuntu, .NET SDK
+10.0.100); the engine result is negative (-0.789%) and is reported as-is.
