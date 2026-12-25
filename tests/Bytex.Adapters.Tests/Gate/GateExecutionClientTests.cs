@@ -734,6 +734,33 @@ public sealed class GateExecutionClientTests
         Assert.Equal("BTC_USDT", sent.Query("contract"));
     }
 
+    [Theory]
+    [InlineData(GateProductType.Futures)]
+    [InlineData(GateProductType.Delivery)]
+    public async Task Cancel_all_on_a_shared_derivative_contract_only_cancels_the_requesting_strategys_orders(GateProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        rig.Routes.On("DELETE", rig.Prefix + "/orders/900000001", _ => StubResponse.Json(GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", finishAs: "cancelled")));
+        rig.Routes.On("DELETE", rig.Prefix + "/orders/900000002", _ => StubResponse.Json(GatePayloads.FuturesOrder("t-O-2", 500, status: "finished", finishAs: "cancelled")));
+
+        LimitOrder mine = rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(80000m), clientOrderId: new ClientOrderId("O-1"));
+        TrackedOrders.Accept(mine, rig.Client.AccountId, "900000001");
+        rig.Track(mine);
+
+        OrderFactory peerOrders = new(rig.TradingRuntime.Services.ModuleHostId, new StrategyId("Peer-002"), rig.TradingRuntime.Clock);
+        LimitOrder peer = peerOrders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85000m), clientOrderId: new ClientOrderId("O-2"));
+        TrackedOrders.Accept(peer, rig.Client.AccountId, "900000002");
+        rig.Track(peer);
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Traded.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        RecordedRequest only = Assert.Single(rig.Server.Requests, r => r.Method == "DELETE");
+        Assert.Equal(rig.Prefix + "/orders/900000001", only.Path);
+        Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
+    }
+
     // ----- reports -----
 
     [Fact]

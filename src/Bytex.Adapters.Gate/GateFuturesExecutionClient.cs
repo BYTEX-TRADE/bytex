@@ -719,7 +719,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
+        if (command.OrderSide is not null || HasOtherStrategyOrders(command.MarketKey, command.StrategyId))
         {
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
             return;
@@ -739,6 +739,10 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             Log.LogWarning("Gate {Product} refused a cancel-all for {Instrument}: {Reason}", Product, command.MarketKey, e.Msg);
         }
     }
+
+    private bool HasOtherStrategyOrders(MarketKey marketKey, StrategyId strategyId) =>
+        Services.Cache.Orders(Venue, marketKey)
+            .Any(o => (o.IsOpen || o.Status == OrderStatus.Submitted) && o.StrategyId != strategyId);
 
     // ----- reports -----
 
