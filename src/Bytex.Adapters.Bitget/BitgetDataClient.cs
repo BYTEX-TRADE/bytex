@@ -473,14 +473,16 @@ public sealed class BitgetDataClient : DataClientBase
                 now));
         }
 
-        if (!string.IsNullOrWhiteSpace(d.Str("markPrice")))
+        decimal markPrice = d.Dec("markPrice");
+        if (markPrice > 0m)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
+            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(markPrice), ts, now));
         }
 
-        if (!string.IsNullOrWhiteSpace(d.Str("indexPrice")))
+        decimal indexPrice = d.Dec("indexPrice");
+        if (indexPrice > 0m)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
+            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(indexPrice), ts, now));
         }
 
         if (!string.IsNullOrWhiteSpace(d.Str("fundingRate")))
