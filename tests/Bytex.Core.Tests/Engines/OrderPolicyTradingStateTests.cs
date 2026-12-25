@@ -217,6 +217,17 @@ public class OrderPolicyTradingStateTests
         Assert.Equal(0, h.Engine.DeniedCount);
     }
 
+    [Theory]
+    [InlineData((TradingState)0)]
+    [InlineData((TradingState)99)]
+    public void Set_trading_state_rejects_undefined_values(TradingState invalid)
+    {
+        RiskHarness h = Harness();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => h.Engine.SetTradingState(invalid));
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+    }
+
     private static void AssertReducingOutcome(RiskHarness h, SubmitOrder command, bool allowed)
     {
         if (allowed)
