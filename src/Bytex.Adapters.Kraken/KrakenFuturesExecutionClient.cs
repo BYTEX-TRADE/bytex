@@ -601,6 +601,11 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     private Dictionary<string, string> Body(Order order, Instrument instrument)
     {
+        if (order.DisplayQuantity is not null)
+        {
+            throw new NotSupportedException("Kraken futures does not support iceberg orders with DisplayQuantity.");
+        }
+
         bool limit = order.Type is Core.Model.OrderType.Limit or Core.Model.OrderType.StopLimit or Core.Model.OrderType.LimitIfTouched;
         string type = KrakenFuturesOrders.OrderType(order.Type);
 

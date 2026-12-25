@@ -236,6 +236,34 @@ public sealed class KrakenRecordedTests
         Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
     }
 
+    [Theory]
+    [InlineData(OrderType.Limit)]
+    [InlineData(OrderType.StopLimit)]
+    [InlineData(OrderType.LimitIfTouched)]
+    public async Task Futures_iceberg_orders_with_display_quantity_are_rejected_before_submission(OrderType orderType)
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (_, _) => KrakenPayloads.SendOrder();
+        Quantity size = new(1m, 4);
+        Quantity display = new(0.2m, 4);
+        Price price = new(50_000m, 1);
+        Price trigger = new(49_500m, 1);
+        Order order = orderType switch
+        {
+            OrderType.Limit => f.Orders.Limit(_perp, OrderSide.Buy, size, price, displayQuantity: display),
+            OrderType.StopLimit => f.Orders.StopLimit(_perp, OrderSide.Sell, size, price, trigger, displayQuantity: display),
+            OrderType.LimitIfTouched => f.Orders.LimitIfTouched(_perp, OrderSide.Buy, size, price, trigger, displayQuantity: display),
+            _ => throw new ArgumentOutOfRangeException(nameof(orderType), orderType, null),
+        };
+
+        await f.Submit(order);
+
+        Assert.Empty(f.Calls);
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Removing_an_order_by_venue_id_distinguishes_cancellation_from_completion()
     {
