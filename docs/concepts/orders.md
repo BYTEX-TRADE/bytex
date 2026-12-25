@@ -165,6 +165,10 @@ market order (from a stop-market or a market-if-touched) or a limit order at the
 price it was holding (from a stop-limit or a limit-if-touched) - something every
 venue can hold.
 
+The trading state is asked again at release: while the engine is `Halted` or
+`Reducing`, a held order that would add to a position is `Denied` instead of
+sent, and one that gets a position out still goes.
+
 The released order keeps the id its owner submitted, and its history says what
 happened to it: `OrderInitialized`, `OrderEmulated`, `OrderReleased`, then the
 venue's own answers. Everything that refers to an order refers to it by that id,
