@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "tonto417-engulf-hold-trail-run",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bullish Engulfing Hold + Trailing Stop",
+      "payload": {
+        "documentPath": "examples/community/tonto417-engulf-hold-trail/strategy.json",
+        "strategyId": "EngulfHoldTrail-001",
+        "parameterOverrides": {
+          "holdBars": 1,
+          "trailPercent": 1.5,
+          "size": 0.25
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
