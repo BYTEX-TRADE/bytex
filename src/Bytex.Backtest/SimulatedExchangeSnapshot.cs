@@ -48,7 +48,8 @@ public sealed partial class SimulatedExchange
     {
         if (snapshot.Venue != Venue || snapshot.AccountType != _config.AccountType || snapshot.OmsType != _config.OmsType
             || snapshot.VenueOrderCounter < 0 || snapshot.TradeCounter < 0 || _engines.Values.Any(engine => engine.OpenOrderCount != 0)
-            || _positions.Count != 0 || _inflight.Count != 0 || _config.Modules.Count != 0)
+            || _positions.Count != 0 || _inflight.Count != 0 || _config.Modules.Count != 0
+            || _pendingChildren.Count != 0 || _orders.Count != 0 || _announcedChildren.Count != 0)
         { throw new InvalidDataException("Durable sandbox state is incompatible with this fresh venue."); }
         if (snapshot.Balances.Select(row => row.Currency).Distinct().Count() != snapshot.Balances.Count
             || snapshot.Positions.Select(row => row.Instrument).Distinct().Count() != snapshot.Positions.Count
@@ -91,6 +92,8 @@ public sealed partial class SimulatedExchange
         {
             Order order = orders[index]; var evidence = snapshot.Orders[index];
             if (!pending.Contains(order.ClientOrderId)) { RestoreOrder(order, evidence.NativeId, evidence.Linked); continue; }
+            ObserveId(evidence.NativeId.Value, 'V', ref _venueOrderCount);
+            foreach (VenueOrderId prior in order.VenueOrderIds) { ObserveId(prior.Value, 'V', ref _venueOrderCount); }
             _orders.Add(order.ClientOrderId, order); _pendingChildren.Add(order);
             _announcedChildren.Add(order.ClientOrderId, evidence.NativeId);
             if (evidence.Linked.Count > 0) { _restoredLinks.Add(order.ClientOrderId, evidence.Linked); }
