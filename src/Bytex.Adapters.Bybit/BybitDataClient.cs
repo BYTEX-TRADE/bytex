@@ -161,7 +161,18 @@ public sealed class BybitDataClient : DataClientBase
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
                 && BybitVenue.HasCandles(_config.ProductType):
                 {
-                    string topic = $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}";
+                    string interval;
+                    try
+                    {
+                        interval = BybitVenue.Interval(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        break;
+                    }
+
+                    string topic = $"kline.{interval}.{Raw(b.CandleSeries.MarketKey)}";
                     lock (_subscriptions)
                     {
                         _klineTopics[topic] = b.CandleSeries;
@@ -255,7 +266,8 @@ public sealed class BybitDataClient : DataClientBase
                 ? ReleaseTicker(q.MarketKey, typeof(SubscribeQuoteTicks))
                 : $"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"publicTrade.{Raw(t.MarketKey)}",
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}",
+            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last
+                && TryInterval(b.CandleSeries.Spec) is { } interval => $"kline.{interval}.{Raw(b.CandleSeries.MarketKey)}",
             UnsubscribeMarkPrices m => ReleaseTicker(m.MarketKey, typeof(SubscribeMarkPrices)),
             UnsubscribeIndexPrices i => ReleaseTicker(i.MarketKey, typeof(SubscribeIndexPrices)),
             UnsubscribeFundingRates f => ReleaseTicker(f.MarketKey, typeof(SubscribeFundingRates)),
@@ -313,6 +325,18 @@ public sealed class BybitDataClient : DataClientBase
     }
 
     private void Send(object message) => _ws?.SendText(JsonSerializer.Serialize(message));
+
+    private static string? TryInterval(SamplingRule spec)
+    {
+        try
+        {
+            return BybitVenue.Interval(spec);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     private static string Raw(MarketKey id) => BybitVenue.ToRawSymbol(id);
 
