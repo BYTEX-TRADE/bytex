@@ -127,4 +127,27 @@ public class PositionAccountingTests
         Assert.Equal(OrderSide.Sell, order.Side);
         Assert.Equal(2m, order.Quantity.Value);
     }
+
+    [Fact]
+    public void Adopted_position_reports_add_reduce_and_close_before_first_evaluation()
+    {
+        using NodeHarness h = new();
+        var p = h.Open(2m, 100m);
+        var addNode = h.Create("data.position");
+        h.Change(p, 1m, 101m, addNode, minute: 2);
+        var afterAdd = h.Eval(addNode, 2);
+        Assert.Equal(2m, afterAdd["adds"]);
+        Assert.Equal(3m, Assert.IsType<Quantity>(afterAdd["quantity"]).Value);
+
+        var reduceNode = h.Create("data.position");
+        h.Change(p, -1m, 102m, reduceNode, minute: 3);
+        Assert.Equal(1m, h.Eval(reduceNode, 3)["adds"]);
+
+        var closeNode = h.Create("data.position");
+        h.Change(p, -2m, 97m, closeNode, minute: 4);
+        var afterClose = h.Eval(closeNode, 4);
+        Assert.Equal(false, afterClose["open"]);
+        Assert.Equal(h.Market.MakePrice(98.67m), afterClose["lastExitPrice"]);
+        Assert.Equal(0m, afterClose["lastExitBarsAgo"]);
+    }
 }
