@@ -209,4 +209,39 @@ public class DonchianChannelTests
         Assert.Equal("DC(20)", new DonchianChannel().Name);
         Assert.Equal("DC(20,excl)", new DonchianChannel(20, excludeCurrent: true).Name);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DonchianChannel_preserves_window_alignment_when_low_window_overflows(bool excludeCurrent)
+    {
+        DonchianChannel actual = new(2, excludeCurrent);
+        DonchianChannel expected = new(2, excludeCurrent);
+
+        actual.Update(100m, -5e28m);
+        expected.Update(100m, -5e28m);
+
+        Assert.Throws<OverflowException>(() => actual.Update(120m, -5e28m));
+        Assert.Equal(expected.Upper, actual.Upper);
+        Assert.Equal(expected.Lower, actual.Lower);
+        Assert.Equal(expected.Middle, actual.Middle);
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+
+        (decimal High, decimal Low)[] recovery =
+        [
+            (90m, 80m),
+            (95m, 85m),
+            (92m, 88m),
+        ];
+
+        foreach ((decimal high, decimal low) in recovery)
+        {
+            actual.Update(high, low);
+            expected.Update(high, low);
+            Assert.Equal(expected.Upper, actual.Upper);
+            Assert.Equal(expected.Lower, actual.Lower);
+            Assert.Equal(expected.Middle, actual.Middle);
+            Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+        }
+    }
 }
