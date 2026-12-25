@@ -294,6 +294,41 @@ public class PluginRegistryTests
     }
 
     [Fact]
+    public void Importable_provider_refuses_an_engine_level_setting_a_parameterless_strategy_cannot_take()
+    {
+        ImportableStrategyProvider provider = new();
+        StrategyDefinition definition = new(provider.Id, typeof(ParameterlessStrategy).AssemblyQualifiedName!, Json("{}"),
+            new StrategyConfig { StrategyId = new StrategyId("Overlay-001") });
+
+        JsonException refused = Assert.Throws<JsonException>(() => provider.Create(definition));
+
+        Assert.Contains("StrategyId", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(ParameterlessStrategy), refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Importable_provider_creates_a_parameterless_strategy_when_the_engine_level_config_sets_nothing()
+    {
+        ImportableStrategyProvider provider = new();
+
+        Strategy plain = provider.Create(new StrategyDefinition(provider.Id, typeof(ParameterlessStrategy).AssemblyQualifiedName!, Json("{}"), new StrategyConfig()));
+
+        Assert.IsType<ParameterlessStrategy>(plain);
+    }
+
+    [Fact]
+    public void Importable_module_provider_refuses_an_engine_level_setting_a_parameterless_module_cannot_take()
+    {
+        ImportableRuntimeModuleProvider provider = new();
+        RuntimeModuleDefinition definition = new(provider.Id, typeof(ParameterlessStrategy).AssemblyQualifiedName!, Json("{}"),
+            new RuntimeModuleConfig { LogEvents = false });
+
+        JsonException refused = Assert.Throws<JsonException>(() => provider.Create(definition));
+
+        Assert.Contains("LogEvents", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Plugin_discovery_finds_concrete_plugins_with_a_parameterless_constructor()
     {
         IReadOnlyList<IPlugin> plugins = PluginLoader.FindPlugins(typeof(SamplePlugin).Assembly);

@@ -356,6 +356,12 @@ internal static class TypeActivator
                 }
             }
 
+            // Nothing here can take an engine-level setting either, so one that was made is refused, not dropped.
+            if (baseConfig is not null && ChangedSettings(baseConfig).FirstOrDefault() is { Property: { } setting })
+            {
+                throw new JsonException($"Engine-level setting '{setting.Name}' is unsupported by {type.Name}: it has no constructor that takes a config.");
+            }
+
             return defaultCtor.Invoke([]);
         }
 
@@ -404,22 +410,38 @@ internal static class TypeActivator
             }
         }
 
-        var defaults = Untouched(baseConfig.GetType()) ??
-            (baseConfig is StrategyConfig ? new StrategyConfig() : new RuntimeModuleConfig());
-        foreach (PropertyInfo property in baseConfig.GetType().GetProperties())
+        foreach ((PropertyInfo property, object value) in ChangedSettings(baseConfig))
         {
             PropertyInfo? target = config.GetType().GetProperty(property.Name);
-            if (target is null || !target.CanWrite || !property.CanRead || property.GetIndexParameters().Length != 0)
+            if (target is null || !target.CanWrite)
             {
                 continue;
             }
 
             string name = target.GetCustomAttribute<System.Text.Json.Serialization.JsonPropertyNameAttribute>()?.Name ?? target.Name;
-            object? value = property.GetValue(baseConfig);
-            if (!supplied.Contains(name) && value is not null &&
-                !IsDefault(value, defaults.GetType().GetProperty(property.Name)?.GetValue(defaults)))
+            if (!supplied.Contains(name))
             {
                 target.SetValue(config, value);
+            }
+        }
+    }
+
+    /// <summary>The settings of an engine-level config that differ from its own defaults.</summary>
+    private static IEnumerable<(PropertyInfo Property, object Value)> ChangedSettings(RuntimeModuleConfig baseConfig)
+    {
+        object defaults = Untouched(baseConfig.GetType()) ??
+            (baseConfig is StrategyConfig ? new StrategyConfig() : new RuntimeModuleConfig());
+        foreach (PropertyInfo property in baseConfig.GetType().GetProperties())
+        {
+            if (!property.CanRead || property.GetIndexParameters().Length != 0)
+            {
+                continue;
+            }
+
+            if (property.GetValue(baseConfig) is { } value &&
+                !IsDefault(value, defaults.GetType().GetProperty(property.Name)?.GetValue(defaults)))
+            {
+                yield return (property, value);
             }
         }
     }
