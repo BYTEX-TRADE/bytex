@@ -294,6 +294,20 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Book_snapshot_skips_zero_size_levels_and_empty_deltas_are_not_published()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""{"topic":"orderbook.50.BTCUSDT","type":"snapshot","ts":1672304484978,"data":{"s":"BTCUSDT","b":[["16493.50","0"],["16493.00","1.500"]],"a":[["16495.00","0"],["16495.50","2.000"]],"u":1,"seq":10}}""");
+        await rig.Session.SendTextAsync("""{"topic":"orderbook.50.BTCUSDT","type":"delta","ts":1672304485978,"data":{"s":"BTCUSDT","b":[],"a":[],"u":2,"seq":11}}""");
+        await rig.Session.SendTextAsync(BybitPayloads.PublicTrades);
+
+        OrderBookDeltas snapshot = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal([BookAction.Clear, BookAction.Add, BookAction.Add], snapshot.Deltas.Select(d => d.Action));
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task A_ticker_snapshot_yields_mark_index_and_funding_and_a_delta_only_what_changed()
     {
         await using Rig rig = await new Rig().ConnectAsync();
