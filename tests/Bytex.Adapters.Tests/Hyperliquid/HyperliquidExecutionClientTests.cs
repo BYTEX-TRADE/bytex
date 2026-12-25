@@ -834,4 +834,17 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Fact]
+    public async Task ModifyOrder_preserves_command_StrategyId_when_order_is_uncached()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, new ClientOrderId("O-UNCACHED"), new VenueOrderId("999"), null, rig.Btc.MakePrice(82000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(Rig.Strategy, rejected.StrategyId);
+    }
 }

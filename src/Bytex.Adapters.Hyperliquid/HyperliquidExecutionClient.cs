@@ -719,7 +719,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
-        StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        StrategyId strategyId = order?.StrategyId ?? command.StrategyId;
         Instrument? instrument = Find(command.MarketKey);
         if (instrument is null || order is null)
         {

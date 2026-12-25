@@ -660,7 +660,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
-        StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        StrategyId strategyId = order?.StrategyId ?? command.StrategyId;
         if (Find(command.MarketKey) is not { } instrument)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"instrument {command.MarketKey} unknown to the Kraken spot client", Clock.Timestamp);
