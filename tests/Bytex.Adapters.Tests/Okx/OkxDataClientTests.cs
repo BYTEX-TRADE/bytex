@@ -442,6 +442,26 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Unsupported_bar_interval_reports_subscription_failure_and_unsubscribes_without_throwing()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+
+        CandleSeries eightHour = CandleSeries.Parse("bx-candle:v2/OKX/BTC-USDT/hour/8/last/provider");
+        SubscribeBars subscribe = Commands.Bars(eightHour);
+
+        await rig.Client.SubscribeAsync(subscribe, CancellationToken.None);
+
+        (SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.Same(subscribe, failed);
+        Assert.Contains("OKX does not keep", reason, StringComparison.Ordinal);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Business.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(eightHour, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Business.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+    }
+
+    [Fact]
     public async Task A_mark_price_comes_from_the_channel_that_publishes_it()
     {
         await using Rig rig = new(OkxInstrumentType.Swap);
