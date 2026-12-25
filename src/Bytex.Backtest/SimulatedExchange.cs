@@ -891,7 +891,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                         continue;
                     }
 
-                    if (child.ExpireTime is { } deadline && ts >= deadline)
+                    if (IsExpired(child, ts))
                     {
                         OnExpired(child, ts);
                         continue;
@@ -965,7 +965,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
-            if (order.ExpireTime is { } deadline && ts >= deadline)
+            if (IsExpired(order, ts))
             {
                 if (_pendingChildren.Remove(order))
                 {
@@ -1236,6 +1236,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
     }
 
+    private bool IsExpired(Order order, UnixNanos ts) =>
+        (order.ExpireTime is { } deadline && ts >= deadline) ||
+        (order.TimeInForce == TimeInForce.Day && _config.Session.HasEnded(order.TsAccepted ?? order.CreatedTime, ts));
+
     private bool IsLinked(Order order) =>
         order.Contingency is ContingencyType.Oco or ContingencyType.Ouo || _restoredLinks.ContainsKey(order.ClientOrderId);
 
@@ -1251,7 +1255,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             if (_pendingChildren.Remove(linked) || linked.Status == OrderStatus.Submitted)
             {
-                if (linked.ExpireTime is { } deadline && ts >= deadline)
+                if (IsExpired(linked, ts))
                 {
                     OnExpired(linked, ts);
                 }
