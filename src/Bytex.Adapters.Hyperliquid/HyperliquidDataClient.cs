@@ -394,12 +394,21 @@ public sealed class HyperliquidDataClient : DataClientBase
             return;
         }
 
+        decimal bidPrice = bbo[0].Dec(HyperliquidChannels.Price);
+        decimal askPrice = bbo[1].Dec(HyperliquidChannels.Price);
+        decimal bidSize = bbo[0].Dec(HyperliquidChannels.Size);
+        decimal askSize = bbo[1].Dec(HyperliquidChannels.Size);
+        if (bidPrice <= 0m || askPrice <= 0m || bidSize <= 0m || askSize <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
-            instrument.MakePrice(bbo[0].Dec(HyperliquidChannels.Price)),
-            instrument.MakePrice(bbo[1].Dec(HyperliquidChannels.Price)),
-            instrument.MakeQuantity(bbo[0].Dec(HyperliquidChannels.Size)),
-            instrument.MakeQuantity(bbo[1].Dec(HyperliquidChannels.Size)),
+            instrument.MakePrice(bidPrice),
+            instrument.MakePrice(askPrice),
+            instrument.MakeQuantity(bidSize),
+            instrument.MakeQuantity(askSize),
             d.Ms(HyperliquidChannels.Time),
             Clock.Timestamp));
     }

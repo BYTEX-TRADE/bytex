@@ -413,6 +413,24 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Bbo_frames_with_nonpositive_price_or_size_are_skipped()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"bbo","data":{"coin":"BTC","time":1790358617881,"bbo":[{"px":"83757.0","sz":"0"},{"px":"83758.0","sz":"1.0"}]}}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"channel":"bbo","data":{"coin":"BTC","time":1790358617882,"bbo":[{"px":"0","sz":"1.0"},{"px":"83758.0","sz":"1.0"}]}}
+            """);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.BboChannel);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83757.0m, quote.Bid.Value);
+        Assert.Equal(22.61305m, quote.BidSize.Value);
+    }
+
+    [Fact]
     public async Task Index_interest_holds_the_asset_context_until_released()
     {
         await using Rig rig = await new Rig().ConnectAsync();
