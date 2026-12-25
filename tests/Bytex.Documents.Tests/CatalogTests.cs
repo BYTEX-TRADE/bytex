@@ -25,14 +25,14 @@ public class CatalogTests
         Dictionary<NodeKind, int> byKind = Catalog.Types.GroupBy(t => t.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(8, byKind[NodeKind.Data]);
-        Assert.Equal(28, byKind[NodeKind.Indicator]);
+        Assert.Equal(29, byKind[NodeKind.Indicator]);
         Assert.Equal(9, byKind[NodeKind.Level]);
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
         Assert.Equal(6, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));
@@ -56,6 +56,26 @@ public class CatalogTests
         Assert.Null(ema.Param("nothing"));
         Assert.Null(ema.Input("nothing"));
         Assert.Null(ema.Output("nothing"));
+    }
+
+    [Fact]
+    public void Kaufman_adaptive_moving_average_is_registered_in_the_document_catalog()
+    {
+        NodeTypeDescriptor kama = Present(Catalog.Find("ind.kama"), "ind.kama is missing from the catalog");
+
+        Assert.Equal(NodeKind.Indicator, kama.Kind);
+        Assert.Equal("KAMA", kama.DisplayName);
+        Assert.Equal("period", Present(kama.Param("period"), "KAMA has no period").Name);
+        Assert.Equal("fast", Present(kama.Param("fast"), "KAMA has no fast period").Name);
+        Assert.Equal("slow", Present(kama.Param("slow"), "KAMA has no slow period").Name);
+
+        PortSpec valueOut = Present(kama.Output("value"), "KAMA publishes no value");
+        Assert.Equal(PortUnit.Price, valueOut.Unit);
+
+        PortSpec erOut = Present(kama.Output("er"), "KAMA publishes no efficiency ratio");
+        Assert.Equal(PortUnit.Ratio, erOut.Unit);
+        Assert.Equal(0m, erOut.Min);
+        Assert.Equal(1m, erOut.Max);
     }
 
     [Fact]

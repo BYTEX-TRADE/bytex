@@ -187,6 +187,128 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman's adaptive moving average (KAMA): scales its smoothing constant between a fast and slow EMA
+/// using the efficiency ratio (net directional change divided by cumulative absolute bar-to-bar volatility).
+///
+/// <para>
+/// Initializes on bar <c>period + 1</c> once a full <c>period</c>-change efficiency ratio window exists,
+/// seeding the first adaptive step from the immediately preceding price (matching Kaufman / TA-Lib).
+/// </para>
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    public const int DefaultPeriod = 10;
+    public const int DefaultFastPeriod = 2;
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly decimal[] _prices;
+    private readonly RollingWindow _diffs;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+    private int _priceCount;
+    private int _priceHead;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"KAMA({period},{fastPeriod},{slowPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod > slowPeriod)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fastPeriod), fastPeriod, "Fast period must not exceed slow period.");
+        }
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _prices = new decimal[period + 1];
+        _diffs = new RollingWindow(period);
+        _fastAlpha = 2m / (fastPeriod + 1m);
+        _slowAlpha = 2m / (slowPeriod + 1m);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    /// <summary>Efficiency ratio in the range 0 to 1.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!HasInputs)
+        {
+            _prices[0] = value;
+            _priceCount = 1;
+            _priceHead = 1 % _prices.Length;
+            HasInputs = true;
+            return;
+        }
+
+        int prevIndex = (_priceHead - 1 + _prices.Length) % _prices.Length;
+        decimal previous = _prices[prevIndex];
+
+        // Compute every fallible arithmetic step before committing any window or output state (atomic on overflow).
+        decimal diff = Math.Abs(value - previous);
+        WindowTotal nextTotal = _diffs.Total.Replace(_diffs.IsFull ? new WindowTotal(_diffs.Oldest) : default, diff);
+        decimal volatility = nextTotal.Divide(1);
+
+        bool willInitialize = _priceCount >= Period;
+        decimal nextValue = Value;
+        decimal nextEr = EfficiencyRatio;
+
+        if (willInitialize)
+        {
+            decimal oldest = _priceCount == _prices.Length
+                ? _prices[(_priceHead + 1) % _prices.Length]
+                : _prices[0];
+            decimal change = Math.Abs(value - oldest);
+            nextEr = volatility == 0m ? 0m : Math.Clamp(change / volatility, 0m, 1m);
+            decimal scRoot = nextEr * (_fastAlpha - _slowAlpha) + _slowAlpha;
+            decimal sc = scRoot * scRoot;
+
+            decimal prior = IsInitialized ? Value : previous;
+            nextValue = value == prior ? prior : prior + sc * (value - prior);
+        }
+
+        _diffs.Add(diff);
+        _prices[_priceHead] = value;
+        _priceHead = (_priceHead + 1) % _prices.Length;
+        if (_priceCount < _prices.Length)
+        {
+            _priceCount++;
+        }
+
+        if (willInitialize)
+        {
+            Value = nextValue;
+            EfficiencyRatio = nextEr;
+            IsInitialized = true;
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_prices);
+        _diffs.Clear();
+        _priceCount = 0;
+        _priceHead = 0;
+        Value = 0m;
+        EfficiencyRatio = 0m;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
