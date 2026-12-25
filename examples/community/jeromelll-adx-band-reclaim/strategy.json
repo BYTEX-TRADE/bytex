@@ -1,0 +1,552 @@
+{
+  "schemaVersion": "2.0",
+  "id": "jeromelll-adx-band-reclaim",
+  "name": "ADX-gated band washout reclaim",
+  "description": "Fades only quiet markets: with ADX below 25, a high-volume close below the lower Bollinger band with RSI below 35 arms a latch, and the first close back above the lower band buys the reclaim. Risk is 0.5% of free equity with a 5 ATR stop, a 2R target, breakeven after 1R, a 240-bar time stop and a 120-bar cooldown.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "bollinger",
+      "adx",
+      "volume",
+      "regime"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "bbK",
+      "type": "decimal",
+      "label": "Bollinger width (sigma)",
+      "value": "2",
+      "min": "1",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "rsiWashout",
+      "type": "decimal",
+      "label": "RSI washout level",
+      "value": "35",
+      "min": "5",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxMax",
+      "type": "decimal",
+      "label": "Maximum ADX for entries",
+      "value": "25",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "volPeriod",
+      "type": "int",
+      "label": "Volume z-score period",
+      "value": "50",
+      "min": "10",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "volZMin",
+      "type": "decimal",
+      "label": "Minimum volume z-score",
+      "value": "1.0",
+      "min": "0",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "5",
+      "min": "1",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "breakevenR",
+      "type": "decimal",
+      "label": "Move stop to breakeven after (R)",
+      "value": "1",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of equity)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "120",
+      "min": "0",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "240",
+      "min": "0",
+      "max": "2000",
+      "step": "10"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "volPeriod"
+        }
+      }
+    },
+    {
+      "id": "rsiLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiWashout"
+        }
+      }
+    },
+    {
+      "id": "belowBand",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "volumeOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "volZMin"
+        }
+      }
+    },
+    {
+      "id": "washout",
+      "type": "cond.all"
+    },
+    {
+      "id": "latch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "reclaimed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrMult",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "breakevenR"
+          },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLow:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowBand:a"
+    },
+    {
+      "from": "bb:lower",
+      "to": "belowBand:b"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volumeOk:a"
+    },
+    {
+      "from": "rsiLow:out",
+      "to": "washout:a"
+    },
+    {
+      "from": "belowBand:out",
+      "to": "washout:b"
+    },
+    {
+      "from": "volumeOk:out",
+      "to": "washout:c"
+    },
+    {
+      "from": "washout:out",
+      "to": "latch:set"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimed:a"
+    },
+    {
+      "from": "bb:middle",
+      "to": "reclaimed:b"
+    },
+    {
+      "from": "reclaimed:out",
+      "to": "latch:reset"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bb:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "latch:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrMult:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrMult:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Wait for a washout and reclaim",
+      "nodes": [
+        "rsiLow",
+        "belowBand",
+        "volumeOk",
+        "washout",
+        "latch",
+        "reclaimed",
+        "reclaim",
+        "adxOk",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
