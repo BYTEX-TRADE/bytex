@@ -150,4 +150,47 @@ public class HullMovingAverageTests
 
         Check.Close(5m, hma.Value);
     }
+
+    [Fact]
+    public void HullMovingAverage_preserves_inner_wmas_when_update_overflows()
+    {
+        // Case 1: _full window overflows after _half already mutated.
+        HullMovingAverage fullActual = new(4);
+        HullMovingAverage fullExpected = new(4);
+        foreach (decimal v in new[] { 4e28m, 0m, 3e28m })
+        {
+            fullActual.UpdateRaw(v);
+            fullExpected.UpdateRaw(v);
+        }
+
+        Assert.Throws<OverflowException>(() => fullActual.UpdateRaw(2e28m));
+        Assert.Equal((fullExpected.Count, fullExpected.IsInitialized, fullExpected.Value),
+            (fullActual.Count, fullActual.IsInitialized, fullActual.Value));
+
+        foreach (decimal v in new[] { 0m, 0m })
+        {
+            fullActual.UpdateRaw(v);
+            fullExpected.UpdateRaw(v);
+            Assert.Equal((fullExpected.Count, fullExpected.IsInitialized, fullExpected.Value),
+                (fullActual.Count, fullActual.IsInitialized, fullActual.Value));
+        }
+
+        // Case 2: _sqrt window overflows after both _half and _full already mutated.
+        HullMovingAverage sqrtActual = new(4);
+        HullMovingAverage sqrtExpected = new(4);
+        foreach (decimal v in new[] { 0m, 0m, 0m, 4.5e28m })
+        {
+            sqrtActual.UpdateRaw(v);
+            sqrtExpected.UpdateRaw(v);
+        }
+
+        Assert.Throws<OverflowException>(() => sqrtActual.UpdateRaw(3e28m));
+        Assert.Equal((sqrtExpected.Count, sqrtExpected.IsInitialized, sqrtExpected.Value),
+            (sqrtActual.Count, sqrtActual.IsInitialized, sqrtActual.Value));
+
+        sqrtActual.UpdateRaw(0m);
+        sqrtExpected.UpdateRaw(0m);
+        Assert.Equal((sqrtExpected.Count, sqrtExpected.IsInitialized, sqrtExpected.Value),
+            (sqrtActual.Count, sqrtActual.IsInitialized, sqrtActual.Value));
+    }
 }
