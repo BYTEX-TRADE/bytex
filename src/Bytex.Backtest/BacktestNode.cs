@@ -148,31 +148,52 @@ public sealed record BacktestVenueConfig
     /// This description as a venue, with the behaviours it names built by the factories given. The parameterless form
     /// knows the behaviours this engine ships; a host carrying plugins passes their factories too.
     /// </summary>
-    public SimulatedVenueConfig ToVenueConfig(IReadOnlyList<ISimulationModuleFactory> moduleFactories) => new()
+    public SimulatedVenueConfig ToVenueConfig(IReadOnlyList<ISimulationModuleFactory> moduleFactories) => BuildVenueConfig(moduleFactories);
+
+    private SimulatedVenueConfig BuildVenueConfig(IReadOnlyList<ISimulationModuleFactory> moduleFactories)
     {
-        Venue = new Venue(Venue),
-        OmsType = OmsType,
-        AccountType = AccountType,
-        BaseCurrency = BaseCurrency is null ? null : Currency.FromCode(BaseCurrency),
-        StartingBalances = StartingBalances.Select(Money.Parse).ToList(),
-        DefaultLeverage = DefaultLeverage,
-        BarExecution = BarExecution,
-        FillModel = new FillModel(ProbFillOnLimit, 1m, ProbSlippage, FillModelSeed),
-        LatencyModel = Latency == TimeSpan.Zero ? LatencyModel.Zero : LatencyModel.Uniform(Latency),
-        RejectStopOrdersAtMarket = RejectStopOrdersAtMarket,
-        MarginModel = MarginModel?.Build() ?? RateMarginModel.Default,
-        Liquidate = Liquidate,
-        FillSizing = FillSizing,
-        BarVolumeShare = BarVolumeShare,
-        BookType = BookType,
-        LiveBook = LiveBook,
-        RefusesOrderAmends = RefusesOrderAmends,
-        SupportContingentOrders = SupportContingentOrders,
-        FeeModel = Charge(),
-        Modules = [.. Modules.Select(m => Build(m, moduleFactories))],
-        Session = SessionEndUtc is { } end ? TradingSession.EndingAt(end) : TradingSession.Continuous,
-        MaxBarWalkSteps = MaxBarWalkSteps,
-    };
+        ArgumentNullException.ThrowIfNull(moduleFactories);
+        if (moduleFactories.Any(f => f is null))
+        {
+            throw new ArgumentException("Simulation module factories cannot contain null elements.", nameof(moduleFactories));
+        }
+
+        if (StartingBalances is null)
+        {
+            throw new ArgumentException("StartingBalances cannot be null.", nameof(StartingBalances));
+        }
+
+        if (Modules is null)
+        {
+            throw new ArgumentException("Modules cannot be null.", nameof(Modules));
+        }
+
+        return new()
+        {
+            Venue = new Venue(Venue),
+            OmsType = OmsType,
+            AccountType = AccountType,
+            BaseCurrency = BaseCurrency is null ? null : Currency.FromCode(BaseCurrency),
+            StartingBalances = StartingBalances.Select(Money.Parse).ToList(),
+            DefaultLeverage = DefaultLeverage,
+            BarExecution = BarExecution,
+            FillModel = new FillModel(ProbFillOnLimit, 1m, ProbSlippage, FillModelSeed),
+            LatencyModel = Latency == TimeSpan.Zero ? LatencyModel.Zero : LatencyModel.Uniform(Latency),
+            RejectStopOrdersAtMarket = RejectStopOrdersAtMarket,
+            MarginModel = MarginModel?.Build() ?? RateMarginModel.Default,
+            Liquidate = Liquidate,
+            FillSizing = FillSizing,
+            BarVolumeShare = BarVolumeShare,
+            BookType = BookType,
+            LiveBook = LiveBook,
+            RefusesOrderAmends = RefusesOrderAmends,
+            SupportContingentOrders = SupportContingentOrders,
+            FeeModel = Charge(),
+            Modules = [.. Modules.Select(m => Build(m, moduleFactories))],
+            Session = SessionEndUtc is { } end ? TradingSession.EndingAt(end) : TradingSession.Continuous,
+            MaxBarWalkSteps = MaxBarWalkSteps,
+        };
+    }
 
     /// <summary>
     /// What a fill costs, from the ONE place that says so.
@@ -213,6 +234,21 @@ public sealed record BacktestVenueConfig
     private static ISimulationModule Build(SimulationModuleConfig module, IReadOnlyList<ISimulationModuleFactory> factories)
     {
         ArgumentNullException.ThrowIfNull(factories);
+        if (module is null)
+        {
+            throw new ArgumentException("Simulation module configuration cannot be null.", nameof(module));
+        }
+
+        if (string.IsNullOrWhiteSpace(module.Name))
+        {
+            throw new ArgumentException("Simulation module configuration requires a non-blank name.", nameof(module));
+        }
+
+        if (module.Parameters is null)
+        {
+            throw new ArgumentException($"Simulation module '{module.Name}' parameters cannot be null.", nameof(module));
+        }
+
         foreach (ISimulationModuleFactory factory in factories)
         {
             if (factory.Names.Contains(module.Name, StringComparer.OrdinalIgnoreCase))
