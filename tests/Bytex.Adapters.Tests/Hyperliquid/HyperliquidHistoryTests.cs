@@ -281,6 +281,23 @@ public sealed class HyperliquidHistoryTests
     }
 
     [Fact]
+    public async Task Funding_date_ranges_cannot_replay_the_last_processed_millisecond()
+    {
+        await using Rig rig = await new Rig(Info(
+            (HyperliquidReads.Meta, HyperliquidPayloads.Meta),
+            (HyperliquidReads.FundingHistory, HyperliquidPayloads.BtcFunding))).ReadyAsync();
+        var start = DateTimeOffset.FromUnixTimeMilliseconds(1790352000015L).AddTicks(1);
+        var end = DateTimeOffset.FromUnixTimeMilliseconds(1790359200046L);
+
+        var rates = await HyperliquidHistory.FetchFundingRatesAsync(
+            rig.Http, MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"), start, end);
+
+        Assert.Equal(2, rates.Count);
+        Assert.All(rates, rate => Assert.True(rate.EventTime >= UnixNanos.FromDateTimeOffset(start)));
+        Assert.Equal(UnixNanos.FromDateTimeOffset(end), rates[^1].EventTime);
+    }
+
+    [Fact]
     public async Task Funding_pages_forward_from_the_start_rather_than_back_from_the_end()
     {
         // The opposite of what the candle read does with the same kind of window, which is why the two cannot share
