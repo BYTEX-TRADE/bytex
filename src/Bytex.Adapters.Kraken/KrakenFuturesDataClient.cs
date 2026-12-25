@@ -455,10 +455,17 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             return;
         }
 
+        decimal price = d.Dec("price");
+        decimal qty = d.Dec("qty");
+        if (price <= 0m || qty <= 0m)
+        {
+            return;
+        }
+
         HandleData(new TradeTick(
             instrument.Id,
-            instrument.MakePrice(d.Dec("price")),
-            instrument.MakeQuantity(d.Dec("qty")),
+            instrument.MakePrice(price),
+            instrument.MakeQuantity(qty),
             d.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller,
             new TradeId(d.Str("uid")),
             d.Ms("time"),

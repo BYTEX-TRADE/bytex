@@ -758,4 +758,32 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Non_positive_trade_ticks_are_dropped_on_spot_and_futures_streams()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        await spot.Session.SendTextAsync("""
+            {"channel":"trade","type":"update","data":[
+              {"symbol":"BTC/USD","side":"buy","qty":0,"price":83744.3,"trade_id":1,"timestamp":"2026-09-25T17:48:25.000000Z"},
+              {"symbol":"BTC/USD","side":"buy","qty":0.1,"price":0,"trade_id":2,"timestamp":"2026-09-25T17:48:26.000000Z"}
+            ]}
+            """);
+        await spot.Session.SendTextAsync(KrakenPayloads.Trade);
+
+        TradeTick validSpot = Assert.IsType<TradeTick>(await spot.Sink.NextDataAsync());
+        Assert.Equal("109116693", validSpot.TradeId.Value);
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        await futures.Session.SendTextAsync("""
+            {"product_id":"PF_XBTUSD","feed":"trade","uid":"bad-1","side":"sell","type":"fill","time":1790360004380,"qty":0,"price":83994.0}
+            """);
+        await futures.Session.SendTextAsync("""
+            {"product_id":"PF_XBTUSD","feed":"trade","uid":"bad-2","side":"sell","type":"fill","time":1790360004380,"qty":0.1,"price":0}
+            """);
+        await futures.Session.SendTextAsync(KrakenPayloads.FuturesTrade);
+
+        TradeTick validFut = Assert.IsType<TradeTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal("8a2be12f-7a3f-4f8f-a111-d1b5200ab1d0", validFut.TradeId.Value);
+    }
 }
