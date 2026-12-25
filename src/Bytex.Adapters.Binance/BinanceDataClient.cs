@@ -21,11 +21,15 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly BinanceDataClientConfig _config;
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
+    private readonly record struct DepthFrame(OrderBookDeltas Deltas, ulong? FirstUpdateId, ulong? PreviousFinalUpdateId);
+
     private sealed class DepthStream(int depth)
     {
         public int Depth { get; } = depth;
         public ulong? Sequence { get; set; }
-        public List<OrderBookDeltas> Pending { get; } = [];
+        public bool HasAppliedDelta { get; set; }
+        public bool Resyncing { get; set; }
+        public List<DepthFrame> Pending { get; } = [];
         public bool Overflow { get; set; }
     }
 
@@ -408,6 +412,8 @@ public sealed class BinanceDataClient : DataClientBase
 
         UnixNanos eventTime = d.Has("E") ? d.Ms("E") : Clock.Timestamp;
         ulong sequence = (ulong)d.Long("u");
+        ulong? firstUpdateId = d.Has("U") ? (ulong)d.Long("U") : null;
+        ulong? previousFinalUpdateId = d.Has("pu") ? (ulong)d.Long("pu") : null;
         List<OrderBookDelta> deltas = new();
         ulong orderId = 0;
         foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
@@ -422,7 +428,11 @@ public sealed class BinanceDataClient : DataClientBase
 
         if (deltas.Count > 0)
         {
-            var update = new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp);
+            var frame = new DepthFrame(
+                new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp),
+                firstUpdateId,
+                previousFinalUpdateId);
+            DepthStream? resyncBook = null;
             lock (_subscriptions)
             {
                 if (!_books.TryGetValue(instrument.Id, out var book) || book.Overflow) { return; }
@@ -436,10 +446,19 @@ public sealed class BinanceDataClient : DataClientBase
                         book.Overflow = true;
                         Log.LogWarning("Binance book {Market} exceeded the pending depth limit", instrument.Id);
                     }
-                    else { book.Pending.Add(update); }
+                    else { book.Pending.Add(frame); }
                     return;
                 }
-                ApplyIfNewer(book, update);
+
+                if (ApplyIfNewer(book, frame))
+                {
+                    resyncBook = book;
+                }
+            }
+
+            if (resyncBook is not null)
+            {
+                _ = ResyncBookAsync(instrument.Id, resyncBook);
             }
         }
     }
@@ -474,11 +493,53 @@ public sealed class BinanceDataClient : DataClientBase
         }
     }
 
-    private void ApplyIfNewer(DepthStream book, OrderBookDeltas update)
+    private bool ApplyIfNewer(DepthStream book, DepthFrame frame)
     {
-        if (update.Sequence <= book.Sequence) { return; }
-        book.Sequence = update.Sequence;
-        HandleData(update);
+        if (frame.Deltas.Sequence <= book.Sequence) { return false; }
+        if (book.HasAppliedDelta)
+        {
+            bool gap = frame.PreviousFinalUpdateId is { } pu
+                ? pu != book.Sequence!.Value
+                : frame.FirstUpdateId is { } first && first != book.Sequence!.Value + 1;
+            if (gap)
+            {
+                book.Sequence = null;
+                book.HasAppliedDelta = false;
+                book.Pending.Clear();
+                book.Pending.Add(frame);
+                if (book.Resyncing)
+                {
+                    return false;
+                }
+
+                book.Resyncing = true;
+                return true;
+            }
+        }
+
+        book.Sequence = frame.Deltas.Sequence;
+        book.HasAppliedDelta = true;
+        HandleData(frame.Deltas);
+        return false;
+    }
+
+    private async Task ResyncBookAsync(MarketKey marketKey, DepthStream book)
+    {
+        try
+        {
+            Log.LogWarning("Binance book {Market} detected a depth sequence gap; requesting a fresh snapshot", marketKey);
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+            await SendBookSnapshotAsync(marketKey, book, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            lock (_subscriptions)
+            {
+                book.Resyncing = false;
+            }
+
+            Log.LogWarning(ex, "Binance book {Market} failed to resync after a depth sequence gap", marketKey);
+        }
     }
 
     private async Task SendBookSnapshotAsync(MarketKey marketKey, DepthStream book, CancellationToken ct)
@@ -516,13 +577,29 @@ public sealed class BinanceDataClient : DataClientBase
             deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(level[1].DecValue()), ++orderId), RecordFlags.None, sequence, now, now));
         }
 
+        bool needsResync = false;
         lock (_subscriptions)
         {
             if (book.Overflow || !_books.TryGetValue(marketKey, out var active) || active != book) { return; }
             book.Sequence = sequence;
+            book.HasAppliedDelta = false;
+            book.Resyncing = false;
             HandleData(new OrderBookDeltas(marketKey, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, now, now));
-            foreach (var queued in book.Pending) { ApplyIfNewer(book, queued); }
+            DepthFrame[] queued = [.. book.Pending];
             book.Pending.Clear();
+            foreach (DepthFrame frame in queued)
+            {
+                if (ApplyIfNewer(book, frame))
+                {
+                    needsResync = true;
+                    break;
+                }
+            }
+        }
+
+        if (needsResync)
+        {
+            _ = ResyncBookAsync(marketKey, book);
         }
     }
 

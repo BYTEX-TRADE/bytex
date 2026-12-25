@@ -536,4 +536,84 @@ public sealed class BinanceDataClientStreamTests
         await rig.Client.SubscribeAsync(command, CancellationToken.None);
         Assert.Same(command, Assert.Single(rig.Sink.SubscriptionFailures).Command);
     }
+
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/exchangeInfo", "/api/v3/depth", "bx-market:v2/BINANCE/BTCUSDT", false)]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/exchangeInfo", "/fapi/v1/depth", "bx-market:v2/BINANCE/BTCUSDT-PERP", true)]
+    public async Task A_live_depth_sequence_gap_triggers_a_fresh_snapshot_resync(
+        BinanceAccountType type,
+        string infoPath,
+        string depthPath,
+        string marketKeyText,
+        bool futures)
+    {
+        int snapshotCalls = 0;
+        Routes routes = new Routes()
+            .On("GET", infoPath, futures ? BinancePayloads.FuturesExchangeInfo : BinancePayloads.SpotExchangeInfo)
+            .On("GET", depthPath, _ =>
+            {
+                int call = Interlocked.Increment(ref snapshotCalls);
+                return StubResponse.Json(call == 1
+                    ? BinancePayloads.DepthSnapshot
+                    : """{"lastUpdateId":1027038,"bids":[["25005.00","3.00000000"]],"asks":[["25006.00","4.00000000"]]}""");
+            });
+
+        await using LoopbackServer server = new(routes.Handle);
+        using TestTradingRuntime tradingRuntime = new();
+        BinanceDataClient client = new(new ClientId("BINANCE"), new BinanceDataClientConfig
+        {
+            AccountType = type,
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+        RecordingDataSink sink = new();
+        client.AttachSink(sink);
+
+        try
+        {
+            await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession session = await server.NextSessionAsync();
+            if (futures)
+            {
+                WsSession other = await server.NextSessionAsync();
+                if (session.Path.StartsWith("/market", StringComparison.Ordinal)) { session = other; }
+            }
+
+            MarketKey id = MarketKey.Parse(marketKeyText);
+            await client.SubscribeAsync(Commands.Book(id), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+            OrderBookDeltas firstSnapshot = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+            Assert.True(firstSnapshot.IsSnapshot);
+            Assert.Equal(1_027_024UL, firstSnapshot.Sequence);
+
+            string firstDelta = futures
+                ? """{"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515782136,"s":"BTCUSDT","U":1027025,"u":1027028,"pu":1027024,"b":[["25000.00","1.50000"]],"a":[["25000.01","2.00000"]]}}"""
+                : """{"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515782136,"s":"BTCUSDT","U":1027025,"u":1027028,"b":[["25000.00","1.50000"]],"a":[["25000.01","2.00000"]]}}""";
+            await session.SendTextAsync(firstDelta);
+
+            OrderBookDeltas applied = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+            Assert.False(applied.IsSnapshot);
+            Assert.Equal(1_027_028UL, applied.Sequence);
+
+            // Sequence gap: Spot skips 1027029..1027034 (U != prev_u + 1); Futures reports pu=1027034 != 1027028.
+            string gappedDelta = futures
+                ? """{"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515782236,"s":"BTCUSDT","U":1027035,"u":1027040,"pu":1027034,"b":[["25005.00","2.50000"]],"a":[]}}"""
+                : """{"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","E":1672515782236,"s":"BTCUSDT","U":1027035,"u":1027040,"b":[["25005.00","2.50000"]],"a":[]}}""";
+            await session.SendTextAsync(gappedDelta);
+
+            OrderBookDeltas resyncSnapshot = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+            Assert.True(resyncSnapshot.IsSnapshot);
+            Assert.Equal(1_027_038UL, resyncSnapshot.Sequence);
+
+            OrderBookDeltas postResyncDelta = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+            Assert.False(postResyncDelta.IsSnapshot);
+            Assert.Equal(1_027_040UL, postResyncDelta.Sequence);
+            Assert.Equal(2, server.RequestsTo(depthPath).Count);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
