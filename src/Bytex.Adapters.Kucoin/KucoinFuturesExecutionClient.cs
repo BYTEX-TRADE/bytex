@@ -469,6 +469,12 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "KuCoin futures no longer supports iceberg orders", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body;
         try
         {

@@ -33,6 +33,20 @@ public sealed class KucoinFuturesExecutionClientTests
     /// <summary>One contract of XBTUSDTM, in XBT.</summary>
     private const decimal Contract = 0.001m;
 
+    [Fact]
+    public async Task Futures_iceberg_is_refused_before_the_full_size_can_be_exposed()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Sell,
+            rig.Qty(0.05m), rig.Px(80_000m), displayQuantity: rig.Qty(0.01m)));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/orders"));
+    }
+
     [Theory]
     [InlineData(TimeInForce.Fok)]
     [InlineData(TimeInForce.Gtd)]
