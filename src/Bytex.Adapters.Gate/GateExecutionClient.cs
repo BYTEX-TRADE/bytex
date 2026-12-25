@@ -601,7 +601,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
             // A single lower bound only returns the next week. Keep each explicit range
             // within Gate's 30-day ceiling and apply the precise nanosecond bounds locally.
             long? cursor = start?.Value / UnixNanos.NanosPerSecond;
-            long last = (end ?? Clock.Timestamp).Value / UnixNanos.NanosPerSecond;
+            long endNanos = (end ?? Clock.Timestamp).Value;
+            long last = endNanos <= 0 ? 0 : ((endNanos - 1) / UnixNanos.NanosPerSecond) + 1;
             while (cursor is null || cursor <= last)
             {
                 long through = last;

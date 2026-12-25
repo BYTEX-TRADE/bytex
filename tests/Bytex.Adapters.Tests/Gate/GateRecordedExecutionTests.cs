@@ -319,4 +319,36 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(101, orders.Count);
         Assert.Equal(101, orders.Select(r => r.VenueOrderId).Distinct().Count());
     }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Fractional_end_timestamp_is_rounded_up_so_trailing_subsecond_fills_are_not_dropped(GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        bool spot = product == GateProductType.Spot;
+        long seenTo = 0;
+        f.Reply = uri =>
+        {
+            bool timed = uri.AbsolutePath.EndsWith("my_trades_timerange", StringComparison.Ordinal);
+            seenTo = Parameter(uri, "to");
+            long toMs = seenTo * 1000L;
+            var rows = new (int Id, long Ms)[] { (1, 1700000000500L), (2, 1700000000900L) }
+                .Where(r => r.Ms <= toMs)
+                .Select(r => Fill(r.Id, r.Ms, spot, timed));
+            return "[" + string.Join(",", rows) + "]";
+        };
+
+        var fills = await f.Client.GenerateFillReportsAsync(
+            _btc,
+            null,
+            UnixNanos.FromMilliseconds(1700000000100L),
+            UnixNanos.FromMilliseconds(1700000000800L),
+            CancellationToken.None);
+
+        Assert.Equal(1700000001L, seenTo);
+        var only = Assert.Single(fills);
+        Assert.Equal("1", only.TradeId.Value);
+    }
 }
