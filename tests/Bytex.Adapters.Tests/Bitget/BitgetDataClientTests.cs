@@ -383,6 +383,72 @@ public sealed class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Unsubscribing_a_book_clears_cached_levels_so_a_delta_cannot_mix_with_stale_quotes()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_spot, 0), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BitgetPayloads.SpotBooks5.Replace("books5", "books", StringComparison.Ordinal));
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        QuoteTick initial = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83715.7m, initial.Ask.Value);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeOrderBookDeltas(_spot, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe SPOT/books/BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Client.SubscribeAsync(Commands.Book(_spot, 0), CancellationToken.None);
+        Assert.Equal("subscribe SPOT/books/BTCUSDT", await rig.NextControlMessageAsync());
+
+        // A bid-only delta arriving before the new snapshot must not pair with the stale ask from before unsubscribe.
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"books","instId":"BTCUSDT"},"data":[{"asks":[],"bids":[["83715.00","1.5"]],"ts":"1790358775000","seq":2}]}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"books","instId":"BTCUSDT"},"data":[{"asks":[["84001.00","1.0"]],"bids":[["84000.00","1.0"]],"ts":"1790358776000","seq":3}]}
+            """);
+
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        IData next = await rig.Sink.NextDataAsync();
+        Assert.IsType<OrderBookDeltas>(next);
+        QuoteTick refreshed = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(84000.00m, refreshed.Bid.Value);
+        Assert.Equal(84001.00m, refreshed.Ask.Value);
+    }
+
+    [Fact]
+    public async Task Disconnecting_clears_cached_book_levels_so_a_delta_cannot_mix_with_stale_quotes()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_spot, 0), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BitgetPayloads.SpotBooks5.Replace("books5", "books", StringComparison.Ordinal));
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        QuoteTick initial = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83715.7m, initial.Ask.Value);
+
+        rig.Session.Drop();
+        WsSession second = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe SPOT/books/BTCUSDT", await rig.NextControlMessageAsync(second));
+
+        // A bid-only delta arriving before the reconnect snapshot must not pair with the stale ask from before the drop.
+        await second.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"books","instId":"BTCUSDT"},"data":[{"asks":[],"bids":[["83716.00","1.5"]],"ts":"1790358775000","seq":2}]}
+            """);
+        await second.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"books","instId":"BTCUSDT"},"data":[{"asks":[["85001.00","1.0"]],"bids":[["85000.00","1.0"]],"ts":"1790358776000","seq":3}]}
+            """);
+
+        Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        IData next = await rig.Sink.NextDataAsync();
+        Assert.IsType<OrderBookDeltas>(next);
+        QuoteTick refreshed = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(85000.00m, refreshed.Bid.Value);
+        Assert.Equal(85001.00m, refreshed.Ask.Value);
+    }
+
+    [Fact]
     public async Task A_pong_is_not_read_as_a_message()
     {
         // The venue's heartbeat is four characters of plain text. A client that parsed it as JSON would log a warning
