@@ -125,19 +125,19 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<(string Feed, string? ProductId)> again;
+                lock (_gate)
+                {
+                    again = _subscriptions.Values.ToList();
+                }
+
+                foreach ((string feed, string? productId) in again)
+                {
+                    _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId));
+                }
+
                 if (isReconnect)
                 {
-                    List<(string Feed, string? ProductId)> again;
-                    lock (_gate)
-                    {
-                        again = _subscriptions.Values.ToList();
-                    }
-
-                    foreach ((string feed, string? productId) in again)
-                    {
-                        _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId));
-                    }
-
                     NotifyConnected();
                 }
 

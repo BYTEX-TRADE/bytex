@@ -178,6 +178,44 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task Reopening_the_spot_client_after_disconnect_replays_active_subscriptions()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        JsonElement first = await rig.NextRequestAsync();
+        Assert.Equal("trade", first.GetProperty("params").Str("channel"));
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession reopened = await rig.Server.NextSessionAsync();
+
+        using JsonDocument replayed = JsonDocument.Parse(await reopened.ReceiveTextAsync(Wait.Timeout));
+        Assert.Equal("subscribe", replayed.RootElement.Str("method"));
+        Assert.Equal("trade", replayed.RootElement.GetProperty("params").Str("channel"));
+        Assert.Equal("BTC/USD", replayed.RootElement.GetProperty("params").GetProperty("symbol")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Reopening_the_futures_client_after_disconnect_replays_active_subscriptions()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        JsonElement first = await rig.NextRequestAsync();
+        Assert.Equal("trade", first.Str("feed"));
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession reopened = await rig.Server.NextSessionAsync();
+
+        using JsonDocument replayed = JsonDocument.Parse(await reopened.ReceiveTextAsync(Wait.Timeout));
+        Assert.Equal("subscribe", replayed.RootElement.Str("event"));
+        Assert.Equal("trade", replayed.RootElement.Str("feed"));
+        Assert.Equal("PF_XBTUSD", replayed.RootElement.GetProperty("product_ids")[0].GetString());
+    }
+
+    [Fact]
     public async Task A_refused_subscription_is_reported_and_does_not_stop_the_client()
     {
         // The venue refuses a subscription in a reply whose `method` reads "subscribe" whatever was asked, so a
