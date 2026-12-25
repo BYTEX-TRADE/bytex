@@ -598,4 +598,22 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Theory]
+    [InlineData("0.0005")]
+    [InlineData("0.000001")]
+    public void A_grid_size_per_level_below_instrument_minimum_or_step_is_blocked(string sizePerLevel)
+    {
+        StrategyDocument grid = Grid("buy");
+        StrategyDocument tiny = grid with
+        {
+            Nodes = grid.Nodes.Select(n => n.Id != "grid" ? n : n with
+            {
+                Params = Json($$"""{ "side": "buy", "levels": 4, "sizePerLevel": "{{sizePerLevel}}", "profitPerGrid": "0.5" }"""),
+            }).ToList(),
+        };
+
+        Finding refused = Block(tiny, Codes.MinQuantity);
+        Assert.Equal("grid", refused.NodeId);
+    }
 }

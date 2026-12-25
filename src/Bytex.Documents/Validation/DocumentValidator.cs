@@ -1069,6 +1069,19 @@ public sealed class DocumentValidator
                     f.Add(new Finding(FindingLevel.Warning, Codes.MinNotional, $"Node '{n.Id}' notional {DocumentJson.FormatDecimal(value)} is below the instrument minimum {minNotional}.", n.Id));
                 }
             }
+            else if (n.Type == "act.grid")
+            {
+                decimal perLevel = p.Dec("sizePerLevel", 0.01m);
+                if (instrument.MinQuantity is { } min && perLevel < min.Value)
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.MinQuantity, $"Node '{n.Id}' size {DocumentJson.FormatDecimal(perLevel)} is below the instrument minimum {min}.", n.Id));
+                }
+
+                if (perLevel < instrument.SizeIncrement.Value)
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.MinQuantity, $"Node '{n.Id}' size {DocumentJson.FormatDecimal(perLevel)} is below the size step {instrument.SizeIncrement}.", n.Id));
+                }
+            }
         }
 
         ShortOnSpot(doc, resolved, parameters, texts, f);
