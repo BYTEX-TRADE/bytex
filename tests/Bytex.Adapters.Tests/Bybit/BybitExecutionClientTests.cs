@@ -591,4 +591,55 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Spot_order_status_reports_include_conditional_stop_orders_via_StopOrder_filter()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Spot);
+        string regularRow = """
+            {"symbol":"BTCUSDT","orderId":"spot-limit-1","orderLinkId":"SPOT-LIMIT-1","side":"Buy","orderType":"Limit","stopOrderType":"","price":"25000.00","qty":"0.500000","timeInForce":"GTC","orderStatus":"New","cumExecQty":"0","avgPrice":"0","triggerPrice":"0","triggerDirection":0,"reduceOnly":false,"rejectReason":"EC_NoError","createdTime":"1672217748277","updatedTime":"1672217748287"}
+            """;
+        string stopRow = """
+            {"symbol":"BTCUSDT","orderId":"spot-stop-1","orderLinkId":"SPOT-STOP-1","side":"Sell","orderType":"Limit","stopOrderType":"Stop","price":"23990.00","qty":"0.250000","timeInForce":"GTC","orderStatus":"Untriggered","cumExecQty":"0","avgPrice":"0","triggerPrice":"24000.00","triggerDirection":2,"reduceOnly":false,"rejectReason":"EC_NoError","createdTime":"1672217748277","updatedTime":"1672217748287"}
+            """;
+        rig.Routes.On("GET", "/v5/order/realtime", r => StubResponse.Json(BybitPayloads.Envelope(
+            r.Query("orderFilter") == "StopOrder"
+                ? "{\"list\":[" + stopRow + "],\"nextPageCursor\":\"\",\"category\":\"spot\"}"
+                : "{\"list\":[" + regularRow + "],\"nextPageCursor\":\"\",\"category\":\"spot\"}")));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client
+            .GenerateOrderStatusReportsAsync(rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(2, reports.Count);
+        Assert.Contains(reports, r => r.VenueOrderId == new VenueOrderId("spot-limit-1") && r.OrderType == OrderType.Limit);
+        OrderStatusReport stop = Assert.Single(reports, r => r.VenueOrderId == new VenueOrderId("spot-stop-1"));
+        Assert.Equal(OrderType.StopLimit, stop.OrderType);
+        Assert.Equal(new Price(24_000m, 2), stop.TriggerPrice);
+        Assert.Contains(rig.Server.RequestsTo("/v5/order/realtime"), r => r.Query("orderFilter") == "StopOrder");
+    }
+
+    [Fact]
+    public async Task Spot_single_order_status_report_finds_conditional_stop_orders_via_StopOrder_filter()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Spot);
+        string stopRow = """
+            {"symbol":"BTCUSDT","orderId":"spot-stop-2","orderLinkId":"SPOT-STOP-2","side":"Sell","orderType":"Market","stopOrderType":"Stop","price":"0","qty":"0.250000","timeInForce":"IOC","orderStatus":"Untriggered","cumExecQty":"0","avgPrice":"0","triggerPrice":"24000.00","triggerDirection":2,"reduceOnly":false,"rejectReason":"EC_NoError","createdTime":"1672217748277","updatedTime":"1672217748287"}
+            """;
+        rig.Routes
+            .On("GET", "/v5/order/realtime", r => StubResponse.Json(BybitPayloads.Envelope(
+                r.Query("orderFilter") == "StopOrder"
+                    ? "{\"list\":[" + stopRow + "],\"nextPageCursor\":\"\",\"category\":\"spot\"}"
+                    : "{\"list\":[],\"nextPageCursor\":\"\",\"category\":\"spot\"}")))
+            .On("GET", "/v5/order/history", BybitPayloads.Envelope("{\"list\":[],\"nextPageCursor\":\"\"}"));
+
+        OrderStatusReport? report = await rig.Client
+            .GenerateOrderStatusReportAsync(rig.Instrument.Id, new ClientOrderId("SPOT-STOP-2"), null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.NotNull(report);
+        Assert.Equal(new VenueOrderId("spot-stop-2"), report!.VenueOrderId);
+        Assert.Equal(OrderType.StopMarket, report.OrderType);
+        Assert.Equal(new Price(24_000m, 2), report.TriggerPrice);
+    }
 }
