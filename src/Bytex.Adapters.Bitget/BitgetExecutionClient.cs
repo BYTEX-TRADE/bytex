@@ -779,6 +779,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsPostOnly && (order.Type != OrderType.Limit || order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Post-only cannot be combined with {order.Type} {order.TimeInForce} on Bitget.", Clock.Timestamp);
+            return;
+        }
+
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
@@ -836,9 +843,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// What the venue calls a time in force. Post-only is one of the values rather than a flag beside them, so an
-    /// order that is both post-only and immediate-or-cancel cannot be expressed - and immediate wins, because that is
-    /// the instruction that changes whether the order rests at all.
+    /// What the venue calls a time in force. Post-only is one of the values rather than a flag beside them;
+    /// contradictory post-only + immediate combinations are rejected before submission.
     /// </summary>
     private static string Force(Order order) => order.TimeInForce switch
     {
