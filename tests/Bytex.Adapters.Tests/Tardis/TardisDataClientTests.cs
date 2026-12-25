@@ -451,4 +451,22 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("/v1/relative")]
+    [InlineData("ftp://datasets.tardis.dev/v1")]
+    [InlineData("file:///tmp/tardis")]
+    [InlineData("https://datasets.tardis.dev/v1?token=leak")]
+    [InlineData("https://datasets.tardis.dev/v1#frag")]
+    public void Invalid_base_url_is_rejected_by_constructor(string? baseUrl)
+    {
+        using TestTradingRuntime runtime = new();
+        Assert.Throws<ArgumentException>(() => new TardisDataClient(
+            new ClientId("TARDIS"),
+            new TardisDataClientConfig { ApiKey = "test-key", BaseUrl = baseUrl! },
+            runtime.Services));
+    }
 }
