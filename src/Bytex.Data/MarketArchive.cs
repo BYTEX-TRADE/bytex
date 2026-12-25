@@ -898,7 +898,21 @@ public sealed class MarketArchive
             SizePrecision = t.Size.Precision,
         };
 
-        public TradeTick ToTick(MarketKey id) => new(id, new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), (AggressorSide)Aggressor, new TradeId(TradeId), new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        public TradeTick ToTick(MarketKey id)
+        {
+            AggressorSide aggressor = (AggressorSide)Aggressor;
+            if (!Enum.IsDefined(aggressor))
+            {
+                throw new InvalidDataException($"Invalid trade aggressor value '{Aggressor}'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(TradeId))
+            {
+                throw new InvalidDataException("Stored trade row is missing a trade id.");
+            }
+
+            return new(id, new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), aggressor, new TradeId(TradeId), new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        }
     }
 
     public sealed class BarRow
@@ -1006,7 +1020,22 @@ public sealed class MarketArchive
             SizePrecision = d.Order.Size.Precision,
         };
 
-        public OrderBookDelta ToDelta(MarketKey id) => new(id, (BookAction)Action, new BookOrder((OrderSide)Side, new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), (ulong)OrderId), (RecordFlags)Flags, (ulong)Sequence, new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        public OrderBookDelta ToDelta(MarketKey id)
+        {
+            BookAction action = (BookAction)Action;
+            OrderSide side = (OrderSide)Side;
+            if (!Enum.IsDefined(action) || (action != BookAction.Clear && !Enum.IsDefined(side)))
+            {
+                throw new InvalidDataException($"Invalid order book delta action '{Action}' or side '{Side}'.");
+            }
+
+            if (OrderId < 0 || Sequence < 0)
+            {
+                throw new InvalidDataException($"Negative order book delta identifier (orderId={OrderId}, sequence={Sequence}).");
+            }
+
+            return new(id, action, new BookOrder(side, new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), (ulong)OrderId), (RecordFlags)Flags, (ulong)Sequence, new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        }
     }
 
     /// <summary>

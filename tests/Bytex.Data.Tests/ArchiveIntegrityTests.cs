@@ -225,6 +225,23 @@ public sealed class ArchiveIntegrityTests
         Assert.Equal(new[] { oldRate, 1e-24m }, (await archive.FundingRatesAsync(Sample.Btc)).Select(t => t.Rate));
     }
 
+    [Fact]
+    public void Corrupt_trade_and_delta_parquet_rows_are_rejected_on_decode()
+    {
+        MarketArchive.TradeRow validTrade = MarketArchive.TradeRow.From(Sample.Trade(1));
+        Assert.Throws<InvalidDataException>(() => new MarketArchive.TradeRow { Price = validTrade.Price, Size = validTrade.Size, TradeId = "T-1", Aggressor = 99 }.ToTick(Sample.Btc));
+        Assert.Throws<InvalidDataException>(() => new MarketArchive.TradeRow { Price = validTrade.Price, Size = validTrade.Size, TradeId = "   ", Aggressor = (int)AggressorSide.Buyer }.ToTick(Sample.Btc));
+
+        MarketArchive.DeltaRow validDelta = MarketArchive.DeltaRow.From(Sample.Delta(1, 1));
+        Assert.Throws<InvalidDataException>(() => new MarketArchive.DeltaRow { Action = 99, Side = (int)OrderSide.Buy, Price = validDelta.Price, Size = validDelta.Size }.ToDelta(Sample.Btc));
+        Assert.Throws<InvalidDataException>(() => new MarketArchive.DeltaRow { Action = (int)BookAction.Add, Side = 0, Price = validDelta.Price, Size = validDelta.Size }.ToDelta(Sample.Btc));
+        Assert.Throws<InvalidDataException>(() => new MarketArchive.DeltaRow { Action = (int)BookAction.Add, Side = (int)OrderSide.Buy, OrderId = -1, Price = validDelta.Price, Size = validDelta.Size }.ToDelta(Sample.Btc));
+        Assert.Throws<InvalidDataException>(() => new MarketArchive.DeltaRow { Action = (int)BookAction.Add, Side = (int)OrderSide.Buy, Sequence = -1, Price = validDelta.Price, Size = validDelta.Size }.ToDelta(Sample.Btc));
+
+        OrderBookDelta clear = OrderBookDelta.Clear(Sample.Btc, 5, Sample.At(1), Sample.At(1));
+        Assert.Equal(clear, MarketArchive.DeltaRow.From(clear).ToDelta(Sample.Btc));
+    }
+
     public sealed class EarlierFunding
     {
         public long EventTime { get; set; }
