@@ -202,7 +202,7 @@ public sealed class RollingWindow
         return min;
     }
 
-    public decimal Average => Count == 0 ? 0m : Sum / Count;
+    public decimal Average => Count == 0 ? 0m : Total.Divide(Count);
 
     public decimal StandardDeviation()
     {
