@@ -465,4 +465,25 @@ public sealed class RedisCacheDatabaseTests
         Assert.Throws<InvalidDataException>(() => db.UpdateOrder(stale));
         Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
     }
+
+    [Fact]
+    public async Task Order_stream_missing_initial_event_logs_error_and_preserves_healthy_orders()
+    {
+        MemoryRedisStore store = new();
+        using CapturingLoggerFactory logger = new();
+        using RedisCacheDatabase db = new(_config, store, logger);
+        Instrument instrument = Instrument();
+        Order healthy = Submitted(instrument, "O-HEALTHY");
+        db.AddOrder(healthy);
+
+        OrderAccepted orphan = new(_moduleHost, _strategy, instrument.Id, new ClientOrderId("O-ORPHAN"), _venueOrderId, _account, Guid.NewGuid(), _ts, _ts);
+        store.SetAdd("bytex:TESTER-001:index:orders", "O-ORPHAN");
+        store.ListRightPush("bytex:TESTER-001:orders:O-ORPHAN", EventSerializer.Serialize(orphan));
+
+        Order restored = Assert.Single(db.LoadOrders());
+        Assert.Equal(healthy.ClientOrderId, restored.ClientOrderId);
+
+        string line = await logger.WaitForAsync("O-ORPHAN", TimeSpan.FromMilliseconds(500));
+        Assert.Contains("Error:", line, StringComparison.Ordinal);
+    }
 }

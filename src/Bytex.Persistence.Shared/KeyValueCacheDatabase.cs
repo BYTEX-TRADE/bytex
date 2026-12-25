@@ -200,7 +200,12 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 list.Add(EventSerializer.DeserializeOrderEvent(json)
                     ?? throw new InvalidDataException("Missing or invalid order event."));
             }
-            return list.Count > 0 && list[0] is OrderInitialized ? OrderUnpacker.FromEvents(list) : null;
+            return list.Count switch
+            {
+                0 => null,
+                _ when list[0] is OrderInitialized => OrderUnpacker.FromEvents(list),
+                _ => throw new InvalidDataException("Order event stream does not start with OrderInitialized."),
+            };
         });
 
     public void AddOrder(Order order)
