@@ -185,7 +185,7 @@ internal static class Sizing
         string mode = sizing.Str("mode", "fixed");
         decimal value = sizing.Dec("value", 1m);
         decimal multiplier = instrument.Multiplier.Value;
-        if (entryPrice <= 0m || multiplier <= 0m)
+        if (entryPrice <= 0m || multiplier <= 0m || value <= 0m)
         {
             return null;
         }
@@ -209,14 +209,14 @@ internal static class Sizing
             case "percentOfBalance":
                 {
                     decimal? balance = FreeBalance(services, instrument);
-                    raw = balance is null ? 0m : balance.Value * value / 100m / settlementCost;
+                    raw = balance is null or <= 0m ? 0m : balance.Value / 100m * value / settlementCost;
                     break;
                 }
 
             case "riskPercent":
                 {
                     decimal? balance = FreeBalance(services, instrument);
-                    if (balance is null || stopPrice is null or <= 0m)
+                    if (balance is null or <= 0m || stopPrice is null or <= 0m)
                     {
                         return null;
                     }
@@ -227,7 +227,7 @@ internal static class Sizing
                         distance = distance / entryPrice / stopPrice.Value;
                     }
 
-                    raw = distance <= 0m ? 0m : balance.Value * value / 100m / distance;
+                    raw = distance <= 0m ? 0m : balance.Value / 100m * value / distance;
                     break;
                 }
 
@@ -281,7 +281,7 @@ internal static class Sizing
 
         if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance)
         {
-            decimal byBalance = Math.Max(0m, balance) * percent / 100m / settlementCost;
+            decimal byBalance = Math.Max(0m, balance) / 100m * percent / settlementCost;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 

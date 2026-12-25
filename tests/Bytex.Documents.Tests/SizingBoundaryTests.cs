@@ -166,4 +166,25 @@ public sealed class SizingBoundaryTests
             Assert.Empty(h.Orders);
         }
     }
+
+    [Fact]
+    public void Percent_sizing_and_balance_ceiling_avoid_intermediate_overflow()
+    {
+        using NodeHarness h = new();
+        h.Store.AddAccount(new CashAccount(State(AccountType.Cash, (Currencies.USDT, 5e27m))));
+
+        var capped = h.Create("act.order", new { sizing = new { mode = "fixed", value = 1m, maxPercentOfBalance = 50m } });
+        h.Eval(capped, 1, new() { ["trigger"] = true }, h.Candle(1, 100m));
+        Assert.Equal(1m, Assert.Single(h.Orders).Quantity.Value);
+
+        var pct = h.Create("risk.sizing", new { sizing = new { mode = "percentOfBalance", value = 50m, maxNotional = 1000m } });
+        var pctResult = h.Eval(pct, 2, bar: h.Candle(2, 100m));
+        Assert.Equal(true, pctResult["ok"]);
+        Assert.Equal(10m, pctResult["quantity"]);
+
+        var risk = h.Create("risk.sizing", new { sizing = new { mode = "riskPercent", value = 50m, maxNotional = 1000m } });
+        var riskResult = h.Eval(risk, 3, new() { ["stop"] = 90m }, h.Candle(3, 100m));
+        Assert.Equal(true, riskResult["ok"]);
+        Assert.Equal(10m, riskResult["quantity"]);
+    }
 }
