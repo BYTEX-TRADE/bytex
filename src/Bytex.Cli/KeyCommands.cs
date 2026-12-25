@@ -305,7 +305,7 @@ internal static class KeyCommands
         JsonElement root = account.RootElement;
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", "account readable"));
-        if (root.TryGetProperty("permissions", out JsonElement perms) && perms.ValueKind == JsonValueKind.Array)
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("permissions", out JsonElement perms) && perms.ValueKind == JsonValueKind.Array)
         {
             report.Checks.Add(new Check("ok", "permissions", string.Join(", ", perms.EnumerateArray().Select(p => p.ToString()))));
         }
@@ -748,6 +748,11 @@ internal static class KeyCommands
             report.Spot = false;
             report.Checks.Add(new Check("warn", "account", "spot account query returned " + e.Label + ": " + e.Msg));
         }
+        catch (Exception e) when (e is HttpRequestException or JsonException)
+        {
+            report.Spot = false;
+            report.Checks.Add(new Check("warn", "account", "spot account query could not be read"));
+        }
 
         try
         {
@@ -759,6 +764,11 @@ internal static class KeyCommands
         {
             report.Futures = false;
             report.Checks.Add(new Check("warn", "futures-account", "futures account query returned " + e.Label + ": " + e.Msg));
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException)
+        {
+            report.Futures = false;
+            report.Checks.Add(new Check("warn", "futures-account", "futures account query could not be read"));
         }
 
         report.Checks.Add(new Check(

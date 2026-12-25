@@ -753,4 +753,31 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Fact]
+    public async Task Binance_non_object_account_and_Gate_malformed_probe_responses_do_not_fail_valid_keys()
+    {
+        Run binance = await VerifyAsync("BINANCE", BinanceEnv, r => r.Path switch
+        {
+            "/api/v3/account" => StubResponse.Json("null"),
+            "/sapi/v1/account/apiRestrictions" => StubResponse.Json("""{"ipRestrict":true,"enableWithdrawals":false,"enableSpotAndMarginTrading":true,"enableFutures":false}"""),
+            _ => StubResponse.Error(404, "{}"),
+        });
+        Assert.Equal(0, binance.Cli.ExitCode);
+        Assert.True(binance.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(binance.Json, "keyAccepted"));
+
+        string gateEnv = $"GATE_API_KEY={Key}\nGATE_API_SECRET={Secret}\n";
+        Run gate = await VerifyAsync("GATE", gateEnv, r => r.Path switch
+        {
+            "/api/v4/account/detail" => StubResponse.Json("""{"user_id":123456,"ip_whitelist":["203.0.113.7"]}"""),
+            "/api/v4/spot/accounts" or "/api/v4/futures/usdt/accounts" => new StubResponse(200, "<html>maintenance</html>", "text/html"),
+            _ => StubResponse.Error(404, "{}"),
+        });
+        Assert.Equal(0, gate.Cli.ExitCode);
+        Assert.True(gate.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(gate.Json, "keyAccepted"));
+        Assert.Contains(gate.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "account" && c.GetProperty("status").GetString() == "warn");
+        Assert.Contains(gate.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "futures-account" && c.GetProperty("status").GetString() == "warn");
+    }
 }
