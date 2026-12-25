@@ -502,4 +502,16 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(submitted.ClientOrderId, cancel.ClientOrderId);
         Assert.Null(cancel.VenueOrderId);
     }
+
+    [Fact]
+    public void Execute_and_process_reject_null_without_incrementing_counters()
+    {
+        ExecHarness h = new();
+
+        Assert.Throws<ArgumentNullException>(() => h.Engine.Execute(null!));
+        Assert.Equal(0, h.Engine.CommandCount);
+
+        Assert.Throws<ArgumentNullException>(() => h.Engine.Process(null!));
+        Assert.Equal(0, h.Engine.EventCount);
+    }
 }
