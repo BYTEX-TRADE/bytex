@@ -1234,25 +1234,31 @@ public sealed class OrderPolicy : Component
         Venue venue = order.MarketKey.Venue;
         PeriodMark mark = MarkFor(venue);
 
+        Currency[] currencies = LossCurrencies(venue).Append(instrument.SettlementCurrency).Distinct().ToArray();
         if (_limits.MaxLossPerPeriod is { } lossLimit)
         {
-            Currency currency = instrument.SettlementCurrency;
-            if (lossLimit.In(currency, mark.Equity(currency)) is { } allowed)
+            foreach (Currency currency in currencies)
             {
-                decimal lost = LostThisPeriod(venue, currency, mark);
-                if (lost >= allowed.Amount)
+                if (lossLimit.In(currency, mark.Equity(currency)) is { } allowed)
                 {
-                    LossLimitDeniedCount++;
-                    string reason = $"LOSS_LIMIT: {new Money(lost, currency)} lost this period, realised and open, reaches the limit of {allowed}";
-                    StopTrading(reason);
-                    return reason;
+                    decimal lost = LostThisPeriod(venue, currency, mark);
+                    if (lost >= allowed.Amount)
+                    {
+                        LossLimitDeniedCount++;
+                        string reason = $"LOSS_LIMIT: {new Money(lost, currency)} lost this period, realised and open, reaches the limit of {allowed}";
+                        StopTrading(reason);
+                        return reason;
+                    }
                 }
             }
         }
 
-        if (DrawdownBreach(venue, instrument.SettlementCurrency, mark) is { } drawdown)
+        foreach (Currency currency in currencies)
         {
-            return drawdown;
+            if (DrawdownBreach(venue, currency, mark) is { } drawdown)
+            {
+                return drawdown;
+            }
         }
 
         if (_limits.MaxExposure is { } exposureLimit)

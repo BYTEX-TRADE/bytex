@@ -351,4 +351,31 @@ public class OrderPolicyLimitsTests
         h.Submit(TestOrders.Limit("B", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
         Assert.Single(h.Forwarded);
     }
+
+    [Fact]
+    public void Loss_and_drawdown_limits_on_one_currency_also_block_adds_on_other_quote_pairs_on_the_same_venue()
+    {
+        RiskHarness lossHarness = Harness(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.DenyAdds },
+        });
+        lossHarness.Cache.AddInstrument(TestInstruments.EthBtc());
+        Realize(lossHarness, -1_200m);
+
+        lossHarness.Submit(TestOrders.Limit("O-ETHBTC-LOSS", TestIds.EthBtc, OrderSide.Buy, "0.100", "0.05000"));
+
+        AssertDenied(lossHarness, "LOSS_LIMIT");
+        Assert.Equal(1, lossHarness.Engine.LossLimitDeniedCount);
+
+        RiskHarness ddHarness = Harness(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxDrawdown = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.DenyAdds },
+        });
+        ddHarness.Cache.AddInstrument(TestInstruments.EthBtc());
+        Realize(ddHarness, -1_200m);
+
+        ddHarness.Submit(TestOrders.Limit("O-ETHBTC-DD", TestIds.EthBtc, OrderSide.Buy, "0.100", "0.05000"));
+
+        AssertDenied(ddHarness, "DRAWDOWN_LIMIT");
+    }
 }
