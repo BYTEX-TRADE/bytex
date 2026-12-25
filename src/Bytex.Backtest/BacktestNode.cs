@@ -638,7 +638,7 @@ public sealed partial class BacktestNode
 
     public async Task<BacktestResult> RunAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(run);
+        ValidateRun(run);
         var catalogs = OpenCatalogs(run.Data);
         using BacktestEngine engine = await BuildEngineAsync(run, catalogs, ct).ConfigureAwait(false);
         if (run.ChunkSize is { } chunk)
@@ -791,8 +791,52 @@ public sealed partial class BacktestNode
     /// </summary>
     public async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(run);
+        ValidateRun(run);
         return await BuildEngineAsync(run, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
+    }
+
+    private static void ValidateRun(BacktestRunConfig run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        if (run.ChunkSize is <= 0)
+        {
+            throw new InvalidOperationException($"A chunk of {run.ChunkSize} elements is not a chunk; leave it unset to read the whole period at once.");
+        }
+
+        if (run.Start is { } runStart && run.End is { } runEnd && runStart > runEnd)
+        {
+            throw new ArgumentException($"Backtest run start {runStart} is after end {runEnd}.", nameof(run));
+        }
+
+        if (run.Data is null)
+        {
+            throw new ArgumentException("Backtest run data streams cannot be null.", nameof(run));
+        }
+
+        foreach (BacktestDataConfig stream in run.Data)
+        {
+            if (stream is null)
+            {
+                throw new ArgumentException("Backtest data stream configuration cannot be null.", nameof(run));
+            }
+
+            if (string.IsNullOrWhiteSpace(stream.CatalogPath))
+            {
+                throw new ArgumentException("Backtest data stream requires a non-blank catalog path.", nameof(run));
+            }
+
+            if (stream.Start is { } streamStart && stream.End is { } streamEnd && streamStart > streamEnd)
+            {
+                throw new ArgumentException($"Data stream start {streamStart} is after end {streamEnd}.", nameof(run));
+            }
+
+            UnixNanos? effectiveStart = stream.Start ?? run.Start;
+            UnixNanos? effectiveEnd = stream.End is { } sEnd && run.End is { } rEnd ? (sEnd < rEnd ? sEnd : rEnd) : (stream.End ?? run.End);
+            if (effectiveStart is { } from && effectiveEnd is { } to && from > to)
+            {
+                throw new ArgumentException($"Effective stream window {from}..{to} is inverted.", nameof(run));
+            }
+        }
     }
 
     private static Dictionary<string, MarketArchive> OpenCatalogs(IReadOnlyList<BacktestDataConfig> streams)
