@@ -48,6 +48,11 @@ public static class DatabentoHistory
         ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataset);
 
+        if (candleSeries.MarketKey != instrument.Id)
+        {
+            throw new ArgumentException("The candle series must belong to the supplied instrument.", nameof(candleSeries));
+        }
+
         string schema = DatabentoDataClient.SchemaFor(candleSeries);
         string key = Secrets.Require(apiKey, DatabentoDataClient.EnvApiKey);
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
