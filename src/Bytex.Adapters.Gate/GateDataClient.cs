@@ -157,9 +157,22 @@ public sealed class GateDataClient : DataClientBase
                 break;
 
             case SubscribeBars b when b.CandleSeries.IsProvider:
-                _candles.Track(GateVenue.Interval(b.CandleSeries.Spec) + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
-                Add(GateStream.SpotPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]);
-                break;
+                {
+                    string interval;
+                    try
+                    {
+                        interval = GateVenue.Interval(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        break;
+                    }
+
+                    _candles.Track(interval + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
+                    Add(GateStream.SpotPrefix + GateStream.Candlesticks, [interval, Raw(b.CandleSeries.MarketKey)]);
+                    break;
+                }
 
             case SubscribeOrderBookDeltas d:
                 Add(
@@ -179,7 +192,7 @@ public sealed class GateDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (GateStream.SpotPrefix + GateStream.BookTicker, (IReadOnlyList<string>)[Raw(q.MarketKey)]),
             UnsubscribeTradeTicks t => (GateStream.SpotPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
-            UnsubscribeBars b => (GateStream.SpotPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
+            UnsubscribeBars b => TryBarTopic(b.CandleSeries),
             UnsubscribeOrderBookDeltas d => (GateStream.SpotPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.SpotDepthInterval]),
             _ => null,
         };
@@ -191,7 +204,7 @@ public sealed class GateDataClient : DataClientBase
 
         if (command is UnsubscribeBars ub)
         {
-            _candles.Forget(GateVenue.Interval(ub.CandleSeries.Spec) + "_" + Raw(ub.CandleSeries.MarketKey));
+            _candles.Forget(t2.Payload[0] + "_" + Raw(ub.CandleSeries.MarketKey));
         }
 
         bool removed;
@@ -206,6 +219,18 @@ public sealed class GateDataClient : DataClientBase
         }
 
         return Task.CompletedTask;
+    }
+
+    private static (string Channel, IReadOnlyList<string> Payload)? TryBarTopic(CandleSeries candleSeries)
+    {
+        try
+        {
+            return (GateStream.SpotPrefix + GateStream.Candlesticks, [GateVenue.Interval(candleSeries.Spec), Raw(candleSeries.MarketKey)]);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     public override async Task RequestAsync(RequestCommand command, CancellationToken ct)
