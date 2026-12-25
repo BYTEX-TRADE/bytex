@@ -25,14 +25,14 @@ public class CatalogTests
         Dictionary<NodeKind, int> byKind = Catalog.Types.GroupBy(t => t.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(8, byKind[NodeKind.Data]);
-        Assert.Equal(28, byKind[NodeKind.Indicator]);
+        Assert.Equal(29, byKind[NodeKind.Indicator]);
         Assert.Equal(9, byKind[NodeKind.Level]);
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
         Assert.Equal(6, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));
@@ -212,6 +212,20 @@ public class CatalogTests
         JsonElement exclude = donchian.GetProperty("params").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "excludeCurrent");
         Assert.Equal("bool", exclude.GetProperty("type").GetString());
         Assert.Equal("false", exclude.GetProperty("default").GetString());
+    }
+
+    [Fact]
+    public void Fisher_transform_node_exposes_its_trigger_and_unbounded_outputs()
+    {
+        NodeTypeDescriptor fisher = Present(Catalog.Find("ind.fisher"), "ind.fisher is missing from the catalog");
+
+        Assert.Equal("Fisher Transform", fisher.DisplayName);
+        Assert.Equal("Fisher {period}", fisher.FaceTemplate);
+        Assert.Equal(["value", "trigger", "ready"], fisher.Outputs.Select(o => o.Name));
+        Assert.Equal(PortUnit.Unbounded, Present(fisher.Output("value"), "Fisher has no value output").Unit);
+        Assert.Equal(PortUnit.Unbounded, Present(fisher.Output("trigger"), "Fisher has no trigger output").Unit);
+        Assert.Equal("10", Present(fisher.Param("period"), "Fisher has no period").Default);
+        Assert.Single(fisher.Params, p => p.Name == "priceType");
     }
 
     // The whole rule, written out rather than computed: a row per source kind, a column per target kind, in the order

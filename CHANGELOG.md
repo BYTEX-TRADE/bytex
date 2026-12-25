@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Ehlers' Fisher Transform indicator, available as `FISHER` and the `ind.fisher` document node,
+  with a previous-value trigger output.
+
 ## [1.0.1]
 
 ### Engine and SDK

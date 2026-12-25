@@ -59,6 +59,10 @@ internal static class IndicatorNodes
             p => new MoneyFlowIndex(p.Int("period", 14)), i => ((MoneyFlowIndex)i).Value, P.Int("period", 14));
         yield return Single("ind.cmo", "CMO", "Chande momentum oscillator, -100 to 100: the share of movement that went one way", "CMO {period}",
             p => new ChandeMomentumOscillator(p.Int("period", 14), PriceTypeOf(p)), i => ((ChandeMomentumOscillator)i).Value, P.Int("period", 14));
+        yield return Multi("ind.fisher", "Fisher Transform", "Ehlers' normalized, smoothed price transform and its previous-bar trigger", "Fisher {period}",
+            p => new FisherTransform(p.Int("period", FisherTransform.DefaultPeriod), PriceTypeOf(p)),
+            new (string, Func<IIndicator, decimal>)[] { ("value", i => ((FisherTransform)i).Value), ("trigger", i => ((FisherTransform)i).Trigger) },
+            P.Int("period", FisherTransform.DefaultPeriod));
 
         yield return Multi("ind.linreg", "Linear regression", "The least-squares line through the last bars: where it ends, its slope, and how well it fits", "Regression over {period} bars",
             p => new LinearRegression(p.Int("period", 20), PriceTypeOf(p)),
@@ -205,6 +209,8 @@ internal static class IndicatorNodes
         ["ind.cci:value"] = (PortUnit.Unbounded, null, null),
         ["ind.mfi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.cmo:value"] = (PortUnit.Percent, -100m, 100m),
+        ["ind.fisher:value"] = (PortUnit.Unbounded, null, null),
+        ["ind.fisher:trigger"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:value"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:signal"] = (PortUnit.Unbounded, null, null),
         ["ind.macd:histogram"] = (PortUnit.Unbounded, null, null),

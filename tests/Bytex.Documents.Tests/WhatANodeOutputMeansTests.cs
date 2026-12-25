@@ -71,6 +71,20 @@ public sealed class WhatANodeOutputMeansTests
         Assert.Equal(expected, spec.Unit);
     }
 
+    /// <summary>The Fisher transform and its previous-bar trigger share an axis with no fixed display range.</summary>
+    [Theory]
+    [InlineData("value")]
+    [InlineData("trigger")]
+    public void Fisher_outputs_share_an_unbounded_scale(string port)
+    {
+        PortSpec spec = NodeCatalog.Default.Types.Single(d => d.Type == "ind.fisher").Outputs.Single(p => p.Name == port);
+
+        Assert.Equal(ValueKind.Series, spec.Kind);
+        Assert.Equal(PortUnit.Unbounded, spec.Unit);
+        Assert.Null(spec.Min);
+        Assert.Null(spec.Max);
+    }
+
     /// <summary>A bounded oscillator carries its bounds, so a pane is drawn without inferring them from the data.</summary>
     [Theory]
     [InlineData("ind.rsi", "value", 0, 100)]

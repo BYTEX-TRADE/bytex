@@ -7,6 +7,7 @@ using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
+using Bytex.Indicators;
 
 namespace Bytex.Documents.Tests;
 
@@ -64,6 +65,31 @@ public sealed class WarmupAndSnapshotTests
             { "from": "bars:bars", "to": "ema:bars" },
             { "from": "ema:value", "to": "positive:a" },
             { "from": "positive:out", "to": "buy:trigger" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    // A Fisher node uses its rolling period plus WarmupPlan's extra reference bar.
+    private const string FisherDocument = """
+        {
+          "schemaVersion": "2.0",
+          "id": "warmup-fisher",
+          "name": "Fisher warm-up",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "fisher", "type": "ind.fisher", "params": { "period": 4 } },
+            { "id": "rising", "type": "cond.compare", "params": { "op": "gt" } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
+          ],
+          "edges": [
+            { "from": "bars:bars", "to": "fisher:bars" },
+            { "from": "fisher:value", "to": "rising:a" },
+            { "from": "fisher:trigger", "to": "rising:b" },
+            { "from": "rising:out", "to": "buy:trigger" }
           ],
           "repeat": { "enabled": true }
         }
@@ -345,5 +371,42 @@ public sealed class WarmupAndSnapshotTests
         Assert.Equal(["anywhere", "crossUp"], entering.LastFrame.Conditions.Select(c => c.NodeId));
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
+    }
+
+    [Fact]
+    public void Fisher_document_node_is_valid_and_contributes_its_period_to_warmup()
+    {
+        (_, DocumentStrategy strategy) = Run(FisherDocument, Bars(1));
+
+        WarmupState state = Assert.Single(strategy.Warmup);
+        Assert.Equal(5, state.Needed);
+    }
+
+    [Theory]
+    [InlineData(104, true)]
+    [InlineData(99, false)]
+    public void Fisher_compares_the_current_value_with_the_previous_bar(int lastClose, bool rising)
+    {
+        decimal[] closes = [100m, 101m, 102m, 103m, lastClose];
+        List<Bar> bars = [];
+        FisherTransform fisher = new(period: 4);
+        decimal previous = 0m;
+        UnixNanos time = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        foreach (decimal close in closes)
+        {
+            time = time.AddNanos(_candleSeries.Spec.IntervalNanos);
+            Price price = _instrument.MakePrice(close);
+            bars.Add(new Bar(_candleSeries, price, price, price, price, _instrument.MakeQuantity(10m), time, time));
+            previous = fisher.Value;
+            fisher.UpdateRaw(close);
+        }
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(FisherDocument, bars);
+
+        Assert.Empty(result.FaultedStrategies);
+        ConditionSnapshot comparison = Condition(strategy, "rising");
+        Assert.Equal(fisher.Value, decimal.Parse(comparison.Inputs["a"], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(previous, decimal.Parse(comparison.Inputs["b"], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(rising, comparison.Output);
     }
 }
