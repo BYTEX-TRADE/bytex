@@ -130,6 +130,8 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteTextAsync(string key, string text, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        ValidatePath(key);
+        ct.ThrowIfCancellationRequested();
         EnsureFits(key, Encoding.UTF8.GetByteCount(text));
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         using ByteArrayContent content = new(bytes);
@@ -143,6 +145,8 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// </summary>
     public async Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
     {
+        ValidatePath(key);
+        ct.ThrowIfCancellationRequested();
         using HttpRequestMessage request = new(HttpMethod.Get, Address(key));
         using HttpResponseMessage response = await SendAsync(request, KeyPath(key), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
         await EnsureAsync(response, "GET", key, ct).ConfigureAwait(false);
@@ -193,8 +197,10 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(write);
         ValidatePath(key);
+        ct.ThrowIfCancellationRequested();
         await using Stream buffer = TemporaryFile();
         await write(buffer).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         await buffer.FlushAsync(ct).ConfigureAwait(false);
 
         EnsureFits(key, buffer.Length);

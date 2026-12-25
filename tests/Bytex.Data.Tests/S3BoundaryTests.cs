@@ -101,6 +101,24 @@ public sealed class S3BoundaryTests
     }
 
     [Fact]
+    public async Task Cancelled_s3_writes_and_reads_stop_before_running_callbacks_or_requests()
+    {
+        using Wire wire = new(_ => new StringContent(""));
+        using HttpClient client = new(wire);
+        using S3ObjectStore store = new(Config, Credentials, client);
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.WriteAsync("item", _ => throw new InvalidOperationException("Callback ran after cancellation."), cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.WriteTextAsync("item", "payload", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.OpenReadAsync("item", cts.Token));
+        Assert.Equal(0, wire.Calls);
+    }
+
+    [Fact]
     public void A_prefixed_single_page_preserves_the_original_s3_key()
     {
         using Wire wire = new(_ => new StringContent("""
