@@ -131,4 +131,34 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Pending_cancel_orders_are_not_cancelled_again_by_order_timeout_or_cancel_node()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator orderNode = h.Create("act.order", new { orderType = "limit", cancelAfterBars = 1 });
+        INodeEvaluator cancelNode = h.Create("act.cancel", new { scope = "all" });
+
+        h.Eval(orderNode, 1, new() { ["trigger"] = true, ["price"] = 95m, ["quantity"] = 1m });
+        Order order = Assert.Single(h.Orders);
+        order.Apply(new Bytex.Core.Model.Events.OrderAccepted(
+            order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            new VenueOrderId("v-1"), new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+
+        h.Eval(orderNode, 2, new() { ["trigger"] = false });
+        Assert.Single(h.Canceled);
+
+        order.Apply(new Bytex.Core.Model.Events.OrderPendingCancel(
+            order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, order.AccountId, Guid.NewGuid(), default, default));
+        h.Store.UpdateOrder(order);
+
+        // While the cancel is still in flight, neither OrderNode.cancelAfterBars nor act.cancel may send duplicate cancels.
+        h.Eval(orderNode, 3, new() { ["trigger"] = false });
+        Assert.Single(h.Canceled);
+
+        h.Eval(cancelNode, 4, new() { ["trigger"] = true });
+        Assert.Single(h.Canceled);
+    }
 }
