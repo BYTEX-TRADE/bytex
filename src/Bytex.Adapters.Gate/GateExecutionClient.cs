@@ -176,15 +176,10 @@ public sealed class GateExecutionClient : ExecutionClientBase
     /// </summary>
     private void HandleOrderChange(JsonElement o)
     {
-        if (GateVenue.FromOrderText(o.Str("text")) is not { } placed)
-        {
-            // An order this node did not place. Somebody else's, or one the venue raised itself.
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, o.Str("id")) is not { } order)
+        // An order this node placed or adopted, or nothing. Adopted external orders carry venue text such as
+        // "web" or "api" without the "t-" prefix, so fall back to matching by venue order id via OrderPlacedHere.
+        string? clientId = GateVenue.FromOrderText(o.Str("text"))?.Value;
+        if (OrderPlacedHere(clientId, o.Str("id")) is not { } order)
         {
             return;
         }
@@ -235,14 +230,10 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     private void HandleUserTrade(JsonElement t)
     {
-        if (GateVenue.FromOrderText(t.Str("text")) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, t.Str("order_id")) is not { } order)
+        // An order this node placed or adopted, or nothing. Adopted external orders carry venue text without the
+        // "t-" prefix, so fall back to matching by venue order id via OrderPlacedHere.
+        string? clientId = GateVenue.FromOrderText(t.Str("text"))?.Value;
+        if (OrderPlacedHere(clientId, t.Str("order_id")) is not { } order)
         {
             return;
         }

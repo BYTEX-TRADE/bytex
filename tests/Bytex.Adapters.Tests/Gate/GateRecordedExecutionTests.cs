@@ -319,4 +319,58 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(101, orders.Count);
         Assert.Equal(101, orders.Select(r => r.VenueOrderId).Distinct().Count());
     }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Adopted_orders_without_t_prefix_still_receive_stream_fills_and_cancellations_by_venue_id(GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        Instrument instrument = f.Instruments.Find(_btc)!;
+        LimitOrder adopted = f.Orders.Limit(_btc, OrderSide.Buy, instrument.MakeQuantity(0.05m), instrument.MakePrice(83000m),
+            clientOrderId: new ClientOrderId("EXT-ADOPTED-1"));
+        TrackedOrders.Accept(adopted, f.Client.AccountId, "777001");
+        f.Runtime.TradingRuntime.Cache.AddOrder(adopted);
+
+        f.Push("HandleUserTrade", JsonSerializer.Serialize(new
+        {
+            text = "web",
+            order_id = "777001",
+            id = "9901",
+            price = "83000",
+            amount = "0.02",
+            size = 200,
+            side = "buy",
+            role = "taker",
+            fee = "0.5",
+            fee_currency = "USDT",
+            create_time = 1790350000.1m,
+            create_time_ms = 1790350000100L,
+        }));
+
+        string cancelJson = product == GateProductType.Spot
+            ? GatePayloads.SpotOrder("web", status: "cancelled", left: "0.03", finishAs: "cancelled")
+                .Replace("170000001", "777001", StringComparison.Ordinal)[..^1] + ",\"event\":\"finish\"}"
+            : GatePayloads.FuturesOrder("web", 500, status: "finished", left: 300, finishAs: "cancelled")
+                .Replace("900000001", "777001", StringComparison.Ordinal);
+        f.Push("HandleOrderChange", cancelJson);
+
+        // Truly foreign external orders not in cache must still be ignored.
+        string foreignJson = product == GateProductType.Spot
+            ? GatePayloads.SpotOrder("web", status: "cancelled", left: "0.05", finishAs: "cancelled")
+                .Replace("170000001", "999999", StringComparison.Ordinal)[..^1] + ",\"event\":\"finish\"}"
+            : GatePayloads.FuturesOrder("web", 500, status: "finished", left: 500, finishAs: "cancelled")
+                .Replace("900000001", "999999", StringComparison.Ordinal);
+        f.Push("HandleOrderChange", foreignJson);
+
+        OrderFilled fill = Assert.IsType<OrderFilled>(f.Sink.AllOrderEvents[0]);
+        Assert.Equal(adopted.ClientOrderId, fill.ClientOrderId);
+        Assert.Equal(new VenueOrderId("777001"), fill.VenueOrderId);
+
+        OrderCanceled canceled = Assert.IsType<OrderCanceled>(f.Sink.AllOrderEvents[1]);
+        Assert.Equal(adopted.ClientOrderId, canceled.ClientOrderId);
+        Assert.Equal(new VenueOrderId("777001"), canceled.VenueOrderId);
+        Assert.Equal(2, f.Sink.AllOrderEvents.Count);
+    }
 }
