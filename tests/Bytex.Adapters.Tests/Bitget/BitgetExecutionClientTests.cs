@@ -1198,4 +1198,30 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Rest_fill_reports_skip_rows_with_non_positive_quantity_or_price_on_spot_and_futures()
+    {
+        await using Rig spot = await new Rig().ConnectAsync();
+        spot.Routes.On("GET", SpotFills, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"1","tradeId":"s-zero-sz","orderType":"limit","side":"buy","priceAvg":"50000","size":"0","amount":"0","tradeScope":"maker","cTime":"1790358274801","uTime":"1790358274801"},
+             {"symbol":"BTCUSDT","orderId":"1","tradeId":"s-zero-px","orderType":"limit","side":"buy","priceAvg":"0","size":"0.01","amount":"0","tradeScope":"maker","cTime":"1790358274802","uTime":"1790358274802"},
+             {"symbol":"BTCUSDT","orderId":"1","tradeId":"s-ok","orderType":"limit","side":"buy","priceAvg":"50000","size":"0.01","amount":"500","tradeScope":"maker","cTime":"1790358274803","uTime":"1790358274803"}]
+            """));
+
+        FillReport spotFill = Assert.Single(await spot.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+        Assert.Equal(("s-ok", 0.01m, 50_000m), (spotFill.TradeId.Value, spotFill.LastQty.Value, spotFill.LastPx.Value));
+
+        await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        futures.Routes.On("GET", FuturesFills, BitgetPayloads.Envelope("""
+            {"fillList":[
+              {"tradeId":"f-zero-sz","symbol":"BTCUSDT","orderId":"2","price":"50000","baseVolume":"0","side":"sell","quoteVolume":"0","tradeScope":"taker","cTime":"1790358274801"},
+              {"tradeId":"f-zero-px","symbol":"BTCUSDT","orderId":"2","price":"0","baseVolume":"0.01","side":"sell","quoteVolume":"0","tradeScope":"taker","cTime":"1790358274802"},
+              {"tradeId":"f-ok","symbol":"BTCUSDT","orderId":"2","price":"50000","baseVolume":"0.01","side":"sell","quoteVolume":"500","tradeScope":"taker","cTime":"1790358274803"}
+            ],"endId":"3"}
+            """));
+
+        FillReport futFill = Assert.Single(await futures.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+        Assert.Equal(("f-ok", 0.01m, 50_000m), (futFill.TradeId.Value, futFill.LastQty.Value, futFill.LastPx.Value));
+    }
 }
