@@ -210,7 +210,7 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
 
     private Position Identify(IData item)
     {
-        if (item.EventTime != item.CreatedTime || item.EventTime.Value < 0 || item.MarketKey is not { } key)
+        if (item is null || item.EventTime != item.CreatedTime || item.EventTime.Value < 0 || item.MarketKey is not { } key)
         {
             throw new InvalidDataException("Historical event must be normalized to a nonnegative market event time.");
         }
@@ -238,7 +238,7 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
                 return new(time, Kind.Candle, identity, seriesRank);
             case FundingRateUpdate funding when funding.NextFundingTime is not { Value: < 0 }:
                 return new(time, Kind.Funding, market, rank);
-            case QuoteTick quote when quote.Bid.Value > 0 && quote.Ask.Value > 0:
+            case QuoteTick quote when quote.Bid.Value > 0 && quote.Ask.Value > 0 && quote.Bid <= quote.Ask:
                 return new(time, Kind.Tick, market, rank, Portion: Part.Quote);
             case TradeTick trade when trade.Price.Value > 0 && trade.Size.IsPositive &&
                 Enum.IsDefined(trade.Aggressor) && !string.IsNullOrWhiteSpace(trade.TradeId.Value):
