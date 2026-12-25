@@ -1094,7 +1094,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             }
         }
 
-        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, nodes };
+        // The source bar a sampled node last counted, so a warm-up that replays it does not count it again.
+        var samples = _plan.Nodes.Where(n => n.LastSample is not null)
+            .ToDictionary(n => n.Node.Id, n => new { at = n.LastSample, values = n.Sample }, StringComparer.Ordinal);
+        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, nodes, samples };
         state["document"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         return state;
     }
@@ -1133,6 +1136,21 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 if (node.Evaluator is IStatefulNode stateful && nodes.TryGetProperty(node.Node.Id, out JsonElement s))
                 {
                     stateful.LoadState(s);
+                }
+            }
+        }
+
+        if (root.TryGetProperty("samples", out JsonElement samples) && samples.ValueKind == JsonValueKind.Object)
+        {
+            foreach (PlannedNode node in plan.Nodes)
+            {
+                if (samples.TryGetProperty(node.Node.Id, out JsonElement sample))
+                {
+                    node.LastSample = sample.GetProperty("at").GetInt64();
+                    node.Sample = sample.GetProperty("values").EnumerateObject().ToDictionary(
+                        v => v.Name,
+                        v => (object?)(v.Value.ValueKind == JsonValueKind.Number ? v.Value.GetDecimal() : v.Value.GetBoolean()),
+                        StringComparer.Ordinal);
                 }
             }
         }
