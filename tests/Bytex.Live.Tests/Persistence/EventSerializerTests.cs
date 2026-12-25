@@ -150,4 +150,24 @@ public sealed class EventSerializerTests
         Assert.Equal(["ENTRY", "BATCH-7"], limit.Tags);
         Assert.Equal(live.EventCount, limit.EventCount);
     }
+
+    [Theory]
+    [InlineData("{\"type\":\"OrderSubmitted\",\"payload\":{}}")]
+    [InlineData("{\"type\":\"OrderCanceled\",\"payload\":{}}")]
+    [InlineData("{\"type\":\"OrderInitialized\",\"payload\":{}}")]
+    [InlineData("{\"type\":\"OrderFilled\",\"payload\":{}}")]
+    [InlineData("{\"type\":\"OrderRejected\",\"payload\":{\"moduleHostId\":\"H\",\"strategyId\":\"S\",\"marketKey\":\"bx-market:v2/BINANCE/BTCUSDT\",\"clientOrderId\":\"O-1\"}}")]
+    public void Incomplete_order_event_payloads_do_not_decode_into_corrupt_events(string json)
+    {
+        Assert.Null(EventSerializer.DeserializeOrderEvent(json));
+    }
+
+    [Theory]
+    [InlineData("{\"type\":\"AccountState\",\"payload\":{}}")]
+    [InlineData("{\"type\":\"AccountState\",\"payload\":{\"accountId\":\"SIM-001\",\"accountType\":99,\"balances\":[],\"margins\":[],\"info\":{}}}")]
+    [InlineData("{\"type\":\"AccountState\",\"payload\":{\"accountId\":\"SIM-001\",\"accountType\":\"cash\",\"balances\":[null],\"margins\":[],\"info\":{}}}")]
+    public void Incomplete_or_invalid_account_state_payloads_do_not_decode(string json)
+    {
+        Assert.Null(EventSerializer.DeserializeAccountState(json));
+    }
 }
