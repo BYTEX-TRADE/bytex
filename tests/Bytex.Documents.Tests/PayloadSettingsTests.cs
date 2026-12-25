@@ -241,6 +241,30 @@ public sealed class PayloadSettingsTests
             + "be reached from a node configuration at all");
     }
 
+    [Fact]
+    public void Validate_returns_invalid_instead_of_throwing_when_documentPath_is_missing_or_blank()
+    {
+        DocumentStrategyProvider provider = new();
+        string missingPath = Path.Combine(Path.GetTempPath(), "bytex-missing-" + Guid.NewGuid().ToString("N") + ".json");
+        StrategyDefinition missing = new(
+            DocumentStrategyProvider.ProviderId,
+            "missing",
+            JsonSerializer.SerializeToElement(new { documentPath = missingPath }));
+
+        ValidationResult result = provider.Validate(missing);
+        Assert.False(result.IsValid);
+        Assert.NotEmpty(result.Errors);
+
+        StrategyDefinition blank = new(
+            DocumentStrategyProvider.ProviderId,
+            "blank",
+            JsonSerializer.SerializeToElement(new { documentPath = "   " }));
+
+        ValidationResult blankResult = provider.Validate(blank);
+        Assert.False(blankResult.IsValid);
+        Assert.NotEmpty(blankResult.Errors);
+    }
+
     private static bool Equal(object? left, object? right) =>
         (left, right) switch
         {
