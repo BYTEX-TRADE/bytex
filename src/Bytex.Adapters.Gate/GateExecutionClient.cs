@@ -466,6 +466,12 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        if ((command.Quantity is { } q && q.Value <= 0m) || (command.Price is { } p && p.Value <= 0m))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "Amendment quantity and price must be positive.", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = new(StringComparer.Ordinal);
         if (command.Price is { } price)
         {
