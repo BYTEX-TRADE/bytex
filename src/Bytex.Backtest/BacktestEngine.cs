@@ -238,6 +238,11 @@ public sealed class BacktestEngine : IDisposable
         List<IData> batch = [];
         foreach (IData element in data)
         {
+            if (element is null)
+            {
+                throw new ArgumentException("Data sequence cannot contain null elements.", nameof(data));
+            }
+
             // A chunk that starts before the run has already got to would be dispatched out of order - or, worse,
             // skipped by the cursor and never dispatched at all. A caller feeding a run in pieces has to feed them in
             // the order the run will read them, and finding out here beats finding out through a strategy that
