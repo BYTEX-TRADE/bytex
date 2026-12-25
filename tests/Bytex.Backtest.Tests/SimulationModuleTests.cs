@@ -155,6 +155,29 @@ public sealed class SimulationModuleTests
     }
 
     [Fact]
+    public void A_run_after_reset_charges_rollover_again_and_reports_only_its_own_charges()
+    {
+        // Reset promises the same run again on a reused engine. The venue kept the first run's module charges and
+        // the clock it had reached, so the second run reported the first run's charge as its own and never called
+        // the module at all - the position crossed the rollover for free and the balance came out 10 higher.
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+        Assert.Single(sim.Exchange.ModuleCharges);
+        decimal firstBalance = sim.Balance(Currencies.USDT);
+
+        sim.Engine.Reset();
+        Assert.Empty(sim.Exchange.ModuleCharges);
+
+        sim.Run();
+
+        Assert.Equal(new Money(-10m, Currencies.USDT), Assert.Single(sim.Exchange.ModuleCharges).Amount);
+        Assert.Equal(firstBalance, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
     public void A_behaviour_charging_nothing_is_not_recorded_as_having_charged()
     {
         // A zero-rate behaviour is configured and never does anything. Recording the charge anyway would make the

@@ -316,6 +316,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _orders.Clear();
         _restoredLinks.Clear();
         _inflight.Clear();
+        _pendingChildren.Clear();
+        _moduleCharges.Clear();
+        _moduleClock = 0;
         _venueOrderCount = 0;
         _tradeCount = 0;
     }
