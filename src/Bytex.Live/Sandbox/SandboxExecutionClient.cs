@@ -178,11 +178,18 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private QuoteTick? CurrentQuote(MarketKey id) =>
         _marketAfter is null ? Services.Cache.QuoteTick(id) : _freshQuotes.TryGetValue(id, out var quote) ? quote : null;
 
+    private static SandboxExecutionClientConfig RequireConfig(SandboxExecutionClientConfig? config) =>
+        config ?? throw new ArgumentNullException(nameof(config));
+
     public SandboxExecutionClient(ClientId clientId, SandboxExecutionClientConfig config, TradingRuntimeServices services)
-        : base(clientId, new Venue(config.Venue), new AccountId($"{config.Venue}-SANDBOX"), config.AccountType,
+        : base(clientId, new Venue(RequireConfig(config).Venue), new AccountId($"{config.Venue}-SANDBOX"), config.AccountType,
             config.BaseCurrency is null ? null : Currency.FromCode(config.BaseCurrency), config.OmsType, services)
     {
-        ArgumentNullException.ThrowIfNull(config);
+        ArgumentOutOfRangeException.ThrowIfNegative(config.BookDepth);
+        if (!Enum.IsDefined(config.BookType))
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), config.BookType, "BookType must be a defined BookType value.");
+        }
         SimulatedVenueConfig venueConfig = new()
         {
             Venue = new Venue(config.Venue),

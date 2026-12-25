@@ -789,4 +789,14 @@ public sealed class SandboxExecutionClientTests
         foreach (var timer in callbacks) { timer.Handle(); }
         Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
     }
+
+    [Fact]
+    public void Constructor_rejects_null_config_negative_book_depth_and_undefined_book_type()
+    {
+        using TradingRuntime runtime = new(new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox }, new TestClock(_t0));
+        ClientId id = new("BINANCE-SANDBOX");
+        Assert.Throws<ArgumentNullException>(() => new SandboxExecutionClient(id, null!, runtime.Services));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SandboxExecutionClient(id, new SandboxExecutionClientConfig { Venue = "BINANCE", BookDepth = -1 }, runtime.Services));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SandboxExecutionClient(id, new SandboxExecutionClientConfig { Venue = "BINANCE", BookType = (BookType)99 }, runtime.Services));
+    }
 }
