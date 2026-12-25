@@ -591,4 +591,34 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Theory]
+    [InlineData(BybitProductType.Spot, OrderType.Limit)]
+    [InlineData(BybitProductType.Spot, OrderType.StopLimit)]
+    [InlineData(BybitProductType.Spot, OrderType.LimitIfTouched)]
+    [InlineData(BybitProductType.Linear, OrderType.Limit)]
+    [InlineData(BybitProductType.Linear, OrderType.StopLimit)]
+    [InlineData(BybitProductType.Linear, OrderType.LimitIfTouched)]
+    public async Task Iceberg_orders_with_display_quantity_are_rejected_before_submission(BybitProductType productType, OrderType orderType)
+    {
+        await using BybitExecRig rig = new(productType);
+        rig.Routes.On("POST", "/v5/order/create", _ok);
+
+        MarketKey id = rig.Instrument.Id;
+        Quantity qty = rig.Qty(1m);
+        Quantity display = rig.Qty(0.2m);
+        Order order = orderType switch
+        {
+            OrderType.Limit => rig.Orders.Limit(id, OrderSide.Buy, qty, rig.Px(25_000m), displayQuantity: display),
+            OrderType.StopLimit => rig.Orders.StopLimit(id, OrderSide.Sell, qty, rig.Px(23_990m), rig.Px(24_000m), displayQuantity: display),
+            OrderType.LimitIfTouched => rig.Orders.LimitIfTouched(id, OrderSide.Buy, qty, rig.Px(23_990m), rig.Px(24_000m), displayQuantity: display),
+            _ => throw new ArgumentOutOfRangeException(nameof(orderType), orderType, null),
+        };
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/create"));
+    }
 }
