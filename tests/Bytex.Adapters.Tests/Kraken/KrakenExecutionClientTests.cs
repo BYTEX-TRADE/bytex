@@ -546,6 +546,61 @@ public sealed class KrakenExecutionClientTests
         Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderFilled>());
     }
 
+    [Fact]
+    public async Task Two_orders_sharing_a_trade_id_on_a_self_trade_both_receive_their_fill()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder buy = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        LimitOrder sell = rig.Orders.Limit(_btc, OrderSide.Sell, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(buy);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(sell);
+
+        string buyFill = $$"""{"channel":"executions","type":"update","data":[{"exec_type":"trade","exec_id":"SELF-1","order_id":"ORD-BUY-1","cl_ord_id":"{{buy.ClientOrderId.Value}}","symbol":"BTC/USD","side":"buy","last_qty":0.5,"last_price":50000,"fees":10.0,"liquidity_ind":"m","order_status":"filled","timestamp":"2026-09-25T17:49:05.000000Z"}]}""";
+        string sellFill = $$"""{"channel":"executions","type":"update","data":[{"exec_type":"trade","exec_id":"SELF-1","order_id":"ORD-SELL-2","cl_ord_id":"{{sell.ClientOrderId.Value}}","symbol":"BTC/USD","side":"sell","last_qty":0.5,"last_price":50000,"fees":20.0,"liquidity_ind":"t","order_status":"filled","timestamp":"2026-09-25T17:49:05.000000Z"}]}""";
+
+        await rig.Session.SendTextAsync(buyFill);
+        await rig.Session.SendTextAsync(buyFill);
+        await rig.Session.SendTextAsync(sellFill);
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(buy.ClientOrderId.Value, "canceled"));
+
+        OrderFilled first = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        OrderFilled second = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+
+        Assert.Equal(buy.ClientOrderId, first.ClientOrderId);
+        Assert.Equal(sell.ClientOrderId, second.ClientOrderId);
+        Assert.Equal(2, rig.Sink.AllOrderEvents.OfType<OrderFilled>().Count());
+    }
+
+    [Fact]
+    public async Task Two_futures_orders_sharing_a_fill_id_both_receive_their_fill()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        LimitOrder buy = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m));
+        LimitOrder sell = rig.Orders.Limit(_perp, OrderSide.Sell, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50_000m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(buy);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(sell);
+
+        string payload = $$"""
+            {"feed":"fills","fills":[
+              {"fill_id":"F-SELF-1","order_id":"ORD-F-1","cli_ord_id":"{{buy.ClientOrderId.Value}}","instrument":"PF_XBTUSD","buy":true,"qty":0.001,"price":50000,"fill_type":"maker","time":1790359964969},
+              {"fill_id":"F-SELF-1","order_id":"ORD-F-1","cli_ord_id":"{{buy.ClientOrderId.Value}}","instrument":"PF_XBTUSD","buy":true,"qty":0.001,"price":50000,"fill_type":"maker","time":1790359964969},
+              {"fill_id":"F-SELF-1","order_id":"ORD-F-2","cli_ord_id":"{{sell.ClientOrderId.Value}}","instrument":"PF_XBTUSD","buy":false,"qty":0.001,"price":50000,"fill_type":"taker","time":1790359964969}
+            ]}
+            """;
+
+        await rig.Session.SendTextAsync(payload);
+
+        OrderFilled first = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+        OrderFilled second = Assert.IsType<OrderFilled>(await rig.Sink.NextOrderEventAsync());
+
+        Assert.Equal(buy.ClientOrderId, first.ClientOrderId);
+        Assert.Equal(sell.ClientOrderId, second.ClientOrderId);
+        Assert.Equal(2, rig.Sink.AllOrderEvents.OfType<OrderFilled>().Count());
+    }
+
     /// <summary>
     /// An execution for an order this node never placed produces nothing: there is nothing to report it against, and
     /// reporting it under a made-up strategy attaches the venue's activity to an order that does not exist.
