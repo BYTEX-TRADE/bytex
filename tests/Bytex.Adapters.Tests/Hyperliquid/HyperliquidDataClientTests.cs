@@ -412,6 +412,117 @@ public sealed class HyperliquidDataClientTests
         client.Dispose();
     }
 
+    // The first hourly settlement the stub below serves, and the hour between settlements.
+    private const long FundingBaseMs = 1790352000000L;
+    private const long FundingHourMs = 3600000L;
+
+    /// <summary>
+    /// A funding stub that pages the way the venue does: asked from a start it answers with the OLDEST 500
+    /// settlements at or after it, never the newest, so a reader who wants the newest few has to ask from near
+    /// the end or walk the whole history to get there.
+    /// </summary>
+    private static LoopbackServer FundingServer() => new(request =>
+    {
+        using JsonDocument doc = JsonDocument.Parse(request.Body);
+        string type = doc.RootElement.GetProperty("type").GetString() ?? string.Empty;
+        if (type == HyperliquidReads.Meta)
+        {
+            return StubResponse.Json(HyperliquidPayloads.Meta);
+        }
+
+        long start = doc.RootElement.GetProperty("startTime").GetInt64();
+        long end = doc.RootElement.GetProperty("endTime").GetInt64();
+        List<string> rows = [];
+        for (long at = FundingBaseMs; at <= Math.Min(end, FundingBaseMs + (2000L * FundingHourMs)) && rows.Count < HyperliquidVenue.FundingPage; at += FundingHourMs)
+        {
+            if (at + 15 >= start)
+            {
+                rows.Add("{\"coin\":\"BTC\",\"fundingRate\":\"0.0000125\",\"premium\":\"-0.0001\",\"time\":"
+                    + (at + 15).ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
+            }
+        }
+
+        return StubResponse.Json("[" + string.Join(",", rows) + "]");
+    });
+
+    private async Task<(DataResponse Response, int FundingRequests)> RequestFundingAsync(int? limit, long endHours = 2000L)
+    {
+        await using LoopbackServer server = FundingServer();
+        using TestTradingRuntime tradingRuntime = new();
+        RecordingDataSink sink = new();
+        HyperliquidDataClient client = new(new ClientId("HYPERLIQUID"), new HyperliquidDataClientConfig
+        {
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+        client.AttachSink(sink);
+        await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        _ = await server.NextSessionAsync();
+
+        // Two thousand hourly settlements exist before this end, so walking from the beginning is five pages.
+        UnixNanos end = UnixNanos.FromMilliseconds(FundingBaseMs + (endHours * FundingHourMs));
+        await client.RequestAsync(Commands.RequestFundingRates(
+            MarketKey.Parse("bx-market:v2/HYPERLIQUID/BTC-PERP"), null, end, limit), CancellationToken.None);
+        DataResponse response = await sink.NextResponseAsync();
+        int requests = server.Requests.Count(r => r.Body.Contains("fundingHistory", StringComparison.Ordinal));
+        await client.DisconnectAsync(CancellationToken.None);
+        client.Dispose();
+        return (response, requests);
+    }
+
+    [Fact]
+    public async Task The_newest_few_funding_rates_are_not_read_by_walking_from_the_first_settlement()
+    {
+        // A limit with no start asks for the newest settlements, and this venue pages FORWARD from wherever it is
+        // told to start - so handing it no start handed it the epoch, and the newest three cost a walk over
+        // every settlement the coin has ever paid: five pages here, and on the live venue an hourly history
+        // going back years, growing by a page every three weeks, all of it thrown away but the last three rows.
+        (DataResponse response, int requests) = await RequestFundingAsync(limit: 3);
+
+        Assert.Null(response.Error);
+        Assert.Equal(
+            new[]
+            {
+                UnixNanos.FromMilliseconds(FundingBaseMs + (1997L * FundingHourMs) + 15),
+                UnixNanos.FromMilliseconds(FundingBaseMs + (1998L * FundingHourMs) + 15),
+                UnixNanos.FromMilliseconds(FundingBaseMs + (1999L * FundingHourMs) + 15),
+            },
+            response.Data.Cast<FundingRateUpdate>().Select(r => r.EventTime));
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task A_funding_limit_of_nothing_asks_the_venue_nothing()
+    {
+        // Zero is a limit like any other, and it used to buy the same walk over the whole history before
+        // returning the empty answer it could have given at once.
+        (DataResponse response, int requests) = await RequestFundingAsync(limit: 0);
+
+        Assert.Null(response.Error);
+        Assert.Empty(response.Data);
+        Assert.Equal(0, requests);
+    }
+
+    [Fact]
+    public async Task A_coin_that_stopped_settling_before_the_end_still_answers_its_newest_rates()
+    {
+        // The counted-back window assumes settlements run up to the end asked for. One that stopped a thousand
+        // hours earlier leaves that window empty, and answering empty would say the coin never paid funding -
+        // so the window widens until it holds the limit, and the rows are the newest the coin really paid.
+        (DataResponse response, int _) = await RequestFundingAsync(limit: 3, endHours: 3000L);
+
+        Assert.Null(response.Error);
+        Assert.Equal(
+            new[]
+            {
+                UnixNanos.FromMilliseconds(FundingBaseMs + (1998L * FundingHourMs) + 15),
+                UnixNanos.FromMilliseconds(FundingBaseMs + (1999L * FundingHourMs) + 15),
+                UnixNanos.FromMilliseconds(FundingBaseMs + (2000L * FundingHourMs) + 15),
+            },
+            response.Data.Cast<FundingRateUpdate>().Select(r => r.EventTime));
+    }
+
     [Fact]
     public async Task Index_interest_holds_the_asset_context_until_released()
     {

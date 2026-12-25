@@ -687,14 +687,46 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     private async Task<IReadOnlyList<IData>> FetchFundingAsync(RequestFundingRates request, CancellationToken ct)
     {
-        IReadOnlyList<FundingRateUpdate> rates = await HyperliquidHistory
-            .FetchFundingRatesAsync(
-                _http,
-                request.MarketKey,
-                request.Start?.ToMilliseconds(),
-                request.End?.ToMilliseconds(),
-                ct)
-            .ConfigureAwait(false);
+        if (request.Limit is <= 0)
+        {
+            return [];
+        }
+
+        long? startMs = request.Start?.ToMilliseconds();
+        long? endMs = request.End?.ToMilliseconds();
+        IReadOnlyList<FundingRateUpdate> rates;
+        if (startMs is null && request.Limit is { } wanted)
+        {
+            // A limit with no start asks for the newest settlements, and this venue pages FORWARD from wherever it
+            // is told to start, answering with the oldest page of the window - so no start at all meant the epoch,
+            // and the newest few cost a walk over every settlement the coin has ever paid, an hourly history going
+            // back years and growing by a page every three weeks, all of it thrown away but the last rows. The
+            // window is therefore counted back from the end at the venue's hourly cadence, with a couple of hours
+            // of slack for stamps that land past the hour. A window that still comes back short - a coin listed
+            // inside it, or one that stopped settling before the end - is widened and asked again rather than
+            // answered short, until it holds the limit or reaches the beginning.
+            long toMs = endMs ?? Clock.Timestamp.ToMilliseconds();
+            long lookbackMs = (wanted + 2L) * HyperliquidVenue.FundingIntervalHours * 3_600_000L;
+            while (true)
+            {
+                long fromMs = Math.Max(0, toMs - lookbackMs);
+                rates = await HyperliquidHistory
+                    .FetchFundingRatesAsync(_http, request.MarketKey, fromMs, toMs, ct)
+                    .ConfigureAwait(false);
+                if (rates.Count >= wanted || fromMs == 0)
+                {
+                    break;
+                }
+
+                lookbackMs *= 2;
+            }
+        }
+        else
+        {
+            rates = await HyperliquidHistory
+                .FetchFundingRatesAsync(_http, request.MarketKey, startMs, endMs, ct)
+                .ConfigureAwait(false);
+        }
 
         var window = rates.Where(rate => (request.Start is not { } from || rate.EventTime >= from)
             && (request.End is not { } to || rate.EventTime <= to));
