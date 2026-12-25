@@ -164,12 +164,12 @@ public sealed class OrderBook
             return;
         }
 
+        SortedDictionary<decimal, Level> side = SideOf(order.Side);
+
         if (BookType == BookType.L3 && _orderIndex.ContainsKey(order.OrderId))
         {
             Delete(order);
         }
-
-        SortedDictionary<decimal, Level> side = SideOf(order.Side);
         if (BookType == BookType.L1)
         {
             side.Clear();
@@ -215,14 +215,26 @@ public sealed class OrderBook
         SideOf(order.Side).Remove(order.Price.Value);
     }
 
-    private SortedDictionary<decimal, Level> SideOf(OrderSide side) => side == OrderSide.Buy ? _bids : _asks;
+    private SortedDictionary<decimal, Level> SideOf(OrderSide side) => side switch
+    {
+        OrderSide.Buy => _bids,
+        OrderSide.Sell => _asks,
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "Order side must be Buy or Sell."),
+    };
+
+    private SortedDictionary<decimal, Level> CounterSideOf(OrderSide side) => side switch
+    {
+        OrderSide.Buy => _asks,
+        OrderSide.Sell => _bids,
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "Order side must be Buy or Sell."),
+    };
 
     /// <summary>
     /// Simulates walking the book for a given quantity and returns the average fill price, or null if liquidity is insufficient.
     /// </summary>
     public Price? SimulateAveragePrice(OrderSide side, Quantity quantity)
     {
-        SortedDictionary<decimal, Level> levels = side == OrderSide.Buy ? _asks : _bids;
+        SortedDictionary<decimal, Level> levels = CounterSideOf(side);
         decimal remaining = quantity.Value;
         decimal cost = 0m;
         byte precision = 0;
@@ -251,6 +263,7 @@ public sealed class OrderBook
     /// </summary>
     public IReadOnlyList<(Price Price, Quantity Size)> SimulateFills(OrderSide side, Quantity quantity, Price? limitPrice = null)
     {
+        SortedDictionary<decimal, Level> levels = CounterSideOf(side);
         if (quantity.Value <= 0m)
         {
             // An order for nothing fills nothing, rather than filling nothing at the best price.
@@ -258,7 +271,6 @@ public sealed class OrderBook
         }
 
         byte precision = quantity.Precision;
-        SortedDictionary<decimal, Level> levels = side == OrderSide.Buy ? _asks : _bids;
         List<(Price, Quantity)> fills = new();
         decimal remaining = quantity.Value;
         foreach (Level level in levels.Values)
