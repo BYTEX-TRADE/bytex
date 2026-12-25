@@ -354,4 +354,16 @@ public class AdapterSdkTests
         LeverageGuard.EnsureGranted(null, [], "test");
         LeverageGuard.EnsureGranted(1m, [TestInstruments.BtcUsdt()], "test");
     }
+
+    [Fact]
+    public void Venue_fees_allow_negative_maker_rebates_but_refuse_negative_taker_rates()
+    {
+        VenueFees rebate = new(-0.0002m, 0.0005m);
+        Assert.Equal((-0.0002m, 0.0005m), (rebate.Maker, rebate.Taker));
+        Assert.Equal(0m, new VenueFees(0m, 0m).Taker);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new VenueFees(0m, -0.0001m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => rebate with { Taker = -0.0001m });
+        Assert.Throws<ArgumentOutOfRangeException>(() => Bytex.Core.Serialization.BytexJson.Deserialize<VenueFees>("""{"maker":0,"taker":-0.0001}"""));
+    }
 }
