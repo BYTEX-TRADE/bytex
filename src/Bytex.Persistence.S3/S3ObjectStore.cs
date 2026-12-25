@@ -296,7 +296,18 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 {
                     throw new InvalidDataException("A listed object requires one key and one nonnegative size.");
                 }
-                found.Add(new StoredObject(Relative(key), size));
+                string relative = Relative(key);
+                if (relative.Split('/').Any(segment => segment is "." or ".."))
+                {
+                    throw new InvalidDataException($"Listed object key contains dot segments: '{key}'.");
+                }
+                found.Add(new StoredObject(relative, size));
+            }
+
+            if (root.Elements(ns + "IsTruncated").Skip(1).Any()
+                || root.Elements(ns + "NextContinuationToken").Skip(1).Any())
+            {
+                throw new InvalidDataException("Bucket listing contains duplicate pagination elements.");
             }
 
             string? flag = root.Element(ns + "IsTruncated")?.Value;
