@@ -136,6 +136,7 @@ public static class ControlTransport
 
     public static async Task<Stream> AcceptAsync(string name, CancellationToken ct)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (UseNamedPipes)
         {
             // With the default buffer size of zero a write waits for the other side to read: a host that sends a command
@@ -182,6 +183,7 @@ public static class ControlTransport
     /// </summary>
     public static async Task<Stream> ConnectAsync(string name, TimeSpan timeout, CancellationToken ct)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (timeout <= TimeSpan.Zero) { throw new TimeoutException("The control connection window has expired."); }
         if (UseNamedPipes)
         {
@@ -258,6 +260,7 @@ public sealed class NodeControlServer : IAsyncDisposable
 
     public NodeControlServer(string name, TradingNode node, TimeSpan? heartbeat = null, ILoggerFactory? loggerFactory = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         _name = name;
         _node = node ?? throw new ArgumentNullException(nameof(node));
         _heartbeat = heartbeat ?? TimeSpan.FromSeconds(5);
