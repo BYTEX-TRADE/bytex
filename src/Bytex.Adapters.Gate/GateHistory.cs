@@ -162,6 +162,11 @@ public static class GateHistory
             JsonElement data = await CandlesAsync(http, candleSeries, cursor, windowEnd, ct).ConfigureAwait(false);
             foreach (JsonElement row in data.EnumerateArray())
             {
+                if (spot ? !IsValidSpotRow(row) : !IsValidDerivativeRow(row))
+                {
+                    continue;
+                }
+
                 long openSeconds = spot ? row[0].LongValue() : row.Long("t");
                 UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
                 bars.Add(spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close));
@@ -204,6 +209,17 @@ public static class GateHistory
     /// repository puts it. The volume taken is the base one, so a bar off this venue measures the same thing as a bar
     /// off any other.
     /// </summary>
+    private static bool IsValidSpotRow(JsonElement row) =>
+        row.ValueKind == JsonValueKind.Array && row.GetArrayLength() >= 7
+        && IsValidOhlc(row[5].DecValue(), row[3].DecValue(), row[4].DecValue(), row[2].DecValue(), row[6].DecValue());
+
+    private static bool IsValidDerivativeRow(JsonElement row) =>
+        row.ValueKind == JsonValueKind.Object
+        && IsValidOhlc(row.Dec("o"), row.Dec("h"), row.Dec("l"), row.Dec("c"), row.Dec("v"));
+
+    private static bool IsValidOhlc(decimal open, decimal high, decimal low, decimal close, decimal volume) =>
+        open > 0m && high > 0m && low > 0m && close > 0m && high >= low && volume >= 0m;
+
     private static Bar SpotBar(JsonElement row, CandleSeries candleSeries, Instrument instrument, UnixNanos close) =>
         new(candleSeries,
             instrument.MakePrice(row[5].DecValue()),
