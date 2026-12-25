@@ -649,6 +649,12 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (UnsupportedTrailingOffsetType(order) is { } unsupportedOffset)
+        {
+            _host.OnRejected(order, $"unsupported trailing offset type '{unsupportedOffset}'", ts);
+            return;
+        }
+
         if (order.IsReduceOnly && !_hedging && !WouldReduce(order))
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
@@ -743,6 +749,11 @@ internal sealed class OrderMatchingEngine
         if ((order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null)) && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
         {
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
+        }
+
+        if (UnsupportedTrailingOffsetType(order) is { } unsupportedOffset)
+        {
+            throw new ArgumentException($"Unsupported trailing offset type '{unsupportedOffset}'.", nameof(order));
         }
 
         if (trailing && order.TriggerPrice is null)
@@ -1763,6 +1774,19 @@ internal sealed class OrderMatchingEngine
         _pendingActivation.Remove(order.ClientOrderId);
         InitializeTrailing(order);
         return false;
+    }
+
+    private static TrailingOffsetType? UnsupportedTrailingOffsetType(Order order)
+    {
+        TrailingOffsetType? type = order switch
+        {
+            TrailingStopMarketOrder m => m.TrailingOffsetType,
+            TrailingStopLimitOrder l => l.TrailingOffsetType,
+            _ => null,
+        };
+        return type is null or TrailingOffsetType.Price or TrailingOffsetType.BasisPoints or TrailingOffsetType.Ticks
+            ? null
+            : type;
     }
 
     private static decimal? ActivationPriceOf(Order order) => order switch
