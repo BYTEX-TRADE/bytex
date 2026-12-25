@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "fobryn-limit-pullback-gate-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Passive Limit Pullback Entry + Flow-Gated Keltner/MFI Trend",
+      "payload": {
+        "documentPath": "examples/community/fobryn-limit-pullback-gate-trend/strategy.json",
+        "strategyId": "LimitPullbackGateTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

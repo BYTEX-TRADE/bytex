@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-limit-pullback-gate-trend",
+  "name": "Passive Limit Pullback Entry + Flow-Gated Keltner/MFI Trend",
+  "description": "Uses cascaded flow.gate nodes to separate bullish regime filtering (Keltner midline, Money Flow Index, Chande Momentum) and portfolio risk checks from stochastic momentum triggers, placing a passive resting limit buy order offset -0.3 ATR below close with automatic 5-bar expiry.",
+  "metadata": {
+    "tags": ["limit-order", "flow-gate", "keltner", "mfi", "cmo", "stochastics", "pullback", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "80", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI threshold", "value": "50", "min": "30", "max": "75", "step": "1" },
+    { "name": "limitOffsetAtr", "type": "decimal", "label": "Limit bid offset below close (ATR)", "value": "-0.3", "min": "-2.0", "max": "0.0", "step": "0.1" },
+    { "name": "cancelBars", "type": "int", "label": "Cancel unfilled limit after bars", "value": "5", "min": "1", "max": "30", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.8", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": "2.0", "atrPeriod": 14 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": 14 } },
+    { "id": "stoch", "type": "ind.stoch", "params": { "k": 14, "d": 3 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveKeltMid", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "mfiOk", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "mfiMin" } } },
+    { "id": "cmoOk", "type": "cond.compare", "params": { "op": "gte", "value": "0" } },
+    { "id": "stochCrossUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "regimeOk", "type": "cond.all" },
+    { "id": "riskOk", "type": "cond.all" },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "signalGate", "type": "flow.gate" },
+    { "id": "riskGate", "type": "flow.gate" },
+    {
+      "id": "limitBuy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "offset": { "unit": "atr", "value": { "$param": "limitOffsetAtr" } },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": { "$param": "cancelBars" },
+        "tag": "limit-pullback-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.3", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveKeltMid:a" },
+    { "from": "keltner:middle", "to": "aboveKeltMid:b" },
+    { "from": "mfi:value", "to": "mfiOk:a" },
+    { "from": "cmo:value", "to": "cmoOk:a" },
+    { "from": "stoch:k", "to": "stochCrossUp:value" },
+    { "from": "stoch:d", "to": "stochCrossUp:reference" },
+    { "from": "aboveKeltMid:out", "to": "regimeOk:a" },
+    { "from": "mfiOk:out", "to": "regimeOk:b" },
+    { "from": "cmoOk:out", "to": "regimeOk:c" },
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "stochCrossUp:out", "to": "signalGate:in" },
+    { "from": "regimeOk:out", "to": "signalGate:enable" },
+    { "from": "signalGate:out", "to": "riskGate:in" },
+    { "from": "riskOk:out", "to": "riskGate:enable" },
+    { "from": "riskGate:out", "to": "limitBuy:trigger" },
+    { "from": "bars:close", "to": "limitBuy:price" },
+    { "from": "atr:value", "to": "limitBuy:atr" },
+    { "from": "limitBuy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
