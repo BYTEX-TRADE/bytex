@@ -197,4 +197,17 @@ public sealed class S3BoundaryTests
             CancellationToken.None));
         Assert.False(File.Exists(path));
     }
+
+    [Fact]
+    public void Invalid_numeric_store_limits_are_rejected_at_construction()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new S3ObjectStore(Config with { SpoolThresholdBytes = -1 }, Credentials));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new S3ObjectStore(Config with { PageSize = 0 }, Credentials));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new S3ObjectStore(Config with { PageSize = -5 }, Credentials));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new S3ObjectStore(Config with { MaxObjectBytes = 0 }, Credentials));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new S3ObjectStore(Config with { MaxObjectBytes = -1 }, Credentials));
+
+        using S3ObjectStore zeroSpool = new(Config with { SpoolThresholdBytes = 0 }, Credentials);
+        Assert.Equal("s3://market", zeroSpool.Location);
+    }
 }

@@ -84,6 +84,9 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         ArgumentException.ThrowIfNullOrWhiteSpace(config.Bucket);
+        ArgumentOutOfRangeException.ThrowIfNegative(config.SpoolThresholdBytes, nameof(config));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.PageSize, nameof(config));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.MaxObjectBytes, nameof(config));
         ValidatePath(config.Bucket);
         ValidatePath(config.Prefix);
         // Resolved when the first request is signed rather than here, so that naming a location is not the same as
