@@ -1550,13 +1550,14 @@ internal static class ActionNodes
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
 
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
             bool filled = _order.PendingFilled;
             bool fire = Triggered(ctx) && !_order.IsWorking;
+            bool submitted = false;
             if (fire)
             {
                 Instrument instrument = RequireInstrument();
@@ -1569,12 +1570,13 @@ internal static class ActionNodes
                         MarketOrder order = Services.OrderFactory.Market(instrument.Id, position.IsLong ? OrderSide.Sell : OrderSide.Buy, quantity, reduceOnly: true, tags: ["node:" + NodeId]);
                         _order.Track(order, ctx.Index);
                         Services.SubmitOrder(order);
+                        submitted = true;
                         ctx.Emit("scaleOut", $"reducing by {F(quantity.Value)}");
                     }
                 }
             }
 
-            ctx.Set("done", fire);
+            ctx.Set("done", submitted);
             ctx.Set("filled", filled || _order.PendingFilled);
             _order.PendingFilled = false;
         }

@@ -131,4 +131,38 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void ScaleOut_when_flat_or_below_size_step_does_not_emit_done_pulse()
+    {
+        using NodeHarness flat = new();
+        INodeEvaluator node = flat.Create("act.scaleOut");
+        IReadOnlyDictionary<string, object?> flatValues = flat.Eval(node, 1, new() { ["trigger"] = true });
+        Assert.Empty(flat.Orders);
+        Assert.Equal(false, flatValues["done"]);
+
+        using NodeHarness tiny = new();
+        tiny.Open(0.00001m, 100m);
+        INodeEvaluator small = tiny.Create("act.scaleOut", new { fraction = 1m });
+        IReadOnlyDictionary<string, object?> tinyValues = tiny.Eval(small, 1, new() { ["trigger"] = true });
+        Assert.Empty(tiny.Orders);
+        Assert.Equal(false, tinyValues["done"]);
+    }
+
+    [Fact]
+    public void ScaleOut_synchronous_fill_clears_working_state_on_order_event()
+    {
+        using NodeHarness h = new();
+        h.Open(2m, 100m);
+        INodeEvaluator node = h.Create("act.scaleOut", new { fraction = 50m });
+        h.OnSubmit = order => h.Execute(node, order, order.Quantity.Value, 100m);
+
+        IReadOnlyDictionary<string, object?> values = h.Eval(node, 1, new() { ["trigger"] = true });
+
+        Assert.Single(h.Orders);
+        Assert.Equal(true, values["done"]);
+        Assert.Equal(true, values["filled"]);
+        JsonElement saved = ((IStatefulNode)node).SaveState();
+        Assert.False(saved.GetProperty("working").GetBoolean());
+    }
 }
