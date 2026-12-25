@@ -298,3 +298,41 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Williams %R: where the close sits inside the trailing range, from -100 at the lowest low to 0 at the highest high. Readings above -20 are conventionally overbought and below -80 oversold. It is the mirror of stochastic %K, so a flat window reads -50.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    private const decimal NeutralValue = -50m;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    public const int DefaultPeriod = 14;
+    public WilliamsPercentR(int period = DefaultPeriod) : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+    public decimal Value { get; private set; }
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+        decimal highest = _highs.Max();
+        decimal lowest = _lows.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? NeutralValue : (highest - close) / range * -Scales.Percent;
+        IsInitialized = _highs.IsFull;
+    }
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
