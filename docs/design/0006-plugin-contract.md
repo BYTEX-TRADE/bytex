@@ -70,7 +70,10 @@ engine requires is that `Create` returns a `Strategy` (see 0004).
 `Name` is an assembly-qualified type name, `Payload` is deserialised into the
 strategy's config type, and the strategy is created through its
 `(TConfig)` constructor. This is what node configuration files use to
-reference hand-written strategies.
+reference hand-written strategies. The definition's engine-level `Config` fills
+in the settings the payload leaves out. A type with only a parameterless
+constructor can take neither, so a payload member or an engine-level setting
+changed from its default is refused by name.
 
 ### Node configuration
 
