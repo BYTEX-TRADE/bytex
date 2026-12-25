@@ -739,6 +739,11 @@ internal sealed class OrderMatchingEngine
     private void PutBack(Order order, VenueOrderId venueOrderId)
     {
         ArgumentNullException.ThrowIfNull(order);
+        if (order.IsClosed || order.LeavesQuantity.IsZero)
+        {
+            throw new ArgumentException($"Order {order.ClientOrderId} is already closed ({order.Status}) and cannot be restored as a working order.", nameof(order));
+        }
+
         bool trailing = order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit;
         if ((order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null)) && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
         {

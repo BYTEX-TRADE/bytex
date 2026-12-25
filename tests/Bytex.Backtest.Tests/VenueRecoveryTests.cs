@@ -93,4 +93,33 @@ public sealed class VenueRecoveryTests
         Assert.Equal(100m, stop.TrailingOffset);
         Assert.Equal(TrailingOffsetType.Ticks, stop.TrailingOffsetType);
     }
+
+    [Fact]
+    public void Restoring_a_closed_order_is_refused_without_locking_balance_or_reporting_it_open()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? filled = null;
+        Order? canceled = null;
+        sim.Quote(1000, 100m, 101m)
+            .At(1200, s =>
+            {
+                filled = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(101m)));
+                canceled = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(95m)));
+            })
+            .At(1500, s => s.Cancel(canceled!))
+            .Quote(2000, 100m, 101m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, filled!.Status);
+        Assert.Equal(OrderStatus.Canceled, canceled!.Status);
+
+        sim.Exchange.Reset();
+        Assert.Throws<ArgumentException>(() => sim.Exchange.RestoreOrder(filled, filled.VenueOrderId!.Value));
+        Assert.Throws<ArgumentException>(() => sim.Exchange.RestoreOrder(canceled, canceled.VenueOrderId!.Value));
+        sim.Exchange.InitializeAccount();
+
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+        Assert.Empty(sim.Exchange.GenerateMassStatus().OrderReports);
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+    }
 }
