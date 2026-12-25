@@ -153,10 +153,19 @@ public sealed class RateOfChange : Indicator
 
     public override void UpdateRaw(decimal value)
     {
+        decimal evicted = _window.IsFull ? _window.Oldest : 0m;
+        _ = _window.Total.Replace(new WindowTotal(evicted), value).Divide(1);
+        bool nextFull = _window.IsFull || _window.Count + 1 == _window.Capacity;
+        decimal nextOldest = _window.IsFull
+            ? (_window.Capacity == 1 ? value : _window[1])
+            : (_window.Count == 0 ? value : _window[0]);
+        bool nextInitialized = nextFull && nextOldest != 0m;
+        decimal nextValue = nextInitialized ? (value - nextOldest) / nextOldest * Scales.Percent : 0m;
+
         _window.Add(value);
         HasInputs = true;
-        IsInitialized = _window.IsFull && _window.Oldest != 0m;
-        Value = IsInitialized ? (value - _window.Oldest) / _window.Oldest * Scales.Percent : 0m;
+        IsInitialized = nextInitialized;
+        Value = nextValue;
     }
 
     public override void Reset()
