@@ -820,7 +820,29 @@ public sealed partial class BacktestNode
     private async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, IReadOnlyDictionary<string, MarketArchive> catalogs, CancellationToken ct)
     {
         BacktestEngine engine = new(run.Engine, _loggerFactory);
+        try
+        {
+            await ConfigureEngineAsync(engine, run, catalogs, ct).ConfigureAwait(false);
+            return engine;
+        }
+        catch
+        {
+            try
+            {
+                engine.Dispose();
+            }
+            catch (Exception cleanup)
+            {
+                _log.LogWarning(cleanup, "Failed to dispose incomplete backtest engine {RunId}", run.Engine.RunId);
+            }
 
+            throw;
+        }
+    }
+
+    private async Task ConfigureEngineAsync(BacktestEngine engine, BacktestRunConfig run,
+        IReadOnlyDictionary<string, MarketArchive> catalogs, CancellationToken ct)
+    {
         HashSet<MarketKey> marketKeys = new();
         foreach (BacktestDataConfig dataConfig in run.Data)
         {
@@ -882,7 +904,6 @@ public sealed partial class BacktestNode
 
         _log.LogInformation("Built backtest engine {RunId}: {Venues} venues, {Instruments} instruments, {Data} data elements, {Strategies} strategies",
             run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
-        return engine;
     }
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
