@@ -310,4 +310,19 @@ public sealed class S3RequestTests
             Assert.Throws<InvalidDataException>(() => store.List(""));
         }
     }
+
+    [Theory]
+    [InlineData("<ListBucketResult><Contents><Key>catalog/bars/../secret</Key><Size>1</Size></Contents></ListBucketResult>")]
+    [InlineData("<ListBucketResult><Contents><Key>catalog/./a</Key><Size>1</Size></Contents></ListBucketResult>")]
+    [InlineData("<ListBucketResult><IsTruncated>false</IsTruncated><IsTruncated>true</IsTruncated></ListBucketResult>")]
+    [InlineData("<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>a</NextContinuationToken><NextContinuationToken>b</NextContinuationToken></ListBucketResult>")]
+    public void Listing_rejects_dot_segment_keys_and_duplicate_pagination_elements(string response)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        using (store)
+        {
+            wire.Response = response;
+            Assert.Throws<InvalidDataException>(() => store.List(""));
+        }
+    }
 }
