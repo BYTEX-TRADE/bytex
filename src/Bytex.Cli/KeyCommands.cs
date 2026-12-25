@@ -688,7 +688,7 @@ internal static class KeyCommands
             await http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
             return true;
         }
-        catch (BitgetApiException)
+        catch (Exception e) when (e is BitgetApiException or VenueHttpException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden })
         {
             return false;
         }
