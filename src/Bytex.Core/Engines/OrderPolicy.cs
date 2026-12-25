@@ -1198,7 +1198,7 @@ public sealed class OrderPolicy : Component
             StrategyConfig? config = StrategySettings?.Invoke(owner);
             StrategyId idOwner = config?.OrderIdTag is { } tag ? new StrategyId($"{owner.Value.Split('-')[0]}-{tag}") : owner;
             OrderFactory factory = new(moduleHostId, owner, Clock, _cache.Orders(strategyId: owner).Count + 1000,
-                useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner);
+                useHyphens: config?.UseHyphensInClientOrderIds ?? true, idOwner: idOwner) { OwnershipCache = _cache };
             foreach (Position position in byStrategy.ToList())
             {
                 MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["LOSS_LIMIT_FLATTEN"]);
