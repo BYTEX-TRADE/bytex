@@ -501,6 +501,11 @@ internal static class Program
                                     ShutdownHelper.Flatten(strategy, node.TradingRuntime, cancelOrders, closePositions);
                                 }
                             });
+
+                            // The venues answer after the orders are sent, and the node has to still be there to hear
+                            // it: the same moment StopAsync gives the closes it sends itself.
+                            cts.CancelAfter(TimeSpan.FromSeconds(2));
+                            return;
                         }
 
                         cts.Cancel();
