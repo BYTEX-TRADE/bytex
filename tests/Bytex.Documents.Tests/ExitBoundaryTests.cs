@@ -194,4 +194,18 @@ public sealed class ExitBoundaryTests
         Assert.Equal(99m, amend.Trigger?.Value);
         Assert.Equal(97m, amend.Price?.Value);
     }
+
+    [Fact]
+    public void MoveStop_skips_unchanged_trigger_when_onlyImprove_is_false()
+    {
+        using NodeHarness h = Started();
+        StopMarketOrder stop = h.OrderFactory.StopMarket(h.Market.Id, OrderSide.Sell, h.Market.MakeQuantity(1m),
+            h.Market.MakePrice(95m), reduceOnly: true);
+        h.SubmitOrder(stop);
+
+        var node = h.Create("act.moveStop", new { onlyImprove = false });
+        h.Eval(node, 1, new() { ["trigger"] = true, ["price"] = 95m });
+
+        Assert.Empty(h.Modified);
+    }
 }
