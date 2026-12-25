@@ -1,0 +1,246 @@
+{
+  "independent_check_not_engine": {
+    "bars": 4386,
+    "period_utc": [
+      "2024-01-01T00:00:00+00:00",
+      "2025-12-31T20:00:00+00:00"
+    ],
+    "start_balance_usdt": 100000.0,
+    "end_balance_usdt": 99433.75,
+    "open_position_at_end": false,
+    "closed_positions": 23,
+    "wins": 10,
+    "win_rate_pct": 43.5,
+    "fees_usdt": 1141.61,
+    "max_drawdown_usdt": 4361.04,
+    "profit_factor": 0.929,
+    "trades": [
+      {
+        "entry_time": "2024-02-09T00:00:00+00:00",
+        "exit_time": "2024-02-09",
+        "entry": 46060.74,
+        "exit": 48143.49,
+        "reason": "target",
+        "pnl_usdt": 1078.2
+      },
+      {
+        "entry_time": "2024-04-08T04:00:00+00:00",
+        "exit_time": "2024-04-09",
+        "entry": 70698.63,
+        "exit": 68690.55,
+        "reason": "stop",
+        "pnl_usdt": -766.82
+      },
+      {
+        "entry_time": "2024-06-04T12:00:00+00:00",
+        "exit_time": "2024-06-07",
+        "entry": 70445.0,
+        "exit": 68836.83,
+        "reason": "stop",
+        "pnl_usdt": -621.48
+      },
+      {
+        "entry_time": "2024-07-10T04:00:00+00:00",
+        "exit_time": "2024-07-12",
+        "entry": 58977.99,
+        "exit": 56752.02,
+        "reason": "stop",
+        "pnl_usdt": -988.57
+      },
+      {
+        "entry_time": "2024-07-15T00:00:00+00:00",
+        "exit_time": "2024-07-16",
+        "entry": 62647.87,
+        "exit": 62851.58,
+        "reason": "stop",
+        "pnl_usdt": 30.75
+      },
+      {
+        "entry_time": "2024-07-29T00:00:00+00:00",
+        "exit_time": "2024-07-29",
+        "entry": 69347.67,
+        "exit": 67399.54,
+        "reason": "stop",
+        "pnl_usdt": -741.35
+      },
+      {
+        "entry_time": "2024-09-24T16:00:00+00:00",
+        "exit_time": "2024-09-26",
+        "entry": 64292.34,
+        "exit": 62670.88,
+        "reason": "stop",
+        "pnl_usdt": -665.57
+      },
+      {
+        "entry_time": "2024-10-14T04:00:00+00:00",
+        "exit_time": "2024-10-15",
+        "entry": 64620.87,
+        "exit": 67670.87,
+        "reason": "target",
+        "pnl_usdt": 1097.46
+      },
+      {
+        "entry_time": "2024-11-06T00:00:00+00:00",
+        "exit_time": "2024-11-10",
+        "entry": 74348.53,
+        "exit": 79758.39,
+        "reason": "target",
+        "pnl_usdt": 1737.63
+      },
+      {
+        "entry_time": "2024-11-21T00:00:00+00:00",
+        "exit_time": "2024-11-24",
+        "entry": 95798.12,
+        "exit": 95950.72,
+        "reason": "stop",
+        "pnl_usdt": -10.25
+      },
+      {
+        "entry_time": "2024-12-16T12:00:00+00:00",
+        "exit_time": "2024-12-18",
+        "entry": 106332.01,
+        "exit": 103367.19,
+        "reason": "stop",
+        "pnl_usdt": -746.77
+      },
+      {
+        "entry_time": "2024-12-24T20:00:00+00:00",
+        "exit_time": "2024-12-27",
+        "entry": 98663.58,
+        "exit": 94744.24,
+        "reason": "stop",
+        "pnl_usdt": -1034.88
+      },
+      {
+        "entry_time": "2025-01-03T16:00:00+00:00",
+        "exit_time": "2025-01-07",
+        "entry": 98592.01,
+        "exit": 100060.03,
+        "reason": "stop",
+        "pnl_usdt": 316.28
+      },
+      {
+        "entry_time": "2025-01-14T08:00:00+00:00",
+        "exit_time": "2025-01-16",
+        "entry": 96548.04,
+        "exit": 97481.12,
+        "reason": "stop",
+        "pnl_usdt": 188.64
+      },
+      {
+        "entry_time": "2025-04-22T12:00:00+00:00",
+        "exit_time": "2025-04-24",
+        "entry": 90934.61,
+        "exit": 91720.9,
+        "reason": "stop",
+        "pnl_usdt": 163.89
+      },
+      {
+        "entry_time": "2025-05-01T08:00:00+00:00",
+        "exit_time": "2025-05-05",
+        "entry": 96180.01,
+        "exit": 94141.71,
+        "reason": "stop",
+        "pnl_usdt": -573.16
+      },
+      {
+        "entry_time": "2025-05-19T16:00:00+00:00",
+        "exit_time": "2025-05-22",
+        "entry": 105517.7,
+        "exit": 111131.82,
+        "reason": "target",
+        "pnl_usdt": 1257.88
+      },
+      {
+        "entry_time": "2025-06-29T20:00:00+00:00",
+        "exit_time": "2025-06-30",
+        "entry": 108356.93,
+        "exit": 106819.7,
+        "reason": "stop",
+        "pnl_usdt": -402.81
+      },
+      {
+        "entry_time": "2025-07-02T16:00:00+00:00",
+        "exit_time": "2025-07-04",
+        "entry": 109676.14,
+        "exit": 107837.87,
+        "reason": "stop",
+        "pnl_usdt": -464.97
+      },
+      {
+        "entry_time": "2025-07-10T16:00:00+00:00",
+        "exit_time": "2025-07-11",
+        "entry": 113301.81,
+        "exit": 117287.75,
+        "reason": "target",
+        "pnl_usdt": 818.28
+      },
+      {
+        "entry_time": "2025-08-10T00:00:00+00:00",
+        "exit_time": "2025-08-11",
+        "entry": 118500.0,
+        "exit": 122272.68,
+        "reason": "target",
+        "pnl_usdt": 741.92
+      },
+      {
+        "entry_time": "2025-09-03T12:00:00+00:00",
+        "exit_time": "2025-09-04",
+        "entry": 112222.74,
+        "exit": 109870.16,
+        "reason": "stop",
+        "pnl_usdt": -575.39
+      },
+      {
+        "entry_time": "2025-09-16T16:00:00+00:00",
+        "exit_time": "2025-09-17",
+        "entry": 116800.12,
+        "exit": 115134.28,
+        "reason": "stop",
+        "pnl_usdt": -405.17
+      }
+    ]
+  },
+  "parameter_neighbours": {
+    "squeeze_bars=4": {
+      "end_balance_usdt": 100213.75,
+      "closed_positions": 24,
+      "max_drawdown_usdt": 4361.04
+    },
+    "squeeze_bars=10": {
+      "end_balance_usdt": 100995.26,
+      "closed_positions": 13,
+      "max_drawdown_usdt": 2199.42
+    },
+    "adx_min=15": {
+      "end_balance_usdt": 98479.58,
+      "closed_positions": 28,
+      "max_drawdown_usdt": 5762.62
+    },
+    "adx_min=25": {
+      "end_balance_usdt": 100426.42,
+      "closed_positions": 14,
+      "max_drawdown_usdt": 3442.02
+    },
+    "stop_atr=1.5": {
+      "end_balance_usdt": 101544.85,
+      "closed_positions": 23,
+      "max_drawdown_usdt": 2727.96
+    },
+    "stop_atr=2.5": {
+      "end_balance_usdt": 102693.3,
+      "closed_positions": 22,
+      "max_drawdown_usdt": 4517.82
+    },
+    "target_r=1.5": {
+      "end_balance_usdt": 98865.35,
+      "closed_positions": 23,
+      "max_drawdown_usdt": 4348.88
+    },
+    "target_r=3": {
+      "end_balance_usdt": 100716.61,
+      "closed_positions": 23,
+      "max_drawdown_usdt": 4385.38
+    }
+  }
+}
