@@ -595,4 +595,25 @@ public sealed class BitgetDataClientTests
         Assert.Null(update.NextFundingTime);
         Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
+
+    [Fact]
+    public async Task Malformed_non_positive_or_inverted_candles_are_ignored()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358780000", "83725.0", "3"));
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"candle1m","instId":"BTCUSDT"},"data":[["1790358780000","0","83725.0","83710.49","83725.0","3","0","0"]],"ts":1790358780700}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"candle1m","instId":"BTCUSDT"},"data":[["1790358780000","83715.7","83700.0","83750.0","83725.0","3","0","0"]],"ts":1790358780800}
+            """);
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358840000", "83730.0", "1"));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal((83715.7m, 83725.0m, 83710.49m, 83725.0m, 3m),
+            (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value));
+    }
 }

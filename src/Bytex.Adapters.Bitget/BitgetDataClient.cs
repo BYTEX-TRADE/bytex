@@ -700,7 +700,18 @@ public sealed class BitgetDataClient : DataClientBase
 
         if (snapshot)
         {
-            Candle seed = Read(data[length - 1]);
+            JsonElement lastRow = data[length - 1];
+            if (lastRow.ValueKind != JsonValueKind.Array || lastRow.GetArrayLength() < 6)
+            {
+                return;
+            }
+
+            Candle seed = Read(lastRow);
+            if (!IsValidCandle(seed))
+            {
+                return;
+            }
+
             Candle? completed = null;
             lock (_gate)
             {
@@ -718,9 +729,14 @@ public sealed class BitgetDataClient : DataClientBase
                         completed = current;
                         foreach (JsonElement row in data.EnumerateArray())
                         {
-                            if (row[0].LongValue() == current.OpenMs)
+                            if (row.ValueKind == JsonValueKind.Array && row.GetArrayLength() >= 6 && row[0].LongValue() == current.OpenMs)
                             {
-                                completed = Read(row);
+                                Candle matched = Read(row);
+                                if (IsValidCandle(matched))
+                                {
+                                    completed = matched;
+                                }
+
                                 break;
                             }
                         }
@@ -740,7 +756,16 @@ public sealed class BitgetDataClient : DataClientBase
 
         foreach (JsonElement row in data.EnumerateArray())
         {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 6)
+            {
+                continue;
+            }
+
             Candle update = Read(row);
+            if (!IsValidCandle(update))
+            {
+                continue;
+            }
             Candle? closed = null;
             lock (_gate)
             {
@@ -780,6 +805,9 @@ public sealed class BitgetDataClient : DataClientBase
         row[3].DecValue(),
         row[4].DecValue(),
         row[5].DecValue());
+
+    private static bool IsValidCandle(Candle candle) =>
+        candle.Open > 0m && candle.High > 0m && candle.Low > 0m && candle.Close > 0m && candle.High >= candle.Low && candle.Volume >= 0m;
 
     private void Publish(CandleSeries candleSeries, Candle candle, bool revision)
     {
