@@ -1,0 +1,56 @@
+{
+  "engine": {
+    "runId": "0xnexel-keltner-mfi-squeeze-sim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-keltner",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.KeltnerMfiSqueeze.KeltnerMfiSqueezeStrategy",
+      "payload": {
+        "strategyId": "KeltnerMfiSqueeze-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "bbPeriod": 20,
+        "bbStdDev": 2.0,
+        "kcPeriod": 20,
+        "kcAtrMultiplier": 1.5,
+        "atrPeriod": 14,
+        "mfiPeriod": 14,
+        "mfiEntryThreshold": 55,
+        "squeezeMemoryBars": 6,
+        "riskFractionPerTrade": 0.015,
+        "maxNotionalFraction": 0.50,
+        "stopAtrMultiplier": 2.0,
+        "trailAtrMultiplier": 2.0,
+        "trailActivationR": 1.0,
+        "takeProfitR": 2.5,
+        "cooldownBarsAfterLoss": 10,
+        "maxDrawdownFraction": 0.10
+      }
+    }
+  ],
+  "outputDirectory": "./reports-keltner"
+}
