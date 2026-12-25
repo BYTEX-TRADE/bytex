@@ -242,7 +242,18 @@ public sealed class DatabentoDataClient : DataClientBase
             throw new InvalidOperationException("This vendor serves many datasets and assumes none, so one has to be named: GLBX.MDP3, XNAS.ITCH and so on.");
         }
 
-        using HttpClient client = new() { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbolType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(baseUrl);
+        if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out Uri? endpoint)
+            || endpoint.Scheme is not ("http" or "https")
+            || endpoint.Query.Length != 0
+            || endpoint.Fragment.Length != 0)
+        {
+            throw new ArgumentException($"Databento BaseUrl '{baseUrl}' must be an absolute HTTP(S) URI without query or fragment.", nameof(baseUrl));
+        }
+
+        using HttpClient client = new() { BaseAddress = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Basic",
             Convert.ToBase64String(Encoding.ASCII.GetBytes(apiKey + ":")));
@@ -289,8 +300,13 @@ public sealed class DatabentoDataClient : DataClientBase
         foreach (string line in lines.Skip(1))
         {
             string[] values = line.Trim().Split(',');
+            if (values.Length != header.Length)
+            {
+                throw new FormatException($"Databento CSV row has {values.Length} columns, expected {header.Length}.");
+            }
+
             Dictionary<string, string> row = new(StringComparer.Ordinal);
-            for (int i = 0; i < header.Length && i < values.Length; i++)
+            for (int i = 0; i < header.Length; i++)
             {
                 row[header[i]] = values[i];
             }

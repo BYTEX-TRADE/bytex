@@ -311,6 +311,49 @@ public sealed class DatabentoDataClientTests
     }
 
     [Fact]
+    public async Task Blank_symbol_invalid_config_and_ragged_csv_rows_are_rejected()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", TradesCsv + "1704067203500000000,1704067203000000000,0,1,42,T,B,0,4750250000000,3,0,0,1004,EXTRA\n")
+            .Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => client.LoadTradesAsync(_instrument, "   ", new UnixNanos(1), new UnixNanos(2)));
+            Assert.Empty(server.Requests);
+
+            await Assert.ThrowsAsync<FormatException>(() => client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+
+            DatabentoDataClient badUrl = new(new ClientId("DATABENTO"),
+                new DatabentoDataClientConfig { ApiKey = "test-key", BaseUrl = "ftp://hist.databento.com", Dataset = "GLBX.MDP3" }, runtime.Services);
+            try
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => badUrl.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+            }
+            finally
+            {
+                badUrl.Dispose();
+            }
+
+            DatabentoDataClient badStype = new(new ClientId("DATABENTO"),
+                new DatabentoDataClientConfig { ApiKey = "test-key", BaseUrl = server.HttpBase, Dataset = "GLBX.MDP3", SymbolType = " " }, runtime.Services);
+            try
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => badStype.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+            }
+            finally
+            {
+                badStype.Dispose();
+            }
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Proxy_route_csv_whitespace_and_connection_events_survive_a_round_trip()
     {
         await using LoopbackServer server = new(new Routes().On("POST", "/proxy/v0/timeseries.get_range",
