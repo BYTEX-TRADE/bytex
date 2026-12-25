@@ -216,12 +216,25 @@ internal static class KeyCommands
         BybitExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         using BybitHttp http = new(config, loggerFactory.CreateLogger("bybit"), requireCredentials: true);
         JsonElement response = await http.GetSignedAsync("/v5/user/query-api", null, ct).ConfigureAwait(false);
-        JsonElement result = response.TryGetProperty("result", out JsonElement r) ? r : response;
+        JsonElement result = response.ValueKind == JsonValueKind.Object && response.TryGetProperty("result", out JsonElement r) ? r : response;
+        if (result.ValueKind != JsonValueKind.Object)
+        {
+            report.Fail("auth", new Failure("venue_error", null, null, "Bybit returned no API key metadata object."));
+            return;
+        }
+
         string id = result.TryGetProperty("id", out JsonElement idEl) ? idEl.ToString() : "?";
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"key id {Mask(id)}"));
 
-        bool readOnly = result.TryGetProperty("readOnly", out JsonElement ro) && ro.ValueKind == JsonValueKind.Number && ro.GetInt32() == 1;
+        bool readOnly = result.TryGetProperty("readOnly", out JsonElement ro) && ro.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.Number => ro.TryGetInt32(out int flag) ? flag == 1 : ro.TryGetDecimal(out decimal dec) && dec == 1m,
+            JsonValueKind.String => string.Equals(ro.GetString()?.Trim(), "1", StringComparison.Ordinal)
+                || string.Equals(ro.GetString()?.Trim(), "true", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
         List<string> groups = new();
         bool withdraw = false;
         bool spot = false;

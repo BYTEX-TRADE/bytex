@@ -150,6 +150,24 @@ public sealed class VerifyKeysCommandTests
     }
 
     [Fact]
+    public async Task A_Bybit_non_object_result_fails_with_venue_error_and_string_or_bool_readOnly_disables_trading()
+    {
+        Run nullResult = await VerifyAsync("BYBIT", BybitEnv, _ => StubResponse.Json("{\"retCode\":0,\"retMsg\":\"\",\"result\":null,\"retExtInfo\":{},\"time\":1672211918471}"));
+        AssertFailure(nullResult, "venue_error", null, null);
+        Assert.Equal(JsonValueKind.Null, nullResult.Json.GetProperty("facts").ValueKind);
+
+        foreach (string readOnlyToken in new[] { "\"1\"", "true", "1.0" })
+        {
+            string body = BybitKeyInfo(readOnly: 0).Replace("\"readOnly\":0", "\"readOnly\":" + readOnlyToken, StringComparison.Ordinal);
+            Run run = await VerifyAsync("BYBIT", BybitEnv, r => Bybit(r, body));
+            Assert.Equal(0, run.Cli.ExitCode);
+            Assert.False(Fact(run.Json, "canTrade"));
+            Assert.False(Fact(run.Json, "markets", "spot"));
+            Assert.False(Fact(run.Json, "markets", "futures"));
+        }
+    }
+
+    [Fact]
     public async Task A_Bybit_key_with_the_withdraw_permission_is_reported_and_warned_about()
     {
         Run run = await VerifyAsync("BYBIT", BybitEnv, r => Bybit(r, BybitKeyInfo(permissions: """{"ContractTrade":["Order","Position"],"Spot":["SpotTrade"],"Wallet":["AccountTransfer","Withdraw"]}""")));
