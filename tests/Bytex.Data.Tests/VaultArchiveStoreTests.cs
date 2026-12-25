@@ -144,4 +144,14 @@ public sealed class VaultArchiveStoreTests
         byte[] duplicate = Encoding.UTF8.GetBytes("{\"Version\":2," + Inventory(grant).ToJsonString()[1..]);
         Assert.Throws<InvalidDataException>(() => VaultArchiveStore.ParseManifest(Pinned(grant, duplicate), duplicate));
     }
+
+    [Theory]
+    [InlineData("https://[::ffff:0.0.0.0]:443/")]
+    [InlineData("https://vault.localhost:443/")]
+    [InlineData("https://sub.vault.localhost:8443/")]
+    public void Ipv4_mapped_unspecified_and_localhost_subdomains_are_refused(string origin)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => VaultArchiveStore.ValidateGrant(Grant() with { Origin = origin }));
+        Assert.DoesNotContain(origin, error.Message, StringComparison.Ordinal);
+    }
 }

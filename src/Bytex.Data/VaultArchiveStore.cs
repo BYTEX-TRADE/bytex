@@ -148,10 +148,14 @@ public sealed class VaultArchiveStore : IObjectStore, IDisposable
     private static bool ValidHost(Uri origin) => origin.HostNameType switch
     {
         UriHostNameType.IPv4 => origin.Host != "0.0.0.0",
-        UriHostNameType.IPv6 => origin.Host != "[::]",
-        UriHostNameType.Dns => !origin.IsLoopback && origin.Host.Length <= 253 &&
-            origin.Host.Split('.').All(label => label.Length is > 0 and <= 63 &&
-                label[0] != '-' && label[^1] != '-' && label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')),
+        UriHostNameType.IPv6 => IPAddress.TryParse(origin.Host.Trim('[', ']'), out IPAddress? ip)
+            && !ip.Equals(IPAddress.IPv6Any)
+            && !(ip.IsIPv4MappedToIPv6 && ip.MapToIPv4().Equals(IPAddress.Any)),
+        UriHostNameType.Dns => !origin.IsLoopback
+            && !origin.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            && origin.Host.Length <= 253
+            && origin.Host.Split('.').All(label => label.Length is > 0 and <= 63
+                && label[0] != '-' && label[^1] != '-' && label.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')),
         _ => false,
     };
 
