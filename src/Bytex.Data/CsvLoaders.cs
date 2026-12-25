@@ -305,6 +305,7 @@ public static class CsvLoader
 
     public static UnixNanos ParseTimestamp(string text, string format)
     {
+        ArgumentNullException.ThrowIfNull(text);
         switch (format)
         {
             case "iso":
@@ -313,8 +314,27 @@ public static class CsvLoader
                     throw new FormatException("A numeric epoch requires an explicit Unix timestamp unit.");
                 }
 
-                // Preserve sub-tick digits for either ISO fractional separator.
-                return UnixNanos.Parse(text.Replace(',', '.'));
+                // Preserve sub-tick digits for a single ISO-8601 fractional-second comma only.
+                if (text.Contains(',', StringComparison.Ordinal))
+                {
+                    int comma = text.IndexOf(',', StringComparison.Ordinal);
+                    int colon = text.IndexOf(':');
+                    if (colon < 0
+                        || comma < colon
+                        || text.IndexOf(',', comma + 1) >= 0
+                        || text.Contains('.', StringComparison.Ordinal)
+                        || comma == 0
+                        || !char.IsAsciiDigit(text[comma - 1])
+                        || comma + 1 >= text.Length
+                        || !char.IsAsciiDigit(text[comma + 1]))
+                    {
+                        throw new FormatException($"Invalid ISO-8601 timestamp '{text}'.");
+                    }
+
+                    text = string.Concat(text.AsSpan(0, comma), ".", text.AsSpan(comma + 1));
+                }
+
+                return UnixNanos.Parse(text);
             case "unix_s":
                 return UnixNanos.FromSeconds(long.Parse(text, CultureInfo.InvariantCulture));
             case "unix_ms":

@@ -91,4 +91,22 @@ public class CsvTimestampTests
         // 10^10 seconds is the year 2286; 10^10 * 10^9 ns does not fit into a signed 64-bit integer.
         Assert.Throws<OverflowException>(() => CsvLoader.ParseTimestamp("10000000000", "unix_s"));
     }
+
+    [Theory]
+    [InlineData("2024,01,01")]
+    [InlineData("2024-01-01,00:00:00Z")]
+    [InlineData("2024-01-01T00:00:00,123,456Z")]
+    [InlineData("2024-01-01T00:00:00.123,456Z")]
+    [InlineData("2024-01-01T00:00:00,Z")]
+    public void Non_fractional_commas_in_iso_timestamps_are_rejected(string text)
+    {
+        Assert.Throws<FormatException>(() => CsvLoader.ParseTimestamp(text, "iso"));
+    }
+
+    [Fact]
+    public void Null_text_is_rejected_and_offset_decimal_comma_still_parses()
+    {
+        Assert.Throws<ArgumentNullException>(() => CsvLoader.ParseTimestamp(null!, "iso"));
+        Assert.Equal(Jan1 + 500_000_000, CsvLoader.ParseTimestamp("2024-01-01T02:00:00,5+02:00", "iso").Value);
+    }
 }
