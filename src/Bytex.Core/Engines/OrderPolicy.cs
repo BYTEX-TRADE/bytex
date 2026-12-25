@@ -1252,6 +1252,7 @@ public sealed class OrderPolicy : Component
 
         if (DrawdownBreach(venue, instrument.SettlementCurrency, mark) is { } drawdown)
         {
+            LossLimitDeniedCount++;
             return drawdown;
         }
 
