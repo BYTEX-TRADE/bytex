@@ -525,7 +525,17 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync("/api/v1/hf/orders/alter", body, ct).ConfigureAwait(false);
+            VenueOrderId? fallbackId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+            try
+            {
+                await _http.PostSignedAsync("/api/v1/hf/orders/alter", body, ct).ConfigureAwait(false);
+            }
+            catch (KucoinApiException) when (fallbackId is { Value.Length: > 0 } venueId)
+            {
+                body.Remove("clientOid");
+                body["orderId"] = venueId.Value;
+                await _http.PostSignedAsync("/api/v1/hf/orders/alter", body, ct).ConfigureAwait(false);
+            }
         }
         catch (KucoinApiException e)
         {
@@ -573,8 +583,15 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
         try
         {
-
-            await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", new Dictionary<string, string> { ["symbol"] = instrument.RawSymbol.Value, ["clientOid"] = VenueOid(command.ClientOrderId) }, ct).ConfigureAwait(false);
+            VenueOrderId? fallbackId = command.VenueOrderId ?? order.VenueOrderId;
+            try
+            {
+                await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", new Dictionary<string, string> { ["symbol"] = instrument.RawSymbol.Value, ["clientOid"] = VenueOid(command.ClientOrderId) }, ct).ConfigureAwait(false);
+            }
+            catch (KucoinApiException) when (fallbackId is { Value.Length: > 0 } venueId)
+            {
+                await _http.DeleteSignedAsync("/api/v1/stop-order/" + Uri.EscapeDataString(venueId.Value), null, ct).ConfigureAwait(false);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -642,16 +659,32 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            Dictionary<string, string> symbol = new() { ["symbol"] = KucoinVenue.ToRawSymbol(command.MarketKey) };
+            string rawSymbol = KucoinVenue.ToRawSymbol(command.MarketKey);
+            Dictionary<string, string> symbol = new() { ["symbol"] = rawSymbol };
+            VenueOrderId? fallbackId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
             if (IsUntriggeredStop(command.ClientOrderId))
             {
                 symbol["clientOid"] = VenueOid(command.ClientOrderId);
-                await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", symbol, ct).ConfigureAwait(false);
+                try
+                {
+                    await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", symbol, ct).ConfigureAwait(false);
+                }
+                catch (KucoinApiException) when (fallbackId is { Value.Length: > 0 } venueId)
+                {
+                    await _http.DeleteSignedAsync("/api/v1/stop-order/" + Uri.EscapeDataString(venueId.Value), null, ct).ConfigureAwait(false);
+                }
             }
             else
             {
                 // A stop order that was replaced and has triggered since is a plain order under its replacement's id.
-                await _http.DeleteSignedAsync("/api/v1/hf/orders/client-order/" + Uri.EscapeDataString(VenueOid(command.ClientOrderId)), symbol, ct).ConfigureAwait(false);
+                try
+                {
+                    await _http.DeleteSignedAsync("/api/v1/hf/orders/client-order/" + Uri.EscapeDataString(VenueOid(command.ClientOrderId)), symbol, ct).ConfigureAwait(false);
+                }
+                catch (KucoinApiException) when (fallbackId is { Value.Length: > 0 } venueId)
+                {
+                    await _http.DeleteSignedAsync("/api/v1/hf/orders/" + Uri.EscapeDataString(venueId.Value), new Dictionary<string, string> { ["symbol"] = rawSymbol }, ct).ConfigureAwait(false);
+                }
             }
         }
         catch (KucoinApiException e)
@@ -722,23 +755,52 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             if (clientOrderId is { } stopId && IsUntriggeredStop(stopId))
             {
                 symbol["clientOid"] = VenueOid(stopId);
-                JsonElement stops = await _http.GetSignedAsync("/api/v1/stop-order/queryOrderByClientOid", symbol, ct).ConfigureAwait(false);
-                if (stops.ValueKind == JsonValueKind.Array)
+                try
                 {
-                    foreach (JsonElement stop in stops.EnumerateArray())
+                    JsonElement stops = await _http.GetSignedAsync("/api/v1/stop-order/queryOrderByClientOid", symbol, ct).ConfigureAwait(false);
+                    if (stops.ValueKind == JsonValueKind.Array)
                     {
-                        if (stop.Str("clientOid") == symbol["clientOid"])
+                        foreach (JsonElement stop in stops.EnumerateArray())
                         {
-                            return ParseOrder(stop, stopOrder: true);
+                            if (stop.Str("clientOid") == symbol["clientOid"])
+                            {
+                                return ParseOrder(stop, stopOrder: true);
+                            }
                         }
                     }
+                }
+                catch (KucoinApiException) when (venueOrderId is { Value.Length: > 0 })
+                {
+                }
+
+                if (venueOrderId is { Value.Length: > 0 } stopVenueId)
+                {
+                    JsonElement byId = await _http.GetSignedAsync("/api/v1/stop-order/" + Uri.EscapeDataString(stopVenueId.Value), null, ct).ConfigureAwait(false);
+                    return byId.ValueKind == JsonValueKind.Object ? ParseOrder(byId, stopOrder: true) : null;
                 }
 
                 return null;
             }
 
-            JsonElement o = await _http.GetSignedAsync(path, symbol, ct).ConfigureAwait(false);
-            return o.ValueKind == JsonValueKind.Object ? ParseOrder(o) : null;
+            try
+            {
+                JsonElement o = await _http.GetSignedAsync(path, symbol, ct).ConfigureAwait(false);
+                if (o.ValueKind == JsonValueKind.Object)
+                {
+                    return ParseOrder(o);
+                }
+            }
+            catch (KucoinApiException) when (clientOrderId is not null && venueOrderId is { Value.Length: > 0 })
+            {
+            }
+
+            if (clientOrderId is not null && venueOrderId is { Value.Length: > 0 } plainVenueId)
+            {
+                JsonElement byId = await _http.GetSignedAsync("/api/v1/hf/orders/" + Uri.EscapeDataString(plainVenueId.Value), symbol, ct).ConfigureAwait(false);
+                return byId.ValueKind == JsonValueKind.Object ? ParseOrder(byId) : null;
+            }
+
+            return null;
         }
         catch (KucoinApiException)
         {

@@ -586,6 +586,65 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task Plain_order_cancel_and_modify_fall_back_to_venue_order_id_for_adopted_orders()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m), clientOrderId: new ClientOrderId("O-adopted-1")));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "67120bbef094e200070976f6");
+
+        string byClientPath = "/api/v1/hf/orders/client-order/O-adopted-1";
+        string byVenuePath = "/api/v1/hf/orders/67120bbef094e200070976f6";
+        rig.Routes
+            .On("POST", "/api/v1/hf/orders/alter", r => r.Body.Contains("\"orderId\":\"67120bbef094e200070976f6\"", StringComparison.Ordinal)
+                ? StubResponse.Json(KucoinPayloads.Envelope("""{"newOrderId":"67112258f9406e0007408827"}"""))
+                : StubResponse.Error(400, KucoinPayloads.Error("400100", "order_not_exist")))
+            .On("DELETE", byClientPath, _ => StubResponse.Error(400, KucoinPayloads.Error("400100", "order_not_exist_or_not_allow_to_cancel")))
+            .On("DELETE", byVenuePath, KucoinPayloads.Envelope("""{"orderId":"67120bbef094e200070976f6"}"""));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.4m), rig.Px(49_500m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyList<RecordedRequest> alters = rig.Server.RequestsTo("/api/v1/hf/orders/alter");
+        Assert.Equal(2, alters.Count);
+        Assert.Contains("\"clientOid\":\"O-adopted-1\"", alters[0].Body, StringComparison.Ordinal);
+        Assert.Contains("\"orderId\":\"67120bbef094e200070976f6\"", alters[1].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"clientOid\"", alters[1].Body, StringComparison.Ordinal);
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Single(rig.Server.RequestsTo(byClientPath));
+        RecordedRequest fallbackCancel = Assert.Single(rig.Server.RequestsTo(byVenuePath));
+        Assert.Equal("BTC-USDT", fallbackCancel.Query("symbol"));
+        Assert.IsType<OrderPendingCancel>(await rig.Sink.NextOrderEventAsync());
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected or OrderModifyRejected);
+    }
+
+    [Fact]
+    public async Task Untriggered_stop_cancel_falls_back_to_venue_order_id_for_adopted_orders()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = rig.Track(rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(49_000m), clientOrderId: new ClientOrderId("O-adopted-stop")));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "vs93gptvr9t2fsql003l8k5p");
+
+        rig.Routes
+            .On("DELETE", "/api/v1/stop-order/cancelOrderByClientOid", _ => StubResponse.Error(400, KucoinPayloads.Error("400100", "order_not_exist")))
+            .On("DELETE", "/api/v1/stop-order/vs93gptvr9t2fsql003l8k5p", KucoinPayloads.Envelope("""{"cancelledOrderIds":["vs93gptvr9t2fsql003l8k5p"]}"""));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Single(rig.Server.RequestsTo("/api/v1/stop-order/cancelOrderByClientOid"));
+        Assert.Single(rig.Server.RequestsTo("/api/v1/stop-order/vs93gptvr9t2fsql003l8k5p"));
+        Assert.IsType<OrderPendingCancel>(await rig.Sink.NextOrderEventAsync());
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected);
+    }
+
+    [Fact]
     public async Task Cancel_all_clears_both_the_plain_orders_and_the_stop_orders_of_the_symbol()
     {
         await using Rig rig = await new Rig().ConnectAsync();
