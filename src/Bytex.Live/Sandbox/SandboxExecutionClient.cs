@@ -353,6 +353,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} is a {o.Type} with time in force {o.TimeInForce}, which does not rest at a venue, so there is nothing to restore.");
             }
 
+            if (o.TimeInForce == TimeInForce.Gtd)
+            {
+                throw new InvalidOperationException($"Restored order {o.ClientOrderId} uses time in force Gtd, which cannot be restored without an expire time.");
+            }
+
             if (o.Quantity <= 0m || (needsPrice && o.Price is not > 0m) || (needsTrigger && o.TriggerPrice is not > 0m))
             {
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} ({o.Type}) needs a quantity above zero{(needsPrice ? ", a price" : "")}{(needsTrigger ? ", the trigger price it had reached" : "")}.");

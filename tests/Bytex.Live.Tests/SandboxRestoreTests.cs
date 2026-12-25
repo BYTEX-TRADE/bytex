@@ -215,6 +215,30 @@ public sealed class SandboxRestoreTests
     }
 
     [Fact]
+    public async Task Restoring_a_Gtd_order_without_an_expire_time_is_refused_instead_of_turning_into_Gtc()
+    {
+        SandboxRestoreConfig gtd = new()
+        {
+            Orders =
+            [
+                new SandboxRestoredOrder
+                {
+                    ClientOrderId = "O-GTD",
+                    MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP",
+                    Side = OrderSide.Buy,
+                    Type = OrderType.Limit,
+                    Quantity = 0.1m,
+                    Price = 49_000m,
+                    TimeInForce = TimeInForce.Gtd,
+                },
+            ],
+        };
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Sandbox(gtd)));
+        Assert.Contains("Gtd", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_restore_block_is_read_from_the_nodes_json_configuration()
     {
         const string json = """
