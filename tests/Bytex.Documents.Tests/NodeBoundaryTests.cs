@@ -286,4 +286,22 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Book_imbalance_does_not_overflow_when_bid_and_ask_sizes_sum_past_decimal_max()
+    {
+        using NodeHarness h = new();
+        OrderBook book = new(h.Market.Id, BookType.L2);
+        UnixNanos t = UnixNanos.FromSeconds(60);
+        book.Apply(new OrderBookDelta(h.Market.Id, BookAction.Update,
+            new BookOrder(OrderSide.Buy, new Price(100m, 1), new Quantity(6e28m, 0), 1UL), RecordFlags.None, 1UL, t, t));
+        book.Apply(new OrderBookDelta(h.Market.Id, BookAction.Update,
+            new BookOrder(OrderSide.Sell, new Price(101m, 1), new Quantity(4e28m, 0), 2UL), RecordFlags.None, 2UL, t, t));
+        h.Store.AddOrderBook(book);
+
+        INodeEvaluator node = h.Create("data.book");
+        var values = h.Eval(node, 1);
+
+        Assert.Equal(0.2m, values["imbalance"]);
+    }
 }
