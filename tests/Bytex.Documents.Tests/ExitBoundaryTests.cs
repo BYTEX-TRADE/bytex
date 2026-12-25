@@ -22,6 +22,34 @@ public sealed class ExitBoundaryTests
         return h;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Restart_cancels_the_surviving_exit_when_the_other_filled_while_stopped(bool stopFilled)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        var saved = ((IStatefulNode)exit).SaveState();
+        Order filled = h.Orders[stopFilled ? 0 : 1];
+        Order survivor = h.Orders[stopFilled ? 1 : 0];
+
+        // Reconciliation finds the position flat and just one of the saved orders still live.
+        decimal price = (filled.TriggerPrice ?? filled.Price)!.Value.Value;
+        h.Execute(exit, filled, 1m, price);
+        h.Change(position, -1m, price);
+        var resumed = h.Create("risk.exit");
+        ((IStatefulNode)resumed).LoadState(saved);
+
+        var result = h.Eval(resumed, 2);
+        Assert.Same(survivor, Assert.Single(h.Canceled));
+        Assert.Equal(true, result["closed"]);
+        Assert.Equal(false, result["managing"]);
+        Assert.Equal(false, h.Eval(resumed, 3)["closed"]);
+        Assert.Single(h.Canceled);
+    }
+
     [Fact]
     public void Restart_preserves_the_original_time_stop_deadline()
     {
