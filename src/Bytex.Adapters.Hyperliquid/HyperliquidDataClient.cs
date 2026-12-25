@@ -617,17 +617,17 @@ public sealed class HyperliquidDataClient : DataClientBase
         }
 
         UnixNanos ts = Clock.Timestamp;
-        if (ctx.Has(HyperliquidChannels.MarkPrice))
+        if (ctx.Has(HyperliquidChannels.MarkPrice) && ctx.Dec(HyperliquidChannels.MarkPrice) is > 0m and var mark)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(ctx.Dec(HyperliquidChannels.MarkPrice)), ts, ts));
+            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(mark), ts, ts));
         }
 
-        if (ctx.Has(HyperliquidChannels.OraclePrice))
+        if (ctx.Has(HyperliquidChannels.OraclePrice) && ctx.Dec(HyperliquidChannels.OraclePrice) is > 0m and var oracle)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(ctx.Dec(HyperliquidChannels.OraclePrice)), ts, ts));
+            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(oracle), ts, ts));
         }
 
-        if (ctx.Has(HyperliquidChannels.Funding))
+        if (ctx.Has(HyperliquidChannels.Funding) && ctx.Str(HyperliquidChannels.Funding).Length > 0)
         {
             // The rate for the CURRENT hour, republished as it moves - not a settlement. What was really charged is
             // the funding history read, which is why nothing here carries a settlement time.

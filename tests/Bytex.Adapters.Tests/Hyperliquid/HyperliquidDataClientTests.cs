@@ -328,6 +328,21 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Asset_context_skips_empty_or_nonpositive_mark_oracle_and_blank_funding_fields()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"activeAssetCtx","data":{"coin":"BTC","ctx":{"funding":"","oraclePx":"0","markPx":""}}}
+            """);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.BboChannel);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
     public async Task Unsubscribing_tells_the_venue_rather_than_just_forgetting_locally()
     {
         await using Rig rig = await new Rig().ConnectAsync();
