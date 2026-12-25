@@ -131,4 +131,32 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Bracket_preserves_prior_fill_pulse_when_retriggered_on_same_bar()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.bracket");
+
+        // Bar 1: submit bracket #1 with a resting limit entry.
+        h.Eval(node, 1, new() { ["trigger"] = true, ["entry"] = 95m, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m });
+        Order firstEntry = h.Orders[0];
+
+        // Bar 2: reset rising edge while bracket #1 is still open.
+        h.Eval(node, 2, new() { ["trigger"] = false, ["entry"] = 95m, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m });
+
+        // Between bars 2 and 3: entry fills and the position closes via target/stop.
+        var pos = h.Open(1m, 95m);
+        var fill = h.Fill(1m, 95m, pos.Id, minute: 2, order: firstEntry);
+        firstEntry.Apply(fill);
+        h.Store.UpdateOrder(firstEntry);
+        ((IOrderEventObserver)node).OnOrderEvent(fill);
+        h.Change(pos, -1m, 110m, node, minute: 2);
+
+        // Bar 3: flat again, trigger fires bracket #2 synchronously (limit entry does not fill immediately).
+        var outputs = h.Eval(node, 3, new() { ["trigger"] = true, ["entry"] = 98m, ["stop"] = 92m, ["target"] = 112m, ["quantity"] = 1m });
+
+        Assert.Equal(true, outputs["closed"]);
+        Assert.Equal(true, outputs["filled"]);
+    }
 }
