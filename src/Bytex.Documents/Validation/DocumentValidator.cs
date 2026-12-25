@@ -1153,6 +1153,7 @@ public sealed class DocumentValidator
 
     public static IReadOnlyDictionary<string, decimal> ResolveParameters(StrategyDocument doc, IReadOnlyDictionary<string, decimal>? overrides)
     {
+        ArgumentNullException.ThrowIfNull(doc);
         Dictionary<string, decimal> result = new(StringComparer.Ordinal);
         foreach (ParameterDef p in doc.Parameters)
         {
@@ -1177,10 +1178,19 @@ public sealed class DocumentValidator
         return result;
     }
 
-    public static CandleSeries ToCandleSeries(CandleSeriesRef reference, MarketKey marketKey) => new(
-        marketKey,
-        new SamplingRule(reference.Step, Enum.Parse<SamplingMethod>(reference.Aggregation, true), Enum.Parse<PriceType>(reference.PriceType, true)),
-        Enum.Parse<CandleOrigin>(reference.Source, true));
+    public static CandleSeries ToCandleSeries(CandleSeriesRef reference, MarketKey marketKey)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        return new(
+            marketKey,
+            new SamplingRule(reference.Step, ParseNamed<SamplingMethod>(reference.Aggregation, nameof(reference.Aggregation)), ParseNamed<PriceType>(reference.PriceType, nameof(reference.PriceType))),
+            ParseNamed<CandleOrigin>(reference.Source, nameof(reference.Source)));
+    }
+
+    private static T ParseNamed<T>(string text, string paramName) where T : struct, Enum =>
+        Named<T>(text)
+            ? Enum.Parse<T>(text, true)
+            : throw new ArgumentException($"Invalid {typeof(T).Name} value '{text}'.", paramName);
 
     private static bool TryParseInstrument(string id)
     {

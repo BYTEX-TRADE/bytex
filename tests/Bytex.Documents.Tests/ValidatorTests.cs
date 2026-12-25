@@ -598,4 +598,20 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void ToCandleSeries_rejects_null_and_numeric_enums_and_ResolveParameters_rejects_null()
+    {
+        MarketKey key = MarketKey.Parse("bx-market:v2/SIM/BTCUSDT");
+        Assert.Throws<ArgumentNullException>(() => DocumentValidator.ToCandleSeries(null!, key));
+        Assert.Throws<ArgumentNullException>(() => DocumentValidator.ResolveParameters(null!, null));
+
+        CandleSeriesRef badAgg = new() { Ref = "m", Instrument = "p", Step = 1, Aggregation = "999", PriceType = "last", Source = "provider" };
+        CandleSeriesRef badPrice = new() { Ref = "m", Instrument = "p", Step = 1, Aggregation = "minute", PriceType = "42", Source = "provider" };
+        CandleSeriesRef badSource = new() { Ref = "m", Instrument = "p", Step = 1, Aggregation = "minute", PriceType = "last", Source = "7" };
+
+        Assert.Throws<ArgumentException>(() => DocumentValidator.ToCandleSeries(badAgg, key));
+        Assert.Throws<ArgumentException>(() => DocumentValidator.ToCandleSeries(badPrice, key));
+        Assert.Throws<ArgumentException>(() => DocumentValidator.ToCandleSeries(badSource, key));
+    }
 }
