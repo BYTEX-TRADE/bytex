@@ -36,14 +36,16 @@ From the repository root:
 
 ```sh
 dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/oopspie-squeeze-release/strategy.json
-# generate the synthetic catalog (20,000 SIM BTCUSDT 1-minute bars, deterministic)
-dotnet run --project src/Bytex.Cli -- catalog write-sample-catalog ./catalog 20000
+# generate the synthetic catalog (20,000 SIM BTCUSDT 1-minute bars, deterministic; seed 7, start price 50000, generator defaults)
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/oopspie-squeeze-release/backtest.json --output ./reports
 ```
 
 `backtest.json` paths are relative to the repository root; the catalog is
 the deterministic sample generator output, starting balances
-1,000,000 USDT + 10 BTC, SIM venue.
+1,000,000 USDT + 10 BTC, SIM venue. No parameter overrides;
+engine-default fees/fills (bookDepth + partialFills simulation, as
+recorded in result.json).
 
 ## Result (result.json, check these figures)
 
