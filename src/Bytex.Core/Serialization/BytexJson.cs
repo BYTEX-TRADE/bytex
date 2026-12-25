@@ -63,37 +63,89 @@ public static class BytexJson
 
     public static T? Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options);
 
+    private static string ReadStringToken(ref Utf8JsonReader reader, string typeName)
+    {
+        if (reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
+        {
+            throw new JsonException($"Expected a string for {typeName}.");
+        }
+
+        return reader.GetString()!;
+    }
+
+    private static T ParseToken<T>(string raw, Func<string, T> parse, string typeName)
+    {
+        try
+        {
+            return parse(raw);
+        }
+        catch (Exception e) when (e is FormatException or ArgumentException or OverflowException)
+        {
+            throw new JsonException($"Invalid {typeName}: '{raw}'.", e);
+        }
+    }
+
     private sealed class PriceConverter : JsonConverter<Price>
     {
-        public override Price Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.Number ? Price.FromDecimal(reader.GetDecimal()) : Price.Parse(reader.GetString()!);
+        public override Price Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                try
+                {
+                    return Price.FromDecimal(reader.GetDecimal());
+                }
+                catch (Exception e) when (e is FormatException or ArgumentException or OverflowException or InvalidOperationException)
+                {
+                    throw new JsonException("Invalid Price.", e);
+                }
+            }
+
+            return ParseToken(ReadStringToken(ref reader, nameof(Price)), s => Price.Parse(s), nameof(Price));
+        }
 
         public override void Write(Utf8JsonWriter writer, Price value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 
     private sealed class QuantityConverter : JsonConverter<Quantity>
     {
-        public override Quantity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.Number ? Quantity.FromDecimal(reader.GetDecimal()) : Quantity.Parse(reader.GetString()!);
+        public override Quantity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                try
+                {
+                    return Quantity.FromDecimal(reader.GetDecimal());
+                }
+                catch (Exception e) when (e is FormatException or ArgumentException or OverflowException or InvalidOperationException)
+                {
+                    throw new JsonException("Invalid Quantity.", e);
+                }
+            }
+
+            return ParseToken(ReadStringToken(ref reader, nameof(Quantity)), s => Quantity.Parse(s), nameof(Quantity));
+        }
 
         public override void Write(Utf8JsonWriter writer, Quantity value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 
     private sealed class MoneyConverter : JsonConverter<Money>
     {
-        public override Money Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Money.Parse(reader.GetString()!);
+        public override Money Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ParseToken(ReadStringToken(ref reader, nameof(Money)), s => Money.Parse(s), nameof(Money));
 
         public override void Write(Utf8JsonWriter writer, Money value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 
     private sealed class CurrencyConverter : JsonConverter<Currency>
     {
-        public override Currency Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => Currency.FromCode(reader.GetString()!);
+        public override Currency Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ParseToken(ReadStringToken(ref reader, nameof(Currency)), s => Currency.FromCode(s), nameof(Currency));
 
         public override void Write(Utf8JsonWriter writer, Currency value, JsonSerializerOptions options) => writer.WriteStringValue(value.Code);
 
         public override Currency ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            Currency.FromCode(reader.GetString()!);
+            ParseToken(ReadStringToken(ref reader, nameof(Currency)), s => Currency.FromCode(s), nameof(Currency));
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, Currency value, JsonSerializerOptions options) =>
             writer.WritePropertyName(value.Code);
@@ -101,8 +153,17 @@ public static class BytexJson
 
     private sealed class UnixNanosConverter : JsonConverter<UnixNanos>
     {
-        public override UnixNanos Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.Number ? new UnixNanos(reader.GetInt64()) : UnixNanos.Parse(reader.GetString()!);
+        public override UnixNanos Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                return reader.TryGetInt64(out long value)
+                    ? new UnixNanos(value)
+                    : throw new JsonException("Invalid UnixNanos.");
+            }
+
+            return ParseToken(ReadStringToken(ref reader, nameof(UnixNanos)), s => UnixNanos.Parse(s), nameof(UnixNanos));
+        }
 
         public override void Write(Utf8JsonWriter writer, UnixNanos value, JsonSerializerOptions options) => writer.WriteNumberValue(value.Value);
     }
@@ -110,31 +171,34 @@ public static class BytexJson
     private sealed class CandleSeriesConverter : JsonConverter<CandleSeries>
     {
         public override CandleSeries ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            CandleSeries.Parse(reader.GetString()!);
+            ParseToken(ReadStringToken(ref reader, nameof(CandleSeries)), s => CandleSeries.Parse(s), nameof(CandleSeries));
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, CandleSeries value, JsonSerializerOptions options) =>
             writer.WritePropertyName(value.ToString());
 
-        public override CandleSeries Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => CandleSeries.Parse(reader.GetString()!);
+        public override CandleSeries Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ParseToken(ReadStringToken(ref reader, nameof(CandleSeries)), s => CandleSeries.Parse(s), nameof(CandleSeries));
 
         public override void Write(Utf8JsonWriter writer, CandleSeries value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 
     private sealed class SamplingRuleConverter : JsonConverter<SamplingRule>
     {
-        public override SamplingRule Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => SamplingRule.Parse(reader.GetString()!);
+        public override SamplingRule Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ParseToken(ReadStringToken(ref reader, nameof(SamplingRule)), s => SamplingRule.Parse(s), nameof(SamplingRule));
 
         public override void Write(Utf8JsonWriter writer, SamplingRule value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
     }
 
     private sealed class MarketKeyConverter : JsonConverter<MarketKey>
     {
-        public override MarketKey Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => MarketKey.Parse(reader.GetString()!);
+        public override MarketKey Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ParseToken(ReadStringToken(ref reader, nameof(MarketKey)), s => MarketKey.Parse(s), nameof(MarketKey));
 
         public override void Write(Utf8JsonWriter writer, MarketKey value, JsonSerializerOptions options) => writer.WriteStringValue(value.Value);
 
         public override MarketKey ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            MarketKey.Parse(reader.GetString()!);
+            ParseToken(ReadStringToken(ref reader, nameof(MarketKey)), s => MarketKey.Parse(s), nameof(MarketKey));
 
         public override void WriteAsPropertyName(Utf8JsonWriter writer, MarketKey value, JsonSerializerOptions options) =>
             writer.WritePropertyName(value.Value);

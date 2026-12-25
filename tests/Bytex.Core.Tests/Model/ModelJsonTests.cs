@@ -256,4 +256,32 @@ public class ModelJsonTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ClientOrderId>(token, BytexJson.Options));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Venue, int>>("{\" \":0}", BytexJson.Options));
     }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("{}")]
+    [InlineData("\"not-a-value\"")]
+    public void Invalid_model_value_tokens_throw_JsonException(string token)
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Price>(token, BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Quantity>(token, BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>(token, BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UnixNanos>(token, BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CandleSeries>(token, BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SamplingRule>(token, BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<MarketKey>(token, BytexJson.Options));
+    }
+
+    [Fact]
+    public void Invalid_numeric_and_property_key_tokens_throw_JsonException()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Quantity>("-1", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UnixNanos>("1.5", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Money>("42", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Currency>("42", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Currency>("\"   \"", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Currency, int>>("{\" \":0}", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<MarketKey, int>>("{\"bad\":0}", BytexJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<CandleSeries, int>>("{\"bad\":0}", BytexJson.Options));
+    }
 }
