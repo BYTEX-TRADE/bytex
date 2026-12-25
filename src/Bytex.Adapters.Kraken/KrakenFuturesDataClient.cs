@@ -427,14 +427,14 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
-        if (d.Has("markPrice"))
+        if (d.Has("markPrice") && d.Dec("markPrice") is > 0m and var markPrice)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, Clock.Timestamp));
+            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(markPrice), ts, Clock.Timestamp));
         }
 
-        if (d.Has("index"))
+        if (d.Has("index") && d.Dec("index") is > 0m and var indexPrice)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("index")), ts, Clock.Timestamp));
+            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(indexPrice), ts, Clock.Timestamp));
         }
 
         if (d.Has("relative_funding_rate"))
