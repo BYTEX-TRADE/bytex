@@ -131,4 +131,29 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Close_preserves_prior_fill_pulse_and_price_when_retriggered_on_same_bar()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.close");
+
+        h.Open(1m, 100m);
+        h.Eval(node, 1, new() { ["trigger"] = true });
+        Order firstClose = Assert.Single(h.Orders);
+
+        // Bar 2 resets the rising-edge trigger while close #1 is still open.
+        h.Eval(node, 2, new() { ["trigger"] = false });
+
+        // Between bars 2 and 3: close #1 fills at 105 and another position is open.
+        h.Execute(node, firstClose, 1m, 105m);
+        h.Open(2m, 106m);
+
+        // Bar 3 triggers close #2, which does not fill synchronously.
+        var outputs = h.Eval(node, 3, new() { ["trigger"] = true });
+
+        Assert.Equal(2, h.Orders.Count);
+        Assert.Equal(true, outputs["filled"]);
+        Assert.Equal(105m, outputs["fillPrice"]);
+    }
 }

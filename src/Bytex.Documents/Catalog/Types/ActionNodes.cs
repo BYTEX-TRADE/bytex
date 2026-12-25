@@ -1367,6 +1367,11 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
+            bool filled = _order.PendingFilled;
+            decimal? fillPrice = _order.FillPrice;
+            bool rejected = _order.PendingRejected;
+            string? reason = _order.LastReason;
+
             bool fire = Triggered(ctx);
             if (fire)
             {
@@ -1377,16 +1382,24 @@ internal static class ActionNodes
                 }
             }
 
+            filled |= _order.PendingFilled;
+            fillPrice = _order.FillPrice ?? fillPrice;
+            rejected |= _order.PendingRejected;
+            if (_order.PendingRejected && _order.LastReason is not null)
+            {
+                reason = _order.LastReason;
+            }
+
             ctx.Set("done", fire);
-            ctx.Set("filled", _order.PendingFilled);
-            if (_order.FillPrice is { } px)
+            ctx.Set("filled", filled);
+            if (fillPrice is { } px)
             {
                 ctx.Set("fillPrice", px);
             }
 
-            if (_order.PendingRejected)
+            if (rejected)
             {
-                ctx.Emit("rejected", _order.LastReason ?? "the closing order was rejected");
+                ctx.Emit("rejected", reason ?? "the closing order was rejected");
             }
 
             _order.PendingSubmitted = false;
