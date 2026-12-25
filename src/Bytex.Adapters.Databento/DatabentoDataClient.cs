@@ -179,13 +179,26 @@ public sealed class DatabentoDataClient : DataClientBase
             return null;
         }
 
+        Price open = instrument.MakePrice(Price(row, "open"));
+        Price high = instrument.MakePrice(Price(row, "high"));
+        Price low = instrument.MakePrice(Price(row, "low"));
+        Price close = instrument.MakePrice(Price(row, "close"));
+        if (high.Value < low.Value
+            || high.Value < open.Value
+            || high.Value < close.Value
+            || low.Value > open.Value
+            || low.Value > close.Value)
+        {
+            throw new FormatException($"Databento OHLC values are inconsistent: O={open}, H={high}, L={low}, C={close}.");
+        }
+
         UnixNanos ts = Nanos(row, "ts_event").AddNanos(candleSeries.Spec.IntervalNanos);
         return new Bar(
             candleSeries,
-            instrument.MakePrice(Price(row, "open")),
-            instrument.MakePrice(Price(row, "high")),
-            instrument.MakePrice(Price(row, "low")),
-            instrument.MakePrice(Price(row, "close")),
+            open,
+            high,
+            low,
+            close,
             instrument.MakeQuantity(Dec(Field(row, "volume"))),
             ts,
             ts);
@@ -286,6 +299,15 @@ public sealed class DatabentoDataClient : DataClientBase
         }
 
         string[] header = [.. lines[0].Trim().Split(',')];
+        HashSet<string> seenColumns = new(StringComparer.Ordinal);
+        foreach (string column in header)
+        {
+            if (!seenColumns.Add(column))
+            {
+                throw new FormatException($"Duplicate CSV column '{column}' in Databento response.");
+            }
+        }
+
         foreach (string line in lines.Skip(1))
         {
             string[] values = line.Trim().Split(',');
