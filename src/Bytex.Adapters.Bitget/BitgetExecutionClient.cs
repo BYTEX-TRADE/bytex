@@ -458,10 +458,18 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             // whichever one happened to be tried first.
             case "cancelled":
             case "canceled":
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
             case "rejected":
-                GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.Str("msg"), ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.Str("msg"), ts);
+                }
+
                 break;
         }
     }
