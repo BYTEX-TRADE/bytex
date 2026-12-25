@@ -834,4 +834,34 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Fact]
+    public async Task Closed_and_already_triggered_order_updates_are_ignored()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var push = OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleOrderUpdate");
+        var now = TestTradingRuntime.Now;
+
+        LimitOrder closed = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83_000m));
+        TrackedOrders.Accept(closed, rig.Client.AccountId, "7001");
+        closed.Apply(new OrderCanceled(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, closed.ClientOrderId, new VenueOrderId("7001"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.Track(closed);
+
+        StopLimitOrder triggered = rig.Orders.StopLimit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(80_000m), rig.Btc.MakePrice(81_000m));
+        TrackedOrders.Accept(triggered, rig.Client.AccountId, "7002");
+        triggered.Apply(new OrderTriggered(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, triggered.ClientOrderId, new VenueOrderId("7002"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.Track(triggered);
+
+        static JsonElement Frame(string oid, string status) => JsonSerializer.Deserialize<JsonElement>($$"""
+            {"order":{"coin":"BTC","oid":{{oid}},"side":"B","limitPx":"83000","sz":"0.01"},"status":"{{status}}","statusTimestamp":1790358274900}
+            """);
+
+        push(Frame("7001", "canceled"));
+        push(Frame("7001", "scheduledCancel"));
+        push(Frame("7001", "rejected"));
+        push(Frame("7001", "badAloPxRejected"));
+        push(Frame("7002", "triggered"));
+
+        Assert.Empty(rig.Sink.AllOrderEvents);
+    }
 }

@@ -433,11 +433,19 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 break;
 
             case HyperliquidChannels.StatusTriggered:
-                GenerateOrderTriggered(strategyId, instrument.Id, id, venueOrderId, ts);
+                if (order.Status is OrderStatus.Initialized or OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.PendingUpdate)
+                {
+                    GenerateOrderTriggered(strategyId, instrument.Id, id, venueOrderId, ts);
+                }
+
                 break;
 
             case HyperliquidChannels.StatusRejected:
-                GenerateOrderRejected(strategyId, instrument.Id, id, "Hyperliquid rejected the order", ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderRejected(strategyId, instrument.Id, id, "Hyperliquid rejected the order", ts);
+                }
+
                 break;
 
             // The fills carry this one; a filled status is the venue saying the order is done, which the fills
@@ -448,12 +456,18 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             default:
                 if (status.EndsWith("Rejected", StringComparison.OrdinalIgnoreCase))
                 {
-                    GenerateOrderRejected(strategyId, instrument.Id, id, status, ts);
+                    if (!order.IsClosed)
+                    {
+                        GenerateOrderRejected(strategyId, instrument.Id, id, status, ts);
+                    }
                 }
                 else if (status == "scheduledCancel" || status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase))
                 {
-                    Log.LogInformation("Hyperliquid closed {ClientOrderId} with the status {Status}", id, status);
-                    GenerateOrderCanceled(strategyId, instrument.Id, id, venueOrderId, ts);
+                    if (!order.IsClosed)
+                    {
+                        Log.LogInformation("Hyperliquid closed {ClientOrderId} with the status {Status}", id, status);
+                        GenerateOrderCanceled(strategyId, instrument.Id, id, venueOrderId, ts);
+                    }
                 }
                 else
                 {
