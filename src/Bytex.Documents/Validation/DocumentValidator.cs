@@ -956,7 +956,8 @@ public sealed class DocumentValidator
     private void CheckContradiction(StrategyDocument doc, NodeDef all, Dictionary<string, List<(string Port, string From)>> incoming, Dictionary<string, NodeDef> nodes, List<Finding> f)
     {
         IReadOnlyDictionary<string, decimal> parameters = ResolveParameters(doc, null);
-        List<(string Source, string Op, decimal Value, string NodeId)> compares = new();
+        IReadOnlyDictionary<string, string> texts = ResolveTextParameters(doc);
+        List<(string Source, string Op, decimal Value, decimal Tolerance, string NodeId)> compares = new();
         foreach ((_, string from) in incoming.GetValueOrDefault(all.Id) ?? new List<(string, string)>())
         {
             (string fromNode, _) = EdgeDef.Split(from);
@@ -977,18 +978,50 @@ public sealed class DocumentValidator
                 continue;
             }
 
-            NodeParams p = new(cmp.Params, parameters, ResolveTextParameters(doc));
-            compares.Add((source, p.Str("op", "gt"), p.Dec("value", 0m), cmp.Id));
+            NodeParams p = new(cmp.Params, parameters, texts);
+            compares.Add((source, p.Str("op", "gt"), p.Dec("value", 0m), Math.Max(0m, p.Dec("tolerance", 0m)), cmp.Id));
         }
 
-        foreach (IGrouping<string, (string Source, string Op, decimal Value, string NodeId)> group in compares.GroupBy(c => c.Source, StringComparer.Ordinal))
+        foreach (IGrouping<string, (string Source, string Op, decimal Value, decimal Tolerance, string NodeId)> group in compares.GroupBy(c => c.Source, StringComparer.Ordinal))
         {
-            decimal? lowerBound = group.Where(c => c.Op is "gt" or "gte").Select(c => (decimal?)c.Value).Max();
-            decimal? upperBound = group.Where(c => c.Op is "lt" or "lte").Select(c => (decimal?)c.Value).Min();
-            if (lowerBound is { } lo && upperBound is { } hi &&
-                (lo > hi || (lo == hi && group.Any(c => c.Value == lo && c.Op is "gt" or "lt"))))
+            decimal? lowerBound = null;
+            bool lowerStrict = false;
+            decimal? upperBound = null;
+            bool upperStrict = false;
+
+            foreach ((_, string op, decimal value, decimal tolerance, _) in group)
             {
-                f.Add(new Finding(FindingLevel.Block, Codes.Contradiction, $"Node '{all.Id}' requires {group.Key} to be above {DocumentJson.FormatDecimal(lo)} and below {DocumentJson.FormatDecimal(hi)} at once; it can never fire.", all.Id, Fix: "Loosen one of the comparisons."));
+                if (op is "gt" or "gte" or "eq")
+                {
+                    decimal bound = op == "eq" ? value - tolerance : value;
+                    bool strict = op == "gt";
+                    if (lowerBound is null || bound > lowerBound.Value || (bound == lowerBound.Value && strict))
+                    {
+                        lowerBound = bound;
+                        lowerStrict = strict;
+                    }
+                }
+
+                if (op is "lt" or "lte" or "eq")
+                {
+                    decimal bound = op == "eq" ? value + tolerance : value;
+                    bool strict = op == "lt";
+                    if (upperBound is null || bound < upperBound.Value || (bound == upperBound.Value && strict))
+                    {
+                        upperBound = bound;
+                        upperStrict = strict;
+                    }
+                }
+            }
+
+            bool emptyRange = lowerBound is { } lo && upperBound is { } hi &&
+                (lo > hi || (lo == hi && (lowerStrict || upperStrict)));
+            bool excludedByNeq = !emptyRange && lowerBound is { } rangeLo && upperBound is { } rangeHi &&
+                group.Any(c => c.Op == "neq" && rangeLo >= c.Value - c.Tolerance && rangeHi <= c.Value + c.Tolerance);
+
+            if (emptyRange || excludedByNeq)
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.Contradiction, $"Node '{all.Id}' combines contradictory comparisons on {group.Key}; it can never fire.", all.Id, Fix: "Loosen one of the comparisons."));
             }
         }
     }

@@ -598,4 +598,41 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void Equality_and_inequality_contradictions_are_blocked()
+    {
+        StrategyDocument ComparePair(string firstParams, string secondParams)
+        {
+            StrategyDocument baseDoc = Sound();
+            StrategyDocument doc = With(
+                baseDoc with
+                {
+                    Nodes = [.. baseDoc.Nodes.Select(n => n.Id == "above" ? n with { Params = Json(firstParams) } : n)],
+                },
+                new NodeDef { Id = "second", Type = "cond.compare", Params = Json(secondParams) },
+                new NodeDef { Id = "both", Type = "cond.all" });
+            return doc with
+            {
+                Edges =
+                [
+                    .. doc.Edges,
+                    new EdgeDef { From = "avg:value", To = "second:a" },
+                    new EdgeDef { From = "above:out", To = "both:a" },
+                    new EdgeDef { From = "second:out", To = "both:b" },
+                ],
+            };
+        }
+
+        // Disjoint eq targets, eq vs strict bound, and eq completely excluded by neq can never fire.
+        Block(ComparePair("""{"op":"eq","value":100}""", """{"op":"eq","value":200}"""), Codes.Contradiction);
+        Block(ComparePair("""{"op":"eq","value":100}""", """{"op":"gt","value":100}"""), Codes.Contradiction);
+        Block(ComparePair("""{"op":"eq","value":100}""", """{"op":"neq","value":100}"""), Codes.Contradiction);
+        Block(ComparePair("""{"op":"eq","value":100,"tolerance":1}""", """{"op":"neq","value":100,"tolerance":2}"""), Codes.Contradiction);
+
+        // Satisfiable combinations must continue to validate cleanly.
+        Assert.True(Check(ComparePair("""{"op":"eq","value":100,"tolerance":5}""", """{"op":"eq","value":108,"tolerance":5}""")).IsValid);
+        Assert.True(Check(ComparePair("""{"op":"eq","value":100,"tolerance":5}""", """{"op":"neq","value":100,"tolerance":2}""")).IsValid);
+        Assert.True(Check(ComparePair("""{"op":"eq","value":100}""", """{"op":"gte","value":100}""")).IsValid);
+    }
 }
