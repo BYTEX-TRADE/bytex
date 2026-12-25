@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-session-range-hold-breakout",
+  "name": "UTC Session Open + Multi-Bar Range Acceptance & Prev-Bar Breakout",
+  "description": "Enters long when price trades above the UTC session open inside a bullish dual-EMA stack, holds above the 30-bar rolling range midpoint for 3 consecutive bars, and crosses above the previous bar high, guarded by daily loss and post-loss cooldown limits.",
+  "metadata": {
+    "tags": ["session", "range", "hold-for", "breakout", "ema", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "rangeLookback", "type": "int", "label": "Rolling range lookback", "value": "30", "min": "10", "max": "120", "step": "1" },
+    { "name": "holdBars", "type": "int", "label": "Consecutive bars above range midpoint", "value": "3", "min": "2", "max": "12", "step": "1" },
+    { "name": "emaFast", "type": "int", "label": "Fast EMA period", "value": "21", "min": "5", "max": "60", "step": "1" },
+    { "name": "emaSlow", "type": "int", "label": "Slow EMA period", "value": "55", "min": "20", "max": "200", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.6", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "session", "type": "level.session", "params": { "boundary": "00:00" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "prevBar", "type": "level.prevBar", "params": { "back": 1 } },
+    { "id": "fastEma", "type": "ind.ema", "params": { "period": { "$param": "emaFast" } } },
+    { "id": "slowEma", "type": "ind.ema", "params": { "period": { "$param": "emaSlow" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveSessOpen", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "emaStack", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveMid", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "midAccepted", "type": "cond.holdFor", "params": { "bars": { "$param": "holdBars" } } },
+    { "id": "prevHighBreak", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "session-range-hold-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.3", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "session:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "prevBar:bars" },
+    { "from": "bars:bars", "to": "fastEma:bars" },
+    { "from": "bars:bars", "to": "slowEma:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveSessOpen:a" },
+    { "from": "session:open", "to": "aboveSessOpen:b" },
+    { "from": "fastEma:value", "to": "emaStack:a" },
+    { "from": "slowEma:value", "to": "emaStack:b" },
+    { "from": "bars:close", "to": "aboveMid:a" },
+    { "from": "range:mid", "to": "aboveMid:b" },
+    { "from": "aboveMid:out", "to": "midAccepted:in" },
+    { "from": "bars:close", "to": "prevHighBreak:value" },
+    { "from": "prevBar:high", "to": "prevHighBreak:reference" },
+    { "from": "aboveSessOpen:out", "to": "setupOk:a" },
+    { "from": "emaStack:out", "to": "setupOk:b" },
+    { "from": "midAccepted:out", "to": "setupOk:c" },
+    { "from": "prevHighBreak:out", "to": "setupOk:d" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
