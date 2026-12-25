@@ -341,6 +341,55 @@ public sealed class BitgetExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(BitgetVenue.LeveragePath));
     }
 
+    [Theory]
+    [InlineData(BitgetProductType.Spot)]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    public async Task Adopted_orders_fall_back_to_venue_order_id_when_client_oid_is_refused_on_cancel_and_modify(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+        string cancelPath = futures ? FuturesCancelOrder : SpotCancelOrder;
+        string modifyPath = futures ? FuturesModifyOrder : SpotCancelReplace;
+
+        StubResponse RequireOrderId(RecordedRequest r) =>
+            r.Body.Contains("\"orderId\":\"987654\"", StringComparison.Ordinal)
+                ? StubResponse.Json(BitgetPayloads.Envelope("""{"orderId":"987654","clientOid":"EXT-1"}"""))
+                : new StubResponse(400, BitgetPayloads.Error("43001", "Order does not exist"));
+
+        rig.Routes.On("POST", cancelPath, RequireOrderId);
+        rig.Routes.On("POST", modifyPath, RequireOrderId);
+
+        LimitOrder adopted = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.05m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("EXT-1"));
+        TrackedOrders.Accept(adopted, rig.Client.AccountId, "987654");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(adopted);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            adopted.ClientOrderId, adopted.VenueOrderId, rig.Qty(0.04m), rig.At(49500m),
+            null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderModifyRejected);
+        using (JsonDocument modBody = rig.LastBody(modifyPath))
+        {
+            Assert.Equal("987654", modBody.RootElement.GetProperty("orderId").GetString());
+            Assert.False(modBody.RootElement.TryGetProperty("clientOid", out _));
+        }
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(
+            rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            adopted.ClientOrderId, adopted.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        Assert.IsType<OrderPendingCancel>(await rig.Sink.NextOrderEventAsync());
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected);
+        using (JsonDocument cxlBody = rig.LastBody(cancelPath))
+        {
+            Assert.Equal("987654", cxlBody.RootElement.GetProperty("orderId").GetString());
+            Assert.False(cxlBody.RootElement.TryGetProperty("clientOid", out _));
+        }
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
