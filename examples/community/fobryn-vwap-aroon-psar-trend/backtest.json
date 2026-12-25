@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "fobryn-vwap-aroon-psar-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Daily VWAP + Aroon / Parabolic SAR trend continuation",
+      "payload": {
+        "documentPath": "examples/community/fobryn-vwap-aroon-psar-trend/strategy.json",
+        "strategyId": "VwapAroonPsarTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
