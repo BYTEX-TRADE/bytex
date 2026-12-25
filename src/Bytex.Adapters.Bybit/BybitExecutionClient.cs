@@ -24,7 +24,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     private readonly BybitInstrumentProvider _instruments;
     private readonly string _apiKey;
     private readonly string _apiSecret;
-    private readonly HashSet<string> _seenExecutions = new(StringComparer.Ordinal);
+    private readonly HashSet<(string OrderId, string ExecId)> _seenExecutions = [];
     private WebSocketClient? _ws;
 
     public BybitExecutionClient(ClientId clientId, BybitExecutionClientConfig config, TradingRuntimeServices services)
@@ -332,12 +332,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         if (OrderPlacedHere(x.Str("orderLinkId"), x.Str("orderId")) is not { } order
             || Find(order.MarketKey) is not { } instrument) { return; }
         string execId = x.Str("execId");
-        if (execId.Length == 0 || !_seenExecutions.Add(execId)) { return; }
+        string orderId = x.Str("orderId");
+        if (execId.Length == 0 || !_seenExecutions.Add((orderId, execId))) { return; }
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
         StrategyId strategyId = order.StrategyId;
         Currency feeCurrency = x.Has("feeCurrency") && x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
-        GenerateOrderFilled(strategyId, marketKey, clientOrderId, new VenueOrderId(x.Str("orderId")), null, new TradeId(execId),
+        GenerateOrderFilled(strategyId, marketKey, clientOrderId, new VenueOrderId(orderId), null, new TradeId(execId),
             x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(x.Str("orderType"), x.Str("stopOrderType")),
             instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), instrument.QuoteCurrency, new Money(x.Dec("execFee"), feeCurrency),
             x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"));
@@ -815,7 +816,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         List<FillReport> fills = new();
-        HashSet<string> ids = new(StringComparer.Ordinal);
+        HashSet<(string OrderId, string ExecId)> ids = [];
         await foreach (var x in ExecutionsAsync(q, start, end, ct).ConfigureAwait(false))
         {
             if (!BybitVenue.IsTradeExecution(x.Str("execType")))
@@ -828,10 +829,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             MarketKey fillInstrument = BybitVenue.ToMarketKey(x.Str("symbol"), _config.ProductType);
             Instrument? instrument = Find(fillInstrument);
             var time = x.Ms("execTime");
+            string orderId = x.Str("orderId");
             if (instrument is null || (marketKey.HasValue && fillInstrument != marketKey.Value)
-                || (venueOrderId.HasValue && x.Str("orderId") != venueOrderId.Value.Value)
+                || (venueOrderId.HasValue && orderId != venueOrderId.Value.Value)
                 || (start.HasValue && time < start.Value) || (end.HasValue && time > end.Value)
-                || !ids.Add(x.Str("execId")))
+                || !ids.Add((orderId, x.Str("execId"))))
             {
                 continue;
             }
