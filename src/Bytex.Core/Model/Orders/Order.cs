@@ -235,7 +235,7 @@ public abstract class Order
 
     public bool WouldReduceOnly(PositionSide positionSide, Quantity positionQuantity)
     {
-        if (positionSide == PositionSide.Flat)
+        if (positionSide == PositionSide.Flat || positionQuantity.IsZero || LeavesQuantity.IsZero || IsClosed)
         {
             return false;
         }
