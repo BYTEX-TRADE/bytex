@@ -313,6 +313,7 @@ public sealed class TrailingStopMarketOrder : Order
     public TrailingStopMarketOrder(OrderInitialized init) : base(init)
     {
         TrailingOffset = OrderOptions.GetDecimal(init.Options, OptionKeys.TrailingOffset) ?? throw new ArgumentException("Trailing stop requires an offset.", nameof(init));
+        ArgumentOutOfRangeException.ThrowIfNegative(TrailingOffset);
         TrailingOffsetType = OrderOptions.GetEnum(init.Options, OptionKeys.TrailingOffsetType, TrailingOffsetType.Price);
         TriggerPrice = OrderOptions.GetPrice(init.Options, OptionKeys.TriggerPrice);
         ActivationPrice = OrderOptions.GetPrice(init.Options, OptionKeys.ActivationPrice);
@@ -375,6 +376,7 @@ public sealed class TrailingStopLimitOrder : Order
     public TrailingStopLimitOrder(OrderInitialized init) : base(init)
     {
         TrailingOffset = OrderOptions.GetDecimal(init.Options, OptionKeys.TrailingOffset) ?? throw new ArgumentException("Trailing stop requires an offset.", nameof(init));
+        ArgumentOutOfRangeException.ThrowIfNegative(TrailingOffset);
         LimitOffset = OrderOptions.GetDecimal(init.Options, OptionKeys.LimitOffset) ?? 0m;
         TrailingOffsetType = OrderOptions.GetEnum(init.Options, OptionKeys.TrailingOffsetType, TrailingOffsetType.Price);
         Price = OrderOptions.GetPrice(init.Options, OptionKeys.Price);

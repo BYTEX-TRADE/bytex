@@ -512,4 +512,15 @@ public class OrderConstructionTests
         Assert.Equal(TimeInForce.Gtd, order.TimeInForce);
         Assert.Equal(expiry, order.ExpireTime);
     }
+
+    [Fact]
+    public void Trailing_stop_orders_reject_negative_trailing_offsets()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TrailingStopMarketOrder.Create(BtcParams(OrderSide.Sell), -1m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TrailingStopMarketOrder.Create(BtcParams(OrderSide.Sell), -0.01m, TrailingOffsetType.BasisPoints));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TrailingStopLimitOrder.Create(BtcParams(OrderSide.Sell), -5m, 1m));
+
+        TrailingStopMarketOrder zero = TrailingStopMarketOrder.Create(BtcParams(OrderSide.Sell), 0m);
+        Assert.Equal(0m, zero.TrailingOffset);
+    }
 }
