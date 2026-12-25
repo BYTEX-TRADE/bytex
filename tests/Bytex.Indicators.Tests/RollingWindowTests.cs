@@ -141,4 +141,24 @@ public class RollingWindowTests
 
         Assert.Equal(closes.TakeLast(7).Sum(), window.Sum);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Average_divides_exact_window_total_without_double_rounding_through_Sum(int sign)
+    {
+        decimal large = sign * 10_000_000_000_000_000_000_000_000_000m;
+        decimal small = sign * 0.4m;
+        decimal expected = sign * 5_000_000_000_000_000_000_000_000_000.2m;
+
+        RollingWindow window = new(2);
+        window.Add(large);
+        window.Add(small);
+        Assert.Equal(expected, window.Average);
+
+        SimpleMovingAverage sma = new(2);
+        sma.UpdateRaw(large);
+        sma.UpdateRaw(small);
+        Assert.Equal(expected, sma.Value);
+    }
 }
