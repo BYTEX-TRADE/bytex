@@ -319,8 +319,12 @@ public sealed record MarginModelConfig
 
     public IMarginModel Build() => Kind.ToLowerInvariant() switch
     {
-        Rate => RateMarginModel.Default,
-        Tiered => new TieredMarginModel(Tiers.Select(t => new MarginTier(t.NotionalFrom, t.Initial, t.Maintenance))),
+        Rate => Tiers is { Count: > 0 }
+            ? throw new InvalidOperationException($"Margin model '{Rate}' does not accept tiers; set Kind to '{Tiered}' or omit Tiers.")
+            : RateMarginModel.Default,
+        Tiered => Tiers is null || Tiers.Any(t => t is null)
+            ? throw new ArgumentException("A tiered margin model requires non-null tiers.", nameof(Tiers))
+            : new TieredMarginModel(Tiers.Select(t => new MarginTier(t.NotionalFrom, t.Initial, t.Maintenance))),
         _ => throw new ArgumentException($"'{Kind}' is not a margin model this engine has; it has '{Rate}' and '{Tiered}'.", nameof(Kind)),
     };
 }
