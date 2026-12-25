@@ -1,0 +1,529 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only BTCUSDT hourly trend pullback: EMA50 above EMA200 sets the trend, entry when the close reclaims EMA20 after a pullback with RSI14 between 45 and 65 and ATR14 between 0.3% and 2.5% of price. Stop 1.5xATR, target 2.5xATR (1.67R), 48-bar time stop, 0.5% risk per trade, one position at a time, 24-bar cooldown after every close, notional capped at 25% of balance.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaPullback:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "emaPullback:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiFloor:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiCap:a"
+    },
+    {
+      "from": "rsiFloor:out",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "rsiCap:out",
+      "to": "rsiOk:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volFloor:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volCap:a"
+    },
+    {
+      "from": "volFloor:out",
+      "to": "volOk:a"
+    },
+    {
+      "from": "volCap:out",
+      "to": "volOk:b"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "volOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entryGated:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryGated:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGated:b"
+    }
+  ],
+  "id": "nearauto13-volatility-ema-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "volatility-gate",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Volatility-gated EMA pullback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "emaPullback",
+      "params": {
+        "period": {
+          "$param": "emaPullback"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaTrend",
+      "params": {
+        "period": {
+          "$param": "emaTrend"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaSlow",
+      "params": {
+        "period": {
+          "$param": "emaSlow"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "rsiFloor",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "rsiLow"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiCap",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiHigh"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrRatio",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "atrPct",
+      "params": {
+        "op": "multiply",
+        "value": "100"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "volFloor",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "atrMinPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volCap",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "atrMaxPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDist",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "entryGated",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Pullback EMA (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "emaPullback",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Trend EMA (bars)",
+      "max": "200",
+      "min": "10",
+      "name": "emaTrend",
+      "step": "1",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "Slow EMA (bars)",
+      "max": "500",
+      "min": "50",
+      "name": "emaSlow",
+      "step": "1",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "RSI floor",
+      "max": "100",
+      "min": "0",
+      "name": "rsiLow",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "RSI cap",
+      "max": "100",
+      "min": "0",
+      "name": "rsiHigh",
+      "step": "1",
+      "type": "decimal",
+      "value": "65"
+    },
+    {
+      "label": "ATR floor (% of price)",
+      "max": "5",
+      "min": "0",
+      "name": "atrMinPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.3"
+    },
+    {
+      "label": "ATR cap (% of price)",
+      "max": "10",
+      "min": "0.1",
+      "name": "atrMaxPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Target (R, = 2.5 ATR at default stop)",
+      "max": "5",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.6667"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "500",
+      "min": "1",
+      "name": "timeStopBars",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after close (bars)",
+      "value": "24",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "trendUp",
+        "reclaim",
+        "rsiFloor",
+        "rsiCap",
+        "rsiOk",
+        "volFloor",
+        "volCap",
+        "volOk",
+        "entry",
+        "cooldown",
+        "entryGated"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
