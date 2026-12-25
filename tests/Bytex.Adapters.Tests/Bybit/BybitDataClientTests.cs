@@ -329,6 +329,24 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Unsupported_bar_interval_reports_subscription_failure_and_unsubscribes_without_throwing()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        CandleSeries unsupported = new(_perp, new SamplingRule(8, SamplingMethod.Hour, PriceType.Last));
+        SubscribeBars subscribe = Commands.Bars(unsupported);
+
+        await rig.Client.SubscribeAsync(subscribe, CancellationToken.None);
+
+        (SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.Same(subscribe, failed);
+        Assert.Contains("Bybit does not support", reason, StringComparison.Ordinal);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(unsupported, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+    }
+
+    [Fact]
     public async Task After_a_dropped_connection_all_topics_are_resubscribed_in_one_request()
     {
         await using Rig rig = await new Rig().ConnectAsync();
