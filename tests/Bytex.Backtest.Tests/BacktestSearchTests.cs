@@ -636,4 +636,27 @@ public sealed class BacktestSearchTests : IDisposable
 
         Assert.Contains("nothing to judge a candidate by", error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Validate_rejects_non_positive_parallelism_blank_paths_negative_strategy_and_partial_range_with_choices()
+    {
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with { MaxParallel = 0 }));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with { MaxParallel = -2 }));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with
+        {
+            Space = [new BacktestSearchParameter { Path = "   ", Choices = ["1"] }],
+        }));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with
+        {
+            Space = [new BacktestSearchParameter { Path = "tradeSize", Choices = ["1"], Strategy = -1 }],
+        }));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with
+        {
+            Space = [new BacktestSearchParameter { Path = "tradeSize", Choices = ["1", "2"], Min = 1m }],
+        }));
+        Assert.Throws<InvalidOperationException>(() => BacktestSearchPlanner.Validate(Search() with
+        {
+            Space = [new BacktestSearchParameter { Path = "tradeSize", Choices = ["1", "2"], Max = 5m }],
+        }));
+    }
 }
