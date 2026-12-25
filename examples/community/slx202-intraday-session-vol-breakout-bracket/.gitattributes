@@ -1,0 +1,2 @@
+# Preserve the exact bytes emitted by the Windows CLI, including the original line endings.
+result.json -text whitespace=cr-at-eol
