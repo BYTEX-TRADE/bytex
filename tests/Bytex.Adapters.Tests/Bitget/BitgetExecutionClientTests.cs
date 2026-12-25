@@ -1198,4 +1198,17 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Spot_reduce_only_order_is_rejected_before_submission()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Sell, rig.Qty(0.01m), rig.At(50_000m), reduceOnly: true);
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Empty(rig.Server.RequestsTo(SpotPlaceOrder));
+    }
 }
