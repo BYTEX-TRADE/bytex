@@ -140,4 +140,31 @@ public class MovingAverageConvergenceDivergenceTests
         Assert.Equal(1m, macd.Value);
         Assert.Equal(0.5m, macd.Signal);
     }
+
+    [Fact]
+    public void Macd_preserves_inner_emas_when_line_difference_overflows()
+    {
+        foreach (decimal sign in new[] { -1m, 1m })
+        {
+            // fast=1 (alpha=1), slow=9 (alpha=0.2), signal=3 (alpha=0.5).
+            MovingAverageConvergenceDivergence actual = new(1, 9, 3);
+            MovingAverageConvergenceDivergence expected = new(1, 9, 3);
+
+            actual.UpdateRaw(sign * -7e28m);
+            expected.UpdateRaw(sign * -7e28m);
+
+            // Next fast = sign*7e28 and slow = sign*-4.2e28 both fit, but fast - slow = sign*11.2e28 overflows decimal.
+            Assert.Throws<OverflowException>(() => actual.UpdateRaw(sign * 7e28m));
+            Assert.Equal((expected.Value, expected.Signal, expected.Histogram, expected.IsInitialized),
+                (actual.Value, actual.Signal, actual.Histogram, actual.IsInitialized));
+
+            foreach (decimal v in new[] { sign * -7e28m, sign * -6e28m, sign * -5e28m })
+            {
+                actual.UpdateRaw(v);
+                expected.UpdateRaw(v);
+                Assert.Equal((expected.Value, expected.Signal, expected.Histogram, expected.IsInitialized),
+                    (actual.Value, actual.Signal, actual.Histogram, actual.IsInitialized));
+            }
+        }
+    }
 }
