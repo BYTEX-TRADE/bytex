@@ -746,6 +746,33 @@ public sealed class BybitInverseAndOptionTests
         BybitExecRig.AssertBody(sent, "category=option;symbol=BTC-25JUN27-106000-P-USDT;side=Buy;qty=0.1", "reduceOnly");
     }
 
+    [Theory]
+    [InlineData("stop-market")]
+    [InlineData("stop-limit")]
+    [InlineData("market-if-touched")]
+    [InlineData("limit-if-touched")]
+    public async Task An_option_conditional_order_is_refused_locally_rather_than_sent_as_a_plain_order(string kind)
+    {
+        // This venue documents triggerPrice for its contract and spot markets only, and triggerDirection and
+        // triggerBy for linear and inverse only. Sent to the option market the same body is a plain Market or
+        // Limit order with fields the option market does not define, so it must never leave the client.
+        await using BybitExecRig rig = new(BybitProductType.Option);
+        rig.Routes.On("POST", "/v5/order/create", BybitPayloads.Envelope("""{"orderId":"1","orderLinkId":"x"}"""));
+        MarketKey id = rig.Instrument.Id;
+        Order order = kind switch
+        {
+            "stop-market" => rig.Orders.StopMarket(id, OrderSide.Sell, rig.Qty(0.1m), rig.Px(20_000m)),
+            "stop-limit" => rig.Orders.StopLimit(id, OrderSide.Sell, rig.Qty(0.1m), rig.Px(19_995m), rig.Px(20_000m)),
+            "market-if-touched" => rig.Orders.MarketIfTouched(id, OrderSide.Buy, rig.Qty(0.1m), rig.Px(20_000m)),
+            _ => rig.Orders.LimitIfTouched(id, OrderSide.Buy, rig.Qty(0.1m), rig.Px(20_005m), rig.Px(20_000m)),
+        };
+
+        await rig.SubmitAsync(order);
+
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/create").Select(r => r.Body));
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
     [Fact]
     public async Task An_inverse_fill_with_no_fee_currency_is_charged_in_the_coin_the_contract_settles_in()
     {
