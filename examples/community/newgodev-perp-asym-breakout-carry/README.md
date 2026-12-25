@@ -45,20 +45,20 @@ Crypto perpetual markets exhibit pronounced **directional asymmetry**: bull expa
 | **Expectancy** | **`+$225.39`** | — |
 | **Orders / Closed Positions** | `814` / **`407/407`** (`0` open, `151W/256L`, `37.1%` WR) | `410` positions |
 | **Commissions (`0.05%` taker/side)** | `$7,612.16` | — |
-| **Real 8h Funding (`6,699` events)** | **`$-7,011.94`** | `$0.00` (`0` events) |
+| **Real 8h Funding (`6,699` events)** | **`-$7,011.94`** | `$0.00` (`0` events) |
 | **Liquidations / Faulted Strategies** | **`0` / `0`** | `0` / `0` |
 
 ### Per-Asset, Side & Year-by-Year Breakdown (Reconciled from `result.json`)
 
 | Instrument | Closed Trades | Price PnL (post-fee, pre-funding) | Net Funding (`USDT`) | Net Combined (`USDT`) |
 | --- | ---: | ---: | ---: | ---: |
-| `BTCUSDT-PERP` | `103` | `+$18,524.41` | `$-2,876.78` | **`+$15,647.63`** |
-| `ETHUSDT-PERP` | `105` | `+$6,360.69` | `$-2,477.23` | **`+$3,883.46`** |
-| `SOLUSDT-PERP` | `99` | `+$33,300.49` | `$-2,156.59` | **`+$31,143.90`** |
+| `BTCUSDT-PERP` | `103` | `+$18,524.41` | `-$2,876.78` | **`+$15,647.63`** |
+| `ETHUSDT-PERP` | `105` | `+$6,360.69` | `-$2,477.23` | **`+$3,883.46`** |
+| `SOLUSDT-PERP` | `99` | `+$33,300.49` | `-$2,156.59` | **`+$31,143.90`** |
 | `BNBUSDT-PERP` | `100` | `+$33,547.04` | `+$498.65` | **`+$34,045.70`** |
 
 - **By Side (price PnL, post-fee, pre-funding):** **Long** `178` trades **`+$83,641.32`** · **Short** `229` trades **`+$8,091.31`** (both sides profitable!).
-- **By Exit Year (price PnL, post-fee, pre-funding):** `2022`: `$-350.21` · `2023`: `+$28,016.52` · `2024`: `+$29,329.83` · `2025`: `+$14,756.28` · `2026`: `+$19,980.21`
+- **By Exit Year (price PnL, post-fee, pre-funding):** `2022`: `-$350.21` · `2023`: `+$28,016.52` · `2024`: `+$29,329.83` · `2025`: `+$14,756.28` · `2026`: `+$19,980.21`
 - **Determinism:** Two independent runs produced **`0` diffs** across all `6` CSV files (`accounts.csv`, `equity_USDT.csv`, `fills.csv`, `funding.csv`, `orders.csv`, `positions.csv`; `fills.csv` SHA-256 prefix `99e9b445628dca13`) and identical canonical `result.json` (excluding `runStarted`, `runFinished`, `elapsedSeconds`).
 - **Committed LF `result.json` SHA-256:** `21c56c25d34da1faa907fff1f0b7148b774eba953abc0985281a067fc0c4a64a`
 
