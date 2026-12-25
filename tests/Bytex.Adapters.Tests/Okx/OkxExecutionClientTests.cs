@@ -397,6 +397,28 @@ public sealed class OkxExecutionClientTests
         Assert.True(Body(rig.LastOrder()).GetProperty("reduceOnly").GetBoolean());
     }
 
+    [Fact]
+    public async Task A_spot_order_never_sends_reduce_only_in_cash_mode()
+    {
+        await using Rig rig = new(OkxInstrumentType.Spot);
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", OrderPath, r => StubResponse.Json(OkxPayloads.OrderPlaced(Body(r).GetProperty("clOrdId").GetString()!)));
+
+        LimitOrder limitOrder = rig.Orders.Limit(_pair, OrderSide.Sell, rig.Instrument(_pair).MakeQuantity(0.01m), rig.Instrument(_pair).MakePrice(100m), reduceOnly: true);
+        await rig.SubmitAsync(limitOrder);
+
+        JsonElement limitBody = Body(rig.LastOrder());
+        Assert.Equal("cash", limitBody.GetProperty("tdMode").GetString());
+        Assert.False(limitBody.TryGetProperty("reduceOnly", out _));
+
+        MarketOrder marketOrder = rig.Orders.Market(_pair, OrderSide.Sell, rig.Instrument(_pair).MakeQuantity(0.01m), reduceOnly: true);
+        await rig.SubmitAsync(marketOrder);
+
+        JsonElement marketBody = Body(rig.LastOrder());
+        Assert.Equal("cash", marketBody.GetProperty("tdMode").GetString());
+        Assert.False(marketBody.TryGetProperty("reduceOnly", out _));
+    }
+
     // ----- what an order is refused for -----
 
     [Fact]
