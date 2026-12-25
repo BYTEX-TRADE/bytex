@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 
@@ -22,6 +22,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["ROC"] = p => new RateOfChange(Int(p, "period", RateOfChange.DefaultPeriod), PriceTypeOf(p)),
         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
         ["OBV"] = _ => new OnBalanceVolume(),
+        ["CHOP"] = p => new ChoppinessIndex(Int(p, "period", ChoppinessIndex.DefaultPeriod)),
         ["ATR"] = p => new AverageTrueRange(Int(p, "period", AverageTrueRange.DefaultPeriod)),
         ["BB"] = p => new BollingerBands(Int(p, "period", BollingerBands.DefaultPeriod), Dec(p, "k", BollingerBands.DefaultBandWidth), PriceTypeOf(p)),
         ["KC"] = p => new KeltnerChannel(Int(p, "period", KeltnerChannel.DefaultPeriod), Dec(p, "k", KeltnerChannel.DefaultBandWidth), Int(p, "atr", KeltnerChannel.DefaultAtrPeriod)),
@@ -69,3 +70,4 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
 
     private static ArgumentException Invalid(string key) => new($"Invalid value for indicator parameter '{key}'.", key);
 }
+
