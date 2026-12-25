@@ -1,0 +1,417 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys a volatility-squeeze breakout: while the Bollinger bands (20, 2 sigma) sit inside the Keltner channel (20, 1.5 ATR), the first close that crosses above the upper Bollinger band triggers a long entry, provided price is above the 100-bar EMA, ADX(14) is above 25 and RSI(14) is below 70. Position size is a fixed percent of the quote balance, with a stop below the Bollinger middle band; the exit targets 2R, trails to breakeven after 1R and time-stops after 240 bars. A 120-bar cooldown after each close keeps it from re-entering the same squeeze repeatedly.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bb:upper",
+      "to": "bbInsideTop:a"
+    },
+    {
+      "from": "kc:upper",
+      "to": "bbInsideTop:b"
+    },
+    {
+      "from": "bb:lower",
+      "to": "bbInsideBottom:a"
+    },
+    {
+      "from": "kc:lower",
+      "to": "bbInsideBottom:b"
+    },
+    {
+      "from": "bbInsideTop:out",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "bbInsideBottom:out",
+      "to": "squeeze:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "release:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "release:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "release:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bb:middle",
+      "to": "buy:stop"
+    },
+    {
+      "from": "bb:middle",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "strongTrend:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "notOverbought:a"
+    },
+    {
+      "from": "strongTrend:out",
+      "to": "filters:a"
+    },
+    {
+      "from": "notOverbought:out",
+      "to": "filters:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "filters:c"
+    },
+    {
+      "from": "filters:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "entry:a"
+    }
+  ],
+  "id": "eric00712-squeeze-release",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "volatility",
+      "squeeze",
+      "breakout",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Squeeze release with trend filter",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": {
+          "$param": "bbK"
+        },
+        "period": {
+          "$param": "bbPeriod"
+        }
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "kc",
+      "params": {
+        "atrPeriod": 10,
+        "k": {
+          "$param": "kcK"
+        },
+        "period": {
+          "$param": "bbPeriod"
+        }
+      },
+      "type": "ind.keltner"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "bbInsideTop",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "bbInsideBottom",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.all"
+    },
+    {
+      "id": "release",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "positionPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "strongTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "25"
+      }
+    },
+    {
+      "id": "notOverbought",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "70"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 120,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "filters",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bollinger period (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "bbPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Bollinger width (sigma)",
+      "max": "4",
+      "min": "1",
+      "name": "bbK",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Keltner width (ATR)",
+      "max": "4",
+      "min": "0.5",
+      "name": "kcK",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "300",
+      "min": "10",
+      "name": "trendPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "Position size (% of balance)",
+      "max": "50",
+      "min": "1",
+      "name": "positionPct",
+      "step": "1",
+      "type": "decimal",
+      "value": "5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "bbInsideTop",
+        "bbInsideBottom",
+        "squeeze",
+        "release",
+        "uptrend",
+        "entry",
+        "strongTrend",
+        "notOverbought",
+        "filters"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
