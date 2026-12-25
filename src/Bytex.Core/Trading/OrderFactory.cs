@@ -260,11 +260,11 @@ public sealed class OrderFactory
             OrderParams entryParams = Params(marketKey, side, quantity, timeInForce, entryPostOnly, false, quoteQuantity, emulationTrigger, null, ContingencyType.Oto, listId, [slId, tpId], null, entryOrderScheduleId, entryOrderScheduleParams, null, entryTags, entryId);
             Order entry = entryType switch
             {
-                OrderType.Market => MarketOrder.Create(entryParams with { TimeInForce = timeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : timeInForce }),
+                OrderType.Market => MarketOrder.Create(entryParams with { PostOnly = false, TimeInForce = timeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose ? TimeInForce.Gtc : timeInForce }),
                 OrderType.Limit => LimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Limit entry requires a price.", nameof(entryPrice)), expireTime),
                 OrderType.StopLimit => StopLimitOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("Stop-limit entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("Stop-limit entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
                 OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(entryParams, entryPrice ?? throw new ArgumentException("LIT entry requires a price.", nameof(entryPrice)), entryTriggerPrice ?? throw new ArgumentException("LIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
-                OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(entryParams, entryTriggerPrice ?? throw new ArgumentException("MIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
+                OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(entryParams with { PostOnly = false }, entryTriggerPrice ?? throw new ArgumentException("MIT entry requires a trigger price.", nameof(entryTriggerPrice)), TriggerType.Default, expireTime),
                 _ => throw new ArgumentException($"Entry order type {entryType} is not supported for bracket orders.", nameof(entryType)),
             };
 
@@ -282,7 +282,7 @@ public sealed class OrderFactory
             {
                 OrderType.Limit => LimitOrder.Create(tpParams, takeProfitPrice, expireTime),
                 OrderType.LimitIfTouched => LimitIfTouchedOrder.Create(tpParams, takeProfitPrice, takeProfitPrice, TriggerType.Default, expireTime),
-                OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(tpParams, takeProfitPrice, TriggerType.Default, expireTime),
+                OrderType.MarketIfTouched => MarketIfTouchedOrder.Create(tpParams with { PostOnly = false }, takeProfitPrice, TriggerType.Default, expireTime),
                 _ => throw new ArgumentException($"Take-profit order type {takeProfitType} is not supported for bracket orders.", nameof(takeProfitType)),
             };
 

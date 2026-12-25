@@ -356,4 +356,25 @@ public class OrderFactoryTests
         Assert.EndsWith("-1", owner.GenerateOrderListId().Value, StringComparison.Ordinal);
         Assert.EndsWith("-1", owner.GenerateClientOrderId().Value, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Bracket_clears_post_only_on_market_and_market_if_touched_legs()
+    {
+        OrderFactory factory = NewFactory(out _);
+
+        OrderList mitTakeProfit = factory.BracketOrder(
+            TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"),
+            entryType: OrderType.Market, takeProfitType: OrderType.MarketIfTouched, entryPostOnly: true);
+
+        Assert.False(Assert.IsType<MarketOrder>(mitTakeProfit.Orders[0]).IsPostOnly);
+        Assert.False(Assert.IsType<MarketIfTouchedOrder>(mitTakeProfit.Orders[2]).IsPostOnly);
+
+        OrderList mitEntry = factory.BracketOrder(
+            TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"),
+            entryTriggerPrice: Price.Parse("49500.00"), entryType: OrderType.MarketIfTouched,
+            takeProfitType: OrderType.Limit, entryPostOnly: true);
+
+        Assert.False(Assert.IsType<MarketIfTouchedOrder>(mitEntry.Orders[0]).IsPostOnly);
+        Assert.True(Assert.IsType<LimitOrder>(mitEntry.Orders[2]).IsPostOnly);
+    }
 }
