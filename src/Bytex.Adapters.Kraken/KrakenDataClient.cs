@@ -534,6 +534,11 @@ public sealed class KrakenDataClient : DataClientBase
         {
             decimal price = level.Dec("price");
             decimal qty = level.Dec("qty");
+            if (price <= 0m)
+            {
+                continue;
+            }
+
             if (qty <= 0m)
             {
                 side.Remove(price);
