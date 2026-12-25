@@ -1,0 +1,557 @@
+{
+  "schemaVersion": "2.0",
+  "id": "floor-absorption",
+  "name": "Floor Absorption",
+  "description": "Long-only BTCUSDT spot reversion from a weekly floor sweep to range fair value. Buys a 1h candle that pierces below the prior 168h range low and closes back above it with volume at or above baseline and a contained spread relative to ATR (effort-vs-result absorption), in a daily pullback context (close below daily EMA), only when the distance up to the range midpoint is at least minRR times the stop distance. Atomic bracket (OCO stop below sweep low minus ATR buffer, limit target at range midpoint), fixed balance-share position sizing, and a 24-hour cooldown after losing trades.",
+  "metadata": {
+    "tags": [
+      "absorption",
+      "effort-vs-result",
+      "weekly-low-sweep",
+      "mean-reversion",
+      "bracket-oco",
+      "long-only",
+      "spot"
+    ],
+    "createdWith": "hand-written",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "bear"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "hourly",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "daily",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Prior floor range lookback (1h bars, 168 = 7 days)",
+      "value": "168",
+      "min": "24",
+      "max": "720",
+      "step": "24"
+    },
+    {
+      "name": "volLookback",
+      "type": "int",
+      "label": "Volume z-score baseline window (1h bars)",
+      "value": "336",
+      "min": "24",
+      "max": "2160",
+      "step": "24"
+    },
+    {
+      "name": "minVolZ",
+      "type": "decimal",
+      "label": "Minimum volume z-score (-10 disables gate)",
+      "value": "0",
+      "min": "-10",
+      "max": "5",
+      "step": "0.5"
+    },
+    {
+      "name": "minClosePos",
+      "type": "decimal",
+      "label": "Minimum close position inside bar range (0 disables)",
+      "value": "0.5",
+      "min": "0",
+      "max": "1",
+      "step": "0.05"
+    },
+    {
+      "name": "maxSpreadAtr",
+      "type": "decimal",
+      "label": "Max bar spread / ATR14 containment ratio (100 = disables)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "100",
+      "step": "0.1"
+    },
+    {
+      "name": "trendDays",
+      "type": "int",
+      "label": "Daily EMA period for pullback context (close < EMA)",
+      "value": "100",
+      "min": "10",
+      "max": "300",
+      "step": "10"
+    },
+    {
+      "name": "minRR",
+      "type": "decimal",
+      "label": "Minimum reward-to-risk to range midpoint (0 disables)",
+      "value": "2",
+      "min": "0",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "stopAtrBuffer",
+      "type": "decimal",
+      "label": "ATR14 buffer below sweep low for stop price",
+      "value": "1.25",
+      "min": "0",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "positionPct",
+      "type": "decimal",
+      "label": "Position notional as % of free quote balance",
+      "value": "25",
+      "min": "5",
+      "max": "50",
+      "step": "5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown in 1h bars after a losing close",
+      "value": "24",
+      "min": "1",
+      "max": "168",
+      "step": "12"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "hours",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "hourly"
+      }
+    },
+    {
+      "id": "days",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "daily"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "volLookback"
+        }
+      }
+    },
+    {
+      "id": "pullbackEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendDays"
+        }
+      }
+    },
+    {
+      "id": "barSpan",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "closeMinusLow",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "closePos",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "spreadAtr",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "buffer",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtrBuffer"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "reward",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "riskDist",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "rr",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "isPierce",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "isReclaim",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "closeStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minClosePos"
+        }
+      }
+    },
+    {
+      "id": "volumeBase",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minVolZ"
+        }
+      }
+    },
+    {
+      "id": "spreadContained",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxSpreadAtr"
+        }
+      }
+    },
+    {
+      "id": "inPullback",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "goodRR",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minRR"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "readyAll",
+      "type": "cond.all"
+    },
+    {
+      "id": "floorGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "envGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "enterGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "enter",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "positionPct"
+          }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "hours:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "hours:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "hours:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "days:bars",
+      "to": "pullbackEma:bars"
+    },
+    {
+      "from": "hours:high",
+      "to": "barSpan:a"
+    },
+    {
+      "from": "hours:low",
+      "to": "barSpan:b"
+    },
+    {
+      "from": "hours:close",
+      "to": "closeMinusLow:a"
+    },
+    {
+      "from": "hours:low",
+      "to": "closeMinusLow:b"
+    },
+    {
+      "from": "closeMinusLow:value",
+      "to": "closePos:a"
+    },
+    {
+      "from": "barSpan:value",
+      "to": "closePos:b"
+    },
+    {
+      "from": "barSpan:value",
+      "to": "spreadAtr:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "spreadAtr:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "buffer:a"
+    },
+    {
+      "from": "hours:low",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "buffer:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "range:mid",
+      "to": "reward:a"
+    },
+    {
+      "from": "hours:close",
+      "to": "reward:b"
+    },
+    {
+      "from": "hours:close",
+      "to": "riskDist:a"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "riskDist:b"
+    },
+    {
+      "from": "reward:value",
+      "to": "rr:a"
+    },
+    {
+      "from": "riskDist:value",
+      "to": "rr:b"
+    },
+    {
+      "from": "hours:low",
+      "to": "isPierce:a"
+    },
+    {
+      "from": "range:low",
+      "to": "isPierce:b"
+    },
+    {
+      "from": "hours:close",
+      "to": "isReclaim:a"
+    },
+    {
+      "from": "range:low",
+      "to": "isReclaim:b"
+    },
+    {
+      "from": "closePos:value",
+      "to": "closeStrong:a"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volumeBase:a"
+    },
+    {
+      "from": "spreadAtr:value",
+      "to": "spreadContained:a"
+    },
+    {
+      "from": "hours:close",
+      "to": "inPullback:a"
+    },
+    {
+      "from": "pullbackEma:value",
+      "to": "inPullback:b"
+    },
+    {
+      "from": "rr:value",
+      "to": "goodRR:a"
+    },
+    {
+      "from": "range:ready",
+      "to": "readyAll:a"
+    },
+    {
+      "from": "volZ:ready",
+      "to": "readyAll:b"
+    },
+    {
+      "from": "pullbackEma:ready",
+      "to": "readyAll:c"
+    },
+    {
+      "from": "atr:ready",
+      "to": "readyAll:d"
+    },
+    {
+      "from": "isPierce:out",
+      "to": "floorGate:a"
+    },
+    {
+      "from": "isReclaim:out",
+      "to": "floorGate:b"
+    },
+    {
+      "from": "closeStrong:out",
+      "to": "floorGate:c"
+    },
+    {
+      "from": "spreadContained:out",
+      "to": "floorGate:d"
+    },
+    {
+      "from": "inPullback:out",
+      "to": "envGate:a"
+    },
+    {
+      "from": "volumeBase:out",
+      "to": "envGate:b"
+    },
+    {
+      "from": "goodRR:out",
+      "to": "envGate:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "envGate:d"
+    },
+    {
+      "from": "floorGate:out",
+      "to": "enterGate:a"
+    },
+    {
+      "from": "envGate:out",
+      "to": "enterGate:b"
+    },
+    {
+      "from": "readyAll:out",
+      "to": "enterGate:c"
+    },
+    {
+      "from": "enterGate:out",
+      "to": "enter:trigger"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "enter:stop"
+    },
+    {
+      "from": "range:mid",
+      "to": "enter:target"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "floor-absorption",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "probSlippage": 1,
+      "fillModelSeed": 7,
+      "barExecution": "OhlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./floor-absorption-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./floor-absorption-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Floor absorption",
+      "payload": {
+        "documentPath": "examples/community/jiumeng55-floor-absorption/strategy.json",
+        "strategyId": "FloorAbsorption-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
