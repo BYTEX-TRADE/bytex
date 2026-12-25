@@ -182,8 +182,27 @@ public sealed record RiskLimit
 
     private sealed class Converter : JsonConverter<RiskLimit>
     {
-        public override RiskLimit? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.Null ? null : Parse(reader.GetString()!);
+        public override RiskLimit? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                return null;
+            }
+
+            if (reader.TokenType != JsonTokenType.String)
+            {
+                throw new JsonException($"Expected a string for {nameof(RiskLimit)}.");
+            }
+
+            try
+            {
+                return Parse(reader.GetString()!);
+            }
+            catch (Exception e) when (e is FormatException or ArgumentException or OverflowException)
+            {
+                throw new JsonException($"Invalid {nameof(RiskLimit)}: {e.Message}", e);
+            }
+        }
 
         public override void Write(Utf8JsonWriter writer, RiskLimit value, JsonSerializerOptions options) =>
             writer.WriteStringValue(value.ToString());
