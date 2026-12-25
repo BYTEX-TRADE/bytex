@@ -601,8 +601,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             ["cl_ord_id"] = order.ClientOrderId.Value,
         };
 
-        if (order.Type == Core.Model.OrderType.Limit && order.DisplayQuantity is { } display)
+        if (order.DisplayQuantity is { } display)
         {
+            if (order.Type != Core.Model.OrderType.Limit)
+            {
+                throw new NotSupportedException($"Kraken spot supports DisplayQuantity (iceberg) only on plain Limit orders, not {order.Type}.");
+            }
+
             form["ordertype"] = "iceberg";
             form["displayvol"] = Json.Fmt(display.Value);
         }
