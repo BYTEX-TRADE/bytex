@@ -15,6 +15,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["EMA"] = p => new ExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["WMA"] = p => new WeightedMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["DEMA"] = p => new DoubleExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
+        ["T3"] = p => new TillsonT3(Int(p, "period", TillsonT3.DefaultT3Period), Dec(p, "volumeFactor", TillsonT3.DefaultVolumeFactor), PriceTypeOf(p)),
         ["HMA"] = p => new HullMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["VWAP"] = _ => new VolumeWeightedAveragePrice(),
         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
