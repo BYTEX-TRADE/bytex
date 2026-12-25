@@ -166,8 +166,17 @@ public sealed class NodeStore : IAsyncDisposable
     /// </summary>
     public async Task FlushAsync(TimeSpan? timeout = null)
     {
+        TimeSpan effective = timeout ?? DefaultFlushTimeout;
+        if (effective < TimeSpan.Zero && effective != Timeout.InfiniteTimeSpan)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Flush timeout cannot be negative.");
+        }
+
         long target = Interlocked.Read(ref _enqueued);
-        DateTime deadline = DateTime.UtcNow + (timeout ?? DefaultFlushTimeout);
+        DateTime now = DateTime.UtcNow;
+        DateTime deadline = effective == Timeout.InfiniteTimeSpan || effective > DateTime.MaxValue - now
+            ? DateTime.MaxValue
+            : now + effective;
         while (Interlocked.Read(ref _written) + Interlocked.Read(ref _dropped) < target && DateTime.UtcNow < deadline)
         {
             await Task.Delay(FlushPoll).ConfigureAwait(false);
