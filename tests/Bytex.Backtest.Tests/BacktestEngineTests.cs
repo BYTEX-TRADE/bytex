@@ -404,6 +404,36 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void End_with_paper_close_flattens_external_orders_and_positions()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { BypassRisk = true });
+        sim.Quote(1000, 100m, 100m)
+            .At(1500, s =>
+            {
+                Core.Trading.OrderFactory external = new(sim.Engine.TradingRuntime.ModuleHostId, StrategyId.External, sim.Engine.Clock);
+                MarketOrder entry = external.Market(sim.Id, OrderSide.Buy, sim.Qty(1m));
+                LimitOrder resting = external.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90m));
+                sim.Engine.Cache.AddOrder(entry);
+                sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.OrderPolicyExecute,
+                    new SubmitOrder(sim.Engine.TradingRuntime.ModuleHostId, StrategyId.External, entry, null, null, null, Guid.NewGuid(), s.Now));
+                sim.Engine.Cache.AddOrder(resting);
+                sim.Engine.TradingRuntime.MessageBus.Send(Endpoints.OrderPolicyExecute,
+                    new SubmitOrder(sim.Engine.TradingRuntime.ModuleHostId, StrategyId.External, resting, null, null, null, Guid.NewGuid(), s.Now));
+            })
+            .Quote(2000, 105m, 105m);
+
+        sim.Engine.Run(streaming: true);
+        Assert.Single(sim.Engine.Cache.PositionsOpen(strategyId: StrategyId.External));
+        Assert.Single(sim.Engine.Cache.OrdersOpen(strategyId: StrategyId.External));
+
+        sim.Engine.EndWithPaperClose();
+
+        Assert.Empty(sim.Engine.Cache.PositionsOpen());
+        Assert.Empty(sim.Engine.Cache.OrdersOpen());
+        Assert.True(sim.Engine.GetResult().ClosePositionsAtEnd);
+    }
+
+    [Fact]
     public void The_final_mark_includes_orders_from_timers_after_the_last_tick()
     {
         using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(new Money(7m, Currencies.USDT)) });
