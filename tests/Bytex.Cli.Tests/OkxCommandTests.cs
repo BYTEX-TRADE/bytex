@@ -314,4 +314,17 @@ public sealed class OkxCommandTests
         // And nothing was sent, so an incomplete key never reaches the venue.
         Assert.Empty(requests);
     }
+
+    [Theory]
+    [InlineData("""{"code":"0","msg":"","data":[]}""")]
+    [InlineData("""{"code":"0","msg":"","data":[null]}""")]
+    public async Task An_empty_or_non_object_OKX_account_config_response_fails_instead_of_reporting_key_accepted(string payload)
+    {
+        (CliResult cli, JsonElement json, _) = await VerifyAsync(r => OkxKey(r, payload));
+
+        Assert.Equal(1, cli.ExitCode);
+        Assert.False(json.GetProperty("ok").GetBoolean());
+        Assert.Equal("venue_error", json.GetProperty("failure").GetProperty("code").GetString());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("facts").ValueKind);
+    }
 }

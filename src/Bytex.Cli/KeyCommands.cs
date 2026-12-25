@@ -469,6 +469,11 @@ internal static class KeyCommands
     {
         using OkxHttp http = new(new OkxDataClientConfig { BaseUrlHttp = baseUrl }, loggerFactory.CreateLogger("okx"), requireCredentials: true);
         JsonElement config = First(await http.GetSignedAsync("/api/v5/account/config", null, ct).ConfigureAwait(false));
+        if (config.ValueKind != JsonValueKind.Object)
+        {
+            report.Fail("auth", new Failure("venue_error", null, null, "OKX returned no account configuration record."));
+            return;
+        }
 
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"key for account {Mask(Field(config, "uid"))}, account level {Field(config, "acctLv")}"));
