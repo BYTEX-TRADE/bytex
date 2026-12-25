@@ -396,11 +396,24 @@ public sealed class TrackedOrder
     public void Load(JsonElement state)
     {
         Id = null;
+        SubmittedAt = 0;
+        IsWorking = false;
         PositionId = null;
         FillPrice = null;
-        PendingSubmitted = PendingRejected = false;
-        PendingFilled = state.TryGetProperty("pendingFilled", out JsonElement pending) && pending.ValueKind == JsonValueKind.True;
+        PendingSubmitted = PendingFilled = PendingRejected = false;
         LastReason = null;
+        IsWorked = false;
+        WorkedQuantity = 0m;
+        FilledQuantity = 0m;
+        FilledValue = 0m;
+        WorkedUntil = null;
+
+        if (state.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        PendingFilled = state.TryGetProperty("pendingFilled", out JsonElement pending) && pending.ValueKind == JsonValueKind.True;
         if (state.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String)
         {
             Id = new ClientOrderId(id.GetString()!);
