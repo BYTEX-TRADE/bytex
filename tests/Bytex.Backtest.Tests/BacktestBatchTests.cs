@@ -601,6 +601,25 @@ public sealed class BacktestBatchTests : IDisposable
             rows.Single(r => r.Parameters == "tradeSize=4").TotalPnl);
     }
 
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("../escape")]
+    [InlineData("sub/batch")]
+    public async Task An_invalid_batch_report_name_is_refused_before_any_run_executes(string reportName)
+    {
+        await WriteCatalogAsync();
+        string output = Path.Combine(_root, "bad-report-name");
+        BacktestBatchConfig batch = new()
+        {
+            Run = Run("bad", output: output),
+            ReportName = reportName,
+            Sweeps = [new BacktestSweep { Path = "tradeSize", Values = ["1", "2"] }],
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Node().RunBatchAsync(batch));
+        Assert.False(Directory.Exists(output));
+    }
+
     private static string Fingerprint(BacktestBatch batch) => string.Join(
         " | ",
         batch.Runs.Select(r => $"{r.Index} {r.Instrument} {r.ParameterText} {r.Result?.TotalOrders} {r.Result?.Currencies.FirstOrDefault(c => c.Currency.Equals(Currencies.USDT))?.TotalPnl}"));
