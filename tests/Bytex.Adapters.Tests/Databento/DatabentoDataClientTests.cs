@@ -48,6 +48,45 @@ public sealed class DatabentoDataClientTests
         Assert.Contains("start=1704067200000000000", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_inverted_or_future_window_is_answered_empty_without_asking_the_vendor()
+    {
+        // No bar can close inside a window whose start is past its end or past now, so the answer is empty
+        // and this vendor bills per byte for being asked. An inverted range is refused outright, which
+        // turned that empty answer into an error; a start one nanosecond past the end bought a download
+        // that filtered to nothing. The last call gives no key at all: an empty window needs no credential.
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", BarsCsv).Handle);
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        const long close = 1_704_067_260_000_000_000;
+        long day = 86_400L * UnixNanos.NanosPerSecond;
+        var future = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow.AddDays(1));
+        Assert.Empty(await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            new UnixNanos(close + 1), new UnixNanos(close), apiKey: "test-key", baseUrl: server.HttpBase));
+        Assert.Empty(await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            new UnixNanos(close + day), new UnixNanos(close), apiKey: "test-key", baseUrl: server.HttpBase));
+        Assert.Empty(await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            future, apiKey: "test-key", baseUrl: server.HttpBase));
+        Assert.Empty(await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            future, new UnixNanos(future.Value + day), apiKey: "test-key", baseUrl: server.HttpBase));
+        Assert.Empty(await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            new UnixNanos(close + 1), new UnixNanos(close), baseUrl: server.HttpBase));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task A_window_of_one_instant_still_asks_for_the_bar_closing_there()
+    {
+        // Start exactly at the end is not an empty window: the bar that closes at that instant belongs to
+        // it, so the guard above must not swallow this case along with the inverted ones.
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", BarsCsv).Handle);
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        const long close = 1_704_067_260_000_000_000;
+        var bars = await DatabentoHistory.FetchBarsAsync(Future(), series, "ESZ4", "GLBX.MDP3",
+            new UnixNanos(close), new UnixNanos(close), apiKey: "test-key", baseUrl: server.HttpBase);
+        Assert.Equal(close, Assert.Single(bars).EventTime.Value);
+        Assert.Single(server.Requests);
+    }
+
     [Theory]
     [InlineData(PriceType.Bid)]
     [InlineData(PriceType.Ask)]

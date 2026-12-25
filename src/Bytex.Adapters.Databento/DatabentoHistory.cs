@@ -49,8 +49,19 @@ public static class DatabentoHistory
         ArgumentException.ThrowIfNullOrWhiteSpace(dataset);
 
         string schema = DatabentoDataClient.SchemaFor(candleSeries);
-        string key = Secrets.Require(apiKey, DatabentoDataClient.EnvApiKey);
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
+
+        // A window no bar can close inside - its start past its end, or past now - is empty by the shared
+        // rule, and is answered here rather than by the vendor. This vendor bills per byte and refuses an
+        // inverted range outright, so asking anyway either buys a download that filters to nothing or
+        // turns an empty answer into an error. Before the key is read, too: an empty window needs no
+        // credential to answer. A start exactly at the end is not empty - the bar closing there belongs.
+        if (start is { } windowStart && windowStart.Value > Math.Min((end ?? now).Value, now.Value))
+        {
+            return [];
+        }
+
+        string key = Secrets.Require(apiKey, DatabentoDataClient.EnvApiKey);
 
         // This vendor answers a range rather than a page, so what it returns is the window asked for. The shared
         // rule is still asked what to take, because a caller giving a limit with no start means the NEWEST that many
