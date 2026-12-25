@@ -437,7 +437,10 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("index")), ts, Clock.Timestamp));
         }
 
-        if (d.Has("relative_funding_rate"))
+        // The venue leaves the funding fields out when they are zero, and every ticker message carries every other
+        // field. So on a perpetual a missing rate IS a rate of zero; skipping it would leave the last non-zero rate
+        // standing as the current one.
+        if (d.Has("relative_funding_rate") || instrument.InstrumentClass == InstrumentClass.Swap)
         {
             HandleData(new FundingRateUpdate(
                 instrument.Id,
