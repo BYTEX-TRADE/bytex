@@ -376,9 +376,14 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             decimal size = Dec(row[amount]);
-            if (size <= 0m)
+            if (size < 0m)
             {
-                break;
+                throw new FormatException($"Negative Tardis book snapshot size '{row[amount]}'.");
+            }
+
+            if (size == 0m)
+            {
+                continue;
             }
 
             levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), QuantityOf(instrument, size)));

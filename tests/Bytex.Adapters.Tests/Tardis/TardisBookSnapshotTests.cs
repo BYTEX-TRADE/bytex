@@ -282,6 +282,44 @@ public sealed class TardisBookSnapshotTests
         }
     }
 
+    [Fact]
+    public async Task Zero_size_level_is_skipped_without_truncating_deeper_levels_and_negative_size_is_rejected()
+    {
+        DateOnly day = new(2024, 3, 1);
+        string zeroSlotRow =
+            "binance-futures,BTCUSDT,1709251200407000,1709251200407400," +
+            "61208.0,1.0,61207.9,2.0," +
+            "61209.0,0,61206.9,0," +
+            "61210.0,3.5,61205.9,4.5";
+        (LoopbackServer server, TardisDataClient client, TestTradingRuntime tradingRuntime) = Rig(day, Gzip(Header(), zeroSlotRow));
+        await using (server)
+        {
+            using (tradingRuntime)
+            {
+                OrderBookDepth book = Assert.IsType<OrderBookDepth>(Assert.Single(
+                    await client.LoadBookSnapshotsAsync(_btc, Start(day), End(day), 10, CancellationToken.None)));
+
+                Assert.Equal(new[] { 61208.0m, 61210.0m }, book.Asks.Select(l => l.Price.Value));
+                Assert.Equal(new[] { 1.0m, 3.5m }, book.Asks.Select(l => l.Size.Value));
+                Assert.Equal(new[] { 61207.9m, 61205.9m }, book.Bids.Select(l => l.Price.Value));
+                Assert.Equal(new[] { 2.0m, 4.5m }, book.Bids.Select(l => l.Size.Value));
+            }
+        }
+
+        string negativeRow =
+            "binance-futures,BTCUSDT,1709251200407000,1709251200407400," +
+            "61208.0,-1.0,61207.9,2.0";
+        (LoopbackServer badServer, TardisDataClient badClient, TestTradingRuntime badRuntime) = Rig(day, Gzip(Header(), negativeRow));
+        await using (badServer)
+        {
+            using (badRuntime)
+            {
+                await Assert.ThrowsAsync<FormatException>(() =>
+                    badClient.LoadBookSnapshotsAsync(_btc, Start(day), End(day), 10, CancellationToken.None));
+            }
+        }
+    }
+
     /// <summary>
     /// Three rows of the vendor's own <c>book_snapshot_25</c> for 2024-03-01, checked in beside these tests. A
     /// trimmed slice of the real thing, because a fixture this repository builds itself can only prove that it
