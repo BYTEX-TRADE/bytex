@@ -727,9 +727,15 @@ public sealed class DocumentValidator
         // is nothing to hunt for.
         if (raw is { ValueKind: JsonValueKind.Object } obj)
         {
+            HashSet<string> seen = new(StringComparer.Ordinal);
             foreach (JsonProperty prop in obj.EnumerateObject())
             {
-                if (specs.All(s => !string.Equals(s.Name, prop.Name, StringComparison.Ordinal)))
+                if (!seen.Add(prop.Name))
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid,
+                        $"Node '{nodeId}' sets '{prefix}{prop.Name}' more than once.", nodeId));
+                }
+                else if (specs.All(s => !string.Equals(s.Name, prop.Name, StringComparison.Ordinal)))
                 {
                     f.Add(new Finding(
                         FindingLevel.Block,
