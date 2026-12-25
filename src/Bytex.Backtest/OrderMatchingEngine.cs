@@ -1129,6 +1129,7 @@ internal sealed class OrderMatchingEngine
                 return;
             }
 
+            _takingLimits.Add(order.ClientOrderId);
             Take(order, trigger, price);
         }
         else if (order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)

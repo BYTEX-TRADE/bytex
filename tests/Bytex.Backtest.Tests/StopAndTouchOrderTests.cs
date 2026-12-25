@@ -201,4 +201,23 @@ public sealed class StopAndTouchOrderTests
         Assert.Equal(sim.Px(100.60m), fill.LastPx);
         Assert.Equal(LiquiditySide.Taker, fill.LiquiditySide);
     }
+
+    [Fact]
+    public void Bar_triggered_stop_limit_remainder_keeps_taking_at_crossing_market_price()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m });
+        StopLimitOrder? order = null;
+        sim.Bar(1000, 100.00m, 100.00m, 100.00m, 100.00m, volume: 10m)
+            .At(1500, s => order = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(110.00m), sim.Px(105.00m))))
+            .Bar(2000, 100.00m, 112.00m, 100.00m, 106.00m, volume: 10m)
+            .Bar(3000, 106.00m, 106.00m, 106.00m, 106.00m, volume: 10m)
+            .Run();
+
+        IReadOnlyList<OrderFilled> fills = sim.Fills(order!);
+        Assert.Equal(2, fills.Count);
+        Assert.Equal(sim.Px(105.00m), fills[0].LastPx);
+        Assert.Equal(LiquiditySide.Taker, fills[0].LiquiditySide);
+        Assert.Equal(sim.Px(106.00m), fills[1].LastPx);
+        Assert.Equal(LiquiditySide.Taker, fills[1].LiquiditySide);
+    }
 }
