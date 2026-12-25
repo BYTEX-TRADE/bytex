@@ -305,4 +305,34 @@ public sealed class ConditionalMatchingTests
         Assert.Equal(1m, fill.LastQty.Value);
         Assert.Equal(OrderStatus.Filled, order.Status);
     }
+
+    [Fact]
+    public void Bid_ask_stop_does_not_fall_back_to_stale_last_trade_on_one_sided_book()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        StopMarketOrder? order = null;
+        OrderBookDeltas askOnly = new(
+            sim.Id,
+            [
+                new OrderBookDelta(sim.Id, BookAction.Clear, new BookOrder(OrderSide.Buy, sim.Px(100m), sim.Qty(0m), 0UL), RecordFlags.None, 1200UL, Scripted.Ms(1200), Scripted.Ms(1200)),
+                new OrderBookDelta(sim.Id, BookAction.Add, new BookOrder(OrderSide.Sell, sim.Px(100.1m), sim.Qty(3m), 1201UL), RecordFlags.Last, 1200UL, Scripted.Ms(1200), Scripted.Ms(1200)),
+            ],
+            RecordFlags.Last,
+            1200UL,
+            Scripted.Ms(1200),
+            Scripted.Ms(1200));
+
+        sim.Trade(1000, 98m)
+            .BookSnapshot(1100, 100m, 100.1m, 3m, 1)
+            .At(1150, s => order = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(99m), TriggerType.BidAsk)));
+        sim.Engine.AddData([askOnly]);
+        sim.At(1500, s => s.Note("status " + order!.Status))
+            .BookSnapshot(2000, 98.5m, 98.6m, 3m, 1)
+            .Run();
+
+        Assert.Contains("1500|status Accepted", sim.Strategy.Journal);
+        OrderFilled fill = sim.SingleFill(order!);
+        Assert.Equal(Scripted.Ms(2000), fill.EventTime);
+        Assert.Equal(sim.Px(98.5m), fill.LastPx);
+    }
 }
