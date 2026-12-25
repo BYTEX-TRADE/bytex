@@ -1665,6 +1665,7 @@ internal sealed class OrderMatchingEngine
         TriggerType.MarkPrice => _mark,
         TriggerType.IndexPrice => _index,
         TriggerType.LastPrice => _last,
+        TriggerType.BidAsk => side == OrderSide.Buy ? _ask : _bid,
         _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
     };
 
