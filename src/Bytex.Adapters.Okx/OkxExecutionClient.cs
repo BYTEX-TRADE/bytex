@@ -490,7 +490,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         if (all.Count > 0)
         {
-            GenerateAccountState(all, [], reported: true, account.Filled("uTime") ? account.Ms("uTime") : Clock.Timestamp,
+            GenerateAccountState(all, [], reported: true, account.Long("uTime") > 0 ? account.Ms("uTime") : Clock.Timestamp,
                 defaultLeverage: IsSpot ? null : _config.Leverage);
         }
     }
@@ -1088,7 +1088,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
         };
 
-        UnixNanos created = o.Filled("cTime") ? o.Ms("cTime") : Clock.Timestamp;
+        UnixNanos created = o.Long("cTime") > 0 ? o.Ms("cTime") : Clock.Timestamp;
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
@@ -1110,7 +1110,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             size,
             filled,
             created,
-            o.Filled("uTime") ? o.Ms("uTime") : created,
+            o.Long("uTime") > 0 ? o.Ms("uTime") : created,
             Clock.Timestamp,
             Guid.NewGuid(),
             ordType != "market" && price > 0m ? instrument.MakePrice(price) : null,
