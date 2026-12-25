@@ -91,6 +91,49 @@ public sealed class OrderEmulationTests
         Assert.Equal(-1_100m, position.RealizedPnl.Amount); // out at 48,900 from 50,000
     }
 
+    // The run starts at midnight UTC on 1 January 2025, so an hour of the day is an hour of the run.
+    private static long AtHour(double hour) => (long)(hour * 3_600_000);
+
+    private static SimHarness HeldDayStop(double placedAt, double touchedAt, SimOptions options)
+    {
+        SimHarness sim = SimHarness.For(TestInstruments.Perp(), options);
+        return sim.Quote(AtHour(placedAt) - 1000, 50_000.0m, 50_000.0m)
+            .At(AtHour(placedAt), s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(51_000m), timeInForce: TimeInForce.Day, emulationTrigger: TriggerType.BidAsk)))
+            .Quote(AtHour(touchedAt), 51_000.0m, 51_000.0m)
+            .Run();
+    }
+
+    [Fact]
+    public void A_day_stop_held_here_expires_with_its_day_instead_of_trading_on_the_next()
+    {
+        using SimHarness sim = HeldDayStop(placedAt: 12, touchedAt: 36, NoStopsAtTheVenue);
+
+        Order order = Assert.Single(sim.Engine.TradingRuntime.Cache.Orders());
+        Assert.Equal(OrderStatus.Expired, order.Status);
+        Assert.Empty(sim.Events.OfType<OrderFilled>());
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
+    public void A_day_stop_held_here_still_trades_on_the_day_it_was_placed()
+    {
+        using SimHarness sim = HeldDayStop(placedAt: 12, touchedAt: 23.9, NoStopsAtTheVenue);
+
+        Assert.Equal(51_000m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastPx.Value);
+        Assert.Equal(1m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Theory]
+    [InlineData(20, 21.5, OrderStatus.Expired)] // placed before a 21:00 close, touched after it
+    [InlineData(22, 30, OrderStatus.Filled)]    // placed after the close: midnight falls inside its session
+    [InlineData(22, 45.5, OrderStatus.Expired)] // and that session ends at 21:00 the next day
+    public void A_day_stop_held_here_keeps_to_the_session_of_the_venue(double placedAt, double touchedAt, OrderStatus expected)
+    {
+        using SimHarness sim = HeldDayStop(placedAt, touchedAt, NoStopsAtTheVenue with { Session = TradingSession.EndingAt(TimeSpan.FromHours(21)) });
+
+        Assert.Equal(expected, Assert.Single(sim.Engine.TradingRuntime.Cache.Orders()).Status);
+    }
+
     [Fact]
     public void A_backtest_that_holds_an_order_does_the_same_thing_twice()
     {

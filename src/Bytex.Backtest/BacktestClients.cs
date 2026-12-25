@@ -27,6 +27,8 @@ public sealed class BacktestExecutionClient : ExecutionClientBase
 
     public SimulatedExchange Exchange => _exchange;
 
+    internal override bool DayHasEnded(UnixNanos placed, UnixNanos now) => _exchange.Config.Session.HasEnded(placed, now);
+
     public override Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
     {
         _exchange.Submit(command);
