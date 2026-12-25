@@ -1044,6 +1044,36 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task Explicit_cancel_all_includes_unclaimed_reconciled_external_orders()
+    {
+        Rig rig = null!;
+        rig = new Rig(exec =>
+        {
+            var now = UnixNanos.FromSeconds(1700000000);
+            OrderStatusReport order = new(exec.AccountId, rig.Instrument.Id, new ClientOrderId("EXT-CANCEL-1"), new VenueOrderId("V-EXT-1"),
+                OrderSide.Buy, OrderType.Limit, TimeInForce.Gtc, OrderStatus.Accepted,
+                rig.Instrument.MakeQuantity(.25m), rig.Instrument.MakeQuantity(0m), now, now, now, Guid.NewGuid(),
+                rig.Instrument.MakePrice(25000m));
+            PositionStatusReport position = new(exec.AccountId, rig.Instrument.Id, PositionSide.Long,
+                rig.Instrument.MakeQuantity(.25m), now, now, Guid.NewGuid(), AvgPxOpen: 25000m);
+            exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [order], [], [position], now, Guid.NewGuid());
+        });
+        await using var node = rig.Node();
+        node.AddStrategy(new ProbeStrategy());
+        await node.StartAsync().WaitAsync(_timeout);
+        Assert.Equal(StrategyId.External, Assert.Single(node.TradingRuntime.Cache.OrdersOpen()).StrategyId);
+        await SessionAsync(node, TimeSpan.FromMinutes(1), Control.ControlProtocol.Status,
+            Control.ControlProtocol.CmdCancelAll, Control.ControlProtocol.CmdStatus);
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        var cancel = Assert.Single(rig.Exec.CancelAlls);
+        Assert.Equal(StrategyId.External, cancel.StrategyId);
+        Assert.Equal(rig.Instrument.Id, cancel.MarketKey);
+        Assert.Empty(rig.Exec.Submitted);
+        Assert.Equal(0, await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.OrdersOpen().Count).WaitAsync(_timeout));
+        Assert.Single(await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpen().ToList()).WaitAsync(_timeout));
+    }
+
+    [Fact]
     public void Unlimited_connection_wait_cannot_disable_recovery_of_lost_replies()
     {
         TradingNodeConfig config = Rig.Config() with { ConnectionTimeout = Timeout.InfiniteTimeSpan };
