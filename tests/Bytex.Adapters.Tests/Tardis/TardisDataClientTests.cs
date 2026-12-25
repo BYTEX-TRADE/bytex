@@ -451,4 +451,38 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Quotes_and_trades_skip_whitespace_zero_size_and_nonpositive_price_rows()
+    {
+        string quotes =
+            "exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount\n" +
+            "binance-futures,BTCUSDT,1585699200100000,1585699200100000, ,6409.9,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200200000,1585699200200000,0,6409.9,6409.8,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200300000,1585699200300000,2.5,6409.9,0,1.25\n" +
+            "binance-futures,BTCUSDT,1585699200400000,1585699200400000,2.5,6409.9,6409.8,1.25\n";
+        string trades =
+            "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200100000,1585699200100000,1,buy, ,0.5\n" +
+            "binance-futures,BTCUSDT,1585699200200000,1585699200200000,2,buy,6409.88,0\n" +
+            "binance-futures,BTCUSDT,1585699200300000,1585699200300000,3,sell,0,0.5\n" +
+            "binance-futures,BTCUSDT,1585699200400000,1585699200400000,4,buy,6409.88,1.25\n";
+        await using LoopbackServer server = new(r => StubResponse.Binary(Gzip(r.Path.Contains("/quotes/", StringComparison.Ordinal) ? quotes : trades)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            UnixNanos end = _dayStart.Add(TimeSpan.FromHours(1));
+            QuoteTick quote = Assert.IsType<QuoteTick>(Assert.Single(await client.LoadQuotesAsync(_perpId, _dayStart, end, null, CancellationToken.None)));
+            TradeTick trade = Assert.IsType<TradeTick>(Assert.Single(await client.LoadTradesAsync(_perpId, _dayStart, end, null, CancellationToken.None)));
+            Assert.Equal(6409.80m, quote.Bid.Value);
+            Assert.Equal(1.25m, quote.BidSize.Value);
+            Assert.Equal("4", trade.TradeId.Value);
+            Assert.Equal(1.25m, trade.Size.Value);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
