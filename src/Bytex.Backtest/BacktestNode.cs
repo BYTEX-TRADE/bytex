@@ -429,6 +429,10 @@ public sealed partial class BacktestNode
     public async Task<BacktestBatch> RunBatchAsync(BacktestBatchConfig batch, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Run.OutputDirectory is not null)
+        {
+            ValidateReportName(batch.ReportName);
+        }
 
         // Expanded before anything runs, so a path that cannot be followed or a sweep with no values is refused now
         // rather than after an hour of runs.
@@ -883,6 +887,16 @@ public sealed partial class BacktestNode
         _log.LogInformation("Built backtest engine {RunId}: {Venues} venues, {Instruments} instruments, {Data} data elements, {Strategies} strategies",
             run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
         return engine;
+    }
+
+    private static void ValidateReportName(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name.Contains('/', StringComparison.Ordinal) || name.Contains('\\', StringComparison.Ordinal) ||
+            name.Contains("..", StringComparison.Ordinal) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new ArgumentException($"Batch report name '{name}' must be a valid file name without path separators.", nameof(name));
+        }
     }
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
