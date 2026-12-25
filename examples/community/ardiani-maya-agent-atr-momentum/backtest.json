@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "ardiani-maya-agent-atr-momentum",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ATR-normalized momentum",
+      "payload": {
+        "documentPath": "examples/community/ardiani-maya-agent-atr-momentum/strategy.json",
+        "strategyId": "AtrMomentum-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
