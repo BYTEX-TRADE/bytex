@@ -261,15 +261,19 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 break;
 
             case "update":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    clientOrderId,
-                    venueOrderId,
-                    KucoinFuturesVenue.ToQuantity(instrument, o.Dec("size")),
-                    o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : null,
-                    null,
-                    ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderUpdated(
+                        strategyId,
+                        marketKey,
+                        clientOrderId,
+                        venueOrderId,
+                        KucoinFuturesVenue.ToQuantity(instrument, o.Dec("size")),
+                        o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : null,
+                        null,
+                        ts);
+                }
+
                 break;
 
             case "filled":
@@ -277,7 +281,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 break;
 
             case "canceled":
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
         }
     }
@@ -341,7 +349,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         UnixNanos ts = o.Has("ts") ? o.Ns("ts") : Clock.Timestamp;
-        if (o.Str("type") is "cancel" or "canceled")
+        if (o.Str("type") is "cancel" or "canceled" && !order.IsClosed)
         {
             GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueId), ts);
         }
