@@ -850,7 +850,20 @@ internal static class ActionNodes
 
             decimal stepScale = P.Dec("stepScale", 1.5m);
             decimal volumeScale = P.Dec("volumeScale", 1.5m);
-            decimal size = position.Quantity.Value * P.Dec("firstSize", 1m);
+            decimal firstSize = P.Dec("firstSize", 1m);
+            if (firstSize <= 0m || stepScale <= 0m || volumeScale <= 0m)
+            {
+                ctx.Emit("skip", "no safety orders placed: firstSize, stepScale, and volumeScale must be positive");
+                return;
+            }
+
+            if (firstSize > 1m && position.Quantity.Value > decimal.MaxValue / firstSize)
+            {
+                ctx.Emit("skip", "no safety orders placed: initial safety order size overflows decimal range");
+                return;
+            }
+
+            decimal size = position.Quantity.Value * firstSize;
             decimal cap = P.Dec("maxTotalSize", 0m);
             decimal total = position.Quantity.Value;
             decimal price = entry;
@@ -894,8 +907,18 @@ internal static class ActionNodes
                     total += quantity.Value;
                 }
 
-                size *= volumeScale;
-                distance *= stepScale;
+                if (i + 1 < count)
+                {
+                    if ((volumeScale > 1m && size > decimal.MaxValue / volumeScale)
+                        || (stepScale > 1m && Math.Abs(distance) > decimal.MaxValue / stepScale))
+                    {
+                        ctx.Emit("skip", $"safety order {i + 2} of {count} not placed: scaled size or distance overflows decimal range");
+                        break;
+                    }
+
+                    size *= volumeScale;
+                    distance *= stepScale;
+                }
             }
 
             if (placed > 0)
