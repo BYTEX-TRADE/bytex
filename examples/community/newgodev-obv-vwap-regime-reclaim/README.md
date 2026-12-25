@@ -116,3 +116,5 @@ The Engine writes `reports/newgodev-obv-vwap-regime-reclaim-btcusdt-4h-2020-2026
 - **Commission & Execution Sensitivity:** All figures include Binance's full `0.10%` maker / `0.10%` taker spot fee schedule (`$22,941.17 USDT` paid across `171` orders on `BTCUSDT`), but live execution on illiquid pairs can experience additional slippage beyond OHLC-path simulation.
 
 - **AI disclosure:** Strategy design, verification scripts, and documentation were developed with AI assistance and validated via deterministic local .NET 10 backtests and unit checks by `newgodev`.
+
+- **Committed LF `result.json` SHA-256:** `17d695889bf7f5c6c7a38fd54b2690f3ca014c3b62e2fbb9346f53be5644dde4`
