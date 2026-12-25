@@ -346,4 +346,26 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    [Fact]
+    public void Negative_warmup_bars_and_extreme_warmup_timeouts_are_clamped_safely()
+    {
+        IReadOnlyList<Bar> bars = Bars(400);
+        UnixNanos start = bars[200].EventTime;
+
+        (BacktestResult negativeBarsResult, DocumentStrategy negativeBars) = Run(
+            RangeDocument, bars, c => c with { WarmupBars = -5 });
+        Assert.Empty(negativeBarsResult.FaultedStrategies);
+        Assert.Equal(0, Assert.Single(negativeBars.Warmup).Needed);
+
+        (BacktestResult negativeTimeoutResult, DocumentStrategy negativeTimeout) = Run(
+            RangeDocument, bars, c => c with { Environment = TradingEnvironment.Sandbox, WarmupTimeout = TimeSpan.FromSeconds(-60) }, start);
+        Assert.Empty(negativeTimeoutResult.FaultedStrategies);
+        Assert.Equal(63, negativeTimeout.Warmup[0].FromHistory);
+
+        (BacktestResult maxTimeoutResult, DocumentStrategy maxTimeout) = Run(
+            RangeDocument, bars, c => c with { Environment = TradingEnvironment.Sandbox, WarmupTimeout = TimeSpan.MaxValue }, start);
+        Assert.Empty(maxTimeoutResult.FaultedStrategies);
+        Assert.Equal(63, maxTimeout.Warmup[0].FromHistory);
+    }
 }

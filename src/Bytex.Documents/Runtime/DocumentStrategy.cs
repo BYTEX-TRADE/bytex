@@ -633,7 +633,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _warmup.Clear();
         foreach ((CandleSeries candleSeries, int needed) in WarmupPlan.Needed(plan))
         {
-            _warmup[candleSeries] = new WarmupProgress { Needed = Config.WarmupBars ?? needed };
+            _warmup[candleSeries] = new WarmupProgress { Needed = Math.Max(0, Config.WarmupBars ?? needed) };
         }
 
         PublishWarmup();
@@ -660,7 +660,19 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // give-up timer is set now, so that whatever happens the strategy goes on live after the timeout.
         _warmupScheduled = true;
         SetTimeAlert(WarmupStartTimer, Clock.Timestamp.AddNanos(WarmupStartDelayNanos), _ => RequestWarmup(null));
-        SetTimeAlert(WarmupTimer, Clock.Timestamp.AddNanos(WarmupStartDelayNanos + (long)Config.WarmupTimeout.TotalMilliseconds * 1_000_000L), _ => OnWarmupTimeout());
+        long maxTimeoutNanos = Math.Max(0L, long.MaxValue - Clock.Timestamp.Value - WarmupStartDelayNanos);
+        long timeoutNanos;
+        if (Config.WarmupTimeout <= TimeSpan.Zero)
+        {
+            timeoutNanos = 0L;
+        }
+        else
+        {
+            double rawNanos = Config.WarmupTimeout.TotalMilliseconds * 1_000_000d;
+            timeoutNanos = rawNanos >= maxTimeoutNanos ? maxTimeoutNanos : (long)rawNanos;
+        }
+
+        SetTimeAlert(WarmupTimer, Clock.Timestamp.AddNanos(WarmupStartDelayNanos + timeoutNanos), _ => OnWarmupTimeout());
     }
 
     private void RequestWarmup(Bar? firstLive = null)
