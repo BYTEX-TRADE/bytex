@@ -843,8 +843,10 @@ internal static class KeyCommands
             new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = credentials.Account },
             ct).ConfigureAwait(false);
 
-        string equity = state.TryGetProperty("marginSummary", out JsonElement summary) ? Field(summary, "accountValue") : string.Empty;
-        int positions = state.TryGetProperty("assetPositions", out JsonElement held) && held.ValueKind == JsonValueKind.Array
+        string equity = state.ValueKind == JsonValueKind.Object && state.TryGetProperty("marginSummary", out JsonElement summary)
+            ? Field(summary, "accountValue")
+            : string.Empty;
+        int positions = state.ValueKind == JsonValueKind.Object && state.TryGetProperty("assetPositions", out JsonElement held) && held.ValueKind == JsonValueKind.Array
             ? held.GetArrayLength()
             : 0;
 
@@ -861,16 +863,23 @@ internal static class KeyCommands
                 : $"{equity} {HyperliquidVenue.QuoteCurrency} of collateral, {positions} open position(s)"
                     + (report.CanTrade == true ? string.Empty : "; an order on an empty account is refused")));
 
-        JsonElement fees = await http.InfoAsync(
-            HyperliquidReads.UserFees,
-            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = credentials.Account },
-            ct).ConfigureAwait(false);
-
-        string maker = Field(fees, "userAddRate");
-        string taker = Field(fees, "userCrossRate");
-        if (maker.Length > 0 || taker.Length > 0)
+        try
         {
-            report.Checks.Add(new Check("ok", "fees", $"maker {maker}, taker {taker} on perpetuals"));
+            JsonElement fees = await http.InfoAsync(
+                HyperliquidReads.UserFees,
+                new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = credentials.Account },
+                ct).ConfigureAwait(false);
+
+            string maker = Field(fees, "userAddRate");
+            string taker = Field(fees, "userCrossRate");
+            if (maker.Length > 0 || taker.Length > 0)
+            {
+                report.Checks.Add(new Check("ok", "fees", $"maker {maker}, taker {taker} on perpetuals"));
+            }
+        }
+        catch (Exception e) when (e is HyperliquidApiException or VenueHttpException or HttpRequestException or JsonException)
+        {
+            report.Checks.Add(new Check("warn", "fees", "fee rates could not be read"));
         }
     }
 

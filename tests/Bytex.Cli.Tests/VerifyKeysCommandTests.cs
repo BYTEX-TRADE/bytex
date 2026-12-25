@@ -66,6 +66,37 @@ public sealed class VerifyKeysCommandTests
         Assert.DoesNotContain(key, run.Cli.AllOutput, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Hyperliquid_handles_null_clearinghouse_state_and_optional_user_fees_failure_without_failing_a_valid_key()
+    {
+        const string validKey = "0x0000000000000000000000000000000000000000000000000000000000000001";
+        string env = $"HYPERLIQUID_PRIVATE_KEY={validKey}\n";
+
+        Run nullState = await VerifyAsync("HYPERLIQUID", env, r => r.Body.Contains("clearinghouseState", StringComparison.Ordinal)
+            ? StubResponse.Json("null")
+            : StubResponse.Error(422, "unknown account"));
+
+        Assert.Equal(0, nullState.Cli.ExitCode);
+        Assert.True(nullState.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(nullState.Json, "keyAccepted"));
+        Assert.False(Fact(nullState.Json, "canTrade"));
+        Assert.Contains(nullState.Json.GetProperty("checks").EnumerateArray(),
+            c => c.GetProperty("name").GetString() == "account" && c.GetProperty("detail").GetString()!.Contains("no perpetuals account", StringComparison.Ordinal));
+        Assert.Contains(nullState.Json.GetProperty("checks").EnumerateArray(),
+            c => c.GetProperty("name").GetString() == "fees" && c.GetProperty("status").GetString() == "warn");
+
+        Run fundedNoFees = await VerifyAsync("HYPERLIQUID", env, r => r.Body.Contains("clearinghouseState", StringComparison.Ordinal)
+            ? StubResponse.Json("""{"marginSummary":{"accountValue":"250.5"},"assetPositions":[]}""")
+            : StubResponse.Error(422, "temporary fee query error"));
+
+        Assert.Equal(0, fundedNoFees.Cli.ExitCode);
+        Assert.True(fundedNoFees.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(fundedNoFees.Json, "keyAccepted"));
+        Assert.True(Fact(fundedNoFees.Json, "canTrade"));
+        Assert.Contains(fundedNoFees.Json.GetProperty("checks").EnumerateArray(),
+            c => c.GetProperty("name").GetString() == "fees" && c.GetProperty("status").GetString() == "warn");
+    }
+
     private static async Task<Run> VerifyAsync(string venue, string env, Func<RecordedRequest, StubResponse> handler, params string[] extra)
     {
         using TempDirectory temp = new();
