@@ -871,4 +871,33 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Modify_order_with_non_positive_quantity_price_or_trigger_is_rejected_without_cancelling_stop()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder limit = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m)));
+        TrackedOrders.Accept(limit, rig.Client.AccountId, "lim-1");
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, limit.MarketKey, limit.ClientOrderId, limit.VenueOrderId,
+            rig.Qty(0m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, limit.MarketKey, limit.ClientOrderId, limit.VenueOrderId,
+            null, new Price(0m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders/alter"));
+
+        StopLimitOrder stop = rig.Track(rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(48_900m), rig.Px(49_000m)));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "stop-1");
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId,
+            null, null, new Price(0m, 1), null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.Requests.Where(r => r.Method == "DELETE"));
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/stop-order"));
+    }
 }
