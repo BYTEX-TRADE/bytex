@@ -256,6 +256,20 @@ public sealed class WebSocketClientTests
     }
 
     [Fact]
+    public async Task DisconnectAsync_after_DisposeAsync_does_not_throw_ObjectDisposedException()
+    {
+        await using LoopbackServer server = new();
+        WebSocketClient client = new(Config(server));
+        await client.ConnectAsync().WaitAsync(_timeout);
+        await server.NextSessionAsync();
+
+        await client.DisposeAsync().AsTask().WaitAsync(_timeout);
+        await client.DisconnectAsync().WaitAsync(_timeout);
+
+        Assert.False(client.IsConnected);
+    }
+
+    [Fact]
     public async Task Connecting_to_a_peer_that_refuses_the_upgrade_fails_instead_of_pretending_to_be_connected()
     {
         await using LoopbackServer server = new() { AcceptWebSockets = false };
