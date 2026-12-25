@@ -71,6 +71,30 @@ The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
 
+## Paper trading
+
+`examples/configs/sandbox-hyperliquid-ema-cross.json` trades BTC-PERP on this
+venue's live public data with simulated fills and a 100,000 USDC margin account.
+It needs no key:
+
+```bash
+bytex --plugins ./plugins run --config sandbox-hyperliquid-ema-cross.json --duration 00:30:00
+```
+
+Two settings differ from the sandbox defaults:
+
+- `matchAgainstBook` is `false`. Measured on 2026-12-25, this venue sent a new
+  `l2Book` snapshot about every 18 seconds, so an order matched against the
+  book can fill at a price that old.
+- `latency` is two seconds. The strategy orders on a candle close. Without a
+  delay that order fills at the
+  [candle estimate](../concepts/backtesting.md); with it, the order fills at
+  the last trade received before it is due, or at the estimate if none came.
+  The delay runs against the venue's timestamps, so a computer clock that is
+  behind shortens it.
+
+These fills leave out the spread and the depth.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
