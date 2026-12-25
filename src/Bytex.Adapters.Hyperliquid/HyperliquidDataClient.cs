@@ -418,7 +418,9 @@ public sealed class HyperliquidDataClient : DataClientBase
         foreach (JsonElement row in d.EnumerateArray().OrderBy(row => row.Long(HyperliquidChannels.Time)))
         {
             Instrument? instrument = InstrumentFor(row.Str(HyperliquidChannels.Coin));
-            if (instrument is null)
+            decimal price = row.Dec(HyperliquidChannels.Price);
+            decimal size = row.Dec(HyperliquidChannels.Size);
+            if (instrument is null || price <= 0m || size <= 0m)
             {
                 continue;
             }
@@ -437,8 +439,8 @@ public sealed class HyperliquidDataClient : DataClientBase
 
             HandleData(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(row.Dec(HyperliquidChannels.Price)),
-                instrument.MakeQuantity(row.Dec(HyperliquidChannels.Size)),
+                instrument.MakePrice(price),
+                instrument.MakeQuantity(size),
                 row.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(id),
                 timestamp,
