@@ -169,8 +169,10 @@ public sealed class Supertrend : Indicator
     public const int DefaultPeriod = 10;
     public const decimal DefaultMultiplier = 3m;
 
+    private readonly int _period;
     private readonly decimal _multiplier;
     private readonly AverageTrueRange _atr;
+    private int _atrCount;
     private decimal _upper;
     private decimal _lower;
     private decimal _previousClose;
@@ -181,6 +183,7 @@ public sealed class Supertrend : Indicator
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(multiplier, 0m);
+        _period = period;
         _multiplier = multiplier;
         _atr = new AverageTrueRange(period);
     }
@@ -200,17 +203,34 @@ public sealed class Supertrend : Indicator
 
     public override void Update(Bar bar)
     {
+        decimal trueRange = bar.High.Value - bar.Low.Value;
+        if (_atr.HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(bar.High.Value - _previousClose), Math.Abs(bar.Low.Value - _previousClose)));
+        }
+
+        int nextAtrCount = _atrCount + 1;
+        decimal nextAtr = _atr.Value + (trueRange - _atr.Value) / Math.Min(nextAtrCount, _period);
+        bool nextAtrReady = nextAtrCount >= _period;
+        decimal middle = 0m;
+        decimal basicUpper = 0m;
+        decimal basicLower = 0m;
+        if (nextAtrReady)
+        {
+            middle = (bar.High.Value + bar.Low.Value) / 2m;
+            decimal band = _multiplier * nextAtr;
+            basicUpper = middle + band;
+            basicLower = middle - band;
+        }
+
         _atr.Update(bar);
+        _atrCount = nextAtrCount;
         HasInputs = true;
         if (!_atr.IsInitialized)
         {
             _previousClose = bar.Close.Value;
             return;
         }
-
-        decimal middle = (bar.High.Value + bar.Low.Value) / 2m;
-        decimal basicUpper = middle + (_multiplier * _atr.Value);
-        decimal basicLower = middle - (_multiplier * _atr.Value);
         int previousDirection = Direction;
 
         if (!_hasBands)
@@ -253,6 +273,7 @@ public sealed class Supertrend : Indicator
     {
         base.Reset();
         _atr.Reset();
+        _atrCount = 0;
         _upper = 0m;
         _lower = 0m;
         _previousClose = 0m;
