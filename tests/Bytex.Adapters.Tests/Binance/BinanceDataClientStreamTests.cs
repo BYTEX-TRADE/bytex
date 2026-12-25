@@ -387,6 +387,20 @@ public sealed class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task Mark_price_frames_skip_empty_or_nonpositive_mark_index_and_blank_funding()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.UsdMFutures);
+
+        await rig.Market!.SendTextAsync("""{"stream":"btcusdt@markPrice@1s","data":{"e":"markPriceUpdate","E":1562305380000,"s":"BTCUSDT","p":"0","i":"","r":"","T":1562306400000}}""");
+        await rig.Market.SendTextAsync("""{"stream":"btcusdt@markPrice@1s","data":{"e":"markPriceUpdate","E":1562305381000,"s":"BTCUSDT","p":"25000.5","i":"0","r":"0.00015","T":1562306400000}}""");
+
+        MarkPriceUpdate mark = Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(25_000.5m, mark.Value.Value);
+        Assert.Equal(0.00015m, funding.Rate);
+    }
+
+    [Fact]
     public async Task On_futures_klines_go_to_the_market_route_and_quotes_to_the_public_route()
     {
         // The venue acknowledges a kline subscription on the public route and then never delivers it, so the route is part of the contract.

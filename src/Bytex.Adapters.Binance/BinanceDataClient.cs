@@ -462,16 +462,30 @@ public sealed class BinanceDataClient : DataClientBase
 
         UnixNanos eventTime = d.Ms("E");
         UnixNanos now = Clock.Timestamp;
-        HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("p")), eventTime, now));
-        if (d.Has("i"))
+        if (TryDec(d, "p", out decimal mark) && mark > 0m)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("i")), eventTime, now));
+            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(mark), eventTime, now));
         }
 
-        if (instrument.InstrumentClass == InstrumentClass.Swap && d.Has("r") && d.Has("T") && d.Long("T") > 0)
+        if (TryDec(d, "i", out decimal index) && index > 0m)
         {
-            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("r"), d.Has("T") ? d.Ms("T") : null, eventTime, now));
+            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(index), eventTime, now));
         }
+
+        if (instrument.InstrumentClass == InstrumentClass.Swap
+            && TryDec(d, "r", out decimal rate) && d.Has("T") && d.Long("T") > 0)
+        {
+            HandleData(new FundingRateUpdate(instrument.Id, rate, d.Ms("T"), eventTime, now));
+        }
+    }
+
+    private static bool TryDec(JsonElement element, string name, out decimal value)
+    {
+        value = 0m;
+        if (!element.TryGetProperty(name, out JsonElement p)) { return false; }
+        if (p.ValueKind == JsonValueKind.Number) { return p.TryGetDecimal(out value); }
+        return p.ValueKind == JsonValueKind.String
+            && decimal.TryParse(p.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
     private void ApplyIfNewer(DepthStream book, OrderBookDeltas update)
