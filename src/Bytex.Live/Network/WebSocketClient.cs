@@ -121,8 +121,8 @@ public sealed class WebSocketClient : IAsyncDisposable
             Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
             await socket.ConnectAsync(url, ct).ConfigureAwait(false);
             _socket = socket;
-            // Without the query: it may carry a connection token.
-            _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
+            // Without userinfo, query or fragment: they may carry credentials or a connection token.
+            _log.LogInformation("WebSocket connected to {Url}", RedactUrl(url));
             if (OnConnected is { } handler)
             {
                 await handler(isReconnect).ConfigureAwait(false);
@@ -283,7 +283,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
             catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException)
             {
-                _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
+                _log.LogWarning("WebSocket {Url} disconnected: {Message}", RedactUrl(_config.Url), e.Message);
                 if (OnDisconnected is { } onDisconnected)
                 {
                     try
@@ -320,7 +320,7 @@ public sealed class WebSocketClient : IAsyncDisposable
                 ? 0
                 : _config.ReconnectDelay.TotalMilliseconds * Math.Pow(2, _reconnectAttempts - 1);
             TimeSpan delay = TimeSpan.FromMilliseconds(Math.Min(backoff, _config.MaxReconnectDelay.TotalMilliseconds) + Random.Shared.Next(0, 250));
-            _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", _config.Url, delay, _reconnectAttempts);
+            _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", RedactUrl(_config.Url), delay, _reconnectAttempts);
             try
             {
                 await Task.Delay(delay, ct).ConfigureAwait(false);
@@ -337,6 +337,9 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
         }
     }
+
+    private static string RedactUrl(Uri url) =>
+        url.IsAbsoluteUri ? url.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.Unescaped) : url.ToString();
 
     public async ValueTask DisposeAsync()
     {
