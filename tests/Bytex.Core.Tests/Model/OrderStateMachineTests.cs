@@ -474,4 +474,15 @@ public class OrderStateMachineTests
         Assert.Equal(Price.Parse("95.50"), stopLimit.Price);
         Assert.Equal(Price.Parse("96.00"), stopLimit.TriggerPrice);
     }
+
+    [Fact]
+    public void WouldReduceOnly_is_false_for_closed_orders_and_zero_positions()
+    {
+        LimitOrder filled = Drive("Submitted,Accepted,Fill");
+        LimitOrder canceled = Drive("Submitted,Accepted,Canceled");
+
+        Assert.False(filled.WouldReduceOnly(PositionSide.Short, Quantity.Parse("10.000000")));
+        Assert.False(filled.WouldReduceOnly(PositionSide.Short, Quantity.Zero(6)));
+        Assert.False(canceled.WouldReduceOnly(PositionSide.Short, Quantity.Parse("10.000000")));
+    }
 }
