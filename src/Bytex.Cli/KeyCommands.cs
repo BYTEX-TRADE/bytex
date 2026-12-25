@@ -260,12 +260,12 @@ internal static class KeyCommands
             report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
         }
 
-        if (result.TryGetProperty("ips", out JsonElement ipsEl) && ipsEl.ValueKind == JsonValueKind.Array)
+        if (result.TryGetProperty("ips", out JsonElement ipsEl) && ipsEl.ValueKind is JsonValueKind.Array or JsonValueKind.String)
         {
-            List<string> ips = ipsEl.EnumerateArray().Select(i => i.ToString()).Where(i => i.Length > 0).ToList();
-            bool restricted = ips.Count > 0 && !ips.Contains("*");
+            string ips = IpList(result, "ips");
+            bool restricted = ips.Length > 0;
             report.IpRestricted = restricted;
-            report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? string.Join(", ", ips) : "no IP restriction; restrict the key to this machine"));
+            report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
         }
 
         if (result.TryGetProperty("expiredAt", out JsonElement expiry) && expiry.ValueKind == JsonValueKind.String

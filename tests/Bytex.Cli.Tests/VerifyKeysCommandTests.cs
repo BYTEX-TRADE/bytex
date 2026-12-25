@@ -170,6 +170,33 @@ public sealed class VerifyKeysCommandTests
         Assert.False(Fact(run.Json, "ipRestricted"));
     }
 
+    [Theory]
+    [InlineData("""[" * "]""")]
+    [InlineData("""["*,203.0.113.7"]""")]
+    [InlineData("""["   "]""")]
+    [InlineData("""["[]"]""")]
+    public async Task A_Bybit_key_with_padded_or_combined_wildcard_ips_is_not_ip_restricted(string ips)
+    {
+        Run run = await VerifyAsync("BYBIT", BybitEnv, r => Bybit(r, BybitKeyInfo(ips: ips)));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.False(Fact(run.Json, "ipRestricted"));
+        JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal("warn", check.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task A_Bybit_key_with_string_typed_ips_reports_ip_restriction()
+    {
+        Run run = await VerifyAsync("BYBIT", BybitEnv, r => Bybit(r, BybitKeyInfo(ips: "\"203.0.113.7, 198.51.100.4\"")));
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(Fact(run.Json, "ipRestricted"));
+        JsonElement check = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "ip-allow-list");
+        Assert.Equal("ok", check.GetProperty("status").GetString());
+        Assert.Equal("203.0.113.7, 198.51.100.4", check.GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task A_Bybit_spot_only_key_without_an_expiry_reports_futures_off_and_no_date()
     {
