@@ -23,8 +23,8 @@ public sealed partial class SimulatedExchange
 {
     internal SimulatedVenueSnapshot CaptureDurableState()
     {
-        if (_inflight.Count != 0 || _config.Modules.Count != 0)
-        { throw new NotSupportedException("Durable sandbox recovery cannot discard pending latency or module state."); }
+        if (_inflight.Count != 0 || _config.Modules.Count != 0 || _hedges.Values.Any(legs => legs.Count > 1))
+        { throw new NotSupportedException("Durable sandbox recovery cannot discard pending latency, module, or multi-leg hedge state."); }
         var orders = _engines.Values.SelectMany(engine => engine.OpenOrders.Select(order =>
             new SimulatedOrderSnapshot(engine.VenueOrderIdFor(order.ClientOrderId)
                 ?? throw new InvalidDataException("Open sandbox order has no native identity."),
@@ -60,8 +60,9 @@ public sealed partial class SimulatedExchange
         { throw new InvalidDataException("Duplicate durable sandbox order identity."); }
         foreach (var position in snapshot.Positions)
         {
-            if (!_instruments.TryGetValue(position.Instrument, out var instrument) || position.SignedQuantity == 0
-                || position.AveragePrice <= 0 || instrument.MakeQuantity(Math.Abs(position.SignedQuantity)).Value != Math.Abs(position.SignedQuantity))
+            if (_config.AccountType == AccountType.Cash || !_instruments.TryGetValue(position.Instrument, out var instrument)
+                || position.SignedQuantity == 0 || position.AveragePrice <= 0
+                || instrument.MakeQuantity(Math.Abs(position.SignedQuantity)).Value != Math.Abs(position.SignedQuantity))
             { throw new InvalidDataException("Invalid durable sandbox native position."); }
         }
         foreach (var owner in snapshot.Owners)
@@ -84,7 +85,13 @@ public sealed partial class SimulatedExchange
         _balances.Clear();
         foreach (var balance in snapshot.Balances) { _balances.Add(balance.Currency, balance.Amount); }
         foreach (var position in snapshot.Positions)
-        { _positions.Add(position.Instrument, new VenuePosition(position.SignedQuantity, position.AveragePrice)); }
+        {
+            _positions.Add(position.Instrument, new VenuePosition(position.SignedQuantity, position.AveragePrice));
+            if (_config.OmsType == OmsType.Hedging)
+            {
+                _hedges[position.Instrument] = [new VenuePosition(position.SignedQuantity, position.AveragePrice)];
+            }
+        }
         foreach (var owner in snapshot.Owners) { _owners.Add(owner.Instrument, (owner.Trader, owner.Strategy)); }
         _venueOrderCount = snapshot.VenueOrderCounter; _tradeCount = snapshot.TradeCounter;
         for (int index = 0; index < orders.Length; index++)

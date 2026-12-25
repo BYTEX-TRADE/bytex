@@ -93,4 +93,55 @@ public sealed class VenueRecoveryTests
         Assert.Equal(100m, stop.TrailingOffset);
         Assert.Equal(TrailingOffsetType.Ticks, stop.TrailingOffsetType);
     }
+
+    [Fact]
+    public void Durable_state_restores_hedging_legs_rejects_multi_leg_capture_and_rejects_cash_positions()
+    {
+        SimOptions hedging = new()
+        {
+            OmsType = OmsType.Hedging,
+            BypassRisk = true,
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        };
+        SimulatedVenueSnapshot snapshot;
+        using (SimHarness first = SimHarness.Perp(hedging))
+        {
+            first.Quote(1000, 50_000m, 50_000m)
+                .At(1200, s => s.Submit(s.Orders.Market(first.Id, OrderSide.Buy, first.Qty(1m))))
+                .Quote(2000, 50_000m, 50_000m)
+                .Run();
+            snapshot = first.Exchange.CaptureDurableState();
+        }
+
+        using (SimHarness restored = SimHarness.Perp(hedging))
+        {
+            restored.Exchange.RestoreDurableState(snapshot);
+            restored.Quote(3000, 52_000m, 52_000m)
+                .At(3200, s => s.Submit(s.Orders.Market(restored.Id, OrderSide.Sell, restored.Qty(1m), reduceOnly: true)))
+                .Quote(4000, 52_000m, 52_000m)
+                .Run();
+
+            Assert.Equal(102_000m, restored.Balance(Currencies.USDT));
+            Assert.Empty(restored.Exchange.GenerateMassStatus().PositionReports);
+        }
+
+        using (SimHarness multi = SimHarness.Perp(hedging))
+        {
+            multi.Quote(1000, 50_000m, 50_000m)
+                .At(1200, s => s.Submit(s.Orders.Market(multi.Id, OrderSide.Buy, multi.Qty(1m))))
+                .At(1300, s => s.Submit(s.Orders.Market(multi.Id, OrderSide.Sell, multi.Qty(1m))))
+                .Quote(2000, 50_000m, 50_000m)
+                .Run();
+            Assert.Throws<NotSupportedException>(() => multi.Exchange.CaptureDurableState());
+        }
+
+        using (SimHarness cash = SimHarness.Spot())
+        {
+            SimulatedVenueSnapshot cashSnapshot = cash.Exchange.CaptureDurableState() with
+            {
+                Positions = [new SimulatedPositionSnapshot(cash.Id, 1m, 100m)],
+            };
+            Assert.Throws<InvalidDataException>(() => cash.Exchange.RestoreDurableState(cashSnapshot));
+        }
+    }
 }
