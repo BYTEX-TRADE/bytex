@@ -227,6 +227,7 @@ public abstract class Instrument
                 return new Money(quantity.Value * Multiplier.Value, QuoteCurrency);
             }
 
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(price.Value, 0m, nameof(price));
             return new Money(quantity.Value * Multiplier.Value / price.Value, BaseCurrency ?? QuoteCurrency);
         }
 
