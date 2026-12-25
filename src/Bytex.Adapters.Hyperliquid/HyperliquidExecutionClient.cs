@@ -842,7 +842,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
             HyperliquidAction action = id is { } known
-                ? HyperliquidActions.Cancel(asset.Index, ulong.Parse(known.Value, CultureInfo.InvariantCulture))
+                && ulong.TryParse(known.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong oid)
+                ? HyperliquidActions.Cancel(asset.Index, oid)
                 : HyperliquidActions.CancelByCloid(asset.Index, HyperliquidVenue.CloidFor(command.ClientOrderId));
             CheckStatus(await _http.ExchangeAsync(action, _http.NextNonce(), ct).ConfigureAwait(false));
         }

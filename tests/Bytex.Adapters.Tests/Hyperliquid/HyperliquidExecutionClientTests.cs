@@ -669,6 +669,22 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_cancel_with_a_nonnumeric_venue_id_falls_back_to_cancel_by_cloid_instead_of_rejecting()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, new VenueOrderId("non-numeric-id"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        JsonElement action = rig.LastAction();
+        Assert.Equal("cancelByCloid", action.GetProperty("type").GetString());
+        Assert.Equal(HyperliquidVenue.CloidFor(order.ClientOrderId), action.GetProperty("cancels")[0].GetProperty("cloid").GetString());
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected);
+    }
+
+    [Fact]
     public async Task An_amendment_replaces_the_whole_order_because_that_is_what_the_venue_takes()
     {
         // The venue really has an amend, and it is a replacement rather than a patch: price, size, side, time in
