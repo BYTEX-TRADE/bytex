@@ -171,4 +171,37 @@ public sealed class StorageValidationTests
         }
         Assert.True(valid.Disposed);
     }
+
+    public class RecordingRedisProxy : System.Reflection.DispatchProxy
+    {
+        public List<string> Calls { get; } = [];
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            Calls.Add(targetMethod?.Name ?? string.Empty);
+            Type? returnType = targetMethod?.ReturnType;
+            return returnType is not null && returnType != typeof(void) && returnType.IsValueType
+                ? Activator.CreateInstance(returnType)
+                : null;
+        }
+    }
+
+    [Fact]
+    public void RedisStore_validates_arguments_and_skips_empty_hash_writes()
+    {
+        Assert.Throws<ArgumentNullException>(() => new RedisStore(null!));
+
+        StackExchange.Redis.IDatabase db = System.Reflection.DispatchProxy.Create<StackExchange.Redis.IDatabase, RecordingRedisProxy>();
+        RecordingRedisProxy proxy = (RecordingRedisProxy)(object)db;
+        RedisStore store = new(db);
+
+        store.HashSet("bytex:node:runtimeModules:m", new Dictionary<string, byte[]>());
+        Assert.Throws<ArgumentNullException>(() => store.HashSet("k", null!));
+        Assert.Throws<ArgumentNullException>(() => store.ReplaceList("k", 0, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.ReplaceList("k", -1, ["e1"]));
+        Assert.Throws<ArgumentNullException>(() => store.StreamAdd("k", null!, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => store.StreamAdd("k", new Dictionary<string, byte[]> { ["a"] = [1] }, 0));
+        Assert.Throws<ArgumentException>(() => store.StreamAdd("k", new Dictionary<string, byte[]>(), 10));
+        Assert.Empty(proxy.Calls);
+    }
 }
