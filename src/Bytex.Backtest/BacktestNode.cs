@@ -404,10 +404,18 @@ public sealed partial class BacktestNode
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (BacktestRunConfig run in planned)
         {
-            if (run.OutputDirectory is { } output &&
-                !outputs.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(output, run.Engine.RunId)))))
+            if (run is null)
             {
-                throw new InvalidOperationException($"Multiple runs would write the same report directory for '{run.Engine.RunId}'.");
+                throw new ArgumentException("Run sequence cannot contain null elements.", nameof(runs));
+            }
+
+            if (run.OutputDirectory is { } output)
+            {
+                ValidateRunIdForOutput(run.Engine.RunId);
+                if (!outputs.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(output, run.Engine.RunId)))))
+                {
+                    throw new InvalidOperationException($"Multiple runs would write the same report directory for '{run.Engine.RunId}'.");
+                }
             }
         }
 
@@ -639,6 +647,11 @@ public sealed partial class BacktestNode
     public async Task<BacktestResult> RunAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(run);
+        if (run.OutputDirectory is not null)
+        {
+            ValidateRunIdForOutput(run.Engine.RunId);
+        }
+
         var catalogs = OpenCatalogs(run.Data);
         using BacktestEngine engine = await BuildEngineAsync(run, catalogs, ct).ConfigureAwait(false);
         if (run.ChunkSize is { } chunk)
@@ -883,6 +896,17 @@ public sealed partial class BacktestNode
         _log.LogInformation("Built backtest engine {RunId}: {Venues} venues, {Instruments} instruments, {Data} data elements, {Strategies} strategies",
             run.Engine.RunId, run.Venues.Count, marketKeys.Count, engine.Data.Count, run.Strategies.Count);
         return engine;
+    }
+
+    private static void ValidateRunIdForOutput(string runId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        if (runId is "." or ".." || Path.IsPathRooted(runId) ||
+            runId.Contains('/', StringComparison.Ordinal) || runId.Contains('\\', StringComparison.Ordinal) ||
+            runId.Contains("..", StringComparison.Ordinal) || runId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new ArgumentException($"RunId '{runId}' must be a valid single directory name when OutputDirectory is set.", nameof(runId));
+        }
     }
 
     private static MarketKey Require(MarketKey? id, BacktestDataConfig config) =>
