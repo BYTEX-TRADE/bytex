@@ -131,4 +131,24 @@ public sealed class CatalogMaintenanceTests : IDisposable
 
         Assert.Contains("quotes", refused.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Check_reports_corrupt_and_mismatched_instrument_definitions_without_stopping()
+    {
+        MarketArchive catalog = Catalog();
+        await catalog.WriteInstrumentsAsync([TestInstruments.BtcUsdt()]);
+        await catalog.WriteQuoteTicksAsync([Quote(1_000)]);
+        Assert.Empty(catalog.Check());
+
+        await catalog.Store.WriteTextAsync("instruments/broken.json", "{truncated");
+        string btcKey = Assert.Single(catalog.Store.List("instruments"), o => o.Key != "instruments/broken.json").Key;
+        string tampered = catalog.Store.ReadText(btcKey).Replace("BTCUSDT", "ETHUSDT", StringComparison.Ordinal);
+        await catalog.Store.WriteTextAsync(btcKey, tampered);
+
+        IReadOnlyList<CatalogProblem> problems = catalog.Check();
+        Assert.Equal(2, problems.Count);
+        Assert.All(problems, p => Assert.Equal("instruments", p.Kind));
+        Assert.Contains(problems, p => p.File == "broken.json");
+        Assert.Contains(problems, p => p.Detail.Contains("identity", StringComparison.OrdinalIgnoreCase));
+    }
 }
