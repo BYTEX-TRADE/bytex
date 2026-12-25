@@ -56,6 +56,83 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness index (E. W. Dreiss): the distance price travelled over the window against the range it covered, as
+/// <c>100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period)</c>. It measures how sideways a
+/// market is and says nothing about direction.
+/// </summary>
+/// <remarks>
+/// A one-way market reads 0 and bars that keep repeating the same range read 100. Those are not hard limits: the first
+/// true range of the window reaches back to the close before it, so a gap there can lift the reading above 100 until
+/// that bar leaves the window. A window without any range has no ratio and reads 100, the value of identical bars
+/// however small they are.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly RollingWindow _trueRanges;
+    private readonly decimal _scale;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // The logarithm of a period of one is zero, and the index divides by it.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        Period = period;
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+        _scale = DecimalMath.Ln(period);
+    }
+
+    public int Period { get; }
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        _highs.Add(high);
+        _lows.Add(low);
+        _trueRanges.Add(trueRange);
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        // The base of the logarithms cancels, so the natural one gives the same index.
+        decimal range = _highs.Max() - _lows.Min();
+        Value = range == 0m ? Scales.Percent : DecimalMath.Ln(_trueRanges.Sum / range) / _scale * Scales.Percent;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        _trueRanges.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;

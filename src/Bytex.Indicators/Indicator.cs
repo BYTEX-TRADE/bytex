@@ -276,6 +276,28 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    // Natural logarithm in decimal: Math.Log may differ in its last digits between platforms, and a backtest may not.
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+        const decimal ln2 = 0.6931471805599453094172321215m;
+        int twos = 0;
+        for (; value >= 2m; value /= 2m) { twos++; }
+        for (; value < 1m; value *= 2m) { twos--; }
+
+        // ln(x) = 2 (z + z^3/3 + z^5/5 + ...) with z = (x - 1) / (x + 1), at most a third here, so it ends quickly.
+        decimal z = (value - 1m) / (value + 1m);
+        decimal sum = 0m;
+        decimal power = z;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            sum += power / n;
+            power *= z * z;
+        }
+
+        return 2m * sum + twos * ln2;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)
