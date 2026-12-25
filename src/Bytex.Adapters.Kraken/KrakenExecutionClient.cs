@@ -126,7 +126,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private readonly KrakenHttp _http;
     private readonly KrakenInstrumentProvider _instruments;
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
-    private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<(VenueOrderId Order, string Trade)> _seenTrades = [];
     private readonly object _gate = new();
     private IReadOnlyDictionary<string, string> _assetCodes = new Dictionary<string, string>(StringComparer.Ordinal);
     private WebSocketClient? _ws;
@@ -405,7 +405,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         {
             lock (_gate)
             {
-                if (!_seenTrades.Add(tradeId))
+                if (!_seenTrades.Add((venueOrderId, tradeId)))
                 {
                     return;
                 }

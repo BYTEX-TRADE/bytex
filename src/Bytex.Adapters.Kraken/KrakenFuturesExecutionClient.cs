@@ -118,7 +118,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     private readonly KrakenHttp _http;
     private readonly KrakenFuturesInstrumentProvider _instruments;
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
-    private readonly HashSet<string> _seenFills = new(StringComparer.Ordinal);
+    private readonly HashSet<(VenueOrderId Order, string Fill)> _seenFills = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
     private string? _challenge;
@@ -432,12 +432,13 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            VenueOrderId venueOrderId = new(f.Str("order_id"));
             string fillId = f.Str("fill_id");
             if (fillId.Length > 0)
             {
                 lock (_gate)
                 {
-                    if (!_seenFills.Add(fillId))
+                    if (!_seenFills.Add((venueOrderId, fillId)))
                     {
                         continue;
                     }
@@ -454,7 +455,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 order.StrategyId,
                 order.MarketKey,
                 order.ClientOrderId,
-                new VenueOrderId(f.Str("order_id")),
+                venueOrderId,
                 null,
                 new TradeId(fillId.Length > 0 ? fillId : Guid.NewGuid().ToString("N")),
                 f.Str("buy") == "true" || f.Bool("buy") ? OrderSide.Buy : OrderSide.Sell,
