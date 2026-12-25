@@ -306,7 +306,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"subscribe {key}");
+        Dispatch(InvokeClient(() => client.SubscribeAsync(command, CancellationToken.None)), $"subscribe {key}");
     }
 
     private void HandleUnsubscribe(UnsubscribeCommand command)
@@ -351,7 +351,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.UnsubscribeAsync(command, CancellationToken.None), $"unsubscribe {key}");
+        Dispatch(InvokeClient(() => client.UnsubscribeAsync(command, CancellationToken.None)), $"unsubscribe {key}");
     }
 
     private void HandleRequest(RequestCommand request)
@@ -752,8 +752,20 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             if (ReferenceEquals(ClientFor(command.ClientId, command.Venue), client))
             {
-                Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
+                Dispatch(InvokeClient(() => client.SubscribeAsync(command, CancellationToken.None)), $"resubscribe {command.Topic}");
             }
+        }
+    }
+
+    private static Task InvokeClient(Func<Task> call)
+    {
+        try
+        {
+            return call();
+        }
+        catch (Exception error)
+        {
+            return Task.FromException(error);
         }
     }
 }

@@ -1003,4 +1003,59 @@ public class MarketDataServiceTests
         h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
         Assert.True(received);
     }
+
+    private sealed class SyncThrowingSubscribeClient(TradingRuntimeServices services)
+        : DataClientBase(new ClientId("sync-throw"), TestIds.Binance, services)
+    {
+        public bool FailFirstMarket { get; set; }
+
+        public bool FailUnsubscribe { get; set; }
+
+        public List<SubscribeCommand> Succeeded { get; } = new();
+
+        public override Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
+        {
+            if (FailFirstMarket && command is SubscribeQuoteTicks { MarketKey: var key } && key == TestIds.BtcUsdt)
+            {
+                throw new InvalidOperationException("synchronous subscribe failure");
+            }
+
+            Succeeded.Add(command);
+            return Task.CompletedTask;
+        }
+
+        public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
+        {
+            if (FailUnsubscribe)
+            {
+                throw new InvalidOperationException("synchronous unsubscribe failure");
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public void Resubscribe_subscribe_and_unsubscribe_contain_synchronous_client_throws()
+    {
+        Harness h = new(registerClient: false);
+        SyncThrowingSubscribeClient client = new(h.Services);
+        h.Engine.RegisterClient(client);
+
+        // Establish two active subscriptions cleanly, then simulate a reconnect where the first throws synchronously.
+        h.Execute(new SubscribeQuoteTicks(TestIds.BtcUsdt, client.ClientId, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeQuoteTicks(TestIds.EthUsdt, client.ClientId, Guid.NewGuid(), TestOrders.T0));
+        client.Succeeded.Clear();
+        client.FailFirstMarket = true;
+
+        h.Engine.Resubscribe(client);
+
+        SubscribeQuoteTicks surviving = Assert.IsType<SubscribeQuoteTicks>(Assert.Single(client.Succeeded));
+        Assert.Equal(TestIds.EthUsdt, surviving.MarketKey);
+
+        // Synchronous throws during direct unsubscribe and subscribe also route through Dispatch instead of crashing Execute.
+        client.FailUnsubscribe = true;
+        h.Execute(new UnsubscribeQuoteTicks(TestIds.BtcUsdt, client.ClientId, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeQuoteTicks(TestIds.BtcUsdt, client.ClientId, Guid.NewGuid(), TestOrders.T0));
+    }
 }
