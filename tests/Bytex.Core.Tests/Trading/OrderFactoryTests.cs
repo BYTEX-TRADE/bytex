@@ -356,4 +356,24 @@ public class OrderFactoryTests
         Assert.EndsWith("-1", owner.GenerateOrderListId().Value, StringComparison.Ordinal);
         Assert.EndsWith("-1", owner.GenerateClientOrderId().Value, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Id_generators_and_factory_reject_negative_sequence_counts()
+    {
+        OrderFactory factory = NewFactory(out TestClock clock);
+        ModuleHostId host = new("TESTER-001");
+        StrategyId strategy = new("EMACross-007");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ClientOrderIdGenerator(host, strategy, clock, initialCount: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OrderListIdGenerator(host, strategy, clock, initialCount: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OrderFactory(host, strategy, clock, initialOrderCount: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OrderFactory(host, strategy, clock, initialListCount: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => factory.SetOrderIdCount(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => factory.SetListIdCount(-1));
+
+        factory.SetOrderIdCount(0);
+        factory.SetListIdCount(0);
+        Assert.Equal(0, factory.OrderIdCount);
+        Assert.Equal(0, factory.ListIdCount);
+    }
 }
