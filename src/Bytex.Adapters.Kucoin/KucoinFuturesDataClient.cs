@@ -111,6 +111,11 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_gate)
+                {
+                    _forming.Clear();
+                }
+
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -130,6 +135,11 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
             _ws = null;
+        }
+
+        lock (_gate)
+        {
+            _forming.Clear();
         }
 
         NotifyDisconnected("disconnect requested");

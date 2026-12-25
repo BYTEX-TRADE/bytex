@@ -485,4 +485,84 @@ public sealed class KucoinFuturesDataClientTests
         Assert.Null(response.Error);
         Assert.Equal(new[] { 0.2m, 0.3m }, response.Data.Cast<FundingRateUpdate>().Select(t => t.Rate));
     }
+
+    [Fact]
+    public async Task Disconnect_clears_forming_candle_so_reconnect_does_not_close_a_partial_bar()
+    {
+        const string tradeMessage = """
+            {"topic":"/contractMarket/execution:XBTUSDTM","type":"message","subject":"match","data":
+             {"symbol":"XBTUSDTM","sequence":1944971621109,"side":"sell","size":12,"price":"84117",
+              "takerOrderId":"492813530635034624","makerOrderId":"492813485483241472",
+              "tradeId":"1944971621109","ts":1729177117878000000}}
+            """;
+
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/limitCandle:XBTUSDTM_1min","type":"message","subject":"candle.stick","data":
+             {"symbol":"XBTUSDTM","candles":["1699999980","100","110","120","90","1000","50"],"time":1699999985000}}
+            """);
+        await rig.Session.SendTextAsync(tradeMessage);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.SendTextAsync(KucoinPayloads.Welcome);
+        int subscribed = 0;
+        while (subscribed < 2)
+        {
+            using JsonDocument doc = JsonDocument.Parse(await retry.ReceiveTextAsync(Wait.Timeout));
+            if (doc.RootElement.GetProperty("type").GetString() == "subscribe")
+            {
+                subscribed++;
+            }
+        }
+
+        await retry.SendTextAsync("""
+            {"topic":"/contractMarket/limitCandle:XBTUSDTM_1min","type":"message","subject":"candle.stick","data":
+             {"symbol":"XBTUSDTM","candles":["1700000040","111","112","113","110","1000","10"],"time":1700000045000}}
+            """);
+        await retry.SendTextAsync(tradeMessage);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
+    public async Task Explicit_disconnect_clears_forming_candle_so_reconnect_does_not_close_a_partial_bar()
+    {
+        const string tradeMessage = """
+            {"topic":"/contractMarket/execution:XBTUSDTM","type":"message","subject":"match","data":
+             {"symbol":"XBTUSDTM","sequence":1944971621109,"side":"sell","size":12,"price":"84117",
+              "takerOrderId":"492813530635034624","makerOrderId":"492813485483241472",
+              "tradeId":"1944971621109","ts":1729177117878000000}}
+            """;
+
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/limitCandle:XBTUSDTM_1min","type":"message","subject":"candle.stick","data":
+             {"symbol":"XBTUSDTM","candles":["1699999980","100","110","120","90","1000","50"],"time":1699999985000}}
+            """);
+        await rig.Session.SendTextAsync(tradeMessage);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.SendTextAsync(KucoinPayloads.Welcome);
+
+        await retry.SendTextAsync("""
+            {"topic":"/contractMarket/limitCandle:XBTUSDTM_1min","type":"message","subject":"candle.stick","data":
+             {"symbol":"XBTUSDTM","candles":["1700000040","111","112","113","110","1000","10"],"time":1700000045000}}
+            """);
+        await retry.SendTextAsync(tradeMessage);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
 }
