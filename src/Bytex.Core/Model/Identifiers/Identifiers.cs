@@ -57,6 +57,16 @@ public readonly record struct MarketKey : IComparable<MarketKey>
 {
     public MarketKey(Symbol symbol, Venue venue)
     {
+        if (string.IsNullOrWhiteSpace(symbol.Value))
+        {
+            throw new ArgumentException("Symbol must not be default or empty.", nameof(symbol));
+        }
+
+        if (string.IsNullOrWhiteSpace(venue.Value))
+        {
+            throw new ArgumentException("Venue must not be default or empty.", nameof(venue));
+        }
+
         Symbol = symbol;
         Venue = venue;
         Value = $"bx-market:v2/{Uri.EscapeDataString(venue.Value)}/{Uri.EscapeDataString(symbol.Value)}";
@@ -120,7 +130,13 @@ public readonly record struct ModuleHostId
     {
         Value = IdentifierGuard.Require(value, nameof(ModuleHostId));
         int dash = Value.LastIndexOf('-');
-        Tag = dash > 0 ? Value.Substring(dash + 1) : Value;
+        string tag = dash >= 0 ? Value.Substring(dash + 1) : Value;
+        if (dash >= 0 && string.IsNullOrWhiteSpace(tag))
+        {
+            throw new ArgumentException("ModuleHostId tag after '-' must not be empty.", nameof(value));
+        }
+
+        Tag = dash > 0 ? tag : Value;
     }
 
     public string Value { get; }
@@ -137,7 +153,13 @@ public readonly record struct StrategyId
     {
         Value = IdentifierGuard.Require(value, nameof(StrategyId));
         int dash = Value.LastIndexOf('-');
-        Tag = dash > 0 ? Value.Substring(dash + 1) : Value;
+        string tag = dash >= 0 ? Value.Substring(dash + 1) : Value;
+        if (dash >= 0 && string.IsNullOrWhiteSpace(tag))
+        {
+            throw new ArgumentException("StrategyId tag after '-' must not be empty.", nameof(value));
+        }
+
+        Tag = dash > 0 ? tag : Value;
     }
 
     public string Value { get; }
