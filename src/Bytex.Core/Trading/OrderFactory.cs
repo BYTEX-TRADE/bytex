@@ -22,6 +22,7 @@ public sealed class ClientOrderIdGenerator
     public ClientOrderIdGenerator(ModuleHostId moduleHostId, StrategyId strategyId, IClock clock, int initialCount = 0, bool useHyphens = true)
     {
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
@@ -31,7 +32,11 @@ public sealed class ClientOrderIdGenerator
 
     public int Count => _count;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _count = count;
+    }
 
     public void Reset() => _count = 0;
 
@@ -54,6 +59,7 @@ public sealed class OrderListIdGenerator
     public OrderListIdGenerator(ModuleHostId moduleHostId, StrategyId strategyId, IClock clock, int initialCount = 0)
     {
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
@@ -62,7 +68,11 @@ public sealed class OrderListIdGenerator
 
     public int Count => _count;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _count = count;
+    }
 
     public void Reset() => _count = 0;
 
