@@ -286,6 +286,26 @@ public sealed class BinanceExecutionCommandTests
     }
 
     [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/order")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order")]
+    public async Task Cancel_without_command_venue_order_id_preserves_cached_venue_order_id(BinanceAccountType type, string path)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("DELETE", path, _ => StubResponse.Error(400, """{"code":-2011,"msg":"Unknown order sent."}"""));
+        Order order = Build(rig, "limit-gtc");
+        TrackedOrders.Accept(order, rig.Client.AccountId, "28");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        CancelOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        await rig.Client.CancelOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderPendingCancel pending = Assert.IsType<OrderPendingCancel>(rig.Sink.AllOrderEvents[0]);
+        OrderCancelRejected rejected = Assert.IsType<OrderCancelRejected>(rig.Sink.AllOrderEvents[1]);
+        Assert.Equal(new VenueOrderId("28"), pending.VenueOrderId);
+        Assert.Equal(new VenueOrderId("28"), rejected.VenueOrderId);
+    }
+
+    [Theory]
     [InlineData(BinanceAccountType.Spot, "/api/v3/openOrders")]
     [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/allOpenOrders")]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_whole_symbol(BinanceAccountType type, string path)
