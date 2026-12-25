@@ -240,4 +240,20 @@ public sealed class VenueConfigCoverageTests
         Assert.Contains("amount", Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = FeeModelConfig.Fixed }.Build()).Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("discount", Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = "discount" }.Build()).Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Venue_config_conversion_rejects_null_factories_modules_and_balances_upfront()
+    {
+        BacktestVenueConfig valid = new() { Venue = "SIM", StartingBalances = ["1000 USDT"] };
+        Assert.Throws<ArgumentNullException>(() => valid.ToVenueConfig(null!));
+        Assert.Throws<ArgumentException>(() => valid.ToVenueConfig([null!]));
+        Assert.Throws<ArgumentException>(() => (valid with { StartingBalances = null! }).ToVenueConfig());
+        Assert.Throws<ArgumentException>(() => (valid with { Modules = null! }).ToVenueConfig());
+        Assert.Throws<ArgumentException>(() => (valid with { Modules = [null!] }).ToVenueConfig());
+        Assert.Throws<ArgumentException>(() => (valid with { Modules = [new SimulationModuleConfig { Name = "  " }] }).ToVenueConfig());
+        Assert.Throws<ArgumentException>(() => (valid with
+        {
+            Modules = [new SimulationModuleConfig { Name = SimulationCapabilities.RolloverInterest, Parameters = null! }],
+        }).ToVenueConfig());
+    }
 }
