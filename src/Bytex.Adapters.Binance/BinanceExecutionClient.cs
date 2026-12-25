@@ -35,6 +35,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private long? _spotSubscription;
     private TaskCompletionSource<bool>? _spotReady;
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _sessionCts;
+    private int _reopening;
 
     public BinanceExecutionClient(ClientId clientId, BinanceExecutionClientConfig config, TradingRuntimeServices services)
         : base(clientId, BinanceVenue.Venue, new AccountId($"{BinanceVenue.Venue}-{config.AccountType.ToString().ToUpperInvariant()}"),
@@ -162,41 +164,71 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
+        CancellationTokenSource session = new();
+        if (Interlocked.Exchange(ref _sessionCts, session) is { } previousSession)
+        {
+            previousSession.Cancel();
+            previousSession.Dispose();
+        }
+
         await StartUserStreamAsync(ct).ConfigureAwait(false);
         NotifyConnected();
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
-        _cts?.Cancel();
-        if (_userStream is not null)
+        if (Interlocked.Exchange(ref _sessionCts, null) is { } session)
         {
-            await _userStream.DisposeAsync().ConfigureAwait(false);
-            _userStream = null;
+            session.Cancel();
+            session.Dispose();
         }
 
-        if (_listenKey is not null)
+        await CloseUserStreamAsync(ct).ConfigureAwait(false);
+        NotifyDisconnected("disconnect requested");
+    }
+
+    private async Task CloseUserStreamAsync(CancellationToken ct)
+    {
+        if (Interlocked.Exchange(ref _cts, null) is { } keepAliveCts)
+        {
+            keepAliveCts.Cancel();
+            keepAliveCts.Dispose();
+        }
+
+        if (Interlocked.Exchange(ref _userStream, null) is { } stream)
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (Interlocked.Exchange(ref _listenKey, null) is { } key)
         {
             try
             {
                 string path = BinanceVenue.ListenKeyPath(_config.AccountType);
-                await _http.SendKeyedAsync(HttpMethod.Delete, path, _futures ? null : new Dictionary<string, string> { ["listenKey"] = _listenKey }, ct).ConfigureAwait(false);
+                await _http.SendKeyedAsync(HttpMethod.Delete, path, _futures ? null : new Dictionary<string, string> { ["listenKey"] = key }, ct).ConfigureAwait(false);
             }
             catch (Exception e)
             {
                 Log.LogDebug(e, "Failed to close Binance listen key");
             }
-
-            _listenKey = null;
         }
-
-        NotifyDisconnected("disconnect requested");
     }
 
     protected override void OnDispose()
     {
-        _cts?.Cancel();
-        _userStream?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        if (Interlocked.Exchange(ref _sessionCts, null) is { } session)
+        {
+            session.Cancel();
+            session.Dispose();
+        }
+
+        if (Interlocked.Exchange(ref _cts, null) is { } keepAliveCts)
+        {
+            keepAliveCts.Cancel();
+            keepAliveCts.Dispose();
+        }
+
+        Interlocked.Exchange(ref _userStream, null)?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
 
@@ -211,11 +243,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
         string path = BinanceVenue.ListenKeyPath(_config.AccountType);
         using JsonDocument doc = await _http.SendKeyedAsync(HttpMethod.Post, path, null, ct).ConfigureAwait(false);
-        _listenKey = doc.RootElement.Str("listenKey");
-        _cts = new CancellationTokenSource();
-        _keepAlive = Task.Run(() => KeepAliveLoopAsync(_cts.Token), CancellationToken.None);
-
-        _userStream = new WebSocketClient(new WebSocketClientConfig { Url = UserStreamUri(_listenKey) }, Log)
+        string listenKey = doc.RootElement.Str("listenKey");
+        WebSocketClient stream = new(new WebSocketClientConfig { Url = UserStreamUri(listenKey) }, Log)
         {
             OnText = HandleUserMessageAsync,
             OnDisconnected = reason =>
@@ -233,7 +262,70 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 return Task.CompletedTask;
             },
         };
-        await _userStream.ConnectAsync(ct).ConfigureAwait(false);
+        _listenKey = listenKey;
+        _userStream = stream;
+        try
+        {
+            await stream.ConnectAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (Interlocked.CompareExchange(ref _userStream, null, stream) == stream)
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
+
+            throw;
+        }
+
+        CancellationTokenSource keepAliveCts = new();
+        if (Interlocked.Exchange(ref _cts, keepAliveCts) is { } previousCts)
+        {
+            previousCts.Cancel();
+            previousCts.Dispose();
+        }
+
+        _keepAlive = Task.Run(() => KeepAliveLoopAsync(keepAliveCts.Token), CancellationToken.None);
+    }
+
+    private async Task ReopenUserStreamAsync(CancellationToken sessionToken)
+    {
+        try
+        {
+            if (sessionToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await CloseUserStreamAsync(sessionToken).ConfigureAwait(false);
+            NotifyDisconnected("listen key expired");
+            if (sessionToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await StartUserStreamAsync(sessionToken).ConfigureAwait(false);
+            if (sessionToken.IsCancellationRequested)
+            {
+                await CloseUserStreamAsync(CancellationToken.None).ConfigureAwait(false);
+                return;
+            }
+
+            NotifyConnected();
+        }
+        catch (OperationCanceledException) when (sessionToken.IsCancellationRequested)
+        {
+            await CloseUserStreamAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "Failed to reopen Binance user stream after listen key expiry");
+            NotifyDisconnected("listen key renewal failed");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _reopening, 0);
+        }
     }
 
     private Uri UserStreamUri(string? key)
@@ -359,13 +451,28 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     _userStream?.SendText(_http.SpotSubscription(Interlocked.Increment(ref _spotRequest)));
                     break;
                 case "listenKeyExpired" when _futures:
-                    Log.LogWarning("Binance listen key expired; reconnecting user stream");
-                    _ = Task.Run(async () =>
+                    if (_sessionCts is not { } activeSession)
                     {
-                        await DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
-                        await StartUserStreamAsync(CancellationToken.None).ConfigureAwait(false);
-                        NotifyConnected();
-                    });
+                        break;
+                    }
+
+                    CancellationToken sessionToken;
+                    try
+                    {
+                        sessionToken = activeSession.Token;
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        break;
+                    }
+
+                    if (sessionToken.IsCancellationRequested || Interlocked.CompareExchange(ref _reopening, 1, 0) != 0)
+                    {
+                        break;
+                    }
+
+                    Log.LogWarning("Binance listen key expired; reconnecting user stream");
+                    _ = ReopenUserStreamAsync(sessionToken);
                     break;
             }
         }
