@@ -131,4 +131,27 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Theory]
+    [InlineData("buy", 100, 0, 120)]
+    [InlineData("buy", 100, -10, 120)]
+    [InlineData("sell", 100, 120, 0)]
+    [InlineData("sell", 100, 120, -10)]
+    [InlineData("sell", -10, 5, -20)]
+    public void Bracket_skips_non_positive_entry_stop_or_target_prices(string side, int entry, int stop, int target)
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.bracket", new { side });
+        var v = h.Eval(node, 1, new()
+        {
+            ["trigger"] = true,
+            ["entry"] = (decimal)entry,
+            ["stop"] = (decimal)stop,
+            ["target"] = (decimal)target,
+            ["quantity"] = 1m,
+        });
+
+        Assert.Equal(false, v["submitted"]);
+        Assert.Empty(h.Orders);
+    }
 }
