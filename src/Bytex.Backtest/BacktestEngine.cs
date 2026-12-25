@@ -461,6 +461,11 @@ public sealed class BacktestEngine : IDisposable
             IReadOnlyList<TimeEventHandler> handlers = _clock.AdvanceTime(at);
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
+                if (StoppedOnFault)
+                {
+                    return;
+                }
+
                 exchange.ProcessDueCommands(at);
             }
 
@@ -473,11 +478,35 @@ public sealed class BacktestEngine : IDisposable
                 handler.Handle();
             }
 
-            if (at == to && handlers.Count == 0)
+            if (at == to && handlers.Count == 0 && !HasDueWork(to))
             {
                 return;
             }
         }
+    }
+
+    private bool HasDueWork(UnixNanos to)
+    {
+        if (_clock.TimerCount > 0)
+        {
+            foreach (string name in _clock.TimerNames)
+            {
+                if (_clock.NextTime(name) is { } time && time <= to)
+                {
+                    return true;
+                }
+            }
+        }
+
+        foreach (SimulatedExchange exchange in _exchanges.Values)
+        {
+            if (exchange.NextDueTime is { } due && due <= to)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private OrderBookDeltas ReadBookUpdate(OrderBookDelta head, ref int index)
