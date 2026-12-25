@@ -58,6 +58,10 @@ public sealed class WebSocketClient : IAsyncDisposable
     public WebSocketClient(WebSocketClientConfig config, ILogger? logger = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(config.ReceiveBufferSize, 0, nameof(config));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.ReconnectDelay, TimeSpan.Zero, nameof(config));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxReconnectDelay, TimeSpan.Zero, nameof(config));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxReconnectAttempts, 0, nameof(config));
         _log = logger ?? NullLogger.Instance;
     }
 

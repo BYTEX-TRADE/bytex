@@ -330,4 +330,15 @@ public sealed class WebSocketClientTests
         Assert.Equal(new byte[] { 1, 1, 2, 3, 4, 5 }, attempts);
         Assert.Equal(0, frames.Reader.Count);
     }
+
+    [Fact]
+    public void Constructor_rejects_nonpositive_receive_buffer_and_negative_reconnect_settings()
+    {
+        Uri url = new("wss://feed.invalid");
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebSocketClient(new WebSocketClientConfig { Url = url, ReceiveBufferSize = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebSocketClient(new WebSocketClientConfig { Url = url, ReceiveBufferSize = -16 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebSocketClient(new WebSocketClientConfig { Url = url, ReconnectDelay = TimeSpan.FromMilliseconds(-1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebSocketClient(new WebSocketClientConfig { Url = url, MaxReconnectDelay = TimeSpan.FromMilliseconds(-1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebSocketClient(new WebSocketClientConfig { Url = url, MaxReconnectAttempts = -1 }));
+    }
 }
