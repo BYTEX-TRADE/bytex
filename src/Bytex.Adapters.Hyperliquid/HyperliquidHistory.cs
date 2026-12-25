@@ -111,8 +111,16 @@ public static class HyperliquidHistory
             return bars;
         }
 
+        string coin = HyperliquidVenue.ToCoin(candleSeries.MarketKey);
+        string resolution = HyperliquidVenue.Interval(candleSeries.Spec);
         foreach (JsonElement row in data.EnumerateArray())
         {
+            if ((row.TryGetProperty(HyperliquidChannels.CandleCoin, out var symbol) && !symbol.ValueEquals(coin))
+                || (row.TryGetProperty(HyperliquidChannels.CandleInterval, out var period) && !period.ValueEquals(resolution)))
+            {
+                continue;
+            }
+
             long openMs = row.Long(CandleOpen);
             if (openMs <= 0)
             {

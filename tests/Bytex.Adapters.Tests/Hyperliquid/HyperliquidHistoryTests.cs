@@ -123,6 +123,28 @@ public sealed class HyperliquidHistoryTests
         Assert.Equal(3997.94344m, bars[0].Volume.Value);
     }
 
+    [Theory]
+    [InlineData("ETH", "1h")]
+    [InlineData("BTC", "1m")]
+    public async Task A_foreign_coin_or_interval_cannot_displace_the_last_hourly_btc_bar(string coin, string interval)
+    {
+        long latest = FirstOpenMs + (3 * HourMs);
+        string rows = JsonSerializer.Serialize(new[]
+        {
+            new { t = latest - HourMs, s = "BTC", i = "1h", o = "100", h = "102", l = "99", c = "101", v = "2" },
+            new { t = latest, s = coin, i = interval, o = "200", h = "202", l = "199", c = "201", v = "3" },
+        });
+        await using Rig rig = await new Rig(Info(
+            (HyperliquidReads.Meta, HyperliquidPayloads.Meta),
+            (HyperliquidReads.CandleSnapshot, rows))).ReadyAsync();
+
+        var bars = await BarsAsync(rig, end: UnixNanos.FromMilliseconds(latest), limit: 1);
+
+        Bar bar = Assert.Single(bars);
+        Assert.Equal(101m, bar.Close.Value);
+        Assert.Equal(UnixNanos.FromMilliseconds(latest), bar.EventTime);
+    }
+
     [Fact]
     public async Task The_candle_still_forming_is_not_returned()
     {
