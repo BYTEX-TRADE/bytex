@@ -132,4 +132,38 @@ public class SchemaExportTests
         Assert.Equal("object", doc.RootElement.GetProperty("type").GetString());
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
+
+    [Fact]
+    public void Account_leverage_schema_accepts_numeric_strings_at_least_one_like_DocumentJson()
+    {
+        const string json = """
+            {
+              "schemaVersion": "2.0",
+              "id": "string-leverage",
+              "name": "String leverage",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute" } ],
+              "account": { "leverage": "5.5" },
+              "nodes": [],
+              "edges": []
+            }
+            """;
+
+        Assert.Equal(5.5m, DocumentJson.Deserialize(json).Account.Leverage);
+
+        JsonObject leverage = Schema()["properties"]!["account"]!["properties"]!["leverage"]!.AsObject();
+        JsonArray oneOf = leverage["oneOf"]!.AsArray();
+        Assert.Equal(2, oneOf.Count);
+        Assert.Equal("number", oneOf[0]!["type"]!.GetValue<string>());
+        Assert.Equal(1, oneOf[0]!["minimum"]!.GetValue<int>());
+        Assert.Equal("string", oneOf[1]!["type"]!.GetValue<string>());
+
+        string pattern = oneOf[1]!["pattern"]!.GetValue<string>();
+        Assert.Matches(pattern, "1");
+        Assert.Matches(pattern, "5.5");
+        Assert.Matches(pattern, "10");
+        Assert.DoesNotMatch(pattern, "0");
+        Assert.DoesNotMatch(pattern, "0.5");
+        Assert.DoesNotMatch(pattern, "-2");
+    }
 }

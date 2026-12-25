@@ -207,7 +207,12 @@ public static class DocumentSchemaExporter
                     ["type"] = "object",
                     ["properties"] = new JsonObject
                     {
-                        ["leverage"] = new JsonObject { ["type"] = "number", ["minimum"] = 1 },
+                        ["leverage"] = new JsonObject
+                        {
+                            ["oneOf"] = new JsonArray(
+                                new JsonObject { ["type"] = "number", ["minimum"] = 1 },
+                                new JsonObject { ["type"] = "string", ["pattern"] = "^0*[1-9][0-9]*(\\.[0-9]+)?$" }),
+                        },
                     },
                 },
                 ["layout"] = new JsonObject { ["type"] = "object" },
