@@ -194,4 +194,28 @@ public sealed class ExitBoundaryTests
         Assert.Equal(99m, amend.Trigger?.Value);
         Assert.Equal(97m, amend.Price?.Value);
     }
+
+    [Fact]
+    public void Exit_load_state_resets_fields_and_guards_corrupt_json()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(exit);
+
+        using System.Text.Json.JsonDocument nullDoc = System.Text.Json.JsonDocument.Parse("null");
+        stateful.LoadState(nullDoc.RootElement.Clone());
+        var afterNull = h.Eval(exit, 2);
+        Assert.Equal(false, afterNull["managing"]);
+        Assert.False(afterNull.ContainsKey("stop"));
+
+        using System.Text.Json.JsonDocument corruptDoc = System.Text.Json.JsonDocument.Parse(
+            """{"managed":"  ","stopOrder":"","targetOrder":" ","entry":1e40,"risk":1e40,"stop":1e40,"target":1e40,"openedAt":1.5}""");
+        stateful.LoadState(corruptDoc.RootElement.Clone());
+        var afterCorrupt = h.Eval(exit, 3);
+        Assert.Equal(false, afterCorrupt["managing"]);
+        Assert.False(afterCorrupt.ContainsKey("stop"));
+        Assert.False(afterCorrupt.ContainsKey("target"));
+    }
 }
