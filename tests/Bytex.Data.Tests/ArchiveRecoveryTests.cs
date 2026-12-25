@@ -180,6 +180,20 @@ public sealed class ArchiveRecoveryTests : IDisposable
         Assert.Throws<System.Text.Json.JsonException>(() => archive.Segments("quotes", Sample.Btc.Value));
     }
 
+    [Fact]
+    public async Task Snapshot_creation_rejects_corrupt_empty_spans_metadata_before_publishing()
+    {
+        string source = Path.Combine(_temp.Root, "source-spans");
+        string target = Path.Combine(_temp.Root, "target-spans");
+        MarketArchive archive = new(source);
+        await archive.WriteBarsAsync([Sample.Bar(10)]);
+        string encodedSeries = Bytex.Core.Serialization.ObjectKeyCodec.Encode(Sample.BtcMinute.ToString());
+        await archive.Store.WriteTextAsync($"bars/{encodedSeries}/empty-spans.json", "{truncated");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => ArchiveSnapshot.CreateAsync(source, target));
+        Assert.False(Directory.Exists(target));
+    }
+
     private static IEnumerable<string> ManifestKeys(IObjectStore store) =>
         store.List("quotes").Select(o => o.Key).Where(k => k.Contains("/commits/", StringComparison.Ordinal)
             && k.EndsWith(".json", StringComparison.Ordinal));
