@@ -117,4 +117,18 @@ public sealed class HistoricalReplayTests : IDisposable
             await Assert.ThrowsAsync<InvalidOperationException>(() => new BacktestNode().RunHistoricalAsync(run with { Data = streams }));
         }
     }
+
+    [Fact]
+    public async Task Non_bar_stream_with_candle_series_and_mismatched_bar_market_are_rejected_upfront()
+    {
+        var run = await SnapshotAsync("stream-mismatch");
+        var barStream = run.Data.Single(d => d.DataKind == "bars");
+        var quoteStream = run.Data.Single(d => d.DataKind == "quotes");
+        var otherMarket = new MarketKey(new Symbol("ETHUSDT-PERP"), barStream.CandleSeries!.Value.MarketKey.Venue);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new BacktestNode().RunHistoricalAsync(run with { Data = [quoteStream with { CandleSeries = barStream.CandleSeries }] }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new BacktestNode().RunHistoricalAsync(run with { Data = [barStream with { MarketKey = otherMarket }] }));
+    }
 }
