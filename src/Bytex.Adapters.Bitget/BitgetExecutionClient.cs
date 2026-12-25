@@ -772,6 +772,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (!IsFutures && order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "Bitget spot does not support reduce-only orders.", Clock.Timestamp);
+            return;
+        }
+
         if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
