@@ -250,7 +250,11 @@ public sealed class DocumentValidator
         HashSet<string> instrumentRefs = new(StringComparer.Ordinal);
         foreach (InstrumentRef i in doc.Instruments)
         {
-            if (!instrumentRefs.Add(i.Ref))
+            if (string.IsNullOrWhiteSpace(i.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, "An instrument reference cannot be blank."));
+            }
+            else if (!instrumentRefs.Add(i.Ref))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, $"Instrument reference '{i.Ref}' is declared twice."));
             }
@@ -290,7 +294,11 @@ public sealed class DocumentValidator
         HashSet<string> seriesRefs = new(StringComparer.Ordinal);
         foreach (CandleSeriesRef b in doc.CandleSeriesDefinitions)
         {
-            if (!seriesRefs.Add(b.Ref))
+            if (string.IsNullOrWhiteSpace(b.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, "A bar type reference cannot be blank."));
+            }
+            else if (!seriesRefs.Add(b.Ref))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type reference '{b.Ref}' is declared twice."));
             }
@@ -367,6 +375,12 @@ public sealed class DocumentValidator
         Dictionary<string, NodeTypeDescriptor> descriptors = new(StringComparer.Ordinal);
         foreach (NodeDef n in doc.Nodes)
         {
+            if (string.IsNullOrWhiteSpace(n.Id))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.NameMissing, "A node id cannot be blank."));
+                continue;
+            }
+
             if (!nodes.TryAdd(n.Id, n))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.NodeIdDuplicate, $"Node id '{n.Id}' is used twice.", n.Id));
@@ -480,7 +494,11 @@ public sealed class DocumentValidator
         int initial = 0;
         foreach (PhaseDef p in doc.Phases)
         {
-            if (!phaseIds.Add(p.Id))
+            if (string.IsNullOrWhiteSpace(p.Id))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.NameMissing, "A phase id cannot be blank."));
+            }
+            else if (!phaseIds.Add(p.Id))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.PhaseDuplicate, $"Phase id '{p.Id}' is used twice."));
             }

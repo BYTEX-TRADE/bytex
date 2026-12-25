@@ -598,4 +598,32 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void Blank_instrument_series_node_and_phase_identifiers_are_refused()
+    {
+        StrategyDocument doc = Sound();
+
+        Block(doc with
+        {
+            Instruments = [new InstrumentRef { Ref = "  ", MarketKey = "bx-market:v2/SIM/BTCUSDT" }],
+            CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "  ", Step = 1, Aggregation = "minute" }],
+        }, Codes.MarketKeyInvalid);
+
+        Block(doc with
+        {
+            CandleSeriesDefinitions = [new CandleSeriesRef { Ref = " ", Instrument = "primary", Step = 1, Aggregation = "minute" }],
+            Nodes = [doc.Nodes[0] with { Params = Json("""{ "candleSeries": " " }""") }, .. doc.Nodes.Skip(1)],
+        }, Codes.CandleSeriesInvalid);
+
+        Block(doc with
+        {
+            Nodes = [.. doc.Nodes, new NodeDef { Id = "  ", Type = "level.pinned", Params = Json("""{ "price": "100" }""") }],
+        }, Codes.NameMissing);
+
+        Block(doc with
+        {
+            Phases = [new PhaseDef { Id = "  ", Initial = true, Nodes = ["buy"] }],
+        }, Codes.NameMissing);
+    }
 }
