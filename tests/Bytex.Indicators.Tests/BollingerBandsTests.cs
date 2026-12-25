@@ -156,4 +156,29 @@ public class BollingerBandsTests
         bb.UpdateRaw(14m);
         Assert.Equal(16.5m, bb.Upper);
     }
+
+    [Fact]
+    public void BollingerBands_preserves_window_and_bands_when_band_calculation_overflows()
+    {
+        BollingerBands actual = new(2, 2m);
+        BollingerBands expected = new(2, 2m);
+
+        actual.UpdateRaw(0m);
+        expected.UpdateRaw(0m);
+
+        // Window [0, 6e28] fits in RollingWindow (sum 6e28), but Middle=3e28 + 2*3e28 = 9e28 overflows decimal.
+        Assert.Throws<OverflowException>(() => actual.UpdateRaw(6e28m));
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+        Assert.Equal(expected.Middle, actual.Middle);
+        Assert.Equal(expected.Upper, actual.Upper);
+        Assert.Equal(expected.Lower, actual.Lower);
+
+        // A normal recovery sample must succeed and match a clean twin instead of overflowing on the poisoned window.
+        actual.UpdateRaw(10m);
+        expected.UpdateRaw(10m);
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+        Assert.Equal(expected.Middle, actual.Middle);
+        Assert.Equal(expected.Upper, actual.Upper);
+        Assert.Equal(expected.Lower, actual.Lower);
+    }
 }
