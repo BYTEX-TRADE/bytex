@@ -1338,6 +1338,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     public void ReconcileOrderReport(OrderStatusReport report, IReadOnlyList<FillReport> fills)
     {
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(fills);
+        foreach (FillReport fill in fills)
+        {
+            ArgumentNullException.ThrowIfNull(fill, nameof(fills));
+        }
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
         order ??= _cache.OrderForVenueId(report.VenueOrderId);
 
