@@ -18,14 +18,19 @@ internal sealed class DocumentDiagnostics(IStrategyProvider provider, string out
 
     public static DocumentDiagnostics Attach(PluginRegistry registry, IReadOnlyList<BacktestRunConfig> runs)
     {
-        if (runs.Count != 1 || runs[0].Strategies.Count != 1 ||
-            runs[0].Strategies[0].ProviderId != DocumentStrategyProvider.ProviderId ||
-            string.IsNullOrWhiteSpace(runs[0].OutputDirectory))
+        ArgumentNullException.ThrowIfNull(registry);
+        if (runs is not [{ Strategies: [{ ProviderId: DocumentStrategyProvider.ProviderId }], OutputDirectory: { } output }] ||
+            string.IsNullOrWhiteSpace(output))
         {
             throw new InvalidOperationException("--document-diagnostics requires one document strategy and an output directory.");
         }
 
-        var capture = new DocumentDiagnostics(registry.StrategyProviders[DocumentStrategyProvider.ProviderId], runs[0].OutputDirectory!);
+        if (!registry.StrategyProviders.TryGetValue(DocumentStrategyProvider.ProviderId, out IStrategyProvider? provider))
+        {
+            throw new InvalidOperationException($"Strategy provider '{DocumentStrategyProvider.ProviderId}' is not registered.");
+        }
+
+        var capture = new DocumentDiagnostics(provider, output);
         registry.AddStrategyProvider(capture);
         return capture;
     }
@@ -60,8 +65,10 @@ internal sealed class DocumentDiagnostics(IStrategyProvider provider, string out
 
     public void Write(string runId, CancellationToken ct)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
         var strategy = _strategy ?? throw new InvalidOperationException("The document strategy did not run.");
         string directory = Path.Combine(output, runId);
+        Directory.CreateDirectory(directory);
         using var writer = new StreamWriter(Path.Combine(directory, "decisions.jsonl"));
         foreach (var decision in strategy.Decisions)
         {

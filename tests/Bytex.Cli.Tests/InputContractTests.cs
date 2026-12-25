@@ -160,4 +160,37 @@ public sealed class InputContractTests
         Assert.True(Program.ReportFaults([("ok", []), ("run-2", ["ema"]), ("run-2", ["ema"])], errors));
         Assert.Equal($"Strategies that faulted and did not trade: run-2/ema{Environment.NewLine}", errors.ToString());
     }
+
+    [Fact]
+    public void DocumentDiagnostics_Attach_guards_null_shapes_and_missing_provider_and_Write_creates_output_directory()
+    {
+        const string docJson = """{"schemaVersion":"2.0","id":"diag-test","name":"Diag test","instruments":[{"ref":"primary","marketKey":"bx-market:v2/SIM/BTCUSDT"}],"candleSeriesDefinitions":[{"ref":"main","instrument":"primary","step":1,"aggregation":"minute","priceType":"last","source":"provider"}],"parameters":[],"nodes":[{"id":"bars","type":"data.bars","params":{"candleSeries":"main"}},{"id":"ema","type":"ind.ema","params":{"period":5}},{"id":"positive","type":"cond.compare","params":{"op":"gt","value":0}},{"id":"buy","type":"act.order","params":{"side":"buy","orderType":"market","sizing":{"mode":"fixed","value":0.05},"onlyWhenFlat":true}}],"edges":[{"from":"bars:bars","to":"ema:bars"},{"from":"ema:value","to":"positive:a"},{"from":"positive:out","to":"buy:trigger"}],"repeat":{"enabled":true}}""";
+        using JsonDocument doc = JsonDocument.Parse(docJson);
+        Bytex.Core.Plugins.StrategyDefinition def = new(Bytex.Documents.DocumentStrategyProvider.ProviderId, "diag", doc.RootElement.Clone());
+        string root = Directory.CreateTempSubdirectory("bytex-diag-").FullName;
+        try
+        {
+            Bytex.Core.Plugins.PluginRegistry empty = new();
+            BacktestRunConfig validRun = new() { Venues = [], Data = [], Strategies = [def], OutputDirectory = root };
+            Assert.Throws<InvalidOperationException>(() => DocumentDiagnostics.Attach(empty, [validRun]));
+
+            Bytex.Core.Plugins.PluginRegistry registry = new();
+            registry.AddStrategyProvider(new Bytex.Documents.DocumentStrategyProvider());
+            Assert.Throws<InvalidOperationException>(() => DocumentDiagnostics.Attach(registry, null!));
+            Assert.Throws<InvalidOperationException>(() => DocumentDiagnostics.Attach(registry, [null!]));
+            Assert.Throws<InvalidOperationException>(() => DocumentDiagnostics.Attach(registry, [validRun with { Strategies = null! }]));
+            Assert.Throws<InvalidOperationException>(() => DocumentDiagnostics.Attach(registry, [validRun with { Strategies = [null!] }]));
+
+            DocumentDiagnostics capture = DocumentDiagnostics.Attach(registry, [validRun]);
+            capture.Create(def);
+            Assert.Throws<ArgumentException>(() => capture.Write("   ", CancellationToken.None));
+            capture.Write("run-fresh", CancellationToken.None);
+            Assert.True(File.Exists(Path.Combine(root, "run-fresh", "decisions.jsonl")));
+            Assert.True(File.Exists(Path.Combine(root, "run-fresh", "frames.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
