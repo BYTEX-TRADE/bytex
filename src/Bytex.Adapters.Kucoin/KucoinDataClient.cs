@@ -305,9 +305,18 @@ public sealed class KucoinDataClient : DataClientBase
 
         JsonElement bid = d.GetProperty("bids");
         JsonElement ask = d.GetProperty("asks");
+        decimal bidPrice = bid[0].DecValue();
+        decimal askPrice = ask[0].DecValue();
+        decimal bidSize = bid[1].DecValue();
+        decimal askSize = ask[1].DecValue();
+        if (bidPrice <= 0m || askPrice <= 0m || bidSize <= 0m || askSize <= 0m)
+        {
+            return;
+        }
+
         UnixNanos ts = d.Has("timestamp") ? d.Ms("timestamp") : Clock.Timestamp;
-        HandleData(new QuoteTick(instrument.Id, instrument.MakePrice(bid[0].DecValue()), instrument.MakePrice(ask[0].DecValue()),
-            instrument.MakeQuantity(bid[1].DecValue()), instrument.MakeQuantity(ask[1].DecValue()), ts, Clock.Timestamp));
+        HandleData(new QuoteTick(instrument.Id, instrument.MakePrice(bidPrice), instrument.MakePrice(askPrice),
+            instrument.MakeQuantity(bidSize), instrument.MakeQuantity(askSize), ts, Clock.Timestamp));
     }
 
     private void HandleMatch(JsonElement d)

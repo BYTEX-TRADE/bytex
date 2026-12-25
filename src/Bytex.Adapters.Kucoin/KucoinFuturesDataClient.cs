@@ -352,12 +352,21 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             return;
         }
 
+        decimal bidPrice = d.Dec("bestBidPrice");
+        decimal askPrice = d.Dec("bestAskPrice");
+        decimal bidSize = d.Dec("bestBidSize");
+        decimal askSize = d.Dec("bestAskSize");
+        if (bidPrice <= 0m || askPrice <= 0m || bidSize <= 0m || askSize <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
-            instrument.MakePrice(d.Dec("bestBidPrice")),
-            instrument.MakePrice(d.Dec("bestAskPrice")),
-            KucoinFuturesVenue.ToQuantity(instrument, d.Dec("bestBidSize")),
-            KucoinFuturesVenue.ToQuantity(instrument, d.Dec("bestAskSize")),
+            instrument.MakePrice(bidPrice),
+            instrument.MakePrice(askPrice),
+            KucoinFuturesVenue.ToQuantity(instrument, bidSize),
+            KucoinFuturesVenue.ToQuantity(instrument, askSize),
             d.Ns("ts"),
             Clock.Timestamp));
     }
@@ -412,12 +421,21 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             return;
         }
 
+        decimal bidPrice = bids[0][0].DecValue();
+        decimal askPrice = asks[0][0].DecValue();
+        decimal bidSize = bids[0][1].DecValue();
+        decimal askSize = asks[0][1].DecValue();
+        if (bidPrice <= 0m || askPrice <= 0m || bidSize <= 0m || askSize <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
-            instrument.MakePrice(bids[0][0].DecValue()),
-            instrument.MakePrice(asks[0][0].DecValue()),
-            KucoinFuturesVenue.ToQuantity(instrument, bids[0][1].DecValue()),
-            KucoinFuturesVenue.ToQuantity(instrument, asks[0][1].DecValue()),
+            instrument.MakePrice(bidPrice),
+            instrument.MakePrice(askPrice),
+            KucoinFuturesVenue.ToQuantity(instrument, bidSize),
+            KucoinFuturesVenue.ToQuantity(instrument, askSize),
             ts,
             Clock.Timestamp));
     }
