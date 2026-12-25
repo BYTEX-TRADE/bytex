@@ -93,6 +93,7 @@ public sealed class GateDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                _candles.ClearForming();
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -110,6 +111,7 @@ public sealed class GateDataClient : DataClientBase
             _ws = null;
         }
 
+        _candles.ClearForming();
         NotifyDisconnected("disconnect requested");
     }
 
@@ -488,6 +490,18 @@ internal sealed class GateCandles
                 _forming.Remove(candleSeries);
                 _closedThrough.Remove(candleSeries);
             }
+        }
+    }
+
+    /// <summary>
+    /// Drops in-flight candles after a connection loss while preserving <c>_closedThrough</c> so already-closed
+    /// candles replayed after reconnect stay suppressed.
+    /// </summary>
+    public void ClearForming()
+    {
+        lock (_gate)
+        {
+            _forming.Clear();
         }
     }
 

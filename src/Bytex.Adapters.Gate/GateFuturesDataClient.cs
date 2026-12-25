@@ -106,6 +106,7 @@ public class GateFuturesDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                _candles.ClearForming();
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -123,6 +124,7 @@ public class GateFuturesDataClient : DataClientBase
             _ws = null;
         }
 
+        _candles.ClearForming();
         NotifyDisconnected("disconnect requested");
     }
 
