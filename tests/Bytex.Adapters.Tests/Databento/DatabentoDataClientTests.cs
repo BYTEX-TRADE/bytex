@@ -350,4 +350,36 @@ public sealed class DatabentoDataClientTests
         Assert.Single(bars);
         Assert.Contains("start=1704067140000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Quotes_and_trades_skip_zero_size_and_nonpositive_price_rows()
+    {
+        const string quotesCsv =
+            "ts_recv,ts_event,rtype,publisher_id,instrument_id,action,side,depth,price,size,flags,ts_in_delta,sequence," +
+            "bid_px_00,ask_px_00,bid_sz_00,ask_sz_00,bid_ct_00,ask_ct_00\n" +
+            "1704067200100000000,1704067200000000000,1,1,42,A,B,0,0,0,0,0,2001,4750000000000,4750250000000,0,7,0,3\n" +
+            "1704067200200000000,1704067200100000000,1,1,42,A,A,0,0,0,0,0,2002,4750000000000,4750250000000,5,0,2,0\n" +
+            "1704067200300000000,1704067200200000000,1,1,42,A,B,0,0,0,0,0,2003,0,4750250000000,5,7,2,3\n" +
+            "1704067200400000000,1704067200300000000,1,1,42,A,B,0,0,0,0,0,2004,4750000000000,4750250000000,5,7,2,3\n";
+        const string tradesCsv =
+            "ts_recv,ts_event,rtype,publisher_id,instrument_id,action,side,depth,price,size,flags,ts_in_delta,sequence\n" +
+            "1704067200100000000,1704067200000000000,0,1,42,T,B,0,4750250000000,0,0,0,1001\n" +
+            "1704067200200000000,1704067200100000000,0,1,42,T,B,0,0,3,0,0,1002\n" +
+            "1704067200300000000,1704067200200000000,0,1,42,T,B,0,4750250000000,3,0,0,1003\n";
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", r =>
+            StubResponse.Json(r.Body.Contains("mbp-1", StringComparison.Ordinal) ? quotesCsv : tradesCsv)).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            QuoteTick quote = Assert.Single(await client.LoadQuotesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+            TradeTick trade = Assert.Single(await client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(1), new UnixNanos(2)));
+            Assert.Equal((4750.00m, 4750.25m, 5m, 7m), (quote.Bid.Value, quote.Ask.Value, quote.BidSize.Value, quote.AskSize.Value));
+            Assert.Equal((4750.25m, 3m, "1003"), (trade.Price.Value, trade.Size.Value, trade.TradeId.Value));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
