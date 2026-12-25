@@ -601,21 +601,21 @@ public sealed class Cache : ICache
     public void AddFundingRate(FundingRateUpdate update) => _fundingRates[update.MarketKey] = update;
 
     public QuoteTick? QuoteTick(MarketKey id, int index = 0) =>
-        _quotes.TryGetValue(id, out Window<QuoteTick>? w) && index < w.Count ? w[index] : null;
+        index >= 0 && _quotes.TryGetValue(id, out Window<QuoteTick>? w) && index < w.Count ? w[index] : null;
 
     public IReadOnlyList<QuoteTick> QuoteTicks(MarketKey id) => _quotes.TryGetValue(id, out Window<QuoteTick>? w) ? w.ToList() : [];
 
     public int QuoteTickCount(MarketKey id) => _quotes.TryGetValue(id, out Window<QuoteTick>? w) ? w.Count : 0;
 
     public TradeTick? TradeTick(MarketKey id, int index = 0) =>
-        _trades.TryGetValue(id, out Window<TradeTick>? w) && index < w.Count ? w[index] : null;
+        index >= 0 && _trades.TryGetValue(id, out Window<TradeTick>? w) && index < w.Count ? w[index] : null;
 
     public IReadOnlyList<TradeTick> TradeTicks(MarketKey id) => _trades.TryGetValue(id, out Window<TradeTick>? w) ? w.ToList() : [];
 
     public int TradeTickCount(MarketKey id) => _trades.TryGetValue(id, out Window<TradeTick>? w) ? w.Count : 0;
 
     public Bar? Bar(CandleSeries candleSeries, int index = 0) =>
-        _bars.TryGetValue(candleSeries, out Window<Bar>? w) && index < w.Count ? w[index] : null;
+        index >= 0 && _bars.TryGetValue(candleSeries, out Window<Bar>? w) && index < w.Count ? w[index] : null;
 
     public IReadOnlyList<Bar> Bars(CandleSeries candleSeries) => _bars.TryGetValue(candleSeries, out Window<Bar>? w) ? w.ToList() : [];
 
