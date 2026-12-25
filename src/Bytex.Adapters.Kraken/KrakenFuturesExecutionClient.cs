@@ -432,6 +432,13 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            decimal qty = f.Dec("qty");
+            decimal px = f.Dec("price");
+            if (qty <= 0m || px <= 0m)
+            {
+                continue;
+            }
+
             string fillId = f.Str("fill_id");
             if (fillId.Length > 0)
             {
@@ -444,8 +451,8 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
-            Quantity filled = instrument.MakeQuantity(f.Dec("qty"));
-            Price price = instrument.MakePrice(f.Dec("price"));
+            Quantity filled = instrument.MakeQuantity(qty);
+            Price price = instrument.MakePrice(px);
             LiquiditySide liquidity = f.Str("fill_type").Contains("maker", StringComparison.OrdinalIgnoreCase)
                 ? LiquiditySide.Maker
                 : LiquiditySide.Taker;

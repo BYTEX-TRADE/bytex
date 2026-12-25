@@ -400,6 +400,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     private void HandleFill(JsonElement e, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, Instrument instrument, UnixNanos ts)
     {
+        decimal qty = e.Dec("last_qty");
+        decimal px = e.Dec("last_price");
+        if (qty <= 0m || px <= 0m)
+        {
+            return;
+        }
+
         string tradeId = e.Str("exec_id");
         if (tradeId.Length > 0)
         {
@@ -412,8 +419,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             }
         }
 
-        Quantity filled = instrument.MakeQuantity(e.Dec("last_qty"));
-        Price price = instrument.MakePrice(e.Dec("last_price"));
+        Quantity filled = instrument.MakeQuantity(qty);
+        Price price = instrument.MakePrice(px);
         OrderSide side = e.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
         LiquiditySide liquidity = e.Str("liquidity_ind") == "m" ? LiquiditySide.Maker : LiquiditySide.Taker;
 
