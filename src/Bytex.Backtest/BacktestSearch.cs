@@ -339,6 +339,11 @@ public static class BacktestSearchPlanner
             throw new InvalidOperationException("Stopping after no generations without improvement would stop before it started.");
         }
 
+        if (search.MaxParallel < 1)
+        {
+            throw new InvalidOperationException("A search runs at least one run at a time.");
+        }
+
         if (search.Space.Select(p => p.Strategy).Distinct().Count() > 1)
         {
             // A point is written into one strategy's payload, so a space spanning two of them cannot be run as one
@@ -350,7 +355,17 @@ public static class BacktestSearchPlanner
         HashSet<string> paths = new(StringComparer.Ordinal);
         foreach (BacktestSearchParameter parameter in search.Space)
         {
-            if (parameter.Choices.Count > 0 && parameter.IsRange)
+            if (string.IsNullOrWhiteSpace(parameter.Path))
+            {
+                throw new InvalidOperationException("A search parameter needs a path to write to.");
+            }
+
+            if (parameter.Strategy < 0)
+            {
+                throw new InvalidOperationException($"'{parameter.Path}' names strategy {parameter.Strategy}, which cannot exist.");
+            }
+
+            if (parameter.Choices.Count > 0 && (parameter.Min is not null || parameter.Max is not null))
             {
                 throw new InvalidOperationException($"'{parameter.Path}' is given both choices and a range, and a search cannot draw from both.");
             }
