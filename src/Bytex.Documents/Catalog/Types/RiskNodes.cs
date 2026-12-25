@@ -354,6 +354,7 @@ internal static class RiskNodes
             targetOrder = _targetOrder?.Value,
             openedAt = _openedAt,
             trailing = _trailing,
+            timeStopSent = _timeStopSent,
         });
 
         public void LoadState(JsonElement s)
@@ -367,7 +368,7 @@ internal static class RiskNodes
             _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
             _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
             _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
-            _timeStopSent = false;
+            _timeStopSent = s.TryGetProperty("timeStopSent", out JsonElement ts) && ts.ValueKind == JsonValueKind.True;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
         }
