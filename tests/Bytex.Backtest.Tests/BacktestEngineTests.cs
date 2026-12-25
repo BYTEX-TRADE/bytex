@@ -444,6 +444,43 @@ public sealed class BacktestEngineTests
         Assert.NotEqual(Guid.Empty, probe.Request);
         Assert.False(probe.Pending);
     }
+    [Fact]
+    public void Alert_scheduled_by_due_command_at_next_data_timestamp_fires_before_that_element()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(100)),
+        });
+        bool alertFired = false;
+        sim.Strategy.QuoteHandler = (s, quote) =>
+        {
+            if (quote.EventTime == Scripted.Ms(1000))
+            {
+                s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+            }
+        };
+        sim.Engine.TradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, message =>
+        {
+            if (message is OrderFilled)
+            {
+                sim.Engine.Clock.SetTimeAlert("post-fill", sim.Engine.Clock.Timestamp, _ =>
+                {
+                    alertFired = true;
+                    sim.Strategy.Note("post-fill-alert");
+                });
+            }
+        });
+
+        sim.Quote(1000, 100.00m, 100.10m)
+            .Quote(1100, 105.00m, 105.10m)
+            .Run();
+
+        Assert.True(alertFired);
+        int alertIndex = sim.Strategy.Journal.ToList().IndexOf("1100|post-fill-alert");
+        int secondQuoteIndex = sim.Strategy.Journal.ToList().IndexOf("1100|quote BTCUSDT 105.00/105.10");
+        Assert.True(alertIndex >= 0 && alertIndex < secondQuoteIndex,
+            $"Expected post-fill alert before 1100 quote, got: {string.Join(", ", sim.Strategy.Journal)}");
+    }
 
     private sealed class StartupHistory(CandleSeries bars) : Core.Trading.RuntimeModule(
         new Core.Trading.RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("StartupHistory-001") })
