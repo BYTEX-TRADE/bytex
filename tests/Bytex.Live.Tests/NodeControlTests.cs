@@ -23,6 +23,41 @@ public sealed class NodeControlTests
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(20);
 
+    private sealed class PausedFlushStream : MemoryStream
+    {
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => Release.Task;
+    }
+
+    [Fact]
+    public async Task Halt_is_sent_even_while_the_status_command_is_flushing()
+    {
+        await using PausedFlushStream stream = new();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        await using var client = (NodeControlClient)Activator.CreateInstance(
+            typeof(NodeControlClient), flags, null, [stream], null)!;
+
+        Task status = client.RequestStatusAsync();
+        Task halt;
+        try
+        {
+            Assert.False(status.IsCompleted);
+            halt = client.HaltAsync(cancelOrders: true);
+        }
+        finally
+        {
+            stream.Release.SetResult();
+            await status;
+        }
+
+        await halt;
+        string[] lines = System.Text.Encoding.UTF8.GetString(stream.ToArray())
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal([ControlProtocol.CmdStatus, ControlProtocol.CmdHalt],
+            lines.Select(line => ControlMessage.Parse(line)!.Type));
+    }
+
     /// <summary>A strategy that tells a monitor what it is doing, which is what the view carries per strategy.</summary>
     private sealed class WatchedStrategy : Strategy, IStrategyMonitorView
     {
