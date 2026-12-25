@@ -126,6 +126,7 @@ public sealed class VaultArchiveStore : IObjectStore, IDisposable
 
     internal static Uri ValidateGrant(VaultArchiveGrant grant)
     {
+        ArgumentNullException.ThrowIfNull(grant);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         if (grant.ExpiresAt <= now || grant.ExpiresAt > now.AddHours(24) ||
             !IsDigest(grant.CertificateSha256) || !IsDigest(grant.Bearer) || !IsDigest(grant.Pin) ||
@@ -175,6 +176,8 @@ public sealed class VaultArchiveStore : IObjectStore, IDisposable
 
     internal static BlockObject[] ParseManifest(VaultArchiveGrant grant, byte[] bytes)
     {
+        ArgumentNullException.ThrowIfNull(grant);
+        ArgumentNullException.ThrowIfNull(bytes);
         if (bytes.Length is 0 or > MaxManifest || Hash(bytes) != grant.Pin)
         {
             throw new InvalidDataException("Vault manifest digest mismatch.");
@@ -223,8 +226,8 @@ public sealed class VaultArchiveStore : IObjectStore, IDisposable
         if (key == Receipt) { return true; }
         if (key.Length is 0 or > 1024 || key.Contains('\\') || key.Contains(':') || key.Any(char.IsControl)) { return false; }
         string[] parts = key.Split('/');
-        if (parts.Any(s => s.Length == 0 || s.StartsWith('.'))) { return false; }
-        if (parts is ["instruments", var name]) { return name.EndsWith(".json", StringComparison.Ordinal); }
+        if (parts.Any(s => string.IsNullOrWhiteSpace(s) || s.StartsWith('.'))) { return false; }
+        if (parts is ["instruments", var name]) { return name.EndsWith(".json", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(name[..^5]); }
         if (parts is ["bars", _, "empty-spans.json"]) { return true; }
         if (parts.Length != 4 || parts[0] is not ("bars" or "trades" or "quotes" or "funding" or "book_depth" or "book_deltas"))
         {
