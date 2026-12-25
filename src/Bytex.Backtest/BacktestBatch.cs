@@ -267,6 +267,11 @@ public static class BacktestBatchPlanner
     public static IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> Expand(BacktestBatchConfig batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Run is null)
+        {
+            throw new ArgumentException("A batch requires a base run configuration.", nameof(batch));
+        }
+
         if (batch.MaxParallel < 1)
         {
             throw new InvalidOperationException("A batch runs at least one run at a time.");
@@ -346,9 +351,22 @@ public static class BacktestBatchPlanner
         List<IReadOnlyList<Point>> points = new(sets.Count);
         foreach (BacktestParameterSet set in sets)
         {
+            if (set is null || set.Values is null)
+            {
+                throw new ArgumentException("Parameter sets cannot contain null entries or null value maps.");
+            }
+
             if (set.Values.Count == 0)
             {
                 throw new InvalidOperationException("A parameter set sets no parameter, so it describes no run of its own.");
+            }
+
+            foreach (KeyValuePair<string, string> entry in set.Values)
+            {
+                if (entry.Value is null)
+                {
+                    throw new ArgumentException($"Parameter '{entry.Key}' cannot be assigned a null value.");
+                }
             }
 
             // Ordered by path so that a run's parameters read the same whichever order a caller wrote them in.
@@ -364,9 +382,22 @@ public static class BacktestBatchPlanner
         List<IReadOnlyList<Point>> grid = [[]];
         foreach (BacktestSweep sweep in sweeps)
         {
+            if (sweep is null || sweep.Values is null)
+            {
+                throw new ArgumentException("Sweeps cannot contain null entries or null value lists.");
+            }
+
             if (sweep.Values.Count == 0)
             {
                 throw new InvalidOperationException($"The sweep of '{sweep.Path}' has no values to try.");
+            }
+
+            foreach (string value in sweep.Values)
+            {
+                if (value is null)
+                {
+                    throw new ArgumentException($"The sweep of '{sweep.Path}' cannot contain null values.");
+                }
             }
 
             List<IReadOnlyList<Point>> next = new(grid.Count * sweep.Values.Count);
@@ -441,6 +472,7 @@ public static class BacktestBatchPlanner
     public static JsonElement SetValue(JsonElement payload, string path, string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(value);
         JsonNode root = JsonNode.Parse(payload.GetRawText()) ?? throw new InvalidOperationException("The strategy payload is empty.");
         string[] segments = path.Split('.');
         JsonNode current = root;

@@ -165,6 +165,26 @@ public sealed class BacktestBatchTests : IDisposable
     }
 
     [Fact]
+    public void Null_run_entries_or_parameter_values_are_refused_cleanly()
+    {
+        JsonElement payload = JsonSerializer.SerializeToElement(new { value = "x" });
+        Assert.Throws<ArgumentNullException>(() => BacktestBatchPlanner.SetValue(payload, "value", null!));
+        Assert.Throws<ArgumentException>(() => BacktestBatchPlanner.Expand(new BacktestBatchConfig { Run = null! }));
+        Assert.Throws<ArgumentException>(() => BacktestBatchPlanner.Expand(new BacktestBatchConfig { Run = Run(), Sweeps = [null!] }));
+        Assert.Throws<ArgumentException>(() => BacktestBatchPlanner.Expand(new BacktestBatchConfig
+        {
+            Run = Run(),
+            Sweeps = [new BacktestSweep { Path = "tradeSize", Values = [null!] }],
+        }));
+        Assert.Throws<ArgumentException>(() => BacktestBatchPlanner.Expand(new BacktestBatchConfig { Run = Run(), ParameterSets = [null!] }));
+        Assert.Throws<ArgumentException>(() => BacktestBatchPlanner.Expand(new BacktestBatchConfig
+        {
+            Run = Run(),
+            ParameterSets = [new BacktestParameterSet { Values = new Dictionary<string, string>(StringComparer.Ordinal) { ["tradeSize"] = null! } }],
+        }));
+    }
+
+    [Fact]
     public void Two_strategies_sweeping_the_same_key_keep_both_values()
     {
         var run = Run();
