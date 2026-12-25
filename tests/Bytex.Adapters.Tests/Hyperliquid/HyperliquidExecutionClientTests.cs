@@ -245,6 +245,41 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("4720.8375", state.Info["crossMaintenanceMarginUsed"]);
     }
 
+    [Theory]
+    [InlineData("1000.0", "1500.0", 1000, 1000, 0, "1500")]
+    [InlineData("-50.0", "200.0", -50, 0, -50, "200")]
+    public async Task Clearinghouse_state_clamps_locked_margin_to_nonnegative_equity(
+        string accountValue,
+        string marginUsed,
+        int expectedTotal,
+        int expectedLocked,
+        int expectedFree,
+        string expectedMarginInfo)
+    {
+        await using Rig rig = new();
+        rig.Server.Handler = request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            return doc.RootElement.GetProperty("type").GetString() switch
+            {
+                HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
+                HyperliquidReads.ClearinghouseState => StubResponse.Json($$"""
+                    {"marginSummary":{"accountValue":"{{accountValue}}","totalMarginUsed":"{{marginUsed}}"},"crossMaintenanceMarginUsed":"100.0","assetPositions":[],"time":1790360864964}
+                    """),
+                _ => StubResponse.Json("[]"),
+            };
+        };
+
+        await rig.ConnectAsync();
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        AccountBalance balance = Assert.Single(state.Balances);
+        Assert.Equal((decimal)expectedTotal, balance.Total.Amount);
+        Assert.Equal((decimal)expectedLocked, balance.Locked.Amount);
+        Assert.Equal((decimal)expectedFree, balance.Free.Amount);
+        Assert.Equal(expectedMarginInfo, state.Info["totalMarginUsed"]);
+    }
+
     [Fact]
     public async Task The_position_is_read_from_the_signed_size_so_a_short_is_a_short()
     {

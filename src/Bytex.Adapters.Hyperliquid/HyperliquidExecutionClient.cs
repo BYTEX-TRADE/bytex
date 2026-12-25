@@ -261,8 +261,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             // splitting it across instruments would either double-count it or invent a division the venue does not
             // make. So the account carries one balance, and the two numbers the venue really publishes are recorded
             // where they can be read without being misread as per-instrument.
+            decimal locked = Math.Clamp(used, 0m, Math.Max(0m, equity));
             GenerateAccountState(
-                [AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, used), currency))],
+                [AccountBalance.Of(new Money(equity, currency), new Money(locked, currency))],
                 [],
                 reported: true,
                 state.Has(Time) ? state.Ms(Time) : Clock.Timestamp,
