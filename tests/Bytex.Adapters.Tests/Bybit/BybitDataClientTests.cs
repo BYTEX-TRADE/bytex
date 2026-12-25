@@ -229,6 +229,25 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Public_trades_skip_nonpositive_price_and_size_rows()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"publicTrade.BTCUSDT","type":"snapshot","ts":1672304486868,"data":[
+              {"T":1672304486865,"s":"BTCUSDT","S":"Buy","v":"0","p":"16578.50","i":"zero-sz"},
+              {"T":1672304486866,"s":"BTCUSDT","S":"Sell","v":"0.250","p":"0","i":"zero-px"},
+              {"T":1672304486867,"s":"BTCUSDT","S":"Buy","v":"0.100","p":"16579.00","i":"valid-1"}
+            ]}
+            """);
+
+        TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new TradeId("valid-1"), trade.TradeId);
+        Assert.Equal(16_579.0m, trade.Price.Value);
+        Assert.Equal(0.1m, trade.Size.Value);
+    }
+
+    [Fact]
     public async Task Stream_data_for_a_dated_linear_contract_is_published_under_its_dated_market_key()
     {
         await using Rig rig = await new Rig(instrumentsAtVenue: BybitPayloads.LinearInstrumentsPage2).ConnectAsync();
