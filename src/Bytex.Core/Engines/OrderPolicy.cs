@@ -366,6 +366,11 @@ public sealed class OrderPolicy : Component
 
     public void SetTradingState(TradingState state)
     {
+        if (!Enum.IsDefined(state))
+        {
+            throw new ArgumentOutOfRangeException(nameof(state), state, $"Unsupported trading state {state}.");
+        }
+
         TradingState = state;
         Log.LogWarning("Trading state set to {State}", state);
     }
