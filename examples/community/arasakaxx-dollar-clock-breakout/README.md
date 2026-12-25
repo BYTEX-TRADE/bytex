@@ -15,9 +15,9 @@ a worked, checkable experiment with the Engine's value bars, not as a strategy t
 | Hourly bars, N=40 K=20 (control) | -13.17% | -4.93% | 44 | 0.75 |
 | BTC bought and held, no fees | +9.01% | -19.18% | | |
 
-**At N=20, most of that gap comes from the different N chosen for the control.** With N=20, K=20 on both clocks the holdout returns are
--2.03% (value) and -2.39% (hourly), and the hourly clock has the higher profit factor, 0.90 against 0.88. At N=40, K=20 the clocks are
-further apart: -0.32% and -4.93%. The control's N was a close call in tuning: its selection score was 0.7861 for N=40 and 0.7806 for N=20.
+**With the same N on both clocks, the gap is 0.36 points at N=20 and 4.61 points at N=40 (K=20 in both).** At N=20 the holdout returns are
+-2.03% (value) and -2.39% (hourly), and the hourly clock has the higher profit factor, 0.90 against 0.88. At N=40 they are
+-0.32% and -4.93%. The control's N was a close call in tuning: its selection score was 0.7861 for N=40 and 0.7806 for N=20.
 
 ![Account value in the holdout: value bars, hourly bars and BTC held](holdout-equity.svg)
 
@@ -206,7 +206,8 @@ gain. Losing less than BTC in the holdout is no skill: the rule is in the market
 fixed, October 2026 was run with N=20, K=10, a step of 50,000,000 USDT and a 95% cap, to see whether the Engine could do this. Six runs used 1-, 3- and
 5-minute prints on both clocks, and all lost between 4.7% and 6.5%. Two more used 1-minute klines directly: the hourly clock lost 4.6%, and the
 value clock made no bars and no trades, which is why this entry uses prints. Three repeats checked that results do not change.
-**So the holdout was not completely unseen.** A 12-run check of the scripts used June 2024, inside the tuning
+**So the holdout was not completely unseen.** These 11 feasibility runs cannot be reproduced from this directory, because their files are not part of it.
+A 12-run check of the scripts used June 2024, inside the tuning
 period. No rule, period or tested parameter was changed after the holdout. (The unused default for K in both documents was then set to 20;
 every configuration sets N and K itself.)
 
