@@ -311,6 +311,32 @@ public sealed class KucoinDataClientTests
     }
 
     [Fact]
+    public async Task A_subscription_made_after_the_forming_interval_traded_keeps_that_trading_in_its_bar()
+    {
+        // The venue's answer at subscription time, newest first: the forming minute has already traded (O 100, C 103,
+        // H 106, L 98, volume 4) and the minute before closed at 101. No further trade comes in the forming minute, so the
+        // stream stays silent; the bar the venue's history will show for that minute is the forming row, not a flat bar.
+        string rows = "[[\"" + FormingStart + "\",\"100\",\"103\",\"106\",\"98\",\"4\",\"400\"],"
+            + "[\"" + (FormingStart - Minute) + "\",\"99\",\"101\",\"102\",\"98.5\",\"2\",\"200\"]]";
+        await using Rig rig = await new Rig(_ => StubResponse.Json(KucoinPayloads.Envelope(rows))).ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        for (int i = 0; i < 100 && rig.Server.RequestsTo("/api/v1/market/candles").Count == 0; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        await Task.Delay(100);
+        rig.TradingRuntime.Clock.SetTime(new UnixNanos((FormingStart + Minute + 3) * UnixNanos.NanosPerSecond));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal((FormingStart + Minute) * UnixNanos.NanosPerSecond, bar.EventTime.Value);
+        Assert.Equal(
+            (new Price(100m, 1), new Price(106m, 1), new Price(98m, 1), new Price(103m, 1), new Quantity(4m, 8)),
+            (bar.Open, bar.High, bar.Low, bar.Close, bar.Volume));
+    }
+
+    [Fact]
     public async Task History_shows_quiet_intervals_as_flat_bars_up_to_the_last_closed_interval_as_the_venue_later_will()
     {
         // The venue answered with two traded minutes and nothing for the four quiet ones between and after them.

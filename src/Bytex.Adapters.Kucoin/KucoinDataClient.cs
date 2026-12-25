@@ -375,12 +375,27 @@ public sealed class KucoinDataClient : DataClientBase
 
     /// <summary>
     /// Without a trade the stream stays silent, so after subscribing the client would know no price to build flat bars from.
-    /// The last closed bar from REST gives it one: the interval that is forming now starts flat at that close.
+    /// When the interval that is forming now has already traded, the venue's own forming candle is where it starts, so the
+    /// trading before the subscription stays in its bar. Otherwise the last closed bar from REST gives it a price: the
+    /// interval starts flat at that close.
     /// </summary>
     private async Task SeedAsync(CandleSeries candleSeries, CancellationToken ct)
     {
         try
         {
+            if (await FormingCandleAsync(candleSeries, ct).ConfigureAwait(false) is { } traded)
+            {
+                lock (_gate)
+                {
+                    if (_candleTopics.ContainsValue(candleSeries) && !_forming.ContainsKey(candleSeries))
+                    {
+                        _forming[candleSeries] = traded;
+                    }
+                }
+
+                return;
+            }
+
             IReadOnlyList<IData> last = await FetchBarsAsync(new RequestBars(candleSeries, null, null, 1, null, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
             if (last.Count == 0 || last[^1] is not Bar bar)
             {
@@ -401,6 +416,40 @@ public sealed class KucoinDataClient : DataClientBase
         {
             Log.LogWarning(e, "KuCoin: no last bar for {CandleSeries}; bars start with the first trade", candleSeries);
         }
+    }
+
+    /// <summary>The venue's candle for the interval forming now, if that interval has traded; REST rows are [start, open, close, high, low, volume, turnover].</summary>
+    private async Task<Candle?> FormingCandleAsync(CandleSeries candleSeries, CancellationToken ct)
+    {
+        long intervalSeconds = candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond;
+        if (intervalSeconds <= 0)
+        {
+            return null;
+        }
+
+        long nowSeconds = Clock.Timestamp.Value / UnixNanos.NanosPerSecond;
+        long forming = nowSeconds / intervalSeconds * intervalSeconds;
+        JsonElement rows = await _http.GetPublicAsync("/api/v1/market/candles", new Dictionary<string, string>
+        {
+            ["symbol"] = Raw(candleSeries.MarketKey),
+            ["type"] = KucoinVenue.Interval(candleSeries.Spec),
+            ["startAt"] = forming.ToString(CultureInfo.InvariantCulture),
+            ["endAt"] = (nowSeconds + 1).ToString(CultureInfo.InvariantCulture),
+        }, ct).ConfigureAwait(false);
+        if (rows.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (JsonElement k in rows.EnumerateArray())
+        {
+            if (k[0].LongValue() == forming && k[5].DecValue() > 0m)
+            {
+                return new Candle(forming, k[1].DecValue(), k[3].DecValue(), k[4].DecValue(), k[2].DecValue(), k[5].DecValue());
+            }
+        }
+
+        return null;
     }
 
     private async Task CloseCandlesLoopAsync(CancellationToken ct)
