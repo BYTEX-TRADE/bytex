@@ -763,6 +763,7 @@ public sealed record LeverageReportRow(
     public static LeverageReportRow? For(Instrument instrument, decimal requested, IMarginModel? model = null)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        ArgumentOutOfRangeException.ThrowIfLessThan(requested, 1m, nameof(requested));
         if (instrument.MarginInit <= 0m && requested <= 1m)
         {
             return null;
