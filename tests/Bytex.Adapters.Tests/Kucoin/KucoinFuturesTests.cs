@@ -408,6 +408,23 @@ public sealed class KucoinFuturesTests
     // ----- funding -----
 
     [Fact]
+    public async Task A_fractional_from_date_excludes_the_previous_funding_payment()
+    {
+        const long at = 1_758_441_600_000L;
+        const string path = "/api/v1/contract/funding-rates";
+        var routes = new Routes().On("GET", path, KucoinPayloads.FundingRates(
+            (at + 28_800_000L, "0.000102"), (at, "0.000058")));
+        await using LoopbackServer server = new(routes.Handle);
+        using KucoinHttp http = Http(server);
+        var start = DateTimeOffset.FromUnixTimeMilliseconds(at).AddTicks(1);
+
+        var rates = await KucoinHistory.FetchFundingRatesAsync(http, _candleSeries.MarketKey, start, start.AddHours(8));
+
+        Assert.Equal(0.000102m, Assert.Single(rates).Rate);
+        Assert.Equal("1758441600001", Assert.Single(server.RequestsTo(path)).Query("from"));
+    }
+
+    [Fact]
     public async Task Funding_settlements_come_back_oldest_first_however_the_venue_orders_them()
     {
         // The venue answers candles oldest first and funding newest first, on the same API. Everything that stores
