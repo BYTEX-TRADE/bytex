@@ -27,6 +27,7 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     private readonly Thread _thread;
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool _aborted;
+    private volatile bool _disposed;
     private int _started;
 
     public LiveTradingRuntimeLoop(int capacity = DefaultCapacity, ILoggerFactory? loggerFactory = null, string threadName = "bytex-tradingRuntime")
@@ -47,6 +48,12 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
 
     public void Start()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_aborted)
+        {
+            throw new InvalidOperationException("TradingRuntime loop has already stopped.");
+        }
+
         if (Interlocked.Exchange(ref _started, 1) == 0) { _thread.Start(); }
     }
 
@@ -171,7 +178,11 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         while (_queue.Reader.TryRead(out Work work)) { work.Cancel?.Invoke(); }
     }
 
-    public void Dispose() => AbortPending();
+    public void Dispose()
+    {
+        _disposed = true;
+        AbortPending();
+    }
 }
 
 /// <summary>
