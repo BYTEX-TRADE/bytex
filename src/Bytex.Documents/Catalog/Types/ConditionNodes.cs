@@ -557,9 +557,13 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class AfterBarsNode : NodeBase, IStatefulNode
+    private sealed class AfterBarsNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private long? _since;
+
+        void IPhaseAware.OnPhaseEntered() => _since = null;
+
+        void IPhaseAware.OnPhaseExited() => _since = null;
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_since);
 
