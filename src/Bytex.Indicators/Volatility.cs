@@ -388,6 +388,8 @@ public sealed class AroonOscillator : Indicator
 
     public void Update(decimal high, decimal low)
     {
+        // Validate the second window before mutating the first so both stay synchronized on OverflowException.
+        _ = _lows.Total.Replace(new WindowTotal(_lows.IsFull ? _lows.Oldest : 0m), low).Divide(1);
         _highs.Add(high);
         _lows.Add(low);
         HasInputs = true;
