@@ -663,6 +663,33 @@ public sealed class OkxExecutionClientTests
         Assert.Equal(120000m, state.Balances.Single(b => b.Total.Currency.Code == "USDT").Total.Amount);
     }
 
+    [Fact]
+    public async Task Account_balance_and_order_reports_with_zero_timestamps_fall_back_to_clock_timestamp()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"arg":{"channel":"account"},"data":[{"uTime":"0","totalEq":"120000","details":[
+              {"ccy":"USDT","eq":"120000","cashBal":"120000","availEq":"120000","availBal":"120000","frozenBal":"0"}
+            ]}]}
+            """);
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        Assert.Equal(TestTradingRuntime.Now, state.EventTime);
+
+        rig.Routes.On("GET", PendingPath, OkxPayloads.Envelope("""
+            [{"instType":"SPOT","instId":"BTC-USDT","ordId":"312269865356374016","clOrdId":"O1","px":"100","sz":"1","ordType":"limit","side":"buy","accFillSz":"0","avgPx":"","state":"live","cTime":"0","uTime":"0"}]
+            """));
+
+        OrderStatusReport report = Assert.Single(await rig.Client
+            .GenerateOrderStatusReportsAsync(_pair, null, null, openOnly: true, CancellationToken.None)
+            .WaitAsync(Wait.Timeout));
+        Assert.Equal(TestTradingRuntime.Now, report.TsAccepted);
+        Assert.Equal(TestTradingRuntime.Now, report.TsLast);
+    }
+
     // ----- fills on the stream -----
 
     [Fact]
