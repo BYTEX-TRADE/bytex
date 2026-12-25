@@ -199,4 +199,26 @@ public sealed class TransportRecoveryTests
         Assert.DoesNotContain("sentinel", line, StringComparison.Ordinal);
         Assert.DoesNotContain("signature=", line, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task WebSocket_disconnect_and_reconnect_logs_strip_url_query_and_fragment()
+    {
+        await using LoopbackServer server = new();
+        using CapturingLoggerFactory logs = new();
+        Uri sensitive = new(server.WsBase + "/stream?token=sentinel-ws-token#sentinel-frag");
+        await using WebSocketClient client = new(Config(server) with { Url = sensitive }, logs.CreateLogger("fixture"));
+
+        await client.ConnectAsync().WaitAsync(_timeout);
+        (await server.NextSessionAsync()).Drop();
+        _ = await server.NextSessionAsync();
+
+        string disconnected = await logs.WaitForAsync("disconnected", _timeout);
+        string reconnecting = await logs.WaitForAsync("Reconnecting", _timeout);
+        Assert.Contains("/stream", disconnected, StringComparison.Ordinal);
+        Assert.Contains("/stream", reconnecting, StringComparison.Ordinal);
+        Assert.DoesNotContain("sentinel", disconnected, StringComparison.Ordinal);
+        Assert.DoesNotContain("token=", disconnected, StringComparison.Ordinal);
+        Assert.DoesNotContain("sentinel", reconnecting, StringComparison.Ordinal);
+        Assert.DoesNotContain("token=", reconnecting, StringComparison.Ordinal);
+    }
 }
