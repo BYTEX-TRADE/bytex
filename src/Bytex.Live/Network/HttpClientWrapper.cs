@@ -40,6 +40,7 @@ public sealed class RateLimiter
     public RateLimiter(int capacity, TimeSpan interval)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
         _capacity = capacity;
         _interval = interval;
     }
@@ -390,6 +391,14 @@ public static class Secrets
         return fromEnv;
     }
 
-    public static string? Optional(string? value, string environmentVariable) =>
-        !string.IsNullOrWhiteSpace(value) ? value : System.Environment.GetEnvironmentVariable(environmentVariable);
+    public static string? Optional(string? value, string environmentVariable)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        string? fromEnv = System.Environment.GetEnvironmentVariable(environmentVariable);
+        return string.IsNullOrWhiteSpace(fromEnv) ? null : fromEnv;
+    }
 }
