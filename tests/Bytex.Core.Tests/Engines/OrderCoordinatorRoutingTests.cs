@@ -502,4 +502,45 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(submitted.ClientOrderId, cancel.ClientOrderId);
         Assert.Null(cancel.VenueOrderId);
     }
+
+    [Fact]
+    public void Held_oto_child_orders_cancel_locally_via_cancel_and_cancel_all_before_parent_fills()
+    {
+        ExecHarness h = new();
+        OrderListId listId = new("OL-CANCEL-OTO");
+        MarketOrder entry = MarketOrder.Create(TestOrders.Params("O-ENT-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000",
+            contingency: ContingencyType.Oto, linked: [new ClientOrderId("O-SL-1")]) with { OrderListId = listId });
+        StopMarketOrder stop = StopMarketOrder.Create(TestOrders.Params("O-SL-1", TestIds.BtcUsdt, OrderSide.Sell, "1.000",
+            reduceOnly: true, parent: entry.ClientOrderId) with { OrderListId = listId }, Price.Parse("45000.00"));
+        OrderList list = new(listId, [entry, stop]);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute,
+            new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Assert.Equal([entry.ClientOrderId], h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId));
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute,
+            new CancelOrder(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, stop.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, stop.Status);
+        Assert.Empty(h.Client.Received<CancelOrder>());
+
+        h.Client.EmitSubmitted(entry);
+        h.Client.EmitAccepted(entry, "V-ENT-1");
+        h.Client.EmitFilled(entry, "T-ENT-1", "1.000", "50000.00");
+        Assert.Equal([entry.ClientOrderId], h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId));
+
+        OrderListId listId2 = new("OL-CANCELALL-OTO");
+        MarketOrder entry2 = MarketOrder.Create(TestOrders.Params("O-ENT-2", TestIds.BtcUsdt, OrderSide.Buy, "1.000",
+            contingency: ContingencyType.Oto, linked: [new ClientOrderId("O-SL-2")]) with { OrderListId = listId2 });
+        StopMarketOrder stop2 = StopMarketOrder.Create(TestOrders.Params("O-SL-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000",
+            reduceOnly: true, parent: entry2.ClientOrderId) with { OrderListId = listId2 }, Price.Parse("45000.00"));
+        OrderList list2 = new(listId2, [entry2, stop2]);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute,
+            new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list2, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute,
+            new CancelAllOrders(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, stop2.Status);
+    }
 }
