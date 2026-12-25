@@ -71,6 +71,27 @@ The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
 
+## Sandbox paper trading
+
+Use the [sandbox execution client](sandbox.md) with the Hyperliquid data client
+for paper trading on live public BTC perpetual data without credentials:
+`examples/configs/sandbox-hyperliquid-ema-cross.json` runs the `EmaCross`
+example against `bx-market:v2/HYPERLIQUID/BTC-PERP` with a simulated `100000 USDC`
+margin account (`HYPERLIQUID-SANDBOX`), one-minute candles computed from public
+trades (`bx-candle:v2/HYPERLIQUID/BTC-PERP/minute/1/last/computed`), and local
+matching against the live `l2Book` feed.
+
+Build `examples/Bytex.Examples`, copy `Bytex.Examples.dll` into `./plugins/`,
+and run:
+
+```sh
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-hyperliquid-ema-cross.json
+```
+
+The default `EmaCross(5, 13)` strategy warms up over 13 completed one-minute
+candles before submitting its first simulated order; during warm-up, rising
+`data` counts in the minute heartbeat confirm live market data ingestion.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
