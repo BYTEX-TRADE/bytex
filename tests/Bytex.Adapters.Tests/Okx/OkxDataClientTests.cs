@@ -263,6 +263,19 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Trade_frames_with_nonpositive_price_or_size_are_skipped()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+
+        await rig.Public.SendTextAsync("""{"arg":{"channel":"trades","instId":"BTC-USDT"},"data":[{"instId":"BTC-USDT","tradeId":"bad-1","px":"0","sz":"0.01","side":"buy","ts":"1790358817770"},{"instId":"BTC-USDT","tradeId":"bad-2","px":"83772.6","sz":"0","side":"sell","ts":"1790358817771"}]}""");
+        await rig.Public.SendTextAsync(OkxPayloads.SpotTrade);
+
+        TradeTick trade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal("1062992715", trade.TradeId.Value);
+    }
+
+    [Fact]
     public async Task A_perpetual_trades_size_is_contracts_and_becomes_base_currency()
     {
         await using Rig rig = new(OkxInstrumentType.Swap);
