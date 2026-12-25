@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-bracket-pinbar-supertrend",
+  "name": "Atomic Bracket Order + Bullish Pin-Bar Rejection in Supertrend Regime",
+  "description": "Submits an atomic contingent OCO bracket order (act.bracket) with dynamically computed ATR stop and target levels whenever a bullish rejection pin bar (cond.pattern.pinBar) prints inside an active bullish Supertrend regime with positive On-Balance Volume slope.",
+  "metadata": {
+    "tags": ["bracket", "pin-bar", "price-action", "supertrend", "obv", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "stPeriod", "type": "int", "label": "Supertrend ATR period", "value": "10", "min": "5", "max": "30", "step": "1" },
+    { "name": "stMult", "type": "decimal", "label": "Supertrend multiplier", "value": "3.0", "min": "1.5", "max": "6.0", "step": "0.1" },
+    { "name": "wickRatio", "type": "decimal", "label": "Minimum lower-wick / range ratio", "value": "0.50", "min": "0.35", "max": "0.85", "step": "0.05" },
+    { "name": "bodyMax", "type": "decimal", "label": "Maximum body / range ratio", "value": "0.40", "min": "0.10", "max": "0.55", "step": "0.05" },
+    { "name": "obvSlopeBars", "type": "int", "label": "OBV slope lookback", "value": "8", "min": "2", "max": "30", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Bracket stop distance (ATR multiples)", "value": "4.5", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetAtr", "type": "decimal", "label": "Bracket target distance (ATR multiples)", "value": "11.0", "min": "3.0", "max": "20.0", "step": "0.5" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "st", "type": "ind.supertrend", "params": { "period": { "$param": "stPeriod" }, "multiplier": { "$param": "stMult" } } },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvSlopeBars" }, "percent": false } },
+    { "id": "pinBar", "type": "cond.pattern.pinBar", "params": { "direction": "bullish", "wickRatio": { "$param": "wickRatio" }, "bodyMax": { "$param": "bodyMax" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPx", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "tgtDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "targetAtr" } } },
+    { "id": "tgtPx", "type": "ind.math", "params": { "op": "add" } },
+    { "id": "stBull", "type": "cond.compare", "params": { "op": "eq", "value": "1", "tolerance": "0" } },
+    { "id": "obvUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "bracketBuy",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "st:bars" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:bars", "to": "pinBar:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopPx:a" },
+    { "from": "stopDist:value", "to": "stopPx:b" },
+    { "from": "atr:value", "to": "tgtDist:a" },
+    { "from": "bars:close", "to": "tgtPx:a" },
+    { "from": "tgtDist:value", "to": "tgtPx:b" },
+    { "from": "st:direction", "to": "stBull:a" },
+    { "from": "obvSlope:value", "to": "obvUp:a" },
+    { "from": "stBull:out", "to": "setupOk:a" },
+    { "from": "obvUp:out", "to": "setupOk:b" },
+    { "from": "pinBar:out", "to": "setupOk:c" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "bracketBuy:trigger" },
+    { "from": "stopPx:value", "to": "bracketBuy:stop" },
+    { "from": "tgtPx:value", "to": "bracketBuy:target" }
+  ],
+  "repeat": { "enabled": true }
+}
