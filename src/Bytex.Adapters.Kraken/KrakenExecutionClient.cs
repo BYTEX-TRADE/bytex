@@ -369,16 +369,24 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
             case "amended":
             case "restated":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    known,
-                    venueOrderId,
-                    instrument.MakeQuantity(e.Dec("order_qty")),
-                    e.Dec("limit_price") > 0m ? instrument.MakePrice(e.Dec("limit_price")) : null,
-                    e.Dec("stop_price") > 0m ? instrument.MakePrice(e.Dec("stop_price")) : null,
-                    ts);
-                break;
+                {
+                    decimal qty = e.Dec("order_qty");
+                    decimal limitPrice = e.Dec("limit_price");
+                    decimal triggerPrice = e.Dec("stop_price") > 0m ? e.Dec("stop_price")
+                        : e.Dec("trigger_price") > 0m ? e.Dec("trigger_price")
+                        : e.TryGetProperty("triggers", out JsonElement triggers) && triggers.ValueKind == JsonValueKind.Object ? triggers.Dec("price")
+                        : 0m;
+                    GenerateOrderUpdated(
+                        strategyId,
+                        marketKey,
+                        known,
+                        venueOrderId,
+                        qty > 0m ? instrument.MakeQuantity(qty) : order.Quantity,
+                        limitPrice > 0m ? instrument.MakePrice(limitPrice) : order.Price,
+                        triggerPrice > 0m ? instrument.MakePrice(triggerPrice) : order.TriggerPrice,
+                        ts);
+                    break;
+                }
 
             case "canceled":
                 GenerateOrderCanceled(strategyId, marketKey, known, venueOrderId, ts);
