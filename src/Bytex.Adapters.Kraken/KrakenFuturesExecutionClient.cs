@@ -379,6 +379,23 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
         string reason = root.Str("reason");
         bool nested = root.TryGetProperty("order", out var single) && single.ValueKind == JsonValueKind.Object;
+
+        // A stop or take-profit leaves the open orders when it FIRES, with is_cancel set like any removal. That is the
+        // trigger, not a cancellation: the order it released is about to fill, so it is reported as triggered.
+        if (reason == "stop_order_triggered")
+        {
+            JsonElement fired = nested ? single : root;
+            if (fired.Str("order_id") is { Length: > 0 } firedId &&
+                OrderPlacedHere(fired.Str("cli_ord_id"), firedId) is { } stop &&
+                stop.Status is OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.PendingUpdate or OrderStatus.PendingCancel)
+            {
+                GenerateOrderTriggered(stop.StrategyId, stop.MarketKey, stop.ClientOrderId, new VenueOrderId(firedId),
+                    fired.Has("time") ? fired.Ms("time") : Clock.Timestamp);
+            }
+
+            return;
+        }
+
         if (nested && !root.Bool("is_cancel"))
         {
             ReportOrder(single, reason);

@@ -248,6 +248,25 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task A_futures_stop_that_triggers_is_reported_triggered_not_canceled()
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var stop = f.Orders.StopMarket(f.Key, OrderSide.Sell, new Quantity(.5m, 4), new Price(49000m, 1));
+        TrackedOrders.Accept(stop, f.Client.AccountId, "901");
+        f.Runtime.TradingRuntime.Cache.AddOrder(stop);
+
+        // The venue removes a stop from the open orders when it fires and then fills the order it released.
+        await f.Account($$"""
+            {"feed":"open_orders","order_id":"901","cli_ord_id":"{{stop.ClientOrderId.Value}}","is_cancel":true,"reason":"stop_order_triggered"}
+            """);
+
+        Assert.DoesNotContain(f.Sink.AllOrderEvents, e => e is OrderCanceled);
+        var triggered = Assert.IsType<OrderTriggered>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(stop.ClientOrderId, triggered.ClientOrderId);
+    }
+
+    [Fact]
     public async Task An_edited_order_updates_total_size_and_prices()
     {
         using Fixture f = new(true);
