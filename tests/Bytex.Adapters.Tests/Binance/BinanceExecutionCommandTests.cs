@@ -417,4 +417,30 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(new Venue("BINANCE"), rig.Client.Venue);
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Modifying_an_uncached_order_emits_OrderModifyRejected()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        ModifyOrder command = new(
+            rig.TradingRuntime.Services.ModuleHostId,
+            BinanceExecRig.Strategy,
+            rig.Instrument.Id,
+            new ClientOrderId("O-MISSING"),
+            new VenueOrderId("42"),
+            rig.Qty(0.5m),
+            rig.Px(25_000m),
+            null,
+            null,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(BinanceExecRig.Strategy, rejected.StrategyId);
+        Assert.Equal(command.ClientOrderId, rejected.ClientOrderId);
+        Assert.Equal(command.VenueOrderId, rejected.VenueOrderId);
+        Assert.Empty(rig.Server.Requests);
+    }
 }

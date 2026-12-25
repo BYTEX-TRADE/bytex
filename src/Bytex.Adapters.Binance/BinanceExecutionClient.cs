@@ -776,6 +776,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         Order? order = Services.Cache.Order(command.ClientOrderId);
         if (order is null)
         {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "order not found in cache", Clock.Timestamp);
             return;
         }
 
