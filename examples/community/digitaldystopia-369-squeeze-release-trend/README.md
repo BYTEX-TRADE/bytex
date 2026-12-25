@@ -71,26 +71,26 @@ In-sample only (2023–2024 run on a catalog restricted to 2023–2024 bars): `+
 
 ## Reproduce the run
 
-Engine commit `0cc833dadc17d5e616a2109f1c7f184541184ab8` (BYTEX `1.0.1`, .NET SDK `10.0.405`). Run from the **repository root**. The Parquet catalog (`catalog/`, ~430 KB) and exact CSVs (`data/`) are included so no data download is needed:
+All commands run **from inside this strategy directory** (so `catalogPath: "./catalog"` and `documentPath: "./strategy.json"` resolve to the files right here, matching an isolated per-submission checkout):
 
 ```sh
-# 1. Validate the v2 document (standalone and with catalog context)
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/digitaldystopia-369-squeeze-release-trend/strategy.json --catalog examples/community/digitaldystopia-369-squeeze-release-trend/catalog
+cd examples/community/digitaldystopia-369-squeeze-release-trend
 
-# 2. Run the reported backtest -> ./reports/digitaldystopia-369-squeeze-release-trend/result.json
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/digitaldystopia-369-squeeze-release-trend/backtest.json --output ./reports
+# 1. Validate the strategy document (standalone and against the bundled catalog)
+dotnet run --project ../../../src/Bytex.Cli -c Release -- documents validate --document ./strategy.json --catalog ./catalog
 
-# 3. Run the buy-and-hold baseline -> ./reports-bh/digitaldystopia-369-squeeze-release-trend-bh/result.json
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/digitaldystopia-369-squeeze-release-trend/baseline-backtest.json --output ./reports-bh
+# 2. Run the reported backtest -> writes ./reports/<runId>/result.json
+dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+
+# 3. Run the buy-and-hold baseline -> writes ./reports-bh/<runId>/result.json
+dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./baseline-backtest.json --output ./reports-bh
 ```
 
-Offline catalog rebuild from the committed CSVs (Python 3.10+ stdlib only; wraps `dotnet run --project src/Bytex.Cli -- catalog ...`):
+`backtest.json` also declares `outputDirectory: "./reports"` (`"./reports-bh"` for the baseline) when `--output` is omitted.
+
+To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the same directory:
 
 ```sh
-python examples/community/digitaldystopia-369-squeeze-release-trend/build-catalog.py --in-place
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/digitaldystopia-369-squeeze-release-trend/backtest.json --output ./reports
+python build-catalog.py --in-place
+dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
 ```
-
-`result.json` was verified to reproduce identically on a second run for all deterministic fields (orders, fills, positions, equity curve, statistics; only `runStarted`, `runFinished`, and `elapsedSeconds` vary). Key figures in `result.json` (USDT): `totalOrders` = `116`, `fills` array length = `64`, `totalPositions` = `32` (`32` closed, `0` open), `currencies[0].endingBalance` = `137475.29559515` (rounded `137475.30`), `currencies[0].totalPnl` = `37475.29559515`, `currencies[0].maxDrawdownPercent` = `12.79787191164944`, `currencies[0].totalCommissions` = `3886.28775505`. Baseline `baseline-result.json`: `currencies[0].endingBalance` = `527361.82280201`, `maxDrawdownPercent` = `34.34974439911`.
-
-AI disclosure: written with AI assistance; graph construction, parameter selection, validation, and all backtests were executed and verified locally.

@@ -25,7 +25,7 @@
   ],
   "data": [
     {
-      "catalogPath": "./examples/community/digitaldystopia-369-squeeze-release-trend/catalog",
+      "catalogPath": "./catalog",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
     }
@@ -35,7 +35,7 @@
       "providerId": "bytex.document",
       "name": "Buy and hold baseline",
       "payload": {
-        "documentPath": "./examples/community/digitaldystopia-369-squeeze-release-trend/baseline-strategy.json",
+        "documentPath": "./baseline-strategy.json",
         "strategyId": "Strat-001"
       }
     }
