@@ -254,6 +254,43 @@ public sealed class WebSocketClientTests
 
         Assert.False(client.IsConnected);
     }
+    [Fact]
+    public async Task Intentional_disconnect_does_not_invoke_OnDisconnected_when_shutdown_faults_receive_or_handler()
+    {
+        await using LoopbackServer server = new();
+        TaskCompletionSource handlerEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseHandler = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int disconnectedCount = 0;
+
+        await using WebSocketClient client = new(Config(server) with { MaxReconnectAttempts = 0 })
+        {
+            OnText = async _ =>
+            {
+                handlerEntered.TrySetResult();
+                await releaseHandler.Task.WaitAsync(_timeout);
+                throw new IOException("downstream closed during shutdown");
+            },
+            OnDisconnected = _ =>
+            {
+                Interlocked.Increment(ref disconnectedCount);
+                return Task.CompletedTask;
+            },
+        };
+
+        await client.ConnectAsync().WaitAsync(_timeout);
+        WsSession session = await server.NextSessionAsync();
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Task receiveLoop = Assert.IsAssignableFrom<Task>(typeof(WebSocketClient).GetField("_receiveLoop", flags)!.GetValue(client));
+
+        await session.SendTextAsync("in-flight");
+        await handlerEntered.Task.WaitAsync(_timeout);
+
+        await client.DisconnectAsync().WaitAsync(_timeout);
+        releaseHandler.TrySetResult();
+        await receiveLoop.WaitAsync(_timeout);
+
+        Assert.Equal(0, Volatile.Read(ref disconnectedCount));
+    }
 
     [Fact]
     public async Task Connecting_to_a_peer_that_refuses_the_upgrade_fails_instead_of_pretending_to_be_connected()

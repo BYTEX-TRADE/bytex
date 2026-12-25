@@ -281,6 +281,10 @@ public sealed class WebSocketClient : IAsyncDisposable
             {
                 return;
             }
+            catch (Exception) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
             catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException)
             {
                 _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
