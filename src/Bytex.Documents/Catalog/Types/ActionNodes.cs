@@ -1431,9 +1431,9 @@ internal static class ActionNodes
                 Price price = instrument.MakePrice(priceValue);
                 string? tag = P.StrOrNull("tag");
                 int count = 0;
-                foreach (Order order in Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId))
+                foreach (Order order in Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).ToList())
                 {
-                    if (order.Type != OrderType.Limit || (tag is not null && !order.Tags.Contains(tag)))
+                    if (order.Type != OrderType.Limit || order.IsPending || (tag is not null && !order.Tags.Contains(tag)))
                     {
                         continue;
                     }

@@ -131,4 +131,28 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Modify_skips_pending_limit_orders()
+    {
+        using NodeHarness h = new();
+        LimitOrder submitted = h.OrderFactory.Limit(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m), h.Market.MakePrice(95m));
+        submitted.Apply(new Bytex.Core.Model.Events.OrderSubmitted(submitted.ModuleHostId, submitted.StrategyId, submitted.MarketKey,
+            submitted.ClientOrderId, new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+        h.Store.AddOrder(submitted);
+
+        LimitOrder pendingUpdate = h.OrderFactory.Limit(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m), h.Market.MakePrice(96m));
+        pendingUpdate.Apply(new Bytex.Core.Model.Events.OrderSubmitted(pendingUpdate.ModuleHostId, pendingUpdate.StrategyId, pendingUpdate.MarketKey,
+            pendingUpdate.ClientOrderId, new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+        pendingUpdate.Apply(new Bytex.Core.Model.Events.OrderAccepted(pendingUpdate.ModuleHostId, pendingUpdate.StrategyId, pendingUpdate.MarketKey,
+            pendingUpdate.ClientOrderId, new VenueOrderId("v-2"), new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+        pendingUpdate.Apply(new Bytex.Core.Model.Events.OrderPendingUpdate(pendingUpdate.ModuleHostId, pendingUpdate.StrategyId, pendingUpdate.MarketKey,
+            pendingUpdate.ClientOrderId, new VenueOrderId("v-2"), new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+        h.Store.AddOrder(pendingUpdate);
+
+        var node = h.Create("act.modify");
+        h.Eval(node, 1, new() { ["trigger"] = true, ["price"] = 98m });
+
+        Assert.Empty(h.Modified);
+    }
 }
