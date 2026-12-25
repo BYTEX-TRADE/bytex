@@ -372,6 +372,19 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsPostOnly
+            && order.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched
+            && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
+        {
+            GenerateOrderRejected(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                $"KuCoin spot cannot combine post-only with {order.TimeInForce}.",
+                Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = Body(order, instrument, order.ClientOrderId.Value, order.Quantity, order.Price, order.TriggerPrice);
         string path = stop ? "/api/v1/stop-order" : "/api/v1/hf/orders";
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
