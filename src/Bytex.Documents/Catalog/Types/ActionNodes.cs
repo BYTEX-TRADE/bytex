@@ -1249,6 +1249,12 @@ internal static class ActionNodes
             bool working = _orders.Any(o => o.IsWorking);
             if (Triggered(ctx) && !working && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
             {
+                if (instrument.MakePrice(from).Value <= 0m || instrument.MakePrice(to).Value <= 0m)
+                {
+                    ctx.Emit("skip", $"trigger ignored: ladder range from {F(from)} to {F(to)} must have positive prices");
+                }
+                else
+                {
                 int levels = P.Int("levels", 4);
                 OrderSide side = Side(P.Str("side", "buy"));
                 NodeParams sizing = P.Obj("sizing");
@@ -1288,6 +1294,7 @@ internal static class ActionNodes
 
                         _pendingSubmitted = true;
                     }
+                }
                 }
             }
 
