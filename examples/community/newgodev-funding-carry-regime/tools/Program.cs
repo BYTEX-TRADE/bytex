@@ -13,6 +13,7 @@ DateTimeOffset start = new(2022, 1, 1, 0, 0, 0, TimeSpan.Zero);
 DateTimeOffset end = new(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
 string[] rawSymbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"];
 
+int posIdx = 0;
 for (int i = 0; i < args.Length; i++)
 {
     if (args[i] == "--output" && i + 1 < args.Length) { output = args[++i]; }

@@ -53,8 +53,8 @@ All figures below are reported directly by BYTEX `v1.0.1` (`Bytex.Cli`) from `ba
 | **Unrealized P&L (4 Open Legs)** | `+26,255.52 USDT` | Exact `currencies[0].unrealizedPnl = 26255.51972459` |
 | **Total P&L (Ending Equity = `320,527.12 USDT`)** | **`+220,527.12 USDT`** | Exact `currencies[0].totalPnl = 220527.12283826` |
 | **Total Return** | **`+220.53%`** | Exact `currencies[0].returnPercent = 220.52712283826` (~26.4% CAGR) |
-| **Max Drawdown** | `116,584.41 USDT` (`32.45%`) | Exact `maxDrawdownPercent = 32.449182562584845` |
-| **Sharpe Ratio / Sortino Ratio** | `0.77` / `1.25` | Exact `0.7668` / `1.2505` |
+| **Max Drawdown** | `116,584.41 USDT` (`32.45%`) | Exact `maxDrawdownPercent = 32.449182562584846483456763350` |
+| **Sharpe Ratio / Sortino Ratio** | `0.77` / `1.25` | Exact `0.7667850910480843` / `1.2504617716941662` |
 | **Profit Factor / Expectancy** | `1.24` / `+1,494.27 USDT` | Avg winner `+16,609.35` vs avg loser `-11,369.63` (`1.46:1`) |
 | **Total Orders / Fills** | `683` / `683` (`0` rejected) | `0` bar-volume-bounded fills (`participation.boundedFills = 0`) |
 | **Positions (Long / Short)** | `91` (`45` Long / `46` Short) | `87` closed (`40` winners, `47` losers, `46.0%` win rate), `4` open |
@@ -99,7 +99,7 @@ A self-contained native BYTEX downloader using `BinanceHttp`, `BinanceInstrument
 
 ```bash
 dotnet run --project examples/community/newgodev-funding-carry-regime/tools/FetchCatalog.csproj -- \
-  ./catalog 2022-01-01T00:00:00Z 2026-12-20T04:00:00Z
+  --output ./catalog --start 2022-01-01T00:00:00Z --end 2026-12-20T04:00:00Z
 ```
 
 Expected dataset (`archive.Check()` reports `0` problems):
