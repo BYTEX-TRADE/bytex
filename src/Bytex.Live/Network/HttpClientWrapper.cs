@@ -191,6 +191,7 @@ public sealed class HttpClientWrapper : IDisposable
 
     public async Task<byte[]> GetBytesAsync(string path, IReadOnlyDictionary<string, string>? query = null, IReadOnlyDictionary<string, string>? headers = null, int weight = 1, CancellationToken ct = default)
     {
+        _lastContentType = null;
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
         for (int attempt = 1; ; attempt++)
         {

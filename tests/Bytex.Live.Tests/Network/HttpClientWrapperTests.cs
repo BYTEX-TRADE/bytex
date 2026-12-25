@@ -204,4 +204,20 @@ public sealed class HttpClientWrapperTests
 
         Assert.Equal(1499827319559L, doc.RootElement.GetProperty("serverTime").GetInt64());
     }
+
+    [Fact]
+    public async Task GetBytesAsync_clears_previous_content_type_when_a_subsequent_request_fails()
+    {
+        await using LoopbackServer server = new(r => r.Path == "/ok.zip"
+            ? new StubResponse(200, "PK", "application/zip")
+            : StubResponse.Error(404, "missing"));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: RetryPolicy.None);
+
+        byte[] payload = await http.GetBytesAsync("/ok.zip");
+        Assert.NotEmpty(payload);
+        Assert.Equal("application/zip", http.ContentTypeOf);
+
+        await Assert.ThrowsAsync<VenueHttpException>(() => http.GetBytesAsync("/missing.zip"));
+        Assert.Null(http.ContentTypeOf);
+    }
 }
