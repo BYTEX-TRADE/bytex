@@ -442,6 +442,31 @@ public sealed class OkxExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(OrderPath));
     }
 
+    [Theory]
+    [InlineData(OkxInstrumentType.Spot)]
+    [InlineData(OkxInstrumentType.Swap)]
+    [InlineData(OkxInstrumentType.Futures)]
+    public async Task Iceberg_orders_with_display_quantity_are_rejected_before_submission(OkxInstrumentType type)
+    {
+        await using Rig rig = new(type);
+        await rig.LoggedInAsync();
+        rig.Routes.On("POST", OrderPath, r => StubResponse.Json(OkxPayloads.OrderPlaced(Body(r).GetProperty("clOrdId").GetString()!)));
+
+        Instrument instrument = rig.Client.Instruments.GetAll()[0];
+        LimitOrder order = rig.Orders.Limit(
+            instrument.Id,
+            OrderSide.Buy,
+            instrument.MakeQuantity(1m),
+            instrument.MakePrice(100m),
+            displayQuantity: instrument.MakeQuantity(0.2m));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(OrderPath));
+    }
+
     [Fact]
     public async Task An_order_the_venue_refuses_inside_a_successful_envelope_is_reported_as_refused()
     {
