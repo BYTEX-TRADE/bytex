@@ -144,7 +144,7 @@ internal static class LevelNodes
         public RangeNode(NodeBuildContext ctx)
             : base(ctx)
         {
-            _lookback = P.Int("lookback", 20);
+            _lookback = Math.Max(1, P.Int("lookback", 20));
             _excludeCurrent = P.Bool("excludeCurrent", true);
             _highs = new History(_lookback + 1);
             _lows = new History(_lookback + 1);
@@ -475,7 +475,7 @@ internal static class LevelNodes
         public PrevBarNode(NodeBuildContext ctx)
             : base(ctx)
         {
-            _back = P.Int("back", 1);
+            _back = Math.Max(1, P.Int("back", 1));
         }
 
         public void OnBar(Bar bar)

@@ -286,4 +286,38 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Fact]
+    public void Timer_slope_range_and_prevbar_clamp_nonpositive_lookback_and_interval_params()
+    {
+        using NodeHarness h = new();
+
+        INodeEvaluator timer = h.Create("flow.timer", new { everyBars = 0 });
+        Assert.Equal(true, h.Eval(timer, 0)["tick"]);
+        INodeEvaluator negTimer = h.Create("flow.timer", new { everyBars = -3 });
+        Assert.Equal(true, h.Eval(negTimer, 0)["tick"]);
+
+        INodeEvaluator slopeZero = h.Create("ind.slope", new { lookback = 0 });
+        Assert.Equal(false, h.Eval(slopeZero, 0, new() { ["value"] = 10m })["ready"]);
+        Assert.Equal(5m, h.Eval(slopeZero, 1, new() { ["value"] = 15m })["value"]);
+        INodeEvaluator slopeNeg = h.Create("ind.slope", new { lookback = -2 });
+        Assert.Equal(false, h.Eval(slopeNeg, 0, new() { ["value"] = 10m })["ready"]);
+
+        INodeEvaluator rangeZero = h.Create("level.range", new { lookback = 0, excludeCurrent = false });
+        Assert.Equal(false, h.Eval(rangeZero, 0)["ready"]);
+        Observe(rangeZero, h.Candle(1, 100m));
+        var rangeVals = h.Eval(rangeZero, 1);
+        Assert.Equal(true, rangeVals["ready"]);
+        Assert.Equal(100m, rangeVals["high"]);
+        Assert.Equal(0m, rangeVals["width"]);
+        INodeEvaluator rangeNeg = h.Create("level.range", new { lookback = -2, excludeCurrent = false });
+        Assert.Equal(false, h.Eval(rangeNeg, 0)["ready"]);
+
+        INodeEvaluator prevNeg = h.Create("level.prevBar", new { back = -2 });
+        Assert.Equal(false, h.Eval(prevNeg, 0)["ready"]);
+        Observe(prevNeg, h.Candle(1, 10m), h.Candle(2, 20m));
+        var prevVals = h.Eval(prevNeg, 2);
+        Assert.Equal(true, prevVals["ready"]);
+        Assert.Equal(10m, prevVals["close"]);
+    }
 }

@@ -100,7 +100,7 @@ internal static class FlowNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            int every = P.Int("everyBars", 10);
+            int every = Math.Max(1, P.Int("everyBars", 10));
             bool immediate = P.Bool("fireImmediately", false);
             bool tick = ctx.IsBarClose && (immediate ? _count : _count + 1) % every == 0;
             if (ctx.IsBarClose)
