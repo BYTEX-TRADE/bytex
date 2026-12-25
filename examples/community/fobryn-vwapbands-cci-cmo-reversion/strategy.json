@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-vwapbands-cci-cmo-reversion",
+  "name": "VWAP Bands + DEMA / CCI & CMO Pullback Reversion",
+  "description": "Buys intraday pullbacks inside the daily VWAP standard-deviation envelope while Double EMA confirms macro upward trend bias, Commodity Channel Index rebounds above its trigger threshold, and Chande Momentum Oscillator confirms positive directional recovery.",
+  "metadata": {
+    "tags": ["mean-reversion", "pullback", "vwap-bands", "dema", "cci", "cmo", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "demaPeriod", "type": "int", "label": "Double EMA trend period", "value": "34", "min": "10", "max": "200", "step": "1" },
+    { "name": "vwapK", "type": "decimal", "label": "VWAP band multiplier (sigma)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.1" },
+    { "name": "vwapPeriod", "type": "int", "label": "VWAP deviation window", "value": "50", "min": "10", "max": "200", "step": "1" },
+    { "name": "cciPeriod", "type": "int", "label": "CCI period", "value": "20", "min": "5", "max": "60", "step": "1" },
+    { "name": "cciThresh", "type": "decimal", "label": "CCI rebound trigger threshold", "value": "-50", "min": "-150", "max": "100", "step": "10" },
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period", "value": "14", "min": "5", "max": "40", "step": "1" },
+    { "name": "cmoMin", "type": "decimal", "label": "Minimum CMO threshold", "value": "0", "min": "-50", "max": "50", "step": "5" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.6", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "dema", "type": "ind.dema", "params": { "period": { "$param": "demaPeriod" } } },
+    { "id": "vwapBands", "type": "level.vwapBands", "params": { "k": { "$param": "vwapK" }, "period": { "$param": "vwapPeriod" } } },
+    { "id": "cci", "type": "ind.cci", "params": { "period": { "$param": "cciPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "cciRefZero", "type": "ind.math", "params": { "op": "multiply", "value": "0" } },
+    { "id": "cciRef", "type": "ind.math", "params": { "op": "add", "value": { "$param": "cciThresh" } } },
+    { "id": "aboveDema", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "inVwapEnvelope", "type": "cond.inBand", "params": { "inclusive": true } },
+    { "id": "cciRebound", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "cmoBull", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "cmoMin" } } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "vwapbands-cci-cmo-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.3", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "dema:bars" },
+    { "from": "bars:bars", "to": "vwapBands:bars" },
+    { "from": "bars:bars", "to": "cci:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "cciRefZero:a" },
+    { "from": "cciRefZero:value", "to": "cciRef:a" },
+    { "from": "bars:close", "to": "aboveDema:a" },
+    { "from": "dema:value", "to": "aboveDema:b" },
+    { "from": "bars:close", "to": "inVwapEnvelope:value" },
+    { "from": "vwapBands:lower", "to": "inVwapEnvelope:lower" },
+    { "from": "vwapBands:upper", "to": "inVwapEnvelope:upper" },
+    { "from": "cci:value", "to": "cciRebound:value" },
+    { "from": "cciRef:value", "to": "cciRebound:reference" },
+    { "from": "cmo:value", "to": "cmoBull:a" },
+    { "from": "aboveDema:out", "to": "setupOk:a" },
+    { "from": "inVwapEnvelope:out", "to": "setupOk:b" },
+    { "from": "cciRebound:out", "to": "setupOk:c" },
+    { "from": "cmoBull:out", "to": "setupOk:d" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "maxPos:ok", "to": "entryGate:d" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
