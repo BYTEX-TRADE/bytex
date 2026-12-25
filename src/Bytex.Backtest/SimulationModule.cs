@@ -128,10 +128,11 @@ public sealed class BuiltinSimulationModuleFactory : ISimulationModuleFactory
             throw new InvalidOperationException($"'{name}' is not a behaviour this engine ships. It ships {SimulationCapabilities.RolloverInterest}.");
         }
 
+        const NumberStyles rateStyle = NumberStyles.Number & ~NumberStyles.AllowThousands;
         return new RolloverInterestModule(
             TimeSpan.Parse(Required(parameters, "rolloverTimeOfDay", name), System.Globalization.CultureInfo.InvariantCulture),
-            decimal.Parse(Required(parameters, "longDailyRate", name), System.Globalization.CultureInfo.InvariantCulture),
-            decimal.Parse(Required(parameters, "shortDailyRate", name), System.Globalization.CultureInfo.InvariantCulture));
+            decimal.Parse(Required(parameters, "longDailyRate", name), rateStyle, CultureInfo.InvariantCulture),
+            decimal.Parse(Required(parameters, "shortDailyRate", name), rateStyle, CultureInfo.InvariantCulture));
     }
 
     private static string Required(IReadOnlyDictionary<string, string> parameters, string key, string name) =>

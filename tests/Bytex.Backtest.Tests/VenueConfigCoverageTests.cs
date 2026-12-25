@@ -141,6 +141,24 @@ public sealed class VenueConfigCoverageTests
         Assert.Contains(SimulationCapabilities.RolloverInterest, refused.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("longDailyRate")]
+    [InlineData("shortDailyRate")]
+    public void Rollover_rates_cannot_turn_decimal_commas_into_whole_multiples_of_notional(string rate)
+    {
+        var parameters = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["rolloverTimeOfDay"] = "21:00:00",
+            ["longDailyRate"] = "0.0002",
+            ["shortDailyRate"] = "-0.0001",
+        };
+        var factory = new BuiltinSimulationModuleFactory();
+        Assert.IsType<RolloverInterestModule>(factory.Create(SimulationCapabilities.RolloverInterest, parameters));
+
+        parameters[rate] = "0,0002";
+        Assert.Throws<FormatException>(() => factory.Create(SimulationCapabilities.RolloverInterest, parameters));
+    }
+
     /// <summary>
     /// And a behaviour that IS built but is missing a figure says which one, because only the venue knows it and a
     /// default would be a rate somebody else chose for this account.
