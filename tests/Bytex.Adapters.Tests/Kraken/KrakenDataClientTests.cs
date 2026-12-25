@@ -442,6 +442,42 @@ public sealed class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task A_perpetual_ticker_without_a_funding_rate_publishes_a_zero_rate()
+    {
+        // The venue leaves the funding fields out of a perpetual's ticker when they are zero ("If zero, field is not
+        // populated"). Every ticker message carries every other field, so a missing rate on a perpetual means zero,
+        // and the rate published before it is no longer the rate.
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(
+            new Core.Model.Commands.SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        Assert.Equal("ticker", (await rig.NextRequestAsync()).Str("feed"));
+
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesTicker);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.00001089345m, Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync()).Rate);
+
+        string zeroFunding = KrakenPayloads.FuturesTicker
+            .Replace("\"funding_rate\":0.912482213835,\"funding_rate_prediction\":1.3232500286425,\"relative_funding_rate\":0.00001089345,\"relative_funding_rate_prediction\":0.00001575425,", string.Empty, StringComparison.Ordinal)
+            .Replace("\"time\":1790359997224", "\"time\":1790359998224", StringComparison.Ordinal);
+        Assert.DoesNotContain("funding_rate\"", zeroFunding, StringComparison.Ordinal);
+        await rig.Session.SendTextAsync(zeroFunding);
+
+        // A trade after it, so that a client publishing nothing shows the trade here instead of timing out.
+        await rig.Session.SendTextAsync(KrakenPayloads.FuturesTrade);
+
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0m, funding.Rate);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790362800000L), funding.NextFundingTime);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790359998224L), funding.EventTime);
+    }
+
+    [Fact]
     public async Task A_futures_trade_snapshot_is_republished_oldest_first()
     {
         // The venue sends the snapshot NEWEST first, which is the opposite of the order everything downstream
