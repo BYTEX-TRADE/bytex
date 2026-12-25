@@ -370,11 +370,18 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             return;
         }
 
+        decimal price = d.Dec("price");
+        decimal size = d.Dec("size");
+        if (price <= 0m || size <= 0m)
+        {
+            return;
+        }
+
         // "side" is the taker's side, and "size" is a number of contracts.
         HandleData(new TradeTick(
             instrument.Id,
-            instrument.MakePrice(d.Dec("price")),
-            KucoinFuturesVenue.ToQuantity(instrument, d.Dec("size")),
+            instrument.MakePrice(price),
+            KucoinFuturesVenue.ToQuantity(instrument, size),
             d.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller,
             new TradeId(d.Str("tradeId")),
             d.Ns("ts"),

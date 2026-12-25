@@ -485,4 +485,61 @@ public sealed class KucoinFuturesDataClientTests
         Assert.Null(response.Error);
         Assert.Equal(new[] { 0.2m, 0.3m }, response.Data.Cast<FundingRateUpdate>().Select(t => t.Rate));
     }
+
+    [Fact]
+    public async Task Non_positive_trade_ticks_are_dropped_on_spot_and_futures_streams()
+    {
+        await using Rig futures = await new Rig().ConnectAsync();
+        await futures.Session.SendTextAsync("""
+            {"topic":"/contractMarket/execution:XBTUSDTM","type":"message","subject":"match","data":
+             {"symbol":"XBTUSDTM","side":"sell","size":0,"price":"84117","tradeId":"bad-1","ts":1729177117877000000}}
+            """);
+        await futures.Session.SendTextAsync("""
+            {"topic":"/contractMarket/execution:XBTUSDTM","type":"message","subject":"match","data":
+             {"symbol":"XBTUSDTM","side":"sell","size":5,"price":"0","tradeId":"bad-2","ts":1729177117877000000}}
+            """);
+        await futures.Session.SendTextAsync("""
+            {"topic":"/contractMarket/execution:XBTUSDTM","type":"message","subject":"match","data":
+             {"symbol":"XBTUSDTM","side":"sell","size":12,"price":"84117","tradeId":"good-1","ts":1729177117878000000}}
+            """);
+
+        TradeTick validFut = Assert.IsType<TradeTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal("good-1", validFut.TradeId.Value);
+
+        LoopbackServer? spotServer = null;
+        Routes spotRoutes = new Routes()
+            .On("GET", "/api/v2/symbols", KucoinPayloads.Symbols)
+            .On("POST", "/api/v1/bullet-public", _ => StubResponse.Json(KucoinPayloads.Bullet(spotServer!.WsBase, "spot-t-token")));
+        await using LoopbackServer server = spotServer = new LoopbackServer(spotRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinDataClient spot = new(new ClientId("KUCOIN"), new KucoinDataClientConfig
+        {
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingDataSink spotSink = new();
+            spot.AttachSink(spotSink);
+            await spot.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession spotSession = await server.NextSessionAsync();
+            await spotSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            await spotSession.SendTextAsync("""
+                {"topic":"/market/match:BTC-USDT","type":"message","subject":"trade.l3match","data":{"symbol":"BTC-USDT","price":"67523","size":"0","side":"buy","tradeId":"s-bad-1","time":"1729843222920000000"}}
+                """);
+            await spotSession.SendTextAsync("""
+                {"topic":"/market/match:BTC-USDT","type":"message","subject":"trade.l3match","data":{"symbol":"BTC-USDT","price":"0","size":"0.003","side":"buy","tradeId":"s-bad-2","time":"1729843222920000000"}}
+                """);
+            await spotSession.SendTextAsync(KucoinPayloads.Match);
+
+            TradeTick validSpot = Assert.IsType<TradeTick>(await spotSink.NextDataAsync());
+            Assert.Equal("11067996711960577", validSpot.TradeId.Value);
+        }
+        finally
+        {
+            await spot.DisconnectAsync(CancellationToken.None);
+            spot.Dispose();
+        }
+    }
 }
