@@ -451,4 +451,26 @@ public sealed class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Reversed_same_day_windows_short_circuit_and_blank_cache_directory_is_rejected()
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));
+        var (runtime, client, _) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            UnixNanos s = _dayStart.Add(TimeSpan.FromHours(2)), e = _dayStart.Add(TimeSpan.FromHours(1));
+            Assert.Empty(await client.LoadTradesAsync(_perpId, s, e, null, CancellationToken.None));
+            Assert.Empty(await client.LoadQuotesAsync(_perpId, s, e, null, CancellationToken.None));
+            Assert.Empty(await client.LoadBookSnapshotsAsync(_perpId, s, e, 10, CancellationToken.None));
+            Assert.Empty(await client.LoadBookDeltasAsync(_perpId, s, e, CancellationToken.None));
+            Assert.Empty(server.Requests);
+            foreach (string bad in new[] { "", "   " })
+            {
+                Assert.Throws<ArgumentException>(() => new TardisDataClient(new ClientId("TARDIS"), new TardisDataClientConfig { ApiKey = "test-key", CacheDirectory = bad }, runtime.Services));
+            }
+        }
+        finally { client.Dispose(); }
+    }
 }
