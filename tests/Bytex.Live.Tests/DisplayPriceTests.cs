@@ -106,6 +106,25 @@ public sealed class DisplayPriceTests
     }
 
     [Fact]
+    public async Task Duplicate_configured_display_instruments_are_subscribed_and_tracked_once()
+    {
+        CurrencyPair btc = TestInstruments.BtcUsdt("FAKE");
+        CurrencyPair eth = TestInstruments.Spot("FAKE", "ETHUSDT");
+
+        await using Rig rig = await StartAsync(named: [eth.Id, btc.Id, eth.Id], extra: [eth]);
+
+        Assert.Equal([eth.Id, btc.Id], rig.Node.DisplayPriceInstruments);
+        Assert.Equal([eth.Id, btc.Id], QuoteSubscriptions(rig).Select(s => s.MarketKey));
+        long commandsBeforeStop = await rig.Node.Loop.InvokeAsync(() => rig.Node.TradingRuntime.MarketDataService.CommandCount).WaitAsync(_timeout);
+        Assert.Equal(3, commandsBeforeStop);
+
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+
+        Assert.Equal([eth.Id, btc.Id], rig.Data.Unsubscriptions.OfType<UnsubscribeQuoteTicks>().Select(u => u.MarketKey));
+        Assert.Empty(rig.Node.DisplayPriceInstruments);
+    }
+
+    [Fact]
     public async Task A_display_quote_reaches_the_cache_and_no_strategy_that_did_not_ask_for_it()
     {
         await using Rig rig = await StartAsync();

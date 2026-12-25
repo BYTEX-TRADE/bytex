@@ -226,7 +226,7 @@ public sealed class TradingNode : IAsyncDisposable
             return;
         }
 
-        foreach (MarketKey marketKey in named)
+        foreach (MarketKey marketKey in named.Distinct())
         {
             _tradingRuntime.MessageBus.Send(Core.Model.Commands.Endpoints.MarketDataServiceExecute,
                 new SubscribeQuoteTicks(marketKey, null, Guid.NewGuid(), _tradingRuntime.Clock.Timestamp));
