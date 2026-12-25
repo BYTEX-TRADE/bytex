@@ -299,4 +299,33 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTD" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, 86_400_000L, 50L * 3_600_000L)]
+    [InlineData(BinanceAccountType.UsdMFutures, 7L * 86_400_000L, 15L * 86_400_000L)]
+    public async Task Fill_reports_chunk_windows_and_skip_reversed(BinanceAccountType type, long maxMs, long spanMs)
+    {
+        await using BinanceExecRig rig = new(type);
+        string path = type == BinanceAccountType.Spot ? "/api/v3/myTrades" : "/fapi/v1/userTrades";
+        const long t0 = 1_700_000_000_000L;
+        (long Id, long Ts)[] trades = [(1, t0 + 1), (2, t0 + maxMs + 1), (3, t0 + spanMs - 1)];
+        int n = 0;
+        static long Q(RecordedRequest r, string k) => long.Parse(r.Query(k)!, System.Globalization.CultureInfo.InvariantCulture);
+        Task<IReadOnlyList<FillReport>> Fills(long a, long b) => rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, null, UnixNanos.FromMilliseconds(a), UnixNanos.FromMilliseconds(b), CancellationToken.None);
+        rig.Routes.On("GET", path, r =>
+        {
+            long a = Q(r, "startTime"), b = Q(r, "endTime");
+            if (b < a || b - a >= maxMs) { return StubResponse.Error(400, "{}"); }
+            n++;
+            return StubResponse.Json("[" + string.Join(",", trades.Where(t => (t.Ts >= a && t.Ts <= b) || (n == 2 && t.Id == 1))
+                .Select(t => $$"""{"symbol":"BTCUSDT","id":{{t.Id}},"orderId":1,"price":"1","qty":"1","commission":"0","commissionAsset":"USDT","time":{{t.Ts}},"isBuyer":true,"isMaker":true}""")) + "]");
+        });
+        Assert.Empty(await Fills(t0 + 1, t0));
+        Assert.Empty(rig.Server.RequestsTo(path));
+        var fills = await Fills(t0, t0 + spanMs);
+        var reqs = rig.Server.RequestsTo(path);
+        Assert.Equal(3, reqs.Count);
+        Assert.All(reqs, r => Assert.InRange(Q(r, "endTime") - Q(r, "startTime"), 0, maxMs - 1));
+        Assert.Equal(["1", "2", "3"], fills.Select(f => f.TradeId.Value));
+    }
 }

@@ -1096,18 +1096,29 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         string path = BinanceVenue.UserTradesPath(_config.AccountType);
+        if (start is { } s0 && end is { } e0 && s0 > e0) { return []; }
         List<FillReport> fills = new();
-        await foreach (var t in FillRows(path, q, start, end, ct).ConfigureAwait(false))
+        HashSet<long> seen = [];
+        long span = (_futures ? 7L : 1L) * 86_400_000L - 1, last = end?.ToMilliseconds() ?? 0;
+        long? from = venueOrderId is null && start.HasValue && end.HasValue ? start.Value.ToMilliseconds() : null;
+        while (true)
         {
-            if (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value) { continue; }
+            long until = from is { } f ? Math.Min(last, f + span) : last;
+            var wq = from is { } f0 ? new Dictionary<string, string>(q, StringComparer.Ordinal) { ["startTime"] = f0.ToString(CultureInfo.InvariantCulture), ["endTime"] = until.ToString(CultureInfo.InvariantCulture) } : q;
+            UnixNanos? sliceEnd = from.HasValue && until < last ? new UnixNanos(checked((until + 1) * UnixNanos.NanosPerMillisecond - 1)) : end;
+            await foreach (var t in FillRows(path, wq, start, sliceEnd, ct).ConfigureAwait(false))
+            {
+                if (!seen.Add(t.Long("id")) || (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value)) { continue; }
             bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
             bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
             Currency commissionCurrency = Currency.FromCode(t.StrOpt("commissionAsset") ?? instrument.QuoteCurrency.Code);
             fills.Add(new FillReport(AccountId, marketKey.Value, new VenueOrderId(t.Long("orderId").ToString(CultureInfo.InvariantCulture)), new TradeId(t.Long("id").ToString(CultureInfo.InvariantCulture)),
                 isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
                 isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, t.Ms("time"), Clock.Timestamp, Guid.NewGuid()));
+            }
+            if (from is null || until == last) { break; }
+            from = until + 1;
         }
-
         return fills;
     }
 
