@@ -354,4 +354,64 @@ public class AdapterSdkTests
         LeverageGuard.EnsureGranted(null, [], "test");
         LeverageGuard.EnsureGranted(1m, [TestInstruments.BtcUsdt()], "test");
     }
+
+    private sealed record FamilySelectorConfig(string ProductType, string Margin);
+
+    [Fact]
+    public void Capability_guard_selects_most_specific_matching_family_and_refuses_ties()
+    {
+        static VenueFamily MakeFamily(string name, Dictionary<string, string> selectors, bool amend) => new()
+        {
+            Name = name,
+            InstrumentClasses = [InstrumentClass.Swap],
+            PaysFunding = true,
+            Collateral = VenueCollateral.Quote,
+            HttpBase = "https://example.invalid",
+            WsBase = "wss://example.invalid",
+            Key = new VenueKey { Parts = [] },
+            Config = selectors,
+            IgnoredConfig = [],
+            DefaultFees = new VenueFees(0.001m, 0.002m),
+            FreeDatasets = [],
+            Capabilities = new VenueCapabilities
+            {
+                LoadOneInstrument = true,
+                ListInstruments = true,
+                BarHistory = true,
+                FundingHistory = true,
+                MarketData = true,
+                Execution = true,
+                AmendOrders = amend,
+            },
+        };
+
+        VenueDescriptor shadowed = new()
+        {
+            Venue = new Venue("MULTI"),
+            DisplayName = "Multi",
+            BrokerTag = BrokerTag.None,
+            BrokerProgramme = BrokerProgramme.None,
+            Families =
+            [
+                MakeFamily("futures", new(StringComparer.Ordinal) { ["ProductType"] = "Futures" }, amend: true),
+                MakeFamily("inverse-futures", new(StringComparer.Ordinal) { ["ProductType"] = "Futures", ["Margin"] = "Inverse" }, amend: false),
+            ],
+        };
+
+        Assert.Equal("inverse-futures", CapabilityGuard.FamilyOf(shadowed, new FamilySelectorConfig("Futures", "Inverse"))!.Name);
+        Assert.Equal("futures", CapabilityGuard.FamilyOf(shadowed, new FamilySelectorConfig("Futures", "Linear"))!.Name);
+        Assert.Throws<InvalidOperationException>(() =>
+            CapabilityGuard.EnsureDeclared(shadowed, new FamilySelectorConfig("Futures", "Inverse"), c => c.AmendOrders, "amending", "MULTI-1"));
+
+        VenueDescriptor tied = shadowed with
+        {
+            Families =
+            [
+                MakeFamily("by-product", new(StringComparer.Ordinal) { ["ProductType"] = "Futures" }, amend: true),
+                MakeFamily("by-margin", new(StringComparer.Ordinal) { ["Margin"] = "Inverse" }, amend: false),
+            ],
+        };
+
+        Assert.Null(CapabilityGuard.FamilyOf(tied, new FamilySelectorConfig("Futures", "Inverse")));
+    }
 }

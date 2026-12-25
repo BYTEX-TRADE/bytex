@@ -39,15 +39,25 @@ public static class CapabilityGuard
             return venue.Families[0];
         }
 
+        VenueFamily? best = null;
+        bool ambiguous = false;
         foreach (VenueFamily family in venue.Families)
         {
             if (family.Config.Count > 0 && family.Config.All(setting => Selects(config, setting.Key, setting.Value)))
             {
-                return family;
+                if (best is null || family.Config.Count > best.Config.Count)
+                {
+                    best = family;
+                    ambiguous = false;
+                }
+                else if (family.Config.Count == best.Config.Count)
+                {
+                    ambiguous = true;
+                }
             }
         }
 
-        return null;
+        return ambiguous ? null : best;
     }
 
     /// <summary>
