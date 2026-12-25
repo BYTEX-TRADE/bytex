@@ -102,8 +102,21 @@ public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? InitialDelay = n
 
     public TimeSpan DelayFor(int attempt)
     {
-        double ms = Initial.TotalMilliseconds * Math.Pow(BackoffFactor, attempt - 1);
-        ms = Math.Min(ms, Max.TotalMilliseconds);
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempt, 1);
+        double maxMs = Math.Max(0.0, Max.TotalMilliseconds);
+        double initialMs = Math.Max(0.0, Initial.TotalMilliseconds);
+        double ms;
+        if (initialMs == 0.0)
+        {
+            ms = 0.0;
+        }
+        else
+        {
+            double factor = double.IsFinite(BackoffFactor) && BackoffFactor >= 0.0 ? BackoffFactor : 0.0;
+            double scaled = initialMs * Math.Pow(factor, attempt - 1);
+            ms = double.IsFinite(scaled) ? Math.Min(scaled, maxMs) : maxMs;
+        }
+
         return TimeSpan.FromMilliseconds(ms + Random.Shared.Next(0, MaxJitterMs));
     }
 }
