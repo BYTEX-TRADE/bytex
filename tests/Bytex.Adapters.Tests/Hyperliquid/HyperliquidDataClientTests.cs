@@ -356,6 +356,24 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Unsupported_bar_interval_reports_subscription_failure_and_unsubscribes_without_throwing()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        CandleSeries unsupported = new(rig.Btc, new SamplingRule(6, SamplingMethod.Hour, PriceType.Last));
+        SubscribeBars subscribe = Commands.Bars(unsupported);
+
+        await rig.Client.SubscribeAsync(subscribe, CancellationToken.None);
+
+        (SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.Same(subscribe, failed);
+        Assert.Contains("Hyperliquid does not keep", reason, StringComparison.Ordinal);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(unsupported, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+    }
+
+    [Fact]
     public async Task A_request_this_venue_has_no_read_for_is_answered_with_an_error_rather_than_silence()
     {
         // This venue publishes an account's own fills and NO public trade history read at all, so recent trades can

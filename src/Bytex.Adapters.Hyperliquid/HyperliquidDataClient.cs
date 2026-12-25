@@ -195,14 +195,23 @@ public sealed class HyperliquidDataClient : DataClientBase
 
             case SubscribeBars b when b.CandleSeries.IsProvider:
                 {
-                    string message = HyperliquidChannels.Subscribe(
-                        HyperliquidChannels.Candle,
-                        HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey),
-                        HyperliquidVenue.Interval(b.CandleSeries.Spec));
+                    string interval;
+                    try
+                    {
+                        interval = HyperliquidVenue.Interval(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        break;
+                    }
+
+                    string coin = HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey);
+                    string message = HyperliquidChannels.Subscribe(HyperliquidChannels.Candle, coin, interval);
 
                     lock (_gate)
                     {
-                        _candleSubscriptions[CandleKey(b.CandleSeries)] = b.CandleSeries;
+                        _candleSubscriptions[CandleKey(coin, interval)] = b.CandleSeries;
                     }
 
                     Send(message);
@@ -238,7 +247,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
-            UnsubscribeBars b => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
+            UnsubscribeBars b when TryInterval(b.CandleSeries.Spec) is { } interval => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), interval),
             _ => null,
         };
 
@@ -314,6 +323,18 @@ public sealed class HyperliquidDataClient : DataClientBase
     /// How a candle message is matched back to the bar type that asked for it. The message carries the coin and the
     /// interval and nothing of the subscription, so the pair is the key.
     /// </summary>
+    private static string? TryInterval(SamplingRule spec)
+    {
+        try
+        {
+            return HyperliquidVenue.Interval(spec);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private static string CandleKey(CandleSeries candleSeries) =>
         HyperliquidVenue.ToCoin(candleSeries.MarketKey) + "|" + HyperliquidVenue.Interval(candleSeries.Spec);
 
