@@ -225,10 +225,20 @@ public sealed partial class BacktestNode
         {
             throw new ArgumentException("Invalid historical range or chunk size.");
         }
-        if (run.Data.Count == 0 || run.Data.Any(d => string.IsNullOrWhiteSpace(d.CatalogRevision) ||
-            d.Start?.Value < 0 || d.End?.Value < 0 || d.Start > d.End ||
-            (session == null ? d.CatalogPath.Contains("://", StringComparison.Ordinal) :
-                d.CatalogPath != session.Location || d.CatalogRevision != session.ExpectedRevision)))
+        static bool InvalidStream(BacktestDataConfig d, VaultArchiveStore? vault)
+        {
+            if (d is null) { return true; }
+            bool isBars = string.Equals(d.DataKind, "bars", StringComparison.OrdinalIgnoreCase);
+            bool badSeries = isBars
+                ? (d.CandleSeries is not { } series || (d.MarketKey is { } key && key != series.MarketKey))
+                : d.CandleSeries is not null;
+            return string.IsNullOrWhiteSpace(d.CatalogRevision) ||
+                d.Start?.Value < 0 || d.End?.Value < 0 || d.Start > d.End || badSeries ||
+                (vault == null ? d.CatalogPath.Contains("://", StringComparison.Ordinal) :
+                    d.CatalogPath != vault.Location || !string.Equals(d.CatalogRevision, vault.ExpectedRevision, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (run.Data.Count == 0 || run.Data.Any(d => InvalidStream(d, session)))
         {
             throw new InvalidOperationException(session == null
                 ? "Select bounded local streams with expected snapshot revisions."
