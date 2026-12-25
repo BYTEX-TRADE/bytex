@@ -438,14 +438,14 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         switch (subject)
         {
             case "mark.index.price":
-                if (d.Has("markPrice"))
+                if (d.Has("markPrice") && d.Dec("markPrice") is > 0m and var markPrice)
                 {
-                    HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, Clock.Timestamp));
+                    HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(markPrice), ts, Clock.Timestamp));
                 }
 
-                if (d.Has("indexPrice"))
+                if (d.Has("indexPrice") && d.Dec("indexPrice") is > 0m and var indexPrice)
                 {
-                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, Clock.Timestamp));
+                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(indexPrice), ts, Clock.Timestamp));
                 }
 
                 break;
