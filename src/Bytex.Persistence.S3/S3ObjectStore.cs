@@ -397,7 +397,32 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         using HttpRequestMessage request = new(HttpMethod.Get, Address(key));
         using HttpResponseMessage response = await SendAsync(request, KeyPath(key), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
         await EnsureAsync(response, "GET", key, ct).ConfigureAwait(false);
-        return await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        long? expectedLength = response.Content.Headers.ContentEncoding.Count == 0
+            ? response.Content.Headers.ContentLength
+            : null;
+        await using Stream body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using MemoryStream buffer = new();
+        await body.CopyToAsync(buffer, ct).ConfigureAwait(false);
+        if (expectedLength is { } expected && buffer.Length != expected)
+        {
+            throw new InvalidDataException(
+                $"Object storage returned {buffer.Length} bytes for GET '{key}' but Content-Length declared {expected}.");
+        }
+
+        ReadOnlySpan<byte> span = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+        if (span.Length >= 3 && span[0] == 0xEF && span[1] == 0xBB && span[2] == 0xBF)
+        {
+            span = span[3..];
+        }
+
+        try
+        {
+            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(span);
+        }
+        catch (DecoderFallbackException error)
+        {
+            throw new InvalidDataException($"Object storage returned invalid UTF-8 text for GET '{key}'.", error);
+        }
     }
 
     private async Task PutAsync(string key, HttpContent content, string payloadHash, CancellationToken ct)

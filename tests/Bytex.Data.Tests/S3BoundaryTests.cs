@@ -197,4 +197,35 @@ public sealed class S3BoundaryTests
             CancellationToken.None));
         Assert.False(File.Exists(path));
     }
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(4)]
+    public void ReadText_rejects_responses_whose_length_disagrees_with_content_length(long declaredLength)
+    {
+        using Wire wire = new(_ =>
+        {
+            StreamContent content = new(new Chunks("{\"ok\":true}"u8.ToArray()));
+            content.Headers.ContentLength = declaredLength;
+            return content;
+        });
+        using HttpClient client = new(wire);
+        using S3ObjectStore store = new(Config, Credentials, client);
+
+        Assert.Throws<InvalidDataException>(() => store.ReadText("meta.json"));
+    }
+
+    [Fact]
+    public void ReadText_rejects_invalid_utf8_and_strips_utf8_bom()
+    {
+        using Wire badWire = new(_ => new ByteArrayContent([0xC3, 0x28]));
+        using HttpClient badClient = new(badWire);
+        using S3ObjectStore badStore = new(Config, Credentials, badClient);
+        Assert.Throws<InvalidDataException>(() => badStore.ReadText("corrupt.json"));
+
+        using Wire bomWire = new(_ => new ByteArrayContent([0xEF, 0xBB, 0xBF, (byte)'{', (byte)'}']));
+        using HttpClient bomClient = new(bomWire);
+        using S3ObjectStore bomStore = new(Config, Credentials, bomClient);
+        Assert.Equal("{}", bomStore.ReadText("bom.json"));
+    }
 }
