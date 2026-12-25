@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-divergence-latch-rebound",
+  "name": "Stateful Bullish MFI Divergence Latch & Trend Confirmation Rebound",
+  "description": "Two-stage acyclic stateful strategy: bullish divergence between bar lows and Money Flow Index arms a flow.latch setup node (automatically reset via cond.not whenever price drops below the 50-bar EMA), entering long when price confirms by closing above the prior-bar high inside the bullish EMA regime.",
+  "metadata": {
+    "tags": ["divergence", "latch", "stateful", "mfi", "ema", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "divLookback", "type": "int", "label": "Divergence lookback bars", "value": "12", "min": "5", "max": "60", "step": "1" },
+    { "name": "mfiPeriod", "type": "int", "label": "Money Flow Index period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "emaPeriod", "type": "int", "label": "EMA trend baseline", "value": "50", "min": "15", "max": "200", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "4.5", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.4", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "10", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "300", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } } },
+    { "id": "prevBar", "type": "level.prevBar", "params": { "back": 1 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "bullDiv", "type": "cond.pattern.divergence", "params": { "type": "bullish", "lookback": { "$param": "divLookback" } } },
+    { "id": "aboveEma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "belowEma", "type": "cond.not" },
+    { "id": "divArmed", "type": "flow.latch", "params": { "resetOnPhaseEntry": true } },
+    { "id": "confirmCross", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "divergence-latch-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.3", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "ema:bars" },
+    { "from": "bars:bars", "to": "prevBar:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:low", "to": "bullDiv:price" },
+    { "from": "mfi:value", "to": "bullDiv:oscillator" },
+    { "from": "bars:close", "to": "aboveEma:a" },
+    { "from": "ema:value", "to": "aboveEma:b" },
+    { "from": "aboveEma:out", "to": "belowEma:in" },
+    { "from": "bullDiv:out", "to": "divArmed:set" },
+    { "from": "belowEma:out", "to": "divArmed:reset" },
+    { "from": "bars:close", "to": "confirmCross:value" },
+    { "from": "prevBar:high", "to": "confirmCross:reference" },
+    { "from": "divArmed:out", "to": "setupOk:a" },
+    { "from": "aboveEma:out", "to": "setupOk:b" },
+    { "from": "confirmCross:out", "to": "setupOk:c" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
