@@ -506,4 +506,25 @@ public class ModuleHostTests
         host.RemoveRuntimeModule(other.RuntimeModuleId);
         Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
     }
+
+    [Fact]
+    public void Shutdown_save_state_does_not_overwrite_checkpoint_of_unstarted_runtime_module()
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        ProbeRuntimeModule late = NewRuntimeModule("Monitor-Late");
+        byte[] existing = [9, 8, 7];
+        h.Cache.SaveRuntimeModuleState(late.RuntimeModuleId, new Dictionary<string, byte[]> { ["checkpoint"] = existing });
+
+        host.Start();
+        host.AddRuntimeModule(late);
+        Assert.Equal(ComponentState.Ready, late.State);
+
+        host.Stop();
+        host.SaveState();
+
+        IDictionary<string, byte[]>? stored = h.Cache.LoadRuntimeModuleState(late.RuntimeModuleId);
+        Assert.NotNull(stored);
+        Assert.Equal(existing, stored!["checkpoint"]);
+    }
 }
