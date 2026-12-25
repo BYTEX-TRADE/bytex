@@ -1523,7 +1523,7 @@ internal static class ActionNodes
                 bool onlyImprove = P.Bool("onlyImprove", true);
                 foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                 {
-                    if (stop.IsPending || (stop.TriggerPrice is { } current && onlyImprove && (stop.IsSell ? price.Value <= current.Value : price.Value >= current.Value)))
+                    if (stop.IsPending || (stop.TriggerPrice is { } current && (price.Value == current.Value || (onlyImprove && (stop.IsSell ? price.Value < current.Value : price.Value > current.Value)))))
                     {
                         continue;
                     }
