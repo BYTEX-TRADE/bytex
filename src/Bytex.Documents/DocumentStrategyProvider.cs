@@ -117,8 +117,9 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
 
         if (config.StrategyId is null)
         {
-            string tag = new string(config.Document.Name.Where(char.IsLetterOrDigit).Take(16).ToArray());
-            config = config with { StrategyId = new Core.Model.Identifiers.StrategyId($"{(tag.Length == 0 ? "Document" : tag)}-{config.Document.Id[..Math.Min(6, config.Document.Id.Length)]}") };
+            string name = new string(config.Document.Name.Where(char.IsLetterOrDigit).Take(16).ToArray());
+            string suffix = new string((config.Document.Id ?? string.Empty).Where(char.IsLetterOrDigit).Take(6).ToArray());
+            config = config with { StrategyId = new Core.Model.Identifiers.StrategyId($"{(name.Length == 0 ? "Document" : name)}-{(suffix.Length == 0 ? "doc" : suffix)}") };
         }
 
         return config;
