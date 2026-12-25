@@ -908,14 +908,19 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 return;
             }
 
+            bool added;
             lock (_gate)
             {
                 string previous = ActiveId(command.ClientOrderId);
                 replacement = new Replacement(previous, previous + ReplacementSuffix);
-                if (!_replacing.TryAdd(command.ClientOrderId, replacement))
-                {
-                    throw new InvalidOperationException("The previous spot replacement is still pending.");
-                }
+                added = _replacing.TryAdd(command.ClientOrderId, replacement);
+            }
+
+            if (!added)
+            {
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                    "The previous spot replacement is still pending.", Clock.Timestamp);
+                return;
             }
 
             body["clientOid"] = replacement.Previous;

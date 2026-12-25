@@ -1198,4 +1198,42 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Concurrent_spot_modification_emits_OrderModifyRejected_instead_of_throwing()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        using ManualResetEventSlim entered = new(false);
+        using ManualResetEventSlim release = new(false);
+        rig.Routes.On("POST", SpotCancelReplace, _ =>
+        {
+            entered.Set();
+            release.Wait(Wait.Timeout);
+            return StubResponse.Json(BitgetPayloads.Envelope("""{"orderId":"2"}"""));
+        });
+
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        ModifyOrder firstCmd = new(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, rig.Qty(0.02m), rig.At(49900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        ModifyOrder secondCmd = new(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, order.ClientOrderId, null, rig.Qty(0.03m), rig.At(49800m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        Task firstTask = rig.Client.ModifyOrderAsync(firstCmd, CancellationToken.None);
+        Assert.True(entered.Wait(Wait.Timeout));
+
+        try
+        {
+            await rig.Client.ModifyOrderAsync(secondCmd, CancellationToken.None).WaitAsync(Wait.Timeout);
+        }
+        finally
+        {
+            release.Set();
+            await firstTask.WaitAsync(Wait.Timeout);
+        }
+
+        OrderModifyRejected rejected = Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderModifyRejected>());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Contains("still pending", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+    }
 }
