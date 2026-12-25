@@ -885,4 +885,17 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Spot_reduce_only_order_is_rejected_before_submission()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.01m), rig.Px(85_000m), reduceOnly: true));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
+    }
 }
