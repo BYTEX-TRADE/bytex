@@ -562,6 +562,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// <see cref="TriggerType.Default"/>, which is what an order carries unless it says otherwise, leaves the trigger
     /// to the venue.
     /// </summary>
+    /// <summary>Why the order policy will not let a held order out now, or null when it may go.</summary>
+    internal Func<Order, string?>? ReleaseCheck { get; set; }
+
     private static bool AsksForEmulation(Order order) => order.EmulationTrigger != TriggerType.Default;
 
     /// <summary>
@@ -738,6 +741,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Process(released);
         if (held.Status != OrderStatus.Released)
         {
+            return;
+        }
+
+        if (ReleaseCheck?.Invoke(held) is { } refusal)
+        {
+            Deny(held, refusal);
             return;
         }
 

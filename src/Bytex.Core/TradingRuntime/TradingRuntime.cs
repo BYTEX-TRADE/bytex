@@ -61,7 +61,7 @@ public sealed class TradingRuntime : IDisposable
         {
             SimulatedBacktest = config.Environment == TradingEnvironment.Backtest,
         };
-        OrderCoordinator = new OrderCoordinator(MessageBus, Cache, config.OrderCoordinator);
+        OrderCoordinator = new OrderCoordinator(MessageBus, Cache, config.OrderCoordinator) { ReleaseCheck = OrderPolicy.CheckRelease };
         ModuleHost = new ModuleHost(config.ModuleHostId, clock, Cache, MessageBus, Portfolio, OrderCoordinator, LoggerFactory, post, config.Environment);
 
         OrderPolicy.StrategySettings = id => ModuleHost.Strategy(id)?.Config;

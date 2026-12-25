@@ -1553,6 +1553,25 @@ public sealed class OrderPolicy : Component
             order.Quantity.Value <= quantity * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value);
     }
 
+    /// <summary>
+    /// A held order is sent long after it was submitted, so the trading state is asked again when it leaves. One that
+    /// gets a position out still goes: stopping the engine must not take a position's protection away.
+    /// </summary>
+    internal string? CheckRelease(Order order)
+    {
+        if (_config.Bypass || TradingState == TradingState.Active || order.IsReduceOnly)
+        {
+            return null;
+        }
+
+        if (TradingState == TradingState.Reducing && _cache.Instrument(order.MarketKey) is { } instrument)
+        {
+            return CheckReduction(instrument, order, null);
+        }
+
+        return WouldReduce(order) ? null : "TRADING_HALTED";
+    }
+
     private string? CheckReduction(Instrument instrument, Order order, PositionId? target)
     {
         if (TradingState == TradingState.Reducing)

@@ -1,4 +1,4 @@
-using Bytex.Backtest.Tests.Support;
+﻿using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
@@ -89,6 +89,40 @@ public sealed class OrderEmulationTests
         Position position = Assert.Single(sim.Engine.TradingRuntime.Cache.Positions());
         Assert.True(position.IsClosed, "the stop did not close the position it was placed under");
         Assert.Equal(-1_100m, position.RealizedPnl.Amount); // out at 48,900 from 50,000
+    }
+
+    [Theory]
+    [InlineData(TradingState.Halted)]
+    [InlineData(TradingState.Reducing)]
+    public void A_held_entry_is_not_released_once_the_engine_has_stopped_adding(TradingState state)
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(51_000m), emulationTrigger: TriggerType.BidAsk)))
+            .At(1600, _ => sim.Engine.TradingRuntime.OrderPolicy.SetTradingState(state))
+            .Quote(3000, 51_000.0m, 51_000.0m)
+            .Run();
+
+        Order order = Assert.Single(sim.Engine.TradingRuntime.Cache.Orders());
+
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+        Assert.Equal(OrderStatus.Denied, order.Status);
+    }
+
+    [Theory]
+    [InlineData(TradingState.Halted)]
+    [InlineData(TradingState.Reducing)]
+    public void A_held_stop_that_closes_a_position_is_still_released_after_the_engine_has_stopped_adding(TradingState state)
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), NoStopsAtTheVenue);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1600, s => s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_000m), reduceOnly: true, emulationTrigger: TriggerType.BidAsk)))
+            .At(1700, _ => sim.Engine.TradingRuntime.OrderPolicy.SetTradingState(state))
+            .Quote(3000, 48_900.0m, 48_900.0m)
+            .Run();
+
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
     }
 
     [Fact]
