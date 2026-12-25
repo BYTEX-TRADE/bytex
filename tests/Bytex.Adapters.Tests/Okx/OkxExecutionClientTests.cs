@@ -663,6 +663,33 @@ public sealed class OkxExecutionClientTests
         Assert.Equal(120000m, state.Balances.Single(b => b.Total.Currency.Code == "USDT").Total.Amount);
     }
 
+    [Theory]
+    [InlineData("1000", "-250", 1000, 1000, 0)]
+    [InlineData("-100", "-300", -100, 0, -100)]
+    public async Task Account_balance_updates_clamp_locked_funds_to_nonnegative_equity(
+        string eq,
+        string availEq,
+        int expectedTotal,
+        int expectedLocked,
+        int expectedFree)
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.LoggedInAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        await rig.Session.SendTextAsync($$"""
+            {"arg":{"channel":"account"},"data":[{"uTime":"1700000002000","totalEq":"{{eq}}","details":[
+              {"ccy":"USDT","eq":"{{eq}}","cashBal":"{{eq}}","availEq":"{{availEq}}","availBal":"{{availEq}}","frozenBal":"0"}
+            ]}]}
+            """);
+
+        AccountState state = await rig.Sink.NextAccountStateAsync();
+        AccountBalance usdt = state.Balances.Single(b => b.Total.Currency.Code == "USDT");
+        Assert.Equal((decimal)expectedTotal, usdt.Total.Amount);
+        Assert.Equal((decimal)expectedLocked, usdt.Locked.Amount);
+        Assert.Equal((decimal)expectedFree, usdt.Free.Amount);
+    }
+
     // ----- fills on the stream -----
 
     [Fact]

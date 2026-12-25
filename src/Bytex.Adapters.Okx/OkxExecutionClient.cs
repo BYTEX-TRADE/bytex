@@ -506,7 +506,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         Currency currency = Currency.FromCode(code);
         decimal equity = d.Filled("eq") ? d.Dec("eq") : d.Dec("cashBal");
         decimal available = d.Filled("availEq") ? d.Dec("availEq") : d.Filled("availBal") ? d.Dec("availBal") : equity;
-        return AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, equity - available), currency));
+        decimal locked = Math.Clamp(equity - available, 0m, Math.Max(0m, equity));
+        return AccountBalance.Of(new Money(equity, currency), new Money(locked, currency));
     }
 
     private void HandlePosition(JsonElement p)
