@@ -584,6 +584,20 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            // OKX executes iceberg orders through its separate algo-order endpoint rather than /api/v5/trade/order.
+            // Submitting without a display size would expose the full order quantity on the book.
+            GenerateOrderRejected(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                "iceberg orders with DisplayQuantity are not supported by this OKX client; the venue holds iceberg "
+                + "orders in a separate algo-order system this adapter does not speak",
+                Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity && (!IsSpot || order.Type != OrderType.Market))
         {
             RefuseSize(order, IsSpot
