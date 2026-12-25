@@ -271,6 +271,20 @@ public sealed class WorkedOrderTests
     }
 
     [Fact]
+    public void Working_an_order_with_interval_longer_than_horizon_is_refused_before_the_run()
+    {
+        ValidationReport invalid = new DocumentValidator().Validate(
+            DocumentJson.Deserialize(Document(Twap(horizonMinutes: 1m, intervalMinutes: 5m))));
+
+        Assert.Single(invalid.Blocks, b => b.Code == Codes.ParamOutOfRange && b.NodeId == "buy");
+
+        Assert.True(new DocumentValidator().Validate(
+            DocumentJson.Deserialize(Document(Twap(horizonMinutes: 5m, intervalMinutes: 5m)))).IsValid);
+        Assert.True(new DocumentValidator().Validate(
+            DocumentJson.Deserialize(Document(Twap(horizonMinutes: 1m, intervalMinutes: 5m, algorithm: OrderWork.None)))).IsValid);
+    }
+
+    [Fact]
     public void A_limit_order_can_be_worked_too()
     {
         // The pieces are limit orders at the parent's price: the pace is the algorithm's business, what it is willing
