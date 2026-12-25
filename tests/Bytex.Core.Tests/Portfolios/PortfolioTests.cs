@@ -352,4 +352,19 @@ public class PortfolioTests
         Assert.Null(f.Portfolio.NetExposure(TestIds.BtcUsdtBybit));
         Assert.Empty(f.Portfolio.NetExposures(TestIds.Binance));
     }
+
+    [Theory]
+    [InlineData((AccountType)0)]
+    [InlineData((AccountType)99)]
+    public void Update_account_rejects_undefined_account_type_without_caching_or_publishing(AccountType invalid)
+    {
+        Fixture f = new();
+        BusRecorder published = new();
+        f.Bus.Subscribe(Topics.AccountEvents(TestIds.BinanceAccount), published.Handle);
+        AccountState badState = TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 1_000m, 0m)) with { AccountType = invalid };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => f.Portfolio.UpdateAccount(badState));
+        Assert.Null(f.Portfolio.Account(TestIds.Binance));
+        Assert.Empty(published.Messages);
+    }
 }
