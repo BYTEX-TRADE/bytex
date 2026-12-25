@@ -29,6 +29,19 @@ public sealed class DocumentCommandTests
         Assert.Contains("Duplicate member 'TAGS'", duplicate.StdErr);
     }
 
+    [Fact]
+    public async Task Normalize_accepts_case_insensitive_document_id_member()
+    {
+        using TempDirectory temp = new();
+        string file = temp.File("upper-id.json", """{"schemaVersion":"2.0","Id":"stable-upper","name":"Example"}""");
+
+        CliResult result = await CliRunner.RunAsync(["documents", "normalize", "--document", file]);
+
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var normalized = JsonDocument.Parse(result.StdOut);
+        Assert.Equal("stable-upper", normalized.RootElement.GetProperty("id").GetString());
+    }
+
     private const string InstrumentJson = """
         {
           "kind": "CurrencyPair",
