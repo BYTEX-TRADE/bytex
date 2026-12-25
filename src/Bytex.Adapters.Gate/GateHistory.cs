@@ -167,8 +167,9 @@ public static class GateHistory
                 bars.Add(spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close));
             }
 
-            // The walk is forward. An empty window can precede listing or a trading halt.
-            cursor = windowEnd + intervalSeconds;
+            // The walk is forward. Advance by one second past windowEnd (not one full interval) so an
+            // unaligned start/end never skips a bar opening in (windowEnd, windowEnd + intervalSeconds).
+            cursor = windowEnd + 1;
         }
 
         IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);

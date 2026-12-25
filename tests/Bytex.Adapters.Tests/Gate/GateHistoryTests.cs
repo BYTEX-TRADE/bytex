@@ -627,4 +627,45 @@ public sealed class GateHistoryTests
         Assert.Equal(UnixNanos.FromSeconds(FirstOpen + 5 * Minute), bars[^1].EventTime);
         Assert.True(from <= FirstOpen + (5 - limit) * Minute);
     }
+
+    [Fact]
+    public async Task Unaligned_multipage_window_does_not_drop_boundary_bar()
+    {
+        // A mid-minute start puts cursor at FirstOpen - 30 and windowEnd at FirstOpen + 998*60 + 30.
+        // Advancing cursor by a full interval (windowEnd + 60 = FirstOpen + 999*60 + 30) skips the
+        // bar opening at FirstOpen + 999*60 between pages.
+        long totalBars = GateVenue.SpotCandlePage + 2;
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v4/spot/candlesticks", req =>
+        {
+            long from = long.Parse(req.Query("from")!, CultureInfo.InvariantCulture);
+            long to = long.Parse(req.Query("to")!, CultureInfo.InvariantCulture);
+            List<string> rows = [];
+            for (long i = 0; i < totalBars; i++)
+            {
+                long open = FirstOpen + (i * Minute);
+                if (open >= from && open <= to)
+                {
+                    rows.Add($"[\"{open}\",\"100\",\"100.5\",\"101.0\",\"99.5\",\"100.0\",\"1.0\",\"true\"]");
+                }
+            }
+
+            return StubResponse.Json("[" + string.Join(",", rows) + "]");
+        }).Handle);
+
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Spot();
+        IReadOnlyList<Bar> bars = await GateHistory.FetchBarsAsync(
+            http,
+            instrument,
+            CandleSeriesFor(instrument),
+            UnixNanos.FromSeconds(FirstOpen + 30),
+            UnixNanos.FromSeconds(FirstOpen + ((totalBars - 1) * Minute)),
+            null,
+            UnixNanos.FromSeconds(FirstOpen + (totalBars * Minute)),
+            CancellationToken.None);
+
+        Assert.Equal((int)totalBars, bars.Count);
+        UnixNanos boundaryClose = UnixNanos.FromSeconds(FirstOpen + (GateVenue.SpotCandlePage * Minute));
+        Assert.Contains(bars, b => b.EventTime == boundaryClose);
+    }
 }
