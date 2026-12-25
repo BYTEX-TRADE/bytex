@@ -382,4 +382,33 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Kaufman's adaptive moving average, recomputed from the published formula for every index: the efficiency
+    /// ratio of the window, the smoothing constant it maps to, and the running average that constant updates.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period, int fastPeriod, int slowPeriod)
+    {
+        decimal fast = 2m / (fastPeriod + 1m);
+        decimal slow = 2m / (slowPeriod + 1m);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal travel = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                travel += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal net = Math.Abs(x[i] - x[i - period]);
+            decimal ratio = travel == 0m ? 0m : net / travel;
+            decimal smoothing = ratio * (fast - slow) + slow;
+            smoothing *= smoothing;
+            result[i] = result[i - 1] is { } previous
+                ? previous + smoothing * (x[i] - previous)
+                : x[i];
+        }
+
+        return result;
+    }
 }
