@@ -43,6 +43,14 @@ public sealed class VenueClock
     /// </summary>
     public static readonly TimeSpan SyncInterval = TimeSpan.FromMinutes(30);
 
+    /// <summary>
+    /// The longest round trip a measurement is accepted from. The venue's answer is placed at the midpoint, so it can
+    /// be wrong by up to half the round trip, and the venues' ceiling for running ahead is about a second. A read
+    /// that waited in a rate limiter or behind a retry has a round trip far longer than the network's, and half of
+    /// that wait would be charged to the offset - so such a read is treated like one that failed.
+    /// </summary>
+    private static readonly TimeSpan MaxRoundTrip = TimeSpan.FromSeconds(1);
+
     private readonly ILogger? _log;
     private readonly string _venue;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -129,6 +137,15 @@ public sealed class VenueClock
 
             // The midpoint of the round trip, so the network delay is split between the two legs instead of being
             // charged to the offset as if the venue's answer had arrived instantly.
+            if (after - before > (long)MaxRoundTrip.TotalMilliseconds)
+            {
+                _log?.LogWarning(
+                    "{Venue}'s time took {Rtt} ms to read, too long to place it; retaining the previous clock offset",
+                    _venue,
+                    (after - before).ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+
             long hostMs = before + ((after - before) / 2);
             long offset = venueMs - hostMs;
             Interlocked.Exchange(ref _offsetMs, offset);
