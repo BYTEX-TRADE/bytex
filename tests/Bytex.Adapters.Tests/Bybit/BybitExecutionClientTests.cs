@@ -591,4 +591,23 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Position_reports_with_empty_or_zero_updated_time_fall_back_to_clock_timestamp()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/position/list", BybitPayloads.Envelope("""
+            {"list":[
+              {"symbol":"BTCUSDT","side":"","size":"0","avgPrice":"0","updatedTime":""},
+              {"symbol":"BTCUSDT","side":"Buy","size":"0.250","avgPrice":"25000.0","updatedTime":"0"}
+            ],"nextPageCursor":""}
+            """));
+
+        IReadOnlyList<PositionStatusReport> positions = await rig.Client
+            .GeneratePositionStatusReportsAsync(rig.Instrument.Id, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(2, positions.Count);
+        Assert.All(positions, p => Assert.Equal(TestTradingRuntime.Now, p.TsLast));
+    }
 }

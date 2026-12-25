@@ -872,8 +872,9 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                     reported.Add(id);
                     PositionSide side = size == 0m ? PositionSide.Flat :
                         p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short;
+                    UnixNanos updated = p.Long("updatedTime") > 0 ? p.Ms("updatedTime") : Clock.Timestamp;
                     reports.Add(new PositionStatusReport(AccountId, id, side, instrument.MakeQuantity(size),
-                        p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
+                        updated, Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
                 }
             }
         }
