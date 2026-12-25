@@ -795,7 +795,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
-        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? existingVenueId = command.VenueOrderId ?? order.VenueOrderId;
+        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, existingVenueId, Clock.Timestamp);
         try
         {
             Price price = command.Price ?? order.Price!.Value;
@@ -810,7 +811,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["price"] = Json.Fmt(price.Value),
                 };
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
+                VenueOrderId? active = doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.Has("orderId") && doc.RootElement.Long("orderId") > 0
+                    ? new VenueOrderId(doc.RootElement.Long("orderId").ToString(CultureInfo.InvariantCulture))
+                    : existingVenueId;
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, active, quantity, price, null, Clock.Timestamp);
             }
             else
             {
@@ -872,11 +877,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
         catch (VenueHttpException e)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, ErrorMessage(e), Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, existingVenueId, ErrorMessage(e), Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, existingVenueId, e.Message, Clock.Timestamp);
         }
     }
 
