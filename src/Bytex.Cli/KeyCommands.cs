@@ -409,6 +409,12 @@ internal static class KeyCommands
                 throw first;
             }
 
+            if (info.ValueKind != JsonValueKind.Object)
+            {
+                report.Fail("auth", new Failure("venue_error", null, null, "KuCoin returned no API key metadata object."));
+                return;
+            }
+
             report.KeyAccepted = true;
             string version = Field(info, "apiVersion");
             report.Checks.Add(new Check("ok", "auth", $"key {Mask(Field(info, "apiKey"))}, version {(version.Length > 0 ? version : "?")}"));
@@ -636,6 +642,12 @@ internal static class KeyCommands
         BitgetExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         using BitgetHttp http = new(config, loggerFactory.CreateLogger("bitget"), requireCredentials: true);
         JsonElement info = await http.GetSignedAsync(BitgetAccountInfoPath, null, ct).ConfigureAwait(false);
+        if (info.ValueKind != JsonValueKind.Object)
+        {
+            report.Fail("auth", new Failure("venue_error", null, null, "Bitget returned no account info object."));
+            return;
+        }
+
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"key of user {Mask(Field(info, "userId"))}"));
 
@@ -723,6 +735,12 @@ internal static class KeyCommands
     {
         using GateHttp http = new(new GateExecutionClientConfig { BaseUrlHttp = baseUrl }, loggerFactory.CreateLogger("gate"), requireCredentials: true);
         JsonElement detail = await http.GetSignedAsync("/account/detail", null, ct).ConfigureAwait(false);
+        if (detail.ValueKind != JsonValueKind.Object)
+        {
+            report.Fail("auth", new Failure("venue_error", null, null, "Gate returned no account detail object."));
+            return;
+        }
+
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"user {Mask(Field(detail, "user_id"))}"));
 

@@ -753,4 +753,32 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Fact]
+    public async Task KuCoin_Bitget_and_Gate_fail_with_venue_error_when_primary_key_record_is_not_an_object()
+    {
+        Run kucoin = await VerifyAsync("kucoin", KucoinEnv, r => Kucoin(r, "{\"code\":\"200000\",\"data\":null}"));
+        AssertFailure(kucoin, "venue_error", null, null);
+        Assert.Equal(JsonValueKind.Null, kucoin.Json.GetProperty("facts").ValueKind);
+
+        const string bitgetEnv = $"BITGET_API_KEY={Key}\nBITGET_API_SECRET={Secret}\nBITGET_API_PASSPHRASE=open-sesame\n";
+        Run bitget = await VerifyAsync("bitget", bitgetEnv, r => r.Path switch
+        {
+            "/api/v2/public/time" => StubResponse.Json("{\"code\":\"00000\",\"msg\":\"success\",\"data\":{\"serverTime\":\"1700000000000\"}}"),
+            "/api/v2/spot/account/info" => StubResponse.Json("{\"code\":\"00000\",\"msg\":\"success\",\"data\":[]}"),
+            _ => StubResponse.Error(404, "{}"),
+        });
+        AssertFailure(bitget, "venue_error", null, null);
+        Assert.Equal(JsonValueKind.Null, bitget.Json.GetProperty("facts").ValueKind);
+
+        const string gateEnv = $"GATE_API_KEY={Key}\nGATE_API_SECRET={Secret}\n";
+        Run gate = await VerifyAsync("gate", gateEnv, r => r.Path switch
+        {
+            "/api/v4/spot/time" => StubResponse.Json("{\"server_time\":1700000000000}"),
+            "/api/v4/account/detail" => StubResponse.Json("[]"),
+            _ => StubResponse.Error(404, "{}"),
+        });
+        AssertFailure(gate, "venue_error", null, null);
+        Assert.Equal(JsonValueKind.Null, gate.Json.GetProperty("facts").ValueKind);
+    }
 }
