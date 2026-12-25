@@ -153,8 +153,15 @@ internal static class DocumentCommands
             {
                 string input = await File.ReadAllTextAsync(result.GetValue(normalizeFile)!, ct).ConfigureAwait(false);
                 using var members = JsonDocument.Parse(input, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                if (members.RootElement.ValueKind != JsonValueKind.Object || !members.RootElement.TryGetProperty("id", out var id) ||
-                    id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
+                JsonElement id = default;
+                bool hasId = members.RootElement.ValueKind == JsonValueKind.Object
+                    && members.RootElement.EnumerateObject().Any(p =>
+                    {
+                        if (!p.Name.Equals("id", StringComparison.OrdinalIgnoreCase)) { return false; }
+                        id = p.Value;
+                        return true;
+                    });
+                if (!hasId || id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
                 {
                     Console.Error.WriteLine("Add a stable document id before normalizing the V2 document.");
                     return 1;
@@ -171,7 +178,7 @@ internal static class DocumentCommands
                 Console.WriteLine(DocumentJson.Serialize(strategy));
                 return 0;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or JsonException or ArgumentException)
             {
                 Console.Error.WriteLine(e.Message);
                 return 1;
