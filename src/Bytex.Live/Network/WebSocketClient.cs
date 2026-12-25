@@ -1,6 +1,4 @@
-using System.Net.Http;
 using System.Net.WebSockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
@@ -49,7 +47,7 @@ public sealed class WebSocketClient : IAsyncDisposable
     private readonly ILogger _log;
     private readonly Channel<(byte[] Payload, WebSocketMessageType Type)> _outbound = Channel.CreateUnbounded<(byte[], WebSocketMessageType)>();
     private readonly SemaphoreSlim _connectGate = new(1, 1);
-    private WebSocket? _socket;
+    private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
     private Task? _receiveLoop;
     private Task? _sendLoop;
@@ -105,74 +103,23 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     private async Task OpenSocketAsync(CancellationToken ct, bool isReconnect)
     {
+        ClientWebSocket socket = new();
+        foreach ((string key, string value) in _config.Headers)
+        {
+            socket.Options.SetRequestHeader(key, value);
+        }
+
+        socket.Options.KeepAliveInterval = _config.PingInterval;
         Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
-        WebSocket socket;
-        try
-        {
-            ClientWebSocket client = new();
-            foreach ((string key, string value) in _config.Headers)
-            {
-                client.Options.SetRequestHeader(key, value);
-            }
-
-            client.Options.KeepAliveInterval = _config.PingInterval;
-            await client.ConnectAsync(url, ct).ConfigureAwait(false);
-            socket = client;
-        }
-        catch (WebSocketException e) when (e.Message.Contains("'Connection' header", StringComparison.Ordinal))
-        {
-            // Some egress proxies append a ", close" token to the 101 response's Connection header.
-            // A token list is legal HTTP, but ClientWebSocket's parser rejects it outright, so the
-            // handshake is done by hand over HttpClient and the stream adopted as a WebSocket.
-            _log.LogWarning("ClientWebSocket rejected the upgrade response ({Reason}); retrying with a manual handshake", e.Message);
-            socket = await ManualHandshakeAsync(url, ct).ConfigureAwait(false);
-        }
-
+        await socket.ConnectAsync(url, ct).ConfigureAwait(false);
         _socket = socket;
         _reconnectAttempts = 0;
-        // (manual-handshake fallback above keeps the same post-connect flow)
         // Without the query: it may carry a connection token.
         _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
         if (OnConnected is { } handler)
         {
             await handler(isReconnect).ConfigureAwait(false);
         }
-    }
-
-    private static readonly HttpClient HandshakeHttp = new();
-
-    private async Task<WebSocket> ManualHandshakeAsync(Uri url, CancellationToken ct)
-    {
-        Uri httpUrl = new UriBuilder(url) { Scheme = url.Scheme == "wss" ? "https" : "http" }.Uri;
-        string key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
-        using HttpRequestMessage request = new(HttpMethod.Get, httpUrl);
-        request.Headers.TryAddWithoutValidation("Upgrade", "websocket");
-        request.Headers.TryAddWithoutValidation("Connection", "Upgrade");
-        request.Headers.TryAddWithoutValidation("Sec-WebSocket-Key", key);
-        request.Headers.TryAddWithoutValidation("Sec-WebSocket-Version", "13");
-        foreach ((string name, string value) in _config.Headers)
-        {
-            request.Headers.TryAddWithoutValidation(name, value);
-        }
-
-        HttpResponseMessage response = await HandshakeHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        if ((int)response.StatusCode != 101)
-        {
-            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            response.Dispose();
-            throw new WebSocketException($"Manual handshake to {url.GetLeftPart(UriPartial.Path)} answered {(int)response.StatusCode}: {body}");
-        }
-
-        string expectedAccept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
-        string? accept = response.Headers.TryGetValues("Sec-WebSocket-Accept", out IEnumerable<string>? values) ? string.Join(",", values) : null;
-        if (!string.Equals(accept, expectedAccept, StringComparison.Ordinal))
-        {
-            response.Dispose();
-            throw new WebSocketException("Manual handshake failed Sec-WebSocket-Accept validation");
-        }
-
-        Stream stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        return WebSocket.CreateFromStream(stream, isServer: false, subProtocol: null, keepAliveInterval: _config.PingInterval);
     }
 
     public async Task DisconnectAsync()
@@ -205,7 +152,7 @@ public sealed class WebSocketClient : IAsyncDisposable
         {
             await foreach ((byte[] payload, WebSocketMessageType type) in _outbound.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                WebSocket? socket = _socket;
+                ClientWebSocket? socket = _socket;
                 if (socket is not { State: WebSocketState.Open })
                 {
                     // Re-queue and wait for reconnection.
@@ -260,7 +207,7 @@ public sealed class WebSocketClient : IAsyncDisposable
         using MemoryStream accumulator = new();
         while (!ct.IsCancellationRequested)
         {
-            WebSocket? socket = _socket;
+            ClientWebSocket? socket = _socket;
             if (socket is null)
             {
                 await Task.Delay(DrainSettle, ct).ConfigureAwait(false);
