@@ -641,7 +641,7 @@ internal static class ConditionNodes
 
         public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { fired = _fired });
 
-        public void LoadState(System.Text.Json.JsonElement state) => _fired = state.TryGetProperty("fired", out System.Text.Json.JsonElement f) && f.ValueKind == System.Text.Json.JsonValueKind.True;
+        public void LoadState(System.Text.Json.JsonElement state) => _fired = state.ValueKind == System.Text.Json.JsonValueKind.Object && state.TryGetProperty("fired", out System.Text.Json.JsonElement f) && f.ValueKind == System.Text.Json.JsonValueKind.True;
 
         public override void Evaluate(EvalContext ctx)
         {
