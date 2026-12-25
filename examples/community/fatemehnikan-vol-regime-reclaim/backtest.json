@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "fatemehnikan-vol-regime-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-okx",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.VolRegimeReclaim.VolRegimeReclaimStrategy",
+      "payload": {
+        "strategyId": "VolRegimeReclaim-OKX-001",
+        "marketKey": "bx-market:v2/OKX/BTC-USDT",
+        "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
