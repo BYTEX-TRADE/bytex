@@ -1,0 +1,390 @@
+{
+  "schemaVersion": "2.0",
+  "id": "jeromelll-donchian-breakout-atr",
+  "name": "Donchian channel breakout with an ATR stop",
+  "description": "Buys the close above the prior N-bar Donchian high (the current bar excluded, so the channel is a level the bar can actually break), confirmed by a volume z-score surge. Risk is 0.5% of free equity at a 4 ATR stop, the target is 3R, the stop trails 3 ATR after 1R, and a 240-bar time stop with a 120-bar cooldown keeps the carry short.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "donchian",
+      "volume",
+      "atr-trail"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Donchian lookback (bars)",
+      "value": "50",
+      "min": "5",
+      "max": "400",
+      "step": "5"
+    },
+    {
+      "name": "volPeriod",
+      "type": "int",
+      "label": "Volume z-score period",
+      "value": "50",
+      "min": "10",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "volZMin",
+      "type": "decimal",
+      "label": "Minimum volume z-score",
+      "value": "1",
+      "min": "0",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "4",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail distance (ATR)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "breakevenR",
+      "type": "decimal",
+      "label": "Move stop to breakeven after (R)",
+      "value": "1",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of equity)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "120",
+      "min": "0",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "240",
+      "min": "0",
+      "max": "2000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "channel",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "volPeriod"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "volumeOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "volZMin"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrMult",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "breakevenR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "channel:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volumeOk:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "volumeOk:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrMult:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrMult:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Wait for a channel breakout",
+      "nodes": [
+        "breakout",
+        "volumeOk",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
