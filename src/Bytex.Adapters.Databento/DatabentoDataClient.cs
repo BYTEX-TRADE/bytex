@@ -91,6 +91,11 @@ public sealed class DatabentoDataClient : DataClientBase
     public async Task<IReadOnlyList<TradeTick>> LoadTradesAsync(MarketKey marketKey, string symbol, UnixNanos start, UnixNanos end, CancellationToken ct = default)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (start >= end)
+        {
+            return [];
+        }
+
         List<TradeTick> trades = new();
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("trades", symbol, start, end, ct).ConfigureAwait(false))
@@ -124,6 +129,11 @@ public sealed class DatabentoDataClient : DataClientBase
     public async Task<IReadOnlyList<QuoteTick>> LoadQuotesAsync(MarketKey marketKey, string symbol, UnixNanos start, UnixNanos end, CancellationToken ct = default)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (start >= end)
+        {
+            return [];
+        }
+
         List<QuoteTick> quotes = new();
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("mbp-1", symbol, start, end, ct).ConfigureAwait(false))
@@ -158,6 +168,11 @@ public sealed class DatabentoDataClient : DataClientBase
     {
         Instrument instrument = RequireInstrument(candleSeries.MarketKey);
         string schema = SchemaFor(candleSeries);
+        if (start >= end)
+        {
+            return [];
+        }
+
         List<Bar> bars = new();
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync(schema, symbol, start, end, ct).ConfigureAwait(false))

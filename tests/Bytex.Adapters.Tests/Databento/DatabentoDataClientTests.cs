@@ -350,4 +350,26 @@ public sealed class DatabentoDataClientTests
         Assert.Single(bars);
         Assert.Contains("start=1704067140000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(20, 20)]
+    [InlineData(30, 20)]
+    public async Task Empty_or_reversed_windows_return_empty_without_requesting_vendor(long start, long end)
+    {
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", TradesCsv).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            CandleSeries series = new(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            Assert.Empty(await client.LoadTradesAsync(_instrument, "ESZ4", new UnixNanos(start), new UnixNanos(end)));
+            Assert.Empty(await client.LoadQuotesAsync(_instrument, "ESZ4", new UnixNanos(start), new UnixNanos(end)));
+            Assert.Empty(await client.LoadBarsAsync(series, "ESZ4", new UnixNanos(start), new UnixNanos(end)));
+            Assert.Empty(server.Requests);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
