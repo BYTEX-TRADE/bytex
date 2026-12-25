@@ -261,16 +261,20 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 break;
 
             case "update":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    clientOrderId,
-                    venueOrderId,
-                    KucoinFuturesVenue.ToQuantity(instrument, o.Dec("size")),
-                    o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : null,
-                    null,
-                    ts);
-                break;
+                {
+                    decimal size = o.Dec("size");
+                    decimal price = o.Dec("price");
+                    GenerateOrderUpdated(
+                        strategyId,
+                        marketKey,
+                        clientOrderId,
+                        venueOrderId,
+                        size > 0m ? KucoinFuturesVenue.ToQuantity(instrument, size) : order.Quantity,
+                        price > 0m ? instrument.MakePrice(price) : order.Price,
+                        order.TriggerPrice,
+                        ts);
+                    break;
+                }
 
             case "filled":
                 // The venue says an order is done; the fills themselves arrived as matches.
