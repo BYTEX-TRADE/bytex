@@ -753,4 +753,45 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Fact]
+    public async Task KuCoin_verify_keys_ignores_ambient_api_key_version_not_in_env_file()
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer server = new(r => r.Header("KC-API-KEY-VERSION") == "3"
+            ? Kucoin(r, KucoinKeyInfo(apiVersion: 3))
+            : StubResponse.Error(400, """{"code":"400007","msg":"Invalid KC-API-KEY-VERSION"}"""));
+
+        CliResult cli = await CliRunner.RunAsync(
+            ["verify-keys", "--venue", "KUCOIN", "--env-file", temp.File("keys.env", KucoinEnv), "--json", "--base-url", server.HttpBase],
+            environment: new Dictionary<string, string>(StringComparer.Ordinal) { ["KUCOIN_API_KEY_VERSION"] = "2" });
+
+        JsonElement json = Parse(cli);
+        Assert.Equal(0, cli.ExitCode);
+        Assert.True(Fact(json, "keyAccepted"));
+        Assert.Equal("3", server.Requests[0].Header("KC-API-KEY-VERSION"));
+    }
+
+    [Fact]
+    public async Task Hyperliquid_verify_keys_ignores_ambient_account_address_so_wallet_key_is_not_misreported_as_api_wallet()
+    {
+        const string privateKey = "0x0000000000000000000000000000000000000000000000000000000000000001";
+        const string ambientAddress = "0x2222222222222222222222222222222222222222";
+        using TempDirectory temp = new();
+        await using LoopbackServer server = new(r => r.Body.Contains("clearinghouseState", StringComparison.Ordinal)
+            ? StubResponse.Json("""{"marginSummary":{"accountValue":"1000"},"assetPositions":[]}""")
+            : StubResponse.Json("""{"userAddRate":"0.0001","userCrossRate":"0.00035"}"""));
+
+        CliResult cli = await CliRunner.RunAsync(
+            ["verify-keys", "--venue", "HYPERLIQUID", "--env-file", temp.File("keys.env", $"HYPERLIQUID_PRIVATE_KEY={privateKey}\n"), "--json", "--base-url", server.HttpBase],
+            environment: new Dictionary<string, string>(StringComparer.Ordinal) { ["HYPERLIQUID_ACCOUNT_ADDRESS"] = ambientAddress });
+
+        JsonElement json = Parse(cli);
+        Assert.Equal(0, cli.ExitCode);
+        Assert.True(Fact(json, "keyAccepted"));
+        Assert.True(Fact(json, "canWithdraw"));
+        Assert.DoesNotContain(ambientAddress, server.Requests[0].Body, StringComparison.OrdinalIgnoreCase);
+        JsonElement withdraw = Assert.Single(json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "withdraw");
+        Assert.Equal("warn", withdraw.GetProperty("status").GetString());
+    }
 }

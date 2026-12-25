@@ -89,7 +89,7 @@ internal static class KeyCommands
                     case "KUCOIN":
                         RequireKey(supplied, KucoinVenue.EnvApiKey, KucoinVenue.EnvApiSecret);
                         RequireKey(supplied, KucoinVenue.EnvApiPassphrase, KucoinVenue.EnvApiPassphrase);
-                        await VerifyKucoinAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
+                        await VerifyKucoinAsync(parseResult.GetValue(baseUrl), supplied, loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "OKX":
                         RequireKey(supplied, OkxVenue.EnvApiKey, OkxVenue.EnvApiSecret);
@@ -109,7 +109,7 @@ internal static class KeyCommands
                         // private key, so RequireKey is asked for the same name twice rather than for a secret
                         // that does not exist.
                         RequireKey(supplied, HyperliquidVenue.EnvPrivateKey, HyperliquidVenue.EnvPrivateKey);
-                        await VerifyHyperliquidAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
+                        await VerifyHyperliquidAsync(parseResult.GetValue(baseUrl), supplied, loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     default:
                         report.Fail("venue", new Failure("venue_unknown", null, null, "expected one of BINANCE, BITGET, BYBIT, GATE, HYPERLIQUID, KRAKEN, KUCOIN or OKX"));
@@ -374,9 +374,11 @@ internal static class KeyCommands
     /// KuCoin: the key's own record says what it may do (permission list, IP whitelist); the trade account is then read to
     /// prove the key works on it. The key version is not something the file has to get right: 3 is tried, then 2.
     /// </summary>
-    private static async Task VerifyKucoinAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
+    private static async Task VerifyKucoinAsync(string? baseUrl, IReadOnlySet<string> supplied, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
     {
-        string? stated = Environment.GetEnvironmentVariable(KucoinVenue.EnvApiKeyVersion);
+        string? stated = supplied.Contains(KucoinVenue.EnvApiKeyVersion)
+            ? Environment.GetEnvironmentVariable(KucoinVenue.EnvApiKeyVersion)
+            : null;
         string[] versions = string.IsNullOrWhiteSpace(stated)
             ? [KucoinVenue.DefaultApiKeyVersion, KucoinVenue.FallbackApiKeyVersion]
             : [stated];
@@ -790,29 +792,49 @@ internal static class KeyCommands
     /// agrees.
     /// </para>
     /// </summary>
-    private static async Task VerifyHyperliquidAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
+    private static async Task VerifyHyperliquidAsync(string? baseUrl, IReadOnlySet<string> supplied, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
     {
         HyperliquidExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         HyperliquidCredentials credentials;
         string signer;
+        HyperliquidHttp http;
+        bool clearAmbientAccount = !supplied.Contains(HyperliquidVenue.EnvAccountAddress);
+        string? previousAccount = clearAmbientAccount ? Environment.GetEnvironmentVariable(HyperliquidVenue.EnvAccountAddress) : null;
         try
         {
-            credentials = HyperliquidVenue.Credentials(config);
-            signer = credentials.Signer!;
+            if (clearAmbientAccount)
+            {
+                Environment.SetEnvironmentVariable(HyperliquidVenue.EnvAccountAddress, null);
+            }
+
+            try
+            {
+                credentials = HyperliquidVenue.Credentials(config);
+                signer = credentials.Signer!;
+            }
+            catch (ArgumentException e)
+            {
+                // A key that is not 32 bytes of hex, or is zero, or is past the curve's order. Caught here because it
+                // is the commonest mistake on this venue - a pasted address instead of a key - and a stack trace would
+                // say nothing about which.
+                // Without the parameter name the framework appends, which names an argument of a method the reader of
+                // this report has never seen.
+                report.KeyAccepted = false;
+                report.Fail("auth", new Failure("bad_key", null, null, e.Message.Split(" (Parameter", StringSplitOptions.None)[0]));
+                return;
+            }
+
+            http = new HyperliquidHttp(config, loggerFactory.CreateLogger("hyperliquid"), requireCredentials: true);
         }
-        catch (ArgumentException e)
+        finally
         {
-            // A key that is not 32 bytes of hex, or is zero, or is past the curve's order. Caught here because it
-            // is the commonest mistake on this venue - a pasted address instead of a key - and a stack trace would
-            // say nothing about which.
-            // Without the parameter name the framework appends, which names an argument of a method the reader of
-            // this report has never seen.
-            report.KeyAccepted = false;
-            report.Fail("auth", new Failure("bad_key", null, null, e.Message.Split(" (Parameter", StringSplitOptions.None)[0]));
-            return;
+            if (clearAmbientAccount)
+            {
+                Environment.SetEnvironmentVariable(HyperliquidVenue.EnvAccountAddress, previousAccount);
+            }
         }
 
-        using HyperliquidHttp http = new(config, loggerFactory.CreateLogger("hyperliquid"), requireCredentials: true);
+        using HyperliquidHttp _ = http;
         bool isWalletKey = signer.Equals(credentials.Account, StringComparison.OrdinalIgnoreCase);
 
         // Accepted, in the only sense this venue has one: the key is a valid scalar and it controls this address.
