@@ -404,4 +404,14 @@ public class AccountTests
 
         Assert.Empty(account.CalculatePnls(perp, open, position));
     }
+
+    [Fact]
+    public void Update_balances_rejects_null_collection_or_element_without_partial_mutation()
+    {
+        CashAccount account = MultiCurrencyCash();
+
+        Assert.Throws<ArgumentNullException>(() => account.UpdateBalances(null!));
+        Assert.Throws<ArgumentNullException>(() => account.UpdateBalances([AccountBalance.Unlocked(Usdt("1")), null!]));
+        Assert.Equal(Usdt("100000"), account.BalanceTotal(Currencies.USDT));
+    }
 }
