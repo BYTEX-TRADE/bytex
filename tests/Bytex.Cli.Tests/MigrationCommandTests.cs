@@ -35,6 +35,28 @@ public sealed class MigrationCommandTests
     }
 
     [Fact]
+    public async Task Document_conversion_rejects_directory_root_and_blank_destinations_without_staging_files()
+    {
+        using TempDirectory temp = new();
+        string source = temp.File("original.json", LegacyDocument);
+        string destDir = temp.Combine("existing-dir");
+        Directory.CreateDirectory(destDir);
+        string root = Path.GetPathRoot(source)!;
+
+        foreach (string badDest in new[] { destDir, destDir + Path.DirectorySeparatorChar, root })
+        {
+            CliResult res = await CliRunner.RunAsync(["migrate", "document", "--source", source, "--destination", badDest]);
+            Assert.NotEqual(0, res.ExitCode);
+            Assert.Contains("Destination must be a file path, not a directory.", res.AllOutput, StringComparison.Ordinal);
+        }
+
+        CliResult blank = await CliRunner.RunAsync(["migrate", "document", "--source", source, "--destination", "   "]);
+        Assert.NotEqual(0, blank.ExitCode);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(destDir));
+        Assert.Equal(["existing-dir", "original.json"], Directory.EnumerateFileSystemEntries(temp.Path).Select(p => Path.GetFileName(p)!).Order());
+    }
+
+    [Fact]
     public async Task Archive_conversion_resumes_and_recovery_output_does_not_delete_objects()
     {
         using TempDirectory temp = new();
