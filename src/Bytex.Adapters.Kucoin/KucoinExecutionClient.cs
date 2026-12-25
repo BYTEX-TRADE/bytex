@@ -386,7 +386,10 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                     _stopVenueIds[stopId] = order.ClientOrderId;
                 }
 
-                GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(stopId), Clock.Timestamp);
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized)
+                {
+                    GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(stopId), Clock.Timestamp);
+                }
             }
         }
         catch (KucoinApiException e)
