@@ -95,4 +95,16 @@ public sealed class CsvIntegrityTests : IDisposable
         string path = _temp.WriteLines("ambiguous.csv", "timestamp,Last,size,LAST", "2024-01-01T00:00:00Z,100,1,1");
         Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), new CsvColumns { Price = "last" }));
     }
+
+    [Theory]
+    [InlineData("100,95,105,100")]
+    [InlineData("105,102,95,100")]
+    [InlineData("100,102,95,105")]
+    [InlineData("90,110,95,100")]
+    [InlineData("100,110,95,90")]
+    public void Inconsistent_bar_ohlc_prices_fail_the_import(string ohlc)
+    {
+        string path = _temp.WriteLines("bad-ohlc.csv", "timestamp,open,high,low,close,volume", $"2024-01-01T00:00:00Z,{ohlc},10");
+        Assert.Throws<FormatException>(() => CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
+    }
 }
