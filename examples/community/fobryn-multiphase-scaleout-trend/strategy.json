@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-multiphase-scaleout-trend",
+  "name": "Multi-Phase State Machine + ADX/HMA Trend & Partial Scale-Out",
+  "description": "Two-phase finite state machine (seek <-> manage): seeks long entries when price trades above HMA(34) with bullish ADX directional dominance (+DI > -DI, ADX >= 18) and positive MACD histogram zero-line crossover, then transitions on fill into the manage phase where cond.once triggers a 40% act.scaleOut at +1.2R while risk.exit automatically resizes protection and trails to breakeven.",
+  "metadata": {
+    "tags": ["phases", "state-machine", "scale-out", "hma", "adx", "macd", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "int", "label": "HMA period", "value": "34", "min": "10", "max": "120", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "18", "min": "10", "max": "45", "step": "1" },
+    { "name": "scaleAtR", "type": "decimal", "label": "Scale-out trigger (R)", "value": "1.2", "min": "0.5", "max": "2.5", "step": "0.1" },
+    { "name": "scaleFraction", "type": "decimal", "label": "Partial take-profit fraction (%)", "value": "40", "min": "10", "max": "75", "step": "5" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Final profit target (R)", "value": "2.8", "min": "1.5", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "macd", "type": "ind.macd", "params": { "fast": 12, "slow": 26, "signal": 9 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "zeroLine", "type": "ind.math", "params": { "op": "multiply", "value": "0" } },
+    { "id": "aboveHma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "histCross", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "multiphase-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.2", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    },
+    { "id": "hitScaleR", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "scaleAtR" } } },
+    { "id": "scaleOnce", "type": "cond.once", "params": { "resetOnPhaseEntry": true } },
+    { "id": "takePartial", "type": "act.scaleOut", "params": { "fraction": { "$param": "scaleFraction" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "macd:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "zeroLine:a" },
+    { "from": "bars:close", "to": "aboveHma:a" },
+    { "from": "hma:value", "to": "aboveHma:b" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "macd:histogram", "to": "histCross:value" },
+    { "from": "zeroLine:value", "to": "histCross:reference" },
+    { "from": "aboveHma:out", "to": "setupOk:a" },
+    { "from": "adxStrong:out", "to": "setupOk:b" },
+    { "from": "diBull:out", "to": "setupOk:c" },
+    { "from": "histCross:out", "to": "setupOk:d" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+    { "from": "protect:rMultiple", "to": "hitScaleR:a" },
+    { "from": "hitScaleR:out", "to": "scaleOnce:in" },
+    { "from": "scaleOnce:out", "to": "takePartial:trigger" }
+  ],
+  "phases": [
+    { "id": "seek", "name": "Seek Entry", "nodes": ["setupOk", "entryGate"], "initial": true },
+    { "id": "manage", "name": "Manage & Scale Out", "nodes": ["hitScaleR", "scaleOnce", "takePartial"], "initial": false }
+  ],
+  "transitions": [
+    { "from": "seek", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "seek", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}

@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "fobryn-multiphase-scaleout-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Multi-Phase State Machine + ADX/HMA Trend & Partial Scale-Out",
+      "payload": {
+        "documentPath": "examples/community/fobryn-multiphase-scaleout-trend/strategy.json",
+        "strategyId": "MultiphaseScaleoutTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
