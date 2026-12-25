@@ -248,13 +248,13 @@ public sealed class Portfolio : Component, IPortfolio
     public Money? RealizedPnl(MarketKey marketKey)
     {
         IReadOnlyList<Position> positions = _cache.Positions(marketKey: marketKey);
-        Instrument? instrument = _cache.Instrument(marketKey);
-        if (instrument is null)
+        if (positions.Count == 0)
         {
-            return null;
+            Instrument? instrument = _cache.Instrument(marketKey);
+            return instrument is null ? null : Money.Zero(instrument.SettlementCurrency);
         }
 
-        Money total = Money.Zero(instrument.SettlementCurrency);
+        Money total = Money.Zero(positions[0].SettlementCurrency);
         foreach (Position position in positions)
         {
             total += position.RealizedPnl;

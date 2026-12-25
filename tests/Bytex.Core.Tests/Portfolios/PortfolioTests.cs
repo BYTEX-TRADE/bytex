@@ -352,4 +352,25 @@ public class PortfolioTests
         Assert.Null(f.Portfolio.NetExposure(TestIds.BtcUsdtBybit));
         Assert.Empty(f.Portfolio.NetExposures(TestIds.Binance));
     }
+
+    [Fact]
+    public void Realized_and_total_pnl_resolve_from_cached_positions_even_without_a_cached_instrument()
+    {
+        MessageBus bus = new(TestIds.ModuleHost);
+        Cache cache = new();
+        Portfolio portfolio = new(cache, bus);
+        Instrument btc = TestInstruments.BtcUsdt();
+
+        MarketOrder openOrder = TestOrders.Market("O-1", btc.Id, OrderSide.Buy, "2.000");
+        MarketOrder reduceOrder = TestOrders.Market("O-2", btc.Id, OrderSide.Sell, "1.000");
+        Position position = new(btc, TestEvents.Filled(openOrder, "T-1", "2.000", "50000.00", positionId: new PositionId("P-1")));
+        position.Apply(TestEvents.Filled(reduceOrder, "T-2", "1.000", "50400.00", positionId: new PositionId("P-1")));
+        cache.AddPosition(position);
+        cache.AddQuoteTick(new QuoteTick(btc.Id, Price.Parse("50100.00"), Price.Parse("50110.00"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), TestOrders.T0, TestOrders.T0));
+
+        // Instrument is deliberately absent from cache; realized (+400) and total (+500) must still resolve.
+        Assert.Equal(Money.Parse("400 USDT"), portfolio.RealizedPnl(btc.Id));
+        Assert.Equal(Money.Parse("500 USDT"), portfolio.TotalPnl(btc.Id));
+        Assert.Null(portfolio.RealizedPnl(TestIds.EthUsdt));
+    }
 }
