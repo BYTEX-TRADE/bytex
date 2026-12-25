@@ -219,6 +219,11 @@ public sealed class GateExecutionClient : ExecutionClientBase
                 break;
 
             case "finish":
+                if (order.IsClosed)
+                {
+                    break;
+                }
+
                 switch (o.Str("finish_as"))
                 {
                     case "filled":
