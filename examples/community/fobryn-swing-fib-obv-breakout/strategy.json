@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-swing-fib-obv-breakout",
+  "name": "Swing Pivot Fibonacci + OBV Accumulation & RSI Continuation",
+  "description": "Tracks confirmed structural swing highs and lows to project Fibonacci retracement levels, entering long when price reclaims above the 50% Fibonacci midpoint while trading above the Weighted Moving Average, On-Balance Volume slope confirms accumulation, and RSI confirms bullish momentum.",
+  "metadata": {
+    "tags": ["structure", "fibonacci", "swing", "obv", "rsi", "wma", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "swingStrength", "type": "int", "label": "Swing pivot strength (bars each side)", "value": "4", "min": "2", "max": "15", "step": "1" },
+    { "name": "wmaPeriod", "type": "int", "label": "Weighted Moving Average period", "value": "50", "min": "10", "max": "150", "step": "1" },
+    { "name": "obvSlopeBars", "type": "int", "label": "OBV slope lookback", "value": "8", "min": "2", "max": "30", "step": "1" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "rsiMin", "type": "decimal", "label": "Minimum RSI threshold", "value": "52", "min": "30", "max": "70", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.6", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "swing", "type": "level.swing", "params": { "strength": { "$param": "swingStrength" } } },
+    { "id": "fib", "type": "level.fib", "params": { "direction": "up" } },
+    { "id": "wma", "type": "ind.wma", "params": { "period": { "$param": "wmaPeriod" } } },
+    { "id": "obv", "type": "ind.obv" },
+    { "id": "obvSlope", "type": "ind.slope", "params": { "lookback": { "$param": "obvSlopeBars" }, "percent": false } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "fibReclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "aboveWma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "obvRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "rsiBull", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "rsiMin" } } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "exposure", "type": "risk.exposure", "params": { "maxNotional": "250000" } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "swing-fib-obv-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.3", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "swing:bars" },
+    { "from": "swing:high", "to": "fib:high" },
+    { "from": "swing:low", "to": "fib:low" },
+    { "from": "bars:bars", "to": "wma:bars" },
+    { "from": "bars:bars", "to": "obv:bars" },
+    { "from": "obv:value", "to": "obvSlope:value" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "fibReclaim:value" },
+    { "from": "fib:r500", "to": "fibReclaim:reference" },
+    { "from": "bars:close", "to": "aboveWma:a" },
+    { "from": "wma:value", "to": "aboveWma:b" },
+    { "from": "obvSlope:value", "to": "obvRising:a" },
+    { "from": "rsi:value", "to": "rsiBull:a" },
+    { "from": "fibReclaim:out", "to": "setupOk:a" },
+    { "from": "aboveWma:out", "to": "setupOk:b" },
+    { "from": "obvRising:out", "to": "setupOk:c" },
+    { "from": "rsiBull:out", "to": "setupOk:d" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "exposure:ok", "to": "entryGate:d" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
