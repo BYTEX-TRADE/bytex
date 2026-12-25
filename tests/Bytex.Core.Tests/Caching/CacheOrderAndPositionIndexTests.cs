@@ -464,4 +464,17 @@ public class CacheOrderAndPositionIndexTests
         Assert.True(healthy);
         Assert.False(cache.CheckIntegrity());
     }
+
+    [Fact]
+    public void UpdateAccount_maintains_the_venue_index_when_the_account_was_not_added_first()
+    {
+        Cache cache = new();
+        CashAccount binance = new(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 100m, 0m)));
+
+        cache.UpdateAccount(binance);
+
+        Assert.Same(binance, cache.Account(TestIds.BinanceAccount));
+        Assert.Same(binance, cache.AccountForVenue(TestIds.Binance));
+        Assert.Equal(TestIds.BinanceAccount, cache.AccountIdFor(TestIds.Binance));
+    }
 }
