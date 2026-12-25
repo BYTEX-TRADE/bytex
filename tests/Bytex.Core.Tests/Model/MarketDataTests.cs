@@ -211,4 +211,17 @@ public class MarketDataTests
         Assert.False(plain.Equals(null));
         Assert.Throws<ArgumentNullException>(() => new DataType(null!));
     }
+
+    [Theory]
+    [InlineData(PriceType.Mark)]
+    [InlineData((PriceType)0)]
+    [InlineData((PriceType)99)]
+    public void Extract_size_rejects_mark_and_undefined_price_types_like_extract_price(PriceType invalid)
+    {
+        QuoteTick quote = Quote("50000.00", "50010.00");
+
+        Assert.Equal(Quantity.Parse("2.000000"), quote.ExtractSize(PriceType.Mid));
+        Assert.Equal(Quantity.Parse("2.000000"), quote.ExtractSize(PriceType.Last));
+        Assert.Throws<ArgumentOutOfRangeException>(() => quote.ExtractSize(invalid));
+    }
 }
