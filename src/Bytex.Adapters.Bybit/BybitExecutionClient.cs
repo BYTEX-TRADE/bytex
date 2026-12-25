@@ -624,15 +624,25 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         else { return null; }
 
+        string?[] filters = _config.ProductType == BybitProductType.Spot ? [null, "StopOrder"] : [null];
         foreach (string path in new[] { "/v5/order/realtime", "/v5/order/history" })
         {
-            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
+            foreach (string? filter in filters)
             {
-                if (ParseOrder(o) is { } report && report.MarketKey == marketKey
-                    && (clientOrderId is null || report.ClientOrderId == clientOrderId)
-                    && (venueOrderId is null || report.VenueOrderId == venueOrderId))
+                Dictionary<string, string> request = new(q, StringComparer.Ordinal);
+                if (filter is not null)
                 {
-                    return report;
+                    request["orderFilter"] = filter;
+                }
+
+                await foreach (var o in RowsAsync(path, request, ct).ConfigureAwait(false))
+                {
+                    if (ParseOrder(o) is { } report && report.MarketKey == marketKey
+                        && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                        && (venueOrderId is null || report.VenueOrderId == venueOrderId))
+                    {
+                        return report;
+                    }
                 }
             }
         }
@@ -642,28 +652,38 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
         List<OrderStatusReport> reports = new();
+        HashSet<VenueOrderId> seen = [];
         string path = openOnly ? "/v5/order/realtime" : "/v5/order/history";
+        string?[] filters = _config.ProductType == BybitProductType.Spot ? [null, "StopOrder"] : [null];
         foreach (IReadOnlyDictionary<string, string> market in Markets(marketKey))
         {
-            Dictionary<string, string> q = new(market, StringComparer.Ordinal)
+            foreach (string? filter in filters)
             {
-                ["category"] = Category,
-                ["limit"] = BybitVenue.OrderReportPage.ToString(CultureInfo.InvariantCulture),
-            };
+                Dictionary<string, string> q = new(market, StringComparer.Ordinal)
+                {
+                    ["category"] = Category,
+                    ["limit"] = BybitVenue.OrderReportPage.ToString(CultureInfo.InvariantCulture),
+                };
 
-            if (openOnly)
-            {
-                q["openOnly"] = "0";
-            }
+                if (filter is not null)
+                {
+                    q["orderFilter"] = filter;
+                }
 
-            if (!openOnly)
-            {
-                if (start is { } s) { q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-                if (end is { } e) { q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-            }
-            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
-            {
-                if (ParseOrder(o) is { } report) { reports.Add(report); }
+                if (openOnly)
+                {
+                    q["openOnly"] = "0";
+                }
+
+                if (!openOnly)
+                {
+                    if (start is { } s) { q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
+                    if (end is { } e) { q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
+                }
+                await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
+                {
+                    if (ParseOrder(o) is { } report && seen.Add(report.VenueOrderId)) { reports.Add(report); }
+                }
             }
         }
 
