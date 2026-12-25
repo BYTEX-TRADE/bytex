@@ -39,7 +39,7 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
             ValidationReport report = new DocumentValidator(_catalog).ValidateConfigured(config);
             return report.IsValid ? ValidationResult.Valid : ValidationResult.Invalid(report.Blocks.Select(b => b.ToString()).ToArray());
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
         {
             return ValidationResult.Invalid(e.Message);
         }
@@ -141,6 +141,11 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
                 "This payload says where its document is twice: 'documentPath' names a file and 'document' carries "
                 + "one inline. One would be read and the other ignored, so the run would trace to a document nobody "
                 + "can point at afterwards. Keep one.");
+        }
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            throw new InvalidOperationException("The payload's 'documentPath' is empty.");
         }
 
         using JsonDocument file = JsonDocument.Parse(File.ReadAllText(path));
