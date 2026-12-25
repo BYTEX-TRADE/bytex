@@ -525,6 +525,30 @@ public sealed class BinanceDataClientStreamTests
         Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo(path)).Query("limit"));
     }
 
+    // The venue charges a book snapshot by its depth: spot 5 up to 100 levels, 25 up to 500 and 50 up to 1,000;
+    // USD-M futures 2 up to 50, then 5, 10 and 20 for 100, 500 and 1,000 levels. The client's weight budget must
+    // be charged the same, or a handful of deep books spends the venue's minute while the budget thinks it has room.
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, 100, 5)]
+    [InlineData(BinanceAccountType.Spot, 500, 25)]
+    [InlineData(BinanceAccountType.Spot, 1000, 50)]
+    [InlineData(BinanceAccountType.UsdMFutures, 20, 2)]
+    [InlineData(BinanceAccountType.UsdMFutures, 500, 10)]
+    [InlineData(BinanceAccountType.UsdMFutures, 1000, 20)]
+    public async Task A_book_snapshot_is_charged_the_weight_the_venue_charges_for_its_depth(BinanceAccountType type, int depth, int weight)
+    {
+        await using Rig rig = await Rig.ConnectAsync(type);
+        Queue<DateTime> spent = OfflineVenue.Read<Queue<DateTime>>(
+            OfflineVenue.Read<object>(OfflineVenue.Read<object>(OfflineVenue.Read<object>(rig.Client, "_http"), "_http"), "_limiter"),
+            "_timestamps");
+        int before = spent.Count;
+
+        await rig.Client.SubscribeAsync(Commands.Book(type == BinanceAccountType.Spot ? _spotBtc : _perpBtc, depth), CancellationToken.None);
+
+        Assert.Single(rig.Server.RequestsTo(type == BinanceAccountType.Spot ? "/api/v3/depth" : "/fapi/v1/depth"));
+        Assert.Equal(weight, spent.Count - before);
+    }
+
     [Theory]
     [InlineData(BinanceAccountType.UsdMFutures)]
     [InlineData(BinanceAccountType.CoinMFutures)]

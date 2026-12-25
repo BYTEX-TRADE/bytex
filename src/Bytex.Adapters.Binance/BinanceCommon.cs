@@ -398,7 +398,17 @@ public static class BinanceVenue
         public const int ExchangeInfo = 20;
         public const int Klines = 2;
         public const int Trades = 2;
+        /// <summary>A book snapshot at the default depth of 100 levels; deeper snapshots cost more, see <see cref="BookSnapshotFor"/>.</summary>
         public const int BookSnapshot = 5;
+
+        /// <summary>
+        /// What a book snapshot of <paramref name="limit"/> levels costs, which the venue scales with the depth: spot
+        /// charges 5 up to 100 levels, 25 up to 500, 50 up to 1,000, 250 up to 5,000 and 500 beyond; both futures
+        /// families charge 2 up to 50 levels, then 5, 10 and 20 for 100, 500 and 1,000.
+        /// </summary>
+        internal static int BookSnapshotFor(BinanceAccountType type, int limit) => IsFutures(type)
+            ? limit switch { <= 50 => 2, <= 100 => 5, <= 500 => 10, _ => 20 }
+            : limit switch { <= 100 => 5, <= 500 => 25, <= 1000 => 50, <= 5000 => 250, _ => 500 };
         public const int Account = 20;
         public const int FuturesBalance = 5;
         public const int FuturesPositionRisk = 5;
