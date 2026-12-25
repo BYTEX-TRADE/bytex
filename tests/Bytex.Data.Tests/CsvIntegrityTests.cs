@@ -95,4 +95,27 @@ public sealed class CsvIntegrityTests : IDisposable
         string path = _temp.WriteLines("ambiguous.csv", "timestamp,Last,size,LAST", "2024-01-01T00:00:00Z,100,1,1");
         Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), new CsvColumns { Price = "last" }));
     }
+
+    [Theory]
+    [InlineData('\n')]
+    [InlineData('\r')]
+    [InlineData('"')]
+    public void Line_break_or_quote_separators_are_rejected_instead_of_swallowing_rows(char separator)
+    {
+        string path = _temp.WriteLines("bars.csv", "timestamp,open,high,low,close,volume", "2024-01-01T00:00:00Z,10,12,9,11,5");
+        var instrument = TestInstruments.BtcUsdt();
+        Assert.Throws<ArgumentException>(() => CsvLoader.LoadBars(path, instrument, Sample.BtcMinute, new CsvColumns { Separator = separator }));
+        Assert.Throws<ArgumentException>(() => CsvLoader.LoadQuoteTicks(path, instrument, new CsvColumns { Separator = separator }));
+        Assert.Throws<ArgumentException>(() => CsvLoader.LoadTradeTicks(path, instrument, new CsvColumns { Separator = separator }));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Blank_timestamp_format_is_rejected(string format)
+    {
+        string path = _temp.WriteLines("empty.csv", "timestamp,price,size");
+        Assert.Throws<ArgumentException>(() => CsvLoader.ParseTimestamp("2024-01-01T00:00:00Z", format));
+        Assert.Throws<ArgumentException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), new CsvColumns { TimestampFormat = format }));
+    }
 }
