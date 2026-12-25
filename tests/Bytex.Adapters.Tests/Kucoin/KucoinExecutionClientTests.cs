@@ -871,4 +871,18 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Spot_reduce_only_order_is_rejected_before_submission()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(50_000m), reduceOnly: true));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders"));
+    }
 }
