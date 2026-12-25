@@ -221,4 +221,30 @@ public sealed class PhaseAndExitLevelTests
         Assert.NotEmpty(result.Positions);
         Assert.DoesNotContain(strategy.Decisions, d => d.Kind is "skip" or "rejected" && d.Message.Contains("entry", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Synchronous_fill_does_not_chain_stale_bool_exit_transition()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize("""
+            {"schemaVersion":"2.0","id":"no-stale-bool-bounce","name":"No stale bool bounce",
+             "instruments":[{"ref":"p","marketKey":"bx-market:v2/SIM/BTCUSDT"}],
+             "candleSeriesDefinitions":[{"ref":"m","instrument":"p","step":1,"aggregation":"minute","priceType":"last","source":"provider"}],
+             "nodes":[
+               {"id":"bars","type":"data.bars","params":{"candleSeries":"m"}},
+               {"id":"pos","type":"data.position"},{"id":"flat","type":"cond.not"},
+               {"id":"ok","type":"cond.compare","params":{"op":"gt","value":"0"}},
+               {"id":"buy","type":"act.order","params":{"side":"buy","orderType":"market","sizing":{"mode":"fixed","value":"0.05"},"onlyWhenFlat":true}}
+             ],
+             "edges":[{"from":"pos:open","to":"flat:in"},{"from":"bars:close","to":"ok:a"},{"from":"ok:out","to":"buy:trigger"}],
+             "phases":[{"id":"entry","nodes":["buy"],"initial":true},{"id":"manage","nodes":[]}],
+             "transitions":[{"from":"entry","to":"manage","on":"buy:filled"},{"from":"manage","to":"entry","on":"flat:out"}]}
+            """);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 5);
+
+        Assert.Single(result.Positions);
+        Assert.Equal("manage", strategy.CurrentPhase);
+        Assert.Equal("phase entry → manage", Assert.Single(strategy.Decisions, d => d.Kind == "transition").Message);
+    }
 }
