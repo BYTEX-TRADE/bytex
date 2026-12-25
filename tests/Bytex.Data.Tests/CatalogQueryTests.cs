@@ -200,4 +200,25 @@ public sealed class CatalogQueryTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _catalog.BarsAsync(Sample.BtcMinute, ct: cts.Token));
     }
+
+    [Fact]
+    public async Task Reversed_bounds_prune_segments_without_opening_them()
+    {
+        await _catalog.WriteBarsAsync([
+            Sample.Bar(0) with { CreatedTime = new UnixNanos(10) },
+            Sample.Bar(0) with { CreatedTime = new UnixNanos(20) },
+        ]);
+        ArchiveSegment segment = Assert.Single(_catalog.Segments("bars", Sample.BtcMinute.ToString()));
+        File.WriteAllText(Path.Combine(_catalog.RootPath, segment.ObjectKey), "not parquet");
+
+        // Reversed bounds inside [10, 20] describe an empty window and must not open or verify the segment.
+        Assert.Empty(await _catalog.BarsAsync(Sample.BtcMinute, new UnixNanos(16), new UnixNanos(14)));
+        List<Bar> streamed = [];
+        await foreach (Bar bar in _catalog.StreamBarsAsync(Sample.BtcMinute, new UnixNanos(16), new UnixNanos(14)))
+        {
+            streamed.Add(bar);
+        }
+
+        Assert.Empty(streamed);
+    }
 }
