@@ -163,3 +163,9 @@ dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./ba
 ```
 
 AI disclosure: AI tools assisted with research scripting, documentation, and verification; all backtests, ablations, determinism checks, and `ShippedExampleTests` were executed locally on BYTEX Engine `v1.0.1` (`0cc833da`, `.NET 10.0.405`).
+
+---
+
+### Provenance & Verification Notes
+
+- **Committed LF `result.json` SHA-256:** `e8f33e0b3631585b859bfcb4f8c4cc3eafef37735fc6140f6984ed8e4d9871bf`
