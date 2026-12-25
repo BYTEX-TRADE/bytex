@@ -519,4 +519,21 @@ public class OrderPolicyLossWatchTests
             Assert.True(command.Order.IsReduceOnly);
         });
     }
+
+    [Fact]
+    public void A_loss_flatten_cancels_the_inflight_submitted_market()
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten });
+        OpenLong(h);
+        Order order = TestOrders.Limit("O-INFLIGHT", TestIds.BtcUsdt, OrderSide.Buy, "0.100", "55000.00");
+        h.Cache.AddOrder(order);
+        order.Apply(TestEvents.Submitted(order));
+        h.Cache.UpdateOrder(order);
+
+        PriceIs(h, "48000.00");
+
+        CancelAllOrders cancel = Assert.Single(h.Forwarded.OfType<CancelAllOrders>());
+        Assert.Equal(order.StrategyId, cancel.StrategyId);
+        Assert.Equal(order.MarketKey, cancel.MarketKey);
+    }
 }
