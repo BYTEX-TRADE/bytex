@@ -63,14 +63,15 @@ public static class CsvLoader
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
         List<Bar> bars = new();
-        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
+        string[] mappedOptional = ExplicitOptional((columns.Volume, Defaults.Volume));
+        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader, mappedOptional))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price open = instrument.MakePrice(Dec(Get(row, columns.Open)));
             Price high = instrument.MakePrice(Dec(Get(row, columns.High)));
             Price low = instrument.MakePrice(Dec(Get(row, columns.Low)));
             Price close = instrument.MakePrice(Dec(Get(row, columns.Close)));
-            Quantity volume = new(Dec(GetOptional(row, columns.Volume, Defaults.Volume) ?? "0"), instrument.SizePrecision);
+            Quantity volume = new(Dec(GetOptional(row, columns.Volume) ?? "0"), instrument.SizePrecision);
             bars.Add(new Bar(candleSeries, open, high, low, close, volume, ts, ts));
         }
 
@@ -83,13 +84,14 @@ public static class CsvLoader
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
         List<QuoteTick> ticks = new();
-        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
+        string[] mappedOptional = ExplicitOptional((columns.BidSize, Defaults.BidSize), (columns.AskSize, Defaults.AskSize));
+        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader, mappedOptional))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price bid = instrument.MakePrice(Dec(Get(row, columns.Bid)));
             Price ask = instrument.MakePrice(Dec(Get(row, columns.Ask)));
-            Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize, Defaults.BidSize) ?? "1"), instrument.SizePrecision);
-            Quantity askSize = new(Dec(GetOptional(row, columns.AskSize, Defaults.AskSize) ?? "1"), instrument.SizePrecision);
+            Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize) ?? "1"), instrument.SizePrecision);
+            Quantity askSize = new(Dec(GetOptional(row, columns.AskSize) ?? "1"), instrument.SizePrecision);
             ticks.Add(new QuoteTick(instrument.Id, bid, ask, bidSize, askSize, ts, ts));
         }
 
@@ -103,13 +105,14 @@ public static class CsvLoader
         List<TradeTick> ticks = new();
         HashSet<string> supplied = new(StringComparer.Ordinal);
         List<int> missing = new();
-        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
+        string[] mappedOptional = ExplicitOptional((columns.Side, Defaults.Side), (columns.TradeId, Defaults.TradeId));
+        foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader, mappedOptional))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
             Quantity size = new(Dec(Get(row, columns.Size)), instrument.SizePrecision);
-            AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side, Defaults.Side));
-            string? id = GetOptional(row, columns.TradeId, Defaults.TradeId);
+            AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side));
+            string? id = GetOptional(row, columns.TradeId);
             if (id is null)
             {
                 missing.Add(ticks.Count);
@@ -140,7 +143,7 @@ public static class CsvLoader
         return ticks.OrderBy(t => t.CreatedTime).ToList();
     }
 
-    private static IEnumerable<Dictionary<string, string>> ReadRows(string path, char separator, bool hasHeader = true)
+    private static IEnumerable<Dictionary<string, string>> ReadRows(string path, char separator, bool hasHeader = true, IReadOnlyList<string>? requiredOptional = null)
     {
         using StreamReader reader = new(path);
         string[]? names = null;
@@ -168,7 +171,32 @@ public static class CsvLoader
             positions = [.. Enumerable.Range(0, names.Length)
                 .Select(i => i.ToString(CultureInfo.InvariantCulture))
                 .Select(index => headers.Contains(index) ? null : index)];
+
+            if (requiredOptional is { Count: > 0 })
+            {
+                HashSet<string> available = new(headers, StringComparer.OrdinalIgnoreCase);
+                foreach (string? position in positions)
+                {
+                    if (position is not null)
+                    {
+                        available.Add(position);
+                    }
+                }
+
+                foreach (string column in requiredOptional)
+                {
+                    if (!available.Contains(column))
+                    {
+                        throw new FormatException($"CSV is missing column '{column}'.");
+                    }
+                }
+            }
         }
+
+        HashSet<string>? unseenOptional = !hasHeader && requiredOptional is { Count: > 0 }
+            ? new HashSet<string>(requiredOptional, StringComparer.OrdinalIgnoreCase)
+            : null;
+        bool anyRow = false;
 
         while (ReadRecord(reader, separator) is { } values)
         {
@@ -176,6 +204,8 @@ public static class CsvLoader
             {
                 continue;
             }
+
+            anyRow = true;
 
             // With no header the columns are their own positions, so a caller names them "0", "1" and so on. The
             // names are built per row rather than once, because a headerless file may have ragged rows and a column
@@ -192,7 +222,18 @@ public static class CsvLoader
                 }
             }
 
+            if (unseenOptional is { Count: > 0 })
+            {
+                unseenOptional.RemoveWhere(row.ContainsKey);
+            }
+
             yield return row;
+        }
+
+        if (anyRow && unseenOptional is { Count: > 0 })
+        {
+            string missing = requiredOptional!.First(unseenOptional.Contains);
+            throw new FormatException($"CSV is missing column '{missing}'.");
         }
     }
 
@@ -286,11 +327,12 @@ public static class CsvLoader
 
     private static readonly CsvColumns Defaults = new();
 
-    private static string? GetOptional(Dictionary<string, string> row, string column, string fallback)
+    private static string[] ExplicitOptional(params (string Column, string Default)[] optional) =>
+        [.. optional.Where(o => !string.Equals(o.Column, o.Default, StringComparison.OrdinalIgnoreCase)).Select(o => o.Column)];
+
+    private static string? GetOptional(Dictionary<string, string> row, string column)
     {
-        string? value = string.Equals(column, fallback, StringComparison.OrdinalIgnoreCase)
-            ? row.GetValueOrDefault(column)
-            : Get(row, column);
+        string? value = row.GetValueOrDefault(column);
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
