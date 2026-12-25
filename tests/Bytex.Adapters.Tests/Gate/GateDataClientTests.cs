@@ -762,4 +762,34 @@ public sealed class GateDataClientTests
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
     }
+
+    [Fact]
+    public async Task Non_positive_trade_ticks_are_dropped_on_spot_and_futures_streams()
+    {
+        await using Rig spot = await ConnectAsync(GateProductType.Spot);
+        await spot.Session.SendTextAsync("""
+            {"channel":"spot.trades","event":"update","result":{"id":1,"currency_pair":"BTC_USDT","side":"buy","amount":"0","price":"83800","create_time_ms":"1790360091670.000"}}
+            """);
+        await spot.Session.SendTextAsync("""
+            {"channel":"spot.trades","event":"update","result":{"id":2,"currency_pair":"BTC_USDT","side":"buy","amount":"0.5","price":"0","create_time_ms":"1790360091671.000"}}
+            """);
+        await spot.Session.SendTextAsync("""
+            {"channel":"spot.trades","event":"update","result":{"id":3,"currency_pair":"BTC_USDT","side":"buy","amount":"0.5","price":"83800","create_time_ms":"1790360091672.000"}}
+            """);
+
+        TradeTick validSpot = Assert.IsType<TradeTick>(await spot.Sink.NextDataAsync());
+        Assert.Equal("3", validSpot.TradeId.Value);
+
+        await using Rig futures = await ConnectAsync(GateProductType.Futures);
+        await futures.Session.SendTextAsync("""
+            {"channel":"futures.trades","event":"update","result":[
+              {"id":10,"contract":"BTC_USDT","size":0,"price":"83800","create_time_ms":1790360091670},
+              {"id":11,"contract":"BTC_USDT","size":-5,"price":"0","create_time_ms":1790360091671},
+              {"id":12,"contract":"BTC_USDT","size":-5,"price":"83800","create_time_ms":1790360091672}
+            ]}
+            """);
+
+        TradeTick validFut = Assert.IsType<TradeTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal(("12", AggressorSide.Seller), (validFut.TradeId.Value, validFut.Aggressor));
+    }
 }

@@ -382,6 +382,11 @@ public sealed class GateDataClient : DataClientBase
             return;
         }
 
+        if (d.Dec("price") <= 0m || d.Dec("amount") <= 0m)
+        {
+            return;
+        }
+
         HandleData(SpotTrade(instrument, d, d.FractionalMilliseconds("create_time_ms"), Clock.Timestamp));
     }
 

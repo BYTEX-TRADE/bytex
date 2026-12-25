@@ -477,6 +477,11 @@ public class GateFuturesDataClient : DataClientBase
             return;
         }
 
+        if (d.Dec("price") <= 0m || d.Dec("size") == 0m)
+        {
+            return;
+        }
+
         HandleData(Trade(instrument, d, d.Ms("create_time_ms")));
     }
 
