@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| Choppiness (`CHOP`) | `ChoppinessIndex(period)`, period ≥ 2 | `Value`, 0 one-way to 100 sideways, higher after a gap |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -58,6 +59,22 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### Choppiness: how sideways, not which way
+
+`ChoppinessIndex` divides the distance price travelled over the last `period`
+bars (the sum of their true ranges) by the range it covered (highest high minus
+lowest low), and puts the ratio on a logarithmic scale:
+`100 × log10(distance / range) / log10(period)`. A market that went straight from
+one end of its range to the other reads 0; one that kept covering the same ground
+reads 100. The first value is on bar `period`.
+
+- **It can go above 100.** The first true range in the window is measured from
+  the close before the window, so a gap there adds distance without adding range.
+  The reading stays high until that bar leaves the window, up to `period` bars. A
+  rule such as "above 61.8 is sideways" needs to expect that after a gap.
+- **A window with no range at all reads 100**, because identical bars read 100
+  however small they are.
 
 ### Indicators that refuse what they cannot measure
 
