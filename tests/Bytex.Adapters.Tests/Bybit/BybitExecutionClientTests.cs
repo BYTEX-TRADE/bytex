@@ -591,4 +591,38 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Fact]
+    public async Task Duplicate_triggered_and_closed_order_updates_are_ignored()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        var push = OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleOrderUpdate");
+        var now = TestTradingRuntime.Now;
+
+        // 1) Already-Triggered stop order must not receive a duplicate OrderTriggered.
+        StopLimitOrder stop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m), rig.Px(26_000m), rig.Px(25_900m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(stop);
+        stop.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, stop.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), now, now));
+        stop.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, stop.ClientOrderId, new VenueOrderId("v-stop"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        stop.Apply(new OrderTriggered(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, stop.ClientOrderId, new VenueOrderId("v-stop"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+
+        // 2) Already-Canceled limit order must not receive duplicate OrderCanceled or OrderRejected.
+        LimitOrder closed = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m), rig.Px(25_000m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(closed);
+        closed.Apply(new OrderSubmitted(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, closed.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), now, now));
+        closed.Apply(new OrderAccepted(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, closed.ClientOrderId, new VenueOrderId("v-closed"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        closed.Apply(new OrderCanceled(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, closed.ClientOrderId, new VenueOrderId("v-closed"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+
+        static JsonElement Frame(string linkId, string oid, string status) => JsonSerializer.Deserialize<JsonElement>($$"""
+            {"category":"linear","symbol":"BTCUSDT","orderId":"{{oid}}","orderLinkId":"{{linkId}}","orderStatus":"{{status}}","rejectReason":"EC_NoError","updatedTime":"1672282722500"}
+            """);
+
+        push(Frame(stop.ClientOrderId.Value, "v-stop", "Triggered"));
+        push(Frame(closed.ClientOrderId.Value, "v-closed", "Cancelled"));
+        push(Frame(closed.ClientOrderId.Value, "v-closed", "Deactivated"));
+        push(Frame(closed.ClientOrderId.Value, "v-closed", "PartiallyFilledCanceled"));
+        push(Frame(closed.ClientOrderId.Value, "v-closed", "Rejected"));
+
+        Assert.Empty(rig.Sink.AllOrderEvents);
+    }
 }

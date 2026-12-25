@@ -298,17 +298,27 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
                 break;
             case "Triggered":
-                GenerateOrderTriggered(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Accepted or OrderStatus.PendingUpdate)
+                {
+                    GenerateOrderTriggered(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
             case "Cancelled":
             case "Deactivated":
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+            case "PartiallyFilledCanceled":
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
             case "Rejected":
-                GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.Str("rejectReason"), ts);
-                break;
-            case "PartiallyFilledCanceled":
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderRejected(strategyId, marketKey, clientOrderId, o.Str("rejectReason"), ts);
+                }
+
                 break;
         }
     }
