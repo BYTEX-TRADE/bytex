@@ -172,12 +172,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void AddAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        string key = Key("accounts", account.Id.Value);
-        _db.KeyDelete(key);
-        foreach (AccountState state in account.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(state));
-        }
+        ReplaceEvents(Key("accounts", account.Id.Value), account.Events);
 
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
@@ -206,12 +201,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void AddOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        string key = Key("orders", order.ClientOrderId.Value);
-        _db.KeyDelete(key);
-        foreach (OrderEvent e in order.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(e));
-        }
+        ReplaceEvents(Key("orders", order.ClientOrderId.Value), order.Events);
 
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
@@ -259,14 +249,16 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public void AddPosition(Position position)
     {
         ArgumentNullException.ThrowIfNull(position);
-        string key = Key("positions", position.Id.Value);
-        _db.KeyDelete(key);
-        foreach (OrderFilled fill in position.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(fill));
-        }
-
+        ReplaceEvents(Key("positions", position.Id.Value), position.Events);
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
+    }
+
+    private void ReplaceEvents(string key, IReadOnlyList<Event> events)
+    {
+        string[] s = [.. events.Select(EventSerializer.Serialize)];
+        long n = _db.ListLength(key);
+        if (s.Length == 0) { if (n > 0) _db.KeyDelete(key); return; }
+        _db.ReplaceList(key, checked((int)n), s);
     }
 
     public void UpdatePosition(Position position)
