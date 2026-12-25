@@ -350,4 +350,57 @@ public sealed class DatabentoDataClientTests
         Assert.Single(bars);
         Assert.Contains("start=1704067140000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Empty_undefined_prices_and_undef_timestamp_sentinels_do_not_crash_loads()
+    {
+        const string undefTs = "18446744073709551615";
+        string quotesWithEmptySideAndUndefTs =
+            QuotesCsv
+            + "1704067201500000000,1704067201000000000,1,1,42,A,B,0,0,0,0,0,2002,4750000000000,,5,0,2,0\n"
+            + $"1704067202500000000,{undefTs},1,1,42,A,B,0,0,0,0,0,2003,4750250000000,4750500000000,4,6,1,2\n";
+        string tradesWithUndefTs =
+            TradesCsv
+            + $"1704067203500000000,{undefTs},0,1,42,T,B,0,4751000000000,2,0,0,1004\n"
+            + "1704067204500000000,1704067204000000000,0,1,42,T,B,0,,2,0,0,1005\n";
+        string barsWithUndefTs =
+            BarsCsv
+            + $"{undefTs},34,1,42,4750000000000,4752000000000,4749000000000,4751000000000,1234\n";
+
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", r =>
+        {
+            string csv = r.Body.Contains("schema=mbp-1", StringComparison.Ordinal)
+                ? quotesWithEmptySideAndUndefTs
+                : r.Body.Contains("schema=trades", StringComparison.Ordinal)
+                    ? tradesWithUndefTs
+                    : barsWithUndefTs;
+            return StubResponse.Json(csv);
+        }).Handle);
+
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            var start = new UnixNanos(1);
+            var end = new UnixNanos(1_710_000_000_000_000_000);
+
+            var quotes = await client.LoadQuotesAsync(_instrument, "ESZ4", start, end);
+            Assert.Equal(2, quotes.Count);
+            Assert.Equal(new UnixNanos(1704067202500000000), quotes[1].EventTime);
+            Assert.Equal(new UnixNanos(1704067202500000000), quotes[1].CreatedTime);
+
+            var trades = await client.LoadTradesAsync(_instrument, "ESZ4", start, end);
+            Assert.Equal(4, trades.Count);
+            Assert.Equal(new UnixNanos(1704067203500000000), trades[3].EventTime);
+            Assert.Equal(new UnixNanos(1704067203500000000), trades[3].CreatedTime);
+
+            var bars = await client.LoadBarsAsync(series, "ESZ4", start, end);
+            Assert.Single(bars);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
 }
