@@ -360,6 +360,21 @@ public class ValidatorTests
         Assert.Contains("mood", unknown.Fix ?? string.Empty, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{ "side": "sell", "side": "buy", "orderType": "market" }""", "side")]
+    [InlineData("""{ "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "1", "maxNotional": "100", "maxNotional": "0" } }""", "sizing.maxNotional")]
+    public void Conflicting_order_settings_cannot_silently_override_an_earlier_value(string settings, string path)
+    {
+        StrategyDocument doc = Sound();
+        NodeDef order = doc.Nodes[3] with { Params = Json(settings) };
+        doc = doc with { Nodes = [.. doc.Nodes.Take(3), order] };
+
+        Finding finding = Block(doc, Codes.ParamInvalid);
+
+        Assert.Equal(order.Id, finding.NodeId);
+        Assert.Contains(path, finding.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_parameter_reference_names_a_parameter_the_document_declares()
     {
