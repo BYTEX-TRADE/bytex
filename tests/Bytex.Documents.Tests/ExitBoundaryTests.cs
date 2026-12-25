@@ -38,6 +38,37 @@ public sealed class ExitBoundaryTests
         Assert.Equal(2, h.Orders.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Restart_keeps_exit_inputs_for_a_scale_in_before_the_first_frame(bool restart)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var settings = new
+        {
+            anchor = "averageEntry",
+            stop = new { anchor = "level", offset = new { unit = "atr", value = 2m } },
+            target = new { unit = "level" },
+        };
+        var exit = h.Create("risk.exit", settings);
+        h.Eval(exit, 1, new()
+        {
+            ["position"] = position.Id, ["stopLevel"] = 98m, ["atr"] = 2m, ["targetLevel"] = 120m,
+        });
+        if (restart)
+        {
+            exit = h.Restart(exit, "risk.exit", settings);
+        }
+
+        h.Change(position, 1m, 110m, exit);
+
+        Assert.Equal(94m, h.Modified[0].Trigger?.Value);
+        Assert.Empty(h.Canceled);
+        Assert.Equal(120m, h.Modified[1].Price?.Value);
+        Assert.All(h.Modified, change => Assert.Equal(2m, change.Quantity?.Value));
+    }
+
     [Fact]
     public void One_time_stop_while_the_close_is_in_flight()
     {
