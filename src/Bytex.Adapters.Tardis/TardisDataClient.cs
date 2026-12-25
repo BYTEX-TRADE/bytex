@@ -381,7 +381,13 @@ public sealed class TardisDataClient : DataClientBase
                 break;
             }
 
-            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), QuantityOf(instrument, size)));
+            decimal levelPrice = Dec(row[price]);
+            if (levelPrice <= 0m)
+            {
+                throw new FormatException($"Non-positive Tardis book snapshot price '{row[price]}'.");
+            }
+
+            levels.Add(new BookLevel(instrument.MakePrice(levelPrice), QuantityOf(instrument, size)));
         }
 
         return levels;
@@ -429,8 +435,19 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             OrderSide side = row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell;
-            Price price = instrument.MakePrice(Dec(row[6]));
+            decimal rawPrice = Dec(row[6]);
             decimal amount = Dec(row[7]);
+            if (rawPrice <= 0m)
+            {
+                throw new FormatException($"Non-positive Tardis book delta price '{row[6]}'.");
+            }
+
+            if (amount < 0m)
+            {
+                throw new FormatException($"Negative Tardis book delta size '{row[7]}'.");
+            }
+
+            Price price = instrument.MakePrice(rawPrice);
             Quantity size = QuantityOf(instrument, amount);
             if (start is { } s && ts < s)
             {
