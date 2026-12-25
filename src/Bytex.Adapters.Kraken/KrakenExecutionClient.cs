@@ -592,6 +592,11 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     private Dictionary<string, string> Body(Order order, Instrument instrument)
     {
+        if (order.IsPostOnly && order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
+        {
+            throw new NotSupportedException($"A Kraken spot post-only order cannot use {order.TimeInForce}.");
+        }
+
         Dictionary<string, string> form = new(StringComparer.Ordinal)
         {
             ["pair"] = instrument.RawSymbol.Value,
