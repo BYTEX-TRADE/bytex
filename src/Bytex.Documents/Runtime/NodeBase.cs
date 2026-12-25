@@ -279,9 +279,11 @@ internal static class Sizing
             ceiling = notional / unitCost;
         }
 
-        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance)
+        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m)
         {
-            decimal byBalance = Math.Max(0m, balance) * percent / 100m / settlementCost;
+            // An unknown free balance is not unlimited: a positive share ceiling fails closed, like percentOfBalance
+            // and riskPercent, rather than letting the mode's full size through.
+            decimal byBalance = Math.Max(0m, FreeBalance(services, instrument) ?? 0m) * percent / 100m / settlementCost;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 
