@@ -424,3 +424,94 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex Indicator: the positive and negative directional movement ratios over the period.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _positiveMovements;
+    private readonly RollingWindow _negativeMovements;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _trueRanges = new RollingWindow(period);
+        _positiveMovements = new RollingWindow(period);
+        _negativeMovements = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    /// <summary>The positive Vortex line: upward movement over the period divided by true range.</summary>
+    public decimal ViPlus { get; private set; }
+
+    /// <summary>The negative Vortex line: downward movement over the period divided by true range.</summary>
+    public decimal ViMinus { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        HasInputs = true;
+
+        if (!_hasPrevious)
+        {
+            _previousHigh = high;
+            _previousLow = low;
+            _previousClose = close;
+            _hasPrevious = true;
+            return;
+        }
+
+        // True range carries the previous close, so a gap back into the prior bar's range is counted once.
+        decimal trueRange = Math.Max(high - low, Math.Max(Math.Abs(high - _previousClose), Math.Abs(low - _previousClose)));
+        decimal positiveMovement = Math.Abs(high - _previousLow);
+        decimal negativeMovement = Math.Abs(low - _previousHigh);
+
+        _trueRanges.Add(trueRange);
+        _positiveMovements.Add(positiveMovement);
+        _negativeMovements.Add(negativeMovement);
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        // A window with no true range has no movement to divide by; both lines read zero rather than hanging on 0/0.
+        decimal totalTrueRange = _trueRanges.Sum;
+        ViPlus = totalTrueRange == 0m ? 0m : _positiveMovements.Sum / totalTrueRange;
+        ViMinus = totalTrueRange == 0m ? 0m : _negativeMovements.Sum / totalTrueRange;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _positiveMovements.Clear();
+        _negativeMovements.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        _hasPrevious = false;
+        ViPlus = 0m;
+        ViMinus = 0m;
+    }
+}

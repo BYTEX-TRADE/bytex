@@ -34,12 +34,20 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
+| Vortex | `VortexIndicator(period)` | `ViPlus`, `ViMinus` (ratios) |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+The Vortex indicator reads `period` bar-to-bar transitions, so its first value
+is on bar `period + 1`: the first bar only supplies the previous high, low and
+close. True range includes the previous close, as for ATR. When the summed
+true range of the window is zero (a flat market with no gap), both `ViPlus`
+and `ViMinus` read `0` instead of dividing by zero; the indicator is still
+initialized once the window is full.
 
 ### Ichimoku: which cloud
 
