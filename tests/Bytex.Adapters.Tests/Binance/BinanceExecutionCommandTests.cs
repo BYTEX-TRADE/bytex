@@ -336,6 +336,26 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(size ?? order.Quantity, update.Quantity);
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot)]
+    [InlineData(BinanceAccountType.UsdMFutures)]
+    public async Task An_empty_modification_does_not_replace_a_resting_limit(BinanceAccountType type)
+    {
+        await using BinanceExecRig rig = new(type);
+        bool spot = type == BinanceAccountType.Spot;
+        rig.Routes.On(spot ? "POST" : "PUT", spot ? "/api/v3/order/cancelReplace" : "/fapi/v1/order", AckJson);
+        Order order = Build(rig, "limit-gtc");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, new VenueOrderId("28"), null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Server.Requests);
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+    }
+
     [Fact]
     public async Task Spot_modification_is_a_cancel_replace_that_keeps_the_client_order_id()
     {
