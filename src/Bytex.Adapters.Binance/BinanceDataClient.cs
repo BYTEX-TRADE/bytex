@@ -500,7 +500,7 @@ public sealed class BinanceDataClient : DataClientBase
             ["symbol"] = BinanceVenue.ToRawSymbol(marketKey),
             ["limit"] = depth.ToString(CultureInfo.InvariantCulture),
         };
-        using JsonDocument doc = await _http.GetPublicAsync(_http.Prefix + "/depth", query, BinanceVenue.Weights.BookSnapshot, ct).ConfigureAwait(false);
+        using JsonDocument doc = await _http.GetPublicAsync(_http.Prefix + "/depth", query, BinanceVenue.Weights.BookSnapshotFor(_config.AccountType, depth), ct).ConfigureAwait(false);
         JsonElement root = doc.RootElement;
         ulong sequence = (ulong)root.Long("lastUpdateId");
         UnixNanos now = Clock.Timestamp;
