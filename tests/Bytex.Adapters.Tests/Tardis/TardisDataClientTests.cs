@@ -316,6 +316,29 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task A_window_ending_just_before_midnight_finds_its_last_trades_in_the_next_days_file()
+    {
+        // The vendor splits files by local_timestamp, so a trade stamped 23:59:59.990 by the exchange and received at
+        // 00:00:00.010 is in the next day's file.
+        const string day1 =
+            "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585699200245000,1585699200355684,1,sell,6409.87,0.011\n";
+        const string day2 =
+            "exchange,symbol,timestamp,local_timestamp,id,side,price,amount\n" +
+            "binance-futures,BTCUSDT,1585785599990000,1585785600010000,2,buy,6409.88,1.215\n" +
+            "binance-futures,BTCUSDT,1585785600500000,1585785600520000,3,buy,6410.00,0.500\n";
+        await using LoopbackServer server = new(r => StubResponse.Binary(Gzip(r.Path.Contains("/2020/04/02/", StringComparison.Ordinal) ? day2 : day1)));
+        (TestTradingRuntime tradingRuntime, TardisDataClient client, _) = Client(server);
+        using TestTradingRuntime tradingRuntimeLifetime = tradingRuntime;
+        UnixNanos lastMicrosecondOfDay = UnixNanos.FromMicroseconds(1_585_785_599_999_999);
+
+        IReadOnlyList<IData> trades = await client.LoadTradesAsync(_perpId, _dayStart, lastMicrosecondOfDay, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["1", "2"], trades.Cast<TradeTick>().Select(t => t.TradeId.Value));
+        client.Dispose();
+    }
+
+    [Fact]
     public async Task Downloaded_files_are_kept_in_the_cache_directory_and_reused_without_a_second_download()
     {
         await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(TradesCsv)));

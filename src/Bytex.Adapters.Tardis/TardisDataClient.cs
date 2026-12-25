@@ -140,6 +140,12 @@ public sealed class TardisDataClient : DataClientBase
     /// </summary>
     private static readonly byte[] GzipMagic = [0x1f, 0x8b];
 
+    /// <summary>
+    /// How long after its exchange time a row may be received and still be looked for in the next day's file. A window
+    /// that ends within this of midnight also reads that file; any other window does not pay for a second download.
+    /// </summary>
+    private static readonly TimeSpan ReceiveLag = TimeSpan.FromMinutes(1);
+
     public const string EnvApiKey = "TARDIS_API_KEY";
 
     /// <summary>Requests the provider allows in <see cref="RequestWindow"/>.</summary>
@@ -520,8 +526,15 @@ public sealed class TardisDataClient : DataClientBase
     {
         string exchange = ExchangeFor(instrument);
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
-        DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
-        DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
+        DateOnly endDay = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
+        DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : endDay.AddDays(-1);
+
+        // The vendor splits its files by local_timestamp, not by the exchange time the window is cut on, so a row the
+        // exchange stamped just before midnight but that was received after it is in the next day's file. Book deltas
+        // are left out: that file restarts the book at its own snapshot, so such a row could not be applied there.
+        DateOnly last = end is { } until && dataType != "incremental_book_L2"
+            ? DateOnly.FromDateTime(until.Add(ReceiveLag).ToDateTimeUtc())
+            : endDay;
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
             // The archive changed Kraken's currency aliases at the UTC day boundary.
