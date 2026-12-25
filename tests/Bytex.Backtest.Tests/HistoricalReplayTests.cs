@@ -41,9 +41,9 @@ public sealed class HistoricalReplayTests : IDisposable
             new TradeTick(key, P(100), Q(change == "trades" ? 2 : 1), AggressorSide.Buyer, new TradeId("T7"), End, arrived),
             new TradeTick(key, P(100), Q(change == "outside" ? 5 : 6), AggressorSide.Buyer, new TradeId("T8"), later, later),
             new FundingRateUpdate(key, change == "funding" ? 0.002m : 0.001m, null, End, arrived),
-            new OrderBookDepth(key, [new(P(99), Q(2), change == "book_depth" ? 3 : 2)], [new(P(101), Q(3))],
+            new OrderBookDepth(key, [new(P(99), Q(2), change == "book_depth" ? 3 : 2)], [new(P(change == "zero-ask" ? 0 : 101), Q(3))],
                 RecordFlags.Snapshot, 7, End, arrived),
-            new OrderBookDelta(key, BookAction.Update, new BookOrder(OrderSide.Buy, P(99), Q(change == "book_deltas" ? 6 : 5), 42),
+            new OrderBookDelta(key, BookAction.Update, new BookOrder(OrderSide.Buy, P(change == "negative-bid" ? -1 : 99), Q(change == "book_deltas" ? 6 : 5), 42),
                 RecordFlags.Last, 8, End, arrived)
         ]);
 
@@ -104,6 +104,16 @@ public sealed class HistoricalReplayTests : IDisposable
             Assert.Equal(baseline.ConfigurationSha256, changed.ConfigurationSha256);
             Assert.NotEqual(baseline.DataSha256, changed.DataSha256);
         }
+    }
+
+    [Theory]
+    [InlineData("zero-ask")]
+    [InlineData("negative-bid")]
+    public async Task Pinned_replay_refuses_executable_book_levels_without_positive_prices(string change)
+    {
+        BacktestRunConfig run = await SnapshotAsync(change);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => new BacktestNode().RunHistoricalAsync(run));
     }
 
     [Fact]
