@@ -30,13 +30,13 @@ public sealed partial class SimulatedExchange
                 ?? throw new InvalidDataException("Open sandbox order has no native identity."),
                 order.Events.Select(e => new SimulatedEventSnapshot(e.GetType().Name,
                     JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray(),
-                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray())))
+                CancellationLinks(order))))
             .Concat(_pendingChildren.Select(order => new SimulatedOrderSnapshot(
                 _announcedChildren.TryGetValue(order.ClientOrderId, out var announced) ? announced
                     : throw new InvalidDataException("Pending sandbox child has no announced native identity."),
                 order.Events.Select(e => new SimulatedEventSnapshot(e.GetType().Name,
                     JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray(),
-                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray()))).ToArray();
+                CancellationLinks(order)))).ToArray();
         return new(Venue, _config.AccountType, _config.OmsType,
             _balances.Select(row => new SimulatedBalanceSnapshot(row.Key, row.Value)).ToArray(),
             _positions.Where(row => row.Value.SignedQuantity != 0).Select(row =>

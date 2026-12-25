@@ -386,8 +386,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         _orders[order.ClientOrderId] = order;
         Reserve(order, order.LeavesQuantity, converted: !order.FilledQuantity.IsZero);
-        // An OTO entry links to the children it activates. Only sibling links cancel on a fill.
-        if (order.Contingency != ContingencyType.Oto && linkedOrderIds is { Count: > 0 })
+        if (linkedOrderIds is { Count: > 0 })
         {
             _restoredLinks[order.ClientOrderId] = linkedOrderIds;
         }
@@ -1205,7 +1204,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
         }
 
-        // OCO/OUO: cancel the linked orders.
+        // Cancel OCO/OUO siblings and any independent links supplied on restore.
         if (_config.SupportContingentOrders && IsLinked(filled))
         {
             CancelLinked(filled, ts);
@@ -1240,10 +1239,21 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private bool IsLinked(Order order) =>
         order.Contingency is ContingencyType.Oco or ContingencyType.Ouo || _restoredLinks.ContainsKey(order.ClientOrderId);
 
+    private ClientOrderId[] CancellationLinks(Order order)
+    {
+        IReadOnlyList<ClientOrderId> restored = _restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? [];
+        // Older snapshots mixed an OTO entry's activation IDs with independent cancellation IDs.
+        // The entry already carries its children in the order events.
+        return order.Contingency == ContingencyType.Oto
+            ? restored.Except(order.LinkedOrderIds).ToArray()
+            : order.LinkedOrderIds.Union(restored).ToArray();
+    }
+
     private void CancelLinked(Order order, UnixNanos ts)
     {
-        IEnumerable<ClientOrderId> linkedIds = _restoredLinks.Remove(order.ClientOrderId, out IReadOnlyList<ClientOrderId>? restored) ? order.LinkedOrderIds.Union(restored) : order.LinkedOrderIds;
-        foreach (ClientOrderId linkedId in linkedIds.ToList())
+        ClientOrderId[] linkedIds = CancellationLinks(order);
+        _restoredLinks.Remove(order.ClientOrderId);
+        foreach (ClientOrderId linkedId in linkedIds)
         {
             if (!_orders.TryGetValue(linkedId, out Order? linked) || linked.IsClosed)
             {
