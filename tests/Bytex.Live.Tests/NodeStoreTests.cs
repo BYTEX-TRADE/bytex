@@ -143,6 +143,29 @@ public sealed class NodeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Appending_after_a_torn_journal_line_preserves_the_first_new_order_event()
+    {
+        var config = new NodeStoreConfig { Directory = _directory };
+        string journal = Directory.CreateDirectory(Path.Combine(_directory, "journal")).FullName;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // Cover a possible UTC rollover between preparing the file and the writer opening it.
+        foreach (var day in new[] { today, today.AddDays(1) })
+        {
+            string file = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".jsonl";
+            await File.WriteAllTextAsync(Path.Combine(journal, file), "{\"kind\":\"interrupted");
+        }
+
+        await using (var store = new NodeStore(config))
+        {
+            store.Append(new JournalRecord(default, "orderEvent", Source: "OrderFilled"));
+            store.Append(new JournalRecord(default, "orderEvent", Source: "OrderCanceled"));
+        }
+
+        await using var reopened = new NodeStore(config);
+        Assert.Equal(["OrderFilled", "OrderCanceled"], reopened.Read().Select(r => r.Source));
+    }
+
+    [Fact]
     public async Task The_journal_of_the_first_run_is_still_there_after_the_second_one_and_both_runs_are_in_it()
     {
         await using (Rig first = await StartAsync())

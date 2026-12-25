@@ -138,8 +138,18 @@ public sealed class NodeStore : IAsyncDisposable
             {
                 string path = Path.Combine(JournalDirectory, DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jsonl");
                 long count = 1;
-                using (StreamWriter writer = new(path, append: true, Encoding.UTF8))
+                using (FileStream file = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
                 {
+                    // A crash can leave a partial record. Keep it separate from the next valid JSON line.
+                    bool needsNewline = false;
+                    if (file.Length > 0)
+                    {
+                        file.Seek(-1, SeekOrigin.End);
+                        needsNewline = file.ReadByte() is not ('\n' or '\r');
+                    }
+
+                    using StreamWriter writer = new(file, Encoding.UTF8);
+                    if (needsNewline) { writer.WriteLine(); }
                     writer.WriteLine(line);
                     while (_queue.TryTake(out string? next))
                     {
