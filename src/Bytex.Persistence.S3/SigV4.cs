@@ -40,6 +40,10 @@ internal static class SigV4
     public static void Sign(HttpRequestMessage request, string canonicalPath, string payloadHash, S3Credentials credentials, string region, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrEmpty(canonicalPath);
+        if (!canonicalPath.StartsWith('/'))
+        {
+            throw new ArgumentException("The canonical path must start with '/'.", nameof(canonicalPath));
+        }
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(credentials);
         Uri uri = request.RequestUri ?? throw new ArgumentException("The request has no URI to sign.", nameof(request));
@@ -119,7 +123,13 @@ internal static class SigV4
     public static string EncodePath(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return path.Length == 0 ? "/" : string.Join('/', path.Split('/').Select(Encode));
+        if (path.Length == 0)
+        {
+            return "/";
+        }
+
+        string encoded = string.Join('/', path.Split('/').Select(Encode));
+        return path[0] == '/' ? encoded : "/" + encoded;
     }
 
     /// <summary>Query parameters sorted by name, each encoded, as the service will sort them before checking.</summary>

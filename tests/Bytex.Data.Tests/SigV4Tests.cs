@@ -143,4 +143,15 @@ public sealed class SigV4Tests
         Assert.DoesNotContain(_credentials.SecretKey, everything, StringComparison.Ordinal);
         Assert.Contains(_credentials.AccessKey, everything, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Canonical_paths_always_begin_with_a_leading_slash_for_encoding_and_signing()
+    {
+        Assert.Equal("/bucket/a%20b/c.parquet", SigV4.EncodePath("bucket/a b/c.parquet"));
+        Assert.Equal("/key", SigV4.EncodePath("key"));
+        Assert.Equal("/", SigV4.EncodePath("/"));
+
+        using HttpRequestMessage request = new(HttpMethod.Get, "https://s3.example.com/bucket/key");
+        Assert.Throws<ArgumentException>(() => SigV4.Sign(request, "bucket/key", SigV4.EmptyPayloadHash, _credentials, "us-east-1", _when));
+    }
 }
