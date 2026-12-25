@@ -158,4 +158,29 @@ public class InstrumentJsonTests
         var error = Assert.Throws<System.Text.Json.JsonException>(() => InstrumentJson.Deserialize(typo));
         Assert.Contains("takerFees", error.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("assetClass")]
+    [InlineData("instrumentClass")]
+    [InlineData("marginSource")]
+    public void Undefined_enum_values_in_instrument_json_are_rejected(string field)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(InstrumentJson.Serialize(TestInstruments.BtcUsdt()))!.AsObject();
+        node[field] = 99;
+        Assert.Throws<FormatException>(() => InstrumentJson.Deserialize(node.ToJsonString()));
+    }
+
+    [Fact]
+    public void Corrupt_unused_currency_definitions_are_rejected()
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(InstrumentJson.Serialize(TestInstruments.BtcUsdt()))!.AsObject();
+        node["currencyDefinitions"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["BAD"] = new System.Text.Json.Nodes.JsonObject { ["precision"] = 25, ["isoCode"] = 0, ["name"] = "Bad", ["type"] = 0 },
+        };
+        Assert.Throws<FormatException>(() => InstrumentJson.Deserialize(node.ToJsonString()));
+
+        node["currencyDefinitions"] = new System.Text.Json.Nodes.JsonObject { ["BAD"] = null };
+        Assert.Throws<FormatException>(() => InstrumentJson.Deserialize(node.ToJsonString()));
+    }
 }
