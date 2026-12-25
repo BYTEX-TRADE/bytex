@@ -1019,6 +1019,32 @@ public sealed class TradingNodeTests
         Assert.Equal("Running", active.GetProperty("state").GetString());
     }
 
+    [Theory]
+    [InlineData(Control.ControlProtocol.CmdStartStrategy, false)]
+    [InlineData(Control.ControlProtocol.CmdStopStrategy, false)]
+    [InlineData(Control.ControlProtocol.CmdRemoveStrategy, false)]
+    [InlineData(Control.ControlProtocol.CmdAddStrategy, true)]
+    public async Task Whitespace_strategy_command_arguments_are_refused_without_dropping_the_session(string command, bool isPath)
+    {
+        Rig rig = new();
+        await using var node = rig.Node();
+        node.AddStrategy(new ProbeStrategy());
+        await node.StartAsync().WaitAsync(_timeout);
+        await using Control.NodeControlServer control = new("memory", node, TimeSpan.FromMinutes(1));
+        var serve = typeof(Control.NodeControlServer).GetMethod("ServeAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .CreateDelegate<Func<Stream, CancellationToken, Task>>(control);
+        object payload = isPath ? new { path = "   " } : new { id = "   " };
+        string request = Control.ControlMessage.Of(command, payload, 0).ToLine() + "\n";
+        await using Session stream = new(request, Control.ControlProtocol.Strategies);
+        await serve(stream, CancellationToken.None).WaitAsync(_timeout + TimeSpan.FromSeconds(1));
+        var result = Assert.Single(stream.Output, m => m.Type == Control.ControlProtocol.Strategies).Payload!.Value;
+        Assert.False(result.GetProperty("done").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("refused").GetString()));
+        var active = Assert.Single(result.GetProperty("strategies").EnumerateArray());
+        Assert.Equal("Probe-001", active.GetProperty("id").GetString());
+    }
+
     [Fact]
     public async Task Explicit_flatten_includes_the_unclaimed_reconciled_position()
     {
