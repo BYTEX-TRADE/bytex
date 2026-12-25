@@ -882,7 +882,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? venueOrderId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueOrderId, Clock.Timestamp);
         try
         {
             Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
@@ -891,11 +892,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
         catch (VenueHttpException e)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, ErrorMessage(e), Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueOrderId, ErrorMessage(e), Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueOrderId, e.Message, Clock.Timestamp);
         }
     }
 
