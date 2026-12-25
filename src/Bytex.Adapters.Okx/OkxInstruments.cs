@@ -78,6 +78,11 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
                 continue;
             }
 
+            if (!IsLive(item))
+            {
+                continue;
+            }
+
             records.Add(item.Clone());
         }
 
@@ -176,7 +181,7 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
 
         foreach (JsonElement item in Rows(data))
         {
-            if (IsInverse(item) || OkxVenue.ToMarketKey(item.Str("instId")) != id)
+            if (IsInverse(item) || !IsLive(item) || OkxVenue.ToMarketKey(item.Str("instId")) != id)
             {
                 // Only the instrument that was asked for. The venue honours its own instId filter - which was
                 // measured, and is not true of every venue: one of them answers a single-symbol request with its
@@ -205,6 +210,9 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
     /// </summary>
     private static bool IsInverse(JsonElement item) =>
         item.Str("ctType").Equals("inverse", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLive(JsonElement item) =>
+        item.Str("state").Equals("live", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The family a record's tiers are published under. It is <c>instFamily</c> on the derivative markets and empty
@@ -305,7 +313,7 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
     /// </summary>
     private Instrument? Parse(JsonElement item, OkxMargin? margin)
     {
-        if (!item.Str("state").Equals("live", StringComparison.OrdinalIgnoreCase))
+        if (!IsLive(item))
         {
             return null;
         }

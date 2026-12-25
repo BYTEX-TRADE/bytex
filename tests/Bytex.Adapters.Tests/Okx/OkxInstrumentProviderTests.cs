@@ -414,4 +414,37 @@ public sealed class OkxInstrumentProviderTests
 
         Assert.Empty(provider.GetAll());
     }
+
+    [Fact]
+    public async Task Suspended_derivative_families_are_excluded_before_fetching_position_tiers()
+    {
+        string suspended = """
+            {"instType":"SWAP","instId":"DEAD-USDT-SWAP","instFamily":"DEAD-USDT","uly":"DEAD-USDT","ctType":"linear","ctVal":"1","ctValCcy":"DEAD","ctMult":"1","settleCcy":"USDT","quoteCcy":"","tickSz":"0.1","lotSz":"1","minSz":"1","maxLmtSz":"1000","lever":"10","state":"suspend","expTime":""}
+            """;
+        int close = OkxPayloads.SwapInstruments.LastIndexOf(']');
+        string catalog = OkxPayloads.SwapInstruments[..close] + "," + suspended + OkxPayloads.SwapInstruments[close..];
+
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", InstrumentsPath, catalog)
+            .On("GET", TiersPath, r =>
+            {
+                string families = r.Query("instFamily") ?? string.Empty;
+                if (families.Contains("DEAD-USDT", StringComparison.Ordinal))
+                {
+                    return StubResponse.Json(OkxPayloads.UnknownTierFamily);
+                }
+
+                return StubResponse.Json(OkxPayloads.SwapTiers);
+            })
+            .Handle);
+
+        OkxInstrumentProvider provider = await LoadedAsync(server, OkxInstrumentType.Swap);
+
+        Instrument btc = Assert.IsAssignableFrom<Instrument>(provider.Find(MarketKey.Parse("bx-market:v2/OKX/BTC-USDT-SWAP")));
+        Assert.Equal(0.01m, btc.MarginInit);
+        Assert.Equal(0.004m, btc.MarginMaint);
+        Assert.Equal(MarginSource.VenuePerContract, btc.MarginSource);
+        Assert.Null(provider.Find(MarketKey.Parse("bx-market:v2/OKX/DEAD-USDT-SWAP")));
+        Assert.DoesNotContain(server.RequestsTo(TiersPath), r => (r.Query("instFamily") ?? string.Empty).Contains("DEAD-USDT", StringComparison.Ordinal));
+    }
 }
