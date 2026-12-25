@@ -885,4 +885,32 @@ public sealed class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Fact]
+    public async Task Delivery_modify_rejection_for_uncached_order_routes_to_command_strategy_id()
+    {
+        await using Rig rig = await new Rig(GateProductType.Delivery).ConnectAsync();
+        StrategyId owningStrategy = new("Strat-GateDelivery-01");
+        ClientOrderId clientOrderId = new("O-DELIV-UNCACHED");
+        VenueOrderId venueOrderId = new("900000099");
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                owningStrategy,
+                rig.Traded.Id,
+                clientOrderId,
+                venueOrderId,
+                rig.Qty(0.02m),
+                null,
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal(owningStrategy, rejected.StrategyId);
+        Assert.Equal(venueOrderId, rejected.VenueOrderId);
+    }
 }
