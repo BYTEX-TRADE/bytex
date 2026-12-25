@@ -933,6 +933,14 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         }
 
         decimal contracts = o.Dec("size");
+        if (contracts == 0m)
+        {
+            // A close-position order (`close` in single mode, `auto_size` in dual mode) is placed with a size of zero
+            // and sized from the position only when it fills. Until then it has no quantity or side an order here can
+            // hold, and a zero-sized report of it cannot be adopted; its fills still arrive as fills.
+            return null;
+        }
+
         decimal left = o.Dec("left");
         Quantity size = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
         Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Max(0m, Math.Abs(contracts) - Math.Abs(left)));
