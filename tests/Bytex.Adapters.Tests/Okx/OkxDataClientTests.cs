@@ -478,6 +478,23 @@ public sealed class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Ticker_frames_with_nonpositive_price_or_size_are_skipped()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+
+        await rig.Public.SendTextAsync("""{"arg":{"channel":"tickers","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","bidPx":"83700.0","bidSz":"0","askPx":"83701.0","askSz":"10","ts":"1790358817778"}]}""");
+        await rig.Public.SendTextAsync("""{"arg":{"channel":"tickers","instId":"BTC-USDT-SWAP"},"data":[{"instId":"BTC-USDT-SWAP","bidPx":"0","bidSz":"10","askPx":"83701.0","askSz":"10","ts":"1790358817779"}]}""");
+        await rig.Public.SendTextAsync(OkxPayloads.SwapTicker);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.True(quote.Bid.Value > 0m);
+        Assert.True(quote.Ask.Value > 0m);
+        Assert.True(quote.BidSize.Value > 0m);
+        Assert.True(quote.AskSize.Value > 0m);
+    }
+
+    [Fact]
     public async Task An_index_subscription_for_an_instrument_nobody_has_loaded_says_so()
     {
         // Without the instrument there is nothing to read the index's name off, and guessing one would subscribe to
