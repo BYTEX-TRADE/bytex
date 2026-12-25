@@ -1,0 +1,43 @@
+{
+  "engine": {
+    "runId": "newgodev-fib-vwap-cmo-trend-btcusdt-4h-2020-2026",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Fibonacci Impulse-Zone & Daily VWAP-Band Momentum Trend with Golden-Ratio Exit (2-Phase Pure Document v2.0)",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "NewgodevFibVwapCmoTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
