@@ -122,3 +122,10 @@ The Engine writes `reports/newgodev-multi-regime-vol-reversion-btcusdt-4h-2020-2
 - **Low Win Rate / Right-Tail Dependence:** Trend-expansion squeeze systems exhibit `~29%–34%` win rates on `BTC`/`ETH`/`BNB` and rely on infrequent multi-week expansion runners (`4.5× ATR` uncapped trail) to generate positive expectancy. Extended chop regimes (such as `2026`, `-$45,440`) can produce multi-trade losing streaks.
 - **Long-Only Spot Exposure:** Remains in cash during secular bear trends below `WMA(200)` (taking only `4` trades throughout the entire `2022` crypto winter), sacrificing short-side opportunities in exchange for bounded drawdowns (`19.55%` on `BTCUSDT` vs `~77%` buy-and-hold drawdown).
 - **Bar-Level Execution Assumptions:** Backtests pay Binance's full `0.10%` Spot maker/taker fee schedule under `BarExecutionMode.OhlcPath`, but 4-hour OHLC replays cannot model L2 order-book thinning or exchange-level latency during flash crashes.
+
+---
+
+### Provenance & Verification Notes
+
+- **Committed LF `result.json` SHA-256:** `29a3fe68d1370ad68e4b2ee9561474450862decc5ada1828b6e1a2bcaa3716c8`
+- **AI disclosure:** Strategy design, verification scripts, and documentation were assisted by an AI coding assistant under human direction; all builds, tests, validations, and backtests were executed directly by the BYTEX Engine (`v1.0.1` @ `0cc833da`).
