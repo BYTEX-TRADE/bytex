@@ -1,0 +1,13 @@
+12:22:47.627 info: Bytex.Core.Engines.MarketDataService[0] Registered data client BITGET
+12:22:48.337 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client BITGET-SANDBOX for BITGET
+12:22:49.308 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+12:22:49.311 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+12:22:54.007 info: Bytex.Adapters.Bitget.BitgetDataClient[0] WebSocket connected to wss://ws.bitget.com/v2/ws/public
+12:22:54.016 info: Bytex.Core.Engines.MarketDataService[0] Data client BITGET connected
+12:22:54.139 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked BITGET for the book of bx-market:v2/BITGET/BTCUSDT: this node's paper venue matches against it
+12:22:54.234 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=BITGET-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+12:22:54.316 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client BITGET-SANDBOX connected
+12:22:54.317 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance f47257fb4987470ba58f90c46810ff00)
+12:22:54.427 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+12:22:54.430 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+12:23:27.707 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
