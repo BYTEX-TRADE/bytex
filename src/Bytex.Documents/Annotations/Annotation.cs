@@ -37,7 +37,11 @@ public sealed record AnnotationScope(ScopeLevel Level, string? Target = null, Cu
 
     public static AnnotationScope ForAssetClass(AssetClass assetClass) => new(ScopeLevel.AssetClass, assetClass.ToString());
 
-    public static AnnotationScope ForCurrency(string code, CurrencyRole role = CurrencyRole.Any) => new(ScopeLevel.Currency, code.ToUpperInvariant(), role);
+    public static AnnotationScope ForCurrency(string code, CurrencyRole role = CurrencyRole.Any)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        return new(ScopeLevel.Currency, code.Trim().ToUpperInvariant(), role);
+    }
 
     public static AnnotationScope ForVenue(Venue venue) => new(ScopeLevel.Venue, venue.Value);
 
@@ -104,11 +108,15 @@ public sealed record Annotation(
     public const string ProvenanceAiPrefix = "ai:";
 
     /// <summary>True when a model produced the classification rather than a person or a venue.</summary>
-    public bool IsAiClassified => Provenance.StartsWith(ProvenanceAiPrefix, StringComparison.OrdinalIgnoreCase);
+    public bool IsAiClassified => Provenance?.StartsWith(ProvenanceAiPrefix, StringComparison.OrdinalIgnoreCase) == true;
 
     public bool IsWindow => TsEnd is not null;
 
-    public bool AppliesTo(Instrument instrument) => Scopes.Any(s => s.Matches(instrument));
+    public bool AppliesTo(Instrument instrument)
+    {
+        ArgumentNullException.ThrowIfNull(instrument);
+        return Scopes is not null && Scopes.Any(s => s.Matches(instrument));
+    }
 
     /// <summary>The subscription key used for annotations on the message bus.</summary>
     public static DataType DataTypeFor(string? category = null) =>
