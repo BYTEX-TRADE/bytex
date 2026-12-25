@@ -1,0 +1,2 @@
+# Keep the original Windows report bytes across platforms.
+result.json -text whitespace=cr-at-eol
