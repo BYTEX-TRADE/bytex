@@ -174,6 +174,23 @@ public sealed class KrakenRecordedTests
         Assert.IsType<OrderModifyRejected>(Assert.Single(f.Sink.AllOrderEvents));
     }
 
+    [Fact]
+    public async Task Uncached_futures_amendment_events_keep_the_calling_strategy()
+    {
+        using Fixture f = new(true);
+        f.Reply = (_, _) => KrakenPayloads.EditOrder("invalidSize");
+        var command = new ModifyOrder(f.Runtime.Services.ModuleHostId, _strategy, f.Key,
+            new ClientOrderId("uncached"), new VenueOrderId("901"), new Quantity(.5m, 4), null, null, null,
+            Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await f.Client.ModifyOrderAsync(command, CancellationToken.None);
+
+        Assert.Single(f.Calls);
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.Equal(_strategy, Assert.IsType<OrderPendingUpdate>(e).StrategyId),
+            e => Assert.Equal(_strategy, Assert.IsType<OrderModifyRejected>(e).StrategyId));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

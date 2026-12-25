@@ -666,7 +666,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
-        StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        StrategyId strategyId = order?.StrategyId ?? command.StrategyId;
         if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
