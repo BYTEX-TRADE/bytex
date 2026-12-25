@@ -87,14 +87,22 @@ internal static class VaultHistoricalCommand
         }
         if (request.Batch is { } batch)
         {
+            if (batch.Instruments is null || batch.Periods is null || batch.ParameterSets is null || batch.Sweeps is null)
+            {
+                throw new InvalidDataException("Invalid Vault batch definition.");
+            }
+
             // Bound the cross-product before the native planner allocates the grid.
-            int points = checked(Math.Max(1, batch.Instruments.Count) * Math.Max(1, batch.Periods.Count) *
-                Math.Max(1, batch.ParameterSets.Count));
+            long points = (long)Math.Max(1, batch.Instruments.Count) * Math.Max(1, batch.Periods.Count);
+            if (points > MaxPoints) { throw new InvalidDataException("Oversized Vault batch."); }
+            points *= Math.Max(1, batch.ParameterSets.Count);
+            if (points > MaxPoints) { throw new InvalidDataException("Oversized Vault batch."); }
             foreach (var sweep in batch.Sweeps)
             {
-                points = checked(points * Math.Max(1, sweep.Values.Count));
+                if (sweep?.Values is null) { throw new InvalidDataException("Invalid Vault batch sweep."); }
+                points *= Math.Max(1, sweep.Values.Count);
+                if (points > MaxPoints) { throw new InvalidDataException("Oversized Vault batch."); }
             }
-            if (points > MaxPoints) { throw new InvalidDataException("Oversized Vault batch."); }
         }
 
         var captured = new CaptureProvider();

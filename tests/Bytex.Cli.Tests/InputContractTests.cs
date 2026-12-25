@@ -160,4 +160,30 @@ public sealed class InputContractTests
         Assert.True(Program.ReportFaults([("ok", []), ("run-2", ["ema"]), ("run-2", ["ema"])], errors));
         Assert.Equal($"Strategies that faulted and did not trade: run-2/ema{Environment.NewLine}", errors.ToString());
     }
+
+    [Theory]
+    [InlineData("\"instruments\":null")]
+    [InlineData("\"periods\":null")]
+    [InlineData("\"parameterSets\":null")]
+    [InlineData("\"sweeps\":null")]
+    [InlineData("\"sweeps\":[null]")]
+    [InlineData("\"sweeps\":[{\"path\":\"parameterOverrides.fast\",\"values\":null}]")]
+    public async Task Vault_batch_validation_rejects_null_collections_and_null_sweeps_with_InvalidDataException(string batchField)
+    {
+        string json = "{\"version\":2,\"grant\":{\"origin\":\"https://127.0.0.1:1\",\"certificateSha256\":\"00\",\"bearer\":\"tok\",\"pin\":\"pin\",\"expectedRevision\":\"rev\",\"sourceDigest\":\"dig\",\"generation\":\"gen\",\"expiresAt\":\"2030-01-01T00:00:00Z\"},\"batch\":{\"run\":{\"venues\":[],\"data\":[],\"strategies\":[{\"providerId\":\"bytex.document\",\"name\":\"doc\",\"payload\":{}}]}," + batchField + "}}";
+        using MemoryStream input = new(System.Text.Encoding.UTF8.GetBytes(json));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => VaultHistoricalCommand.ExecuteAsync(input, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Vault_batch_validation_rejects_huge_sweep_grid_with_InvalidDataException_instead_of_OverflowException()
+    {
+        string sweeps = string.Join(",", Enumerable.Range(0, 32).Select(i => $"{{\"path\":\"parameterOverrides.p{i}\",\"values\":[\"1\",\"2\"]}}"));
+        string json = "{\"version\":2,\"grant\":{\"origin\":\"https://127.0.0.1:1\",\"certificateSha256\":\"00\",\"bearer\":\"tok\",\"pin\":\"pin\",\"expectedRevision\":\"rev\",\"sourceDigest\":\"dig\",\"generation\":\"gen\",\"expiresAt\":\"2030-01-01T00:00:00Z\"},\"batch\":{\"run\":{\"venues\":[],\"data\":[],\"strategies\":[{\"providerId\":\"bytex.document\",\"name\":\"doc\",\"payload\":{}}]},\"sweeps\":[" + sweeps + "]}}";
+        using MemoryStream input = new(System.Text.Encoding.UTF8.GetBytes(json));
+
+        InvalidDataException ex = await Assert.ThrowsAsync<InvalidDataException>(() => VaultHistoricalCommand.ExecuteAsync(input, CancellationToken.None));
+        Assert.Contains("Oversized", ex.Message, StringComparison.Ordinal);
+    }
 }
