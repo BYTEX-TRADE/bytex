@@ -286,6 +286,68 @@ public sealed class BinanceExecutionCommandTests
     }
 
     [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/order")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order")]
+    public async Task Cancel_falls_back_to_venue_order_id_when_client_order_id_is_unknown(BinanceAccountType type, string path)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("DELETE", path, r => r.Query("orderId") == "28"
+            ? StubResponse.Json(AckJson)
+            : StubResponse.Error(400, """{"code":-2011,"msg":"Unknown order sent."}"""));
+        CancelOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, new ClientOrderId("O-adopted-1"), new VenueOrderId("28"), null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.CancelOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(2, rig.Server.RequestsTo(path).Count);
+        BinanceExecRig.AssertParameters(rig.Server.RequestsTo(path)[0], "symbol=BTCUSDT;origClientOrderId=O-adopted-1", "orderId");
+        BinanceExecRig.AssertParameters(rig.Server.RequestsTo(path)[1], "symbol=BTCUSDT;orderId=28", "origClientOrderId");
+        Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
+    [Fact]
+    public async Task Spot_modify_falls_back_to_cancelOrderId_when_cancelOrigClientOrderId_is_unknown()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", r => r.Query("cancelOrderId") == "28"
+            ? StubResponse.Json("""{"cancelResult":"SUCCESS","newOrderResult":"SUCCESS","newOrderResponse":{"orderId":29}}""")
+            : StubResponse.Error(400, """{"code":-2022,"msg":"Order cancel-replace partially failed.","data":{"cancelResult":"FAILURE","newOrderResult":"NOT_ATTEMPTED","cancelResponse":{"code":-2011,"msg":"Unknown order sent."}}}"""));
+        Order order = Build(rig, "limit-gtc");
+        TrackedOrders.Accept(order, rig.Client.AccountId, "28");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo("/api/v3/order/cancelReplace");
+        Assert.Equal(2, requests.Count);
+        BinanceExecRig.AssertParameters(requests[0], $"symbol=BTCUSDT;cancelOrigClientOrderId={order.ClientOrderId}", "cancelOrderId");
+        BinanceExecRig.AssertParameters(requests[1], "symbol=BTCUSDT;cancelOrderId=28", "cancelOrigClientOrderId");
+        Assert.Equal([typeof(OrderPendingUpdate), typeof(OrderUpdated)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
+        Assert.Equal(new VenueOrderId("29"), ((OrderUpdated)rig.Sink.AllOrderEvents[1]).VenueOrderId);
+    }
+
+    [Fact]
+    public async Task Futures_modify_falls_back_to_orderId_when_origClientOrderId_is_unknown()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("PUT", "/fapi/v1/order", r => r.Query("orderId") == "28"
+            ? StubResponse.Json(AckJson)
+            : StubResponse.Error(400, """{"code":-2011,"msg":"Unknown order sent."}"""));
+        Order order = Build(rig, "limit-gtc");
+        TrackedOrders.Accept(order, rig.Client.AccountId, "28");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        ModifyOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, order.MarketKey, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.75m), rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.ModifyOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyList<RecordedRequest> requests = rig.Server.RequestsTo("/fapi/v1/order");
+        Assert.Equal(2, requests.Count);
+        BinanceExecRig.AssertParameters(requests[0], $"symbol=BTCUSDT;origClientOrderId={order.ClientOrderId}", "orderId");
+        BinanceExecRig.AssertParameters(requests[1], "symbol=BTCUSDT;orderId=28", "origClientOrderId");
+        Assert.Equal([typeof(OrderPendingUpdate), typeof(OrderUpdated)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
+    }
+
+    [Theory]
     [InlineData(BinanceAccountType.Spot, "/api/v3/openOrders")]
     [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/allOpenOrders")]
     public async Task Cancel_all_uses_the_venue_endpoint_for_the_whole_symbol(BinanceAccountType type, string path)
