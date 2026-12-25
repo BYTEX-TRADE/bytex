@@ -8,6 +8,12 @@ namespace Bytex.Data;
 public static class ArchiveSnapshot
 {
     private const string ReceiptKey = "snapshot.json";
+    private static readonly JsonSerializerOptions ReceiptJson = new()
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true,
+    };
     private sealed record Entry(string Key, long Bytes, string Sha256);
     private sealed record Receipt(int Format, string Revision, Entry[] Files);
 
@@ -227,8 +233,16 @@ public static class ArchiveSnapshot
         bool pinned = store is LocalObjectStore && store.Exists(ReceiptKey);
         if (!pinned) { return store; }
         string raw = store.ReadText(ReceiptKey);
-        Receipt receipt = JsonSerializer.Deserialize<Receipt>(raw)
-            ?? throw new InvalidDataException("Snapshot receipt is empty.");
+        Receipt receipt;
+        try
+        {
+            receipt = JsonSerializer.Deserialize<Receipt>(raw, ReceiptJson)
+                ?? throw new InvalidDataException("Snapshot receipt is empty.");
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Snapshot receipt JSON is malformed.", error);
+        }
         if (receipt.Format != 1 || receipt.Files is null || receipt.Files.Length == 0 || !string.Equals(receipt.Revision, Revision(receipt.Files), StringComparison.Ordinal))
         {
             throw new InvalidDataException("Snapshot inventory did not match its revision.");

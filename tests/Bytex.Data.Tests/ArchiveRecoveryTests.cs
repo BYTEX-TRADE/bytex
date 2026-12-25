@@ -180,6 +180,27 @@ public sealed class ArchiveRecoveryTests : IDisposable
         Assert.Throws<System.Text.Json.JsonException>(() => archive.Segments("quotes", Sample.Btc.Value));
     }
 
+    [Fact]
+    public async Task Snapshot_reopen_rejects_unmapped_or_duplicate_json_properties_in_receipt()
+    {
+        string source = Path.Combine(_temp.Root, "snap-src");
+        string dest = Path.Combine(_temp.Root, "snap-dst");
+        MarketArchive archive = new(source);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1)]);
+        _ = await ArchiveSnapshot.CreateAsync(source, dest);
+
+        string receiptPath = Path.Combine(dest, "snapshot.json");
+        string original = await File.ReadAllTextAsync(receiptPath);
+
+        // Unmapped property silently ignored by default JsonSerializerOptions
+        await File.WriteAllTextAsync(receiptPath, original[..^1] + ",\"Extra\":true}");
+        Assert.Throws<InvalidDataException>(() => new MarketArchive(dest));
+
+        // Duplicate JSON property silently shadowed by default JsonSerializerOptions
+        await File.WriteAllTextAsync(receiptPath, "{\"Format\":1," + original[1..]);
+        Assert.Throws<InvalidDataException>(() => new MarketArchive(dest));
+    }
+
     private static IEnumerable<string> ManifestKeys(IObjectStore store) =>
         store.List("quotes").Select(o => o.Key).Where(k => k.Contains("/commits/", StringComparison.Ordinal)
             && k.EndsWith(".json", StringComparison.Ordinal));
