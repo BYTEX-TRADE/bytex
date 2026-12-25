@@ -1133,7 +1133,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             // Startup reconciliation precedes OnStart. Restore a missing hold at the first
             // accepted fill so streamed, queried and startup fills take the same path.
             ExecutionClientBase[] owners = _clients.Values.OfType<ExecutionClientBase>()
-                .Where(c => c.Venue == fill.MarketKey.Venue && c.AccountId == fill.AccountId).ToArray();
+                .Where(c => c.HasHeldChildren(order.ClientOrderId)
+                    || (c.AccountId == fill.AccountId && (c.Venue == fill.MarketKey.Venue || ReferenceEquals(ClientFor(null, fill.MarketKey.Venue), c))))
+                .ToArray();
             if (order.OrderListId is { } id && _cache.OrderList(id) is { } list &&
                 list.Orders.Any(o => o.ParentOrderId == order.ClientOrderId && o.Status == OrderStatus.Initialized))
             {
