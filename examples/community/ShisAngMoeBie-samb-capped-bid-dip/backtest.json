@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "samb-capped-bid-dip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [{ "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }],
+  "data": [{ "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }],
+  "strategies": [{ "providerId": "bytex.document", "name": "Samb capped-bid dip", "payload": { "documentPath": "./examples/community/ShisAngMoeBie-samb-capped-bid-dip/strategy.json", "strategyId": "SambCappedBid-001", "parameterOverrides": { "fast": 8, "slow": 34 } } }],
+  "outputDirectory": "./reports"
+}
