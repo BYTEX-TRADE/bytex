@@ -762,4 +762,22 @@ public sealed class GateDataClientTests
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
     }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Unsupported_bar_interval_reports_subscription_failure_and_unsubscribes_cleanly(GateProductType product)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        CandleSeries unsupported = CandleSeries.Parse("bx-candle:v2/GATE/BTC_USDT/minute/2/last/provider");
+
+        await rig.Client.SubscribeAsync(Commands.Bars(unsupported), CancellationToken.None);
+        (Core.Model.Commands.SubscribeCommand failed, string reason) = Assert.Single(rig.Sink.SubscriptionFailures);
+        Assert.IsType<SubscribeBars>(failed);
+        Assert.NotEmpty(reason);
+
+        await rig.Client.UnsubscribeAsync(
+            new UnsubscribeBars(unsupported, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+    }
 }

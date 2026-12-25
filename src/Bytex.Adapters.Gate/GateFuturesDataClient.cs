@@ -168,21 +168,34 @@ public class GateFuturesDataClient : DataClientBase
                 break;
 
             case SubscribeBars b when b.CandleSeries.IsProvider:
-                if (Product == GateProductType.Delivery && GateVenue.Interval(b.CandleSeries.Spec) is "3m" or "3d")
                 {
-                    Sink.OnSubscriptionFailed(ClientId, command, "Gate delivery does not provide three-minute or three-day candles.");
+                    string interval;
+                    try
+                    {
+                        interval = GateVenue.Interval(b.CandleSeries.Spec);
+                    }
+                    catch (NotSupportedException e)
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, e.Message);
+                        break;
+                    }
+
+                    if (Product == GateProductType.Delivery && interval is "3m" or "3d")
+                    {
+                        Sink.OnSubscriptionFailed(ClientId, command, "Gate delivery does not provide three-minute or three-day candles.");
+                        break;
+                    }
+
+                    _candles.Track(interval + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
+
+                    // Two elements, an interval and a contract. The venue's documentation shows the joined
+                    // "1m_BTC_USDT" form that its messages come back under, and sending that as a single element is
+                    // refused with "request payload does not follow json schema".
+                    Add(
+                        GateStream.FuturesPrefix + GateStream.Candlesticks,
+                        [interval, Raw(b.CandleSeries.MarketKey)]);
                     break;
                 }
-
-                _candles.Track(GateVenue.Interval(b.CandleSeries.Spec) + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
-
-                // Two elements, an interval and a contract. The venue's documentation shows the joined
-                // "1m_BTC_USDT" form that its messages come back under, and sending that as a single element is
-                // refused with "request payload does not follow json schema".
-                Add(
-                    GateStream.FuturesPrefix + GateStream.Candlesticks,
-                    [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]);
-                break;
 
             case SubscribeOrderBookDeltas d:
                 Add(
@@ -215,7 +228,7 @@ public class GateFuturesDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (GateStream.FuturesPrefix + GateStream.BookTicker, (IReadOnlyList<string>)[Raw(q.MarketKey)]),
             UnsubscribeTradeTicks t => (GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
-            UnsubscribeBars b => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
+            UnsubscribeBars b => TryBarTopic(b.CandleSeries),
             UnsubscribeOrderBookDeltas d => (GateStream.FuturesPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]),
             UnsubscribeIndexPrices i => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)]),
             UnsubscribeMarkPrices m => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]),
@@ -230,7 +243,7 @@ public class GateFuturesDataClient : DataClientBase
 
         if (command is UnsubscribeBars ub)
         {
-            _candles.Forget(GateVenue.Interval(ub.CandleSeries.Spec) + "_" + Raw(ub.CandleSeries.MarketKey));
+            _candles.Forget(t2.Payload[0] + "_" + Raw(ub.CandleSeries.MarketKey));
         }
 
         lock (_gate)
@@ -256,6 +269,18 @@ public class GateFuturesDataClient : DataClientBase
         }
 
         return Task.CompletedTask;
+    }
+
+    private static (string Channel, IReadOnlyList<string> Payload)? TryBarTopic(CandleSeries candleSeries)
+    {
+        try
+        {
+            return (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(candleSeries.Spec), Raw(candleSeries.MarketKey)]);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
     }
 
     public override async Task RequestAsync(RequestCommand command, CancellationToken ct)
