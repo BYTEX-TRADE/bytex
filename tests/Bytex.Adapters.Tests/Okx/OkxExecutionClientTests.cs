@@ -993,4 +993,18 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task ModifyOrder_preserves_command_StrategyId_when_order_is_uncached()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, new ClientOrderId("Uncached1"), null, null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(_strategy, rejected.StrategyId);
+    }
 }

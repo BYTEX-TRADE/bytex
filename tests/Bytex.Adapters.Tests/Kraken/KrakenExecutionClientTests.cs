@@ -1141,4 +1141,17 @@ public sealed class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Fact]
+    public async Task ModifyOrder_preserves_command_StrategyId_when_order_is_uncached()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, new ClientOrderId("O-UNCACHED"), null, null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(_strategy, rejected.StrategyId);
+    }
 }
