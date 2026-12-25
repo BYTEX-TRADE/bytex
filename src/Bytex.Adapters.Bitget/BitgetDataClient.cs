@@ -119,6 +119,12 @@ public sealed class BitgetDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_gate)
+                {
+                    _bids.Clear();
+                    _asks.Clear();
+                }
+
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -239,6 +245,9 @@ public sealed class BitgetDataClient : DataClientBase
                 {
                     _subscriptions.Remove(book);
                 }
+
+                _bids.Remove(d.MarketKey);
+                _asks.Remove(d.MarketKey);
             }
 
             if (books.Count > 0)
