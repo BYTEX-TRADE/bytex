@@ -303,4 +303,22 @@ public class CacheOwnOrderBookTests
         book.Apply(Deltas(rows));
         return book;
     }
+
+    [Fact]
+    public void Negative_consume_mismatched_book_and_null_inputs_are_rejected()
+    {
+        Cache cache = WithBook();
+        LimitOrder order = Resting(cache, "O-1", OrderSide.Buy, 49_000m);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => cache.OwnOrders.Consume(Btc.Id, OrderSide.Buy, 49_000m, -5m));
+        cache.OwnOrders.Consume(Btc.Id, OrderSide.Buy, 49_000m, 3m);
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(order.ClientOrderId));
+
+        OwnOrderBook isolated = new();
+        OrderBook ethBook = new(TestIds.EthUsdt, BookType.L2);
+        Assert.Throws<ArgumentNullException>(() => isolated.Joined(null!, 49_000m, ethBook, TestOrders.T0));
+        Assert.Throws<ArgumentException>(() => isolated.Joined(order, 49_000m, ethBook, TestOrders.T0));
+        Assert.Equal(0, isolated.Count);
+        Assert.Throws<ArgumentNullException>(() => isolated.RetainOnly(null!));
+    }
 }

@@ -62,6 +62,12 @@ public sealed class OwnOrderBook
     /// </summary>
     public void Joined(Order order, decimal price, OrderBook? book, UnixNanos now)
     {
+        ArgumentNullException.ThrowIfNull(order);
+        if (book is not null && book.MarketKey != order.MarketKey)
+        {
+            throw new ArgumentException($"Order book for {book.MarketKey} does not match order market {order.MarketKey}.", nameof(book));
+        }
+
         decimal ahead = book?.SizeAt(order.Side, price) ?? 0m;
         _entries[order.ClientOrderId] = new Entry
         {
@@ -101,6 +107,7 @@ public sealed class OwnOrderBook
     /// </summary>
     public void Consume(MarketKey marketKey, OrderSide side, decimal price, decimal quantity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
         foreach (Entry entry in _entries.Values)
         {
             if (entry.MarketKey == marketKey && entry.Side == side && entry.Price == price)
@@ -184,6 +191,7 @@ public sealed class OwnOrderBook
     /// </summary>
     public void RetainOnly(IReadOnlyCollection<ClientOrderId> resting)
     {
+        ArgumentNullException.ThrowIfNull(resting);
         if (_entries.Count == 0)
         {
             return;
