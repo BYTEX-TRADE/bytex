@@ -682,9 +682,13 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return null;
         }
 
-        Quantity size = instrument.MakeQuantity(o.Dec("amount"));
-        Quantity left = instrument.MakeQuantity(o.Dec("left"));
-        Quantity filled = instrument.MakeQuantity(Math.Max(0m, size.Value - left.Value));
+        // A market buy's amount and left are quote funds, with no requested base size.
+        bool marketBuy = o.Str("type") == "market" && o.Str("side") == "buy";
+        decimal left = marketBuy ? o.Dec("left") : instrument.MakeQuantity(o.Dec("left")).Value;
+        Quantity? requested = marketBuy ? null : instrument.MakeQuantity(o.Dec("amount"));
+        Quantity filled = requested is { } size
+            ? instrument.MakeQuantity(Math.Max(0m, size.Value - left))
+            : instrument.MakeQuantity(o.Dec("filled_amount"));
         decimal price = o.Dec("price");
         decimal filledTotal = o.Dec("filled_total");
         bool limit = o.Str("type") == "limit";
@@ -696,11 +700,18 @@ public sealed class GateExecutionClient : ExecutionClientBase
             {
                 "filled" => OrderStatus.Filled,
                 "ioc" or "fok" or "poc" or "stp" or "cancelled" => OrderStatus.Canceled,
-                _ => left.Value > 0m ? OrderStatus.Canceled : OrderStatus.Filled,
+                _ => left > 0m ? OrderStatus.Canceled : OrderStatus.Filled,
             },
             "cancelled" => OrderStatus.Canceled,
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
         };
+
+        // Only a full fill establishes the base size. Partial executions remain
+        // available through /spot/my_trades even when we cannot size the order.
+        if (marketBuy && (status != OrderStatus.Filled || filled.IsZero))
+        {
+            return null;
+        }
 
         return new OrderStatusReport(
             AccountId,
@@ -716,7 +727,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
                 _ => TimeInForce.Gtc,
             },
             status,
-            size,
+            requested ?? filled,
             filled,
             o.FractionalMilliseconds("create_time_ms"),
             o.FractionalMilliseconds("update_time_ms"),
