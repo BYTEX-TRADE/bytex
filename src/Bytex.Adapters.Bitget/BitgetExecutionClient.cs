@@ -117,7 +117,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly BitgetHttp _http;
     private readonly BitgetInstrumentProvider _instruments;
     private readonly BitgetCredentials _credentials;
-    private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<(VenueOrderId Order, string Trade)> _seenTrades = [];
     private readonly Dictionary<ClientOrderId, string> _spotIds = [];
     private readonly Dictionary<ClientOrderId, Replacement> _replacing = [];
 
@@ -488,7 +488,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             lock (_gate)
             {
-                if (!_seenTrades.Add(tradeId))
+                if (!_seenTrades.Add((venueOrderId, tradeId)))
                 {
                     return;
                 }
