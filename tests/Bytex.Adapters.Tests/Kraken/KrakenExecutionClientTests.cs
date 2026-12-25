@@ -439,6 +439,47 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_price_amend_of_a_post_only_order_asks_the_venue_to_keep_it_passive()
+    {
+        // AmendOrder's post_only defaults to false and applies to the limit price change: without it the venue
+        // matches an amended price that crosses the book, so a maker-only order would take liquidity.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder maker = rig.Orders.Limit(
+            _btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m), postOnly: true);
+        await rig.SubmitAsync(maker);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, maker.ClientOrderId,
+                new VenueOrderId("OQCLML-BW3P3-BUCMWZ"), null, rig.Instrument.MakePrice(51_000m), null, null,
+                Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        IReadOnlyDictionary<string, string> amend = Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single());
+        Assert.Equal("51000.0", amend["limit_price"]);
+        Assert.Equal("true", Assert.Contains("post_only", amend));
+    }
+
+    [Fact]
+    public async Task A_price_amend_of_an_ordinary_limit_order_sends_no_post_only_flag()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, _strategy, _btc, order.ClientOrderId,
+                new VenueOrderId("OQCLML-BW3P3-BUCMWZ"), null, rig.Instrument.MakePrice(51_000m), null, null,
+                Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.DoesNotContain("post_only", Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single()).Keys);
+    }
+
+    [Fact]
     public async Task An_amend_of_an_order_whose_venue_id_is_unknown_names_it_by_the_client_id()
     {
         // The venue takes either identity. The client order id is the one this node always has, so an amend can

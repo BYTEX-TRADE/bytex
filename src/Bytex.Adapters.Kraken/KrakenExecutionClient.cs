@@ -692,6 +692,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         if (command.Price is { } price)
         {
             form["limit_price"] = Json.Fmt(price.Value);
+
+            // AmendOrder's post_only defaults to false, and without it the venue matches a new limit price that
+            // crosses the book. A maker-only order has to ask again on every price change to stay maker-only.
+            if (order?.IsPostOnly == true)
+            {
+                form["post_only"] = "true";
+            }
         }
 
         if (command.TriggerPrice is { } trigger)
