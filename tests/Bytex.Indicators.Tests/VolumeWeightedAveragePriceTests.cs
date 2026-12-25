@@ -150,4 +150,37 @@ public class VolumeWeightedAveragePriceTests
             Check.Close(priceVolume / volume, vwap.Value, because: $"index {i}");
         }
     }
+
+    [Fact]
+    public void UpdateRaw_preserves_day_and_accumulators_when_arithmetic_overflows()
+    {
+        DateOnly day1 = new(2024, 1, 1);
+        DateOnly day2 = new(2024, 1, 2);
+
+        // Case 1: same-day _volume overflow after _priceVolume was already mutated.
+        VolumeWeightedAveragePrice sameDayActual = new();
+        VolumeWeightedAveragePrice sameDayExpected = new();
+        sameDayActual.UpdateRaw(0.01m, 5e28m, day1);
+        sameDayExpected.UpdateRaw(0.01m, 5e28m, day1);
+
+        Assert.Throws<OverflowException>(() => sameDayActual.UpdateRaw(0.01m, 5e28m, day1));
+        Assert.Equal(sameDayExpected.Value, sameDayActual.Value);
+
+        sameDayActual.UpdateRaw(0.01m, 1e28m, day1);
+        sameDayExpected.UpdateRaw(0.01m, 1e28m, day1);
+        Assert.Equal(sameDayExpected.Value, sameDayActual.Value);
+
+        // Case 2: new-day price*volume overflow after _day, _priceVolume, and _volume were already wiped.
+        VolumeWeightedAveragePrice newDayActual = new();
+        VolumeWeightedAveragePrice newDayExpected = new();
+        newDayActual.UpdateRaw(100m, 10m, day1);
+        newDayExpected.UpdateRaw(100m, 10m, day1);
+
+        Assert.Throws<OverflowException>(() => newDayActual.UpdateRaw(1e20m, 1e20m, day2));
+        Assert.Equal(newDayExpected.Value, newDayActual.Value);
+
+        newDayActual.UpdateRaw(200m, 10m, day1);
+        newDayExpected.UpdateRaw(200m, 10m, day1);
+        Assert.Equal(newDayExpected.Value, newDayActual.Value);
+    }
 }

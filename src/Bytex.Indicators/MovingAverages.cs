@@ -224,16 +224,16 @@ public sealed class VolumeWeightedAveragePrice : Indicator
     public void UpdateRaw(decimal price, decimal volume, DateOnly day)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
-        if (day != _day)
-        {
-            _day = day;
-            _priceVolume = 0m;
-            _volume = 0m;
-        }
+        decimal basePriceVolume = day != _day ? 0m : _priceVolume;
+        decimal baseVolume = day != _day ? 0m : _volume;
+        decimal nextPriceVolume = basePriceVolume + price * volume;
+        decimal nextVolume = baseVolume + volume;
+        decimal nextValue = nextVolume == 0m ? price : nextPriceVolume / nextVolume;
 
-        _priceVolume += price * volume;
-        _volume += volume;
-        Value = _volume == 0m ? price : _priceVolume / _volume;
+        _day = day;
+        _priceVolume = nextPriceVolume;
+        _volume = nextVolume;
+        Value = nextValue;
         HasInputs = true;
         IsInitialized = true;
     }
