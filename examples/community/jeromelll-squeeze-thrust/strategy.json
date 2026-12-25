@@ -1,0 +1,537 @@
+{
+  "schemaVersion": "2.0",
+  "id": "jeromelll-squeeze-thrust",
+  "name": "Squeeze thrust with volume and slope gate",
+  "description": "Waits for a volatility squeeze (Bollinger width inside Keltner width), then buys the first close above the upper Bollinger band on a volume z-score surge while the regression channel slopes up. Risk is fixed at 0.5% of free equity per trade, with a 1.5 ATR stop, a 2R target, breakeven after 1R, a 90-bar time stop and a 30-bar cooldown after any close.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "volatility-squeeze",
+      "breakout",
+      "volume",
+      "regime"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "bbK",
+      "type": "decimal",
+      "label": "Bollinger width (sigma)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "kcPeriod",
+      "type": "int",
+      "label": "Keltner period",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "kcK",
+      "type": "decimal",
+      "label": "Keltner width (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "kcAtr",
+      "type": "int",
+      "label": "Keltner ATR period",
+      "value": "10",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "volPeriod",
+      "type": "int",
+      "label": "Volume z-score period",
+      "value": "50",
+      "min": "10",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "volZMin",
+      "type": "decimal",
+      "label": "Minimum volume z-score",
+      "value": "1.5",
+      "min": "0",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "slopePeriod",
+      "type": "int",
+      "label": "Regression channel lookback",
+      "value": "50",
+      "min": "10",
+      "max": "300",
+      "step": "5"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "breakevenR",
+      "type": "decimal",
+      "label": "Move stop to breakeven after (R)",
+      "value": "1",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of equity)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a close (bars)",
+      "value": "60",
+      "min": "0",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "180",
+      "min": "0",
+      "max": "2000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "kcPeriod"
+        },
+        "k": {
+          "$param": "kcK"
+        },
+        "atrPeriod": {
+          "$param": "kcAtr"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "volPeriod"
+        }
+      }
+    },
+    {
+      "id": "channel",
+      "type": "level.channel",
+      "params": {
+        "lookback": {
+          "$param": "slopePeriod"
+        }
+      }
+    },
+    {
+      "id": "kcRange",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "kcWidth",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "squeezeAge",
+      "type": "flow.delay",
+      "params": {
+        "bars": "1"
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "volumeOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "volZMin"
+        }
+      }
+    },
+    {
+      "id": "slopeOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "breakevenR"
+          },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "atrMult",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "channel:bars"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "kc:upper",
+      "to": "kcRange:a"
+    },
+    {
+      "from": "kc:lower",
+      "to": "kcRange:b"
+    },
+    {
+      "from": "kcRange:value",
+      "to": "kcWidth:a"
+    },
+    {
+      "from": "kc:middle",
+      "to": "kcWidth:b"
+    },
+    {
+      "from": "bb:width",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "kcWidth:value",
+      "to": "squeeze:b"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "squeezeAge:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volumeOk:a"
+    },
+    {
+      "from": "channel:slope",
+      "to": "slopeOk:a"
+    },
+    {
+      "from": "squeezeAge:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "volumeOk:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "slopeOk:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrMult:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrMult:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Look for a squeeze release",
+      "nodes": [
+        "squeeze",
+        "squeezeAge",
+        "breakout",
+        "volumeOk",
+        "slopeOk",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
