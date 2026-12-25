@@ -257,4 +257,21 @@ public sealed class LatencyModelTests
         Assert.Single(sim.Events.OfType<OrderCancelRejected>()); // the first cancel, for an order the venue did not hold
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
     }
+
+    [Fact]
+    public void Negative_latency_components_are_refused()
+    {
+        TimeSpan neg = TimeSpan.FromMilliseconds(-1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LatencyModel(neg, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LatencyModel(TimeSpan.Zero, neg, TimeSpan.Zero, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LatencyModel(TimeSpan.Zero, TimeSpan.Zero, neg, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LatencyModel(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, neg));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LatencyModel.Uniform(neg));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LatencyModel.Zero with { Cancel = neg });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BacktestVenueConfig { Venue = "SIM", Latency = neg }.ToVenueConfig());
+
+        LatencyModel updated = LatencyModel.Zero with { Insert = TimeSpan.FromMilliseconds(25) };
+        Assert.Equal(TimeSpan.FromMilliseconds(25), updated.InsertLatency);
+        Assert.False(updated.IsZero);
+    }
 }

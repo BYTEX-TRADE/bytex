@@ -215,9 +215,22 @@ public sealed class PerContractFeeModel : FeeModel
 /// </summary>
 public sealed record LatencyModel(TimeSpan Base, TimeSpan Insert, TimeSpan Update, TimeSpan Cancel)
 {
+    private readonly TimeSpan _base = Validate(Base, nameof(Base));
+    private readonly TimeSpan _insert = Validate(Insert, nameof(Insert));
+    private readonly TimeSpan _update = Validate(Update, nameof(Update));
+    private readonly TimeSpan _cancel = Validate(Cancel, nameof(Cancel));
+
     public static readonly LatencyModel Zero = new(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero);
 
     public static LatencyModel Uniform(TimeSpan latency) => new(latency, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero);
+
+    public TimeSpan Base { get => _base; init => _base = Validate(value, nameof(Base)); }
+
+    public TimeSpan Insert { get => _insert; init => _insert = Validate(value, nameof(Insert)); }
+
+    public TimeSpan Update { get => _update; init => _update = Validate(value, nameof(Update)); }
+
+    public TimeSpan Cancel { get => _cancel; init => _cancel = Validate(value, nameof(Cancel)); }
 
     public TimeSpan InsertLatency => Base + Insert;
 
@@ -226,6 +239,12 @@ public sealed record LatencyModel(TimeSpan Base, TimeSpan Insert, TimeSpan Updat
     public TimeSpan CancelLatency => Base + Cancel;
 
     public bool IsZero => Base == TimeSpan.Zero && Insert == TimeSpan.Zero && Update == TimeSpan.Zero && Cancel == TimeSpan.Zero;
+
+    private static TimeSpan Validate(TimeSpan value, string paramName)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero, paramName);
+        return value;
+    }
 }
 
 /// <summary>
