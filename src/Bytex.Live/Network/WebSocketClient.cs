@@ -141,22 +141,30 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     public async Task DisconnectAsync()
     {
-        _cts?.Cancel();
-        if (_socket is { State: WebSocketState.Open } socket)
+        if (Volatile.Read(ref _cts) is { } cts)
         {
-            try
-            {
-                using CancellationTokenSource closeCts = new(TimeSpan.FromSeconds(3));
-                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "client disconnect", closeCts.Token).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException)
-            {
-                // Closing a dropped socket is best effort.
-            }
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
         }
 
-        _socket?.Dispose();
-        _socket = null;
+        ClientWebSocket? socket = Interlocked.Exchange(ref _socket, null);
+        if (socket is not null)
+        {
+            if (socket.State == WebSocketState.Open)
+            {
+                try
+                {
+                    using CancellationTokenSource closeCts = new(TimeSpan.FromSeconds(3));
+                    await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "client disconnect", closeCts.Token).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException)
+                {
+                    // Closing a dropped socket is best effort.
+                }
+            }
+
+            socket.Dispose();
+        }
     }
 
     public void SendText(string text) => _outbound.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text));
@@ -348,7 +356,7 @@ public sealed class WebSocketClient : IAsyncDisposable
         _disposed = true;
         await DisconnectAsync().ConfigureAwait(false);
         _outbound.Writer.TryComplete();
-        _cts?.Dispose();
+        Interlocked.Exchange(ref _cts, null)?.Dispose();
         _connectGate.Dispose();
     }
 }
