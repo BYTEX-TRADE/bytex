@@ -391,4 +391,37 @@ public class ExtendedIndicatorTests
         imbalance.Update(Make.Book([], [(101m, 7m)]));
         Assert.Equal(-1m, imbalance.Value);
     }
+
+    [Fact]
+    public void Supertrend_preserves_atr_state_when_band_calculation_overflows()
+    {
+        Supertrend actual = new(period: 2, multiplier: 3m);
+        Supertrend expected = new(period: 2, multiplier: 3m);
+
+        var seed = Make.Bar(high: 100m, low: 90m, close: 95m);
+        actual.Update(seed);
+        expected.Update(seed);
+
+        // Bar 2's ATR is 3e28+5 (fits), but multiplier * ATR = 9e28+15 overflows decimal.
+        Assert.Throws<OverflowException>(() => actual.Update(Make.Bar(high: 4e28m, low: -2e28m, close: 1e28m)));
+        Assert.Equal((expected.IsInitialized, expected.Value, expected.Upper, expected.Lower, expected.Direction),
+            (actual.IsInitialized, actual.Value, actual.Upper, actual.Lower, actual.Direction));
+
+        Bytex.Core.Model.Data.Bar[] recovery =
+        [
+            Make.Bar(high: 110m, low: 90m, close: 100m),
+            Make.Bar(high: 115m, low: 95m, close: 105m),
+            Make.Bar(high: 105m, low: 85m, close: 90m),
+        ];
+
+        foreach (var bar in recovery)
+        {
+            actual.Update(bar);
+            expected.Update(bar);
+            Assert.Equal((expected.IsInitialized, expected.Value, expected.Upper, expected.Lower, expected.Direction, expected.Flipped),
+                (actual.IsInitialized, actual.Value, actual.Upper, actual.Lower, actual.Direction, actual.Flipped));
+        }
+
+        Assert.True(actual.IsInitialized);
+    }
 }
