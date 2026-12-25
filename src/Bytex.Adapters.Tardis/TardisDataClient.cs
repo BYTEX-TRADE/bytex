@@ -162,6 +162,7 @@ public sealed class TardisDataClient : DataClientBase
         : base(clientId, null, services)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        if (config.CacheDirectory is not null && string.IsNullOrWhiteSpace(config.CacheDirectory)) { throw new ArgumentException("CacheDirectory cannot be blank.", nameof(config)); }
 
         // OPTIONAL, not required. This vendor publishes the first day of every month with no authentication at all,
         // and requiring a key here made those datasets unreachable through a client that needs nothing to read them -
@@ -519,6 +520,7 @@ public sealed class TardisDataClient : DataClientBase
     private async IAsyncEnumerable<(bool First, string[] Row)> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
+        if (start is { } s && end is { } e && s > e) { yield break; }
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
         DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
         DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
