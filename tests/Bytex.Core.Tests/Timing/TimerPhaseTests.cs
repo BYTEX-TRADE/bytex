@@ -155,4 +155,27 @@ public sealed class TimerPhaseTests
 
         Assert.Equal(first.NextTime("repeating"), second.NextTime("repeating"));
     }
+
+    [Fact]
+    public void Resuming_a_timer_whose_stop_has_passed_counts_only_firings_up_to_stop()
+    {
+        using LiveClock clock = new(handler => handler.Handle());
+        long saved = clock.Timestamp.Value - (10 * Hour);
+
+        clock.Resume(new Dictionary<string, TimerSchedule>(StringComparer.Ordinal)
+        {
+            ["bounded"] = new TimerSchedule(saved, Hour),
+            ["before-first"] = new TimerSchedule(saved, Hour),
+        });
+
+        // Boundaries at saved, saved+1h, saved+2h fell at or before stop (saved+2.5h): exactly 3 missed, not 11.
+        clock.SetTimer("bounded", TimeSpan.FromHours(1), stop: new UnixNanos(saved + (2 * Hour) + (Hour / 2)), callback: _ => { });
+        Assert.Null(clock.NextTime("bounded"));
+        Assert.Equal(3, clock.Missed);
+
+        // Stop precedes the saved next firing: zero firings were ever eligible to run.
+        clock.SetTimer("before-first", TimeSpan.FromHours(1), stop: new UnixNanos(saved - Hour), callback: _ => { });
+        Assert.Null(clock.NextTime("before-first"));
+        Assert.Equal(3, clock.Missed);
+    }
 }
