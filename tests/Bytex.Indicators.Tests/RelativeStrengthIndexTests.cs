@@ -204,4 +204,32 @@ public class RelativeStrengthIndexTests
 
         Check.Close(50m, rsi.Value);
     }
+
+    [Fact]
+    public void Rsi_preserves_last_price_and_count_when_wilder_sum_overflows()
+    {
+        RelativeStrengthIndex actual = new(3);
+        RelativeStrengthIndex expected = new(3);
+
+        foreach (decimal v in new[] { 0m, 4e28m, 3.5e28m })
+        {
+            actual.UpdateRaw(v);
+            expected.UpdateRaw(v);
+        }
+
+        // Gain of 4.3e28 overflows _avgGain (4e28 + 4.3e28 = 8.3e28) after _last and _count were mutated.
+        Assert.Throws<OverflowException>(() => actual.UpdateRaw(7.8e28m));
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+        Assert.Equal(expected.Value, actual.Value);
+
+        foreach (decimal v in new[] { 4e28m, 4.5e28m })
+        {
+            actual.UpdateRaw(v);
+            expected.UpdateRaw(v);
+            Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+            Assert.Equal(expected.Value, actual.Value);
+        }
+
+        Assert.True(actual.IsInitialized);
+    }
 }

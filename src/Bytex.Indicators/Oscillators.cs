@@ -40,29 +40,36 @@ public sealed class RelativeStrengthIndex : Indicator
         }
 
         decimal change = value - _last;
-        _last = value;
         decimal gain = change > 0m ? change : 0m;
         decimal loss = change < 0m ? -change : 0m;
-        _count++;
+        int nextCount = _count + 1;
+        decimal nextAvgGain;
+        decimal nextAvgLoss;
 
-        if (_count <= _period)
+        if (nextCount <= _period)
         {
             // Store Wilder sums, avoiding the loss of sub-unit fractions on each seed input.
-            _avgGain += gain;
-            _avgLoss += loss;
+            nextAvgGain = _avgGain + gain;
+            nextAvgLoss = _avgLoss + loss;
         }
         else
         {
-            _avgGain += gain - _avgGain / _period;
-            _avgLoss += loss - _avgLoss / _period;
+            nextAvgGain = _avgGain + (gain - _avgGain / _period);
+            nextAvgLoss = _avgLoss + (loss - _avgLoss / _period);
         }
 
         // Without a move both weights decay by the same factor. Re-dividing rounded tails introduces drift.
-        if (change != 0m || _count == 1 || _period == 1)
+        decimal nextValue = Value;
+        if (change != 0m || nextCount == 1 || _period == 1)
         {
-            Value = _avgLoss == 0m ? Scales.Percent : _avgGain / (_avgGain + _avgLoss) * Scales.Percent;
+            nextValue = nextAvgLoss == 0m ? Scales.Percent : nextAvgGain / (nextAvgGain + nextAvgLoss) * Scales.Percent;
         }
 
+        _last = value;
+        _count = nextCount;
+        _avgGain = nextAvgGain;
+        _avgLoss = nextAvgLoss;
+        Value = nextValue;
         IsInitialized = _count >= _period;
     }
 
