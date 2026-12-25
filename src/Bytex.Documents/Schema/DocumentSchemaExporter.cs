@@ -71,7 +71,7 @@ public static class DocumentSchemaExporter
                     {
                         ["type"] = "object",
                         ["required"] = new JsonArray("ref", "marketKey"),
-                        ["properties"] = new JsonObject { ["ref"] = new JsonObject { ["type"] = "string" }, ["marketKey"] = new JsonObject { ["type"] = "string", ["pattern"] = "^bx-market:v2/(?:[A-Za-z0-9_~-]|%[0-9A-F]{2})+/(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+$" } },
+                        ["properties"] = new JsonObject { ["ref"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 }, ["marketKey"] = new JsonObject { ["type"] = "string", ["pattern"] = "^bx-market:v2/(?:[A-Za-z0-9_~-]|%[0-9A-F]{2})+/(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+$" } },
                     },
                 },
                 ["candleSeriesDefinitions"] = new JsonObject
@@ -84,8 +84,8 @@ public static class DocumentSchemaExporter
                         ["required"] = new JsonArray("ref", "instrument"),
                         ["properties"] = new JsonObject
                         {
-                            ["ref"] = new JsonObject { ["type"] = "string" },
-                            ["instrument"] = new JsonObject { ["type"] = "string" },
+                            ["ref"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
+                            ["instrument"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
                             ["step"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1 },
                             ["aggregation"] = new JsonObject
                             {
@@ -139,7 +139,7 @@ public static class DocumentSchemaExporter
                         ["allOf"] = new JsonArray(catalog.Types.Select(t => (JsonNode?)new JsonObject
                         {
                             ["if"] = new JsonObject { ["properties"] = new JsonObject { ["type"] = new JsonObject { ["const"] = t.Type } } },
-                            ["then"] = new JsonObject { ["properties"] = new JsonObject { ["params"] = new JsonObject { ["$ref"] = "#/$defs/nodeParams/" + t.Type } } },
+                            ["then"] = new JsonObject { ["properties"] = new JsonObject { ["params"] = new JsonObject { ["$ref"] = "#/$defs/nodeParams/" + EscapePointer(t.Type) } } },
                         }).ToArray()),
                     },
                 },
@@ -162,7 +162,7 @@ public static class DocumentSchemaExporter
                         ["required"] = new JsonArray("id"),
                         ["properties"] = new JsonObject
                         {
-                            ["id"] = new JsonObject { ["type"] = "string" },
+                            ["id"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
                             ["name"] = new JsonObject { ["type"] = "string" },
                             ["nodes"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
                             ["initial"] = new JsonObject { ["type"] = "boolean" },
@@ -176,7 +176,7 @@ public static class DocumentSchemaExporter
                     {
                         ["type"] = "object",
                         ["required"] = new JsonArray("from", "to", "on"),
-                        ["properties"] = new JsonObject { ["from"] = new JsonObject { ["type"] = "string" }, ["to"] = new JsonObject { ["type"] = "string" }, ["on"] = PortRef() },
+                        ["properties"] = new JsonObject { ["from"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 }, ["to"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 }, ["on"] = PortRef() },
                     },
                 },
                 ["repeat"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["enabled"] = new JsonObject { ["type"] = "boolean" } } },
@@ -219,7 +219,7 @@ public static class DocumentSchemaExporter
                     ["oneOf"] = new JsonArray(
                         new JsonObject { ["type"] = "number" },
                         new JsonObject { ["type"] = "string", ["pattern"] = "^-?[0-9]+(\\.[0-9]+)?$" },
-                        new JsonObject { ["type"] = "object", ["required"] = new JsonArray("$param"), ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string" } }, ["additionalProperties"] = false }),
+                        new JsonObject { ["type"] = "object", ["required"] = new JsonArray("$param"), ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 } }, ["additionalProperties"] = false }),
                 },
                 ["nodeParams"] = new JsonObject(catalog.Types.Select(t => KeyValuePair.Create(t.Type, (JsonNode?)ParamsSchema(t.Params)))),
             },
@@ -228,6 +228,9 @@ public static class DocumentSchemaExporter
     }
 
     public static string ExportJson(NodeCatalog? catalog = null) => Export(catalog).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+
+    private static string EscapePointer(string segment) =>
+        segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
     private static JsonObject PortRef() => new() { ["type"] = "string", ["pattern"] = "^.+:[^:]+$" };
 
@@ -278,7 +281,7 @@ public static class DocumentSchemaExporter
             {
                 ["type"] = "object",
                 ["required"] = new JsonArray("$param"),
-                ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string" } },
+                ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 } },
                 ["additionalProperties"] = false,
             };
             s = new JsonObject { ["oneOf"] = new JsonArray(s, reference) };
@@ -299,7 +302,9 @@ public static class DocumentSchemaExporter
             s["default"] = spec.Type switch
             {
                 ParamType.Bool => JsonValue.Create(string.Equals(spec.Default, "true", StringComparison.OrdinalIgnoreCase)),
-                ParamType.Int => JsonValue.Create(int.Parse(spec.Default, CultureInfo.InvariantCulture)),
+                ParamType.Int => int.TryParse(spec.Default, NumberStyles.Integer, CultureInfo.InvariantCulture, out int integer)
+                    ? JsonValue.Create(integer)
+                    : JsonValue.Create(spec.Default),
                 _ => JsonValue.Create(spec.Default),
             };
         }
