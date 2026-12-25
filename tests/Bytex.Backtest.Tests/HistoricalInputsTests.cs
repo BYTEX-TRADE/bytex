@@ -388,4 +388,16 @@ public sealed class HistoricalInputsTests
         using var missing = new HistoricalInputs(new Dictionary<MarketKey, Instrument>());
         Assert.Throws<InvalidDataException>(() => missing.Observe(missing.Normalize(Candle)));
     }
+
+    [Fact]
+    public void Crossed_quotes_and_null_historical_events_are_rejected_while_locked_quotes_succeed()
+    {
+        Assert.Throws<InvalidDataException>(() => Fingerprint(Quote with { Bid = P(102), Ask = P(101) }));
+        Assert.NotEmpty(Fingerprint(Quote with { Bid = P(100), Ask = P(100) }));
+
+        using var inputs = Inputs();
+        Assert.Throws<InvalidDataException>(() => inputs.Normalize(null!));
+        Assert.Throws<InvalidDataException>(() => inputs.Order([null!]));
+        Assert.Throws<InvalidDataException>(() => inputs.Observe(null!));
+    }
 }
