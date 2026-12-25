@@ -79,20 +79,21 @@ public sealed class HyperliquidDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                // A fresh socket — whether after an automatic reconnect or an explicit DisconnectAsync + ConnectAsync
+                // reopen — has no subscriptions at all: the venue keeps none across a connection.
+                List<string> again;
+                lock (_gate)
+                {
+                    again = _subscriptions.ToList();
+                }
+
+                foreach (string subscription in again)
+                {
+                    _ws?.SendText(subscription);
+                }
+
                 if (isReconnect)
                 {
-                    // A reconnected socket has no subscriptions at all: the venue keeps none across a connection.
-                    List<string> again;
-                    lock (_gate)
-                    {
-                        again = _subscriptions.ToList();
-                    }
-
-                    foreach (string subscription in again)
-                    {
-                        _ws?.SendText(subscription);
-                    }
-
                     NotifyConnected();
                 }
 

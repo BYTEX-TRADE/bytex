@@ -185,6 +185,24 @@ public sealed class HyperliquidDataClientTests
     }
 
     [Fact]
+    public async Task Reopening_after_disconnect_replays_active_subscriptions()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Trades(rig.Btc), CancellationToken.None);
+        await rig.NextSubscriptionAsync();
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession reopened = await rig.Server.NextSessionAsync();
+
+        using JsonDocument doc = JsonDocument.Parse(await reopened.ReceiveTextAsync(Wait.Timeout));
+        Assert.Equal("subscribe", doc.RootElement.GetProperty("method").GetString());
+        Assert.Equal("trades", doc.RootElement.GetProperty("subscription").GetProperty("type").GetString());
+        Assert.Equal("BTC", doc.RootElement.GetProperty("subscription").GetProperty("coin").GetString());
+    }
+
+    [Fact]
     public async Task Trades_carry_the_aggressors_side_as_one_letter()
     {
         await using Rig rig = await new Rig().ConnectAsync();
