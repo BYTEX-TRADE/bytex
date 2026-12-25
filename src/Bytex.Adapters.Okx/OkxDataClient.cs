@@ -507,11 +507,18 @@ public sealed class OkxDataClient : DataClientBase
                 continue;
             }
 
+            decimal price = d.Dec("px");
+            decimal size = d.Dec("sz");
+            if (price <= 0m || size <= 0m)
+            {
+                continue;
+            }
+
             // "side" is the taker's side, which is what an aggressor is.
             HandleData(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(d.Dec("px")),
-                OkxVenue.FromVenueSize(instrument, d.Dec("sz")),
+                instrument.MakePrice(price),
+                OkxVenue.FromVenueSize(instrument, size),
                 d.Str("side").Equals("buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(d.Str("tradeId")),
                 d.Ms("ts"),
@@ -822,10 +829,17 @@ public sealed class OkxDataClient : DataClientBase
                 continue;
             }
 
+            decimal price = row.Dec("px");
+            decimal size = row.Dec("sz");
+            if (price <= 0m || size <= 0m)
+            {
+                continue;
+            }
+
             trades.Add(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(row.Dec("px")),
-                OkxVenue.FromVenueSize(instrument, row.Dec("sz")),
+                instrument.MakePrice(price),
+                OkxVenue.FromVenueSize(instrument, size),
                 row.Str("side").Equals("buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(row.Str("tradeId")),
                 ts,
