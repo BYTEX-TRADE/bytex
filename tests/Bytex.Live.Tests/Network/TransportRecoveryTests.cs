@@ -73,6 +73,37 @@ public sealed class TransportRecoveryTests
         }, stop.Token));
     }
 
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1000L)]
+    public async Task VenueClock_ignores_nonpositive_venue_timestamps_and_stays_stale(long invalidVenueMs)
+    {
+        VenueClock clock = new("test");
+        await clock.MeasureAsync(_ => Task.FromResult(invalidVenueMs), CancellationToken.None);
+        Assert.False(clock.IsMeasured);
+        Assert.Equal(0L, clock.OffsetMs);
+
+        long baseline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5_000L;
+        await clock.EnsureFreshAsync(_ => Task.FromResult(baseline), CancellationToken.None);
+        Assert.True(clock.IsMeasured);
+        long goodOffset = clock.OffsetMs;
+        Assert.InRange(goodOffset, 4_000L, 6_000L);
+
+        clock.MarkStale();
+        await clock.EnsureFreshAsync(_ => Task.FromResult(invalidVenueMs), CancellationToken.None);
+        Assert.Equal(goodOffset, clock.OffsetMs);
+
+        int retryCalls = 0;
+        long updated = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 2_000L;
+        await clock.EnsureFreshAsync(_ =>
+        {
+            retryCalls++;
+            return Task.FromResult(updated);
+        }, CancellationToken.None);
+        Assert.Equal(1, retryCalls);
+        Assert.InRange(clock.OffsetMs, 1_000L, 3_000L);
+    }
+
     private static WebSocketClientConfig Config(LoopbackServer server) => new()
     {
         Url = new Uri(server.WsBase + "/stream"),
