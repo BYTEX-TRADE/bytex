@@ -753,4 +753,29 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task A_Bitget_spot_key_succeeds_when_futures_probe_returns_non_envelope_http_auth_error(int status)
+    {
+        const string bitgetEnv = $"BITGET_API_KEY={Key}\nBITGET_API_SECRET={Secret}\nBITGET_API_PASSPHRASE=open-sesame\n";
+        Run run = await VerifyAsync("bitget", bitgetEnv, r => r.Path switch
+        {
+            "/api/v2/public/time" => StubResponse.Json("""{"code":"00000","msg":"success","data":{"serverTime":"1700000000000"}}"""),
+            "/api/v2/spot/account/info" => StubResponse.Json("""{"code":"00000","msg":"success","data":{"userId":"123456789","ips":"203.0.113.7","authorities":["spot_trade"]}}"""),
+            "/api/v2/spot/account/assets" => StubResponse.Json("""{"code":"00000","msg":"success","data":[]}"""),
+            "/api/v2/mix/account/accounts" => StubResponse.Error(status, "access denied"),
+            _ => StubResponse.Error(404, "{}"),
+        });
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(run.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(run.Json, "keyAccepted"));
+        Assert.True(Fact(run.Json, "canTrade"));
+        Assert.True(Fact(run.Json, "markets", "spot"));
+        Assert.False(Fact(run.Json, "markets", "futures"));
+        JsonElement futuresCheck = Assert.Single(run.Json.GetProperty("checks").EnumerateArray(), c => c.GetProperty("name").GetString() == "futures");
+        Assert.Equal("warn", futuresCheck.GetProperty("status").GetString());
+    }
 }
