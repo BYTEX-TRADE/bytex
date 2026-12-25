@@ -1,0 +1,71 @@
+{
+  "engine": {
+    "runId": "slx202-kalman-hedge-sol-eth-pairs",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 0,
+      "probSlippage": 1,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.kalman-sol-eth",
+      "name": "Kalman SOL/ETH Relative-Value Pairs",
+      "payload": {
+        "strategyId": "Kalman-001",
+        "omsType": "netting",
+        "series": [
+          "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+        ],
+        "flattenAt": 1767139200000000000,
+        "capital": 12000,
+        "warmup": 120,
+        "alphaNoise": 2.5e-05,
+        "betaNoise": 2.5e-05,
+        "measurementNoise": 0.0004,
+        "entryZ": 2,
+        "exitZ": 0.4,
+        "stopZ": 4,
+        "varianceLimit": 3,
+        "maxBars": 18
+      }
+    }
+  ],
+  "start": 1704081600000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
