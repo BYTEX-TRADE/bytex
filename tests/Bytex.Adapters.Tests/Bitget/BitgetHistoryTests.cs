@@ -455,6 +455,22 @@ public sealed class BitgetHistoryTests
     }
 
     [Fact]
+    public async Task A_settlement_repeated_across_pages_does_not_consume_a_funding_slot()
+    {
+        // A new payment shifts the numbered pages. Page two repeats settlement 100 and pushes 0 onto page three.
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", BitgetHistory.FundingHistoryPath, r => Funding(r, r.Query("pageNo") == "1" ? 200 : 201))
+            .Handle);
+        using BitgetHttp http = Http(server);
+
+        var rates = await BitgetHistory.FetchFundingRatesAsync(http, _perp, null, FundingAt(199), 200);
+
+        Assert.Equal(200, rates.Count);
+        Assert.Equal(Enumerable.Range(0, 200).Select(FundingAt), rates.Select(r => r.EventTime.ToMilliseconds()));
+        Assert.Equal(["1", "2", "3"], server.RequestsTo(BitgetHistory.FundingHistoryPath).Select(r => r.Query("pageNo")!));
+    }
+
+    [Fact]
     public async Task Funding_is_walked_by_page_number_because_the_venue_takes_no_window()
     {
         // There is no start, no end and no cursor on this endpoint - only a page number - so a window is reached by

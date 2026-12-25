@@ -207,6 +207,7 @@ public static class BitgetHistory
         }
 
         List<FundingRateUpdate> rates = [];
+        HashSet<long> seen = [];
         for (int page = BitgetVenue.FirstPage; page < BitgetVenue.FirstPage + BitgetVenue.MaxFundingPages; page++)
         {
             Dictionary<string, string> query = http.Query(
@@ -227,7 +228,7 @@ public static class BitgetHistory
                 count++;
                 long ms = row.Long("fundingTime");
                 oldest = Math.Min(oldest, ms);
-                if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to))
+                if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to) || !seen.Add(ms))
                 {
                     continue;
                 }
@@ -245,7 +246,7 @@ public static class BitgetHistory
             }
         }
 
-        var ordered = rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value);
+        var ordered = rates.OrderBy(r => r.EventTime.Value);
         return limit is not { } max
             ? [.. ordered]
             : [.. (startMs is null ? ordered.TakeLast(max) : ordered.Take(max))];
