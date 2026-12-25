@@ -1,0 +1,53 @@
+{
+  "engine": {
+    "runId": "piolpro-kama-volatility-regime",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./kama-regime-catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.KamaVolatilityRegime.KamaVolatilityRegime",
+      "payload": {
+        "strategyId": "KamaVolatilityRegime-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "kamaPeriod": 10,
+        "regimePeriod": 200,
+        "fastPeriod": 2,
+        "slowPeriod": 30,
+        "slopeLookback": 6,
+        "regimeSlopeLookback": 12,
+        "atrPeriod": 14,
+        "stopAtr": 2.0,
+        "riskFraction": 0.01,
+        "maxNotionalFraction": 0.95,
+        "cooldownBars": 3,
+        "minEfficiency": 0
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./kama-regime-reports"
+}
