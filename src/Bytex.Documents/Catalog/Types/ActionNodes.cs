@@ -1034,6 +1034,13 @@ internal static class ActionNodes
                 return;
             }
 
+            if (low <= 0m)
+            {
+                _refused = (low, high);
+                ctx.Emit("skip", $"no grid placed: a range from {F(low)} to {F(high)} must have positive prices");
+                return;
+            }
+
             if (high - low <= 0m)
             {
                 _refused = (low, high);
