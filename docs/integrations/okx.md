@@ -55,6 +55,11 @@ constants in the adapter rather than inline strings:
 
 The passphrase travels in clear in a header, unlike KuCoin's, which is signed.
 
+Use the sandbox execution client with the OKX spot data client for paper trading without
+credentials: `examples/configs/sandbox-okx-ema-cross.json` runs the example EMA cross
+strategy on live public `BTC-USDT` spot market data with simulated cash execution
+(`100000 USDT` and `1 BTC`), ready to run with `bytex run --config`.
+
 ## Hosts
 
 | | Address |
