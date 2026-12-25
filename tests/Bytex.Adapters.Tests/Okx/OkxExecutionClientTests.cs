@@ -959,6 +959,39 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Cancel_all_only_cancels_the_requesting_strategys_orders_on_a_shared_instrument()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        StrategyId otherStrategy = new("Probe-002");
+        OrderFactory otherOrders = new(rig.TradingRuntime.Services.ModuleHostId, otherStrategy, rig.TradingRuntime.Clock, useHyphens: false);
+
+        LimitOrder mine = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m), rig.Instrument(_pair).MakePrice(100m));
+        TrackedOrders.Accept(mine, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(mine);
+
+        LimitOrder other = otherOrders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.02m), rig.Instrument(_pair).MakePrice(101m));
+        TrackedOrders.Accept(other, rig.Client.AccountId, "312269865356374017");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(other);
+
+        rig.Routes
+            .On("GET", PendingPath, _ => StubResponse.Json(OkxPayloads.PendingOrders(mine.ClientOrderId.Value)))
+            .On("POST", CancelBatchPath, OkxPayloads.Envelope("[]"))
+            .On("POST", CancelPath, r => StubResponse.Json(OkxPayloads.Envelope(
+                $$"""[{"clOrdId":"{{Body(r).GetProperty("clOrdId").GetString()}}","ordId":"312269865356374016","sCode":"0","sMsg":""}]""")));
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Empty(rig.Server.RequestsTo(CancelBatchPath));
+        RecordedRequest cancel = Assert.Single(rig.Server.RequestsTo(CancelPath));
+        Assert.Equal(mine.ClientOrderId.Value, Body(cancel).GetProperty("clOrdId").GetString());
+        Assert.DoesNotContain(rig.Server.RequestsTo(CancelPath), r => Body(r).GetProperty("clOrdId").GetString() == other.ClientOrderId.Value);
+    }
+
+    [Fact]
     public async Task A_refused_cancel_does_not_throw_at_the_caller()
     {
         // The usual reason is an order that has already gone - filled or cancelled - and a node shutting down must
