@@ -758,4 +758,53 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Non_positive_book_prices_are_ignored_on_spot_and_futures()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        await spot.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        await spot.NextRequestAsync();
+
+        await spot.Session.SendTextAsync("""
+            {"channel":"book","type":"snapshot","data":[{"symbol":"BTC/USD","bids":[{"price":83744.2,"qty":0.56251979},{"price":-1.0,"qty":0.5}],"asks":[{"price":0.0,"qty":1.0},{"price":83744.3,"qty":0.06223911}],"checksum":1,"timestamp":"2026-09-25T17:48:24.799230Z"}]}
+            """);
+
+        QuoteTick spotQuote = Assert.IsType<QuoteTick>(await spot.Sink.NextDataAsync());
+        Assert.Equal((83744.2m, 83744.3m), (spotQuote.Bid.Value, spotQuote.Ask.Value));
+        OrderBookDeltas spotSnapshot = Assert.IsType<OrderBookDeltas>(await spot.Sink.NextDataAsync());
+        OrderBookDelta[] spotLevels = [.. spotSnapshot.Deltas.Where(d => d.Action != BookAction.Clear)];
+        Assert.Equal(2, spotLevels.Length);
+        Assert.All(spotLevels, d => Assert.True(d.Order.Price.Value > 0m));
+
+        await spot.Session.SendTextAsync("""
+            {"channel":"book","type":"update","data":[{"symbol":"BTC/USD","bids":[{"price":83744.2,"qty":0.75}],"asks":[{"price":0.0,"qty":2.0},{"price":-5.0,"qty":1.0}],"checksum":2,"timestamp":"2026-09-25T17:48:25.000000Z"}]}
+            """);
+
+        QuoteTick spotUpdated = Assert.IsType<QuoteTick>(await spot.Sink.NextDataAsync());
+        Assert.Equal((83744.2m, 83744.3m, 0.75m), (spotUpdated.Bid.Value, spotUpdated.Ask.Value, spotUpdated.BidSize.Value));
+        OrderBookDeltas spotUpdate = Assert.IsType<OrderBookDeltas>(await spot.Sink.NextDataAsync());
+        Assert.All(spotUpdate.Deltas, d => Assert.True(d.Order.Price.Value > 0m));
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        await futures.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await futures.NextRequestAsync();
+
+        await futures.Session.SendTextAsync("""
+            {"feed":"book_snapshot","product_id":"PF_XBTUSD","timestamp":1790359964969,"seq":1,"tickSize":null,"bids":[{"price":83998.0,"qty":0.0371},{"price":-1.0,"qty":0.5}],"asks":[{"price":0.0,"qty":1.0},{"price":83999.0,"qty":0.0400}]}
+            """);
+
+        QuoteTick futSnapshot = Assert.IsType<QuoteTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal((83998m, 83999m), (futSnapshot.Bid.Value, futSnapshot.Ask.Value));
+
+        await futures.Session.SendTextAsync("""
+            {"feed":"book","product_id":"PF_XBTUSD","side":"sell","seq":2,"price":0.0,"qty":2.0,"timestamp":1790359965000}
+            """);
+        await futures.Session.SendTextAsync("""
+            {"feed":"book","product_id":"PF_XBTUSD","side":"sell","seq":3,"price":83999.0,"qty":0.0800,"timestamp":1790359966000}
+            """);
+
+        QuoteTick futUpdated = Assert.IsType<QuoteTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal((83998m, 83999m, 0.08m), (futUpdated.Bid.Value, futUpdated.Ask.Value, futUpdated.AskSize.Value));
+    }
 }

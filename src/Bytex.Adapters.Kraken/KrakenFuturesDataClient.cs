@@ -505,6 +505,11 @@ public sealed class KrakenFuturesDataClient : DataClientBase
 
             SortedDictionary<decimal, decimal> side = d.Str("side") == "buy" ? book.Bids : book.Asks;
             decimal price = d.Dec("price");
+            if (price <= 0m)
+            {
+                return;
+            }
+
             decimal qty = d.Dec("qty");
             if (qty <= 0m)
             {
@@ -528,10 +533,11 @@ public sealed class KrakenFuturesDataClient : DataClientBase
 
         foreach (JsonElement level in levels.EnumerateArray())
         {
+            decimal price = level.Dec("price");
             decimal qty = level.Dec("qty");
-            if (qty > 0m)
+            if (price > 0m && qty > 0m)
             {
-                side[level.Dec("price")] = qty;
+                side[price] = qty;
             }
         }
     }
