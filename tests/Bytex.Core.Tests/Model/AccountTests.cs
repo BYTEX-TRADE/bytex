@@ -404,4 +404,14 @@ public class AccountTests
 
         Assert.Empty(account.CalculatePnls(perp, open, position));
     }
+
+    [Fact]
+    public void Margin_model_setter_rejects_null_and_preserves_existing_model()
+    {
+        MarginAccount account = UsdtMargin();
+
+        Assert.Throws<ArgumentNullException>(() => account.MarginModel = null!);
+        Assert.Same(RateMarginModel.Default, account.MarginModel);
+        Assert.Equal(Usdt("4000"), account.CalculateInitialMargin(EthPerp(), Quantity.Parse("2.000"), Price.Parse("2000.00")));
+    }
 }

@@ -178,6 +178,7 @@ public sealed class MarginAccount : Account
     private readonly Dictionary<MarketKey, decimal> _leverages = new();
     private readonly Dictionary<MarketKey, MarginBalance> _margins = new();
     private decimal _defaultLeverage = 1m;
+    private IMarginModel _marginModel = RateMarginModel.Default;
 
     public MarginAccount(AccountState initial, bool calculateAccountState = false)
         : base(initial, calculateAccountState)
@@ -198,7 +199,11 @@ public sealed class MarginAccount : Account
     /// How this account's margin is worked out (R4.12). The engine's own flat rate until it is given another - a tiered
     /// table, or a model of somebody's own - and whatever is here is what the risk engine judges an order against.
     /// </summary>
-    public IMarginModel MarginModel { get; set; } = RateMarginModel.Default;
+    public IMarginModel MarginModel
+    {
+        get => _marginModel;
+        set => _marginModel = value ?? throw new ArgumentNullException(nameof(value));
+    }
 
     public IReadOnlyDictionary<MarketKey, decimal> Leverages => _leverages;
 
