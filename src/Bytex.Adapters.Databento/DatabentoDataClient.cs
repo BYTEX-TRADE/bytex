@@ -100,11 +100,18 @@ public sealed class DatabentoDataClient : DataClientBase
                 continue;
             }
 
+            decimal price = Price(row, "price");
+            decimal size = Dec(Field(row, "size"));
+            if (price <= 0m || size <= 0m)
+            {
+                continue;
+            }
+
             UnixNanos ts = Nanos(row, "ts_recv");
             trades.Add(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "price")),
-                instrument.MakeQuantity(Dec(Field(row, "size"))),
+                instrument.MakePrice(price),
+                instrument.MakeQuantity(size),
                 Side(row.TryGetValue("side", out string? side) ? side : null),
                 new TradeId(row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0 ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture)),
                 Nanos(row, "ts_event"),
@@ -133,12 +140,21 @@ public sealed class DatabentoDataClient : DataClientBase
                 continue;
             }
 
+            decimal bid = Price(row, "bid_px_00");
+            decimal ask = Price(row, "ask_px_00");
+            decimal bidSize = Dec(Field(row, "bid_sz_00"));
+            decimal askSize = Dec(Field(row, "ask_sz_00"));
+            if (bid <= 0m || ask <= 0m || bidSize <= 0m || askSize <= 0m)
+            {
+                continue;
+            }
+
             quotes.Add(new QuoteTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "bid_px_00")),
-                instrument.MakePrice(Price(row, "ask_px_00")),
-                instrument.MakeQuantity(Dec(Field(row, "bid_sz_00"))),
-                instrument.MakeQuantity(Dec(Field(row, "ask_sz_00"))),
+                instrument.MakePrice(bid),
+                instrument.MakePrice(ask),
+                instrument.MakeQuantity(bidSize),
+                instrument.MakeQuantity(askSize),
                 Nanos(row, "ts_event"),
                 Nanos(row, "ts_recv")));
         }
