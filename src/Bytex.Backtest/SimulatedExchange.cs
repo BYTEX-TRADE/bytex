@@ -213,6 +213,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
         }
 
+        if (config.BarVolumeShare is { } share && (share < 0m || share > 1m))
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), share, "BarVolumeShare must be in [0, 1] or null.");
+        }
+
         _config = config;
         _services = services;
         _fillModel = config.FillModel ?? new FillModel();
