@@ -126,6 +126,10 @@ public sealed class VenueClock
             long before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             long venueMs = await readVenueMs(ct).ConfigureAwait(false);
             long after = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (venueMs <= 0)
+            {
+                throw new InvalidDataException($"Venue {_venue} reported a non-positive server time ({venueMs} ms).");
+            }
 
             // The midpoint of the round trip, so the network delay is split between the two legs instead of being
             // charged to the offset as if the venue's answer had arrived instantly.
