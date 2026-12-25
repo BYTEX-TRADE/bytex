@@ -9,7 +9,7 @@
       "step": 1
     }
   ],
-  "description": "Textbook long-only mean reversion: after RSI(14) has been oversold below 30, buy the first bar where RSI recovers back above 30 while price is still above its 100-bar EMA trend filter. Protect with a 1.5 ATR stop, target 1.5R, 240-bar time stop, and a 60-bar cooldown after a losing close. One position at a time. The setup expires if RSI runs above 55 before an entry.",
+  "description": "Textbook long-only mean reversion, v2: after RSI(14) has been oversold below 30, buy the first bar where RSI recovers back above 30 while price is above its 100-bar EMA trend filter, ADX directional indicators agree the trend points up (+DI above -DI). A 1%-of-balance daily realised-loss limit blocks new entries for the rest of the UTC day. Protect with a 1.5 ATR stop, 2R target, an ATR trailing stop that arms after +1R, 240-bar time stop, and a 60-bar cooldown after a losing close. One position at a time. The setup expires if RSI runs above 55 before an entry.",
   "edges": [
     {
       "from": "bars:bars",
@@ -45,22 +45,22 @@
     },
     {
       "from": "armed:out",
-      "to": "entry:a"
+      "to": "entryCore:a"
     },
     {
       "from": "recovered:out",
-      "to": "entry:b"
+      "to": "entryCore:b"
     },
     {
       "from": "trendOk:out",
-      "to": "entry:c"
+      "to": "entryCore:c"
     },
     {
       "from": "cooldown:ok",
-      "to": "entry:d"
+      "to": "entryCore:d"
     },
     {
-      "from": "entry:out",
+      "from": "entryAll:out",
       "to": "buy:trigger"
     },
     {
@@ -82,6 +82,34 @@
     {
       "from": "expired:out",
       "to": "armed:reset"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entryAll:a"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "entryAll:b"
     }
   ],
   "id": "rsi-snapback-trend-filter",
@@ -92,12 +120,14 @@
     }
   ],
   "metadata": {
-    "difficulty": "simple",
+    "difficulty": "moderate",
     "marketRegime": "ranging",
     "runMode": "constant",
     "tags": [
       "mean-reversion",
       "rsi",
+      "adx",
+      "risk-management",
       "community"
     ],
     "template": false
@@ -192,7 +222,7 @@
       "type": "risk.cooldown"
     },
     {
-      "id": "entry",
+      "id": "entryCore",
       "type": "cond.all"
     },
     {
@@ -224,14 +254,49 @@
         },
         "target": {
           "unit": "r",
-          "value": "1.5"
+          "value": "2"
         },
         "timeStopBars": 240,
         "trail": {
-          "enabled": false
+          "enabled": true,
+          "afterR": 1,
+          "to": "atr",
+          "value": 1
         }
       },
       "type": "risk.exit"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "diOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryAll",
+      "type": "cond.all"
     }
   ],
   "parameters": [
@@ -279,6 +344,15 @@
       "step": "1",
       "type": "decimal",
       "value": "10"
+    },
+    {
+      "label": "Daily realised-loss limit (% of balance)",
+      "max": "10",
+      "min": "0.1",
+      "name": "dailyLossPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
     }
   ],
   "phases": [
@@ -291,8 +365,11 @@
         "armed",
         "recovered",
         "trendOk",
-        "entry",
-        "expired"
+        "entryCore",
+        "expired",
+        "diOk",
+        "entryGate",
+        "entryAll"
       ]
     },
     {
