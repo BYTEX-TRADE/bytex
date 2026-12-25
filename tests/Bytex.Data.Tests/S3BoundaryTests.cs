@@ -100,6 +100,24 @@ public sealed class S3BoundaryTests
         Assert.Equal(1, wire.Calls);
     }
 
+    [Theory]
+    [InlineData("other/bars/one.parquet")]
+    [InlineData("catalog/bars-old/one.parquet")]
+    [InlineData("catalog/BARS/one.parquet")]
+    public void Listings_reject_keys_outside_the_requested_catalog_directory(string unrelated)
+    {
+        using Wire wire = new(_ => new StringContent($"""
+            <ListBucketResult>
+                <Contents><Key>catalog/bars/valid.parquet</Key><Size>8</Size></Contents>
+                <Contents><Key>{unrelated}</Key><Size>5</Size></Contents>
+            </ListBucketResult>
+            """));
+        using HttpClient client = new(wire);
+        using S3ObjectStore store = new(Config with { Prefix = "catalog" }, Credentials, client);
+
+        Assert.Throws<InvalidDataException>(() => store.List("bars"));
+    }
+
     [Fact]
     public void A_prefixed_single_page_preserves_the_original_s3_key()
     {
