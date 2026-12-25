@@ -142,6 +142,23 @@ public sealed class DocumentValidateJsonTests
         Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task A_document_with_duplicate_json_members_is_refused_by_validate_as_json()
+    {
+        using TempDirectory temp = new();
+        string duplicate = Sound.Replace(
+            "\"repeat\": { \"enabled\": true }",
+            "\"repeat\": { \"enabled\": true, \"ENABLED\": false }",
+            StringComparison.Ordinal);
+        string path = temp.File("duplicate.json", duplicate);
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "-d", path, "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Duplicate member", Finding(result, "duplicate JSON keys must be refused rather than silently overwritten"), StringComparison.Ordinal);
+        Assert.Contains("DOCUMENT_UNREADABLE", result.StdOut, StringComparison.Ordinal);
+    }
+
     private static string Output(CliResult result) =>
         string.IsNullOrWhiteSpace(result.StdOut) ? result.StdErr : result.StdOut;
 

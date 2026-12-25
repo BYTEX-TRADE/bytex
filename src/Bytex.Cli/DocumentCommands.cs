@@ -82,6 +82,8 @@ internal static class DocumentCommands
             StrategyDocument document;
             try
             {
+                using JsonDocument members = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                RequireUniqueNames(members.RootElement);
                 document = DocumentJson.Deserialize(text);
             }
             catch (JsonException e)
