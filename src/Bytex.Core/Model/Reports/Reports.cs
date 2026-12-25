@@ -75,7 +75,13 @@ public sealed record PositionStatusReport(
     PositionId? VenuePositionId = null,
     decimal? AvgPxOpen = null)
 {
-    public decimal SignedQuantity => PositionSide == PositionSide.Short ? -Quantity.Value : Quantity.Value;
+    public decimal SignedQuantity => PositionSide switch
+    {
+        PositionSide.Long => Quantity.Value,
+        PositionSide.Short => -Quantity.Value,
+        PositionSide.Flat => 0m,
+        _ => throw new ArgumentOutOfRangeException(nameof(PositionSide), PositionSide, "PositionSide must be Long, Short, or Flat."),
+    };
 }
 
 /// <summary>
