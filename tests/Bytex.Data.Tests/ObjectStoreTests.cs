@@ -154,4 +154,33 @@ public sealed class ObjectStoreTests : IDisposable
         stream.Seek(-2, SeekOrigin.End);
         Assert.Equal('8', (char)stream.ReadByte());
     }
+
+    [Fact]
+    public void Surrounding_whitespace_on_a_uri_location_still_routes_by_scheme_instead_of_making_a_local_directory()
+    {
+        S3Location.Register();
+
+        Assert.Equal("s3://catalogs/eu/bars", ObjectStores.Open("  s3://catalogs/eu/bars?endpoint=http://localhost:9000  ").Location);
+
+        ArgumentException unregistered = Assert.Throws<ArgumentException>(() => ObjectStores.Open("  unknown-backend://bucket/prefix  "));
+        Assert.Contains("Register the backend", unregistered.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("123")]
+    [InlineData("+s3")]
+    [InlineData(".s3")]
+    [InlineData("s3_v2")]
+    [InlineData("s3 ")]
+    public void Scheme_registration_and_parsing_require_rfc3986_scheme_syntax(string invalidScheme)
+    {
+        Assert.Null(ObjectStores.SchemeOf($"{invalidScheme}://bucket/prefix"));
+        Assert.Throws<ArgumentException>(() => ObjectStores.Register(invalidScheme, _ => Local()));
+    }
+
+    [Fact]
+    public void Scheme_registration_rejects_delimiter_characters()
+    {
+        Assert.Throws<ArgumentException>(() => ObjectStores.Register("s3://", _ => Local()));
+    }
 }
