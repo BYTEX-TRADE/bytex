@@ -965,6 +965,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            if (_forcedCloses.ContainsValue(order))
+            {
+                OnModifyRejected(order, "venue liquidation orders cannot be modified", ts);
+                return;
+            }
+
             if (order.ExpireTime is { } deadline && ts >= deadline)
             {
                 if (_pendingChildren.Remove(order))
@@ -1024,6 +1030,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            if (_forcedCloses.ContainsValue(order))
+            {
+                OnCancelRejected(order, "venue liquidation orders cannot be canceled", ts);
+                return;
+            }
+
             if (_pendingChildren.Remove(order))
             {
                 OnCanceled(order, ts);
@@ -1049,7 +1061,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             if (_engines.TryGetValue(command.MarketKey, out OrderMatchingEngine? engine))
             {
-                engine.ProcessCancelAll(command.OrderSide, command.StrategyId, ts);
+                foreach (Order resting in engine.OpenOrders.Where(o =>
+                    (command.OrderSide is null || o.Side == command.OrderSide) &&
+                    o.StrategyId == command.StrategyId &&
+                    !_forcedCloses.ContainsValue(o)).ToList())
+                {
+                    if (engine.OpenOrders.Contains(resting))
+                    {
+                        engine.ProcessCancel(resting, ts);
+                    }
+                }
             }
         });
     }

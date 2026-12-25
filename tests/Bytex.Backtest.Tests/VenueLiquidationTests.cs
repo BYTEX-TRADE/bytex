@@ -52,6 +52,31 @@ public sealed class VenueLiquidationTests
         Assert.True(Assert.Single(sim.Positions).IsClosed);
     }
 
+    [Fact]
+    public void Strategy_commands_cannot_modify_or_cancel_a_working_liquidation_order()
+    {
+        using SimHarness sim = SimHarness.Perp(Thin);
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Bar(2000, 47400m, 47400m, 47400m, 47400m, 5m)
+            .At(2500, s =>
+            {
+                Order close = sim.Engine.Cache.Orders().Single(o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true);
+                s.Modify(close, quantity: sim.Qty(0.6m));
+                s.Cancel(close);
+                s.CancelAll(sim.Id);
+            })
+            .Bar(3000, 47400m, 47400m, 47400m, 47400m, 3m)
+            .Bar(4000, 47400m, 47400m, 47400m, 47400m, 5m).Run();
+
+        Order liquidation = Assert.Single(sim.Engine.Cache.Orders(), o => o.Tags?.Contains(SimulatedExchange.LiquidationTag) == true);
+        Assert.Single(sim.Events.OfType<Bytex.Core.Model.Events.OrderModifyRejected>());
+        Assert.Single(sim.Events.OfType<Bytex.Core.Model.Events.OrderCancelRejected>());
+        Assert.Equal(new[] { .5m, .3m, .2m }, sim.Fills(liquidation).Select(f => f.LastQty.Value));
+        Assert.Equal(OrderStatus.Filled, liquidation.Status);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
+
     [Theory]
     [InlineData(BarExecutionMode.OhlcPath, true)]
     [InlineData(BarExecutionMode.CloseOnly, false)]
