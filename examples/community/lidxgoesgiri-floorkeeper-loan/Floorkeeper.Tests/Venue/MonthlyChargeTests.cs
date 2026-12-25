@@ -60,13 +60,13 @@ public sealed class MonthlyChargeTests
     }
 
     [Fact]
-    public void Wages_are_due_even_when_nothing_is_held()
+    public void A_charge_can_be_due_even_when_nothing_is_held()
     {
         FakeVenue venue = new() { HasPosition = false };
 
-        Tick(new MonthlyCharge(Interest(("onlyWhileOpen", "false"), ("label", "wage"))), venue, "2025-10-01T01:00:00Z", "2025-11-02T00:00:00Z");
+        Tick(new MonthlyCharge(Interest(("onlyWhileOpen", "false"), ("label", "rent"))), venue, "2025-10-01T01:00:00Z", "2025-11-02T00:00:00Z");
 
-        Assert.Equal(["2025-11-01T00:00:00.0000000Z -50 wage 2025-11"], venue.Charges);
+        Assert.Equal(["2025-11-01T00:00:00.0000000Z -50 rent 2025-11"], venue.Charges);
     }
 
     [Theory]

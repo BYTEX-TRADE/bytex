@@ -8,6 +8,9 @@ namespace Floorkeeper.Tests.Loan;
 
 public sealed class LoanEntryTests
 {
+    /// <summary>Your own money at the start of every loan.</summary>
+    private const decimal _own = 10_000m;
+
     /// <summary>The config states the interest as an amount, so nothing but this ties it to 6% a year on the opening debt.</summary>
     [Fact]
     public void Interest_matches_openings()
@@ -42,44 +45,60 @@ public sealed class LoanEntryTests
             File.ReadLines($"{Folder()}/README.md"));
     }
 
-    /// <summary>The second table: every Bitcoin loan without the guard, with it, and with half of the coin sold instead.</summary>
-    [Theory]
-    [InlineData("Without the guard", "loans", "none")]
-    [InlineData("With the guard", "loans", "guard")]
-    [InlineData("No loan, half the coin sold", "no-loan", "none")]
-    public void README_shows_all_bitcoin_loans_next_to_no_loan(string what, string table, string setting)
+    /// <summary>The second table: all Bitcoin loans, by what bitcoin did in the year of the loan.</summary>
+    [Fact]
+    public void README_shows_all_bitcoin_loans()
     {
-        string[] group = Rows($"{table}-summary", $"BTC,{setting},").Single();
-        string[][] loans = Bitcoin(table, setting);
-        string drawdown = loans.Select(Drawdown).Order().ElementAt(loans.Length / 2).ToString("0.0", CultureInfo.InvariantCulture);
+        (string[] Without, string[] With, string[] NoLoan)[] loans = AllBitcoinLoans();
+        string[] page = File.ReadAllLines($"{Folder()}/README.md");
+        void Row(string what, Func<string[][], string> figure) => Assert.Contains(
+            $"| {what} | {figure([.. loans.Select(loan => loan.Without)])} | {figure([.. loans.Select(loan => loan.With)])} | {figure([.. loans.Select(loan => loan.NoLoan)])} |",
+            page);
+        void Median(string what, Func<decimal, bool> rose) => Row(
+            string.Format(CultureInfo.InvariantCulture, what, loans.Count(loan => rose(Growth(loan.NoLoan)))),
+            way => Text(Middle(way.Where((_, index) => rose(Growth(loans[index].NoLoan))).Select(Growth))));
 
-        Assert.Equal(["71", "0"], [group[2], group[4]]);
-        Assert.Contains($"| {what} | {group[3]} | {group[5]} | {group[6]} | {group[7]} | {drawdown}% |", File.ReadLines($"{Folder()}/README.md"));
+        Row("Sold by the lender", way => way.Count(row => row[3].Length > 0).ToString(CultureInfo.InvariantCulture));
+        Median("Median when bitcoin rose by half or more ({0} loans)", growth => growth >= 1.5m);
+        Median("Median when it rose by less ({0} loans)", growth => growth is >= 1m and < 1.5m);
+        Median("Median when it fell ({0} loans)", growth => growth < 1m);
+        Median("Median of all {0}", _ => true);
+        Row("Mean", way => Text(way.Average(Growth)));
+        Row("The worst tenth left at most", way => Text(way.Select(Growth).Order().ElementAt((way.Length - 1) / 10)));
+        Row("The worst loan left", way => Text(way.Min(Growth)));
+        Row("Maximum drawdown, median (deepest)", way => string.Create(CultureInfo.InvariantCulture, $"{Middle(way.Select(Drawdown)):0.0}% ({way.Max(Drawdown):0.0}%)"));
     }
 
-    /// <summary>What no summary holds: in how many loans one way left more money than another.</summary>
+    /// <summary>What the medians do not say: in how many loans one way left more money than another.</summary>
     [Fact]
     public void README_counts_the_bitcoin_loans()
     {
-        (decimal With, decimal Without, decimal NoLoan, bool Sold)[] loans =
-        [
-            .. Bitcoin("loans", "guard").Zip(Bitcoin("loans", "none"), Bitcoin("no-loan", "none")).Select(loan =>
-            {
-                Assert.Equal((loan.First[1], loan.First[1]), (loan.Second[1], loan.Third[1]));
-                return (Money(loan.First), Money(loan.Second), Money(loan.Third), loan.Second[3].Length > 0);
-            }),
-        ];
-        (decimal With, decimal Without, decimal NoLoan, bool Sold)[] sold = [.. loans.Where(loan => loan.Sold)], kept = [.. loans.Where(loan => !loan.Sold)];
-        string text = File.ReadAllText($"{Folder()}/README.md");
+        (string[] Without, string[] With, string[] NoLoan)[] loans = AllBitcoinLoans();
+        ILookup<bool, (string[] Without, string[] With, string[] NoLoan)> rose = loans.ToLookup(loan => Growth(loan.NoLoan) >= 1.5m);
+        (string[] Without, string[] With, string[] NoLoan)[] fell = [.. loans.Where(loan => Growth(loan.NoLoan) < 1m)];
 
-        Assert.Contains(
-            $"Of the {sold.Length} loans that the lender sold, the guard left more money in {sold.Count(loan => loan.With > loan.Without)}. Of the other {kept.Length} it left more in {kept.Count(loan => loan.With > loan.Without)}.",
-            text,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            $"Selling half of the coin left more than the guarded loan in {loans.Count(loan => loan.NoLoan > loan.With)} of the {loans.Length}, and in {sold.Count(loan => loan.NoLoan > loan.With)} of those {sold.Length}.",
-            text,
-            StringComparison.Ordinal);
+        Assert.All(rose[false], loan => Assert.True(Growth(loan.NoLoan) > Growth(loan.With), loan.With[1]));
+        Assert.All(loans, loan => Assert.True(Drawdown(loan.NoLoan) < Drawdown(loan.With), loan.With[1]));
+        AssertReadmeSays(
+            $"When bitcoin rose by half or more, the guarded loan left more than selling half of the coin in {rose[true].Count(loan => Growth(loan.With) > Growth(loan.NoLoan))} of {rose[true].Count()} loans, "
+            + $"and less than the loan without the guard in {rose[true].Count(loan => Growth(loan.With) < Growth(loan.Without))}. "
+            + $"When it fell, it left more than the loan without the guard in {fell.Count(loan => Growth(loan.With) > Growth(loan.Without))} of {fell.Length}. "
+            + $"Selling half left more than the guarded loan in all {rose[false].Count()} loans without such a rise, and had the smaller drawdown in all {loans.Length}.");
+    }
+
+    /// <summary>A guard set from the prices up to 2022, on the loans opened after them.</summary>
+    [Fact]
+    public void README_says_how_a_guard_set_from_older_prices_did()
+    {
+        ILookup<string, string[]> loans = Rows("btc-worst-drop-40", "BTC,").Where(row => string.CompareOrdinal(row[1], "2023") > 0).ToLookup(row => row[2]);
+        string[] sold = [.. loans["none"].Select(row => row[3]).Where(time => time.Length > 0)];
+        int poorer = loans["guard"].Zip(loans["none"]).Count(pair => pair.First[1] == pair.Second[1] && Money(pair.First) < Money(pair.Second));
+
+        Assert.All(loans["guard"], row => Assert.Empty(row[3]));
+        AssertReadmeSays(
+            $"a guard set for 40% instead of 50% keeps all {loans["guard"].Count()} loans opened since 2023 from being sold. "
+            + $"Without a guard {sold.Length} were sold, {sold.Count(time => time.StartsWith("2026-02-0", StringComparison.Ordinal))} of them in the first week of February 2026. "
+            + $"That guard also left {poorer} of the {loans["guard"].Count()} with less money than no guard did.");
     }
 
     /// <summary>The page is about Bitcoin and says in one sentence how the other coins did.</summary>
@@ -87,14 +106,37 @@ public sealed class LoanEntryTests
     public void README_says_how_all_coins_did()
     {
         string[] with = Rows("loans-summary", "all coins,guard,").Single(), without = Rows("loans-summary", "all coins,none,").Single();
+        string[][] sold = [.. Rows("loans", "").Where(row => row[2] == "guard" && row[3].Length > 0)];
+        int fell = sold.Count(row => row[3].StartsWith("2025-10-10", StringComparison.Ordinal));
+        string[] worst = sold.MinBy(Money)!;
 
-        Assert.Contains(
-            $"Of {with[2]} loans on ten coins, {without[3]} were liquidated without the guard and {with[3]} with it, and {with[4]} ended below zero with it instead of {without[4]}",
-            File.ReadAllText($"{Folder()}/README.md"),
-            StringComparison.Ordinal);
+        Assert.Equal(("ETH", "2020-02"), (worst[0], worst[1]));
+        AssertReadmeSays(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Of {with[2]} loans on [ten coins](STUDY.md), {without[3]} were liquidated without the guard and {with[3]} with it, and {with[4]} ended below zero with it instead of {without[4]}: the coin no longer covered the loan. The worst, on Ethereum, left a debt of {-Money(worst):N0} USDT."));
+        AssertReadmeSays($"Falls ended {fell} of the {with[2]} guarded loans, spikes {sold.Length - fell}");
+    }
+
+    private static void AssertReadmeSays(string sentence) => Assert.Contains(sentence, File.ReadAllText($"{Folder()}/README.md"), StringComparison.Ordinal);
+
+    /// <summary>The loan of every month without the guard, with it, and with half of the coin sold instead. The last one grows as bitcoin does, less the fees.</summary>
+    private static (string[] Without, string[] With, string[] NoLoan)[] AllBitcoinLoans()
+    {
+        (string[] Without, string[] With, string[] NoLoan)[] loans = [.. Bitcoin("loans", "none").Zip(Bitcoin("loans", "guard"), Bitcoin("no-loan", "none"))];
+        Assert.All(loans, loan => Assert.Equal((loan.With[1], loan.With[1]), (loan.Without[1], loan.NoLoan[1])));
+        return loans;
     }
 
     private static string[][] Bitcoin(string table, string setting) => [.. Rows(table, "BTC,").Where(row => row[2] == setting)];
+
+    /// <summary>What was left of your own money, as a multiple of it.</summary>
+    private static decimal Growth(string[] row) => Money(row) / _own;
+
+    private static decimal Middle(IEnumerable<decimal> values) => values.Order().ToArray() is { Length: var count } sorted && count % 2 == 1
+        ? sorted[count / 2]
+        : throw new InvalidOperationException("Two values are in the middle.");
+
+    private static string Text(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     private static IEnumerable<string[]> Rows(string table, string start) =>
         File.ReadLines($"{Folder()}/tables/{table}.csv").Where(row => row.StartsWith(start, StringComparison.Ordinal)).Select(row => row.Split(','));

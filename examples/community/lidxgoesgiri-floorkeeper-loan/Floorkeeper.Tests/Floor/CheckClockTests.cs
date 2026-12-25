@@ -26,7 +26,7 @@ public sealed class CheckClockTests
     public void A_postponed_check_stays_due()
     {
         CheckClock clock = new(everyHours: 4);
-        clock.MarkDone(Hour(0));
+        clock.LastCheck = Hour(0);
 
         Assert.False(clock.IsDue(Hour(3)));
         Assert.True(clock.IsDue(Hour(4)));
@@ -42,7 +42,7 @@ public sealed class CheckClockTests
         {
             if (clock.IsDue(Hour(hour)))
             {
-                clock.MarkDone(Hour(hour));
+                clock.LastCheck = Hour(hour);
                 ran.Add(hour);
             }
         }

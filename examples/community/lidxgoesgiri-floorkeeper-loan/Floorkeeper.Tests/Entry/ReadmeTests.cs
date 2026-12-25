@@ -56,7 +56,7 @@ public sealed partial class ReadmeTests
                 Assert.Equal((row[0], name, "0 → 0"), (row[0], name, $"{Line("none")[Column(name)]} → {Line("guard")[Column(name)]}"));
             }
 
-            foreach ((string name, string shown) in header.Zip(row).Skip(1).Where(cell => cell.First is not ("Treasury" or "Fall" or "Setting" or "File")))
+            foreach ((string name, string shown) in header.Zip(row).Skip(1).Where(cell => cell.First is not ("Setting" or "File")))
             {
                 string expected = shown.Contains('→', StringComparison.Ordinal) ? $"{Line("none")[Column(name)]} → {Line("guard")[Column(name)]}" : Line("guard")[Column(name)];
                 Assert.Equal((row[0], name, expected), (row[0], name, shown));

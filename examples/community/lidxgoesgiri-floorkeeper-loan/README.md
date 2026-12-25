@@ -1,12 +1,14 @@
 # Floorkeeper: keep a coin-backed loan open through a crash
 
-You hold bitcoin and need half of its value in dollars. You can sell half of the coin, or borrow against all of it. If you borrow and the price falls far enough, the lender sells your coin. This strategy opens such a loan and guards it. Every four hours it sizes a short in the perpetual contract, so that if the coin and the contract both fell by half before the next check, the loan would still be open.
+You hold bitcoin and need half of its value in dollars. You can sell half of the coin, or borrow against all of it. If you borrow and the price falls far enough, the lender sells your coin. This strategy opens such a loan, with the Engine's simulated margin account as the lender, and guards it. Every four hours it sizes a short in the perpetual contract, a futures position that gains when the price falls. The short is large enough that the loan would still be open if the coin and the contract both halved before the next check.
+
+**Who it is for:** somebody who borrows because they expect the coin to rise by half or more in a year, and wants to lose less if it falls instead. Without such a rise, selling half of the coin left more than this strategy in every Bitcoin loan below.
 
 ![Bitcoin from October 2025 to September 2026. Without the guard the lender sells on 3 February 2026. With the guard the liquidation price moves down with bitcoin and is never reached.](chart.svg)
 
-The blue line is where the lender would sell if only the coin fell. When the contract falls with it, the short gains and the line moves down.
+The blue line is where the lender would sell if only the coin fell. When the contract falls with it, the short gains and the line moves down. The picture is drawn from the two runs in the first row of the table.
 
-One year of real prices for each loan, after fees, funding and 6% interest. Your own half of the coin is worth 10,000 USDT at the start. The table shows what is left of it and, in brackets, the maximum drawdown:
+One year of real prices for each loan, after fees, funding and 6% interest. Each loan starts with 10,000 USDT of your own and 10,000 USDT borrowed, all of it in the coin; the last column starts with your own 10,000 USDT only. The table shows what is left of your own money and, in brackets, the maximum drawdown, which is the deepest fall from a peak:
 
 | Loan opened | Without the guard | With the guard | No loan, half the coin sold |
 |---|---|---|---|
@@ -14,24 +16,30 @@ One year of real prices for each loan, after fees, funding and 6% interest. Your
 | Solana, 1 November 2022 | 2,057 (84%), sold by the lender on 8 November 2022 | 8,190 (89%) | 11,602 (78%) |
 | Bitcoin, 1 December 2020 | 47,362 (65%) | 31,654 (70%) | 28,981 (55%) |
 
-The lender sold two of the three loans without the guard and none with it. That does not make a loan better than no loan: selling half of the coin left more in two of the three years, with the smallest drawdown in all of them. The guard also has a price of its own:
+Selling half of the coin left more in two of the three years, with the smallest drawdown in all of them. The guard has a price of its own:
 
 - **When the coin rises, the short loses money.** In the last row bitcoin nearly triples, and the short costs most of the difference. The rest is coin that the strategy sold to free margin.
-- **When the short costs more than 0.5% a day in funding, the strategy sells coin instead,** and does not buy it back. The Solana loan sold almost half of its coin that way on 9 November 2022. Seven weeks later it was down to 1,296 USDT, less than the 2,057 left without the guard.
+- **When the short costs more than 0.5% a day in funding, the strategy sells coin instead,** and does not buy it back. The Solana loan sold almost half of its coin that way on 9 November 2022, and its drawdown became deeper than without the guard.
 
-Three examples can be picked to look good, so the same Bitcoin loan is also opened in every month from February 2020 to December 2025. The money left is a share of your own 10,000 USDT. One loan in ten ended at or below the worst tenth.
+Three examples can be picked to look good, so the same Bitcoin loan is also opened in every month from February 2020 to December 2025. The loans overlap: one crash counts in up to twelve of them. The table shows what was left after a year, as a multiple of your own money.
 
-| 71 Bitcoin loans | Sold by the lender | Mean | Median | Worst tenth | Maximum drawdown, median |
-|---|---|---|---|---|---|
-| Without the guard | 25 | 2.38 | 1.67 | 0.23 | 61.6% |
-| With the guard | 0 | 2.27 | 1.43 | 0.47 | 54.5% |
-| No loan, half the coin sold | 0 | 1.82 | 1.48 | 0.54 | 47.6% |
+| 71 Bitcoin loans | Without the guard | With the guard | No loan, half the coin sold |
+|---|---|---|---|
+| Sold by the lender | 25 | 0 | 0 |
+| Median when bitcoin rose by half or more (35 loans) | 3.35 | 2.73 | 2.33 |
+| Median when it rose by less (7 loans) | 1.52 | 1.25 | 1.29 |
+| Median when it fell (29 loans) | 0.25 | 0.61 | 0.70 |
+| Median of all 71 | 1.67 | 1.43 | 1.48 |
+| Mean | 2.38 | 2.27 | 1.82 |
+| The worst tenth left at most | 0.23 | 0.47 | 0.54 |
+| The worst loan left | 0.02 | 0.24 | 0.30 |
+| Maximum drawdown, median (deepest) | 61.6% (98.1%) | 54.5% (79.8%) | 47.6% (74.4%) |
 
-Of the 25 loans that the lender sold, the guard left more money in 24. Of the other 46 it left more in 6. Selling half of the coin left more than the guarded loan in 37 of the 71, and in 23 of those 25.
+When bitcoin rose by half or more, the guarded loan left more than selling half of the coin in 34 of 35 loans, and less than the loan without the guard in 33. When it fell, it left more than the loan without the guard in 28 of 29. Selling half left more than the guarded loan in all 36 loans without such a rise, and had the smaller drawdown in all 71.
 
-The settings were chosen on these same prices, so this is not a test on unseen ones: [STUDY.md](STUDY.md#how-the-settings-were-chosen) says how. Set for a fall of 40% or 60% instead of 50%, the guard also keeps all 71 from being sold.
+The settings were [chosen on these same prices](STUDY.md#how-the-settings-were-chosen), so this is not a test on unseen ones. The nearest thing to one: from February 2020 to the end of 2022 bitcoin fell by at most 38% in four hours, and a guard set for 40% instead of 50% keeps all 36 loans opened since 2023 from being sold. Without a guard 8 were sold, 7 of them in the first week of February 2026. That guard also left 25 of the 36 with less money than no guard did.
 
-**This entry is meant for bitcoin.** On smaller coins the guard breaks. Of 687 loans on ten coins, 386 were liquidated without the guard and 81 with it, and 75 ended below zero with it instead of 35: the coin no longer covered the loan. 71 of the 81 went in one hour on 10 October 2025, when six coins fell by 53% to 68% between two checks. [STUDY.md](STUDY.md) covers all ten coins, where the guard fails, and what other settings do.
+**This entry is meant for bitcoin.** On other coins the guard can break. Of 687 loans on [ten coins](STUDY.md), 386 were liquidated without the guard and 81 with it, and 75 ended below zero with it instead of 35: the coin no longer covered the loan. The worst, on Ethereum, left a debt of 8,498 USDT. 71 of the 81 went in one hour on 10 October 2025, when six coins fell by 53% to 68% between two checks.
 
 ## Run it
 
@@ -75,7 +83,7 @@ The other runs, with their commands and figures, are in [STUDY.md](STUDY.md#the-
 
 **Market and candles.** The spot market and the perpetual contract of one coin at Binance, in candles of one hour, with the funding rates.
 
-**Entry and exit.** In the first hour it buys coin for twice its money, so half of the coin is borrowed. It never buys coin again. The backtest closes everything after a year.
+**Entry and exit.** In the first hour it buys coin for twice its money, so half of the coin is borrowed. It never buys coin again. After a restart it knows about the loan from what it saved through the Engine, or else from the coin that the Engine still reports as its position; with neither it opens a new one. The backtest closes everything after a year.
 
 **Position size.** One hour after the purchase, and then at 00:00, 04:00 and every four hours (UTC), it sizes the short from the last close:
 
@@ -106,12 +114,13 @@ Coin is sold only when that is more than 1% of the floor. The settings are in th
 
 ## Assumptions and limits
 
-- **The lender is the Engine's margin account.** It liquidates the coin when the coin is worth less than 1.25 times what is owed: `marginMaint` 0.20 in `instruments.csv`. A real lender sets its own limit. The same account holds the short, so a gain on it counts at once. With a separate lender you would have to move that money before the next check.
-- **Leverage is 10** (`defaultLeverage`): every position ties up a tenth of its value as margin. That decides when the margin rule above sells coin. It does not size the short, which is never larger than the coin. At a leverage of 5 none of the 71 Bitcoin loans is liquidated either.
+- **It has run only in backtests.** The Engine's exchange adapters trade spot from a cash account, which cannot borrow, so it cannot run on a live venue yet.
+- **The lender** liquidates the coin when the coin is worth less than 1.25 times what is owed: `marginMaint` 0.20 in `instruments.csv`. A real lender sets its own limit. The same account holds the short, so a gain on it counts at once. With a separate lender you would have to move that money before the next check.
+- **Leverage is 10** (`defaultLeverage`): every position ties up a tenth of its value as margin. That decides when the margin rule above sells coin, not the size of the short.
 - **Costs.** Interest is 50 USDT on the first of every month while the loan is open: 6% a year of the 10,000 USDT borrowed at the start, also after a part has been repaid. The venue module `floorkeeper.monthlyCharge` in this folder takes it. Fees are 0.1% for the coin and 0.05% for the perpetual contract, and every order is a market order.
 - **Fills follow the path of every hourly candle** (`barExecution: ohlcPath`). A sale fills halfway between the close and the low of the hour that has just ended, a purchase halfway between the close and the high. An order takes at most a tenth of the hour's volume (`barVolumeShare: 0.10`).
-- **A fall of more than half between two checks can end the loan, and so can a spike in the coin alone.** With a cushion of 1.60 the coin may fall by about 37% before the contract has followed. Ten of the 687 guarded loans ended in such an hour, two of them on ether in March 2020.
+- **A fall of more than half between two checks can end the loan, and so can a smaller spike.** Falls ended 71 of the 687 guarded loans, spikes 10: the Engine takes one market through its hour before the other, so the coin can be down while the contract is not. How far the coin alone may fall is 1 - 1/cushion. In the main run that went from 37% at the opening to 28% on 1 September 2026.
 
 ## Tests
 
-`dotnet test examples/community/lidxgoesgiri-floorkeeper-loan/Floorkeeper.Tests` needs no download. The tests cover the formula, the module, the strategy on made-up prices inside the Engine, the tool, and the figures in the tables of both pages.
+`dotnet test examples/community/lidxgoesgiri-floorkeeper-loan/Floorkeeper.Tests` needs no download. The tests cover the formula, the module, the strategy on made-up prices inside the Engine (also stopped and loaded again after every hour of a run), the tool, and the figures in the tables of both pages.

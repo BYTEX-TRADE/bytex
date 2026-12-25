@@ -35,6 +35,11 @@ public sealed class LoanGuardConfigTests
         Assert.Contains($"'{setting}'", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>After a restart the Engine hands a position that only the venue remembers to the strategy that claims its market.</summary>
+    [Fact]
+    public void It_claims_the_coin_and_the_contract() =>
+        Assert.Equal([_default.SpotBars.MarketKey, _default.PerpBars.MarketKey], new LoanGuard(_default).ExternalOrderClaims);
+
     [Fact]
     public void Settings_on_the_edge_of_their_range_are_accepted()
     {

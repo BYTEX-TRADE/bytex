@@ -4,7 +4,7 @@ using Bytex.Core.Model.Primitives;
 
 namespace Floorkeeper.Strategies.Venue;
 
-/// <summary>Takes a fixed amount from the account on the first of every month: the interest on a loan, or a wage bill.</summary>
+/// <summary>Takes a fixed amount from the account on the first of every month: the interest on a loan, for example.</summary>
 public sealed class MonthlyCharge : ISimulationModule
 {
     public const string ModuleName = "floorkeeper.monthlyCharge";

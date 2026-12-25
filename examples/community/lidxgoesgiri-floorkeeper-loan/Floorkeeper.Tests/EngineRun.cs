@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
 using Bytex.Core.Serialization;
+using Bytex.Core.Trading;
 using Floorkeeper.Strategies;
 using Microsoft.Extensions.Logging;
 
@@ -15,11 +17,36 @@ internal sealed class EngineRun : ILoggerFactory, ILogger
     /// <summary>What the run logged as an error.</summary>
     public IReadOnlyList<string> Errors => _errors;
 
-    public Task<BacktestResult> RunAsync(string json)
+    public Task<BacktestResult> RunAsync(string json) => Node().RunAsync(Read(json));
+
+    /// <summary>
+    /// The same run, but after the bar that closes at <paramref name="restart"/> a new copy of the strategy takes over, as in a node that
+    /// was stopped and started again. The account, the orders and the positions are still there; what the strategy remembers comes back
+    /// only when <paramref name="keepState"/> is true. For runs that leave their positions open at the end.
+    /// </summary>
+    public async Task<BacktestResult> RunWithRestartAsync(string json, UnixNanos restart, bool keepState = true)
     {
-        PluginRegistry registry = new();
-        registry.AddPlugin(new FloorkeeperPlugin());
-        return new BacktestNode(registry, this).RunAsync(JsonSerializer.Deserialize<BacktestRunConfig>(json, BytexJson.Strict)!);
+        using BacktestEngine engine = await Node().BuildEngineAsync(Read(json));
+        engine.Run(end: restart, streaming: true);
+
+        Strategy stopped = Assert.Single(engine.ModuleHost.Strategies);
+        stopped.Stop();
+        stopped.Save();
+        engine.ModuleHost.RemoveStrategy(stopped.StrategyId);
+
+        Strategy started = (Strategy)Activator.CreateInstance(stopped.GetType(), stopped.Config)!;
+        engine.ModuleHost.AddStrategy(started);
+        if (keepState)
+        {
+            // A node that keeps its state on disk loads it twice: from the disk, and again when the strategies start.
+            started.Load();
+            started.Load();
+        }
+
+        started.Start();
+        engine.Run(streaming: true);
+        engine.End();
+        return engine.GetResult();
     }
 
     public ILogger CreateLogger(string categoryName) => this;
@@ -43,5 +70,14 @@ internal sealed class EngineRun : ILoggerFactory, ILogger
         {
             _errors.Add($"{formatter(state, exception)} {exception?.Message}".TrimEnd());
         }
+    }
+
+    private static BacktestRunConfig Read(string json) => JsonSerializer.Deserialize<BacktestRunConfig>(json, BytexJson.Strict)!;
+
+    private BacktestNode Node()
+    {
+        PluginRegistry registry = new();
+        registry.AddPlugin(new FloorkeeperPlugin());
+        return new BacktestNode(registry, this);
     }
 }

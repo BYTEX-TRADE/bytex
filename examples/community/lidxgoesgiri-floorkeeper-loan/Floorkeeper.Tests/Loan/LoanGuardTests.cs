@@ -154,6 +154,32 @@ public sealed class LoanGuardTests
     }
 
     [Fact]
+    public async Task A_restart_after_any_hour_changes_nothing()
+    {
+        // The costly funding of the first day still counts after midnight, so the strategy has to remember all three: that the loan is
+        // open, the last check, and what the short paid.
+        using SyntheticMarket market = Expensive();
+        await market.WriteAsync(_start, [.. Hours(28, 100_000m), .. Hours(6, 90_000m)]);
+        string config = Config(market, closeAtEnd: false);
+        List<string> orders = Orders(await RunAsync(config));
+
+        Assert.Equal(5, orders.Count);
+        await Assert.AllAsync(Enumerable.Range(0, 34), async hour => Assert.Equal(orders, Orders(await RestartAsync(config, hour))));
+    }
+
+    [Fact]
+    public async Task A_restart_that_lost_the_state_finds_the_coin_and_does_not_buy_it_again()
+    {
+        using SyntheticMarket market = new();
+        await market.WriteAsync(_start, [.. Hours(4, 100_000m), .. Hours(6, 90_000m)]);
+
+        BacktestResult result = await RestartAsync(Config(market, closeAtEnd: false), afterHours: 4, keepState: false);
+
+        // The bar of 05:00 was the last one before the restart. The next one brings a check, and does not wait for 08:00.
+        Assert.Equal(["01 01:00 buy 0.2 coin", "01 02:00 sell 0.076 perp", "01 06:00 sell 0.008 perp"], Orders(result));
+    }
+
+    [Fact]
     public async Task Coin_is_sold_when_the_free_margin_cannot_carry_a_new_short()
     {
         // The first short needs 9,880 free. The balance is 9,980, and 200 of it is held for the coin.
@@ -265,6 +291,14 @@ public sealed class LoanGuardTests
         Assert.Empty(engine.Errors);
         Assert.Empty(result.FaultedStrategies);
         AssertTheShortNeverExceedsTheCoin(result);
+        return result;
+    }
+
+    private static async Task<BacktestResult> RestartAsync(string config, int afterHours, bool keepState = true)
+    {
+        using EngineRun engine = new();
+        BacktestResult result = await engine.RunWithRestartAsync(config, UnixNanos.Parse(_start).Add(TimeSpan.FromHours(afterHours)), keepState);
+        Assert.Empty(engine.Errors);
         return result;
     }
 

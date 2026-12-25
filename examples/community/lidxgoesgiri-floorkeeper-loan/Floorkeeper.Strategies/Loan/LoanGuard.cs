@@ -17,15 +17,15 @@ namespace Floorkeeper.Strategies.Loan;
 public sealed class LoanGuard : FloorStrategy<LoanGuardConfig>
 {
     private readonly CheckClock _checks;
-    private readonly Queue<FundingRateUpdate> _funding = new();
     private CurrencyPair _spot = null!;
     private CryptoPerpetual _perp = null!;
     private Bar _spotBar;
     private Bar _perpBar;
     private bool _opened;
+    private Queue<FundingRateUpdate> _funding = new();
 
     public LoanGuard(LoanGuardConfig config)
-        : base(config)
+        : base(config, config.SpotBars.MarketKey, config.PerpBars.MarketKey)
     {
         config.Validate();
         _checks = new CheckClock(config.CheckEveryHours);
@@ -49,6 +49,19 @@ public sealed class LoanGuard : FloorStrategy<LoanGuardConfig>
         SubscribeFundingRates(perp.Id);
     }
 
+    protected override IDictionary<string, byte[]> OnSave() => ToState(new Memory(_opened, _checks.LastCheck, [.. _funding]));
+
+    protected override void OnLoad(IDictionary<string, byte[]> state)
+    {
+        if (FromState<Memory>(state) is { } memory)
+        {
+            _opened = memory.Opened;
+            _checks.LastCheck = memory.LastCheck;
+            _funding = new Queue<FundingRateUpdate>(memory.Funding);
+        }
+    }
+
+    /// <summary>Every update counts as a payment, because the Engine's simulated account books every update as one.</summary>
     protected override void OnFundingRate(FundingRateUpdate update) => _funding.Enqueue(update);
 
     protected override void OnBar(Bar bar)
@@ -67,13 +80,15 @@ public sealed class LoanGuard : FloorStrategy<LoanGuardConfig>
             return;
         }
 
+        // The saved state can be lost, the coin cannot: a strategy that already holds it does not buy it again.
+        _opened = _opened || Holding(_spot, _spotBar.Close).Quantity != 0m;
         if (!_opened)
         {
             Open();
         }
         else if (Config.Guard && _checks.IsDue(bar.EventTime) && !IsAnOrderWorking())
         {
-            _checks.MarkDone(bar.EventTime);
+            _checks.LastCheck = bar.EventTime;
             Check(bar.EventTime);
         }
     }
@@ -142,4 +157,7 @@ public sealed class LoanGuard : FloorStrategy<LoanGuardConfig>
             orders.BuyPerp,
             orders.SellCoin);
     }
+
+    /// <summary>What a restarted strategy has to know: that the loan is open, when it last looked, and what the short was paid in the last day.</summary>
+    private sealed record Memory(bool Opened, UnixNanos? LastCheck, FundingRateUpdate[] Funding);
 }
