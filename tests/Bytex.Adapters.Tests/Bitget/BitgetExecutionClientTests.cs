@@ -1198,4 +1198,18 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Rest_fills_treat_short_M_trade_scope_as_maker_consistently_with_stream()
+    {
+        await using Rig futures = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        futures.Routes.On("GET", FuturesFills, BitgetPayloads.Envelope("""
+            {"fillList":[{"tradeId":"t-m1","symbol":"BTCUSDT","orderId":"1","price":"50000","baseVolume":"0.01",
+              "side":"buy","quoteVolume":"500","tradeScope":"M","cTime":"1790358274804",
+              "feeDetail":[{"feeCoin":"USDT","fee":"-0.10"}]}],"endId":"1"}
+            """));
+
+        FillReport fill = Assert.Single(await futures.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
 }
