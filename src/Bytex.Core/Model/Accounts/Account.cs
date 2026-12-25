@@ -97,7 +97,15 @@ public abstract class Account
 
     public void UpdateBalances(IEnumerable<AccountBalance> balances)
     {
+        ArgumentNullException.ThrowIfNull(balances);
+        List<AccountBalance> snapshot = new();
         foreach (AccountBalance balance in balances)
+        {
+            ArgumentNullException.ThrowIfNull(balance);
+            snapshot.Add(balance);
+        }
+
+        foreach (AccountBalance balance in snapshot)
         {
             _balances[balance.Currency] = balance;
         }
