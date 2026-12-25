@@ -177,4 +177,27 @@ public class OrderPolicyCashBalanceTests
         Assert.Empty(h.Denied);
         Assert.Same(command, Assert.Single(h.Forwarded));
     }
+
+    [Fact]
+    public void Market_sell_without_cached_price_checks_free_base_balance()
+    {
+        // 1.0 total - 0.4 locked = 0.6 BTC free, with no quote, trade, or bar cached.
+        RiskHarness h = Harness(usdtTotal: 0m, usdtLocked: 0m, btcTotal: 1m, btcLocked: 0.4m);
+
+        h.Submit(TestOrders.Market("O-OVER", TestIds.BtcUsdt, OrderSide.Sell, "0.601"));
+        AssertInsufficient(h);
+
+        RiskHarness ok = Harness(usdtTotal: 0m, usdtLocked: 0m, btcTotal: 1m, btcLocked: 0.4m);
+        SubmitOrder allowed = ok.Submit(TestOrders.Market("O-OK", TestIds.BtcUsdt, OrderSide.Sell, "0.600"));
+        Assert.Same(allowed, Assert.Single(ok.Forwarded));
+        Assert.Empty(ok.Denied);
+
+        RiskHarness listHarness = Harness(usdtTotal: 0m, usdtLocked: 0m, btcTotal: 1m, btcLocked: 0.4m);
+        listHarness.SubmitList(
+            TestOrders.Market("O-L1", TestIds.BtcUsdt, OrderSide.Sell, "0.400"),
+            TestOrders.Market("O-L2", TestIds.BtcUsdt, OrderSide.Sell, "0.400"));
+        Assert.Empty(listHarness.Forwarded);
+        Assert.Equal(2, listHarness.Denied.Count);
+        Assert.All(listHarness.Denied, d => Assert.StartsWith("INSUFFICIENT_BALANCE", d.Reason, StringComparison.Ordinal));
+    }
 }
