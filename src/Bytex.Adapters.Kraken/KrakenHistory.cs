@@ -99,15 +99,30 @@ public static class KrakenHistory
         List<Bar> bars = new();
         foreach (JsonElement row in Rows(result))
         {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 7)
+            {
+                continue;
+            }
+
+            decimal open = row[1].DecValue();
+            decimal high = row[2].DecValue();
+            decimal low = row[3].DecValue();
+            decimal closePrice = row[4].DecValue();
+            decimal volume = row[6].DecValue();
+            if (open <= 0m || high <= 0m || low <= 0m || closePrice <= 0m || high < low || volume < 0m)
+            {
+                continue;
+            }
+
             long openSeconds = row[0].LongValue();
             UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
             bars.Add(new Bar(
                 candleSeries,
-                instrument.MakePrice(row[1].DecValue()),
-                instrument.MakePrice(row[2].DecValue()),
-                instrument.MakePrice(row[3].DecValue()),
-                instrument.MakePrice(row[4].DecValue()),
-                instrument.MakeQuantity(row[6].DecValue()),
+                instrument.MakePrice(open),
+                instrument.MakePrice(high),
+                instrument.MakePrice(low),
+                instrument.MakePrice(closePrice),
+                instrument.MakeQuantity(volume),
                 close,
                 close));
         }
@@ -189,14 +204,24 @@ public static class KrakenHistory
                     count++;
                     long openMs = candle.Long("time");
                     newest = Math.Max(newest, openMs);
+                    decimal open = candle.Dec("open");
+                    decimal high = candle.Dec("high");
+                    decimal low = candle.Dec("low");
+                    decimal closePrice = candle.Dec("close");
+                    decimal volume = candle.Dec("volume");
+                    if (open <= 0m || high <= 0m || low <= 0m || closePrice <= 0m || high < low || volume < 0m)
+                    {
+                        continue;
+                    }
+
                     UnixNanos close = new((openMs * UnixNanos.NanosPerMillisecond) + interval);
                     bars.Add(new Bar(
                         candleSeries,
-                        instrument.MakePrice(candle.Dec("open")),
-                        instrument.MakePrice(candle.Dec("high")),
-                        instrument.MakePrice(candle.Dec("low")),
-                        instrument.MakePrice(candle.Dec("close")),
-                        instrument.MakeQuantity(candle.Dec("volume")),
+                        instrument.MakePrice(open),
+                        instrument.MakePrice(high),
+                        instrument.MakePrice(low),
+                        instrument.MakePrice(closePrice),
+                        instrument.MakeQuantity(volume),
                         close,
                         close));
                 }

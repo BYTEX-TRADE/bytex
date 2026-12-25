@@ -517,4 +517,36 @@ public sealed class KrakenHistoryTests
         await Assert.ThrowsAsync<ArgumentException>(() => KrakenHistory.FetchBarsAsync(http, Futures(), ticks, null, null, 1, now));
         Assert.Equal(2, server.Requests.Count);
     }
+
+    [Fact]
+    public async Task History_bars_skip_malformed_non_positive_or_inverted_ohlc_rows_on_spot_and_futures()
+    {
+        await using LoopbackServer spotServer = new(new Routes().On("GET", "/0/public/OHLC", KrakenPayloads.Envelope("""
+            {"XXBTZUSD":[
+              [1790344800,"0","84050.0","84000.0","84020.0","84010.0","1.0",5],
+              [1790348400,"84020.0","83900.0","84050.0","84030.0","84020.0","1.0",5],
+              [1790352000,"84020.0","84050.0","84010.0","84040.0","84030.0","2.5",9]
+            ],"last":1790352000}
+            """)).Handle);
+        using KrakenHttp spotHttp = SpotHttp(spotServer);
+        IReadOnlyList<Bar> spotBars = await KrakenHistory.FetchBarsAsync(
+            spotHttp, Spot(), _spotBars, null, null, null, UnixNanos.FromSeconds(1790359200), CancellationToken.None);
+        Bar spotBar = Assert.Single(spotBars);
+        Assert.Equal((84020.0m, 84050.0m, 84010.0m, 84040.0m, 2.5m),
+            (spotBar.Open.Value, spotBar.High.Value, spotBar.Low.Value, spotBar.Close.Value, spotBar.Volume.Value));
+
+        await using LoopbackServer futServer = new(new Routes().On("GET", "/api/charts/v1/trade/PF_XBTUSD/1h", """
+            {"candles":[
+              {"time":1790344800000,"open":"0","high":"84100","low":"84000","close":"84050","volume":"1.0"},
+              {"time":1790348400000,"open":"84050","high":"83900","low":"84100","close":"84060","volume":"1.0"},
+              {"time":1790352000000,"open":"84060","high":"84120","low":"84010","close":"84100","volume":"3.0"}
+            ],"more_candles":false}
+            """).Handle);
+        using KrakenHttp futHttp = FuturesHttp(futServer);
+        IReadOnlyList<Bar> futBars = await KrakenHistory.FetchBarsAsync(
+            futHttp, Futures(), _futuresBars, null, null, null, UnixNanos.FromMilliseconds(1790359200000L), CancellationToken.None);
+        Bar futBar = Assert.Single(futBars);
+        Assert.Equal((84060m, 84120m, 84010m, 84100m, 3.0m),
+            (futBar.Open.Value, futBar.High.Value, futBar.Low.Value, futBar.Close.Value, futBar.Volume.Value));
+    }
 }
