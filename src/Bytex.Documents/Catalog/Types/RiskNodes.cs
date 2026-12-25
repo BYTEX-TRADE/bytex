@@ -957,12 +957,13 @@ internal static class RiskNodes
         {
             if (_pendingTrigger)
             {
-                _until = ctx.Index + P.Int("bars", 12);
+                // A loss seen inside a bar belongs to the bar still forming, one past the index a tick frame carries.
+                _until = (ctx.IsBarClose ? ctx.Index : ctx.Index + 1) + P.Int("bars", 12);
                 _pendingTrigger = false;
                 ctx.Emit("cooldown", $"cooling down for {P.Int("bars", 12)} bars");
             }
 
-            long left = _until is { } u ? Math.Max(0, u - ctx.Index) : 0;
+            long left = _until is { } u ? Math.Clamp(u - ctx.Index, 0, P.Int("bars", 12)) : 0;
             ctx.Set("barsLeft", (decimal)left);
             ctx.Set("ok", left == 0);
         }

@@ -369,6 +369,49 @@ public sealed class TickEvaluationTests
         Assert.Equal(30, strategy.TickFrames);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(EvaluationModes.Trade)]
+    public void A_cooldown_after_a_loss_lasts_the_same_number_of_bars_with_tick_evaluation(string? evaluation)
+    {
+        // The entry at the first close is stopped out by a trade inside the next bar. Three bars of cooldown are the
+        // closes of that bar and the two after it, so nothing may be bought again on any of the three.
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        List<IData> data =
+        [
+            Bar(instrument, candleSeries, 0, 100m, 100m, 100m, 100m),
+            Trade(instrument, 0, Minute / 4, 99m),
+            Bar(instrument, candleSeries, 1, 99m, 99m, 99m, 99m),
+            Bar(instrument, candleSeries, 2, 99m, 99m, 99m, 99m),
+            Bar(instrument, candleSeries, 3, 99m, 99m, 99m, 99m),
+        ];
+        StrategyDocument document = DocumentJson.Deserialize($$"""
+            {
+              "schemaVersion": "2.0",
+              "id": "cooldown",
+              "name": "Cooldown",
+              {{(evaluation is null ? "" : $"\"evaluation\": \"{evaluation}\",")}}
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "cool", "type": "risk.cooldown", "params": { "bars": 3 } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } },
+                { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "0.5" } }, "target": { "unit": "none" }, "trail": { "enabled": false } } }
+              ],
+              "edges": [
+                { "from": "cool:ok", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ],
+              "repeat": { "enabled": true }
+            }
+            """);
+
+        (_, DocumentStrategy strategy) = Run(document, data);
+
+        Assert.Single(strategy.Decisions, d => d.NodeId == "buy" && d.Kind == "order");
+    }
+
     // ----- what the document and the tools say -----
 
     [Fact]
