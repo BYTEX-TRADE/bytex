@@ -497,8 +497,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         Quantity filled = instrument.MakeQuantity(size);
         Price at = instrument.MakePrice(price);
-        string scope = o.Str("tradeScope");
-        LiquiditySide liquidity = scope.Equals("M", StringComparison.OrdinalIgnoreCase) || scope.Equals("maker", StringComparison.OrdinalIgnoreCase)
+        LiquiditySide liquidity = IsMakerScope(o.Str("tradeScope"))
             ? LiquiditySide.Maker
             : LiquiditySide.Taker;
 
@@ -1171,7 +1170,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 instrument.MakeQuantity(size),
                 instrument.MakePrice(price),
                 new Money(fee, feeCurrency),
-                string.Equals(x.Str("tradeScope"), "maker", StringComparison.OrdinalIgnoreCase) ? LiquiditySide.Maker : LiquiditySide.Taker,
+                IsMakerScope(x.Str("tradeScope")) ? LiquiditySide.Maker : LiquiditySide.Taker,
                 x.Ms("cTime"),
                 Clock.Timestamp,
                 Guid.NewGuid(),
@@ -1408,6 +1407,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
         return clientOid;
     }
+
+    private static bool IsMakerScope(string scope) =>
+        scope.Equals("M", StringComparison.OrdinalIgnoreCase) || scope.Equals("maker", StringComparison.OrdinalIgnoreCase);
 
     private static OrderType MapOrderType(string orderType) =>
         string.Equals(orderType, "limit", StringComparison.OrdinalIgnoreCase) ? OrderType.Limit : OrderType.Market;
