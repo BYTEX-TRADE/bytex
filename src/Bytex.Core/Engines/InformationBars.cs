@@ -72,7 +72,7 @@ public abstract class InformationBarAggregator : BarAggregator
         {
             SamplingMethod.Tick => 1m,
             SamplingMethod.Volume => size.Value,
-            _ => size.Value * Math.Abs(price.Value),
+            _ => size.Value * ValueUnit(price),
         };
 
         Builder.Update(price, size, eventTime);
