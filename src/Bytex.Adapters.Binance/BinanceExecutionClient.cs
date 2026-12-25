@@ -1177,8 +1177,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            UnixNanos updated = p.Has("updateTime") && p.Long("updateTime") > 0 ? p.Ms("updateTime") : Clock.Timestamp;
+            decimal entryPx = p.Has("entryPrice") ? p.Dec("entryPrice") : 0m;
             reports.Add(new PositionStatusReport(AccountId, posId, amount > 0m ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(Math.Abs(amount)),
-                p.Has("updateTime") ? p.Ms("updateTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, p.Has("entryPrice") ? p.Dec("entryPrice") : null));
+                updated, Clock.Timestamp, Guid.NewGuid(), null, entryPx > 0m ? entryPx : null));
         }
 
         return reports;
