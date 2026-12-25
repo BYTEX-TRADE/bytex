@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "donchian-adx-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [ { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] } ],
+  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" } ],
+  "strategies": [ { "providerId": "bytex.document", "name": "donchian-adx-breakout", "payload": { "documentPath": "./examples/community/davidxshoo-collab-donchian-adx-breakout/strategy.json", "strategyId": "donchian-adx-breakout-001" } } ],
+  "outputDirectory": "./reports"
+}
