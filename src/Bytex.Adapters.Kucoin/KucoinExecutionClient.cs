@@ -749,7 +749,9 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
         List<OrderStatusReport> reports = new();
-        foreach (string symbol in await SymbolsAsync(marketKey, ct).ConfigureAwait(false))
+        Dictionary<VenueOrderId, int> index = new();
+        IReadOnlyList<string> activeSymbols = await SymbolsAsync(marketKey, ct).ConfigureAwait(false);
+        foreach (string symbol in activeSymbols)
         {
             JsonElement data = await _http.GetSignedAsync("/api/v1/hf/orders/active", new Dictionary<string, string> { ["symbol"] = symbol }, ct).ConfigureAwait(false);
             if (data.ValueKind != JsonValueKind.Array)
@@ -759,10 +761,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
             foreach (JsonElement o in data.EnumerateArray())
             {
-                if (ParseOrder(o) is { } report)
-                {
-                    reports.Add(report);
-                }
+                Add(ParseOrder(o), historical: false);
             }
         }
 
@@ -777,14 +776,95 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             foreach (JsonElement o in items.EnumerateArray())
             {
-                if (ParseOrder(o, stopOrder: true) is { } report)
+                Add(ParseOrder(o, stopOrder: true), historical: false);
+            }
+        }
+
+        if (!openOnly)
+        {
+            IEnumerable<string> doneSymbols = marketKey is null
+                ? activeSymbols.Concat(WorkingSpotOrders().Select(o => KucoinVenue.ToRawSymbol(o.MarketKey))).Distinct(StringComparer.Ordinal)
+                : activeSymbols;
+            foreach (string symbol in doneSymbols)
+            {
+                Dictionary<string, string> doneQuery = new() { ["symbol"] = symbol, ["limit"] = "100" };
+                if (start is { } s)
                 {
-                    reports.Add(report);
+                    doneQuery["startAt"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                }
+
+                if (end is { } e)
+                {
+                    doneQuery["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                }
+
+                await foreach (JsonElement o in DoneOrderRows(doneQuery, ct).ConfigureAwait(false))
+                {
+                    Add(ParseOrder(o), historical: true);
                 }
             }
         }
 
         return reports;
+
+        void Add(OrderStatusReport? report, bool historical)
+        {
+            if (report is null || (marketKey is { } only && report.MarketKey != only))
+            {
+                return;
+            }
+
+            if (historical && ((start is { } from && report.TsLast < from) || (end is { } to && report.TsLast > to)))
+            {
+                return;
+            }
+
+            if (index.TryGetValue(report.VenueOrderId, out int existing))
+            {
+                reports[existing] = report;
+                return;
+            }
+
+            index.Add(report.VenueOrderId, reports.Count);
+            reports.Add(report);
+        }
+    }
+
+    private async IAsyncEnumerable<JsonElement> DoneOrderRows(
+        Dictionary<string, string> query, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            JsonElement data = await _http.GetSignedAsync("/api/v1/hf/orders/done", query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("items", out JsonElement items) || items.ValueKind != JsonValueKind.Array)
+            {
+                yield break;
+            }
+
+            foreach (JsonElement row in items.EnumerateArray())
+            {
+                if (seen.Add(row.Str("id")))
+                {
+                    yield return row;
+                }
+            }
+
+            if (items.GetArrayLength() < 100)
+            {
+                yield break;
+            }
+
+            string cursor = data.Str("lastId");
+            if (cursor.Length == 0 || !cursors.Add(cursor))
+            {
+                throw new InvalidOperationException("KuCoin returned a full done-orders page without an advancing cursor.");
+            }
+
+            query["lastId"] = cursor;
+        }
     }
 
     /// <summary>The venue lists open orders and fills one symbol at a time; without a symbol it is asked which symbols have open orders.</summary>

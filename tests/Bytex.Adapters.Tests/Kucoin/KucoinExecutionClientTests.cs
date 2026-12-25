@@ -871,4 +871,76 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Order_status_reports_with_openOnly_false_include_paginated_done_orders_and_filter_bounds()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        long startMs = 1_729_235_900_000L;
+        long endMs = 1_729_235_920_000L;
+        UnixNanos start = UnixNanos.FromMilliseconds(startMs);
+        UnixNanos end = UnixNanos.FromMilliseconds(endMs);
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("""
+            [{"id":"open-1","clientOid":"O-open-1","symbol":"BTC-USDT","type":"limit","side":"buy","price":"50000",
+              "size":"0.5","dealSize":"0.1","dealFunds":"5000","active":true,"cancelExist":false,"timeInForce":"GTC",
+              "createdAt":1729235901000,"lastUpdatedAt":1729235902000},
+             {"id":"raced-1","clientOid":"O-raced-1","symbol":"BTC-USDT","type":"limit","side":"buy","price":"50000",
+              "size":"0.2","dealSize":"0","dealFunds":"0","active":true,"cancelExist":false,"timeInForce":"GTC",
+              "createdAt":1729235903000,"lastUpdatedAt":1729235903000}]
+            """));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"items":[]}"""));
+        rig.Routes.On("GET", "/api/v1/hf/orders/done", r =>
+        {
+            if (r.Query("lastId") is null)
+            {
+                var firstPage = Enumerable.Range(1, 100).Select(i => new
+                {
+                    id = i == 1 ? "raced-1" : "done-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    clientOid = i == 1 ? "O-raced-1" : "O-done-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    symbol = "BTC-USDT",
+                    type = "limit",
+                    side = "buy",
+                    price = "50000",
+                    size = "0.2",
+                    dealSize = "0.2",
+                    dealFunds = "10000",
+                    active = false,
+                    cancelExist = false,
+                    timeInForce = "GTC",
+                    createdAt = startMs + 5_000,
+                    lastUpdatedAt = startMs + 6_000,
+                });
+                return StubResponse.Json(KucoinPayloads.Envelope(JsonSerializer.Serialize(new { items = firstPage, lastId = "cursor-1" })));
+            }
+
+            return StubResponse.Json(KucoinPayloads.Envelope($$"""
+                {"lastId":"cursor-2","items":[
+                    {"id":"done-101","clientOid":"O-done-101","symbol":"BTC-USDT","type":"limit","side":"sell","price":"51000",
+                     "size":"0.3","dealSize":"0","dealFunds":"0","active":false,"cancelExist":true,"timeInForce":"GTC",
+                     "createdAt":{{startMs + 7_000}},"lastUpdatedAt":{{startMs + 8_000}}},
+                    {"id":"done-out-of-range","clientOid":"O-old","symbol":"BTC-USDT","type":"limit","side":"buy","price":"49000",
+                     "size":"0.1","dealSize":"0.1","dealFunds":"4900","active":false,"cancelExist":false,"timeInForce":"GTC",
+                     "createdAt":{{startMs - 5_000}},"lastUpdatedAt":{{startMs - 1_000}}}
+                ]}
+                """));
+        });
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client
+            .GenerateOrderStatusReportsAsync(rig.Instrument.Id, start, end, openOnly: false, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        IReadOnlyList<RecordedRequest> doneRequests = rig.Server.RequestsTo("/api/v1/hf/orders/done");
+        Assert.Equal(2, doneRequests.Count);
+        Assert.Equal(startMs.ToString(System.Globalization.CultureInfo.InvariantCulture), doneRequests[0].Query("startAt"));
+        Assert.Equal(endMs.ToString(System.Globalization.CultureInfo.InvariantCulture), doneRequests[0].Query("endAt"));
+        Assert.Equal("cursor-1", doneRequests[1].Query("lastId"));
+
+        // 1 open order + 100 done orders on page 1 (raced-1 deduplicated and superseded as Filled) + 1 in-range canceled order on page 2.
+        Assert.Equal(102, reports.Count);
+        Assert.Equal(OrderStatus.PartiallyFilled, reports.Single(r => r.VenueOrderId == new VenueOrderId("open-1")).OrderStatus);
+        Assert.Equal(OrderStatus.Filled, reports.Single(r => r.VenueOrderId == new VenueOrderId("raced-1")).OrderStatus);
+        Assert.Equal(OrderStatus.Canceled, reports.Single(r => r.VenueOrderId == new VenueOrderId("done-101")).OrderStatus);
+        Assert.DoesNotContain(reports, r => r.VenueOrderId == new VenueOrderId("done-out-of-range"));
+    }
 }
