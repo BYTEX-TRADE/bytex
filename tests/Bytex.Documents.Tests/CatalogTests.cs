@@ -68,6 +68,29 @@ public class CatalogTests
         Assert.Single(catalog.Types);
     }
 
+    [Fact]
+    public void Register_refuses_blank_type_and_blank_or_duplicate_port_or_param_names()
+    {
+        NodeCatalog catalog = new();
+
+        NodeTypeDescriptor Base(string type = "acme.test") => new()
+        {
+            Type = type,
+            Kind = NodeKind.Custom,
+            DisplayName = "Test",
+            FaceTemplate = "Test",
+            Outputs = [new PortSpec("out", ValueKind.Bool)],
+        };
+
+        Assert.Throws<ArgumentException>(() => catalog.Register(Base("")));
+        Assert.Throws<ArgumentException>(() => catalog.Register(Base("   ")));
+        Assert.Throws<ArgumentException>(() => catalog.Register(Base() with { Inputs = [new PortSpec(" ", ValueKind.Series)] }));
+        Assert.Throws<ArgumentException>(() => catalog.Register(Base() with { Inputs = [new PortSpec("x", ValueKind.Series), new PortSpec("x", ValueKind.Series)] }));
+        Assert.Throws<ArgumentException>(() => catalog.Register(Base() with { Outputs = [new PortSpec("out", ValueKind.Bool), new PortSpec("out", ValueKind.Series)] }));
+        Assert.Throws<ArgumentException>(() => catalog.Register(Base() with { Params = [new ParamSpec { Name = "p", Type = ParamType.Int, Default = "1" }, new ParamSpec { Name = "p", Type = ParamType.Int, Default = "2" }] }));
+        Assert.Empty(catalog.Types);
+    }
+
     [Theory]
     // A number is a number, whatever it measures.
     [InlineData(ValueKind.Series, ValueKind.Price, true)]

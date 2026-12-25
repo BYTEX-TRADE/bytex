@@ -266,12 +266,33 @@ public sealed class NodeCatalog
     public void Register(NodeTypeDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.Type, nameof(descriptor));
+        EnsureUniqueNames(descriptor.Type, "input", descriptor.Inputs.Select(p => p.Name));
+        EnsureUniqueNames(descriptor.Type, "output", descriptor.Outputs.Select(p => p.Name));
+        EnsureUniqueNames(descriptor.Type, "parameter", descriptor.Params.Select(p => p.Name));
         if (_types.ContainsKey(descriptor.Type))
         {
             throw new InvalidOperationException($"Node type '{descriptor.Type}' is already registered.");
         }
 
         _types[descriptor.Type] = descriptor;
+    }
+
+    private static void EnsureUniqueNames(string type, string kind, IEnumerable<string> names)
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (string name in names)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException($"Node type '{type}' has a blank {kind} name.", "descriptor");
+            }
+
+            if (!seen.Add(name))
+            {
+                throw new ArgumentException($"Node type '{type}' declares duplicate {kind} '{name}'.", "descriptor");
+            }
+        }
     }
 
     /// <summary>Exports the catalog as JSON for the builder palette and the AI tools.</summary>
