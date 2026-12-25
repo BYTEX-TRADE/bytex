@@ -76,6 +76,8 @@ public sealed class RedisCacheDatabase : ICacheDatabase, IDisposable
     private static void Validate(RedisCacheConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.ConnectionString, nameof(config.ConnectionString));
+        ArgumentOutOfRangeException.ThrowIfNegative(config.Database, nameof(config.Database));
         CheckPart(config.KeyPrefix, nameof(config.KeyPrefix));
         CheckPart(config.ModuleHostId, nameof(config.ModuleHostId));
 
