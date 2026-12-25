@@ -892,14 +892,17 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             // The trade's time is in fractional seconds, as it is on the public endpoint.
             UnixNanos ts = new((long)(t.Dec("time") * UnixNanos.NanosPerSecond));
             if ((start.HasValue && ts < start.Value) || (end.HasValue && ts > end.Value)) { continue; }
+            decimal vol = t.Dec("vol");
+            decimal price = t.Dec("price");
+            if (vol <= 0m || price <= 0m) { continue; }
             fills.Add(new FillReport(
                 AccountId,
                 instrument.Id,
                 orderId,
                 new TradeId(trade.Name),
                 t.Str("type") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                instrument.MakeQuantity(t.Dec("vol")),
-                instrument.MakePrice(t.Dec("price")),
+                instrument.MakeQuantity(vol),
+                instrument.MakePrice(price),
                 new Money(t.Dec("fee"), instrument.QuoteCurrency),
                 (t.Has("maker") ? t.Bool("maker") : t.Str("ordertype") == "limit") ? LiquiditySide.Maker : LiquiditySide.Taker,
                 ts,

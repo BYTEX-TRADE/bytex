@@ -911,8 +911,15 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            Quantity size = instrument.MakeQuantity(f.Dec("size"));
-            Price price = instrument.MakePrice(f.Dec("price"));
+            decimal rawSize = f.Dec("size");
+            decimal rawPrice = f.Dec("price");
+            if (rawSize <= 0m || rawPrice <= 0m)
+            {
+                continue;
+            }
+
+            Quantity size = instrument.MakeQuantity(rawSize);
+            Price price = instrument.MakePrice(rawPrice);
             LiquiditySide liquidity = f.Str("fillType").Contains("maker", StringComparison.OrdinalIgnoreCase)
                 ? LiquiditySide.Maker
                 : LiquiditySide.Taker;

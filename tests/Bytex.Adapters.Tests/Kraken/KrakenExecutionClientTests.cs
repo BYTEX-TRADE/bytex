@@ -1141,4 +1141,32 @@ public sealed class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Fact]
+    public async Task Rest_fill_reports_skip_rows_with_non_positive_quantity_or_price_on_spot_and_futures()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        spot.Routes.On("POST", "/0/private/TradesHistory", KrakenPayloads.Envelope("""
+            {"trades":{
+              "T-ZERO-VOL":{"ordertxid":"O1","pair":"XXBTZUSD","time":1790359841.1,"type":"buy","ordertype":"limit","price":"50000.0","cost":"0","fee":"0","vol":"0"},
+              "T-ZERO-PX":{"ordertxid":"O1","pair":"XXBTZUSD","time":1790359842.1,"type":"buy","ordertype":"limit","price":"0","cost":"0","fee":"0","vol":"0.5"},
+              "T-OK":{"ordertxid":"O1","pair":"XXBTZUSD","time":1790359843.1,"type":"buy","ordertype":"limit","price":"50000.0","cost":"25000.0","fee":"40.0","vol":"0.5"}
+            },"count":3}
+            """));
+
+        FillReport spotFill = Assert.Single(await spot.Client.GenerateFillReportsAsync(_btc, null, null, null, CancellationToken.None));
+        Assert.Equal(("T-OK", 0.5m, 50_000m), (spotFill.TradeId.Value, spotFill.LastQty.Value, spotFill.LastPx.Value));
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        futures.Routes.On("GET", "/derivatives/api/v3/fills", _ => StubResponse.Json("""
+            {"result":"success","fills":[
+              {"fill_id":"F-ZERO-SZ","order_id":"O2","cliOrdId":"C2","symbol":"PF_XBTUSD","side":"buy","size":0,"price":84000,"fillType":"maker","fillTime":"2026-09-25T18:00:01.000Z"},
+              {"fill_id":"F-ZERO-PX","order_id":"O2","cliOrdId":"C2","symbol":"PF_XBTUSD","side":"buy","size":0.0006,"price":0,"fillType":"maker","fillTime":"2026-09-25T18:00:02.000Z"},
+              {"fill_id":"F-OK","order_id":"O2","cliOrdId":"C2","symbol":"PF_XBTUSD","side":"buy","size":0.0006,"price":84000,"fillType":"maker","fillTime":"2026-09-25T18:00:03.000Z"}
+            ],"serverTime":"2026-09-25T18:00:04.000Z"}
+            """));
+
+        FillReport futFill = Assert.Single(await futures.Client.GenerateFillReportsAsync(_perp, null, null, null, CancellationToken.None));
+        Assert.Equal(("F-OK", 0.0006m, 84_000m), (futFill.TradeId.Value, futFill.LastQty.Value, futFill.LastPx.Value));
+    }
 }
