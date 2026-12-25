@@ -1317,12 +1317,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private void ReconcileTrade(Order order, FillReport fill)
     {
-        if (fill.MarketKey != order.MarketKey || fill.OrderSide != order.Side ||
+        if (fill.LastQty.Value <= 0m || fill.MarketKey != order.MarketKey || fill.OrderSide != order.Side ||
             (order.AccountId is { } account && account != fill.AccountId) ||
             (order.VenueOrderId is { } venue && venue != fill.VenueOrderId) ||
             AlreadyApplied(order, fill.TradeId))
         {
             return;
+        }
+
+        if (order.Status == OrderStatus.Released)
+        {
+            Process(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                fill.AccountId, Guid.NewGuid(), fill.EventTime, Clock.Timestamp));
         }
 
         Currency quote = _cache.Instrument(order.MarketKey)?.QuoteCurrency ?? fill.Commission.Currency;
