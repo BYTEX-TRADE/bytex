@@ -574,7 +574,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             : row.Has("equity") ? row.Dec("equity")
             : available + row.Dec("frozen") + row.Dec("locked");
 
-        return AccountBalance.Of(new Money(total, currency), new Money(Math.Max(0m, total - available), currency));
+        return AccountBalance.Of(new Money(total, currency), new Money(Math.Clamp(total - available, 0m, Math.Max(0m, total)), currency));
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
