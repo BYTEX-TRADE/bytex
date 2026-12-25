@@ -692,4 +692,57 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Rest_fill_reports_prefer_fee_type_over_ambiguous_liquidity_on_spot_and_futures()
+    {
+        await using Rig futures = await new Rig().ConnectAsync();
+        futures.Routes.On("GET", "/api/v1/fills", KucoinPayloads.Envelope("""
+            {"items":[
+              {"symbol":"XBTUSDTM","tradeId":"t-1","orderId":"o-1","side":"buy","size":10,"price":"84117","fee":"0.1","feeCurrency":"USDT","liquidity":"taker","feeType":"makerFee","tradeTime":1729177117878000000},
+              {"symbol":"XBTUSDTM","tradeId":"t-2","orderId":"o-2","side":"sell","size":10,"price":"84117","fee":"0.3","feeCurrency":"USDT","liquidity":"maker","feeType":"takerFee","tradeTime":1729177117879000000}
+            ]}
+            """));
+
+        IReadOnlyList<FillReport> futFills = await futures.Client.GenerateFillReportsAsync(futures.Contract.Id, null, null, null, CancellationToken.None);
+        Assert.Equal([LiquiditySide.Maker, LiquiditySide.Taker], futFills.Select(f => f.LiquiditySide));
+
+        LoopbackServer? spotServer = null;
+        Routes spotRoutes = new Routes()
+            .On("GET", "/api/v2/symbols", KucoinPayloads.Symbols)
+            .On("POST", "/api/v1/bullet-private", _ => StubResponse.Json(KucoinPayloads.Bullet(spotServer!.WsBase, "spot-token")))
+            .On("GET", "/api/v1/accounts", KucoinPayloads.Accounts)
+            .On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""
+                {"items":[
+                  {"symbol":"BTC-USDT","tradeId":"s-1","orderId":"so-1","side":"buy","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"taker","feeType":"makerFee","createdAt":1729577515473},
+                  {"symbol":"BTC-USDT","tradeId":"s-2","orderId":"so-2","side":"sell","size":"0.1","price":"50000","fee":"5","feeCurrency":"USDT","liquidity":"maker","feeType":"takerFee","createdAt":1729577515474}
+                ],"lastId":2}
+                """));
+        await using LoopbackServer server = spotServer = new LoopbackServer(spotRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinExecutionClient spot = new(new ClientId("KUCOIN"), new KucoinExecutionClientConfig
+        {
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            ApiPassphrase = Passphrase,
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingExecutionSink spotSink = new();
+            spot.AttachSink(spotSink);
+            await spot.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession spotSession = await server.NextSessionAsync();
+            await spotSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            IReadOnlyList<FillReport> spotFills = await spot.GenerateFillReportsAsync(MarketKey.Parse("bx-market:v2/KUCOIN/BTC-USDT"), null, null, null, CancellationToken.None);
+            Assert.Equal([LiquiditySide.Maker, LiquiditySide.Taker], spotFills.Select(f => f.LiquiditySide));
+        }
+        finally
+        {
+            await spot.DisconnectAsync(CancellationToken.None);
+            spot.Dispose();
+        }
+    }
 }
