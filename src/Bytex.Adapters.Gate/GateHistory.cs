@@ -133,6 +133,10 @@ public static class GateHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+        if (candleSeries.MarketKey != instrument.Id)
+        {
+            throw new ArgumentException("The candle series must belong to the supplied instrument.", nameof(candleSeries));
+        }
 
         long interval = candleSeries.Spec.IntervalNanos;
         if (interval <= 0)

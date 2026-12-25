@@ -220,6 +220,22 @@ public sealed class GateHistoryTests
     }
 
     [Fact]
+    public async Task Bitcoin_history_cannot_use_the_contract_multiplier_of_a_different_market()
+    {
+        const string path = "/api/v4/futures/usdt/candlesticks";
+        await using LoopbackServer server = new(new Routes().On("GET", path, GatePayloads.FuturesCandles).Handle);
+        using GateHttp http = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = server.HttpBase });
+        Instrument aria = Derivative("ARIA_USDT", 100m);
+        CandleSeries btc = CandleSeriesFor(Derivative());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => GateHistory.FetchBarsAsync(
+            http, aria, btc, UnixNanos.FromSeconds(FirstOpen), UnixNanos.FromSeconds(FirstOpen + (5 * Minute)),
+            null, UnixNanos.FromSeconds(FirstOpen + (6 * Minute))));
+
+        Assert.Empty(server.RequestsTo(path));
+    }
+
+    [Fact]
     public async Task A_contract_with_a_different_multiplier_converts_by_its_own()
     {
         // The conversion is per instrument and not per venue: the family's multipliers run from 0.0001 to 10000000.
