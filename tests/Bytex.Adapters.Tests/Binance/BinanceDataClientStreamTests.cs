@@ -484,6 +484,19 @@ public sealed class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task Trade_stream_skips_nonpositive_price_and_size_ticks()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot);
+
+        await rig.Session.SendTextAsync("""{"stream":"btcusdt@trade","data":{"e":"trade","E":1672515782136,"s":"BTCUSDT","t":101,"p":"0","q":"0.10000","T":1672515782136,"m":false}}""");
+        await rig.Session.SendTextAsync("""{"stream":"btcusdt@trade","data":{"e":"trade","E":1672515782137,"s":"BTCUSDT","t":102,"p":"25000.00","q":"0","T":1672515782137,"m":true}}""");
+        await rig.Session.SendTextAsync(BinancePayloads.SpotTradeBuyerIsTaker);
+
+        TradeTick first = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(new TradeId("12346"), first.TradeId);
+    }
+
+    [Fact]
     public async Task Stream_data_for_a_dated_futures_contract_is_published_under_its_dated_market_key()
     {
         await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.UsdMFutures);
