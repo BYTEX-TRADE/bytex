@@ -131,4 +131,23 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Scale_out_clamps_fraction_bounds_and_avoids_quantity_overflow()
+    {
+        using NodeHarness neg = new();
+        neg.Open(2m, 100m);
+        neg.Eval(neg.Create("act.scaleOut", new { fraction = -25m }), 1, new() { ["trigger"] = true });
+        Assert.Empty(neg.Orders);
+
+        using NodeHarness over = new();
+        over.Open(2m, 100m);
+        over.Eval(over.Create("act.scaleOut", new { fraction = 150m }), 1, new() { ["trigger"] = true });
+        Assert.Equal(2m, Assert.Single(over.Orders).Quantity.Value);
+
+        using NodeHarness big = new();
+        big.Open(5e27m, 0.01m);
+        big.Eval(big.Create("act.scaleOut", new { fraction = 50m }), 1, new() { ["trigger"] = true });
+        Assert.Equal(2.5e27m, Assert.Single(big.Orders).Quantity.Value);
+    }
 }

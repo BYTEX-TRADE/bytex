@@ -1563,7 +1563,8 @@ internal static class ActionNodes
                 Core.Model.Positions.Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
                 if (position is not null)
                 {
-                    Quantity quantity = instrument.MakeQuantity(position.Quantity.Value * P.Dec("fraction", 50m) / 100m);
+                    decimal fraction = Math.Clamp(P.Dec("fraction", 50m), 0m, 100m);
+                    Quantity quantity = instrument.MakeQuantity(position.Quantity.Value / 100m * fraction);
                     if (quantity.Value > 0m)
                     {
                         MarketOrder order = Services.OrderFactory.Market(instrument.Id, position.IsLong ? OrderSide.Sell : OrderSide.Buy, quantity, reduceOnly: true, tags: ["node:" + NodeId]);
