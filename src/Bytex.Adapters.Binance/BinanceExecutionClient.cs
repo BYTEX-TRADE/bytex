@@ -786,6 +786,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "A Binance amendment requires a price or quantity change", Clock.Timestamp);
+            return;
+        }
+
         Quantity quantity = command.Quantity ?? order.Quantity;
         decimal remaining = quantity.Value - order.FilledQuantity.Value;
         if (remaining <= 0m)
