@@ -288,4 +288,17 @@ public class InstrumentTests
 
         Assert.Equal(new Money(0.0015m, Currencies.BTC), commission);
     }
+
+    [Fact]
+    public void Inverse_notional_and_margin_reject_non_positive_price_when_settling_in_base()
+    {
+        CryptoPerpetual inverse = XbtUsdInverse();
+        Quantity contracts = Quantity.Parse("100000");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => inverse.NotionalValue(contracts, Price.Zero(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inverse.NotionalValue(contracts, Price.Parse("-10.0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inverse.CalculateInitialMargin(contracts, Price.Zero(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inverse.CalculateCommission(contracts, Price.Zero(1), LiquiditySide.Taker));
+        Assert.Equal(new Money(100_000m, Currencies.USD), inverse.NotionalValue(contracts, Price.Zero(1), useQuoteForInverse: true));
+    }
 }
