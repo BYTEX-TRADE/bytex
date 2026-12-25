@@ -175,4 +175,29 @@ public sealed class NodeLevelsTests
         Assert.Throws<ArgumentException>(() => levels.Ensure("  "));
         Assert.Throws<ArgumentNullException>(() => levels.Ensure(null!));
     }
+
+    [Fact]
+    public void Loading_non_array_state_clears_existing_levels()
+    {
+        NodeLevels levels = new();
+        levels.Ensure("1").Price = 50_000m;
+
+        using JsonDocument doc = JsonDocument.Parse("null");
+        levels.Load(doc.RootElement);
+
+        Assert.Equal(0, levels.Count);
+    }
+
+    [Fact]
+    public void Loading_skips_entries_with_blank_or_whitespace_keys()
+    {
+        NodeLevels levels = new();
+        using JsonDocument doc = JsonDocument.Parse("""[{"key":"","price":1},{"key":"   ","price":2},{"key":"3","price":42}]""");
+
+        levels.Load(doc.RootElement);
+
+        NodeLevel only = Assert.Single(levels.All);
+        Assert.Equal("3", only.Key);
+        Assert.Equal(42m, only.Price);
+    }
 }
