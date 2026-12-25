@@ -362,6 +362,37 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Vortex over the last <paramref name="period"/> transitions: VI+ = sum(|high - previous low|) / sum(TR) and
+    /// VI- = sum(|low - previous high|) / sum(TR), summed afresh from the bars for every index. Defined from bar
+    /// index <paramref name="period"/> (0-based), which completes <paramref name="period"/> transitions after
+    /// the reference bar; a full window with zero summed true range is reported as (0, 0).
+    /// </summary>
+    public static (decimal?[] Positive, decimal?[] Negative) Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] positive = new decimal?[bars.Count];
+        decimal?[] negative = new decimal?[bars.Count];
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal tr = 0m;
+            decimal vmPlus = 0m;
+            decimal vmMinus = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                decimal previousClose = bars[j - 1].Close;
+                decimal range = Math.Max(bars[j].High - bars[j].Low,
+                    Math.Max(Math.Abs(bars[j].High - previousClose), Math.Abs(bars[j].Low - previousClose)));
+                tr += range;
+                vmPlus += Math.Abs(bars[j].High - bars[j - 1].Low);
+                vmMinus += Math.Abs(bars[j].Low - bars[j - 1].High);
+            }
+
+            positive[i] = tr == 0m ? 0m : vmPlus / tr;
+            negative[i] = tr == 0m ? 0m : vmMinus / tr;
+        }
+
+        return (positive, negative);
+    }
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

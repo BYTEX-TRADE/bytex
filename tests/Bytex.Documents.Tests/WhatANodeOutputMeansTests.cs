@@ -62,6 +62,9 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.rsi", "value", PortUnit.Percent)]
     [InlineData("ind.adx", "value", PortUnit.Percent)]
     [InlineData("ind.macd", "histogram", PortUnit.Unbounded)]
+    [InlineData("ind.vortex", "plus", PortUnit.Ratio)]
+    [InlineData("ind.vortex", "minus", PortUnit.Ratio)]
+    [InlineData("ind.vortex", "value", PortUnit.Ratio)]
     [InlineData("ind.obv", "value", PortUnit.Unbounded)]
     [InlineData("ind.atr", "value", PortUnit.Unbounded)]
     public void An_output_declares_the_unit_it_actually_has(string type, string port, PortUnit expected)
