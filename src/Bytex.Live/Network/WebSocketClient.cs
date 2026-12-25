@@ -89,11 +89,17 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
 
             _cts?.Cancel();
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            await OpenSocketAsync(_cts.Token, isReconnect: false).ConfigureAwait(false);
-            _receiveLoop = Task.Run(() => ReceiveLoopAsync(_cts.Token), CancellationToken.None);
-            _sendLoop = Task.Run(() => SendLoopAsync(_cts.Token), CancellationToken.None);
-            _pingLoop = Task.Run(() => PingLoopAsync(_cts.Token), CancellationToken.None);
+            if (_sendLoop is not null) { await _sendLoop.ConfigureAwait(false); }
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            CancellationToken lifetime = _cts.Token;
+            using (CancellationTokenSource attempt = CancellationTokenSource.CreateLinkedTokenSource(lifetime, ct))
+            {
+                await OpenSocketAsync(attempt.Token, isReconnect: false).ConfigureAwait(false);
+            }
+            _receiveLoop = Task.Run(() => ReceiveLoopAsync(lifetime), CancellationToken.None);
+            _sendLoop = Task.Run(() => SendLoopAsync(lifetime), CancellationToken.None);
+            _pingLoop = Task.Run(() => PingLoopAsync(lifetime), CancellationToken.None);
         }
         finally
         {
@@ -104,21 +110,32 @@ public sealed class WebSocketClient : IAsyncDisposable
     private async Task OpenSocketAsync(CancellationToken ct, bool isReconnect)
     {
         ClientWebSocket socket = new();
-        foreach ((string key, string value) in _config.Headers)
+        try
         {
-            socket.Options.SetRequestHeader(key, value);
-        }
+            foreach ((string key, string value) in _config.Headers)
+            {
+                socket.Options.SetRequestHeader(key, value);
+            }
 
-        socket.Options.KeepAliveInterval = _config.PingInterval;
-        Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
-        await socket.ConnectAsync(url, ct).ConfigureAwait(false);
-        _socket = socket;
-        _reconnectAttempts = 0;
-        // Without the query: it may carry a connection token.
-        _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
-        if (OnConnected is { } handler)
+            socket.Options.KeepAliveInterval = _config.PingInterval <= TimeSpan.Zero ? Timeout.InfiniteTimeSpan : _config.PingInterval;
+            Uri url = _config.UrlProvider is { } provider ? await provider(ct).ConfigureAwait(false) : _config.Url;
+            await socket.ConnectAsync(url, ct).ConfigureAwait(false);
+            _socket = socket;
+            // Without the query: it may carry a connection token.
+            _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
+            if (OnConnected is { } handler)
+            {
+                await handler(isReconnect).ConfigureAwait(false);
+            }
+
+            ct.ThrowIfCancellationRequested();
+            _reconnectAttempts = 0;
+        }
+        catch
         {
-            await handler(isReconnect).ConfigureAwait(false);
+            Interlocked.CompareExchange(ref _socket, null, socket);
+            socket.Dispose();
+            throw;
         }
     }
 
@@ -146,41 +163,51 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     public void SendBinary(byte[] payload) => _outbound.Writer.TryWrite((payload, WebSocketMessageType.Binary));
 
-    private async Task SendLoopAsync(CancellationToken ct)
+    private Task SendLoopAsync(CancellationToken ct) => DrainAsync(_outbound.Reader, SendFrameAsync, ct);
+
+    private async Task<bool> SendFrameAsync(byte[] payload, WebSocketMessageType type, CancellationToken ct)
+    {
+        if (_socket is not { State: WebSocketState.Open } socket) { return false; }
+        await socket.SendAsync(payload, type, endOfMessage: true, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    internal async Task DrainAsync(ChannelReader<(byte[] Payload, WebSocketMessageType Type)> outgoing,
+        Func<byte[], WebSocketMessageType, CancellationToken, Task<bool>> send, CancellationToken ct)
     {
         try
         {
-            await foreach ((byte[] payload, WebSocketMessageType type) in _outbound.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            // The single sender owns the head until the socket accepts it.
+            // A disconnect must not rotate it behind the next subscription.
+            while (await outgoing.WaitToReadAsync(ct).ConfigureAwait(false))
             {
-                ClientWebSocket? socket = _socket;
-                if (socket is not { State: WebSocketState.Open })
-                {
-                    // Re-queue and wait for reconnection.
-                    _outbound.Writer.TryWrite((payload, type));
-                    await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
-                    continue;
-                }
-
+                ct.ThrowIfCancellationRequested();
+                if (!outgoing.TryPeek(out var frame)) { continue; }
                 try
                 {
-                    await socket.SendAsync(payload, type, endOfMessage: true, ct).ConfigureAwait(false);
+                    if (await send(frame.Payload, frame.Type, ct).ConfigureAwait(false))
+                    {
+                        outgoing.TryRead(out _);
+                        continue;
+                    }
                 }
-                catch (WebSocketException e)
+                catch (Exception e) when (e is WebSocketException or InvalidOperationException or IOException
+                    || e is OperationCanceledException && !ct.IsCancellationRequested)
                 {
-                    _log.LogWarning(e, "WebSocket send failed; message re-queued");
-                    _outbound.Writer.TryWrite((payload, type));
-                    await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
+                    _log.LogWarning(e, "WebSocket send interrupted, retaining the frame for retry");
                 }
+
+                await Task.Delay(CloseSettle, ct).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
     }
 
     private async Task PingLoopAsync(CancellationToken ct)
     {
-        if (_config.PingMessage is null)
+        if (_config.PingMessage is null || _config.PingInterval <= TimeSpan.Zero)
         {
             return;
         }
@@ -230,17 +257,24 @@ public sealed class WebSocketClient : IAsyncDisposable
                 }
                 while (!result.EndOfMessage);
 
-                byte[] payload = accumulator.ToArray();
-                if (result.MessageType == WebSocketMessageType.Text)
+                try
                 {
-                    if (OnText is { } onText)
+                    byte[] payload = accumulator.ToArray();
+                    if (result.MessageType == WebSocketMessageType.Text)
                     {
-                        await onText(Encoding.UTF8.GetString(payload)).ConfigureAwait(false);
+                        if (OnText is { } onText)
+                        {
+                            await onText(Encoding.UTF8.GetString(payload)).ConfigureAwait(false);
+                        }
+                    }
+                    else if (OnBinary is { } onBinary)
+                    {
+                        await onBinary(payload).ConfigureAwait(false);
                     }
                 }
-                else if (OnBinary is { } onBinary)
+                catch (Exception e) when (!ct.IsCancellationRequested)
                 {
-                    await onBinary(payload).ConfigureAwait(false);
+                    _log.LogError(e, "WebSocket message handler failed");
                 }
             }
             catch (OperationCanceledException)
@@ -252,10 +286,17 @@ public sealed class WebSocketClient : IAsyncDisposable
                 _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
                 if (OnDisconnected is { } onDisconnected)
                 {
-                    await onDisconnected(e.Message).ConfigureAwait(false);
+                    try
+                    {
+                        await onDisconnected(e.Message).ConfigureAwait(false);
+                    }
+                    catch (Exception callbackError)
+                    {
+                        _log.LogError(callbackError, "WebSocket disconnect handler failed");
+                    }
                 }
 
-                await ReconnectAsync(ct).ConfigureAwait(false);
+                await ReconnectAsync(socket, ct).ConfigureAwait(false);
             }
             catch (Exception e)
             {
@@ -264,15 +305,21 @@ public sealed class WebSocketClient : IAsyncDisposable
         }
     }
 
-    private async Task ReconnectAsync(CancellationToken ct)
+    private async Task ReconnectAsync(ClientWebSocket failed, CancellationToken ct)
     {
-        _socket?.Dispose();
-        _socket = null;
+        // A disconnect handler can open a replacement before returning or throwing.
+        // This receive loop owns only the socket on which its read failed.
+        ClientWebSocket? current = Interlocked.CompareExchange(ref _socket, null, failed);
+        failed.Dispose();
+        if (!ReferenceEquals(current, failed)) { return; }
+
         while (!ct.IsCancellationRequested && _reconnectAttempts < _config.MaxReconnectAttempts)
         {
             _reconnectAttempts++;
-            double factor = Math.Min(Math.Pow(2, _reconnectAttempts - 1), _config.MaxReconnectDelay / _config.ReconnectDelay);
-            TimeSpan delay = TimeSpan.FromMilliseconds(_config.ReconnectDelay.TotalMilliseconds * factor) + TimeSpan.FromMilliseconds(Random.Shared.Next(0, 250));
+            double backoff = _config.ReconnectDelay <= TimeSpan.Zero
+                ? 0
+                : _config.ReconnectDelay.TotalMilliseconds * Math.Pow(2, _reconnectAttempts - 1);
+            TimeSpan delay = TimeSpan.FromMilliseconds(Math.Min(backoff, _config.MaxReconnectDelay.TotalMilliseconds) + Random.Shared.Next(0, 250));
             _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", _config.Url, delay, _reconnectAttempts);
             try
             {
@@ -280,7 +327,7 @@ public sealed class WebSocketClient : IAsyncDisposable
                 await OpenSocketAsync(ct, isReconnect: true).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 return;
             }
