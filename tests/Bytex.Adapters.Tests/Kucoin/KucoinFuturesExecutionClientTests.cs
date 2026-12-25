@@ -692,4 +692,42 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Duplicate_cancel_frames_on_closed_orders_and_stops_are_ignored()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        // 1) Regular limit order already Canceled receives a redelivered "canceled" orderChange frame.
+        var lim = rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.01m), rig.Px(80_000m));
+        TrackedOrders.Accept(lim, rig.Client.AccountId, "5001");
+        lim.Apply(new OrderCanceled(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id,
+            lim.ClientOrderId, new VenueOrderId("5001"), rig.Client.AccountId,
+            Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(lim);
+
+        // 2) Stop order already Canceled receives a redelivered "cancel" advancedOrders frame.
+        var stop = rig.Orders.StopMarket(rig.Contract.Id, OrderSide.Sell, rig.Qty(0.01m), rig.Px(75_000m));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "5002");
+        stop.Apply(new OrderCanceled(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id,
+            stop.ClientOrderId, new VenueOrderId("5002"), rig.Client.AccountId,
+            Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(stop);
+
+        // 3) Sentinel live order to synchronize stream processing without arbitrary delays.
+        var sentinel = rig.Track(rig.Orders.Market(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.01m)));
+
+        await rig.Session.SendTextAsync(
+            """{"topic":"/contractMarket/tradeOrders","type":"message","subject":"orderChange","data":{"symbol":"XBTUSDTM","orderType":"limit","side":"buy","orderId":"5001","clientOid":"OID","type":"canceled","status":"done","ts":1729177117878000000}}"""
+                .Replace("OID", lim.ClientOrderId.Value, StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(
+            """{"topic":"/contractMarket/advancedOrders","type":"message","data":{"type":"cancel","orderId":"5002","ts":1729177117879000000}}""");
+        await rig.Session.SendTextAsync(Match(sentinel.ClientOrderId, "10", "sync-1"));
+
+        var filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(sentinel.ClientOrderId, filled.ClientOrderId);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
+    }
 }
