@@ -469,6 +469,21 @@ public sealed class BybitDataClientTests
         Assert.Equal(3, rig.Server.RequestsTo("/v5/market/funding/history").Count);
     }
 
+    [Fact]
+    public async Task Funding_history_short_circuits_nonpositive_limit_without_http_calls()
+    {
+        await using Rig rig = new(fundingAtVenue: 5);
+
+        DataResponse zero = await rig.RequestAsync(Commands.RequestFundingRates(_perp, null, null, 0));
+        DataResponse negative = await rig.RequestAsync(Commands.RequestFundingRates(_perp, null, null, -5));
+
+        Assert.False(zero.IsError);
+        Assert.Empty(zero.Data);
+        Assert.False(negative.IsError);
+        Assert.Empty(negative.Data);
+        Assert.Empty(rig.Server.RequestsTo("/v5/market/funding/history"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
