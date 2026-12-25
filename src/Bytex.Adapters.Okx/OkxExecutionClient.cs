@@ -995,7 +995,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             }
 
             decimal contracts = p.Dec("pos");
-            UnixNanos ts = p.Filled("uTime") ? p.Ms("uTime") : Clock.Timestamp;
+            UnixNanos ts = p.Long("uTime") > 0 ? p.Ms("uTime") : Clock.Timestamp;
             if (contracts == 0m)
             {
                 // Flat is still a position the venue lists, and reporting it keeps reconciliation able to close one
@@ -1025,7 +1025,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null,
-                p.Filled("avgPx") ? p.Dec("avgPx") : null));
+                p.Filled("avgPx") && p.Dec("avgPx") > 0m ? p.Dec("avgPx") : null));
         }
 
         return reports;

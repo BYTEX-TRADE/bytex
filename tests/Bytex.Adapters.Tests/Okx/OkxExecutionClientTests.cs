@@ -856,6 +856,23 @@ public sealed class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task Position_report_with_zero_utime_and_zero_avg_px_falls_back_cleanly()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", PositionsPath, OkxPayloads.Envelope("""
+            [{"instType":"SWAP","instId":"BTC-USDT-SWAP","mgnMode":"cross","posSide":"net","pos":"100","avgPx":"0","uTime":"0"}]
+            """));
+
+        PositionStatusReport report = Assert.Single(await rig.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout));
+
+        Assert.Equal(TestTradingRuntime.Now, report.TsLast);
+        Assert.Null(report.AvgPxOpen);
+    }
+
+    [Fact]
     public async Task A_spot_client_asks_for_no_positions_because_a_cash_account_holds_none()
     {
         // Asking anyway would return this unified account's DERIVATIVE positions, which belong to another client -
