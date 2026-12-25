@@ -173,6 +173,86 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: volume-weighted closing pressure over a rolling bar window.
+///
+/// <para>
+/// Each bar contributes its volume signed by where the close sits in the bar's range:
+/// <c>volume * (2 * close - high - low) / (high - low)</c>. The value is the signed sum over the
+/// window divided by the window's total volume, so it lies between -1 (every close on its low)
+/// and 1 (every close on its high) for bars whose close is inside their range. A zero-range bar
+/// has no closing pressure to sign, so it contributes zero signed volume while its volume still
+/// counts in the denominator. A window whose total volume is zero reports 0: no volume traded,
+/// so there is no pressure either way, rather than an undefined ratio.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _signedVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signedVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _signedVolume.Capacity;
+
+    /// <summary>Value from -1 to 1 when each close lies within its bar's range.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal range = bar.High.Value - bar.Low.Value;
+        decimal signed = range == 0m
+            ? 0m
+            : bar.Volume.Value * (2m * bar.Close.Value - bar.High.Value - bar.Low.Value) / range;
+        _signedVolume.Add(signed);
+        _volume.Add(bar.Volume.Value);
+        HasInputs = true;
+
+        if (!_signedVolume.IsFull)
+        {
+            return;
+        }
+
+        // Recompute from the active samples, as MoneyFlowIndex does: subtracting expired,
+        // rounded amounts can otherwise leave a residual after the window has moved on.
+        decimal signedTotal = 0m;
+        decimal volumeTotal = 0m;
+        for (int i = 0; i < Period; i++)
+        {
+            signedTotal += _signedVolume[i];
+            volumeTotal += _volume[i];
+        }
+
+        Value = volumeTotal == 0m ? 0m : signedTotal / volumeTotal;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("A chaikin money flow is range, close and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("A chaikin money flow needs bar volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("A chaikin money flow is built from bars, whose volume is the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _signedVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
