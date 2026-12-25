@@ -123,9 +123,10 @@ public sealed partial class SandboxExecutionClient
             if (positions.Where(position => position.MarketKey == native.Instrument).Sum(position => position.SignedQuantity) != native.SignedQuantity)
             { throw new InvalidDataException("Sandbox native and host position evidence differ."); }
         }
-        foreach (var position in positions.Where(position => position.IsOpen))
+        foreach (var group in positions.Where(position => position.IsOpen).GroupBy(position => position.MarketKey))
         {
-            if (!document.Venue.Positions.Any(native => native.Instrument == position.MarketKey))
+            if (group.Sum(position => position.SignedQuantity) != 0m
+                && !document.Venue.Positions.Any(native => native.Instrument == group.Key))
             { throw new InvalidDataException("Sandbox host position has no native evidence."); }
         }
         var nativeOrders = _exchange.RestoreDurableState(document.Venue).ToDictionary(order => order.ClientOrderId);

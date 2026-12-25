@@ -352,4 +352,140 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    private static CryptoPerpetual PerpMarket() => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("BTCUSDT-PERP"), new Venue("FAKE")),
+        RawSymbol = new Symbol("BTCUSDT"),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Swap,
+        QuoteCurrency = Currencies.USDT,
+        BaseCurrency = Currencies.BTC,
+        SettlementCurrency = Currencies.USDT,
+        PricePrecision = 2,
+        SizePrecision = 3,
+        PriceIncrement = new Price(0.01m, 2),
+        SizeIncrement = new Quantity(0.001m, 3),
+        MakerFee = 0m,
+        TakerFee = 0m,
+    });
+
+    private static SandboxExecutionClientConfig MarginNettingConfig => new()
+    {
+        Venue = "FAKE",
+        AccountType = AccountType.Margin,
+        OmsType = OmsType.Netting,
+        StartingBalances = ["10000 USDT"],
+        DefaultLeverage = 5m,
+        MatchAgainstBook = false,
+    };
+
+    private sealed class MultiStrategyMarginRig : IAsyncDisposable
+    {
+        internal readonly TradingNode Node;
+        internal readonly CryptoPerpetual Market = PerpMarket();
+        internal readonly ProbeStrategy StrategyA;
+        internal readonly ProbeStrategy StrategyB;
+        internal readonly FakeDataClientFactory Feed;
+        internal SandboxExecutionClient Venue => (SandboxExecutionClient)Assert.Single(Node.ExecutionClients);
+
+        internal MultiStrategyMarginRig(string directory, bool halted = true)
+        {
+            Journal journal = new();
+            Feed = new FakeDataClientFactory(journal);
+            PluginRegistry registry = new();
+            registry.AddDataClientFactory(Feed);
+            registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+            Node = new(new TradingNodeConfig
+            {
+                TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("PAPER-001") },
+                DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+                ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", MarginNettingConfig)],
+                Store = new NodeStoreConfig { Directory = directory, SaveInterval = TimeSpan.Zero },
+                StartHalted = halted,
+                HeartbeatInterval = TimeSpan.Zero,
+            }, registry);
+            Node.AddInstrument(Market);
+            StrategyA = new("Probe-001", journal) { SubscribeTo = Market.Id };
+            StrategyB = new("Probe-002", journal) { SubscribeTo = Market.Id };
+            Node.AddStrategy(StrategyA);
+            Node.AddStrategy(StrategyB);
+        }
+
+        internal Task Start() => Node.StartAsync().WaitAsync(Timeout);
+
+        internal async Task Quote(decimal bid = 99m, decimal ask = 100m)
+        {
+            Feed.Created.Single().Client.Emit(TestInstruments.Quote(Market, bid, ask, Node.TradingRuntime.Clock.Timestamp));
+            await Task.WhenAll(StrategyA.FirstQuote.Task, StrategyB.FirstQuote.Task).WaitAsync(Timeout);
+        }
+
+        internal Task<T> Read<T>(Func<T> read) => Node.Loop.InvokeAsync(read).WaitAsync(Timeout);
+        public ValueTask DisposeAsync() => Node.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Offsetting_open_strategy_positions_on_a_margin_netting_sandbox_restore_cleanly()
+    {
+        using TestDirectory dir = new();
+        decimal total;
+
+        await using (MultiStrategyMarginRig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            total = await first.Read(() =>
+            {
+                Order buy = first.StrategyA.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m));
+                first.StrategyA.Submit(buy);
+                Assert.Equal(OrderStatus.Filled, buy.Status);
+
+                Order sell = first.StrategyB.Orders.Market(first.Market.Id, OrderSide.Sell, first.Market.MakeQuantity(1m));
+                first.StrategyB.Submit(sell);
+                Assert.Equal(OrderStatus.Filled, sell.Status);
+
+                Assert.Equal(2, first.Node.TradingRuntime.Cache.PositionsOpen(first.Venue.Venue).Count);
+                Assert.Equal(0m, first.Venue.Exchange.NetPosition(first.Market.Id));
+                Assert.False(first.Venue.VerifyCleanup(true));
+                return first.Node.TradingRuntime.Cache.Account(first.Venue.AccountId)!.Balances[Currencies.USDT].Total.Amount;
+            });
+        }
+
+        await using MultiStrategyMarginRig second = new(dir.Path, halted: true);
+        await second.Start();
+        await second.Read(() =>
+        {
+            var cache = second.Node.TradingRuntime.Cache;
+            var open = cache.PositionsOpen(second.Venue.Venue);
+            Assert.Equal(2, open.Count);
+            Assert.Equal(1m, Assert.Single(open, p => p.StrategyId == second.StrategyA.StrategyId).SignedQuantity);
+            Assert.Equal(-1m, Assert.Single(open, p => p.StrategyId == second.StrategyB.StrategyId).SignedQuantity);
+            Assert.Equal(0m, second.Venue.Exchange.NetPosition(second.Market.Id));
+            Assert.Equal(total, cache.Account(second.Venue.AccountId)!.Balances[Currencies.USDT].Total.Amount);
+            Assert.Equal(0, second.Node.TradingRuntime.OrderCoordinator.ReconciledDifferences);
+            Assert.Equal(TradingState.Halted, second.Node.TradingRuntime.OrderPolicy.TradingState);
+            Assert.False(second.Venue.VerifyCleanup(true));
+            return true;
+        });
+
+        await second.Quote();
+        await second.Read(() =>
+        {
+            second.Node.Resume();
+            second.Node.TradingRuntime.MarketDataService.Process(TestInstruments.Quote(second.Market, 104m, 105m,
+                second.Node.TradingRuntime.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(1))));
+
+            Order closeA = second.StrategyA.Orders.Market(second.Market.Id, OrderSide.Sell, second.Market.MakeQuantity(1m));
+            second.StrategyA.Submit(closeA);
+            Assert.Equal(OrderStatus.Filled, closeA.Status);
+
+            Order closeB = second.StrategyB.Orders.Market(second.Market.Id, OrderSide.Buy, second.Market.MakeQuantity(1m));
+            second.StrategyB.Submit(closeB);
+            Assert.Equal(OrderStatus.Filled, closeB.Status);
+
+            Assert.Empty(second.Node.TradingRuntime.Cache.PositionsOpen(second.Venue.Venue));
+            Assert.True(second.Venue.VerifyCleanup(true));
+            return true;
+        });
+    }
 }
