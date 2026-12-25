@@ -595,4 +595,21 @@ public sealed class BitgetDataClientTests
         Assert.Null(update.NextFundingTime);
         Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
+
+    [Fact]
+    public async Task Non_positive_mark_and_index_prices_in_ticker_are_not_published()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"arg":{"instType":"USDT-FUTURES","channel":"ticker","instId":"BTCUSDT"},"action":"snapshot","data":[
+              {"instId":"BTCUSDT","ts":"1790358774065","markPrice":"0","indexPrice":"0","fundingRate":"0.0001"}
+            ]}
+            """);
+
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.0001m, funding.Rate);
+    }
 }
