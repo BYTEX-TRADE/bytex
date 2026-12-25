@@ -1,0 +1,79 @@
+{
+  "engine": {
+    "runId": "slx202-multi-asset-vol-managed-momentum-parity",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 0,
+      "probSlippage": 1,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.vol-managed-momentum",
+      "name": "Volatility-Managed Four-Asset Momentum",
+      "payload": {
+        "strategyId": "VolMomentum-001",
+        "omsType": "netting",
+        "series": [
+          "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/SOLUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/LINKUSDT/hour/4/last/provider"
+        ],
+        "flattenAt": 1767139200000000000,
+        "updateRate": 0.025,
+        "annualScale": 0.35,
+        "buffer": 0.01,
+        "throttle": true,
+        "drawdownStart": 0.05,
+        "drawdownEnd": 0.15
+      }
+    }
+  ],
+  "start": 1704081600000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
