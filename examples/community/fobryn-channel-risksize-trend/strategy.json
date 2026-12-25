@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-channel-risksize-trend",
+  "name": "Regression Channel + Volatility-Normalized Risk Sizing Trend",
+  "description": "Enters long when price crosses above the midline of a rising 60-bar linear regression channel while trading above the 50-bar Simple Moving Average without overextension, sizing every trade dynamically via risk.sizing (riskPercent) against an ATR-anchored stop.",
+  "metadata": {
+    "tags": ["channel", "sma", "distance", "risk-sizing", "trend", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "channelLookback", "type": "int", "label": "Regression channel lookback", "value": "60", "min": "15", "max": "200", "step": "1" },
+    { "name": "smaPeriod", "type": "int", "label": "SMA baseline period", "value": "50", "min": "10", "max": "200", "step": "1" },
+    { "name": "maxDistPct", "type": "decimal", "label": "Max % above SMA baseline", "value": "1.0", "min": "0.2", "max": "3.0", "step": "0.1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Balance risked per stop-out (%)", "value": "0.8", "min": "0.1", "max": "3.0", "step": "0.1" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Max balance allocation ceiling (%)", "value": "25", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "1.5", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.8", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "channel", "type": "level.channel", "params": { "lookback": { "$param": "channelLookback" }, "k": "1.5" } },
+    { "id": "sma", "type": "ind.sma", "params": { "period": { "$param": "smaPeriod" } } },
+    { "id": "distSma", "type": "ind.distance", "params": { "unit": "percent" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    {
+      "id": "sizer",
+      "type": "risk.sizing",
+      "params": {
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        }
+      }
+    },
+    { "id": "chanUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "aboveSma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "notExtended", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "maxDistPct" } } },
+    { "id": "midReclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "20"
+        },
+        "onlyWhenFlat": true,
+        "tag": "channel-risksize-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.3", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "channel:bars" },
+    { "from": "bars:bars", "to": "sma:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "distSma:value" },
+    { "from": "sma:value", "to": "distSma:reference" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopDist:value", "to": "stopPrice:b" },
+    { "from": "bars:close", "to": "sizer:entry" },
+    { "from": "stopPrice:value", "to": "sizer:stop" },
+    { "from": "channel:slope", "to": "chanUp:a" },
+    { "from": "bars:close", "to": "aboveSma:a" },
+    { "from": "sma:value", "to": "aboveSma:b" },
+    { "from": "distSma:value", "to": "notExtended:a" },
+    { "from": "bars:close", "to": "midReclaim:value" },
+    { "from": "channel:mid", "to": "midReclaim:reference" },
+    { "from": "chanUp:out", "to": "setupOk:a" },
+    { "from": "aboveSma:out", "to": "setupOk:b" },
+    { "from": "notExtended:out", "to": "setupOk:c" },
+    { "from": "midReclaim:out", "to": "setupOk:d" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "sizer:ok", "to": "entryGate:d" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "sizer:quantity", "to": "buy:quantity" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
