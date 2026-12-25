@@ -25,7 +25,7 @@ internal sealed class RedisStore : IRedisStore
 {
     private readonly IDatabase _db;
 
-    public RedisStore(IDatabase db) => _db = db;
+    public RedisStore(IDatabase db) => _db = db ?? throw new ArgumentNullException(nameof(db));
 
     public byte[]? StringGet(string key)
     {
@@ -51,18 +51,23 @@ internal sealed class RedisStore : IRedisStore
 
     public void ReplaceList(string key, int expectedCount, IReadOnlyList<string> values)
     {
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
         RedisValue[] entries = [.. values.Select(value => (RedisValue)value)];
         ITransaction transaction = _db.CreateTransaction();
         transaction.AddCondition(Condition.ListLengthEqual(key, expectedCount));
         Task<bool> removed = transaction.KeyDeleteAsync(key);
-        Task<long> appended = transaction.ListRightPushAsync(key, entries);
+        Task<long>? appended = entries.Length > 0 ? transaction.ListRightPushAsync(key, entries) : null;
         if (!transaction.Execute())
         {
             throw new InvalidOperationException("The saved event stream changed during repair.");
         }
 
         _ = removed.GetAwaiter().GetResult();
-        _ = appended.GetAwaiter().GetResult();
+        if (appended is not null)
+        {
+            _ = appended.GetAwaiter().GetResult();
+        }
     }
 
     public void KeyDelete(string key) => _db.KeyDelete(key);
@@ -70,14 +75,31 @@ internal sealed class RedisStore : IRedisStore
     public IReadOnlyDictionary<string, byte[]> HashGetAll(string key) =>
         _db.HashGetAll(key).ToDictionary(e => (string)e.Name!, e => (byte[])e.Value!, StringComparer.Ordinal);
 
-    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields) =>
-        _db.HashSet(key, fields.Select(kv => new HashEntry(kv.Key, kv.Value)).ToArray());
+    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        if (fields.Count == 0)
+        {
+            return;
+        }
 
-    public void StreamAdd(string key, IReadOnlyDictionary<string, byte[]> fields, int maxLength) =>
+        _db.HashSet(key, fields.Select(kv => new HashEntry(kv.Key, kv.Value)).ToArray());
+    }
+
+    public void StreamAdd(string key, IReadOnlyDictionary<string, byte[]> fields, int maxLength)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLength);
+        if (fields.Count == 0)
+        {
+            throw new ArgumentException("Stream entry requires at least one field.", nameof(fields));
+        }
+
         _db.StreamAdd(
             key,
             [.. fields.Select(kv => new NameValueEntry(kv.Key, kv.Value))],
             messageId: null,
             maxLength: maxLength,
             useApproximateMaxLength: true);
+    }
 }
