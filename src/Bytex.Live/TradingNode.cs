@@ -477,21 +477,30 @@ public sealed class TradingNode : IAsyncDisposable
     public void AddExecutionClient(IExecutionClient client)
     {
         ArgumentNullException.ThrowIfNull(client);
-        if (_config.Store is { } store && client is Sandbox.SandboxExecutionClient sandbox)
+        if (_config.Store is not null && client is Sandbox.SandboxExecutionClient
+            && (_tradingRuntime.OrderPolicy.IsBypassed || !_config.ReconcileOnStart))
         {
-            if (_tradingRuntime.OrderPolicy.IsBypassed || !_config.ReconcileOnStart)
-            {
-                throw new InvalidOperationException("Durable Paper execution requires enforced order policy and startup reconciliation.");
-            }
-
-            sandbox.AttachDurableStore(store.Directory, _config.StartHalted,
-                () => _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted),
-                () => _tradingRuntime.OrderPolicy.TradingState == TradingState.Halted);
+            throw new InvalidOperationException("Durable Paper execution requires enforced order policy and startup reconciliation.");
         }
 
         _tradingRuntime.OrderCoordinator.RegisterClient(client);
-        client.AttachSink(new DispatchingExecutionSink(_tradingRuntime.OrderCoordinator, _loop));
-        _executionClients.Add(client);
+        try
+        {
+            if (_config.Store is { } store && client is Sandbox.SandboxExecutionClient sandbox)
+            {
+                sandbox.AttachDurableStore(store.Directory, _config.StartHalted,
+                    () => _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted),
+                    () => _tradingRuntime.OrderPolicy.TradingState == TradingState.Halted);
+            }
+
+            client.AttachSink(new DispatchingExecutionSink(_tradingRuntime.OrderCoordinator, _loop));
+            _executionClients.Add(client);
+        }
+        catch
+        {
+            _tradingRuntime.OrderCoordinator.DeregisterClient(client);
+            throw;
+        }
     }
 
     public void AddStrategy(Strategy strategy)

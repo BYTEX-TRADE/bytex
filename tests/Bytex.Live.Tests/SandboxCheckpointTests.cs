@@ -352,4 +352,44 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    [Fact]
+    public async Task Duplicate_execution_client_registration_does_not_leak_sandbox_durable_lock()
+    {
+        string dir = Directory.CreateTempSubdirectory("bytex-dup-sandbox-").FullName;
+        try
+        {
+            Journal journal = new();
+            PluginRegistry registry = new();
+            registry.AddDataClientFactory(new FakeDataClientFactory(journal));
+            registry.AddExecutionClientFactory(new FakeExecutionClientFactory(journal));
+            registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+
+            await using (TradingNode failed = new(new TradingNodeConfig
+            {
+                TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("PAPER-001") },
+                DataClients = [new ClientEntry("FAKE", "FAKE-DATA", new FakeDataClientConfig())],
+                ExecutionClients =
+                [
+                    new ClientEntry("FAKE", "DUP-EXEC", new FakeExecutionClientConfig()),
+                    new ClientEntry("SANDBOX", "DUP-EXEC", DefaultConfig),
+                ],
+                Store = new NodeStoreConfig { Directory = dir, SaveInterval = TimeSpan.Zero },
+                StartHalted = true,
+                HeartbeatInterval = TimeSpan.Zero,
+            }, registry))
+            {
+                Assert.Throws<InvalidOperationException>(failed.Build);
+            }
+
+            await using Rig next = new(dir);
+            await next.Start();
+            Assert.True(await next.Read(() => next.Venue.VerifyCleanup(true)));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (IOException) { }
+        }
+    }
 }
