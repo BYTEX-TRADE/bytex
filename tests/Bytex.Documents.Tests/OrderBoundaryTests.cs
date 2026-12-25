@@ -131,4 +131,37 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Bracket_and_close_clear_working_state_immediately_on_synchronous_fill()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator bracket = h.Create("act.bracket");
+        h.OnSubmit = order =>
+        {
+            if (order.Side == OrderSide.Buy)
+            {
+                h.Execute(bracket, order, 1m, 100m);
+            }
+        };
+
+        h.Eval(bracket, 1, new() { ["trigger"] = true, ["quantity"] = 1m, ["stop"] = 90m, ["target"] = 110m });
+        JsonElement savedBracket = Assert.IsAssignableFrom<IStatefulNode>(bracket).SaveState();
+        Assert.False(savedBracket.GetProperty("working").GetBoolean());
+
+        // Restoring into a fresh runtime without the historical order must not stay stuck working.
+        using NodeHarness restarted = new();
+        INodeEvaluator restoredBracket = restarted.Create("act.bracket");
+        Assert.IsAssignableFrom<IStatefulNode>(restoredBracket).LoadState(savedBracket);
+        restarted.Eval(restoredBracket, 2, new() { ["trigger"] = true, ["quantity"] = 1m, ["stop"] = 90m, ["target"] = 110m });
+        Assert.Equal(3, restarted.Orders.Count);
+
+        using NodeHarness closeHarness = new();
+        closeHarness.Open(1m, 100m);
+        INodeEvaluator close = closeHarness.Create("act.close");
+        closeHarness.OnSubmit = order => closeHarness.Execute(close, order, 1m, 101m);
+        closeHarness.Eval(close, 1, new() { ["trigger"] = true });
+        JsonElement savedClose = Assert.IsAssignableFrom<IStatefulNode>(close).SaveState();
+        Assert.False(savedClose.GetProperty("working").GetBoolean());
+    }
 }

@@ -574,7 +574,7 @@ internal static class ActionNodes
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _entry.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _entry.OnOrderEvent(e, Services.Cache);
 
         public void OnPositionEvent(PositionEvent e)
         {
@@ -1358,7 +1358,7 @@ internal static class ActionNodes
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
 
         public JsonElement SaveState() => _order.Save();
 
