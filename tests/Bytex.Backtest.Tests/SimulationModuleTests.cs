@@ -290,6 +290,62 @@ public sealed class SimulationModuleTests
     }
 
     /// <summary>Records every time it is shown, and charges nothing.</summary>
+    [Fact]
+    public void The_venue_module_clock_includes_epoch_and_pre_epoch_events()
+    {
+        Spy spy = new();
+        using SimHarness sim = SimHarness.Perp(new SimOptions { Modules = [spy] });
+        foreach (long time in new long[] { -1, 0, 0, 1 })
+        {
+            sim.Exchange.ProcessDueCommands(new UnixNanos(time));
+        }
+        Assert.Equal([-1L, 0L, 1L], spy.Seen);
+    }
+
+    [Fact]
+    public void Reset_restarts_rollover_time_and_replaces_the_charge_ledger()
+    {
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000m, 50_000m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000m, 50_000m).Run();
+        ModuleCharge first = Assert.Single(sim.Exchange.ModuleCharges);
+        sim.Engine.Reset();
+        Assert.Empty(sim.Exchange.ModuleCharges);
+        sim.Run();
+        Assert.Equal(first, Assert.Single(sim.Exchange.ModuleCharges));
+        Assert.Equal(99_990m, sim.Balance(Currencies.USDT));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rollover_uses_the_position_before_a_later_timer_opens_or_closes_it(bool held)
+    {
+        using SimHarness sim = SimHarness.Perp(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000m, 50_000m);
+        if (held)
+        {
+            sim.At(OneSecond + 10, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))));
+        }
+        sim.At(JustAfterRollover, s => s.Submit(s.Orders.Market(sim.Id, held ? OrderSide.Sell : OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover + OneSecond, 50_000m, 50_000m).Run();
+        Assert.Equal(held ? 99_990m : 100_000m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void Rollover_is_exact_to_the_configured_tick()
+    {
+        var module = new RolloverInterestModule(TimeSpan.FromTicks(1), 0.0002m, 0.0002m);
+        using SimHarness sim = SimHarness.Perp(new SimOptions { Modules = [module] });
+        sim.Exchange.RestorePosition(sim.Id, 1, 50_000m);
+        sim.Exchange.ProcessQuoteTick(Scripted.Quote(sim.Instrument, 0, 50_000m, 50_000m));
+        sim.Exchange.ProcessDueCommands(Scripted.Epoch.AddNanos(99));
+        Assert.Empty(sim.Exchange.ModuleCharges);
+        sim.Exchange.ProcessDueCommands(Scripted.Epoch.AddNanos(100));
+        Assert.Equal(-10m, Assert.Single(sim.Exchange.ModuleCharges).Amount.Amount);
+    }
+
     private sealed class Spy : ISimulationModule
     {
         public List<long> Seen { get; } = [];

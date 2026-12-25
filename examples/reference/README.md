@@ -1,61 +1,39 @@
 # Reference backtests
 
-Published configurations with the numbers they produce. `ReferenceBacktestTests`
-runs every file here on every commit and compares what came out with what is
-written down, to eight decimal places.
+Each JSON file preserves a historical result for a shipped strategy, its initial
+balances and a seeded series of 3,000 synthetic candles. The input data is
+generated locally. The examples use adverse candle-close market fills.
 
-Each file is one run: a shipped example document, the seeded random walk it runs
-on, the account it starts with, and what the engine answered.
+## Engine 1.0.1
 
-```json
-{
-  "document": "ema-cross",
-  "bars": 3000,
-  "seed": 7,
-  "startPrice": "50000",
-  "startingBalances": [ "1000000 USDT", "10 BTC" ],
-  "currency": "USDT",
-  "expect": { "fills": 103, "positions": 52, "...": "..." }
-}
-```
+`ReferenceBacktestTests` checks the original expectations directly except for
+the two cases below. In those cases it checks both the historical input and
+expectation and the exact corrected result. The JSON files remain unchanged.
 
-The data is generated rather than stored: the same seed gives the same three
-thousand bars on every machine, so a reference needs no data files and cannot
-drift because a catalog changed. `simulation` is what the simulator that
-produced the numbers models, so a reference says on its face whether its numbers
-came from a run that bounds fills by the size on offer.
+| Strategy | Historical fills | Current fills | Positions (closed) | Ending USDT | Realized P&L | Commissions | Max drawdown |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| breakout-retest | 313 | 571 | 9 (8) | 368.77791204 | 20850.32741258 | 16887.96299543 | 24438.95057544 |
+| support-bounce | 69 | 73 | 32 (31) | 986573.13048690 | -1107.35951310 | 782.78626172 | 1113.13839810 |
 
-## What they cover, and what they do not
+Three corrections explain the changes.
 
-They run the document runtime end to end on bar data and pin what came out of
-it: the graph, the indicators, the sizing, the orders those produce, the fills
-the venue gave them on bars, and every statistic computed from them. A change
-to any of that moves a number here.
+- #1478 keeps fractional realized amounts through partial closes. Rounding
+  each sale separately added 0.00000002 USDT to the historical breakout P&L.
+- #2164 resets the hold counter on phase changes. Support entries require
+  three qualifying closes in the active phase.
+- #189 continues a triggered stop as a market order across candles when
+  volume prevents an immediate full fill. This changes exit times and the
+  opportunities for subsequent trades in both examples.
 
-They do **not** cover the matcher's own rules. These examples act on bar closes
-with market orders, so nothing in them ever meets a quote's size, a print
-reaching a resting order, or the path walked through a bar - a tick-driven
-reference was tried and produced numbers identical to the bar one, which is a
-reference that covers nothing. Those rules are pinned where they can be seen:
-`PartialFillTests`, `FundingTests`, `LiquidationTests`,
-`LimitOrderMatchingTests` and the rest of the simulator suite.
+`ReferenceCorrectionTests` independently reconstructs cash, fees and realized
+P&L from the fills. It checks the entry rule and stop fills against the bars.
+Both runs must match the same ordered fills and orders, including timestamps
+and the association of each execution with its order.
 
-## When one fails
+## Reviewing differences
 
-It means the engine now answers something different. That is not a failure by
-itself - it is a question with two answers:
-
-- **the engine got more honest**, and the numbers are meant to move: partial
-  fills, funding and liquidation each moved them, and each time these files
-  were rewritten in the same commit as the change, with the reason in the commit
-  message;
-- **something broke**, and the reference is the only thing that noticed.
-
-Decide which before touching the file. A reference updated without a reason in
-the commit message is a regression gate that has been switched off.
-
-## Updating deliberately
-
-Run the failing test, read the two numbers, and write the new one in. Never
-regenerate all of them "to get green": a file that changes without anybody
-reading the difference is worse than no file at all.
+Investigate the first differing market event or order before accepting a new
+result. Keep the original inputs, reproduce the rule in isolation and check
+that unrelated changes still fail. These synthetic bar examples complement
+the simulator tests for tick matching, funding, liquidation and partial fills.
+They do not measure performance on a real venue.

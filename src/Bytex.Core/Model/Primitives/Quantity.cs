@@ -12,9 +12,9 @@ public readonly record struct Quantity : IComparable<Quantity>, IComparable
     public Quantity(decimal value, byte precision)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(precision, MaxPrecision);
-        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 0m);
         Precision = precision;
-        Value = decimal.Round(value, precision, MidpointRounding.ToEven);
+        Value = value == 0m ? 0m : decimal.Round(value, precision, MidpointRounding.ToEven);
     }
 
     public decimal Value { get; }

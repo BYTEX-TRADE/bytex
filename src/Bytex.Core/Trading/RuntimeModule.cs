@@ -29,13 +29,15 @@ public record RuntimeModuleConfig
 /// </summary>
 public abstract class RuntimeModule : Component
 {
-    private readonly List<(string Topic, Action<object> Handler)> _subscriptions = new();
+    private readonly List<(string Topic, Action<object> Handler, ClientId? Client, SubscribeCommand? Stream)> _subscriptions = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
     private readonly Dictionary<MarketKey, List<IOrderBookIndicator>> _bookIndicators = new();
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
+    private readonly Queue<DataResponse> _startupResponses = new();
+    private readonly HashSet<string> _ownedTimers = new(StringComparer.Ordinal);
     private ICache? _cache;
     private IMessageBus? _bus;
     private IPortfolio? _portfolio;
@@ -107,9 +109,67 @@ public abstract class RuntimeModule : Component
 
     // ----- Lifecycle -----
 
+    internal override void ResetOwnedState()
+    {
+        base.ResetOwnedState();
+        // Reset clears the data service's stream counts. A subsequent start needs fresh
+        // market subscriptions while the module's order and position topics remain attached.
+        ReleaseStreams();
+        _pendingRequests.Clear();
+        _startupResponses.Clear();
+
+        foreach (IIndicator indicator in _indicators)
+        {
+            indicator.Reset();
+        }
+    }
+
+    private void ReleaseStreams()
+    {
+        foreach (var item in _subscriptions.ToArray())
+        {
+            if (item.Stream is { } command && UnsubscribeTopic(item.Topic, item.Client))
+            {
+                MessageBus.Send(Endpoints.MarketDataServiceExecute, Release(command, Guid.NewGuid(), Clock.Timestamp));
+            }
+        }
+    }
+
+    private static UnsubscribeCommand Release(SubscribeCommand source, Guid id, UnixNanos time) => source switch
+    {
+        SubscribeInstruments s => new UnsubscribeInstruments(s.Venue, s.ClientId, id, time),
+        SubscribeInstrument s => new UnsubscribeInstrument(s.MarketKey, s.ClientId, id, time),
+        SubscribeQuoteTicks s => new UnsubscribeQuoteTicks(s.MarketKey, s.ClientId, id, time),
+        SubscribeTradeTicks s => new UnsubscribeTradeTicks(s.MarketKey, s.ClientId, id, time),
+        SubscribeBars s => new UnsubscribeBars(s.CandleSeries, s.ClientId, id, time),
+        SubscribeOrderBookDeltas s => new UnsubscribeOrderBookDeltas(s.MarketKey, s.ClientId, id, time),
+        SubscribeOrderBookSnapshots s => new UnsubscribeOrderBookSnapshots(s.MarketKey, s.ClientId, id, time),
+        SubscribeInstrumentStatus s => new UnsubscribeInstrumentStatus(s.MarketKey, s.ClientId, id, time),
+        SubscribeMarkPrices s => new UnsubscribeMarkPrices(s.MarketKey, s.ClientId, id, time),
+        SubscribeIndexPrices s => new UnsubscribeIndexPrices(s.MarketKey, s.ClientId, id, time),
+        SubscribeFundingRates s => new UnsubscribeFundingRates(s.MarketKey, s.ClientId, id, time),
+        SubscribeData s => new UnsubscribeData(s.DataType, s.ClientId, id, time),
+        _ => throw new ArgumentOutOfRangeException(nameof(source)),
+    };
+
     protected override void OnDispose()
     {
-        foreach ((string topic, Action<object> handler) in _subscriptions)
+    }
+
+    internal override void DisposeOwnedState()
+    {
+        // A module may override OnDispose without calling base. Stream counts,
+        // handlers and timers are framework resources, independent of user hooks.
+        ReleaseStreams();
+        foreach (string timer in _ownedTimers)
+        {
+            Clock.CancelTimer(timer);
+        }
+
+        _ownedTimers.Clear();
+        _pendingRequests.Clear();
+        _startupResponses.Clear();
+        foreach (var (topic, handler, _, _) in _subscriptions)
         {
             _bus?.Unsubscribe(topic, handler);
         }
@@ -272,7 +332,7 @@ public abstract class RuntimeModule : Component
 
     public void HandleBar(Bar bar) => Guarded(() =>
     {
-        if (_barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
+        if (!bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
         {
             foreach (IIndicator indicator in indicators)
             {
@@ -328,14 +388,35 @@ public abstract class RuntimeModule : Component
         OnEvent(e);
     });
 
-    public void HandleDataResponse(DataResponse response) => Guarded(() =>
+    public void HandleDataResponse(DataResponse response)
     {
+        // In-memory clients can reply before OnStart has returned its request ID.
+        // Deliver only after the user hook has completed and the module is running.
+        if (State is ComponentState.Starting or ComponentState.Resuming)
+        {
+            _startupResponses.Enqueue(response);
+            return;
+        }
+
         _pendingRequests.Remove(response.CorrelationId);
+        Guarded(() => DeliverHistory(response));
+    }
+
+    internal override void OnRunning()
+    {
+        while (_startupResponses.TryDequeue(out DataResponse? response))
+        {
+            HandleDataResponse(response);
+        }
+    }
+
+    private void DeliverHistory(DataResponse response)
+    {
         foreach (IData item in response.Data)
         {
             switch (item)
             {
-                case Bar bar when _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? bi):
+                case Bar bar when !bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? bi):
                     foreach (IIndicator indicator in bi)
                     {
                         indicator.Update(bar);
@@ -362,7 +443,7 @@ public abstract class RuntimeModule : Component
         }
 
         OnDataResponse(response);
-    });
+    }
 
     /// <summary>
     /// Runs a handler, faulting the runtimeModule (but not the tradingRuntime) if it throws.
@@ -387,96 +468,113 @@ public abstract class RuntimeModule : Component
 
     // ----- Subscriptions -----
 
-    private void SubscribeTopic(string topic, Action<object> handler)
+    internal bool SubscribeTopic(string topic, Action<object> handler, ClientId? client = null, SubscribeCommand? stream = null)
     {
+        if (_subscriptions.Any(item => item.Topic == topic && item.Client == client))
+        {
+            return false;
+        }
+
         MessageBus.Subscribe(topic, handler);
-        _subscriptions.Add((topic, handler));
+        _subscriptions.Add((topic, handler, client, stream));
+        return true;
     }
 
-    private void UnsubscribeTopic(string topic)
+    private bool UnsubscribeTopic(string topic, ClientId? client = null)
     {
-        for (int i = _subscriptions.Count - 1; i >= 0; i--)
+        int index = _subscriptions.FindIndex(item => item.Topic == topic && item.Client == client);
+        if (index < 0)
         {
-            if (_subscriptions[i].Topic == topic)
-            {
-                MessageBus.Unsubscribe(topic, _subscriptions[i].Handler);
-                _subscriptions.RemoveAt(i);
-            }
+            return false;
+        }
+
+        MessageBus.Unsubscribe(topic, _subscriptions[index].Handler);
+        _subscriptions.RemoveAt(index);
+        return true;
+    }
+
+    private void SubscribeStream(SubscribeCommand command, Action<object> receive)
+    {
+        if (SubscribeTopic(command.Topic, receive, command.ClientId, stream: command))
+        {
+            MessageBus.Send(Endpoints.MarketDataServiceExecute, command);
         }
     }
 
-    private void SendDataCommand(DataCommand command) => MessageBus.Send(Endpoints.MarketDataServiceExecute, command);
+    private void UnsubscribeStream(UnsubscribeCommand command)
+    {
+        if (UnsubscribeTopic(command.Topic, command.ClientId))
+        {
+            MessageBus.Send(Endpoints.MarketDataServiceExecute, command);
+        }
+    }
 
     protected void SubscribeInstruments(Venue venue, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Instruments(venue), m => HandleInstrument((Instrument)m));
-        SendDataCommand(new SubscribeInstruments(venue, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeInstruments(venue, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleInstrument((Instrument)m));
     }
 
     protected void SubscribeInstrument(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Instrument(marketKey), m => HandleInstrument((Instrument)m));
-        SendDataCommand(new SubscribeInstrument(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeInstrument(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleInstrument((Instrument)m));
     }
 
     protected void SubscribeQuoteTicks(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Quotes(marketKey), m => HandleQuoteTick((QuoteTick)m));
-        SendDataCommand(new SubscribeQuoteTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeQuoteTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleQuoteTick((QuoteTick)m));
     }
 
     protected void SubscribeTradeTicks(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Trades(marketKey), m => HandleTradeTick((TradeTick)m));
-        SendDataCommand(new SubscribeTradeTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeTradeTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleTradeTick((TradeTick)m));
     }
 
     protected void SubscribeBars(CandleSeries candleSeries, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Bars(candleSeries), m => HandleBar((Bar)m));
-        SendDataCommand(new SubscribeBars(candleSeries, clientId, Guid.NewGuid(), Clock.Timestamp));
+        // The data service cannot start a computed series before the instrument
+        // exists. Don't retain a phantom subscriber or suppress this module's retry.
+        if (candleSeries.IsComputed && Cache.Instrument(candleSeries.MarketKey) is null)
+        {
+            Log.LogWarning("Cannot subscribe to {CandleSeries}: instrument not found in cache", candleSeries);
+            return;
+        }
+
+        SubscribeStream(new SubscribeBars(candleSeries, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleBar((Bar)m));
     }
 
     protected void SubscribeOrderBookDeltas(MarketKey marketKey, BookType bookType = BookType.L2, int depth = 0, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.BookDeltas(marketKey), m => HandleOrderBookDeltas((OrderBookDeltas)m));
-        SendDataCommand(new SubscribeOrderBookDeltas(marketKey, bookType, depth, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeOrderBookDeltas(marketKey, bookType, depth, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleOrderBookDeltas((OrderBookDeltas)m));
     }
 
     protected void SubscribeOrderBook(MarketKey marketKey, BookType bookType = BookType.L2, int depth = 0, TimeSpan? interval = null, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.BookSnapshots(marketKey), m => HandleOrderBook((OrderBook)m));
-        SendDataCommand(new SubscribeOrderBookSnapshots(marketKey, bookType, depth, interval ?? TimeSpan.FromSeconds(1), clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeOrderBookSnapshots(marketKey, bookType, depth, interval ?? TimeSpan.FromSeconds(1), clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleOrderBook((OrderBook)m));
     }
 
     protected void SubscribeInstrumentStatus(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Status(marketKey), m => HandleInstrumentStatus((InstrumentStatus)m));
-        SendDataCommand(new SubscribeInstrumentStatus(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeInstrumentStatus(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleInstrumentStatus((InstrumentStatus)m));
     }
 
     protected void SubscribeMarkPrices(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.MarkPrices(marketKey), m => Guarded(() => OnMarkPrice((MarkPriceUpdate)m)));
-        SendDataCommand(new SubscribeMarkPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeMarkPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => Guarded(() => OnMarkPrice((MarkPriceUpdate)m)));
     }
 
     protected void SubscribeIndexPrices(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.IndexPrices(marketKey), m => Guarded(() => OnIndexPrice((IndexPriceUpdate)m)));
-        SendDataCommand(new SubscribeIndexPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeIndexPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => Guarded(() => OnIndexPrice((IndexPriceUpdate)m)));
     }
 
     protected void SubscribeFundingRates(MarketKey marketKey, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.FundingRates(marketKey), m => Guarded(() => OnFundingRate((FundingRateUpdate)m)));
-        SendDataCommand(new SubscribeFundingRates(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeFundingRates(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp), m => Guarded(() => OnFundingRate((FundingRateUpdate)m)));
     }
 
     protected void SubscribeData(DataType dataType, ClientId? clientId = null)
     {
-        SubscribeTopic(Topics.Custom(dataType), m => HandleData((IData)m));
-        SendDataCommand(new SubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp));
+        SubscribeStream(new SubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp), m => HandleData((IData)m));
     }
 
     protected void SubscribeData<T>(IReadOnlyDictionary<string, string>? metadata = null, ClientId? clientId = null) where T : IData =>
@@ -486,74 +584,62 @@ public abstract class RuntimeModule : Component
 
     protected void UnsubscribeInstruments(Venue venue, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Instruments(venue));
-        SendDataCommand(new UnsubscribeInstruments(venue, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeInstruments(venue, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeInstrument(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Instrument(marketKey));
-        SendDataCommand(new UnsubscribeInstrument(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeInstrument(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeQuoteTicks(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Quotes(marketKey));
-        SendDataCommand(new UnsubscribeQuoteTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeQuoteTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeTradeTicks(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Trades(marketKey));
-        SendDataCommand(new UnsubscribeTradeTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeTradeTicks(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeBars(CandleSeries candleSeries, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Bars(candleSeries));
-        SendDataCommand(new UnsubscribeBars(candleSeries, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeBars(candleSeries, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeOrderBookDeltas(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.BookDeltas(marketKey));
-        SendDataCommand(new UnsubscribeOrderBookDeltas(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeOrderBookDeltas(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeOrderBook(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.BookSnapshots(marketKey));
-        SendDataCommand(new UnsubscribeOrderBookSnapshots(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeOrderBookSnapshots(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeInstrumentStatus(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Status(marketKey));
-        SendDataCommand(new UnsubscribeInstrumentStatus(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeInstrumentStatus(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeMarkPrices(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.MarkPrices(marketKey));
-        SendDataCommand(new UnsubscribeMarkPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeMarkPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeIndexPrices(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.IndexPrices(marketKey));
-        SendDataCommand(new UnsubscribeIndexPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeIndexPrices(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeFundingRates(MarketKey marketKey, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.FundingRates(marketKey));
-        SendDataCommand(new UnsubscribeFundingRates(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeFundingRates(marketKey, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeData(DataType dataType, ClientId? clientId = null)
     {
-        UnsubscribeTopic(Topics.Custom(dataType));
-        SendDataCommand(new UnsubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp));
+        UnsubscribeStream(new UnsubscribeData(dataType, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void UnsubscribeSignal(string name) => UnsubscribeTopic(Topics.Signal(name));
@@ -683,13 +769,50 @@ public abstract class RuntimeModule : Component
 
     // ----- Timers -----
 
-    protected void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null) =>
-        Clock.SetTimeAlert(Scoped(name), alertTime, callback is null ? e => HandleEvent(e) : e => Guarded(() => callback(e)));
+    protected void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null)
+    {
+        string key = Scoped(name);
+        Clock.SetTimeAlert(key, alertTime, e => HandleTimer(key, e, callback));
+        _ownedTimers.Add(key);
+    }
 
-    protected void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null, Action<TimeEvent>? callback = null, bool fireImmediately = false) =>
-        Clock.SetTimer(Scoped(name), interval, start, stop, callback is null ? e => HandleEvent(e) : e => Guarded(() => callback(e)), fireImmediately);
+    protected void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null, Action<TimeEvent>? callback = null, bool fireImmediately = false)
+    {
+        string key = Scoped(name);
+        Clock.SetTimer(key, interval, start, stop, e => HandleTimer(key, e, callback), fireImmediately);
+        if (Clock.NextTime(key) is not null)
+        {
+            _ownedTimers.Add(key);
+        }
+        else
+        {
+            _ownedTimers.Remove(key);
+        }
+    }
 
-    protected void CancelTimer(string name) => Clock.CancelTimer(Scoped(name));
+    private void HandleTimer(string key, TimeEvent e, Action<TimeEvent>? callback)
+    {
+        if (Clock.NextTime(key) is null)
+        {
+            _ownedTimers.Remove(key);
+        }
+
+        if (callback is null)
+        {
+            HandleEvent(e);
+        }
+        else
+        {
+            Guarded(() => callback(e));
+        }
+    }
+
+    protected void CancelTimer(string name)
+    {
+        string key = Scoped(name);
+        Clock.CancelTimer(key);
+        _ownedTimers.Remove(key);
+    }
 
     private string Scoped(string name) => $"{RuntimeModuleId}:{name}";
 

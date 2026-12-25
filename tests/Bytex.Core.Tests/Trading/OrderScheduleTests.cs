@@ -23,6 +23,8 @@ public class OrderScheduleTests
 
         public List<Order> Children { get; } = new();
 
+        public string SpawnIdentifier(Order parent) => SpawnMarket(parent, parent.Quantity).ClientOrderId.Value;
+
         public List<OrderEvent> Events { get; } = new();
 
         public bool Throw { get; set; }
@@ -200,5 +202,178 @@ public class OrderScheduleTests
         algorithm.HandleCommand(new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, algorithm.OrderScheduleId, null, Guid.NewGuid(), TestOrders.T0));
 
         Assert.Equal(["O-A-E1", "O-A-E2", "O-B-E1", "O-B-E2"], algorithm.Children.Select(c => c.ClientOrderId.Value));
+    }
+
+    [Fact]
+    public void Spawned_orders_and_amendments_keep_the_requested_client()
+    {
+        using TradingRuntimeHarness h = new();
+        RecordingExecutionClient second = new(h.TradingRuntime.Services, TestIds.Binance, clientId: "BINANCE-ALT");
+        h.TradingRuntime.AddExecutionClient(second);
+        SplitAlgorithm algorithm = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), orderScheduleId: algorithm.OrderScheduleId);
+        strategy.DoSubmit(parent, clientId: second.ClientId);
+        Assert.Equal(2, second.Received<SubmitOrder>().Count());
+        var limit = algorithm.Children[1];
+        second.EmitSubmitted(limit);
+        second.EmitAccepted(limit, "V2");
+        algorithm.Amend(limit, Price.Parse("49950.00"));
+        algorithm.Pull(limit);
+        Assert.Single(second.Received<ModifyOrder>());
+        Assert.Single(second.Received<CancelOrder>());
+        Assert.Empty(h.Client.Commands);
+    }
+
+    [Fact]
+    public void Spawn_numbers_restart_when_the_schedule_is_reset()
+    {
+        using Fixture f = new();
+        var parent = MarketOrder.Create(TestOrders.Params("P", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+        Assert.Equal("P-E1", f.Algorithm.SpawnIdentifier(parent));
+        f.Algorithm.Stop();
+        f.Algorithm.Reset();
+        f.Algorithm.Start();
+        Assert.Equal("P-E1", f.Algorithm.SpawnIdentifier(parent));
+    }
+
+    [Fact]
+    public void Reset_discards_pending_pieces_and_their_timers()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        strategy.DoSubmit(strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), orderScheduleId: schedule.OrderScheduleId));
+        Assert.Single(schedule.Working);
+        schedule.Stop();
+        schedule.Reset();
+        Assert.Empty(schedule.Working);
+        Assert.DoesNotContain(h.Clock.TimerNames, name => name.Contains("twap-", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, "0.019", 10)]
+    [InlineData(true, "10.01", 3)]
+    public void Paced_orders_keep_their_units_and_distribute_indivisible_lots(bool quote, string total, int expected)
+    {
+        using TradingRuntimeHarness h = new();
+        if (quote)
+        {
+            h.Cache.AddInstrument(TestInstruments.BtcUsdt(minNotional: new Money(3m, Currencies.USDT)));
+        }
+
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(10), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse(total),
+            quoteQuantity: quote, orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(11));
+        var slices = h.Cache.OrdersForExecSpawn(parent.ClientOrderId);
+        Assert.Equal(expected, slices.Count);
+        Assert.Equal(parent.Quantity.Value, slices.Sum(o => o.Quantity.Value));
+        Assert.All(slices, slice =>
+        {
+            Assert.Equal(quote, slice.IsQuoteQuantity);
+            Assert.Equal(parent.Quantity.Precision, slice.Quantity.Precision);
+            Assert.InRange(slice.Quantity.Value, quote ? 3.33m : .001m, quote ? 3.34m : .002m);
+        });
+    }
+
+    [Fact]
+    public void Scheduled_bracket_works_only_the_entry_in_slices_and_releases_each_exit_once()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        Assert.Equal(bracket.First.ClientOrderId, first.ExecSpawnId);
+        Assert.Equal(.5m, first.Quantity.Value);
+        h.Accept(first);
+        h.Client.EmitFilled(first, "T1", "0.500", "50000.00");
+        Assert.All(bracket.Orders.Skip(1), exit =>
+        {
+            SubmitOrder command = Assert.Single(h.Client.Received<SubmitOrder>(), c => c.Order == exit);
+            Assert.Null(command.OrderScheduleId);
+            Assert.Equal(first.PositionId, command.PositionId);
+        });
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        Order second = h.Cache.OrdersForExecSpawn(bracket.First.ClientOrderId).Single(o => o != first);
+        h.Accept(second);
+        h.Client.EmitFilled(second, "T2", "0.500", "50000.00");
+        Assert.Equal(4, h.Client.Received<SubmitOrder>().Count());
+    }
+
+    [Theory]
+    [InlineData("0.001", "0.001", "0.001", 1)]
+    [InlineData("0.003", "0.001", "0.001", 3)]
+    [InlineData("2147483.648", "0.001", "0.001", 10)]
+    [InlineData("0.012", "0.004", "0.003", 2)]
+    public void Lots_are_bounded_by_available_steps_and_released_after_the_last_slice(string total, string minimum, string step, int count)
+    {
+        using TradingRuntimeHarness h = new();
+        var min = Quantity.Parse(minimum);
+        var increment = Quantity.Parse(step);
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(minQuantity: min, sizeIncrement: increment.Value));
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(10), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var order = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse(total), orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(order);
+        if (count == 1)
+        {
+            Assert.Empty(schedule.Working);
+        }
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(11));
+        Assert.True(schedule.IsRunning);
+        Assert.Empty(schedule.Working);
+        var slices = h.Cache.OrdersForExecSpawn(order.ClientOrderId);
+        Assert.Equal(count, slices.Count);
+        Assert.Equal(order.Quantity.Value, slices.Sum(x => x.Quantity.Value));
+        Assert.All(slices, x =>
+        {
+            Assert.True(x.Quantity.Value >= min.Value);
+            Assert.Equal(0m, x.Quantity.Value % increment.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Child_ids_follow_the_owning_strategy_separator_rule(bool useHyphens)
+    {
+        using TradingRuntimeHarness h = new();
+        SplitAlgorithm split = new();
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(split);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, UseHyphensInClientOrderIds = useHyphens });
+        var parent = SubmitParent(strategy);
+        string prefix = parent.ClientOrderId.Value + (useHyphens ? "-E" : "E");
+        Assert.Equal([prefix + "1", prefix + "2"], split.Children.Select(x => x.ClientOrderId.Value));
+        Assert.All(split.Children, x => Assert.Equal(parent.ClientOrderId, x.ExecSpawnId));
+    }
+
+    [Fact]
+    public void The_second_slice_keeps_the_format_after_removing_the_originating_strategy()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        var host = h.TradingRuntime.ModuleHost;
+        host.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, UseHyphensInClientOrderIds = false });
+        var order = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(order);
+        strategy.Stop();
+        Assert.True(host.RemoveStrategy(strategy.StrategyId));
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        var prefix = order.ClientOrderId.Value + "E";
+        Assert.Equal([prefix + "1", prefix + "2"], h.Client.Received<SubmitOrder>().Select(x => x.Order.ClientOrderId.Value));
     }
 }

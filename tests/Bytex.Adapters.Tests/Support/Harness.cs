@@ -56,6 +56,13 @@ internal sealed class RecordingDataSink : IDataClientSink
 
     public List<(SubscribeCommand Command, string Reason)> SubscriptionFailures { get; } = new();
 
+    public IReadOnlyList<IData> TakeData()
+    {
+        List<IData> messages = [];
+        while (_data.Reader.TryRead(out IData? item)) { messages.Add(item); }
+        return messages;
+    }
+
     public Task<IData> NextDataAsync() => _data.Reader.NextAsync();
 
     public Task<DataResponse> NextResponseAsync() => _responses.Reader.NextAsync();

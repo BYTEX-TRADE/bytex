@@ -18,14 +18,14 @@ public static class DocumentSchemaExporter
         JsonObject schema = new()
         {
             ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
-            ["$id"] = "https://bytex.trade/schemas/strategy-document/1.0.json",
+            ["$id"] = "https://bytex.trade/schemas/strategy-document/2.0.json",
             ["title"] = "BYTEX strategy document",
             ["type"] = "object",
             ["required"] = new JsonArray("schemaVersion", "name", "instruments", "candleSeriesDefinitions", "nodes"),
             ["additionalProperties"] = false,
             ["properties"] = new JsonObject
             {
-                ["schemaVersion"] = new JsonObject { ["type"] = "string", ["pattern"] = "^1\\.[0-9]+$" },
+                ["schemaVersion"] = new JsonObject { ["type"] = "string", ["pattern"] = "^2\\.[0-9]+$" },
                 ["id"] = new JsonObject { ["type"] = "string" },
                 ["name"] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
                 ["description"] = new JsonObject { ["type"] = "string" },
@@ -71,7 +71,7 @@ public static class DocumentSchemaExporter
                     {
                         ["type"] = "object",
                         ["required"] = new JsonArray("ref", "marketKey"),
-                        ["properties"] = new JsonObject { ["ref"] = new JsonObject { ["type"] = "string" }, ["marketKey"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[A-Za-z0-9_\\-.]+\\.[A-Z0-9_]+$" } },
+                        ["properties"] = new JsonObject { ["ref"] = new JsonObject { ["type"] = "string" }, ["marketKey"] = new JsonObject { ["type"] = "string", ["pattern"] = "^bx-market:v2/(?:[A-Za-z0-9_~-]|%[0-9A-F]{2})+/(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+$" } },
                     },
                 },
                 ["candleSeriesDefinitions"] = new JsonObject
@@ -110,7 +110,7 @@ public static class DocumentSchemaExporter
                         ["properties"] = new JsonObject
                         {
                             ["name"] = new JsonObject { ["type"] = "string", ["pattern"] = "^[A-Za-z][A-Za-z0-9_]*$" },
-                            ["type"] = new JsonObject { ["enum"] = new JsonArray("decimal", "int", "bool", "enum") },
+                            ["type"] = new JsonObject { ["enum"] = new JsonArray("decimal", "int", "bool", "enum", "string") },
                             ["label"] = new JsonObject { ["type"] = "string" },
                             ["description"] = new JsonObject { ["type"] = "string" },
                             ["value"] = new JsonObject { ["type"] = "string" },
@@ -229,7 +229,7 @@ public static class DocumentSchemaExporter
 
     public static string ExportJson(NodeCatalog? catalog = null) => Export(catalog).ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    private static JsonObject PortRef() => new() { ["type"] = "string", ["pattern"] = "^[^:]+:[^:]+$" };
+    private static JsonObject PortRef() => new() { ["type"] = "string", ["pattern"] = "^.+:[^:]+$" };
 
     /// <summary>A decimal in a document: a number, or the same number as text, which is how a document writes one.</summary>
     private static JsonObject Amount() => new()
@@ -272,6 +272,18 @@ public static class DocumentSchemaExporter
             ParamType.Time => new JsonObject { ["type"] = "string", ["pattern"] = "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
             _ => new JsonObject { ["type"] = "string" },
         };
+        if (spec.Type is ParamType.String or ParamType.Enum)
+        {
+            JsonObject reference = new()
+            {
+                ["type"] = "object",
+                ["required"] = new JsonArray("$param"),
+                ["properties"] = new JsonObject { ["$param"] = new JsonObject { ["type"] = "string" } },
+                ["additionalProperties"] = false,
+            };
+            s = new JsonObject { ["oneOf"] = new JsonArray(s, reference) };
+        }
+
         if (spec.Label is not null)
         {
             s["title"] = spec.Label;

@@ -15,9 +15,35 @@ namespace Bytex.Live.Tests;
 // with something open, and close positions with reduce-only orders of exactly the open size.
 public sealed class ShutdownHelperTests
 {
+    [Fact]
+    public void A_halted_strategy_can_be_flattened_without_permitting_new_entries()
+    {
+        using Rig rig = new();
+        rig.Exec.MarketFillPrice = 30_000m;
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.75m)));
+        rig.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: false, closePositions: true);
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen());
+        Assert.Equal(TradingState.Halted, rig.TradingRuntime.OrderPolicy.TradingState);
+        Assert.Equal(OrderStatus.Denied, Rig.RestingBuy(rig.Mine, rig.Btc, 20_000m).Status);
+    }
+
+    [Fact]
+    public void Cancel_reaches_a_strategy_with_only_a_local_stop()
+    {
+        using Rig rig = new();
+        StopMarketOrder local = rig.Mine.Orders.StopMarket(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.1m),
+            rig.Btc.MakePrice(35_000m), emulationTrigger: TriggerType.LastPrice);
+        rig.Mine.Submit(local);
+        Assert.Equal(OrderStatus.Emulated, local.Status);
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: true, closePositions: false);
+        Assert.Equal(rig.Btc.Id, Assert.Single(rig.Exec.CancelAlls).MarketKey);
+        Assert.Equal(OrderStatus.Canceled, local.Status);
+    }
+
     private sealed class Rig : IDisposable
     {
-        public Rig()
+        public Rig(bool compact = false)
         {
             TradingRuntime = new TradingRuntime(new TradingRuntimeConfig { Environment = TradingEnvironment.Live }, new TestClock(UnixNanos.FromSeconds(1_700_000_000)));
             Btc = TestInstruments.BtcUsdt("FAKE");
@@ -37,7 +63,7 @@ public sealed class ShutdownHelperTests
             TradingRuntime.Cache.AddInstrument(Eth);
             Exec = new FakeExecutionClient(new ClientId("FAKE-EXEC"), new Venue("FAKE"), TradingRuntime.Services, new Journal());
             TradingRuntime.OrderCoordinator.RegisterClient(Exec);
-            Mine = new ProbeStrategy("Mine-001");
+            Mine = new ProbeStrategy("Mine-001", compact: compact);
             Other = new ProbeStrategy("Other-002");
             TradingRuntime.ModuleHost.AddStrategy(Mine);
             TradingRuntime.ModuleHost.AddStrategy(Other);
@@ -137,5 +163,37 @@ public sealed class ShutdownHelperTests
         List<ClientOrderId> ids = rig.Exec.Submitted.Select(s => s.Order.ClientOrderId).ToList();
         Assert.Equal(3, ids.Count);
         Assert.Equal(3, ids.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shutdown_obeys_the_strategy_tag_and_compact_identifier_format(bool lossLimit)
+    {
+        using Rig rig = new(compact: true);
+        rig.Exec.MarketFillPrice = 30000m;
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(.25m)));
+        if (lossLimit)
+        {
+            var runtime = rig.TradingRuntime;
+            runtime.OrderPolicy.SetLimits(new Core.Engines.RiskLimits
+            {
+                MaxLossPerPeriod = Core.Engines.RiskLimit.Of(new Money(10m, Currencies.USDT)),
+                OnLossLimit = Core.Engines.LossLimitBreach.Flatten,
+            });
+            runtime.MarketDataService.OnData(TestInstruments.Quote(rig.Btc, 30000m, 30001m, runtime.Clock.Timestamp));
+            runtime.OrderPolicy.WatchOpenLoss();
+            runtime.MarketDataService.OnData(TestInstruments.Quote(rig.Btc, 29000m, 29001m, runtime.Clock.Timestamp.AddNanos(1)));
+            runtime.OrderPolicy.WatchOpenLoss();
+        }
+        else
+        {
+            ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, false, true);
+        }
+        var close = Assert.Single(rig.Exec.Submitted, c => c.Order.IsReduceOnly).Order;
+        Assert.Equal(rig.Mine.StrategyId, close.StrategyId);
+        Assert.DoesNotContain("-", close.ClientOrderId.Value, StringComparison.Ordinal);
+        Assert.Contains("CPT", close.ClientOrderId.Value, StringComparison.Ordinal);
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen());
     }
 }

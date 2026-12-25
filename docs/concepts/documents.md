@@ -208,20 +208,11 @@ document that asks for either combination
 
 ### Sizing
 
-Beside the mode and its number, sizing carries a **ceiling**: `maxNotional`,
-the most the position may be worth in the quote currency, and
-`maxPercentOfBalance`, the most it may be as a share of the free quote balance.
-They are read after the mode has worked its number out, the smaller of the two
-holds, and both are zero by default - which is no ceiling, so a document written
-before they existed sizes exactly as it did.
+The Engine computes the quantity when the signal fires. For a market order it uses the signal price. A limit order uses its configured price, a bracket uses its entry reference, and a ladder sizes its total at the midpoint. `maxNotional` limits the estimated value at that price. `maxPercentOfBalance` limits the estimate to a share of the free quote balance. The smaller positive ceiling applies. Zero disables a ceiling.
 
-A mode says *how* to size and cannot say how much of the account may be in one
-order. `riskPercent` is the case that needs the difference: the nearer the stop,
-the larger the position it buys, so "risk one percent" with a stop a tenth of a
-percent away is the whole account. With `maxPercentOfBalance: 25` the same rule
-risks one percent and never holds more than a quarter of the balance, and when
-the ceiling holds an order back the run log says what was asked for and what was
-allowed.
+For example, the zero-fee BTC/USDT regression sizes a buy with a ceiling of 2,500 USDT. The simulated fills cost **2,501.03341312 USDT**. Slippage, price movement and partial fills can change the executed value. On a spot buy, add commissions paid in the quote currency to the executed value for the amount spent in that currency. Fees in other currencies appear separately in the fills report.
+
+The order rows in the backtest report and `orders.csv` include the sizing reference price, estimated quote notional for the submitted quantity, executed quote notional summed over actual fills, and quote commission. An order wired directly to `risk.sizing` retains that node's entry price. A quantity supplied without a sizing reference has no recorded estimate. An unfilled order has zero executed value. For derivatives, executed notional measures exposure. Margin and cash movements are recorded in the account.
 
 ```json
 { "sizing": { "mode": "riskPercent", "value": "1", "maxPercentOfBalance": "25" } }

@@ -30,6 +30,21 @@ public sealed class GateHistoryTests
 
     private static readonly SamplingRule _oneMinute = new(1, SamplingMethod.Minute, PriceType.Last);
 
+    [Fact]
+    public async Task An_empty_page_before_listing_does_not_hide_later_activity()
+    {
+        int calls = 0;
+        await using LoopbackServer server = new(new Routes().On("GET", "/api/v4/spot/candlesticks", _ =>
+            StubResponse.Json(++calls == 1 ? "[]" : GatePayloads.SpotCandles)).Handle);
+        using GateHttp http = new(new GateDataClientConfig { BaseUrlHttp = server.HttpBase });
+        var instrument = Spot();
+        var bars = await GateHistory.FetchBarsAsync(http, instrument, CandleSeriesFor(instrument),
+            UnixNanos.FromSeconds(FirstOpen - 1000 * Minute), UnixNanos.FromSeconds(FirstOpen + 3 * Minute),
+            null, UnixNanos.FromSeconds(FirstOpen + 4 * Minute));
+        Assert.Equal(2, calls);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + Minute), bars[0].EventTime);
+    }
+
     private static Instrument Spot() => new CurrencyPair(new InstrumentSpec
     {
         Id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"),
@@ -595,5 +610,21 @@ public sealed class GateHistoryTests
         Assert.Contains(
             history.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
             m => m.Name == nameof(GateHistory.FetchFundingRatesAsync));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_forming_candle_does_not_displace_a_requested_close(int limit)
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json(GatePayloads.FuturesCandles));
+        using GateHttp http = new(new GateDataClientConfig { ProductType = GateProductType.Futures, BaseUrlHttp = server.HttpBase });
+        Instrument instrument = Derivative();
+        var bars = await GateHistory.FetchBarsAsync(http, instrument, CandleSeriesFor(instrument), null,
+            null, limit, UnixNanos.FromSeconds(FirstOpen + 5 * Minute + 30));
+        long from = long.Parse(Assert.Single(server.Requests).Query("from")!, CultureInfo.InvariantCulture);
+        Assert.Equal(limit, bars.Count);
+        Assert.Equal(UnixNanos.FromSeconds(FirstOpen + 5 * Minute), bars[^1].EventTime);
+        Assert.True(from <= FirstOpen + (5 - limit) * Minute);
     }
 }

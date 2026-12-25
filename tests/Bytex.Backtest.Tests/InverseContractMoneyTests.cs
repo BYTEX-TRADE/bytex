@@ -38,6 +38,21 @@ public sealed class InverseContractMoneyTests
         SimHarness.For(TestInstruments.InversePerp(), options ?? Inverse());
 
     [Fact]
+    public void Scaling_into_an_inverse_position_closes_at_the_harmonic_break_even()
+    {
+        using SimHarness sim = Harness();
+        sim.Quote(1000, 50_000, 50_000, size: 30_000)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(10_000))))
+            .Quote(2000, 75_000, 75_000, size: 30_000)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(15_000))))
+            .Quote(3000, 62_500, 62_500, size: 30_000)
+            .At(3500, s => s.CloseAll(sim.Id))
+            .Quote(4000, 62_500, 62_500).Run();
+        Assert.Equal(3, sim.Events.OfType<OrderFilled>().Count());
+        Assert.Equal(1m, sim.Balance(Currencies.BTC));
+    }
+
+    [Fact]
     public void Notional_and_margin_are_in_the_base_currency_and_go_through_the_inverse_price()
     {
         CryptoPerpetual inverse = TestInstruments.InversePerp();

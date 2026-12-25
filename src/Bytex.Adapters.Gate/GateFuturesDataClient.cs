@@ -31,7 +31,8 @@ public class GateFuturesDataClient : DataClientBase
     private readonly GateHttp _http;
     private readonly InstrumentProviderBase _instruments;
     private readonly GateCandles _candles = new();
-    private readonly Dictionary<string, IReadOnlyList<string>> _subscriptions = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Symbol, Type Kind)> _tickerInterests = new();
+    private readonly Dictionary<string, (string Channel, IReadOnlyList<string> Payload)> _subscriptions = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -79,6 +80,7 @@ public class GateFuturesDataClient : DataClientBase
             new WebSocketClientConfig
             {
                 Url = new Uri(GateVenue.WsBase(_config)),
+                Headers = GateFuturesVenue.DecimalSizes,
                 PingMessage = GateStream.Ping(GateStream.FuturesPrefix),
                 PingInterval = GateVenue.DefaultPingInterval,
             },
@@ -89,15 +91,12 @@ public class GateFuturesDataClient : DataClientBase
             {
                 if (isReconnect)
                 {
-                    List<KeyValuePair<string, IReadOnlyList<string>>> again;
                     lock (_gate)
                     {
-                        again = _subscriptions.ToList();
-                    }
-
-                    foreach ((string channel, IReadOnlyList<string> payload) in again)
-                    {
-                        _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+                        foreach (var (channel, payload) in _subscriptions.Values)
+                        {
+                            _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+                        }
                     }
 
                     NotifyConnected();
@@ -169,6 +168,12 @@ public class GateFuturesDataClient : DataClientBase
                 break;
 
             case SubscribeBars b when b.CandleSeries.IsProvider:
+                if (Product == GateProductType.Delivery && GateVenue.Interval(b.CandleSeries.Spec) is "3m" or "3d")
+                {
+                    Sink.OnSubscriptionFailed(ClientId, command, "Gate delivery does not provide three-minute or three-day candles.");
+                    break;
+                }
+
                 _candles.Track(GateVenue.Interval(b.CandleSeries.Spec) + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
 
                 // Two elements, an interval and a contract. The venue's documentation shows the joined
@@ -187,12 +192,15 @@ public class GateFuturesDataClient : DataClientBase
 
             // One channel carries the mark price, the index price and the funding rate, so all three subscriptions
             // ask for the same thing and whichever arrives first opens it.
+            case SubscribeIndexPrices i:
+                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)], command.GetType());
+                break;
             case SubscribeMarkPrices m:
-                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]);
+                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)], command.GetType());
                 break;
 
             case SubscribeFundingRates f when Product == GateProductType.Futures:
-                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)]);
+                Add(GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)], command.GetType());
                 break;
 
             default:
@@ -209,6 +217,7 @@ public class GateFuturesDataClient : DataClientBase
             UnsubscribeTradeTicks t => (GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
             UnsubscribeBars b => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
             UnsubscribeOrderBookDeltas d => (GateStream.FuturesPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]),
+            UnsubscribeIndexPrices i => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)]),
             UnsubscribeMarkPrices m => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]),
             UnsubscribeFundingRates f => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(f.MarketKey)]),
             _ => null,
@@ -224,15 +233,26 @@ public class GateFuturesDataClient : DataClientBase
             _candles.Forget(GateVenue.Interval(ub.CandleSeries.Spec) + "_" + Raw(ub.CandleSeries.MarketKey));
         }
 
-        bool removed;
         lock (_gate)
         {
-            removed = _subscriptions.Remove(Key(t2.Channel, t2.Payload));
-        }
+            if (command is UnsubscribeMarkPrices or UnsubscribeFundingRates or UnsubscribeIndexPrices)
+            {
+                Type kind = command switch
+                {
+                    UnsubscribeIndexPrices => typeof(SubscribeIndexPrices),
+                    UnsubscribeFundingRates => typeof(SubscribeFundingRates),
+                    _ => typeof(SubscribeMarkPrices),
+                };
+                if (!_tickerInterests.Remove((t2.Payload[0], kind)) || _tickerInterests.Any(t => t.Symbol == t2.Payload[0]))
+                {
+                    return Task.CompletedTask;
+                }
+            }
 
-        if (removed)
-        {
-            _ws?.SendText(GateStream.Subscribe(t2.Channel, t2.Payload, _http.NowSeconds(), subscribe: false));
+            if (_subscriptions.Remove(Key(t2.Channel, t2.Payload)))
+            {
+                _ws?.SendText(GateStream.Subscribe(t2.Channel, t2.Payload, _http.NowSeconds(), subscribe: false));
+            }
         }
 
         return Task.CompletedTask;
@@ -296,7 +316,8 @@ public class GateFuturesDataClient : DataClientBase
             .FetchFundingRatesAsync(_http, request.MarketKey, request.Start, request.End, Clock.Timestamp, ct)
             .ConfigureAwait(false);
 
-        return [.. rates.TakeLast(request.Limit ?? rates.Count).Cast<IData>()];
+        int limit = request.Limit ?? rates.Count;
+        return [.. (request.Start is null ? rates.TakeLast(limit) : rates.Take(limit)).Cast<IData>()];
     }
 
     /// <summary>
@@ -308,29 +329,9 @@ public class GateFuturesDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
-        JsonElement data = await _http.GetPublicAsync(
-            GateFuturesVenue.Prefix(Product) + "/trades",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["contract"] = Raw(request.MarketKey) },
-            ct).ConfigureAwait(false);
-
-        List<TradeTick> trades = new();
-        if (data.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        foreach (JsonElement row in data.EnumerateArray())
-        {
-            UnixNanos ts = row.FractionalSeconds("create_time_ms");
-            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
-            {
-                continue;
-            }
-
-            trades.Add(Trade(instrument, row, ts));
-        }
-
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        return await GateHistory.TradesAsync(
+            _http, GateFuturesVenue.Prefix(Product) + "/trades", Raw(request.MarketKey), request,
+            row => Trade(instrument, row, row.FractionalSeconds("create_time_ms")), ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -343,7 +344,7 @@ public class GateFuturesDataClient : DataClientBase
         return new TradeTick(
             instrument.Id,
             instrument.MakePrice(row.Dec("price")),
-            GateFuturesVenue.ToQuantity(instrument, Math.Abs(contracts)),
+            GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts)),
             contracts >= 0m ? AggressorSide.Buyer : AggressorSide.Seller,
             new TradeId(row.Str("id")),
             ts,
@@ -356,17 +357,15 @@ public class GateFuturesDataClient : DataClientBase
 
     private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
 
-    private void Add(string channel, IReadOnlyList<string> payload)
+    private void Add(string channel, IReadOnlyList<string> payload, Type? kind = null)
     {
-        bool added;
         lock (_gate)
         {
-            added = _subscriptions.TryAdd(Key(channel, payload), payload);
-        }
-
-        if (added)
-        {
-            _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+            if (kind is { } role) { _tickerInterests.Add((payload[0], role)); }
+            if (_subscriptions.TryAdd(Key(channel, payload), (channel, payload)))
+            {
+                _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+            }
         }
     }
 
@@ -413,7 +412,8 @@ public class GateFuturesDataClient : DataClientBase
                     ForEach(result, HandleCandle);
                     break;
                 case GateStream.FuturesPrefix + GateStream.Tickers:
-                    ForEach(result, HandleTicker);
+                    UnixNanos envelope = root.Has("time_ms") ? root.Ms("time_ms") : root.Has("time") ? root.Seconds("time") : Clock.Timestamp;
+                    ForEach(result, row => HandleTicker(row, envelope));
                     break;
 
                 case GateStream.FuturesPrefix + GateStream.OrderBook:
@@ -451,12 +451,17 @@ public class GateFuturesDataClient : DataClientBase
             return;
         }
 
+        if (d.Dec("b") <= 0m || d.Dec("a") <= 0m || d.Dec("B") <= 0m || d.Dec("A") <= 0m)
+        {
+            return;
+        }
+
         HandleData(new QuoteTick(
             instrument.Id,
             instrument.MakePrice(d.Dec("b")),
             instrument.MakePrice(d.Dec("a")),
-            GateFuturesVenue.ToQuantity(instrument, d.Dec("B")),
-            GateFuturesVenue.ToQuantity(instrument, d.Dec("A")),
+            GateFuturesVenue.MarketQuantity(instrument, d.Dec("B")),
+            GateFuturesVenue.MarketQuantity(instrument, d.Dec("A")),
             d.Ms("t"),
             Clock.Timestamp));
     }
@@ -499,12 +504,13 @@ public class GateFuturesDataClient : DataClientBase
             d.Dec("v"),
             d.Bool("w"));
 
-        foreach (GateCandle closed in _candles.Accept(candleSeries, candle))
+        var completed = _candles.Accept(candleSeries, candle, out bool forming);
+        foreach (GateCandle closed in completed)
         {
             HandleData(Bar(candleSeries, instrument, closed));
         }
 
-        if (_config.HandleRevisedBars)
+        if (_config.HandleRevisedBars && forming)
         {
             HandleData(Bar(candleSeries, instrument, candle) with { IsRevision = true });
         }
@@ -516,7 +522,7 @@ public class GateFuturesDataClient : DataClientBase
             instrument.MakePrice(candle.High),
             instrument.MakePrice(candle.Low),
             instrument.MakePrice(candle.Close),
-            GateFuturesVenue.ToQuantity(instrument, candle.Volume),
+            GateFuturesVenue.MarketQuantity(instrument, candle.Volume),
             new((candle.OpenSeconds * UnixNanos.NanosPerSecond) + candleSeries.Spec.IntervalNanos),
             Clock.Timestamp);
 
@@ -526,14 +532,14 @@ public class GateFuturesDataClient : DataClientBase
     /// fields EMPTY STRINGS rather than absent, which is the venue saying a dated contract is not funded; an empty
     /// string parses to zero, so a rate of nought would be published as though it had been measured.
     /// </summary>
-    private void HandleTicker(JsonElement d)
+    private void HandleTicker(JsonElement d, UnixNanos envelope)
     {
         if (Find(GateFuturesVenue.ToMarketKey(d.Str("contract"))) is not { } instrument)
         {
             return;
         }
 
-        UnixNanos ts = d.Has("t") ? d.Ms("t") : Clock.Timestamp;
+        UnixNanos ts = d.Has("t") ? d.Ms("t") : envelope;
         if (d.Str("mark_price") is { Length: > 0 } mark)
         {
             HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(Parse(mark)), ts, Clock.Timestamp));
@@ -574,21 +580,9 @@ public class GateFuturesDataClient : DataClientBase
             return;
         }
 
-        JsonElement bids = d.GetProperty("bids");
-        JsonElement asks = d.GetProperty("asks");
-        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
-        {
-            return;
-        }
-
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0].Dec("p")),
-            instrument.MakePrice(asks[0].Dec("p")),
-            GateFuturesVenue.ToQuantity(instrument, bids[0].Dec("s")),
-            GateFuturesVenue.ToQuantity(instrument, asks[0].Dec("s")),
-            d.Ms("t"),
-            Clock.Timestamp));
+        var (quote, depth) = GateStream.Snapshot(instrument, d, Clock.Timestamp, derivative: true);
+        if (quote is { } best) { HandleData(best); }
+        HandleData(depth);
     }
 }
 

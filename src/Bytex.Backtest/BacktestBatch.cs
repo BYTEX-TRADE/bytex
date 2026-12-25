@@ -136,6 +136,10 @@ public sealed record BacktestBatchRun
     /// <summary>What the run produced, or null when it failed.</summary>
     public BacktestResult? Result { get; init; }
 
+    // Retain the identity of strategy faults for callers deciding whether a partially successful
+    // batch can be consumed. The public report continues to expose the existing failure reason.
+    internal IReadOnlyList<string> FaultedStrategies { get; init; } = [];
+
     /// <summary>Why it produced nothing, or null when it did.</summary>
     public string? Failure { get; init; }
 
@@ -194,13 +198,15 @@ public sealed record BacktestBatch
                 run.Instrument?.Value ?? string.Empty,
                 run.Period?.Name ?? string.Empty,
                 run.ParameterText,
-                run.Result?.Trades.ClosedPositions ?? 0,
+                run.Result?.Positions.Count(p => p.TsClosed is not null && p.RealizedPnl.Currency.Equals(currency)) ?? 0,
                 stats?.TotalPnl ?? 0m,
                 stats?.ReturnPercent ?? 0m,
                 stats?.MaxDrawdownPercent ?? 0m,
                 stats?.SharpeRatio ?? 0d,
                 stats?.ProfitFactor,
-                run.Failure ?? string.Empty)
+                run.Failure is { } failure
+                    ? (string.IsNullOrWhiteSpace(failure) ? "Run failed." : failure)
+                    : stats is null ? $"No result in {currency.Code}." : string.Empty)
             {
                 Custom = stats?.Custom ?? StatisticFigures.None,
             });
@@ -290,11 +296,16 @@ public static class BacktestBatchPlanner
                         run = run with { Start = window.Start, End = window.End };
                     }
 
+                    bool qualify = combination.Select(point => point.Strategy).Distinct().Skip(1).Any();
                     Dictionary<string, string> parameters = new(StringComparer.Ordinal);
                     foreach ((int strategy, string path, string value) in combination)
                     {
                         run = WithStrategyValue(run, strategy, path, value);
-                        parameters[path] = value;
+                        string key = qualify ? string.Create(CultureInfo.InvariantCulture, $"[{strategy}].{path}") : path;
+                        if (!parameters.TryAdd(key, value))
+                        {
+                            throw new InvalidOperationException($"A sweep assigns '{key}' more than once.");
+                        }
                     }
 
                     // Every run needs an id of its own: it is what its reports are written under, and two runs of one
@@ -521,7 +532,8 @@ public static class BacktestBatchPlanner
 
     /// <summary>A value as the text says it: a number, true or false, or a string.</summary>
     private static JsonValue Value(string text) =>
-        decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal number) ? JsonValue.Create(number)
+        decimal.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out decimal number) ? JsonValue.Create(number)
         : bool.TryParse(text, out bool flag) ? JsonValue.Create(flag)
         : JsonValue.Create(text);
 }

@@ -99,18 +99,22 @@ public sealed class TimerPhaseTests
     {
         // A component that now runs hourly is asking for something else, and bending the old phase onto it would be
         // honouring an instruction nobody gave. It anchors to now, as any unresumed timer does.
-        LiveClock clock = new(handler => handler.Handle());
-        long saved = clock.Timestamp.Value - (3 * Hour);
+        using LiveClock clock = new(handler => handler.Handle());
+        // The old schedule is due in half an hour, distinct from the requested hourly boundary.
+        long saved = clock.Timestamp.Value - (7 * Hour / 2);
 
         clock.Resume(new Dictionary<string, TimerSchedule>(StringComparer.Ordinal)
         {
             ["rule"] = new TimerSchedule(saved, 4 * Hour),
         });
 
+        long before = clock.Timestamp.Value;
         clock.SetTimer("rule", TimeSpan.FromHours(1), callback: _ => { });
+        long after = clock.Timestamp.Value;
 
         Assert.Equal(0, clock.Missed);
-        Assert.True(clock.NextTime("rule")!.Value.Value >= clock.Timestamp.Value + Hour - 1_000_000_000L);
+        Assert.Equal(Hour, clock.Schedules()["rule"].IntervalNanos);
+        Assert.InRange(clock.NextTime("rule")!.Value.Value, before + Hour, after + Hour);
     }
 
     [Fact]

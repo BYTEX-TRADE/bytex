@@ -8,6 +8,27 @@ namespace Bytex.Cli.Tests;
 // renamed option or a provider that no longer reads a document path fails here and not in someone's terminal.
 public sealed class DocumentCommandTests
 {
+    [Fact]
+    public async Task Normalize_expands_defaults_deterministically_and_requires_a_stable_id()
+    {
+        using TempDirectory temp = new();
+        string file = temp.File("input.json", """{"schemaVersion":"2.0","id":"stable","name":"Example"}""");
+        CliResult first = await CliRunner.RunAsync(["documents", "normalize", "--document", file]);
+        Assert.True(first.ExitCode == 0, first.AllOutput);
+        using var normalized = JsonDocument.Parse(first.StdOut);
+        Assert.Equal("stable", normalized.RootElement.GetProperty("id").GetString());
+        Assert.Equal("barClose", normalized.RootElement.GetProperty("evaluation").GetString());
+        CliResult again = await CliRunner.RunAsync(["documents", "normalize", "--document", temp.File("normalized.json", first.StdOut)]);
+        Assert.Equal(first.StdOut, again.StdOut);
+        CliResult missing = await CliRunner.RunAsync(["documents", "normalize", "--document", temp.File("no-id.json", """{"schemaVersion":"2.0","name":"Example"}""")]);
+        Assert.NotEqual(0, missing.ExitCode);
+        Assert.Contains("stable document id", missing.StdErr);
+        string ambiguous = temp.File("duplicate.json", """{"schemaVersion":"2.0","id":"a","name":"Example","metadata":{"tags":[],"TAGS":["another"]}}""");
+        CliResult duplicate = await CliRunner.RunAsync(["documents", "normalize", "--document", ambiguous]);
+        Assert.NotEqual(0, duplicate.ExitCode);
+        Assert.Contains("Duplicate member 'TAGS'", duplicate.StdErr);
+    }
+
     private const string InstrumentJson = """
         {
           "kind": "CurrencyPair",
@@ -34,7 +55,7 @@ public sealed class DocumentCommandTests
     public async Task Examples_writes_every_example_document_and_each_one_validates()
     {
         using TempDirectory temp = new();
-        string dir = temp.Combine("documents");
+        string dir = temp.Combine("documents-данные-東京");
 
         CliResult written = await CliRunner.RunAsync(["documents", "examples", "--out", dir]);
 
@@ -80,6 +101,27 @@ public sealed class DocumentCommandTests
         Assert.True(result.ExitCode == 0, result.AllOutput);
         Assert.Contains("Backtest document-ema-cross (BACKTESTER-001)", result.StdOut);
         Assert.Contains("Iterations:  6", result.StdOut); // one per imported bar, so the document saw the whole set
+
+        string reports = temp.Combine("reports");
+        string run = Path.Combine(reports, "document-ema-cross");
+        CliResult standard = await CliRunner.RunAsync(["backtest", "--config", config, "--output", reports], temp.Path);
+        Assert.True(standard.ExitCode == 0, standard.AllOutput);
+        Assert.False(File.Exists(Path.Combine(run, "frames.json")));
+        Assert.False(File.Exists(Path.Combine(run, "decisions.jsonl")));
+
+        CliResult captured = await CliRunner.RunAsync(["backtest", "--config", config, "--output", reports, "--document-diagnostics"], temp.Path);
+        Assert.True(captured.ExitCode == 0, captured.AllOutput);
+        using var frames = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(run, "frames.json")));
+        Assert.Equal(6, frames.RootElement.GetProperty("barFrames").GetInt64());
+        Assert.Equal(0, frames.RootElement.GetProperty("tickFrames").GetInt64());
+        var decisions = File.ReadAllLines(Path.Combine(run, "decisions.jsonl"));
+        Assert.NotEmpty(decisions);
+        using var first = JsonDocument.Parse(decisions[0]);
+        Assert.True(first.RootElement.GetProperty("at").TryGetDateTimeOffset(out _));
+        Assert.False(string.IsNullOrEmpty(first.RootElement.GetProperty("kind").GetString()));
+        Assert.True(first.RootElement.TryGetProperty("nodeId", out _));
+        Assert.True(first.RootElement.TryGetProperty("message", out _));
+        Assert.True(first.RootElement.TryGetProperty("values", out _));
     }
 
     [Fact]

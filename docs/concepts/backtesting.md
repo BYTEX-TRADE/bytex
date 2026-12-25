@@ -9,6 +9,23 @@
   strategies from plugin providers, reports go to a directory. This is what
   `bytex backtest` uses.
 
+## Comparing a run with Paper stop and close
+
+Set `BacktestRunConfig.ClosePositionsAtEnd` or add `"closePositionsAtEnd": true`
+to a run in the CLI configuration. The default keeps the strategy's ordinary
+shutdown behavior. For a Paper comparison, use the same fees and market data
+and enable `liveBook` on the simulated venue when Paper uses executable depth.
+
+After the final batch, the engine enters reducing mode, cancels resting orders
+and submits reduce-only market orders at the final simulated time. It uses
+the venue's available liquidity and replaces the final equity sample to account
+for execution prices and fees. A remaining open position or order fails the
+run before a result file is written.
+
+A successful comparison records `closePositionsAtEnd: true` in the result.
+Ordinary runs omit this field. The closing order determines each closed
+position's `exitReason`. Positions closed by this operation report `shutdown`.
+
 ## Many runs from one description
 
 A question about a strategy is rarely about one run: which of a venue's
@@ -258,6 +275,10 @@ which assumption a run made:
 | `TickSizePath` | the same four prices, walked in the instrument's own increment |
 | `HighFirst` | open, **high**, low, close - whatever the open suggests |
 | `LowFirst` | open, **low**, high, close |
+
+A plain market order priced from the candle close uses a tick-rounded estimate halfway from the close toward the high for a buy or the low for a sell. With a close of 100, a high of 110 and a low of 96, that gives a buy at 105 and a sell at 98. The close is recorded on the fill so replay can reproduce the reported adverse slippage of 5 or 2 per unit. If the configured one-tick market slippage has already moved the price away from the close, that execution follows the one-tick rule.
+
+In Paper, `MatchAgainstBook` with available-size matching uses executable depth or the latest eligible quote when available. With only candle data, the venue uses the candle estimate.
 
 **`HighFirst` and `LowFirst` are a measurement, not a preference.** Run a backtest
 both ways: the difference between the two results is how much of the result rests

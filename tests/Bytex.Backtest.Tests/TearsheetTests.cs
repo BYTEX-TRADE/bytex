@@ -16,6 +16,56 @@ namespace Bytex.Backtest.Tests;
 // absence cannot tell them apart.
 public sealed class TearsheetTests
 {
+    [Fact]
+    public void The_final_balance_row_follows_all_updates_at_the_same_instant()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions { FeeModel = new FixedFeeModel(new Money(7m, Currencies.USDT)) });
+        sim.Quote(1000, 100, 100)
+            .At(2000, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 100, 100).Run();
+        XDocument doc = Parse(TearsheetWriter.ToHtml(sim.Engine.GetResult()));
+        XElement account = Assert.Single(doc.Descendants(), e => e.Attribute("data-field")?.Value == "Accounts");
+        Assert.Contains("99,993.00", account.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Custom_labels_are_displayed_as_literal_text()
+    {
+        var result = Result();
+        const string label = "risk & <element/>";
+        var figures = new StatisticFigures(new Dictionary<string, decimal?>(StringComparer.Ordinal) { [label] = 3m });
+        var changed = Rewrite(result, currencies: [result.Currencies[0] with { Custom = figures }]);
+        XDocument doc = Parse(TearsheetWriter.ToHtml(changed));
+        Assert.Contains(label, doc.Root!.Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_underwater_chart_counts_initial_losses_and_intra_column_peaks(bool firstLoss)
+    {
+        var result = Result();
+        decimal start = result.Currencies.Single(c => c.Currency.Equals(Currencies.USDT)).StartingBalance;
+        EquityPoint[] points = Enumerable.Range(0, 2000).Select(i => new EquityPoint(new UnixNanos(i),
+            firstLoss ? start / 2m : i switch { 0 or 2 => start, 1 => start * 1.5m, _ => start * 2m })).ToArray();
+        string html = TearsheetWriter.ToHtml(Rewrite(result,
+            curves: new Dictionary<Currency, IReadOnlyList<EquityPoint>> { [Currencies.USDT] = points }));
+        Assert.Contains("chart underwater", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Never below its running peak", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Slippage_is_volume_weighted_within_an_instrument()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100m, 100.1m).At(1500, s =>
+        {
+            s.Submit(s.Orders.StopMarket(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m), sim.Px(101m)));
+            s.Submit(s.Orders.StopMarket(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(3m), sim.Px(101.4m)));
+        }).Quote(2000, 101.4m, 101.5m).Run();
+        Assert.Contains("+0.20 per unit", TearsheetWriter.ToHtml(sim.Engine.GetResult()), StringComparison.Ordinal);
+    }
+
     private static BacktestResult Result()
     {
         using SimHarness sim = StatisticsScenario.Run();
@@ -287,10 +337,75 @@ public sealed class TearsheetTests
     }
 
     /// <summary>A result with one part replaced, for the two cases a scripted run cannot produce.</summary>
+    [Fact]
+    public void One_equity_observation_gets_a_visible_marker()
+    {
+        var curves = new Dictionary<Currency, IReadOnlyList<EquityPoint>>
+        {
+            [Currencies.USDT] = [new EquityPoint(new UnixNanos(1000), 50m)],
+        };
+        var chart = Assert.Single(Parse(TearsheetWriter.ToHtml(Rewrite(Result(), curves: curves)))
+            .Descendants("svg"), svg => svg.Element("title")?.Value == "Equity");
+        Assert.True((decimal?)Assert.Single(chart.Elements("circle")).Attribute("r") > 0m);
+    }
+
+    [Fact]
+    public void Reports_keep_small_money_and_price_movements()
+    {
+        var original = Result();
+        var result = Rewrite(original, currencies: [original.Currencies[0] with
+        {
+            Currency = Currencies.BTC,
+            EndingBalance = 1.00046875m,
+            TotalPnl = 0.00046875m,
+        }], positions: [original.Positions[0] with
+        {
+            AvgPxOpen = 0.08123m,
+            AvgPxClose = 0.08201m,
+            RealizedPnl = new Money(0.00046875m, Currencies.BTC),
+            UnrealizedPnl = null,
+        }]);
+        Assert.Contains("end 1.00046875  pnl 0.00046875", result.Summary(), StringComparison.Ordinal);
+        string html = TearsheetWriter.ToHtml(result);
+        Assert.Contains("+0.00046875 BTC", html, StringComparison.Ordinal);
+        Assert.Contains("1.00046875", html, StringComparison.Ordinal);
+        Assert.Contains(">0.08123<", html, StringComparison.Ordinal);
+        Assert.Contains(">0.08201<", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_flat_trade_has_no_directional_bar()
+    {
+        var original = Result();
+        var result = Rewrite(original, positions: [original.Positions.First(p => p.TsClosed != null) with
+        {
+            RealizedPnl = new Money(0m, Currencies.USDT),
+        }]);
+        var chart = Assert.Single(Parse(TearsheetWriter.ToHtml(result)).Descendants("svg"),
+            svg => (string?)svg.Attribute("class") == "chart bars");
+        Assert.Empty(chart.Elements("rect"));
+    }
+
+    [Fact]
+    public void A_configured_uncharged_module_is_named()
+    {
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            Modules = [new RolloverInterestModule(TimeSpan.FromHours(22), 0.0002m, 0.0002m)],
+        });
+        sim.Quote(1000, 100, 100).Quote(2000, 100, 100).Run();
+        var paragraph = Assert.Single(Parse(TearsheetWriter.ToHtml(sim.Engine.GetResult())).Descendants("p"),
+            p => (string?)p.Attribute("data-field") == "ModuleCharges");
+        Assert.Contains("rolloverInterest", paragraph.Value, StringComparison.Ordinal);
+        Assert.Contains("None charged", paragraph.Value, StringComparison.Ordinal);
+    }
+
     private static BacktestResult Rewrite(
         BacktestResult r,
         IReadOnlyList<string>? faulted = null,
-        IReadOnlyDictionary<Currency, IReadOnlyList<EquityPoint>>? curves = null) => new()
+        IReadOnlyDictionary<Currency, IReadOnlyList<EquityPoint>>? curves = null,
+        IReadOnlyList<CurrencyStatistics>? currencies = null,
+        IReadOnlyList<PositionReportRow>? positions = null) => new()
         {
             RunId = r.RunId,
             ModuleHostId = r.ModuleHostId,
@@ -304,12 +419,12 @@ public sealed class TearsheetTests
             TotalOrders = r.TotalOrders,
             TotalPositions = r.TotalPositions,
             FaultedStrategies = faulted ?? r.FaultedStrategies,
-            Currencies = r.Currencies,
+            Currencies = currencies ?? r.Currencies,
             Trades = r.Trades,
             EquityCurves = curves ?? r.EquityCurves,
             Orders = r.Orders,
             Fills = r.Fills,
-            Positions = r.Positions,
+            Positions = positions ?? r.Positions,
             Accounts = r.Accounts,
             Funding = r.Funding,
             Liquidations = r.Liquidations,

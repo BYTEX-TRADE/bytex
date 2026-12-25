@@ -509,8 +509,9 @@ internal static class ActionPack
     private const byte FixArrayPrefix = 0x90;
     private const byte FixStrPrefix = 0xa0;
 
-    /// <summary>The largest count a fix-prefixed map, array or string can carry in its own first byte.</summary>
+    /// <summary>The largest count a fix-prefixed map or array can carry in its own first byte.</summary>
     private const int MaxFixCount = 15;
+    private const int MaxFixStringBytes = 31;
 
     private const byte Nil = 0xc0;
     private const byte False = 0xc2;
@@ -595,7 +596,7 @@ internal static class ActionPack
     private static void WriteString(Stream stream, string text)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text);
-        if (bytes.Length <= MaxFixCount)
+        if (bytes.Length <= MaxFixStringBytes)
         {
             stream.WriteByte((byte)(FixStrPrefix | bytes.Length));
         }

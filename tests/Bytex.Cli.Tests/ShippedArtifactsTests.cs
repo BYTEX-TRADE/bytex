@@ -196,9 +196,6 @@ public sealed class ShippedArtifactsTests
         // validation hint, a document or a changelog - tells everyone who clones this what that product is and how it
         // is built, and it had happened by habit in thirteen places before anybody looked. The engine's own words for
         // whatever drives it are "a host" and "a client".
-        //
-        // The word is assembled rather than written, or this test would be the fourteenth place naming it.
-        string product = "St" + "udio";
         List<string> found = new();
 
         foreach (string file in Directory.EnumerateFiles(RepoRoot.Path, "*.*", SearchOption.AllDirectories))
@@ -214,9 +211,7 @@ public sealed class ShippedArtifactsTests
 
             foreach (string line in File.ReadAllLines(file))
             {
-                // "xunit.runner.visualstudio" is a package name and is nobody's product.
-                if (line.Contains(product, StringComparison.OrdinalIgnoreCase)
-                    && !line.Contains("visual" + product, StringComparison.OrdinalIgnoreCase))
+                if (NamesPrivateProduct(relative, line))
                 {
                     found.Add($"{relative}: {line.Trim()}");
                 }
@@ -224,6 +219,33 @@ public sealed class ShippedArtifactsTests
         }
 
         Assert.True(found.Count == 0, "this repository names a product built on top of it: " + string.Join(" | ", found));
+    }
+
+    // Keep scanning the rest of the line even when a package or a contributor has a matching name.
+    private static bool NamesPrivateProduct(string relative, string line)
+    {
+        const string product = "St" + "udio";
+        const string handle = "webinst" + "udio-plugins";
+        line = line.Replace("visual" + product, "", StringComparison.OrdinalIgnoreCase);
+        if (relative == "ACKNOWLEDGMENTS.md")
+        {
+            line = line.Replace($"`@{handle}`", "", StringComparison.Ordinal);
+        }
+        return line.Contains(product, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_credit_exception_covers_only_the_exact_handle_on_the_credits_page()
+    {
+        const string handle = "webinst" + "udio-plugins";
+        const string credits = "ACKNOWLEDGMENTS.md";
+        const string product = "St" + "udio";
+        string credit = $"`@{handle}`";
+        Assert.False(NamesPrivateProduct(credits, credit));
+        Assert.True(NamesPrivateProduct("README.md", credit));
+        Assert.True(NamesPrivateProduct(credits, credit + " " + product));
+        Assert.True(NamesPrivateProduct(credits, $"`@{handle}-other`"));
+        Assert.True(NamesPrivateProduct(credits, "visual" + product + " " + product));
     }
 
     [Fact]
