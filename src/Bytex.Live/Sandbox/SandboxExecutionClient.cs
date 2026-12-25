@@ -499,23 +499,30 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             _seenBookUpdates[id] = book.UpdateCount;
             if (_durable != null && !_durableReady) { return; }
             if (!_freshBooks.TryGetValue(id, out var fresh)) { fresh = new(id, book.BookType); }
-            if (message is OrderBookDeltas deltas)
+            // Already back on the maintained book, which the data service has updated.
+            if (!ReferenceEquals(fresh, book))
             {
-                if (deltas.Deltas.Count == 0 || deltas.EventTime <= cutoff || deltas.EventTime < fresh.TsLast ||
-                    deltas.Deltas.Any(d => d.MarketKey != id || d.EventTime <= cutoff || d.EventTime < fresh.TsLast))
+                if (message is OrderBookDeltas deltas)
                 {
-                    return;
+                    if (deltas.Deltas.Count == 0 || deltas.EventTime <= cutoff || deltas.EventTime < fresh.TsLast ||
+                        deltas.Deltas.Any(d => d.MarketKey != id || d.EventTime <= cutoff || d.EventTime < fresh.TsLast))
+                    {
+                        return;
+                    }
+                    fresh.Apply(deltas);
                 }
-                fresh.Apply(deltas);
-            }
-            else
-            {
-                if (!ReferenceEquals(book, message) || book.UpdateCount == previous || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
+                else
                 {
-                    return;
+                    if (!ReferenceEquals(book, message) || book.UpdateCount == previous || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
+                    {
+                        return;
+                    }
+                    fresh.Apply(new OrderBookDepth(id, book.Bids().ToArray(), book.Asks().ToArray(),
+                        RecordFlags.Snapshot, book.Sequence, book.TsLast, book.TsLast));
                 }
-                fresh.Apply(new OrderBookDepth(id, book.Bids().ToArray(), book.Asks().ToArray(),
-                    RecordFlags.Snapshot, book.Sequence, book.TsLast, book.TsLast));
+                // An incremental feed sends only what changed. Once both sides have moved, the levels it left alone
+                // are still the venue's, and leaving them out fills past them.
+                if (fresh.BidLevelCount > 0 && fresh.AskLevelCount > 0) { fresh = book; }
             }
             _freshBooks[id] = book = fresh;
         }

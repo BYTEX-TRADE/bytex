@@ -161,6 +161,25 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task Resumed_paper_fills_at_the_best_ask_the_venue_still_quotes_when_only_deeper_levels_change()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        var data = h.TradingRuntime.MarketDataService;
+        h.Book(99m, 10, 100m, 10, 1);
+        h.Clock.SetTime(_t0.Add(TimeSpan.FromHours(1)));
+        h.Client.RequireFreshMarket();
+
+        // An incremental feed sends only what changed: the 99 bid and a deeper ask. The ask at 100 is still resting.
+        h.Book(99m, 11, 105m, 10, 3601);
+        Assert.Equal(100m, h.TradingRuntime.Cache.OrderBook(market.Id)!.BestAskPrice!.Value.Value);
+        h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1)));
+
+        Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    [Fact]
     public async Task Resumed_paper_rebuilds_only_fresh_levels_even_when_the_shared_book_is_republished()
     {
         using Harness h = new();
