@@ -502,4 +502,30 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(submitted.ClientOrderId, cancel.ClientOrderId);
         Assert.Null(cancel.VenueOrderId);
     }
+
+    [Fact]
+    public void Oto_children_release_when_entry_fills_on_a_venue_routed_client()
+    {
+        ExecHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        h.Engine.RegisterVenueRouting(TestIds.Bybit, h.Client);
+
+        OrderListId listId = new("OL-OTO");
+        MarketOrder entry = MarketOrder.Create(TestOrders.Params("O-OTO-ENTRY", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000",
+            contingency: ContingencyType.Oto, linked: [new ClientOrderId("O-OTO-SL")]) with { OrderListId = listId });
+        StopMarketOrder stop = StopMarketOrder.Create(TestOrders.Params("O-OTO-SL", TestIds.BtcUsdtBybit, OrderSide.Sell, "1.000",
+            reduceOnly: true, parent: entry.ClientOrderId) with { OrderListId = listId }, Price.Parse("45000.00"));
+        OrderList list = new(listId, [entry, stop]);
+
+        h.Bus.Send(Endpoints.OrderCoordinatorExecute,
+            new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Assert.Equal([entry.ClientOrderId], h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId));
+
+        h.Client.EmitSubmitted(entry);
+        h.Client.EmitAccepted(entry, "V-OTO-1");
+        h.Client.EmitFilled(entry, "T-OTO-1", "1.000", "50000.00");
+
+        Assert.Equal([entry.ClientOrderId, stop.ClientOrderId], h.Client.Received<SubmitOrder>().Select(c => c.Order.ClientOrderId));
+        Assert.Equal(0, h.Engine.ReconciliationFailures);
+    }
 }
