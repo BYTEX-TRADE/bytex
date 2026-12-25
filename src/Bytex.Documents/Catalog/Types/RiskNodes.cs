@@ -1007,8 +1007,10 @@ internal static class RiskNodes
         {
             Instrument? instrument = Instrument;
             long now = ctx.EventTime.Value;
-            long before = P.Int("before", 30) * UnixNanos.NanosPerMinute;
-            long after = P.Int("after", 30) * UnixNanos.NanosPerMinute;
+            long beforeMin = Math.Max(0, P.Int("before", 30));
+            long afterMin = Math.Max(0, P.Int("after", 30));
+            long before = beforeMin >= long.MaxValue / UnixNanos.NanosPerMinute ? long.MaxValue : beforeMin * UnixNanos.NanosPerMinute;
+            long after = afterMin >= long.MaxValue / UnixNanos.NanosPerMinute ? long.MaxValue : afterMin * UnixNanos.NanosPerMinute;
             AnnotationSeverity minSeverity = Severity(P.Str("minSeverity", "notice"));
             HashSet<string> categories = P.Str("categories", string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
             bool allowAi = AllowAi(Ctx, P.Bool("includeAiClassified", false));
@@ -1027,8 +1029,9 @@ internal static class RiskNodes
                     continue;
                 }
 
-                long start = a.EventTime.Value - before;
-                long end = (a.TsEnd?.Value ?? a.EventTime.Value) + after;
+                long start = a.EventTime.Value <= before ? 0L : a.EventTime.Value - before;
+                long rawEnd = a.TsEnd?.Value ?? a.EventTime.Value;
+                long end = rawEnd >= long.MaxValue - after ? long.MaxValue : rawEnd + after;
                 if (now >= start && now <= end)
                 {
                     near = true;
