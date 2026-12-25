@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-zscore-ichimoku-meanrev",
+  "name": "Ichimoku Cloud + Z-Score / Stochastics Mean-Reversion Pullback",
+  "description": "Buys statistically oversold Z-Score pullbacks inside a bullish Ichimoku Cloud structure when Stochastics %K crosses above %D, protected by a daily loss circuit breaker, post-loss cooldown, and 3x ATR volatility stops.",
+  "metadata": {
+    "tags": ["mean-reversion", "pullback", "ichimoku", "zscore", "stochastics", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "pullback"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "zPeriod", "type": "int", "label": "Z-score lookback", "value": "50", "min": "15", "max": "200", "step": "5" },
+    { "name": "zEntry", "type": "decimal", "label": "Max Z-score on dip", "value": "-0.8", "min": "-3.0", "max": "0.0", "step": "0.05" },
+    { "name": "stochK", "type": "int", "label": "Stochastics %K period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "stochD", "type": "int", "label": "Stochastics %D period", "value": "3", "min": "2", "max": "10", "step": "1" },
+    { "name": "stochCeiling", "type": "decimal", "label": "Max %K on reversal", "value": "45", "min": "15", "max": "60", "step": "5" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "allocPct", "type": "decimal", "label": "Position size (% of free balance)", "value": "20", "min": "5", "max": "40", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.5", "min": "1.0", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.5", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "12", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "480", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ichi", "type": "ind.ichimoku", "params": { "conversion": 9, "base": 26, "spanB": 52 } },
+    { "id": "z", "type": "ind.zscore", "params": { "period": { "$param": "zPeriod" } } },
+    { "id": "stoch", "type": "ind.stoch", "params": { "k": { "$param": "stochK" }, "d": { "$param": "stochD" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "aboveCloudBase", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "zDip", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "zEntry" } } },
+    { "id": "stochLow", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "stochCeiling" } } },
+    { "id": "stochTurn", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "allocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "ichimoku-zscore-pullback"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.5", "to": "breakeven", "value": "0.1" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ichi:bars" },
+    { "from": "bars:close", "to": "z:value" },
+    { "from": "bars:bars", "to": "stoch:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "aboveCloudBase:a" },
+    { "from": "ichi:cloudBottom", "to": "aboveCloudBase:b" },
+    { "from": "z:value", "to": "zDip:a" },
+    { "from": "stoch:k", "to": "stochLow:a" },
+    { "from": "stoch:k", "to": "stochTurn:value" },
+    { "from": "stoch:d", "to": "stochTurn:reference" },
+    { "from": "aboveCloudBase:out", "to": "setupOk:a" },
+    { "from": "zDip:out", "to": "setupOk:b" },
+    { "from": "stochLow:out", "to": "setupOk:c" },
+    { "from": "stochTurn:out", "to": "setupOk:d" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}

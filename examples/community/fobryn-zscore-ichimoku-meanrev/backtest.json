@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "fobryn-zscore-ichimoku-meanrev",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Ichimoku Cloud + Z-Score / CCI statistical pullback",
+      "payload": {
+        "documentPath": "examples/community/fobryn-zscore-ichimoku-meanrev/strategy.json",
+        "strategyId": "IchimokuZScorePullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
