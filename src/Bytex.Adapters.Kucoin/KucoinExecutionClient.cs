@@ -553,6 +553,12 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.Price is not null && order.Type is not (OrderType.StopLimit or OrderType.LimitIfTouched))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"Cannot set a limit price on {order.Type} order {command.ClientOrderId}.", Clock.Timestamp);
+            return;
+        }
+
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         List<string> oldVenueIds;
         lock (_gate)

@@ -871,4 +871,40 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Theory]
+    [InlineData(OrderType.StopMarket)]
+    [InlineData(OrderType.MarketIfTouched)]
+    public async Task Setting_a_limit_price_on_an_untriggered_market_stop_is_rejected_without_cancelling_the_stop(OrderType type)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"orderId":"stop-1"}"""));
+        rig.Routes.On("DELETE", "/api/v1/stop-order/cancelOrderByClientOid", KucoinPayloads.Envelope("""{"cancelledOrderId":"stop-1","clientOid":"x"}"""));
+
+        Order stop = rig.Track<Order>(type == OrderType.StopMarket
+            ? rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(49_000m))
+            : rig.Orders.MarketIfTouched(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(51_000m)));
+        await rig.SubmitAsync(stop);
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(stop);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId,
+            Rig.Strategy,
+            stop.MarketKey,
+            stop.ClientOrderId,
+            stop.VenueOrderId,
+            null,
+            rig.Px(49_500m),
+            rig.Px(49_400m),
+            null,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(stop.ClientOrderId, rejected.ClientOrderId);
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/stop-order/cancelOrderByClientOid"));
+        Assert.Single(rig.Server.RequestsTo("/api/v1/stop-order"));
+    }
 }
