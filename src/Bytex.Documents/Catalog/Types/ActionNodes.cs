@@ -711,7 +711,7 @@ internal static class ActionNodes
         {
             foreach (TrackedOrder rung in _rungs)
             {
-                rung.OnOrderEvent(e);
+                rung.OnOrderEvent(e, Services.Cache);
             }
         }
 
@@ -892,6 +892,10 @@ internal static class ActionNodes
                     _prices[order.ClientOrderId] = order.Price!.Value.Value;
                     placed++;
                     total += quantity.Value;
+                    if (Completed(tracked, Services))
+                    {
+                        _filled++;
+                    }
                 }
 
                 size *= volumeScale;
