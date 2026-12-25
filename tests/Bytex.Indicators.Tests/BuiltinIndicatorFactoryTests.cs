@@ -1,4 +1,4 @@
-using Bytex.Core.Indicators;
+﻿using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 using Bytex.Indicators.Tests.Support;
 
@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "CHOP", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -46,6 +46,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
+    [InlineData("CHOP", typeof(ChoppinessIndex), "CHOP(14)")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
     [InlineData("BB", typeof(BollingerBands), "BB(20,2)")]
     [InlineData("KC", typeof(KeltnerChannel), "KC(20,2,10)")]
@@ -73,6 +74,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("MACD", "slow=30", "MACD(12,30,9)")]
     [InlineData("ROC", "period=1", "ROC(1)")]
     [InlineData("STOCH", "k=5;d=2", "STOCH(5,2)")]
+    [InlineData("CHOP", "period=20", "CHOP(20)")]
     [InlineData("ATR", "period=21", "ATR(21)")]
     [InlineData("BB", "period=10;k=2.5", "BB(10,2.5)")]
     [InlineData("KC", "period=10;k=1.5;atr=7", "KC(10,1.5,7)")]
@@ -164,3 +166,4 @@ public class BuiltinIndicatorFactoryTests
             .Select(pair => pair.Split('='))
             .ToDictionary(kv => kv[0], kv => kv[1], StringComparer.Ordinal);
 }
+
