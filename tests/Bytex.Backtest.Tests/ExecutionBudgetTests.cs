@@ -174,6 +174,26 @@ public sealed class ExecutionBudgetTests
     }
 
     [Fact]
+    public void Triggered_reduce_only_stop_limit_with_zero_position_cancels_on_book_depth()
+    {
+        using SimHarness sim = SimHarness.Perp();
+        StopLimitOrder? stop = null;
+        sim.BookDepth(1000, 100m, 101m, 5m, 2)
+            .At(1100, s =>
+            {
+                s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+                stop = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(98m), sim.Px(99m), reduceOnly: true));
+            })
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m))))
+            .BookSnapshot(2000, 98.5m, 99.5m, 5m, 2)
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, stop!.Status);
+        Assert.Empty(sim.Fills(stop));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
     public void Fok_counts_whole_lots_per_level_instead_of_pooling_fractional_lots()
     {
         using SimHarness sim = Contracts(1m, false, lot: 10m);
