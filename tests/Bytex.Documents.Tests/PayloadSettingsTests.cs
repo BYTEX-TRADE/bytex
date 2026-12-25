@@ -159,6 +159,19 @@ public sealed class PayloadSettingsTests
             + "written: " + string.Join(" | ", differ));
     }
 
+    [Theory]
+    [InlineData("document")]
+    [InlineData("Document")]
+    public void A_file_and_an_inline_document_conflict_regardless_of_member_casing(string member)
+    {
+        string other = Document.Replace("payload-settings", "inline-strategy", StringComparison.Ordinal);
+        using Payload payload = Payload.For("documentPath", $"\"{member}\": {other}");
+
+        var error = Assert.Throws<InvalidOperationException>(() => DocumentStrategyProvider.ParsePayload(payload.Definition));
+
+        Assert.Contains("documentPath", error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// A SETTING THIS ENGINE DOES NOT HAVE IS REFUSED BY NAME, whichever shape named it.
     ///
