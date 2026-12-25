@@ -115,4 +115,14 @@ public sealed class StoreBoundaryTests
             Directory.Delete(root);
         }
     }
+
+    [Fact]
+    public async Task Null_text_write_is_rejected_without_creating_nested_directories()
+    {
+        using TempDirectory temp = new();
+        LocalObjectStore store = new(temp.Root);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.WriteTextAsync("nested/sub/item.json", null!));
+        Assert.Empty(Directory.GetFileSystemEntries(temp.Root));
+    }
 }
