@@ -646,10 +646,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         // instruments to trade - which is also the only way the ceiling check can mean anything, since the lowest
         // ceiling anywhere on a venue is not the one a run is held to.
         IReadOnlyList<Instrument> configured = Configured();
-        if (configured.Count > BitgetVenue.RequestsPerWindow)
+        int requestsPerInstrument = _config.MarginMode == BitgetMarginMode.Isolated ? 2 : 1;
+        int totalRequests = configured.Count * requestsPerInstrument;
+        if (totalRequests > BitgetVenue.RequestsPerWindow)
         {
             throw new InvalidOperationException(
-                $"A leverage of {Json.Fmt(leverage)} is configured and this client loaded {configured.Count} instruments, "
+                $"A leverage of {Json.Fmt(leverage)} is configured and this client requires {totalRequests} leverage requests across {configured.Count} instruments, "
                 + $"which is more than Bitget answers in one window ({BitgetVenue.RequestsPerWindow}): "
                 + "setting it on all of them would be refused part-way through and leave positions sized two "
                 + "different ways. Name the instruments to trade under instrumentProvider.loadIds.");

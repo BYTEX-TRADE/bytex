@@ -341,6 +341,23 @@ public sealed class BitgetExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo(BitgetVenue.LeveragePath));
     }
 
+    [Fact]
+    public async Task Isolated_margin_leverage_fanout_guard_counts_both_sides_per_instrument()
+    {
+        // UsdtContracts loads 3 instruments; adding 3 more yields 6 instruments (<= RequestsPerWindow = 10),
+        // but isolated margin sends 2 requests per instrument (long + short = 12 > 10) and must be refused
+        // before sending partial leverage updates.
+        await using Rig rig = new(BitgetProductType.UsdtFutures, leverage: 3m, marginMode: BitgetMarginMode.Isolated);
+        for (int i = 0; i < 3; i++)
+        {
+            rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(OtherPerpetual(i, Currencies.USDT));
+        }
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(rig.ConnectAsync);
+        Assert.Contains("12", error.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Server.RequestsTo(BitgetVenue.LeveragePath));
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
