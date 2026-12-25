@@ -916,10 +916,10 @@ internal static class RiskNodes
 
             _lastRealized = realized;
             decimal today = realized - _baseline;
-            decimal limit = P.Dec("limit", 100m);
+            decimal limit = Math.Max(0m, P.Dec("limit", 100m));
             if (P.Str("unit", "quote") == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
             {
-                limit = balance * limit / 100m;
+                limit = Math.Max(0m, balance) / 100m * limit;
             }
 
             ctx.Set("todayPnl", today);
