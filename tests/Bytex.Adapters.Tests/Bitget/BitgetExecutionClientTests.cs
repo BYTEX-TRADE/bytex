@@ -1198,4 +1198,19 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Rest_order_reports_skip_rows_with_missing_order_id_or_non_positive_size()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", SpotOpenOrders, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"","clientOid":"c-empty","price":"49000","size":"0.02","orderType":"limit","side":"buy","status":"live","priceAvg":"0","baseVolume":"0","force":"gtc","cTime":"1790358274801","uTime":"1790358274801"},
+             {"symbol":"BTCUSDT","orderId":"2","clientOid":"c-zero","price":"49000","size":"0","orderType":"limit","side":"buy","status":"live","priceAvg":"0","baseVolume":"0","force":"gtc","cTime":"1790358274802","uTime":"1790358274802"},
+             {"symbol":"BTCUSDT","orderId":"3","clientOid":"c-ok","price":"49000","size":"0.02","orderType":"limit","side":"buy","status":"live","priceAvg":"0","baseVolume":"0","force":"gtc","cTime":"1790358274803","uTime":"1790358274803"}]
+            """));
+
+        OrderStatusReport report = Assert.Single(
+            await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+        Assert.Equal(("3", 0.02m), (report.VenueOrderId.Value, report.Quantity.Value));
+    }
 }
