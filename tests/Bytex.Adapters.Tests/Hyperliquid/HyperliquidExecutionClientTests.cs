@@ -834,4 +834,27 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Fact]
+    public async Task Fills_skip_nonpositive_size_or_price_and_fall_back_on_zero_time()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.31975m), rig.Btc.MakePrice(83843m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId).Replace("\"sz\":\"0.31975\"", "\"sz\":\"0\"", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId).Replace("\"px\":\"83843.0\"", "\"px\":\"0\"", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId).Replace("1790357129742", "0", StringComparison.Ordinal));
+        OrderFilled filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(0.31975m, filled.LastQty.Value);
+        Assert.Equal(83843m, filled.LastPx.Value);
+        Assert.Equal(TestTradingRuntime.Now, filled.EventTime);
+        rig.Server.Handler = r => r.Body.Contains(HyperliquidReads.UserFills, StringComparison.Ordinal)
+            ? StubResponse.Json("""[{"coin":"BTC","px":"83843","sz":"0","side":"A","time":1790357129742,"oid":556,"crossed":true,"fee":"0","tid":101},{"coin":"BTC","px":"0","sz":"0.2","side":"A","time":1790357129742,"oid":556,"crossed":true,"fee":"0","tid":102},{"coin":"BTC","px":"83843","sz":"0.2","side":"A","time":0,"oid":556,"crossed":true,"fee":"1","tid":104}]""")
+            : StubResponse.Json("[]");
+        FillReport report = Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+        Assert.Equal("104", report.TradeId.Value);
+        Assert.Equal(0.2m, report.LastQty.Value);
+        Assert.Equal(TestTradingRuntime.Now, report.EventTime);
+    }
 }
