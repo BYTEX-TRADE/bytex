@@ -85,6 +85,8 @@ public sealed class NodeStore : IAsyncDisposable
     public NodeStore(NodeStoreConfig config, ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.Directory, nameof(config));
+        ArgumentOutOfRangeException.ThrowIfNegative(config.JournalDays, nameof(config));
         _config = config;
         _log = (loggerFactory ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger<NodeStore>();
         StateDirectory = Path.Combine(config.Directory, "state");
