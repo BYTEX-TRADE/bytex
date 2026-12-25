@@ -43,6 +43,20 @@ public sealed class RetryAndRateLimitTests
     }
 
     [Fact]
+    public void DelayFor_handles_zero_initial_delay_at_high_attempts_rejects_nonpositive_attempts_and_clamps_negative_delays()
+    {
+        RetryPolicy zeroInitial = new(MaxAttempts: 2000, InitialDelay: TimeSpan.Zero, BackoffFactor: 2.0, MaxDelay: TimeSpan.FromSeconds(5));
+        TimeSpan delay = zeroInitial.DelayFor(1025);
+        Assert.InRange(delay.TotalMilliseconds, 0, RetryPolicy.MaxJitterMs - 1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RetryPolicy().DelayFor(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RetryPolicy().DelayFor(-1));
+
+        RetryPolicy negativeDelays = new(MaxAttempts: 3, InitialDelay: TimeSpan.FromSeconds(-1), BackoffFactor: 2.0, MaxDelay: TimeSpan.FromSeconds(-1));
+        Assert.InRange(negativeDelays.DelayFor(1).TotalMilliseconds, 0, RetryPolicy.MaxJitterMs - 1);
+    }
+
+    [Fact]
     public async Task Requests_within_capacity_pass_immediately_and_the_next_one_waits_for_the_window_to_roll()
     {
         TimeSpan window = TimeSpan.FromMilliseconds(400);
