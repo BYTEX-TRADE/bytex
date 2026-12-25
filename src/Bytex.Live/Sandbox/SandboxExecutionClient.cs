@@ -363,18 +363,52 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} is a {o.Type} and needs its trailingOffset, or it would stop trailing.");
             }
 
+            if (o.PostOnly && !needsPrice)
+            {
+                throw new InvalidOperationException($"Restored order {o.ClientOrderId} ({o.Type}) cannot be post-only.");
+            }
+
             Quantity quantity = instrument.MakeQuantity(o.Quantity);
             ClientOrderId clientId = new(o.ClientOrderId);
             if (quantity.IsZero || !ids.Add(clientId) || o.Side is not (OrderSide.Buy or OrderSide.Sell))
             {
                 throw new InvalidOperationException($"Invalid restored size, side or duplicate order {clientId}.");
             }
+
+            List<ClientOrderId> linked = [];
+            foreach (string linkedId in o.LinkedOrderIds)
+            {
+                if (string.IsNullOrWhiteSpace(linkedId))
+                {
+                    throw new InvalidOperationException($"Restored order {clientId} has a blank linked order id.");
+                }
+
+                ClientOrderId target = new(linkedId);
+                if (target == clientId)
+                {
+                    throw new InvalidOperationException($"Restored order {clientId} cannot link to itself.");
+                }
+
+                linked.Add(target);
+            }
+
             OrderStatusReport report = new(AccountId, instrument.Id, clientId, default, o.Side, o.Type, o.TimeInForce,
                 OrderStatus.Accepted, quantity, instrument.MakeQuantity(0m), now, now, now, Guid.NewGuid(),
                 Price: needsPrice ? instrument.MakePrice(o.Price!.Value) : null, TriggerPrice: needsTrigger ? instrument.MakePrice(o.TriggerPrice!.Value) : null,
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
-            orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
+            orders.Add(new RestoredOrder(report, linked));
+        }
+
+        foreach (RestoredOrder restored in orders)
+        {
+            foreach (ClientOrderId linkedId in restored.Linked)
+            {
+                if (!ids.Contains(linkedId))
+                {
+                    throw new InvalidOperationException($"Restored order {restored.Report.ClientOrderId} links to unknown order {linkedId}.");
+                }
+            }
         }
 
         foreach (var (_, fill) in fills)
