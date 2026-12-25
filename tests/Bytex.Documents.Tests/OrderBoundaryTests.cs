@@ -131,4 +131,26 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Dca_guards_nonpositive_scales_and_stops_before_geometric_overflow()
+    {
+        using NodeHarness negSize = new();
+        negSize.Open(1m, 100m);
+        negSize.Eval(negSize.Create("act.dca", new { count = 2, firstSize = -1m, firstStep = new { unit = "price", value = 1m } }),
+            1, new() { ["trigger"] = true });
+        Assert.Empty(negSize.Orders);
+
+        using NodeHarness negScale = new();
+        negScale.Open(1m, 100m);
+        negScale.Eval(negScale.Create("act.dca", new { count = 2, volumeScale = -2m, firstStep = new { unit = "price", value = 1m } }),
+            1, new() { ["trigger"] = true });
+        Assert.Empty(negScale.Orders);
+
+        using NodeHarness overflow = new();
+        overflow.Open(1m, 100m);
+        overflow.Eval(overflow.Create("act.dca", new { count = 35, firstSize = 1m, volumeScale = 10m, stepScale = 1m, firstStep = new { unit = "price", value = 1m } }),
+            1, new() { ["trigger"] = true });
+        Assert.InRange(overflow.Orders.Count, 1, 30);
+    }
 }
