@@ -157,6 +157,16 @@ public sealed class LeverageReportTests
         Assert.False(row.Capped);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(0.5)]
+    public void Leverage_report_refuses_requested_leverage_below_one(decimal requested)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LeverageReportRow.For(Perp(), requested));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LeverageReportRow.For(TestInstruments.Spot(), requested));
+    }
+
     [Fact]
     public void A_spot_run_that_borrows_nothing_reports_nothing()
     {
