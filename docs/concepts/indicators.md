@@ -35,11 +35,23 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+| Vortex (`VORTEX`) | `VortexIndicator(period = 14)` | `PlusVi` (VI+), `MinusVi` (VI−), `Value` (+VI − −VI) |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Vortex
+
+Factory key `VORTEX`; class `VortexIndicator(period = 14)` (`period` an integer >= 1, default `14`). Over the last `period` bar-to-bar transitions, with `TR = max(high − low, |high − prevClose|, |low − prevClose|)`, `+VM = |high − prevLow|` and `−VM = |low − prevHigh|`:
+
+- `PlusVi = sum(+VM) / sum(TR)`, `MinusVi = sum(−VM) / sum(TR)`, and `Value = PlusVi - MinusVi` (the net spread, positive when `+VI` leads).
+- **Warm-up.** The first bar only supplies `prevHigh`, `prevLow` and `prevClose`, so `period` transitions require `period + 1` bars. Before that, `IsInitialized` is `false` and all three outputs are `0`.
+- **Zero true range.** If all `period` true ranges sum to zero (a flat market with no gaps), `PlusVi`, `MinusVi` and `Value` all report `0` once the window is full rather than dividing by zero.
+- **Scale and reading.** `PlusVi` and `MinusVi` are non-negative ratios, not percentages, and are not capped at 1: movement is measured against the previous bar's high and low while TR is capped by its largest leg. `Value > 0` (`PlusVi > MinusVi`) indicates positive directional movement dominating the window.
+- **Bar input only.** Vortex measures excursions relative to a bar's high and low, so `UpdateRaw`, `Update(QuoteTick)` and `Update(TradeTick)` throw `NotSupportedException` instead of measuring a degenerate bar from one price.
+- **Node.** `ind.vortex` takes a `bars` input and `period` (default 14) and publishes `plus` (`PlusVi`), `minus` (`MinusVi`), `value` (`Value`) and `ready`.
 
 ### Ichimoku: which cloud
 
@@ -61,11 +73,11 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Several do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and the Vortex indicator** need a bar's
+  high and low, so a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
