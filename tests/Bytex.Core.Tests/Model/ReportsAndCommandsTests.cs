@@ -197,4 +197,17 @@ public class ReportsAndCommandsTests
         Assert.StartsWith(Topics.AllPositionEvents.TrimEnd('*'), Topics.PositionEvents(Strategy), StringComparison.Ordinal);
         Assert.StartsWith(Topics.AllAccountEvents.TrimEnd('*'), Topics.AccountEvents(Account), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Position_report_signed_quantity_is_zero_when_flat_and_rejects_undefined_side()
+    {
+        PositionStatusReport flatWithResidual = new(Account, _btc, PositionSide.Flat, Quantity.Parse("2.5"), At(1), At(1), Id(404));
+        Assert.Equal(0m, flatWithResidual.SignedQuantity);
+
+        PositionStatusReport negativeEnum = new(Account, _btc, (PositionSide)(-1), Quantity.Parse("2.5"), At(1), At(1), Id(405));
+        PositionStatusReport unknownEnum = new(Account, _btc, (PositionSide)99, Quantity.Parse("2.5"), At(1), At(1), Id(406));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => negativeEnum.SignedQuantity);
+        Assert.Throws<ArgumentOutOfRangeException>(() => unknownEnum.SignedQuantity);
+    }
 }
