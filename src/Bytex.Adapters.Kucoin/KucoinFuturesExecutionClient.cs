@@ -787,7 +787,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 KucoinFuturesVenue.ToQuantity(instrument, x.Dec("size")),
                 instrument.MakePrice(x.Dec("price")),
                 new Money(x.Dec("fee"), feeCurrency),
-                x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
+                Json.Liquidity(x),
                 x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt"),
                 Clock.Timestamp,
                 Guid.NewGuid(),

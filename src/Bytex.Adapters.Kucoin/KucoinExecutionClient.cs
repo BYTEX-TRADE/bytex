@@ -896,7 +896,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
                 fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("tradeId")), x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
                     instrument.MakeQuantity(x.Dec("size")), instrument.MakePrice(x.Dec("price")), new Money(x.Dec("fee"), feeCurrency),
-                    x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("createdAt"), Clock.Timestamp, Guid.NewGuid(), null));
+                    Json.Liquidity(x), x.Ms("createdAt"), Clock.Timestamp, Guid.NewGuid(), null));
             }
         }
 
