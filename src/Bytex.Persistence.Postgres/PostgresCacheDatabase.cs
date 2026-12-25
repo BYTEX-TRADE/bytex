@@ -105,6 +105,7 @@ public sealed class PostgresCacheDatabase : ICacheDatabase, IDisposable
     private static void Validate(PostgresCacheConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.ConnectionString);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.KeyPrefix);
         ArgumentException.ThrowIfNullOrWhiteSpace(config.ModuleHostId);
         PostgresStore.ValidateTablePrefix(config.TablePrefix);
