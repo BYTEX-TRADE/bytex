@@ -284,6 +284,10 @@ internal static class KeyCommands
         {
             report.Checks.Add(new Check("warn", "account", "wallet query returned " + e.Code.ToString(CultureInfo.InvariantCulture) + ": " + e.RetMsg));
         }
+        catch (Exception e) when ((e is VenueHttpException httpError && (int)httpError.StatusCode is not (401 or 403)) || e is HttpRequestException or JsonException)
+        {
+            report.Checks.Add(new Check("warn", "account", "wallet query could not be read"));
+        }
     }
 
     /// <summary>
@@ -448,6 +452,10 @@ internal static class KeyCommands
             {
                 report.Checks.Add(new Check("warn", "account", "trade account query returned " + e.Code + ": " + e.Msg));
             }
+            catch (Exception e) when ((e is VenueHttpException httpError && (int)httpError.StatusCode is not (401 or 403)) || e is HttpRequestException or JsonException)
+            {
+                report.Checks.Add(new Check("warn", "account", "trade account query could not be read"));
+            }
         }
         finally
         {
@@ -512,6 +520,10 @@ internal static class KeyCommands
         catch (OkxApiException e)
         {
             report.Checks.Add(new Check("warn", "account", "balance query returned " + e.Code + ": " + e.Msg));
+        }
+        catch (Exception e) when ((e is VenueHttpException httpError && (int)httpError.StatusCode is not (401 or 403)) || e is HttpRequestException or JsonException)
+        {
+            report.Checks.Add(new Check("warn", "account", "balance query could not be read"));
         }
     }
 
