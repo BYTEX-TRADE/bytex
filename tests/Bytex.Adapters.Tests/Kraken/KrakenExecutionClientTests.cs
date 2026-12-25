@@ -1141,4 +1141,45 @@ public sealed class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Fact]
+    public async Task Modify_order_with_non_positive_quantity_price_or_trigger_is_rejected_locally_on_spot_and_futures()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        LimitOrder spotOrder = spot.Orders.Limit(_btc, OrderSide.Buy, spot.Instrument.MakeQuantity(0.5m), spot.Instrument.MakePrice(50_000m));
+        TrackedOrders.Accept(spotOrder, spot.Client.AccountId, "O-SPOT-1");
+        spot.TradingRuntime.TradingRuntime.Cache.AddOrder(spotOrder);
+
+        await spot.Client.ModifyOrderAsync(new ModifyOrder(
+            spot.TradingRuntime.Services.ModuleHostId, _strategy, _btc, spotOrder.ClientOrderId, spotOrder.VenueOrderId,
+            spot.Instrument.MakeQuantity(0m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await spot.Sink.NextOrderEventAsync());
+
+        await spot.Client.ModifyOrderAsync(new ModifyOrder(
+            spot.TradingRuntime.Services.ModuleHostId, _strategy, _btc, spotOrder.ClientOrderId, spotOrder.VenueOrderId,
+            null, new Price(0m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await spot.Sink.NextOrderEventAsync());
+
+        await spot.Client.ModifyOrderAsync(new ModifyOrder(
+            spot.TradingRuntime.Services.ModuleHostId, _strategy, _btc, spotOrder.ClientOrderId, spotOrder.VenueOrderId,
+            null, null, new Price(-1m, 1), null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await spot.Sink.NextOrderEventAsync());
+        Assert.Empty(spot.Server.RequestsTo("/0/private/AmendOrder"));
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        LimitOrder futOrder = futures.Orders.Limit(_perp, OrderSide.Buy, futures.Instrument.MakeQuantity(0.01m), futures.Instrument.MakePrice(80_000m));
+        TrackedOrders.Accept(futOrder, futures.Client.AccountId, "O-FUT-1");
+        futures.TradingRuntime.TradingRuntime.Cache.AddOrder(futOrder);
+
+        await futures.Client.ModifyOrderAsync(new ModifyOrder(
+            futures.TradingRuntime.Services.ModuleHostId, _strategy, _perp, futOrder.ClientOrderId, futOrder.VenueOrderId,
+            futures.Instrument.MakeQuantity(0m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await futures.Sink.NextOrderEventAsync());
+
+        await futures.Client.ModifyOrderAsync(new ModifyOrder(
+            futures.TradingRuntime.Services.ModuleHostId, _strategy, _perp, futOrder.ClientOrderId, futOrder.VenueOrderId,
+            null, new Price(0m, 0), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.IsType<OrderModifyRejected>(await futures.Sink.NextOrderEventAsync());
+        Assert.Empty(futures.Server.RequestsTo("/derivatives/api/v3/editorder"));
+    }
 }

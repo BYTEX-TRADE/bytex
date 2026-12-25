@@ -674,6 +674,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             return;
         }
 
+        if ((command.Quantity is { } q && q.Value <= 0m) || (command.Price is { } p && p.Value <= 0m) || (command.TriggerPrice is { } t && t.Value <= 0m))
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Amendment quantity, price, and trigger price must be positive.", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, string> form = new(StringComparer.Ordinal);
         if (command.VenueOrderId is { } venueOrderId)
         {
