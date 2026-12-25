@@ -34,8 +34,8 @@ From the repository root:
 
 ```sh
 dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/davidxshoo-collab-rsi-trend-pullback/strategy.json --catalog ./catalog
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/davidxshoo-collab-rsi-trend-pullback/backtest.json --output ./reports
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/DaviDSho18-rsi-trend-pullback/strategy.json --catalog ./catalog
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/DaviDSho18-rsi-trend-pullback/backtest.json --output ./reports
 ```
 
 `documents validate` reported: `RSI trend pullback: valid (0 warnings)`.
