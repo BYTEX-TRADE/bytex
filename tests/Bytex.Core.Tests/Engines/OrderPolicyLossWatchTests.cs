@@ -519,4 +519,20 @@ public class OrderPolicyLossWatchTests
             Assert.True(command.Order.IsReduceOnly);
         });
     }
+
+    [Fact]
+    public void Fixed_loss_watch_stops_trading_for_open_positions_even_before_an_account_is_cached()
+    {
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand) },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        OpenLong(h);
+
+        PriceIs(h, "48500.00");
+
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.Equal(1, h.Engine.LossLimitStoppedCount);
+    }
 }
