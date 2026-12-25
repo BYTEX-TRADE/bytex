@@ -358,18 +358,37 @@ internal static class RiskNodes
 
         public void LoadState(JsonElement s)
         {
-            _managed = s.TryGetProperty("managed", out JsonElement m) && m.ValueKind == JsonValueKind.String ? new PositionId(m.GetString()!) : null;
-            _entry = s.TryGetProperty("entry", out JsonElement e) && e.ValueKind == JsonValueKind.Number ? e.GetDecimal() : 0m;
-            _risk = s.TryGetProperty("risk", out JsonElement r) && r.ValueKind == JsonValueKind.Number ? r.GetDecimal() : 0m;
-            _stop = s.TryGetProperty("stop", out JsonElement st) && st.ValueKind == JsonValueKind.Number ? st.GetDecimal() : null;
-            _target = s.TryGetProperty("target", out JsonElement t) && t.ValueKind == JsonValueKind.Number ? t.GetDecimal() : null;
-            _stopOrder = s.TryGetProperty("stopOrder", out JsonElement so) && so.ValueKind == JsonValueKind.String ? new ClientOrderId(so.GetString()!) : null;
-            _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
-            _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
-            _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
+            _managed = null;
+            _entry = 0m;
+            _risk = 0m;
+            _stop = null;
+            _target = null;
+            _stopOrder = null;
+            _targetOrder = null;
+            _openedAt = 0;
+            _trailing = false;
+            _pendingClosed = false;
             _timeStopSent = false;
-            _resumed = _managed is not null;
+            _resumed = false;
             _resumedAt = Services.Clock.Timestamp;
+            if (s.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            _managed = s.TryGetProperty("managed", out JsonElement m) && m.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(m.GetString())
+                ? new PositionId(m.GetString()!) : null;
+            _entry = s.TryGetProperty("entry", out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetDecimal(out decimal entry) ? entry : 0m;
+            _risk = s.TryGetProperty("risk", out JsonElement r) && r.ValueKind == JsonValueKind.Number && r.TryGetDecimal(out decimal risk) ? risk : 0m;
+            _stop = s.TryGetProperty("stop", out JsonElement st) && st.ValueKind == JsonValueKind.Number && st.TryGetDecimal(out decimal stop) ? stop : null;
+            _target = s.TryGetProperty("target", out JsonElement t) && t.ValueKind == JsonValueKind.Number && t.TryGetDecimal(out decimal target) ? target : null;
+            _stopOrder = s.TryGetProperty("stopOrder", out JsonElement so) && so.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(so.GetString())
+                ? new ClientOrderId(so.GetString()!) : null;
+            _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(to.GetString())
+                ? new ClientOrderId(to.GetString()!) : null;
+            _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number && oa.TryGetInt64(out long openedAt) ? openedAt : 0;
+            _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
+            _resumed = _managed is not null;
         }
 
         public override void Evaluate(EvalContext ctx)
