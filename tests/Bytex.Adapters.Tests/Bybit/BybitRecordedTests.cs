@@ -144,6 +144,25 @@ public sealed class BybitRecordedTests
         Assert.Equal(close, Assert.Single(at).EventTime);
     }
 
+    [Fact]
+    public async Task Funding_history_restarted_after_a_settlement_does_not_repeat_it()
+    {
+        using Fixture f = new();
+        f.Reply = _ => Page([
+            new { fundingRateTimestamp = "1700028800000", fundingRate = ".002" },
+            new { fundingRateTimestamp = "1700000000000", fundingRate = ".001" },
+        ]);
+        var first = DateTimeOffset.FromUnixTimeMilliseconds(1700000000000);
+        var next = first.AddHours(8);
+
+        var rates = await BybitHistory.FetchFundingRatesAsync(f.History, f.Key, first.AddTicks(1), next);
+        var empty = await BybitHistory.FetchFundingRatesAsync(f.History, f.Key, first.AddTicks(1), first.AddTicks(2));
+
+        Assert.Equal(UnixNanos.FromDateTimeOffset(next), Assert.Single(rates).EventTime);
+        Assert.Empty(empty);
+        Assert.Single(f.Calls);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
