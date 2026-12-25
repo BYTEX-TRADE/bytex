@@ -594,6 +594,10 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         }
 
         Candle update = new(c.Long("time"), c.Dec("open"), c.Dec("high"), c.Dec("low"), c.Dec("close"), c.Dec("volume"));
+        if (update.Open <= 0m || update.High <= 0m || update.Low <= 0m || update.Close <= 0m || update.High < update.Low || update.Volume < 0m)
+        {
+            return;
+        }
         Candle? closed = null;
         lock (_gate)
         {
