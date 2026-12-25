@@ -114,3 +114,5 @@ The Engine writes `reports/newgodev-obv-vwap-regime-reclaim-btcusdt-4h-2020-2026
 - **Trend-Regime Dependence & Drawdown Risk:** Although `HMA(200)`, `LinReg(36)` `R² >= 0.30`, and `OBV Z-Score >= 0.75` filter extended bear chop, sharp bull-market whipsaws can still trigger consecutive stops (maximum drawdown `25.46%` on `BTCUSDT`, `24.61%` on `ETHUSDT`, `28.95%` on `SOLUSDT`, and `48.95%` on `BNBUSDT`).
 - **Long-Only Spot Mandate:** Operates strictly long-only on Binance Spot (`cash` / `netting`, zero leverage) and stays flat during prolonged downtrends below `HMA(200)`.
 - **Commission & Execution Sensitivity:** All figures include Binance's full `0.10%` maker / `0.10%` taker spot fee schedule (`$22,941.17 USDT` paid across `171` orders on `BTCUSDT`), but live execution on illiquid pairs can experience additional slippage beyond OHLC-path simulation.
+
+- **AI disclosure:** Strategy design, verification scripts, and documentation were developed with AI assistance and validated via deterministic local .NET 10 backtests and unit checks by `newgodev`.
