@@ -115,7 +115,17 @@ internal static class DocumentCommands
             ValidationReport report;
             try
             {
-                IObjectStore? store = parseResult.GetValue(catalog) is { } location ? ObjectStores.Open(location) : null;
+                IObjectStore? store = null;
+                if (parseResult.GetValue(catalog) is { } location)
+                {
+                    if (!location.Contains("://", StringComparison.Ordinal) && !Directory.Exists(location))
+                    {
+                        throw new DirectoryNotFoundException($"Catalog directory does not exist: {location}");
+                    }
+
+                    store = ObjectStores.Open(location);
+                }
+
                 using IDisposable? lease = store as IDisposable;
                 IValidationContext context = store is null
                     ? new EmptyValidationContext(env) : new CatalogValidationContext(new MarketArchive(store), env);

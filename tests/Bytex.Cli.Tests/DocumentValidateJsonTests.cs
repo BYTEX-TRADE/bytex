@@ -142,6 +142,21 @@ public sealed class DocumentValidateJsonTests
         Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task A_nonexistent_local_catalog_directory_is_refused_without_creating_it()
+    {
+        using TempDirectory temp = new();
+        string path = temp.File("sound.json", Sound);
+        string missingCatalog = temp.Combine("absent-catalog");
+
+        CliResult result = await CliRunner.RunAsync(["documents", "validate", "-d", path, "--catalog", missingCatalog, "--json"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.NotEmpty(Finding(result, "a missing local --catalog directory must fail with VALIDATION_FAILED"));
+        Assert.Contains("VALIDATION_FAILED", result.StdOut, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(missingCatalog));
+    }
+
     private static string Output(CliResult result) =>
         string.IsNullOrWhiteSpace(result.StdOut) ? result.StdErr : result.StdOut;
 
