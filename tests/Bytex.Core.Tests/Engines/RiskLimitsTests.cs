@@ -186,4 +186,18 @@ public class RiskLimitsTests
         position.Apply(TestEvents.Filled(closing, "T-CLOSE", "1.000", (50_000m - amount).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), positionId: new PositionId("P-1")));
         h.Cache.AddPosition(position);
     }
+
+    [Theory]
+    [InlineData("100")]
+    [InlineData("true")]
+    [InlineData("{}")]
+    [InlineData("\"\"")]
+    [InlineData("\"0%\"")]
+    [InlineData("\"-5%\"")]
+    [InlineData("\"0 USDT\"")]
+    [InlineData("\"bad\"")]
+    public void Invalid_risk_limit_json_throws_json_exception(string token)
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<RiskLimit>(token, BytexJson.Options));
+    }
 }
