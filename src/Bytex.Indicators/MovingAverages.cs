@@ -108,6 +108,17 @@ public sealed class WeightedMovingAverage : MovingAverage
         IsInitialized = _window.IsFull;
     }
 
+    internal decimal Preview(decimal value)
+    {
+        int weight = _window.IsFull ? Period : _window.Count + 1;
+        long denominator = weight * (weight + 1L) / 2;
+        WindowTotal next = _weighted.Replace(_window.IsFull ? _window.Total : default, value, weight);
+        decimal average = next.Divide(denominator);
+        decimal evicted = _window.IsFull ? _window.Oldest : 0m;
+        _ = _window.Total.Replace(new WindowTotal(evicted), value).Divide(1);
+        return average;
+    }
+
     public override void Reset()
     {
         base.Reset();
@@ -162,6 +173,16 @@ public sealed class HullMovingAverage : MovingAverage
 
     public override void UpdateRaw(decimal value)
     {
+        decimal nextHalf = _half.Preview(value);
+        decimal nextFull = _full.Preview(value);
+        bool fullReady = _full.IsInitialized || _full.Count + 1 >= _full.Period;
+        decimal nextValue = Value;
+        if (fullReady)
+        {
+            decimal composite = 2m * nextHalf - nextFull;
+            nextValue = _sqrt.Preview(composite);
+        }
+
         _half.UpdateRaw(value);
         _full.UpdateRaw(value);
         if (_full.IsInitialized)
@@ -169,7 +190,7 @@ public sealed class HullMovingAverage : MovingAverage
             // The composite 2 * WMA(N/2) - WMA(N) is only itself once both of those averages are over full windows;
             // smoothing the partial ones gave a value that read as initialized while it was still settling.
             _sqrt.UpdateRaw(2m * _half.Value - _full.Value);
-            Value = _sqrt.Value;
+            Value = nextValue;
         }
 
         HasInputs = true;
