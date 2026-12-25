@@ -763,6 +763,38 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task Order_updates_and_reports_with_zero_timestamp_fall_back_to_clock_timestamp()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        string cloid = HyperliquidVenue.CloidFor(order.ClientOrderId);
+
+        await rig.Session.SendTextAsync($$"""
+            {"channel":"orderUpdates","data":[{"order":{"coin":"BTC","side":"B","limitPx":"83000.0","sz":"0.01","oid":556696349186,"timestamp":0,"origSz":"0.01","cloid":"{{cloid}}"},"status":"open","statusTimestamp":0}]}
+            """);
+
+        OrderAccepted accepted = await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        Assert.Equal(TestTradingRuntime.Now, accepted.EventTime);
+
+        rig.Server.Handler = request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            return doc.RootElement.GetProperty("type").GetString() switch
+            {
+                HyperliquidReads.FrontendOpenOrders => StubResponse.Json($$"""
+                    [{"coin":"BTC","side":"B","limitPx":"83000.0","sz":"0.01","oid":556696349186,"timestamp":0,"origSz":"0.01","cloid":"{{cloid}}","isTrigger":false,"triggerPx":"0.0","isPositionTpsl":false,"orderType":"Limit","tif":"Gtc","reduceOnly":false}]
+                    """),
+                _ => StubResponse.Json("[]"),
+            };
+        };
+
+        OrderStatusReport report = Assert.Single(await rig.Client
+            .GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+        Assert.Equal(TestTradingRuntime.Now, report.TsAccepted);
+        Assert.Equal(TestTradingRuntime.Now, report.TsLast);
+    }
+
+    [Fact]
     public async Task The_mass_status_asks_for_orders_fills_and_positions()
     {
         await using Rig rig = await new Rig().ConnectAsync();
