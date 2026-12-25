@@ -871,4 +871,108 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Stop_submit_does_not_emit_duplicate_accepted_when_spot_stream_accepts_first()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopLimitOrder stop = rig.Track(rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(48_900m), rig.Px(49_000m)));
+        TaskCompletionSource<bool> httpStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> releaseHttp = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Routes.On("POST", "/api/v1/stop-order", _ =>
+        {
+            httpStarted.TrySetResult(true);
+            releaseHttp.Task.Wait(Wait.Timeout);
+            return StubResponse.Json(KucoinPayloads.Envelope("""{"orderId":"stop-race-1"}"""));
+        });
+
+        Task submit = rig.SubmitAsync(stop);
+        await httpStarted.Task.WaitAsync(Wait.Timeout);
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+
+        // WebSocket delivers open before POST /api/v1/stop-order returns.
+        await rig.Session.SendTextAsync($$$"""
+            {"topic":"/spotMarket/advancedOrders","type":"message","subject":"stopOrder","data":{"orderId":"stop-race-1","clientOid":"{{{stop.ClientOrderId.Value}}}","symbol":"BTC-USDT","type":"open","ts":1742305928091268493}}
+            """);
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+
+        releaseHttp.TrySetResult(true);
+        await submit;
+
+        // Next stream event must be OrderCanceled — not a duplicate OrderAccepted from the late HTTP reply.
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange("stop-race-1", "cancel"));
+        Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+    }
+
+    [Fact]
+    public async Task Stop_submit_does_not_emit_duplicate_accepted_when_futures_stream_transitions_order_first()
+    {
+        TaskCompletionSource<bool> httpStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> releaseHttp = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        LoopbackServer? server = null;
+        Routes routes = new Routes()
+            .On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts)
+            .On("POST", "/api/v1/bullet-private", _ => StubResponse.Json(KucoinPayloads.Bullet(server!.WsBase, "fut-token-1")))
+            .On("GET", "/api/v1/account-overview", KucoinPayloads.Envelope("""{"accountEquity":100000.0,"availableBalance":99000.0,"currency":"USDT"}"""))
+            .On("POST", "/api/v1/orders", _ =>
+            {
+                httpStarted.TrySetResult(true);
+                releaseHttp.Task.Wait(Wait.Timeout);
+                return StubResponse.Json(KucoinPayloads.Envelope("""{"orderId":"fut-stop-race-1"}"""));
+            });
+        server = new LoopbackServer(routes.Handle);
+        await using LoopbackServer managedServer = server;
+        using TestTradingRuntime tradingRuntime = new();
+        RecordingExecutionSink sink = new();
+        KucoinFuturesExecutionClient client = new(new ClientId("KUCOIN"), new KucoinExecutionClientConfig
+        {
+            ProductType = KucoinProductType.Futures,
+            Leverage = 1,
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            ApiPassphrase = Passphrase,
+            ApiKeyVersion = "3",
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+        client.AttachSink(sink);
+
+        try
+        {
+            await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession session = await server.NextSessionAsync();
+            await session.SendTextAsync(KucoinPayloads.Welcome);
+
+            Instrument contract = client.Instruments.Find(MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"))!;
+            OrderFactory orders = new(tradingRuntime.Services.ModuleHostId, Rig.Strategy, tradingRuntime.Clock);
+            StopMarketOrder stop = orders.StopMarket(contract.Id, OrderSide.Sell, contract.MakeQuantity(0.01m), contract.MakePrice(80_000m));
+            tradingRuntime.TradingRuntime.Cache.AddOrder(stop);
+
+            Task submit = client.SubmitOrderAsync(
+                new SubmitOrder(tradingRuntime.Services.ModuleHostId, Rig.Strategy, stop, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+                CancellationToken.None).WaitAsync(Wait.Timeout);
+            await httpStarted.Task.WaitAsync(Wait.Timeout);
+            stop.Apply(await sink.NextOrderEventAsync<OrderSubmitted>());
+
+            // WebSocket delivers triggered before POST /api/v1/orders returns.
+            await session.SendTextAsync($$$"""
+                {"topic":"/contractMarket/advancedOrders","type":"message","subject":"stopOrder","data":{"orderId":"fut-stop-race-1","clientOid":"{{{stop.ClientOrderId.Value}}}","symbol":"XBTUSDTM","type":"triggered","ts":1742305928091268493}}
+                """);
+            stop.Apply(await sink.NextOrderEventAsync<OrderTriggered>());
+
+            releaseHttp.TrySetResult(true);
+            await submit;
+
+            // Next stream event must be OrderCanceled — not a late OrderAccepted on an already-triggered order.
+            await session.SendTextAsync("""
+                {"topic":"/contractMarket/advancedOrders","type":"message","subject":"stopOrder","data":{"orderId":"fut-stop-race-1","symbol":"XBTUSDTM","type":"canceled","ts":1742305929091268493}}
+                """);
+            Assert.IsType<OrderCanceled>(await sink.NextOrderEventAsync());
+        }
+        finally
+        {
+            await client.DisconnectAsync(CancellationToken.None);
+            client.Dispose();
+        }
+    }
 }
