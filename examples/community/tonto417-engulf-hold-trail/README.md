@@ -25,3 +25,9 @@ dotnet run --project src/Bytex.Cli -- backtest --config examples/community/tonto
 ```
 
 Copy the generated `./reports/tonto417-engulf-hold-trail-run/result.json` into `examples/community/tonto417-engulf-hold-trail/result.json` before committing.
+
+## Validation Notes (Fixture vs. Control)
+
+- **Control (`result.json`):** Unchanged zero-trade baseline preserved.
+- **Deterministic fixture (`fixture-gen` + `fixture-backtest.json`):** Generates an 11-bar `BTCUSDT` minute catalog exercising the downward gap, bullish engulfing reversal, `holdBars=1`, upward ratchet bars, and a sharp drop. The run confirms entry and position tracking (`Orders: 1, Positions: 1 (closed 0, open 1)`).
+- **`act.trail` behavior:** In `ActionNodes.cs`, `TrailNode` only amends existing open `StopMarket` / `StopLimit` orders with `IsReduceOnly == true` (via `ProtectiveStops`). Because `strategy.json` enters with a plain market `act.order` and no upstream protective stop, `act.trail` does not emit an exit order on its own, leaving the position open at run end.

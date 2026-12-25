@@ -1,0 +1,9 @@
+Backtest tonto417-engulf-hold-trail-fixture-run (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-01T00:11:00.0000000Z
+  Iterations:  11 in 0.376s
+  Orders:      1   Positions: 1 (closed 0, open 1)
+  Win rate:    0.0 %   Winners: 0   Losers: 0   Avg duration: 00:00:00
+  [USDT] start 1,000,000.00  end 987,567.58  pnl 80.08 (0.01%)  realized -12.42  unrealized 92.50  fees 12.42
+           max drawdown 500.00 (0.05%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
+  [BTC] start 10.00  end 10.25  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
