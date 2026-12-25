@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "2.0",
+  "id": "qqeopp-keltner-adx-trend",
+  "name": "Keltner ADX trend expansion",
+  "description": "Enters long on a confirmed close breakout above the upper Keltner Channel when ADX confirms trend strength with positive directional dominance (+DI > -DI), RSI is below overbought exhaustion, daily realized loss is within 2%, and no post-loss cooldown is active. Sizes by 1% risk per trade with a protective stop anchored below the Keltner midline minus 1x ATR, a 2.5R profit target, breakeven trail after 1R, and a 120-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["trend", "breakout", "keltner", "adx", "risk-managed"],
+    "createdWith": "bytex/0.11.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "kcMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "0.5", "max": "4", "step": "0.25" },
+    { "name": "kcAtr", "type": "int", "label": "Keltner ATR period", "value": "10", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX trend strength", "value": "20", "min": "10", "max": "45", "step": "1" },
+    { "name": "rsiCap", "type": "decimal", "label": "Maximum RSI on entry", "value": "75", "min": "55", "max": "90", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after a loss", "value": "15", "min": "1", "max": "120", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner mid (ATR)", "value": "1.0", "min": "0.25", "max": "4", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "2.5", "min": "1", "max": "6", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Position size ceiling (% of free balance)", "value": "5", "min": "1", "max": "50", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcMult" }, "atrPeriod": { "$param": "kcAtr" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "breakUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "rsiOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "rsiCap" } } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2", "unit": "percentOfBalance" } },
+    { "id": "trendOk", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxBalancePct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:close", "to": "breakUp:value" },
+    { "from": "kc:upper", "to": "breakUp:reference" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "rsi:value", "to": "rsiOk:a" },
+    { "from": "breakUp:out", "to": "trendOk:a" },
+    { "from": "adxStrong:out", "to": "trendOk:b" },
+    { "from": "diBull:out", "to": "trendOk:c" },
+    { "from": "rsiOk:out", "to": "trendOk:d" },
+    { "from": "trendOk:out", "to": "entry:a" },
+    { "from": "cooldown:ok", "to": "entry:b" },
+    { "from": "dailyLoss:ok", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "kc:middle", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:middle", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakUp", "adxStrong", "diBull", "rsiOk", "trendOk", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
