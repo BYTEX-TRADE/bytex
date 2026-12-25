@@ -485,4 +485,22 @@ public sealed class KucoinFuturesDataClientTests
         Assert.Null(response.Error);
         Assert.Equal(new[] { 0.2m, 0.3m }, response.Data.Cast<FundingRateUpdate>().Select(t => t.Rate));
     }
+
+    [Fact]
+    public async Task Instrument_topic_with_zero_mark_or_index_price_does_not_emit_zero_price_updates()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contract/instrument:XBTUSDTM","type":"message","subject":"mark.index.price",
+             "data":{"markPrice":0,"indexPrice":0,"timestamp":1729177117878}}
+            """);
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contract/instrument:XBTUSDTM","type":"message","subject":"funding.rate",
+             "data":{"fundingRate":0.0002,"timestamp":1729177117879}}
+            """);
+
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.0002m, funding.Rate);
+    }
 }
