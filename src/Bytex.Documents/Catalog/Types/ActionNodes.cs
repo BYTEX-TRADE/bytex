@@ -861,7 +861,15 @@ internal static class ActionNodes
 
             for (int i = 0; i < count; i++)
             {
-                price = entry + distance;
+                decimal nextPrice = entry + distance;
+                Price rungPrice = instrument.MakePrice(nextPrice);
+                if (rungPrice.Value <= 0m)
+                {
+                    ctx.Emit("skip", $"safety order {i + 1} of {count} not placed: its price {F(nextPrice)} is not positive");
+                    break;
+                }
+
+                price = nextPrice;
                 Quantity quantity = instrument.MakeQuantity(size);
                 if (quantity.IsZero)
                 {
@@ -875,7 +883,7 @@ internal static class ActionNodes
                     break;
                 }
 
-                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, quantity, instrument.MakePrice(price), Tif(P.Str("tif", "gtc")),
+                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, quantity, rungPrice, Tif(P.Str("tif", "gtc")),
                     postOnly: P.Bool("postOnly", true), tags: ["dca:" + (i + 1), "node:" + NodeId]);
                 TrackedOrder tracked = new();
                 tracked.Track(order, ctx.Index);
