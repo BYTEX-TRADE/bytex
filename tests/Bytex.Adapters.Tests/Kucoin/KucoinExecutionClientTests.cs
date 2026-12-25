@@ -612,6 +612,30 @@ public sealed class KucoinExecutionClientTests
         Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
     }
 
+    [Fact]
+    public async Task An_amendment_with_no_changes_is_refused_locally_without_sending_a_request()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders/alter", KucoinPayloads.Envelope("{\"newOrderId\":\"67112258f9406e0007408827\",\"clientOid\":\"x\"}"));
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m)));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, null, null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders/alter"));
+
+        StopMarketOrder stop = await PlacedStopAsync(rig, "stop-empty-1");
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, stop.VenueOrderId, null, null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/stop-order/cancelOrderByClientOid"));
+        Assert.Single(rig.Server.RequestsTo("/api/v1/stop-order"));
+    }
+
     // ----- a stop order cannot be changed at the venue: a change is a cancel and a new stop order -----
 
     private static async Task<StopMarketOrder> PlacedStopAsync(Rig rig, string venueId = "stop-1")
