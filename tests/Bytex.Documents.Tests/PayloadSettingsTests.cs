@@ -241,6 +241,25 @@ public sealed class PayloadSettingsTests
             + "be reached from a node configuration at all");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("---")]
+    public void ParsePayload_produces_a_non_empty_strategy_id_tag_when_document_id_has_no_alphanumerics(string id)
+    {
+        string doc = Document.Replace("payload-settings", id, StringComparison.Ordinal);
+        StrategyDefinition definition = new(
+            DocumentStrategyProvider.ProviderId,
+            "doc",
+            JsonDocument.Parse($$"""{ "document": {{doc}} }""").RootElement.Clone());
+
+        DocumentStrategyConfig config = DocumentStrategyProvider.ParsePayload(definition);
+
+        Assert.NotNull(config.StrategyId);
+        Assert.False(string.IsNullOrWhiteSpace(config.StrategyId.Value.Tag));
+        Assert.DoesNotContain(' ', config.StrategyId.Value.Value);
+    }
+
     private static bool Equal(object? left, object? right) =>
         (left, right) switch
         {
