@@ -80,8 +80,9 @@ internal static class VaultHistoricalCommand
             throw new InvalidDataException("Expected version 2 and a single run or batch.");
         }
         var run = request.Run ?? request.Batch!.Run;
-        if (run.Strategies is not [{ ProviderId: DocumentStrategyProvider.ProviderId }] ||
-            run.RuntimeModules.Count != 0 || run.OutputDirectory != null)
+        if (run.Engine is null || run.Venues is null || run.Data is null ||
+            run.Strategies is not [{ ProviderId: DocumentStrategyProvider.ProviderId }] ||
+            run.RuntimeModules is null || run.RuntimeModules.Count != 0 || run.OutputDirectory != null)
         {
             throw new InvalidDataException("Expected one self-contained historical document.");
         }
