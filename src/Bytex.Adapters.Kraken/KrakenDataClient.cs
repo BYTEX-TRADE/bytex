@@ -156,7 +156,12 @@ public sealed class KrakenDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
-                lock (_gate) { _books.Clear(); }
+                lock (_gate)
+                {
+                    _books.Clear();
+                    _forming.Clear();
+                }
+
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -176,6 +181,11 @@ public sealed class KrakenDataClient : DataClientBase
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
             _ws = null;
+        }
+
+        lock (_gate)
+        {
+            _forming.Clear();
         }
 
         NotifyDisconnected("disconnect requested");

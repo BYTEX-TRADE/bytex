@@ -758,4 +758,60 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Disconnect_clears_forming_candle_so_reconnect_does_not_close_a_partial_bar()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextRequestAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.CandleRecorded);
+        await rig.Session.SendTextAsync(KrakenPayloads.Trade);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.SendTextAsync(KrakenPayloads.Status);
+        int subscribed = 0;
+        while (subscribed < 2)
+        {
+            using JsonDocument doc = JsonDocument.Parse(await retry.ReceiveTextAsync(Wait.Timeout));
+            if (doc.RootElement.TryGetProperty("method", out JsonElement method) && method.GetString() == "subscribe")
+            {
+                subscribed++;
+            }
+        }
+
+        await retry.SendTextAsync(KrakenPayloads.Candle(
+            "2026-09-25T17:49:00.000000000Z", "2026-09-25T17:50:00.000000000Z", "83744.3", "83800.0", "83700.0", "83790.0", "1.5"));
+        await retry.SendTextAsync(KrakenPayloads.Trade);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
+    public async Task Explicit_disconnect_clears_forming_candle_so_reconnect_does_not_close_a_partial_bar()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync(KrakenPayloads.CandleRecorded);
+        await rig.Session.SendTextAsync(KrakenPayloads.Trade);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.SendTextAsync(KrakenPayloads.Status);
+
+        await retry.SendTextAsync(KrakenPayloads.Candle(
+            "2026-09-25T17:49:00.000000000Z", "2026-09-25T17:50:00.000000000Z", "83744.3", "83800.0", "83700.0", "83790.0", "1.5"));
+        await retry.SendTextAsync(KrakenPayloads.Trade);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
 }
