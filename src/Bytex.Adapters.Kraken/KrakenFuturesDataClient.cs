@@ -76,7 +76,9 @@ public sealed class KrakenFuturesDataClient : DataClientBase
     private readonly Dictionary<string, TickerInterest> _tickers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Feed, string? ProductId)> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _candleBars = new(StringComparer.Ordinal);
+    // A disconnect drops unfinished candles, but a reconnect snapshot can replay an already closed interval.
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
+    private readonly Dictionary<CandleSeries, long> _lastClosedOpenMs = new();
     private readonly Dictionary<MarketKey, Book> _books = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -145,6 +147,8 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                // A later interval cannot confirm a candle whose updates were interrupted.
+                lock (_gate) { _forming.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -166,6 +170,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             _ws = null;
         }
 
+        lock (_gate) { _forming.Clear(); }
         NotifyDisconnected("disconnect requested");
     }
 
@@ -288,6 +293,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             {
                 _candleBars.Remove(CandleKey(t2.Feed, t2.ProductId));
                 _forming.Remove(ub.CandleSeries);
+                _lastClosedOpenMs.Remove(ub.CandleSeries);
             }
 
             if (command is UnsubscribeOrderBookDeltas ud)
@@ -607,7 +613,12 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                 if (update.OpenMs > current.OpenMs)
                 {
                     closed = current;
+                    _lastClosedOpenMs[candleSeries] = current.OpenMs;
                 }
+            }
+            else if (_lastClosedOpenMs.TryGetValue(candleSeries, out long last) && update.OpenMs <= last)
+            {
+                return;
             }
 
             _forming[candleSeries] = update;
@@ -656,39 +667,45 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                long now = Clock.Timestamp.Value;
-                long grace = _closeGrace.Ticks * UnixNanos.NanosPerTick;
-                List<(CandleSeries CandleSeries, Candle Candle)> due = new();
-                lock (_gate)
-                {
-                    foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
-                    {
-                        long end = (candle.OpenMs * UnixNanos.NanosPerMillisecond) + candleSeries.Spec.IntervalNanos;
-                        if (candle.OpenMs <= 0 || now < end + grace)
-                        {
-                            continue;
-                        }
-
-                        due.Add((candleSeries, candle));
-                        _forming[candleSeries] = new Candle(
-                            end / UnixNanos.NanosPerMillisecond,
-                            candle.Close,
-                            candle.Close,
-                            candle.Close,
-                            candle.Close,
-                            0m);
-                    }
-                }
-
-                foreach ((CandleSeries candleSeries, Candle candle) in due)
-                {
-                    Publish(candleSeries, candle, revision: false);
-                }
+                CloseDueCandles();
             }
         }
         catch (OperationCanceledException)
         {
             // Disconnecting.
+        }
+    }
+
+    private void CloseDueCandles()
+    {
+        long now = Clock.Timestamp.Value;
+        long grace = _closeGrace.Ticks * UnixNanos.NanosPerTick;
+        List<(CandleSeries CandleSeries, Candle Candle)> due = new();
+        lock (_gate)
+        {
+            foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
+            {
+                long end = (candle.OpenMs * UnixNanos.NanosPerMillisecond) + candleSeries.Spec.IntervalNanos;
+                if (candle.OpenMs <= 0 || now < end + grace)
+                {
+                    continue;
+                }
+
+                due.Add((candleSeries, candle));
+                _lastClosedOpenMs[candleSeries] = candle.OpenMs;
+                _forming[candleSeries] = new Candle(
+                    end / UnixNanos.NanosPerMillisecond,
+                    candle.Close,
+                    candle.Close,
+                    candle.Close,
+                    candle.Close,
+                    0m);
+            }
+        }
+
+        foreach ((CandleSeries candleSeries, Candle candle) in due)
+        {
+            Publish(candleSeries, candle, revision: false);
         }
     }
 

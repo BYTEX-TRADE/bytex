@@ -143,6 +143,71 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Futures_disconnect_discards_the_interrupted_candle_before_the_next_update()
+    {
+        using Fixture f = new(true);
+        await OfflineVenue.Read<InstrumentProviderBase>(f.Feed, "_instruments").LoadAllAsync(CancellationToken.None);
+        var series = new CandleSeries(_perp, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await f.Market(KrakenPayloads.FuturesCandleSnapshot);
+        Assert.Empty(f.Data.TakeData());
+
+        await f.Feed.DisconnectAsync(CancellationToken.None);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await f.Market(KrakenPayloads.FuturesCandle(1790359980000, "101", "104", "99", "103", "2"));
+        Assert.Empty(f.Data.TakeData());
+
+        await f.Market(KrakenPayloads.FuturesCandle(1790360040000, "103", "108", "102", "107", "3"));
+        var bar = Assert.IsType<Bar>(Assert.Single(f.Data.TakeData()));
+        Assert.Equal(103m, bar.Close.Value);
+        Assert.False(bar.IsRevision);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    public async Task Futures_reconnect_does_not_publish_a_closed_candle_twice(bool closedByTimer, int skippedMinutes)
+    {
+        const long nextOpen = 1790359980000;
+        const long minute = 60_000;
+        using Fixture f = new(true);
+        await OfflineVenue.Read<InstrumentProviderBase>(f.Feed, "_instruments").LoadAllAsync(CancellationToken.None);
+        var series = new CandleSeries(_perp, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await f.Market(KrakenPayloads.FuturesCandleSnapshot);
+        if (closedByTimer)
+        {
+            f.Runtime.Clock.SetTime(UnixNanos.FromMilliseconds(nextOpen + 2_000));
+            OfflineVenue.Delegate<Action>(f.Feed, "CloseDueCandles")();
+        }
+        else
+        {
+            await f.Market(KrakenPayloads.FuturesCandle(nextOpen, "101", "104", "99", "103", "2"));
+        }
+
+        var first = Assert.IsType<Bar>(Assert.Single(f.Data.TakeData()));
+        Assert.Equal(UnixNanos.FromMilliseconds(nextOpen), first.EventTime);
+        Assert.False(first.IsRevision);
+
+        await f.Feed.DisconnectAsync(CancellationToken.None);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await f.Market(KrakenPayloads.FuturesCandleSnapshot);
+
+        // The first fresh update can replace the interrupted interval or skip it entirely.
+        long freshOpen = nextOpen + (skippedMinutes * minute);
+        await f.Market(KrakenPayloads.FuturesCandle(freshOpen, "103", "108", "102", "107", "3"));
+        Assert.Empty(f.Data.TakeData());
+
+        await f.Market(KrakenPayloads.FuturesCandle(freshOpen + minute, "107", "110", "105", "109", "4"));
+        var next = Assert.IsType<Bar>(Assert.Single(f.Data.TakeData()));
+        Assert.Equal(UnixNanos.FromMilliseconds(freshOpen + minute), next.EventTime);
+        Assert.Equal(107m, next.Close.Value);
+        Assert.False(next.IsRevision);
+    }
+
+    [Fact]
     public async Task A_ticker_is_released_only_after_quote_mark_and_funding_are_done()
     {
         using Fixture f = new(true);
