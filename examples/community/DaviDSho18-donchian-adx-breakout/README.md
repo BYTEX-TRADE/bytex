@@ -36,8 +36,8 @@ From the repository root:
 
 ```sh
 dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/davidxshoo-collab-donchian-adx-breakout/strategy.json --catalog ./catalog
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/davidxshoo-collab-donchian-adx-breakout/backtest.json --output ./reports
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/DaviDSho18-donchian-adx-breakout/strategy.json --catalog ./catalog
+dotnet run --project src/Bytex.Cli -- backtest --config examples/community/DaviDSho18-donchian-adx-breakout/backtest.json --output ./reports
 ```
 
 `documents validate` reported: `Donchian breakout with ADX filter: valid (0 warnings)`.
