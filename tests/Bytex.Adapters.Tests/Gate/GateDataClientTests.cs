@@ -762,4 +762,91 @@ public sealed class GateDataClientTests
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
     }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "BTC_USDT")]
+    [InlineData(GateProductType.Delivery, "BTC_USDT_20261009")]
+    public async Task Disconnect_clears_forming_candle_and_preserves_closed_through(GateProductType product, string raw)
+    {
+        static string Candle(GateProductType p, long open, string close, bool closed) => p switch
+        {
+            GateProductType.Spot => GatePayloads.SpotCandle(open, "83800", "83810", "83790", close, "1.5", closed),
+            GateProductType.Futures => GatePayloads.FuturesCandle(open, "83800", "83810", "83790", close, 15, closed),
+            _ => GatePayloads.DeliveryCandle(open, "83800", "83810", "83790", close, 15),
+        };
+
+        string trade = product == GateProductType.Spot
+            ? GatePayloads.SpotTrade
+            : GatePayloads.FuturesTrade.Replace("\"BTC_USDT\"", $"\"{raw}\"", StringComparison.Ordinal);
+
+        await using Rig rig = await ConnectAsync(product);
+        var key = MarketKey.Parse("bx-market:v2/GATE/" + raw);
+        CandleSeries series = new(key, _oneMinute, CandleOrigin.Provider);
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(key), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        const long t0 = 1790349960;
+        const long t1 = t0 + 60;
+        const long t2 = t0 + 120;
+
+        await rig.Session.SendTextAsync(Candle(product, t0, "83801", closed: true));
+        await rig.Session.SendTextAsync(Candle(product, t1, "83802", closed: false));
+        Bar closed = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromSeconds(t0 + 60), closed.EventTime);
+        await rig.Session.SendTextAsync(trade);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        await retry.ReceiveTextAsync();
+        await retry.ReceiveTextAsync();
+
+        // Replaying the already-closed candle stays suppressed, and advancing to t2 must not close the partial t1 candle.
+        await retry.SendTextAsync(Candle(product, t0, "83899", closed: true));
+        await retry.SendTextAsync(Candle(product, t2, "83803", closed: false));
+        await retry.SendTextAsync(trade);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "BTC_USDT")]
+    public async Task Explicit_disconnect_clears_forming_candle_and_preserves_closed_through(GateProductType product, string raw)
+    {
+        static string Candle(GateProductType p, long open, string close, bool closed) => p == GateProductType.Spot
+            ? GatePayloads.SpotCandle(open, "83800", "83810", "83790", close, "1.5", closed)
+            : GatePayloads.FuturesCandle(open, "83800", "83810", "83790", close, 15, closed);
+
+        string trade = product == GateProductType.Spot ? GatePayloads.SpotTrade : GatePayloads.FuturesTrade;
+
+        await using Rig rig = await ConnectAsync(product);
+        var key = MarketKey.Parse("bx-market:v2/GATE/" + raw);
+        CandleSeries series = new(key, _oneMinute, CandleOrigin.Provider);
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        const long t0 = 1790349960;
+        const long t1 = t0 + 60;
+        const long t2 = t0 + 120;
+
+        await rig.Session.SendTextAsync(Candle(product, t0, "83801", closed: true));
+        Assert.Equal(UnixNanos.FromSeconds(t0 + 60), Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).EventTime);
+        await rig.Session.SendTextAsync(Candle(product, t1, "83802", closed: false));
+        await rig.Session.SendTextAsync(trade);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession retry = await rig.Server.NextSessionAsync();
+
+        await retry.SendTextAsync(Candle(product, t0, "83899", closed: true));
+        await retry.SendTextAsync(Candle(product, t2, "83803", closed: false));
+        await retry.SendTextAsync(trade);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
 }
