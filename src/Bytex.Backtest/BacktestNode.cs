@@ -290,17 +290,17 @@ public sealed record FeeModelConfig
     /// <summary>The maker amount for <see cref="PerContract"/>, when it differs from the taker one.</summary>
     public string? MakerAmount { get; init; }
 
-    public FeeModel Build() => Kind.ToLowerInvariant() switch
+    public FeeModel Build() => (Kind ?? string.Empty).ToLowerInvariant() switch
     {
         "makertaker" => new MakerTakerFeeModel(),
         "percent" => new PercentFeeModel(Rate),
-        "fixed" => new FixedFeeModel(Money.Parse(Amount ?? throw new InvalidOperationException(
+        "fixed" => new FixedFeeModel(Money.Parse(!string.IsNullOrWhiteSpace(Amount) ? Amount : throw new InvalidOperationException(
             "A fixed fee model needs the amount it charges per fill, as \"1.5 USDT\"."))),
-        "percontract" => MakerAmount is { } maker
+        "percontract" => MakerAmount is not null
             ? new PerContractFeeModel(
-                Money.Parse(Amount ?? throw new InvalidOperationException("A per-contract fee model needs its taker amount.")),
-                Money.Parse(maker))
-            : new PerContractFeeModel(Money.Parse(Amount ?? throw new InvalidOperationException(
+                Money.Parse(!string.IsNullOrWhiteSpace(Amount) ? Amount : throw new InvalidOperationException("A per-contract fee model needs its taker amount.")),
+                Money.Parse(!string.IsNullOrWhiteSpace(MakerAmount) ? MakerAmount : throw new InvalidOperationException("A per-contract fee model maker amount cannot be blank.")))
+            : new PerContractFeeModel(Money.Parse(!string.IsNullOrWhiteSpace(Amount) ? Amount : throw new InvalidOperationException(
                 "A per-contract fee model needs the amount it charges per contract, as \"0.5 USDT\"."))),
         _ => throw new InvalidOperationException(
             $"'{Kind}' is not a fee model this engine has. It has {MakerTaker}, {Percent}, {Fixed} and {PerContract}."),
@@ -317,7 +317,7 @@ public sealed record MarginModelConfig
     /// <summary>The tiers, for a tiered model: from a notional, the fraction to open and the fraction to keep.</summary>
     public IReadOnlyList<MarginTierConfig> Tiers { get; init; } = [];
 
-    public IMarginModel Build() => Kind.ToLowerInvariant() switch
+    public IMarginModel Build() => (Kind ?? string.Empty).ToLowerInvariant() switch
     {
         Rate => RateMarginModel.Default,
         Tiered => new TieredMarginModel(Tiers.Select(t => new MarginTier(t.NotionalFrom, t.Initial, t.Maintenance))),

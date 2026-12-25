@@ -240,4 +240,14 @@ public sealed class VenueConfigCoverageTests
         Assert.Contains("amount", Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = FeeModelConfig.Fixed }.Build()).Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("discount", Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = "discount" }.Build()).Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Null_model_kinds_and_whitespace_fee_amounts_fail_with_descriptive_validation_errors()
+    {
+        Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = null! }.Build());
+        Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = FeeModelConfig.Fixed, Amount = "   " }.Build());
+        Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = FeeModelConfig.PerContract, Amount = "   " }.Build());
+        Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = FeeModelConfig.PerContract, Amount = "0.5 USDT", MakerAmount = "   " }.Build());
+        Assert.Throws<ArgumentException>(() => new MarginModelConfig { Kind = null! }.Build());
+    }
 }
