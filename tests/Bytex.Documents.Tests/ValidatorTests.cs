@@ -598,4 +598,31 @@ public class ValidatorTests
         Assert.Equal("structural", Check(Sound() with { Instruments = [] }).StoppedAt);
         Assert.Equal("context", Check(Sound()).StoppedAt);
     }
+
+    [Fact]
+    public void Exit_target_of_zero_percent_is_blocked_as_TargetInsideStop()
+    {
+        StrategyDocument doc = Sound();
+        doc = doc with
+        {
+            Nodes =
+            [
+                .. doc.Nodes,
+                new NodeDef
+                {
+                    Id = "exit",
+                    Type = "risk.exit",
+                    Params = Json("""{ "stop": { "anchor": "entry", "offset": { "unit": "percent", "value": "1" } }, "target": { "unit": "percent", "value": "0" } }"""),
+                },
+            ],
+            Edges =
+            [
+                .. doc.Edges,
+                new EdgeDef { From = "buy:position", To = "exit:position" },
+            ],
+        };
+
+        Finding refused = Block(doc, Codes.TargetInsideStop);
+        Assert.Equal("exit", refused.NodeId);
+    }
 }
