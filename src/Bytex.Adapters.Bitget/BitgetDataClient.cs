@@ -461,14 +461,16 @@ public sealed class BitgetDataClient : DataClientBase
         UnixNanos now = Clock.Timestamp;
         decimal bid = d.Dec("bidPr");
         decimal ask = d.Dec("askPr");
-        if (bid > 0m && ask > 0m)
+        decimal bidSize = d.Dec("bidSz");
+        decimal askSize = d.Dec("askSz");
+        if (bid > 0m && ask > 0m && bidSize > 0m && askSize > 0m)
         {
             HandleData(new QuoteTick(
                 instrument.Id,
                 instrument.MakePrice(bid),
                 instrument.MakePrice(ask),
-                instrument.MakeQuantity(d.Dec("bidSz")),
-                instrument.MakeQuantity(d.Dec("askSz")),
+                instrument.MakeQuantity(bidSize),
+                instrument.MakeQuantity(askSize),
                 ts,
                 now));
         }
@@ -607,14 +609,21 @@ public sealed class BitgetDataClient : DataClientBase
         decimal askSize;
         lock (_gate)
         {
+            Dictionary<decimal, decimal>? bids;
+            Dictionary<decimal, decimal>? asks;
             if (clear)
             {
                 _bids.Remove(instrument.Id);
                 _asks.Remove(instrument.Id);
+                bids = Side(_bids, instrument.Id);
+                asks = Side(_asks, instrument.Id);
+            }
+            else if (!_bids.TryGetValue(instrument.Id, out bids) || !_asks.TryGetValue(instrument.Id, out asks))
+            {
+                // An incremental delta before a snapshot has no book state to anchor top-of-book quotes against.
+                return;
             }
 
-            Dictionary<decimal, decimal> bids = Side(_bids, instrument.Id);
-            Dictionary<decimal, decimal> asks = Side(_asks, instrument.Id);
             Apply(bids, d, "bids");
             Apply(asks, d, "asks");
             if (bids.Count == 0 || asks.Count == 0)
@@ -626,6 +635,10 @@ public sealed class BitgetDataClient : DataClientBase
             ask = asks.Keys.Min();
             bidSize = bids[bid];
             askSize = asks[ask];
+            if (bid <= 0m || ask <= 0m || bidSize <= 0m || askSize <= 0m)
+            {
+                return;
+            }
         }
 
         HandleData(new QuoteTick(

@@ -595,4 +595,31 @@ public sealed class BitgetDataClientTests
         Assert.Null(update.NextFundingTime);
         Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
+
+    [Fact]
+    public async Task Zero_size_tickers_and_pre_snapshot_book_deltas_do_not_emit_quotes()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_spot, 0), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        // Ticker with zero bid size must not publish a QuoteTick.
+        await rig.Session.SendTextAsync("""
+            {"action":"snapshot","arg":{"instType":"SPOT","channel":"ticker","instId":"BTCUSDT"},"data":[{"instId":"BTCUSDT","bidPr":"83715.69","askPr":"83715.7","bidSz":"0","askSz":"2.1","ts":"1790358774065"}],"ts":1790358774066}
+            """);
+
+        // Whole-book incremental delta arriving before any snapshot must publish deltas only, never a phantom QuoteTick.
+        await rig.Session.SendTextAsync("""
+            {"action":"update","arg":{"instType":"SPOT","channel":"books","instId":"BTCUSDT"},"data":[{"asks":[["83750.0","1.5"]],"bids":[["83700.0","2.0"]],"ts":"1790358811400","seq":10}],"ts":1790358811401}
+            """);
+
+        // Sentinel valid ticker proves both messages above were handled without emitting any QuoteTick.
+        await rig.Session.SendTextAsync(BitgetPayloads.SpotTicker);
+
+        OrderBookDeltas delta = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.False(delta.Flags.HasFlag(RecordFlags.Snapshot));
+        QuoteTick valid = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(83715.69m, valid.Bid.Value);
+        Assert.Equal(0.074435m, valid.BidSize.Value);
+    }
 }
