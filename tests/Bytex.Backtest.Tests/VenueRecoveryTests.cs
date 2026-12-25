@@ -26,6 +26,92 @@ public sealed class VenueRecoveryTests
         Assert.Equal(sim.Px(99.1m), sim.SingleFill(order).LastPx);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_restored_bracket_entry_activates_both_exits_without_canceling_them(bool hitStop)
+    {
+        using SimHarness original = SimHarness.Spot();
+        original.Quote(1000, 100m, 100.1m)
+            .At(1500, s => s.SubmitList(s.Orders.BracketOrder(original.Id, OrderSide.Buy, original.Qty(1m),
+                original.Px(95m), original.Px(110m), entryPrice: original.Px(99m), entryType: OrderType.Limit)))
+            .Quote(2000, 100m, 100.1m)
+            .Run();
+        var checkpoint = original.Exchange.CaptureDurableState();
+        Assert.NotNull(checkpoint.PendingChildren);
+        Assert.Equal(2, checkpoint.PendingChildren.Count);
+
+        using SimHarness resumed = SimHarness.Spot();
+        var orders = resumed.Exchange.RestoreDurableState(checkpoint);
+        foreach (Order order in orders)
+        {
+            resumed.Engine.Cache.AddOrder(order);
+        }
+
+        int workingAfterEntry = 0;
+        resumed.Quote(3000, 98.9m, 99m)
+            .At(3500, _ => workingAfterEntry = resumed.Exchange.OpenOrderCount)
+            .Quote(4000, hitStop ? 94m : 111m, hitStop ? 94.1m : 111.1m)
+            .Run();
+
+        Order entry = Assert.Single(orders, o => o.ParentOrderId is null);
+        Order stop = Assert.Single(orders, o => o.Type == OrderType.StopMarket);
+        Order target = Assert.Single(orders, o => o.IsSell && o.Type == OrderType.Limit);
+        Assert.Empty(Assert.Single(checkpoint.Orders, row => row.NativeId == entry.VenueOrderId).Linked);
+        Assert.Contains(stop.ClientOrderId, entry.LinkedOrderIds);
+        Assert.Contains(target.ClientOrderId, entry.LinkedOrderIds);
+        Assert.Equal(OrderStatus.Filled, entry.Status);
+        Assert.Equal(2, workingAfterEntry);
+        Assert.Equal(OrderStatus.Filled, hitStop ? stop.Status : target.Status);
+        Assert.Equal(OrderStatus.Canceled, hitStop ? target.Status : stop.Status);
+        Assert.True(Assert.Single(resumed.Positions).IsClosed);
+        Assert.Equal(0, resumed.Exchange.OpenOrderCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoreOrder_cancels_only_the_explicit_sibling_of_an_OTO_entry(bool legacyLinks)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        Order? sibling = null;
+        IReadOnlyList<ClientOrderId>? savedLinks = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s =>
+            {
+                bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                    sim.Px(95m), sim.Px(110m), entryPrice: sim.Px(99m), entryType: OrderType.Limit));
+                sibling = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90m)));
+            })
+            .Quote(2000, 100m, 100.1m)
+            .At(2500, _ =>
+            {
+                sim.Exchange.Reset();
+                Order entry = bracket!.First;
+                // Older snapshots also passed the IDs of the two exits to RestoreOrder.
+                ClientOrderId[] links = legacyLinks
+                    ? [.. entry.LinkedOrderIds, sibling!.ClientOrderId]
+                    : [sibling!.ClientOrderId];
+                sim.Exchange.RestoreOrder(entry, entry.VenueOrderId!.Value, linkedOrderIds: links);
+                sim.Exchange.RestoreOrder(sibling, sibling.VenueOrderId!.Value);
+                foreach (Order exit in bracket.Orders.Skip(1))
+                {
+                    sim.Exchange.RestoreOrder(exit, exit.VenueOrderId!.Value);
+                }
+
+                savedLinks = sim.Exchange.CaptureDurableState().Orders.Single(o => o.NativeId == entry.VenueOrderId).Linked;
+            })
+            .Quote(3000, 98.9m, 99m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, bracket!.First.Status);
+        Assert.Equal(OrderStatus.Canceled, sibling!.Status);
+        Assert.Equal(sibling.ClientOrderId, Assert.Single(savedLinks!));
+        Assert.All(bracket.Orders.Skip(1), exit => Assert.Equal(OrderStatus.Accepted, exit.Status));
+        Assert.Equal(2, sim.Exchange.OpenOrderCount);
+    }
+
     [Fact]
     public void Restored_orders_do_not_reuse_prior_trade_or_venue_identifiers()
     {
