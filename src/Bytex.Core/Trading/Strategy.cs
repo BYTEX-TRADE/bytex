@@ -318,6 +318,14 @@ public abstract class Strategy : RuntimeModule
         ArgumentNullException.ThrowIfNull(list);
         foreach (Order order in list.Orders)
         {
+            if (order.StrategyId != StrategyId && order.StrategyId.Value != OrderFactory.StrategyId.Value)
+            {
+                throw new ArgumentException($"Order {order.ClientOrderId} belongs to {order.StrategyId}, not {StrategyId}.", nameof(list));
+            }
+        }
+
+        foreach (Order order in list.Orders)
+        {
             if (!Cache.OrderExists(order.ClientOrderId))
             {
                 ((Cache)Cache).AddOrder(order, positionId);
