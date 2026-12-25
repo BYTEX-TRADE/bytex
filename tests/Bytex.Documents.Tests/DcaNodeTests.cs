@@ -214,4 +214,45 @@ public sealed class DcaNodeTests
         Assert.True(placedLadders <= positions, "a ladder was placed more often than a position was opened");
         Assert.DoesNotContain(run.Strategy.Decisions, d => d.Kind == "skip" && d.Message.Contains("still working", StringComparison.Ordinal) && placedLadders == 0);
     }
+
+    [Fact]
+    public void Synchronously_filled_rungs_are_counted_immediately_and_survive_same_bar_position_close()
+    {
+        using NodeHarness h = new();
+        Position position = h.Open(1m, 100m);
+        INodeEvaluator node = h.Create("act.dca", new
+        {
+            count = 2,
+            firstStep = new { unit = "percent", value = 1m },
+            stepScale = 2m,
+            volumeScale = 1m,
+            firstSize = 1m,
+            maxTotalSize = 0m,
+            postOnly = false,
+        });
+
+        int submits = 0;
+        h.OnSubmit = order =>
+        {
+            submits++;
+            if (submits == 1)
+            {
+                h.Execute(node, order, order.Quantity.Value, order.Price!.Value.Value);
+            }
+        };
+
+        IReadOnlyDictionary<string, object?> values = h.Eval(node, 1, new() { ["trigger"] = true, ["position"] = position.Id });
+
+        Assert.Equal(2, submits);
+        Assert.Equal(true, values["placed"]);
+        Assert.Equal(1m, values["filledCount"]);
+        Assert.Equal(1m, values["remaining"]);
+        Assert.Equal(true, values["working"]);
+
+        h.Change(position, -1m, 99m, node);
+        IReadOnlyDictionary<string, object?> afterClose = h.Eval(node, 2, new() { ["trigger"] = false, ["position"] = position.Id });
+        Assert.Equal(1m, afterClose["filledCount"]);
+        Assert.Equal(0m, afterClose["remaining"]);
+        Assert.Equal(false, afterClose["working"]);
+    }
 }
