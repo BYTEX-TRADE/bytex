@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "gynius-84-bollinger-dip",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/gynius-84-bollinger-dip/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Bollinger dip reversion (document)",
+      "payload": {
+        "documentPath": "examples/community/gynius-84-bollinger-dip/strategy.json",
+        "strategyId": "Gynius84BollingerDip-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
