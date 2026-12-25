@@ -275,6 +275,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             return;
         }
 
+        bool allChecked = true;
         foreach (InstrumentRef declared in Document.Instruments)
         {
             if (!MarketKey.TryParse(declared.MarketKey, out MarketKey id))
@@ -284,8 +285,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
             if (Cache.AccountForVenue(id.Venue) is not { } account)
             {
-                // Nothing to check against yet; a live node is still learning its account from the venue.
-                return;
+                // Nothing to check against yet for this venue; keep checking the venues already in the cache.
+                allChecked = false;
+                continue;
             }
 
             decimal granted = account is Core.Model.Accounts.MarginAccount margin ? margin.Leverage(id) : 1m;
@@ -304,7 +306,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             return;
         }
 
-        _leverageChecked = true;
+        _leverageChecked = allChecked;
     }
 
     /// <summary>
