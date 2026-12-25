@@ -91,6 +91,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private long _tickFrames;
     private string? _stopReason;
     private bool _finished;
+    private bool _stopScheduled;
     private bool _hadPosition;
     private JsonElement? _pendingState;
     private readonly Dictionary<CandleSeries, List<IIndicator>> _indicators = new();
@@ -457,6 +458,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _phase = null;
         _stopReason = null;
         _finished = false;
+        _stopScheduled = false;
         _hadPosition = false;
         _decisions.Clear();
         _annotations.Clear();
@@ -879,6 +881,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             _stopReason = "finished";
             _finished = true;
+            _stopScheduled = true;
             // Another resting entry can trade on the same update, before the deferred stop runs.
             foreach (Order entry in Cache.Orders(strategyId: StrategyId).Where(o => !o.IsReduceOnly && !o.IsClosed && o.Status != OrderStatus.PendingCancel).ToArray())
             {
@@ -1006,8 +1009,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             _lastFrame = WarmupPlan.Snapshot(plan, _frame, _phase);
         }
 
-        if (_stopReason is not null && !_finished)
+        if (_stopReason is not null && !_stopScheduled)
         {
+            _stopScheduled = true;
             ScheduleStop();
         }
     }
@@ -1231,6 +1235,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             if (!_s._warming)
             {
                 _s._stopReason ??= reason;
+                _s._finished = true;
             }
         }
     }
