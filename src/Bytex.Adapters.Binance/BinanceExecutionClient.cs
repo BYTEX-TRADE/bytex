@@ -1116,7 +1116,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     {
         const int pageSize = 1000;
         long cursor = -1;
-        HashSet<long> seen = [];
+        HashSet<(long OrderId, long TradeId)> seen = [];
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -1127,10 +1127,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             foreach (var row in doc.RootElement.EnumerateArray())
             {
                 long id = row.Long("id");
+                long orderId = row.Long("orderId");
                 newest = Math.Max(newest, id);
                 UnixNanos at = row.Ms("time");
                 if (end.HasValue && at > end.Value) { pastEnd = true; continue; }
-                if ((start.HasValue && at < start.Value) || !seen.Add(id)) { continue; }
+                if ((start.HasValue && at < start.Value) || !seen.Add((orderId, id))) { continue; }
                 yield return row;
             }
             if (!start.HasValue || doc.RootElement.GetArrayLength() < pageSize || pastEnd) { yield break; }

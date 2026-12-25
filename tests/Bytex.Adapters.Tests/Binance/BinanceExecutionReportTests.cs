@@ -238,6 +238,36 @@ public sealed class BinanceExecutionReportTests
         BinanceExecRig.AssertParameters(Assert.Single(rig.Server.Requests), "symbol=BTCUSDT;orderId=25851813", "startTime;endTime");
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/myTrades")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/userTrades")]
+    public async Task Fill_reports_preserve_both_legs_of_a_self_trade_sharing_trade_id(BinanceAccountType type, string path)
+    {
+        await using BinanceExecRig rig = new(type);
+        string payload = type == BinanceAccountType.Spot
+            ? """
+              [
+                {"symbol":"BTCUSDT","id":9001,"orderId":101,"orderListId":-1,"price":"25000.00","qty":"0.10000","quoteQty":"2500.00","commission":"0.0001","commissionAsset":"BTC","time":1569514978020,"isBuyer":true,"isMaker":true,"isBestMatch":true},
+                {"symbol":"BTCUSDT","id":9001,"orderId":101,"orderListId":-1,"price":"25000.00","qty":"0.10000","quoteQty":"2500.00","commission":"0.0001","commissionAsset":"BTC","time":1569514978020,"isBuyer":true,"isMaker":true,"isBestMatch":true},
+                {"symbol":"BTCUSDT","id":9001,"orderId":102,"orderListId":-1,"price":"25000.00","qty":"0.10000","quoteQty":"2500.00","commission":"0.25","commissionAsset":"USDT","time":1569514978020,"isBuyer":false,"isMaker":false,"isBestMatch":true}
+              ]
+              """
+            : """
+              [
+                {"buyer":true,"commission":"0.05","commissionAsset":"USDT","id":9001,"maker":true,"orderId":101,"price":"25000.0","qty":"0.100","quoteQty":"2500.0","realizedPnl":"0","side":"BUY","positionSide":"BOTH","symbol":"BTCUSDT","time":1569514978020},
+                {"buyer":true,"commission":"0.05","commissionAsset":"USDT","id":9001,"maker":true,"orderId":101,"price":"25000.0","qty":"0.100","quoteQty":"2500.0","realizedPnl":"0","side":"BUY","positionSide":"BOTH","symbol":"BTCUSDT","time":1569514978020},
+                {"buyer":false,"commission":"0.10","commissionAsset":"USDT","id":9001,"maker":false,"orderId":102,"price":"25000.0","qty":"0.100","quoteQty":"2500.0","realizedPnl":"0","side":"SELL","positionSide":"BOTH","symbol":"BTCUSDT","time":1569514978020}
+              ]
+              """;
+        rig.Routes.On("GET", path, payload);
+
+        IReadOnlyList<FillReport> fills = await rig.Client
+            .GenerateFillReportsAsync(rig.Instrument.Id, null, null, null, CancellationToken.None)
+            .WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["101", "102"], fills.Select(f => f.VenueOrderId.Value).Order(StringComparer.Ordinal).ToArray());
+    }
+
     [Fact]
     public async Task Futures_positions_report_side_from_the_sign_of_positionAmt_and_skip_flat_rows()
     {
