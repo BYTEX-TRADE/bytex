@@ -1429,23 +1429,30 @@ internal static class ActionNodes
             {
                 Instrument instrument = RequireInstrument();
                 Price price = instrument.MakePrice(priceValue);
-                string? tag = P.StrOrNull("tag");
-                int count = 0;
-                foreach (Order order in Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId))
+                if (price.Value <= 0m)
                 {
-                    if (order.Type != OrderType.Limit || (tag is not null && !order.Tags.Contains(tag)))
-                    {
-                        continue;
-                    }
-
-                    if (order.Price is { } current && current.Value != price.Value)
-                    {
-                        Services.ModifyOrder(order, price: price);
-                        count++;
-                    }
+                    ctx.Emit("skip", $"trigger ignored: limit price {F(price.Value)} is not positive");
                 }
+                else
+                {
+                    string? tag = P.StrOrNull("tag");
+                    int count = 0;
+                    foreach (Order order in Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId))
+                    {
+                        if (order.Type != OrderType.Limit || (tag is not null && !order.Tags.Contains(tag)))
+                        {
+                            continue;
+                        }
 
-                ctx.Emit("modify", $"moved {count} limit orders to {F(price.Value)}");
+                        if (order.Price is { } current && current.Value != price.Value)
+                        {
+                            Services.ModifyOrder(order, price: price);
+                            count++;
+                        }
+                    }
+
+                    ctx.Emit("modify", $"moved {count} limit orders to {F(price.Value)}");
+                }
             }
 
             ctx.Set("done", fire);
@@ -1487,9 +1494,11 @@ internal static class ActionNodes
 
                     decimal target = ApplyOffset(distance, instrument, reference, atr, direction, "percent", 1m);
                     Price newTrigger = instrument.MakePrice(target);
-                    if (stop.TriggerPrice is { } current && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
+                    Price? movedLimit = MovedLimit(instrument, stop, newTrigger);
+                    if (newTrigger.Value > 0m && movedLimit is not { Value: <= 0m } &&
+                        stop.TriggerPrice is { } current && (stop.IsSell ? newTrigger.Value > current.Value : newTrigger.Value < current.Value))
                     {
-                        Services.ModifyOrder(stop, price: MovedLimit(instrument, stop, newTrigger), triggerPrice: newTrigger);
+                        Services.ModifyOrder(stop, price: movedLimit, triggerPrice: newTrigger);
                         moved = true;
                         ctx.Set("stopPrice", newTrigger.Value);
                         ctx.Emit("trail", $"stop moved to {F(newTrigger.Value)}");
@@ -1520,16 +1529,24 @@ internal static class ActionNodes
             {
                 Instrument instrument = RequireInstrument();
                 Price price = instrument.MakePrice(priceValue);
-                bool onlyImprove = P.Bool("onlyImprove", true);
-                foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
+                if (price.Value <= 0m)
                 {
-                    if (stop.IsPending || (stop.TriggerPrice is { } current && onlyImprove && (stop.IsSell ? price.Value <= current.Value : price.Value >= current.Value)))
+                    ctx.Emit("skip", $"trigger ignored: stop price {F(price.Value)} is not positive");
+                }
+                else
+                {
+                    bool onlyImprove = P.Bool("onlyImprove", true);
+                    foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                     {
-                        continue;
-                    }
+                        Price? movedLimit = MovedLimit(instrument, stop, price);
+                        if (stop.IsPending || movedLimit is { Value: <= 0m } || (stop.TriggerPrice is { } current && onlyImprove && (stop.IsSell ? price.Value <= current.Value : price.Value >= current.Value)))
+                        {
+                            continue;
+                        }
 
-                    Services.ModifyOrder(stop, price: MovedLimit(instrument, stop, price), triggerPrice: price);
-                    ctx.Emit("moveStop", $"stop moved to {F(price.Value)}");
+                        Services.ModifyOrder(stop, price: movedLimit, triggerPrice: price);
+                        ctx.Emit("moveStop", $"stop moved to {F(price.Value)}");
+                    }
                 }
             }
 
