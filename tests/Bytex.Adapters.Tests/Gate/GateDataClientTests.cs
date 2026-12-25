@@ -667,6 +667,30 @@ public sealed class GateDataClientTests
     }
 
     [Theory]
+    [InlineData(GateProductType.Spot, "spot.book_ticker", "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "futures.book_ticker", "BTC_USDT")]
+    [InlineData(GateProductType.Delivery, "futures.book_ticker", "BTC_USDT_20261009")]
+    public async Task Reopening_after_disconnect_replays_active_subscriptions(GateProductType product, string channel, string raw)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        await rig.Client.SubscribeAsync(Commands.Quotes(MarketKey.Parse("bx-market:v2/GATE/" + raw)), CancellationToken.None);
+        string first = await rig.Session.ReceiveTextAsync();
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession reopened = await rig.Server.NextSessionAsync();
+        string second = await reopened.ReceiveTextAsync(Wait.Timeout);
+
+        foreach (string message in new[] { first, second })
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(message);
+            Assert.Equal("subscribe", json.RootElement.GetProperty("event").GetString());
+            Assert.Equal(channel, json.RootElement.GetProperty("channel").GetString());
+            Assert.Equal(raw, json.RootElement.GetProperty("payload")[0].GetString());
+        }
+    }
+
+    [Theory]
     [InlineData(SamplingMethod.Minute)]
     [InlineData(SamplingMethod.Day)]
     public async Task Delivery_refuses_unavailable_intervals_before_subscription(SamplingMethod method)
