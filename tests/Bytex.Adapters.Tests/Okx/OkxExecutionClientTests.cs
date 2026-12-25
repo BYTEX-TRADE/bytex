@@ -993,4 +993,44 @@ public sealed class OkxExecutionClientTests
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
     }
+
+    [Fact]
+    public async Task Self_trade_legs_sharing_a_trade_id_are_each_recorded_once()
+    {
+        await using Rig rig = new();
+        rig.Routes.On("POST", OrderPath, OkxPayloads.Envelope("""[{"ordId":"501","sCode":"0","sMsg":""}]"""));
+        await rig.LoggedInAsync();
+
+        Instrument pair = rig.Instrument(_pair);
+        LimitOrder buy = rig.Orders.Limit(_pair, OrderSide.Buy, pair.MakeQuantity(0.01m), pair.MakePrice(50000m));
+        LimitOrder sell = rig.Orders.Limit(_pair, OrderSide.Sell, pair.MakeQuantity(0.01m), pair.MakePrice(50000m));
+        await rig.SubmitAsync(buy);
+        await rig.SubmitAsync(sell);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        string Frame(string ordId, string clOrdId, string side, string tradeId) => $$"""
+            {"arg":{"channel":"orders","instType":"SPOT"},
+             "data":[{"instId":"BTC-USDT","ordId":"{{ordId}}","clOrdId":"{{clOrdId}}","side":"{{side}}",
+                      "ordType":"limit","state":"filled","tradeId":"{{tradeId}}","fillSz":"0.01","fillPx":"50000",
+                      "execType":"M","fillFee":"-0.05","fillFeeCcy":"USDT","fillTime":"1790358274900","uTime":"1790358274900"}]}
+            """;
+
+        string buyLeg = Frame("501", buy.ClientOrderId.Value, "buy", "shared-trade-1");
+        string sellLeg = Frame("502", sell.ClientOrderId.Value, "sell", "shared-trade-1");
+
+        await rig.Session.SendTextAsync(buyLeg);
+        await rig.Session.SendTextAsync(buyLeg);
+        await rig.Session.SendTextAsync(sellLeg);
+        await rig.Session.SendTextAsync(sellLeg);
+        await rig.Session.SendTextAsync(Frame("501", buy.ClientOrderId.Value, "buy", "sync-trade-2"));
+
+        OrderFilled first = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        OrderFilled second = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        OrderFilled third = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+
+        Assert.Equal((buy.ClientOrderId, "shared-trade-1"), (first.ClientOrderId, first.TradeId.Value));
+        Assert.Equal((sell.ClientOrderId, "shared-trade-1"), (second.ClientOrderId, second.TradeId.Value));
+        Assert.Equal((buy.ClientOrderId, "sync-trade-2"), (third.ClientOrderId, third.TradeId.Value));
+    }
 }
