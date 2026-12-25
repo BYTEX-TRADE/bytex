@@ -286,4 +286,21 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Theory]
+    [InlineData(-60, -60)]
+    [InlineData(200_000_000, 200_000_000)]
+    public void Event_proximity_and_no_entry_near_clamp_negative_and_overflowing_window_minutes(int before, int after)
+    {
+        using NodeHarness h = new();
+        UnixNanos at = UnixNanos.FromSeconds(8 * 3600);
+        h.Annotations = [new Annotation(Guid.NewGuid(), at, at, null,
+            [AnnotationScope.Global], "news", AnnotationSeverity.Critical, "Event", null, null, "fixture")];
+
+        INodeEvaluator prox = h.Create("event.proximity", new { before, after });
+        INodeEvaluator guard = h.Create("risk.noEntryNear", new { before, after });
+
+        Assert.Equal(true, h.Eval(prox, 480, trade: Trade(h, 480))["near"]);
+        Assert.Equal(false, h.Eval(guard, 480, trade: Trade(h, 480))["ok"]);
+    }
 }
