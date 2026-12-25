@@ -413,15 +413,22 @@ public sealed class BybitDataClient : DataClientBase
         foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
         {
             decimal size = level[1].DecValue();
-            deltas.Add(new OrderBookDelta(instrument.Id, size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
-                new BookOrder(OrderSide.Buy, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, ts, now));
+            if (snapshot && size <= 0m) { continue; }
+            deltas.Add(new OrderBookDelta(instrument.Id, size <= 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
+                new BookOrder(OrderSide.Buy, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(Math.Max(0m, size)), ++orderId), RecordFlags.None, sequence, ts, now));
         }
 
         foreach (JsonElement level in d.GetProperty("a").EnumerateArray())
         {
             decimal size = level[1].DecValue();
-            deltas.Add(new OrderBookDelta(instrument.Id, size == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
-                new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, ts, now));
+            if (snapshot && size <= 0m) { continue; }
+            deltas.Add(new OrderBookDelta(instrument.Id, size <= 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update,
+                new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(Math.Max(0m, size)), ++orderId), RecordFlags.None, sequence, ts, now));
+        }
+
+        if (deltas.Count == 0)
+        {
+            return;
         }
 
         HandleData(new OrderBookDeltas(instrument.Id, deltas, snapshot ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.Last, sequence, ts, now));
