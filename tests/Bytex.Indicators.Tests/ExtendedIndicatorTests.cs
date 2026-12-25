@@ -391,4 +391,42 @@ public class ExtendedIndicatorTests
         imbalance.Update(Make.Book([], [(101m, 7m)]));
         Assert.Equal(-1m, imbalance.Value);
     }
+
+    [Fact]
+    public void ChandeMomentumOscillator_preserves_previous_and_windows_when_update_overflows()
+    {
+        // Case 1: _up window overflows after _previous was overwritten.
+        ChandeMomentumOscillator upActual = new(3);
+        ChandeMomentumOscillator upExpected = new(3);
+        foreach (decimal v in new[] { 0m, 5e28m, 0m })
+        {
+            upActual.UpdateRaw(v);
+            upExpected.UpdateRaw(v);
+        }
+
+        Assert.Throws<OverflowException>(() => upActual.UpdateRaw(5e28m));
+        Assert.False(upActual.IsInitialized);
+
+        upActual.UpdateRaw(2.5e28m);
+        upExpected.UpdateRaw(2.5e28m);
+        Assert.Equal(upExpected.IsInitialized, upActual.IsInitialized);
+        Assert.Equal(upExpected.Value, upActual.Value);
+
+        // Case 2: _down window overflows after both _previous and _up were mutated.
+        ChandeMomentumOscillator downActual = new(3);
+        ChandeMomentumOscillator downExpected = new(3);
+        foreach (decimal v in new[] { 5e28m, 0m, 5e28m })
+        {
+            downActual.UpdateRaw(v);
+            downExpected.UpdateRaw(v);
+        }
+
+        Assert.Throws<OverflowException>(() => downActual.UpdateRaw(0m));
+        Assert.False(downActual.IsInitialized);
+
+        downActual.UpdateRaw(2.5e28m);
+        downExpected.UpdateRaw(2.5e28m);
+        Assert.Equal(downExpected.IsInitialized, downActual.IsInitialized);
+        Assert.Equal(downExpected.Value, downActual.Value);
+    }
 }

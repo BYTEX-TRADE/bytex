@@ -213,9 +213,12 @@ public sealed class ChandeMomentumOscillator : Indicator
         }
 
         decimal change = value - _previous;
+        decimal up = change > 0m ? change : 0m;
+        decimal down = change < 0m ? -change : 0m;
+        _ = _down.Total.Replace(new WindowTotal(_down.IsFull ? _down.Oldest : 0m), down).Divide(1);
+        _up.Add(up);
+        _down.Add(down);
         _previous = value;
-        _up.Add(change > 0m ? change : 0m);
-        _down.Add(change < 0m ? -change : 0m);
 
         if (!_up.IsFull)
         {
