@@ -401,6 +401,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        // The venue documents triggerPrice for its contract and spot markets and triggerDirection and triggerBy for
+        // linear and inverse only. On the option market the body below would be a plain Market or Limit order
+        // carrying fields that market does not define, so a conditional order is refused here instead.
+        if (_config.ProductType == BybitProductType.Option
+            && order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Bybit takes no conditional order on its option market, so this {order.Type} was not sent.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity && (_config.ProductType != BybitProductType.Spot || order.Type != OrderType.Market))
         {
             GenerateOrderRejected(
