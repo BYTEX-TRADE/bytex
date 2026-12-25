@@ -62,6 +62,7 @@ public static class CsvLoader
     {
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
+        ArgumentException.ThrowIfNullOrWhiteSpace(columns.TimestampFormat, nameof(columns));
         List<Bar> bars = new();
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
@@ -82,6 +83,7 @@ public static class CsvLoader
     {
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
+        ArgumentException.ThrowIfNullOrWhiteSpace(columns.TimestampFormat, nameof(columns));
         List<QuoteTick> ticks = new();
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
@@ -100,6 +102,7 @@ public static class CsvLoader
     {
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
+        ArgumentException.ThrowIfNullOrWhiteSpace(columns.TimestampFormat, nameof(columns));
         List<TradeTick> ticks = new();
         HashSet<string> supplied = new(StringComparer.Ordinal);
         List<int> missing = new();
@@ -142,6 +145,11 @@ public static class CsvLoader
 
     private static IEnumerable<Dictionary<string, string>> ReadRows(string path, char separator, bool hasHeader = true)
     {
+        if (separator is '\r' or '\n' or '"')
+        {
+            throw new ArgumentException("CSV separator cannot be a line break or quote character.", nameof(separator));
+        }
+
         using StreamReader reader = new(path);
         string[]? names = null;
         string?[]? positions = null;
@@ -305,6 +313,7 @@ public static class CsvLoader
 
     public static UnixNanos ParseTimestamp(string text, string format)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(format);
         switch (format)
         {
             case "iso":
