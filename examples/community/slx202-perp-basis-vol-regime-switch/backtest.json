@@ -1,0 +1,67 @@
+{
+  "engine": {
+    "runId": "slx202-perp-basis-vol-regime-switch",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 1,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0002,
+        "taker": 0.0005
+      },
+      "defaultLeverage": 1,
+      "liquidate": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.basis-regime",
+      "name": "Perpetual Basis Volatility Regime Switch",
+      "payload": {
+        "strategyId": "BasisSwitch-001",
+        "omsType": "netting",
+        "spot": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+        "perpetual": "bx-candle:v2/BINANCE/ETHUSDT-PERP/hour/1/last/provider",
+        "entryZ": 2,
+        "minGapBps": 1.5,
+        "expansionRatio": 1.2,
+        "riskFraction": 0.002,
+        "maxNotional": 15000,
+        "fadeHours": 12,
+        "trendHours": 24,
+        "cooldownHours": 4
+      }
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
