@@ -197,6 +197,15 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Whether the day a <see cref="TimeInForce.Day"/> order was placed in is over. The engine asks this about orders
+    /// it holds itself, which the venue knows nothing about. The day is the UTC date; a simulated venue answers with its
+    /// configured session.
+    /// </summary>
+    internal virtual bool DayHasEnded(UnixNanos placed, UnixNanos now) => UtcDayHasEnded(placed, now);
+
+    internal static bool UtcDayHasEnded(UnixNanos placed, UnixNanos now) => now.ToDateTimeUtc().Date > placed.ToDateTimeUtc().Date;
+
     public abstract Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct);
 
     /// <summary>

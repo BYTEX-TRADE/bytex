@@ -677,9 +677,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 continue;
             }
 
+            OrderEmulated? holding = order.Events.OfType<OrderEmulated>().LastOrDefault();
+            ClientId? selected = holding?.ExecutionClient;
+            if (order.TimeInForce == TimeInForce.Day && DayHasEnded(order, holding?.EventTime ?? order.CreatedTime, selected))
+            {
+                Log.LogInformation("{ClientOrderId} expired here with its day, without its trigger being reached", id);
+                Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+                continue;
+            }
+
             if (Touched(order) is { } price)
             {
-                ClientId? selected = order.Events.OfType<OrderEmulated>().LastOrDefault()?.ExecutionClient;
                 if (selected is { } client && !_clients.ContainsKey(client))
                 {
                     Log.LogError("Cannot release {ClientOrderId}: selected client {ClientId} unavailable", id, client);
@@ -691,6 +699,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
     }
+
+    /// <summary>Whether the day a held order was placed in is over, by the venue it is held for.</summary>
+    private bool DayHasEnded(Order order, UnixNanos placed, ClientId? selected) =>
+        ClientFor(selected, order.MarketKey.Venue) is ExecutionClientBase client
+            ? client.DayHasEnded(placed, Clock.Timestamp)
+            : ExecutionClientBase.UtcDayHasEnded(placed, Clock.Timestamp);
 
     /// <summary>
     /// The price that reached the order's trigger, or null. A stop is reached when the market trades at its trigger or

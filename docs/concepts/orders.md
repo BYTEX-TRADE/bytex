@@ -159,11 +159,12 @@ StopMarketOrder stop = OrderFactory.StopMarket(
 
 Such an order is held in the order coordinator and the venue is told nothing. It
 is `Emulated` (`cache.OrdersEmulated()`), it can be cancelled like any other
-order, and it expires here if its own `GTD` time passes first. When the market
-reaches the trigger, the order is `Released` and the venue is told about a
-market order (from a stop-market or a market-if-touched) or a limit order at the
-price it was holding (from a stop-limit or a limit-if-touched) - something every
-venue can hold.
+order, and it expires here if its own `GTD` time passes first or, for a `Day`
+order, if the day it was placed in ends first: the UTC date, or the `Session` a
+backtest venue is configured with. When the market reaches the trigger, the
+order is `Released` and the venue is told about a market order (from a
+stop-market or a market-if-touched) or a limit order at the price it was holding
+(from a stop-limit or a limit-if-touched) - something every venue can hold.
 
 The released order keeps the id its owner submitted, and its history says what
 happened to it: `OrderInitialized`, `OrderEmulated`, `OrderReleased`, then the
