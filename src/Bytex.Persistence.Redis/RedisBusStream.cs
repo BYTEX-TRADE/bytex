@@ -101,6 +101,7 @@ public sealed class RedisBusStream : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(bus);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.ConnectionString, nameof(config.ConnectionString));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.MaxLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.QueueCapacity);
         CheckPart(config.KeyPrefix, nameof(config.KeyPrefix));
@@ -109,6 +110,10 @@ public sealed class RedisBusStream : IAsyncDisposable
         foreach (string topic in config.Topics)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(topic, nameof(config.Topics));
+            if (topic.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                throw new ArgumentException("Stream topics cannot contain whitespace or control characters.", nameof(config.Topics));
+            }
         }
 
         static void CheckPart(string part, string name)
