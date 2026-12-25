@@ -131,4 +131,24 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Dca_stops_ladder_when_rung_price_becomes_non_positive()
+    {
+        using NodeHarness h = new();
+        var pos = h.Open(1m, 100m);
+        var node = h.Create("act.dca", new
+        {
+            count = 3,
+            firstStep = new { unit = "percent", value = 60m },
+            stepScale = 2m,
+            firstSize = 1m,
+            volumeScale = 1m,
+        });
+
+        h.Eval(node, 1, new() { ["trigger"] = true });
+
+        Order only = Assert.Single(h.Orders);
+        Assert.Equal(40m, only.Price!.Value.Value);
+    }
 }
