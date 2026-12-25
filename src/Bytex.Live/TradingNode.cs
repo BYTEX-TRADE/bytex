@@ -140,6 +140,22 @@ public sealed class TradingNode : IAsyncDisposable
         {
             throw new ArgumentException("Set tradingRuntime.environment to sandbox or live for a trading node.", nameof(config));
         }
+        if (config.ReconciliationLookback < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), config.ReconciliationLookback, "ReconciliationLookback cannot be negative.");
+        }
+        if (config.ReconciliationInterval < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), config.ReconciliationInterval, "ReconciliationInterval cannot be negative.");
+        }
+        if (config.HeartbeatInterval < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), config.HeartbeatInterval, "HeartbeatInterval cannot be negative.");
+        }
+        if (config.ConnectionTimeout != Timeout.InfiniteTimeSpan && config.ConnectionTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), config.ConnectionTimeout, "ConnectionTimeout must be positive or Timeout.InfiniteTimeSpan.");
+        }
         _registry = registry ?? new PluginRegistry();
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _log = _loggerFactory.CreateLogger<TradingNode>();
