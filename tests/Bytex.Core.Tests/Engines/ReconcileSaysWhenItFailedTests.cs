@@ -80,4 +80,58 @@ public sealed class ReconcileSaysWhenItFailedTests
 
         Assert.False(string.IsNullOrWhiteSpace(engine.LastReconciliationError));
     }
+
+    [Fact]
+    public void Unadoptable_external_order_and_position_reports_record_reconciliation_failures()
+    {
+        ExecHarness h = new();
+        Bytex.Core.Model.Identifiers.MarketKey unknown = Bytex.Core.Model.Identifiers.MarketKey.Parse("bx-market:v2/BINANCE/SOLUSDT");
+        Bytex.Core.Model.Primitives.UnixNanos now = TestOrders.T0;
+
+        Bytex.Core.Model.Reports.OrderStatusReport missingOrderInstrument = new(
+            TestIds.BinanceAccount,
+            unknown,
+            null,
+            new Bytex.Core.Model.Identifiers.VenueOrderId("V-UNKNOWN"),
+            Bytex.Core.Model.OrderSide.Buy,
+            Bytex.Core.Model.OrderType.Limit,
+            Bytex.Core.Model.TimeInForce.Gtc,
+            Bytex.Core.Model.OrderStatus.Accepted,
+            Bytex.Core.Model.Primitives.Quantity.Parse("1.000"),
+            Bytex.Core.Model.Primitives.Quantity.Parse("0.000"),
+            now,
+            now,
+            now,
+            Guid.NewGuid());
+        Bytex.Core.Model.Reports.PositionStatusReport missingPosInstrument = new(
+            TestIds.BinanceAccount,
+            unknown,
+            Bytex.Core.Model.PositionSide.Long,
+            Bytex.Core.Model.Primitives.Quantity.Parse("1.000"),
+            now,
+            now,
+            Guid.NewGuid(),
+            AvgPxOpen: 100m);
+        Bytex.Core.Model.Reports.PositionStatusReport missingPosPrice = new(
+            TestIds.BinanceAccount,
+            TestIds.BtcUsdt,
+            Bytex.Core.Model.PositionSide.Long,
+            Bytex.Core.Model.Primitives.Quantity.Parse("1.000"),
+            now,
+            now,
+            Guid.NewGuid());
+
+        h.Engine.ReconcileMassStatus(new Bytex.Core.Model.Reports.ExecutionMassStatus(
+            h.Client.ClientId,
+            TestIds.BinanceAccount,
+            TestIds.Binance,
+            [missingOrderInstrument],
+            [],
+            [missingPosInstrument, missingPosPrice],
+            now,
+            Guid.NewGuid()));
+
+        Assert.Equal(3, h.Engine.ReconciliationFailures);
+        Assert.Contains("without a price", h.Engine.LastReconciliationError!, StringComparison.Ordinal);
+    }
 }

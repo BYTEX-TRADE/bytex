@@ -1494,6 +1494,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (instrument is null)
         {
             Log.LogWarning("Cannot reconcile external order {VenueOrderId}: instrument {MarketKey} not in cache", report.VenueOrderId, report.MarketKey);
+            RecordReconciliationFailure($"Cannot reconcile external order {report.VenueOrderId}: instrument {report.MarketKey} not in cache.");
             return null;
         }
 
@@ -1565,6 +1566,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (instrument is null)
         {
             Log.LogError("Cannot adopt the reported position on {MarketKey}: the instrument is not in the cache", report.MarketKey);
+            RecordReconciliationFailure($"Cannot reconcile position on {report.MarketKey}: instrument not in cache.");
             return;
         }
 
@@ -1573,6 +1575,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (price is not > 0m)
         {
             Log.LogError("Cannot reconcile {MarketKey} without a price", report.MarketKey);
+            RecordReconciliationFailure($"Cannot reconcile position on {report.MarketKey} without a price.");
             return;
         }
 
