@@ -915,4 +915,25 @@ public class OrderCoordinatorReconciliationTests
         Assert.True(unknown.IsClosed);
         Assert.Same(known, Assert.Single(h.Cache.OrdersOpen()));
     }
+
+    [Fact]
+    public void Reconcile_mass_status_transitions_released_order_before_applying_fill_without_order_report()
+    {
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-REL", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Cache.AddOrder(order);
+        h.Engine.Process(new OrderReleased(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            Price.Parse("50000.00"), Guid.NewGuid(), At(1), At(1)));
+        FillReport trade = Fill("V-O-REL", "T-REL", "1.000", "50000.00", 4) with { ClientOrderId = order.ClientOrderId };
+        ExecutionMassStatus batch = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [], [trade], [], At(10), Guid.NewGuid());
+
+        h.Engine.ReconcileMassStatus(batch);
+        h.Engine.ReconcileMassStatus(batch);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Single(order.Events.OfType<OrderSubmitted>());
+        Assert.Single(h.OrderEvents.Of<OrderFilled>());
+        Assert.Equal(1m, Assert.Single(h.Cache.Positions()).SignedQuantity);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
 }
