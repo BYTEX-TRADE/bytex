@@ -912,6 +912,38 @@ public sealed class KrakenExecutionClientTests
         Assert.Contains("invalidSize", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_Kraken_futures_cancel_all_preserves_a_peer_bid_on_the_contract(bool acknowledged)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        OrderFactory other = new(rig.TradingRuntime.Services.ModuleHostId, new StrategyId("Peer-002"), rig.TradingRuntime.Clock);
+        var size = rig.Instrument.MakeQuantity(0.001m);
+        LimitOrder own = rig.Orders.Limit(_perp, OrderSide.Buy, size, rig.Instrument.MakePrice(50000m));
+        LimitOrder peer = other.Limit(_perp, OrderSide.Buy, size, rig.Instrument.MakePrice(49900m));
+        if (acknowledged)
+        {
+            TrackedOrders.Accept(own, rig.Client.AccountId, "901");
+        }
+        else
+        {
+            own.Apply(new OrderSubmitted(own.ModuleHostId, own.StrategyId, own.MarketKey,
+                own.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        }
+        TrackedOrders.Accept(peer, rig.Client.AccountId, "902");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(own);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(peer);
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders"));
+        var form = Form(Assert.Single(rig.Server.RequestsTo("/derivatives/api/v3/cancelorder")));
+        Assert.Equal(acknowledged ? "901" : own.ClientOrderId.Value, form[acknowledged ? "order_id" : "cliOrdId"]);
+    }
+
     [Fact]
     public async Task A_futures_bid_cancellation_does_not_cancel_the_resting_offer()
     {

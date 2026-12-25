@@ -750,13 +750,14 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// Cancels every open order on one contract. Unlike the spot platform this one takes a symbol, so the request a
-    /// caller made is the request the venue receives rather than a loop over what this node happens to hold.
+    /// Use the contract-wide endpoint unless the command specifies a side or another strategy has
+    /// working orders on the contract. In those cases cancel the selected orders individually.
     /// </summary>
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
+        if (command.OrderSide is not null || Services.Cache.Orders(Venue, command.MarketKey).Any(order =>
+            order.StrategyId != command.StrategyId && (order.IsOpen || order.Status == OrderStatus.Submitted)))
         {
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
             return;
