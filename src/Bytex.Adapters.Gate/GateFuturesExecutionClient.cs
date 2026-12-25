@@ -350,7 +350,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         if (o.Str("status") == "open")
         {
-            if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered or OrderStatus.Released)
+            if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Released)
             {
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
             }
@@ -364,6 +364,11 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
+            return;
+        }
+
+        if (o.Str("status") != "finished" || order.IsClosed)
+        {
             return;
         }
 

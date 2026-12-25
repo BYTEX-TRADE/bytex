@@ -319,4 +319,40 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(101, orders.Count);
         Assert.Equal(101, orders.Select(r => r.VenueOrderId).Distinct().Count());
     }
+
+    [Fact]
+    public async Task Futures_order_stream_guards_triggered_closed_and_non_finished_states()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        Instrument instrument = f.Instruments.Find(_btc)!;
+        var now = TestTradingRuntime.Now;
+
+        // 1) An already Triggered conditional order must not receive a second OrderAccepted on an "open" push.
+        var stop = f.Orders.StopLimit(_btc, OrderSide.Buy, instrument.MakeQuantity(.05m),
+            instrument.MakePrice(83000m), instrument.MakePrice(82500m), clientOrderId: new ClientOrderId("O-TRIG"));
+        f.Runtime.TradingRuntime.Cache.AddOrder(stop);
+        stop.Apply(new OrderSubmitted(f.Runtime.Services.ModuleHostId, _strategy, _btc, stop.ClientOrderId, f.Client.AccountId, Guid.NewGuid(), now, now));
+        stop.Apply(new OrderAccepted(f.Runtime.Services.ModuleHostId, _strategy, _btc, stop.ClientOrderId, new VenueOrderId("900000010"), f.Client.AccountId, Guid.NewGuid(), now, now));
+        stop.Apply(new OrderTriggered(f.Runtime.Services.ModuleHostId, _strategy, _btc, stop.ClientOrderId, new VenueOrderId("900000010"), f.Client.AccountId, Guid.NewGuid(), now, now));
+
+        f.Push("HandleOrderChange", GatePayloads.FuturesOrder("t-O-TRIG", 500, left: 500));
+        Assert.DoesNotContain(f.Sink.AllOrderEvents, e => e is OrderAccepted);
+
+        // 2) An unknown/non-finished status must not fall through to OrderExpired, and duplicate "finished" frames must not re-cancel a closed order.
+        var lim = f.Add("O-DUP");
+        lim.Apply(new OrderSubmitted(f.Runtime.Services.ModuleHostId, _strategy, _btc, lim.ClientOrderId, f.Client.AccountId, Guid.NewGuid(), now, now));
+        lim.Apply(new OrderAccepted(f.Runtime.Services.ModuleHostId, _strategy, _btc, lim.ClientOrderId, new VenueOrderId("900000011"), f.Client.AccountId, Guid.NewGuid(), now, now));
+
+        f.Push("HandleOrderChange", GatePayloads.FuturesOrder("t-O-DUP", 500, status: "pending", left: 500, finishAs: ""));
+        Assert.DoesNotContain(f.Sink.AllOrderEvents, e => e is OrderExpired);
+
+        string canceledFrame = GatePayloads.FuturesOrder("t-O-DUP", 500, status: "finished", left: 500, finishAs: "cancelled");
+        f.Push("HandleOrderChange", canceledFrame);
+        var firstCancel = Assert.IsType<OrderCanceled>(Assert.Single(f.Sink.AllOrderEvents, e => e.ClientOrderId == lim.ClientOrderId));
+        lim.Apply(firstCancel);
+
+        f.Push("HandleOrderChange", canceledFrame);
+        Assert.Single(f.Sink.AllOrderEvents, e => e.ClientOrderId == lim.ClientOrderId);
+    }
 }
