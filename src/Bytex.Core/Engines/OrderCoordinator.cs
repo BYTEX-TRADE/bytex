@@ -467,7 +467,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         if (held.MarketKey != command.MarketKey || held.StrategyId != command.StrategyId ||
-            command.Quantity is { IsZero: true } || (command.Price is not null && held.Price is null))
+            command.Quantity is { IsZero: true } || (command.Price is not null && held.Price is null) ||
+            (command.Quantity is { } amended && held.DisplayQuantity is { } display && amended < display))
         {
             Process(new OrderModifyRejected(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, null, null,
                 "Invalid local amendment", Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
