@@ -413,6 +413,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                $"Bybit {_config.ProductType} does not support iceberg orders with DisplayQuantity",
+                Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = new()
         {
             ["category"] = Category,
