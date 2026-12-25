@@ -269,4 +269,38 @@ public class TradingRuntimeTests
         Assert.Equal(4, first.Count(l => l.StartsWith("Position", StringComparison.Ordinal)));
         Assert.Equal("QuoteTick 50010.00/50011.00 ts=1704067201", first[0]);
     }
+
+    private sealed class ThrowingDisposeRuntimeModule : RuntimeModule
+    {
+        public ThrowingDisposeRuntimeModule()
+            : base(new RuntimeModuleConfig { RuntimeModuleId = new RuntimeModuleId("ThrowDispose-001") })
+        {
+        }
+
+        protected override void OnDispose() => throw new InvalidOperationException("module dispose failed");
+    }
+
+    [Fact]
+    public void Dispose_still_disposes_remaining_engines_and_clock_when_a_module_throws_in_on_dispose()
+    {
+        LiveClock clock = new();
+        clock.SetTimer("keep-alive", TimeSpan.FromHours(1));
+        CoreTradingRuntime runtime = new(new TradingRuntimeConfig { ModuleHostId = TestIds.ModuleHost }, clock);
+        runtime.ModuleHost.AddRuntimeModule(new ThrowingDisposeRuntimeModule());
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() => runtime.Dispose());
+
+        Assert.Equal("module dispose failed", ex.Message);
+        Assert.All(
+            new[]
+            {
+                runtime.ModuleHost.State,
+                runtime.OrderCoordinator.State,
+                runtime.OrderPolicy.State,
+                runtime.MarketDataService.State,
+                runtime.Portfolio.State,
+            },
+            state => Assert.Equal(ComponentState.Disposed, state));
+        Assert.Equal(0, clock.TimerCount);
+    }
 }
