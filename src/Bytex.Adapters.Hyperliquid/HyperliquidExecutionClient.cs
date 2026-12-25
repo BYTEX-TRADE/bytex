@@ -421,7 +421,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             _venueIds[id] = venueOrderId;
         }
 
-        UnixNanos ts = update.Has(HyperliquidChannels.StatusTimestamp)
+        UnixNanos ts = update.Long(HyperliquidChannels.StatusTimestamp) > 0
             ? update.Ms(HyperliquidChannels.StatusTimestamp)
             : Clock.Timestamp;
 
@@ -1087,7 +1087,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             _ => OrderType.Limit,
         };
 
-        UnixNanos created = o.Has(HyperliquidChannels.Timestamp) ? o.Ms(HyperliquidChannels.Timestamp) : Clock.Timestamp;
+        UnixNanos created = o.Long(HyperliquidChannels.Timestamp) > 0 ? o.Ms(HyperliquidChannels.Timestamp) : Clock.Timestamp;
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
