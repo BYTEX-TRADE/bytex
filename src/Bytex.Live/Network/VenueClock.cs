@@ -48,7 +48,8 @@ public sealed class VenueClock
     private readonly SemaphoreSlim _gate = new(1, 1);
     private long _offsetMs;
     private DateTimeOffset _measuredAt = DateTimeOffset.MinValue;
-    private volatile bool _stale;
+    private long _staleVersion;
+    private long _measuredVersion;
 
     public VenueClock(string venue, ILogger? logger = null)
     {
@@ -72,7 +73,7 @@ public sealed class VenueClock
     /// Forces the next <see cref="EnsureFreshAsync"/> to measure again. Called when a venue has refused a timestamp:
     /// whatever the offset was, it is now known to be wrong.
     /// </summary>
-    public void MarkStale() => _stale = true;
+    public void MarkStale() => Interlocked.Increment(ref _staleVersion);
 
     /// <summary>
     /// Whether a measurement is due.
@@ -85,14 +86,16 @@ public sealed class VenueClock
     /// machine's clock, which is what the engine did before this existed.
     /// </para>
     /// </summary>
-    private bool NeedsMeasuring() => _stale || (IsMeasured && DateTimeOffset.UtcNow - _measuredAt >= SyncInterval);
+    private bool NeedsMeasuring() =>
+        Interlocked.Read(ref _staleVersion) != Interlocked.Read(ref _measuredVersion)
+        || (IsMeasured && DateTimeOffset.UtcNow - _measuredAt >= SyncInterval);
 
     /// <summary>
     /// Measures now, whatever the last measurement said. This is what connecting calls.
     /// </summary>
     public Task MeasureAsync(Func<CancellationToken, Task<long>> readVenueMs, CancellationToken ct)
     {
-        _stale = true;
+        MarkStale();
         return EnsureFreshAsync(readVenueMs, ct);
     }
 
@@ -123,6 +126,7 @@ public sealed class VenueClock
                 return;
             }
 
+            long version = Interlocked.Read(ref _staleVersion);
             long before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             long venueMs = await readVenueMs(ct).ConfigureAwait(false);
             long after = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -133,7 +137,7 @@ public sealed class VenueClock
             long offset = venueMs - hostMs;
             Interlocked.Exchange(ref _offsetMs, offset);
             _measuredAt = DateTimeOffset.UtcNow;
-            _stale = false;
+            Interlocked.Exchange(ref _measuredVersion, version);
 
             if (Math.Abs(offset) > 0)
             {

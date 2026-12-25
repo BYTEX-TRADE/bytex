@@ -199,4 +199,34 @@ public sealed class TransportRecoveryTests
         Assert.DoesNotContain("sentinel", line, StringComparison.Ordinal);
         Assert.DoesNotContain("signature=", line, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task MarkStale_during_an_in_flight_time_probe_triggers_a_follow_up_measurement()
+    {
+        VenueClock clock = new("test");
+        TaskCompletionSource firstStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<long> firstReply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads = 0;
+
+        Task first = clock.MeasureAsync(async _ =>
+        {
+            reads++;
+            firstStarted.TrySetResult();
+            return await firstReply.Task.ConfigureAwait(false);
+        }, CancellationToken.None);
+
+        await firstStarted.Task.WaitAsync(_timeout);
+        clock.MarkStale();
+        firstReply.TrySetResult(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5_000L);
+        await first.WaitAsync(_timeout);
+
+        await clock.EnsureFreshAsync(_ =>
+        {
+            reads++;
+            return Task.FromResult(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 4_000L);
+        }, CancellationToken.None).WaitAsync(_timeout);
+
+        Assert.Equal(2, reads);
+        Assert.True(clock.OffsetMs < 0L, $"Expected refreshed negative offset, got {clock.OffsetMs} ms.");
+    }
 }
