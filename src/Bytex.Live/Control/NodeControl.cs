@@ -944,6 +944,7 @@ public sealed class NodeControlClient : IAsyncDisposable
     private readonly Stream _stream;
     private readonly StreamReader _reader;
     private readonly StreamWriter _writer;
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
     private volatile bool _receivedBye;
     private int _disposed;
 
@@ -980,7 +981,20 @@ public sealed class NodeControlClient : IAsyncDisposable
     }
 
     public Task SendAsync(string command, object? payload = null) =>
-        _writer.WriteLineAsync(ControlMessage.Of(command, payload, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000L).ToLine());
+        SendLineAsync(ControlMessage.Of(command, payload, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000L).ToLine());
+
+    private async Task SendLineAsync(string line)
+    {
+        await _sendGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await _writer.WriteLineAsync(line).ConfigureAwait(false);
+        }
+        finally
+        {
+            _sendGate.Release();
+        }
+    }
 
     public Task StopAsync(bool cancelOrders = true, bool closePositions = false) => SendAsync(ControlProtocol.CmdStop, new { cancelOrders, closePositions });
 
