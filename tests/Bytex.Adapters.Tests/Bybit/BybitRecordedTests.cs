@@ -286,6 +286,27 @@ public sealed class BybitRecordedTests
     }
 
     [Fact]
+    public async Task Private_stream_rows_cannot_move_an_order_on_another_symbol()
+    {
+        using Fixture f = new();
+        var order = f.Add();
+        string cancel = JsonSerializer.Serialize(new
+        {
+            topic = "order", data = new[] { Open(id: "902", status: "Cancelled", link: order.ClientOrderId.Value) },
+        });
+        string fill = JsonSerializer.Serialize(new { topic = "execution", data = new[] { Fill("match") } });
+
+        await f.Account(cancel.Replace("BTCUSDT", "ETHUSDT", StringComparison.Ordinal));
+        await f.Account(fill.Replace("BTCUSDT", "ETHUSDT", StringComparison.Ordinal));
+        Assert.Empty(f.Sink.AllOrderEvents);
+
+        await f.Account(fill);
+        var accepted = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(f.Key, accepted.MarketKey);
+        Assert.Equal(new TradeId("match"), accepted.TradeId);
+    }
+
+    [Fact]
     public async Task An_execution_seen_before_ownership_can_be_replayed_exactly_once()
     {
         using Fixture f = new();

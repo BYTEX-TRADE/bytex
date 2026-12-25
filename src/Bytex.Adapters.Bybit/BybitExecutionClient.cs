@@ -258,6 +258,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         return Task.CompletedTask;
     }
 
+    private Order? StreamOrder(JsonElement row)
+    {
+        if (OrderPlacedHere(row.Str("orderLinkId"), row.Str("orderId")) is not { } order) { return null; }
+        string symbol = row.Str("symbol");
+        return symbol.Length == 0 || symbol == BybitVenue.ToRawSymbol(order.MarketKey) ? order : null;
+    }
+
     private void HandleOrderUpdate(JsonElement o)
     {
         if (o.Str("category") != Category)
@@ -265,8 +272,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
-        string linkId = o.Str("orderLinkId");
-        if (OrderPlacedHere(linkId, o.Str("orderId")) is not { } order || Find(order.MarketKey) is not { } instrument)
+        if (StreamOrder(o) is not { } order || Find(order.MarketKey) is not { } instrument)
         {
             return;
         }
@@ -329,8 +335,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (OrderPlacedHere(x.Str("orderLinkId"), x.Str("orderId")) is not { } order
-            || Find(order.MarketKey) is not { } instrument) { return; }
+        if (StreamOrder(x) is not { } order || Find(order.MarketKey) is not { } instrument) { return; }
         string execId = x.Str("execId");
         if (execId.Length == 0 || !_seenExecutions.Add(execId)) { return; }
         ClientOrderId clientOrderId = order.ClientOrderId;
