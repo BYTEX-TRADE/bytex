@@ -536,4 +536,20 @@ public sealed class BinanceDataClientStreamTests
         await rig.Client.SubscribeAsync(command, CancellationToken.None);
         Assert.Same(command, Assert.Single(rig.Sink.SubscriptionFailures).Command);
     }
+
+    [Fact]
+    public async Task Book_ticker_frames_with_nonpositive_price_or_size_are_skipped()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot);
+
+        await rig.Session.SendTextAsync("""{"stream":"btcusdt@bookTicker","data":{"u":1,"s":"BTCUSDT","b":"25000.00","B":"0","a":"25000.10","A":"1.00000"}}""");
+        await rig.Session.SendTextAsync("""{"stream":"btcusdt@bookTicker","data":{"u":2,"s":"BTCUSDT","b":"0","B":"1.00000","a":"25000.10","A":"1.00000"}}""");
+        await rig.Session.SendTextAsync(BinancePayloads.SpotBookTicker);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.True(quote.Bid.Value > 0m);
+        Assert.True(quote.Ask.Value > 0m);
+        Assert.True(quote.BidSize.Value > 0m);
+        Assert.True(quote.AskSize.Value > 0m);
+    }
 }
