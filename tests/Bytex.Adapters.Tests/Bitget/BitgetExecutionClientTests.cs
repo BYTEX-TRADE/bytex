@@ -1198,4 +1198,29 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Redelivered_cancel_or_reject_for_closed_order_does_not_emit_duplicate_terminal_events()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = await WorkingOrder(rig);
+
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", "canceled"));
+        OrderCanceled firstCancel = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        order.Apply(firstCancel);
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+
+        // Reconnect snapshot / redelivery of canceled or rejected status for an already-closed order.
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", "cancelled"));
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", "rejected"));
+
+        // Sentinel order event proves the two duplicate terminal frames above were processed and suppressed.
+        LimitOrder second = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.05m), rig.At(99m));
+        await rig.SubmitAsync(second);
+        second.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        await rig.Session.SendTextAsync(OrderUpdate(second.ClientOrderId.Value, "2", "live"));
+
+        OrderAccepted sentinel = Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(second.ClientOrderId, sentinel.ClientOrderId);
+    }
 }
