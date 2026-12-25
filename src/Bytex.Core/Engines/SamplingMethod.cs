@@ -42,6 +42,8 @@ public sealed class BarBuilder
 
     public BarBuilder(CandleSeries candleSeries, byte pricePrecision, byte sizePrecision)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pricePrecision, Price.MaxPrecision);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(sizePrecision, Quantity.MaxPrecision);
         _candleSeries = candleSeries;
         _pricePrecision = pricePrecision;
         _sizePrecision = sizePrecision;
@@ -152,6 +154,11 @@ public sealed class BarBuilder
     {
         if (_open is null)
         {
+            if (!HasLastClose)
+            {
+                throw new InvalidOperationException("Cannot build a bar from last close before any bar has been built.");
+            }
+
             _open = _lastClose;
             _high = _lastClose;
             _low = _lastClose;
