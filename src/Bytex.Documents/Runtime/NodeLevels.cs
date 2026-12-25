@@ -275,7 +275,7 @@ public sealed class TrackedOrder
                 return;
             }
 
-            OnPieceEvent(e);
+            OnPieceEvent(e, cache);
             return;
         }
 
@@ -315,7 +315,7 @@ public sealed class TrackedOrder
     /// refused, or cancelled unfilled, does not end it, because the algorithm goes on sending and the deadline is what
     /// decides that nothing more is coming.
     /// </summary>
-    private void OnPieceEvent(OrderEvent e)
+    private void OnPieceEvent(OrderEvent e, ICache? cache)
     {
         if (e is not OrderFilled f)
         {
@@ -325,7 +325,7 @@ public sealed class TrackedOrder
         FilledQuantity += f.LastQty.Value;
         FilledValue += f.LastQty.Value * f.LastPx.Value;
         FillPrice = FilledValue / FilledQuantity;
-        PositionId = f.PositionId ?? PositionId;
+        PositionId = f.PositionId ?? cache?.PositionIdFor(f.ClientOrderId) ?? PositionId;
         if (FilledQuantity >= WorkedQuantity)
         {
             // The whole size is in. Filled means filled in full for a worked order: a pace that is still going is not
@@ -376,6 +376,17 @@ public sealed class TrackedOrder
 
         // The venue's fill event may not carry the position id; the execution engine assigns it when the fill is applied.
         PositionId ??= services.Cache.PositionIdFor(id);
+        if (PositionId is null && IsWorked)
+        {
+            foreach (Order piece in services.Cache.OrdersForExecSpawn(id))
+            {
+                PositionId ??= piece.PositionId ?? services.Cache.PositionIdFor(piece.ClientOrderId);
+                if (PositionId is not null)
+                {
+                    break;
+                }
+            }
+        }
     }
 
     public JsonElement Save() => JsonSerializer.SerializeToElement(new
