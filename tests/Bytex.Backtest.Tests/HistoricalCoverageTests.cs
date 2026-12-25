@@ -142,4 +142,15 @@ public sealed class HistoricalCoverageTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             new BacktestNode().RunHistoricalAsync(run with { Data = [one, three] }));
     }
+
+    [Fact]
+    public async Task Disjoint_candle_stream_starting_after_run_end_is_refused()
+    {
+        var run = await SnapshotAsync([Candle(0), Candle(1), Candle(2), Candle(4)], 1, 2);
+        var quotes = Quotes(run.Data[0]);
+        var disjointBars = run.Data[0] with { Start = At(4), End = At(5) };
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            new BacktestNode().RunHistoricalAsync(run with { Data = [quotes, disjointBars] }));
+    }
 }
