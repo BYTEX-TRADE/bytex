@@ -143,4 +143,46 @@ public sealed class SigV4Tests
         Assert.DoesNotContain(_credentials.SecretKey, everything, StringComparison.Ordinal);
         Assert.Contains(_credentials.AccessKey, everything, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Environment_credentials_trim_whitespace_and_drop_blank_session_token()
+    {
+        string? prevAccess = Environment.GetEnvironmentVariable(S3Credentials.EnvAccessKey);
+        string? prevSecret = Environment.GetEnvironmentVariable(S3Credentials.EnvSecretKey);
+        string? prevToken = Environment.GetEnvironmentVariable(S3Credentials.EnvSessionToken);
+        try
+        {
+            Environment.SetEnvironmentVariable(S3Credentials.EnvAccessKey, "  AKIAEXAMPLE \n");
+            Environment.SetEnvironmentVariable(S3Credentials.EnvSecretKey, " secretKey \r\n");
+            Environment.SetEnvironmentVariable(S3Credentials.EnvSessionToken, "   ");
+
+            S3Credentials creds = S3Credentials.FromEnvironment();
+            Assert.Equal("AKIAEXAMPLE", creds.AccessKey);
+            Assert.Equal("secretKey", creds.SecretKey);
+            Assert.Null(creds.SessionToken);
+
+            using HttpRequestMessage req = new(HttpMethod.Get, "https://s3.example.com/bucket/key");
+            SigV4.Sign(req, "/bucket/key", SigV4.EmptyPayloadHash, creds, "us-east-1", _when);
+            Assert.False(req.Headers.Contains("x-amz-security-token"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(S3Credentials.EnvAccessKey, prevAccess);
+            Environment.SetEnvironmentVariable(S3Credentials.EnvSecretKey, prevSecret);
+            Environment.SetEnvironmentVariable(S3Credentials.EnvSessionToken, prevToken);
+        }
+    }
+
+    [Fact]
+    public void Signing_rejects_relative_uri_and_blank_credentials_region_or_payload_hash()
+    {
+        using HttpRequestMessage relative = new(HttpMethod.Get, "/bucket/key");
+        Assert.Throws<ArgumentException>(() => SigV4.Sign(relative, "/bucket/key", SigV4.EmptyPayloadHash, _credentials, "us-east-1", _when));
+
+        using HttpRequestMessage valid = new(HttpMethod.Get, "https://s3.example.com/bucket/key");
+        Assert.Throws<ArgumentException>(() => SigV4.Sign(valid, "/bucket/key", " ", _credentials, "us-east-1", _when));
+        Assert.Throws<ArgumentException>(() => SigV4.Sign(valid, "/bucket/key", SigV4.EmptyPayloadHash, _credentials, " ", _when));
+        Assert.Throws<ArgumentException>(() => SigV4.Sign(valid, "/bucket/key", SigV4.EmptyPayloadHash, new S3Credentials(" ", "secret"), "us-east-1", _when));
+        Assert.Throws<ArgumentException>(() => SigV4.Sign(valid, "/bucket/key", SigV4.EmptyPayloadHash, new S3Credentials("key", " "), "us-east-1", _when));
+    }
 }

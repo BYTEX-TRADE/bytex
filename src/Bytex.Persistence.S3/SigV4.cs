@@ -40,9 +40,17 @@ internal static class SigV4
     public static void Sign(HttpRequestMessage request, string canonicalPath, string payloadHash, S3Credentials credentials, string region, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrEmpty(canonicalPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(payloadHash);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(credentials);
+        ArgumentException.ThrowIfNullOrWhiteSpace(credentials.AccessKey, nameof(credentials));
+        ArgumentException.ThrowIfNullOrWhiteSpace(credentials.SecretKey, nameof(credentials));
+        ArgumentException.ThrowIfNullOrWhiteSpace(region);
         Uri uri = request.RequestUri ?? throw new ArgumentException("The request has no URI to sign.", nameof(request));
+        if (!uri.IsAbsoluteUri)
+        {
+            throw new ArgumentException("The request URI must be absolute.", nameof(request));
+        }
 
         string amzDate = now.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         string dateStamp = now.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
@@ -200,6 +208,7 @@ public sealed record S3Credentials(string AccessKey, string SecretKey, string? S
                 $"No credentials for object storage: set {EnvAccessKey} and {EnvSecretKey}, or pass them to the store.");
         }
 
-        return new S3Credentials(access, secret, Environment.GetEnvironmentVariable(EnvSessionToken));
+        string? token = Environment.GetEnvironmentVariable(EnvSessionToken);
+        return new S3Credentials(access.Trim(), secret.Trim(), string.IsNullOrWhiteSpace(token) ? null : token.Trim());
     }
 }
