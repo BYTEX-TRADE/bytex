@@ -117,3 +117,9 @@ The Engine writes `reports/newgodev-channel-cci-stoch-rebound-btcusdt-4h-2020-20
 - **Selective Trade Frequency:** Because entries require a genuine multi-indicator washout (`CCI <= -75`, `Stoch %K <= 35`, `close < regChan:mid`) followed by confirmed zero-line CCI + Stochastic + fast Supertrend recovery inside a rising macro channel, the system is deliberately selective (`23–30` closed trades per asset over 7 years), prioritizing low maximum drawdown (`12.43%–15.04%`) and high Profit Factor (`1.44–3.53`) over high turnover.
 - **Long-Only Spot Exposure:** Operates strictly long-only on Binance Spot (`cash` / `netting`, zero leverage) and sits flat through prolonged bear markets when `stMacro < 0` or `regChan:slope <= 0`.
 - **Execution & Fee Assumptions:** All figures deduct Binance's full `0.10%` maker / `0.10%` taker spot commissions (`$5,091.43 USDT` across `69` orders on `BTCUSDT`), though live execution in thin liquidity conditions can incur additional slippage beyond OHLC-path simulation.
+
+---
+
+### Provenance & Verification Notes
+
+- **AI disclosure:** Strategy design, verification scripts, and documentation were assisted by an AI coding assistant under human direction; all builds, tests, validations, and backtests were executed directly by the BYTEX Engine (`v1.0.1` @ `0cc833da`).
