@@ -292,6 +292,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         _clients.Clear();
         _routing.Clear();
+        _defaultClient = null;
     }
 
     // ----- Commands -----

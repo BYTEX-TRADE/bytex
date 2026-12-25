@@ -1003,4 +1003,24 @@ public class MarketDataServiceTests
         h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
         Assert.True(received);
     }
+
+    [Fact]
+    public void Disposing_data_and_order_engines_clears_their_default_client_reference()
+    {
+        Harness h = new();
+        h.Engine.RegisterDefaultClient(h.Client);
+        Assert.Same(h.Client, h.Engine.ClientFor(null, TestIds.Bybit));
+
+        OrderCoordinator orders = new(h.Bus, h.Cache);
+        orders.Initialize(h.Clock, NullLoggerFactory.Instance);
+        RecordingExecutionClient execClient = new(h.Services, TestIds.Binance);
+        orders.RegisterDefaultClient(execClient);
+        Assert.Same(execClient, orders.ClientFor(null, TestIds.Bybit));
+
+        h.Engine.Dispose();
+        orders.Dispose();
+
+        Assert.Null(h.Engine.ClientFor(null, TestIds.Bybit));
+        Assert.Null(orders.ClientFor(null, TestIds.Bybit));
+    }
 }

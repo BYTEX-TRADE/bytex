@@ -234,6 +234,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
         _clients.Clear();
         _routing.Clear();
+        _defaultClient = null;
     }
 
     // ----- Commands -----
