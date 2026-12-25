@@ -509,4 +509,46 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Spot_price_only_amend_preserves_order_quantity_and_reads_nested_trigger_price()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+
+        // Partially filled limit order: emitting Quantity(0) on a price-only amend throws in Order.ApplyUpdated.
+        LimitOrder limit = f.Orders.Limit(_btc, OrderSide.Buy, new Quantity(1.0m, 4), new Price(50_000m, 1));
+        TrackedOrders.Accept(limit, f.Client.AccountId, "O-AMEND-1");
+        limit.Apply(new OrderFilled(
+            f.Runtime.Services.ModuleHostId, _strategy, _btc, limit.ClientOrderId, new VenueOrderId("O-AMEND-1"),
+            f.Client.AccountId, new TradeId("T-1"), null, OrderSide.Buy, OrderType.Limit,
+            new Quantity(0.4m, 4), new Price(50_000m, 1), Currencies.USD, new Money(1m, Currencies.USD),
+            LiquiditySide.Maker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        f.Runtime.TradingRuntime.Cache.AddOrder(limit);
+
+        await f.Account($$"""
+            {"channel":"executions","type":"update","data":[{"exec_type":"amended","order_id":"O-AMEND-1","cl_ord_id":"{{limit.ClientOrderId.Value}}","symbol":"BTC/USD","limit_price":49500.0,"timestamp":"2026-09-25T18:00:01.000000Z"}]}
+            """);
+
+        OrderUpdated limitUpdated = Assert.IsType<OrderUpdated>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(1.0m, limitUpdated.Quantity.Value);
+        Assert.Equal(49_500m, limitUpdated.Price!.Value.Value);
+        limit.Apply(limitUpdated);
+        Assert.Equal(49_500m, limit.Price!.Value.Value);
+        Assert.Equal(1.0m, limit.Quantity.Value);
+
+        // Stop-limit order amended with nested triggers.price and no limit_price or order_qty preserves both.
+        StopLimitOrder stop = f.Orders.StopLimit(_btc, OrderSide.Sell, new Quantity(0.5m, 4), new Price(48_000m, 1), new Price(48_500m, 1));
+        TrackedOrders.Accept(stop, f.Client.AccountId, "O-AMEND-2");
+        f.Runtime.TradingRuntime.Cache.AddOrder(stop);
+
+        await f.Account($$"""
+            {"channel":"executions","type":"update","data":[{"exec_type":"restated","order_id":"O-AMEND-2","cl_ord_id":"{{stop.ClientOrderId.Value}}","symbol":"BTC/USD","triggers":{"price":48200.0},"timestamp":"2026-09-25T18:00:02.000000Z"}]}
+            """);
+
+        OrderUpdated stopUpdated = Assert.IsType<OrderUpdated>(f.Sink.AllOrderEvents[^1]);
+        Assert.Equal(0.5m, stopUpdated.Quantity.Value);
+        Assert.Equal(48_000m, stopUpdated.Price!.Value.Value);
+        Assert.Equal(48_200m, stopUpdated.TriggerPrice!.Value.Value);
+    }
 }
