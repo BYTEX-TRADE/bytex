@@ -169,8 +169,17 @@ public sealed class TardisDataClient : DataClientBase
         // venues themselves carry top-of-book or a band metric rather than levels. A key is still used when there is
         // one, and a paid dataset without one fails at the request with the vendor's own answer rather than here with
         // a message about configuration.
+        if (string.IsNullOrWhiteSpace(config.BaseUrl)
+            || !Uri.TryCreate(config.BaseUrl.Trim(), UriKind.Absolute, out Uri? baseUri)
+            || baseUri.Scheme is not ("http" or "https")
+            || baseUri.Query.Length != 0
+            || baseUri.Fragment.Length != 0)
+        {
+            throw new ArgumentException("Tardis BaseUrl must be an absolute http(s) URI without query or fragment.", nameof(config));
+        }
+
         _apiKey = Secrets.Optional(config.ApiKey, EnvApiKey);
-        _http = new HttpClientWrapper(new Uri(config.BaseUrl.TrimEnd('/') + "/"), new RateLimiter(RequestsPerWindow, RequestWindow), new RetryPolicy(), Log, DownloadTimeout,
+        _http = new HttpClientWrapper(new Uri(baseUri.AbsoluteUri.TrimEnd('/') + "/"), new RateLimiter(RequestsPerWindow, RequestWindow), new RetryPolicy(), Log, DownloadTimeout,
             _apiKey is null ? null : new Dictionary<string, string> { ["Authorization"] = "Bearer " + _apiKey });
     }
 
