@@ -509,4 +509,39 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Zero_quantity_or_price_fill_frames_are_ignored_and_do_not_poison_trade_dedup()
+    {
+        using Fixture spot = new();
+        await spot.Instruments.LoadAllAsync(CancellationToken.None);
+        Order spotOrder = spot.Add("O-SPOT-F1");
+
+        // Zero qty and zero price frames must not emit fills and must not consume exec_id "E-1".
+        await spot.Account($$"""
+            {"channel":"executions","type":"update","data":[
+              {"exec_type":"trade","exec_id":"E-1","order_id":"O-SPOT-F1","cl_ord_id":"{{spotOrder.ClientOrderId.Value}}","symbol":"BTC/USD","side":"buy","last_qty":0,"last_price":50000.0,"liquidity_ind":"m","timestamp":"2026-09-25T18:00:01.000000Z"},
+              {"exec_type":"trade","exec_id":"E-2","order_id":"O-SPOT-F1","cl_ord_id":"{{spotOrder.ClientOrderId.Value}}","symbol":"BTC/USD","side":"buy","last_qty":0.2,"last_price":0,"liquidity_ind":"m","timestamp":"2026-09-25T18:00:02.000000Z"},
+              {"exec_type":"trade","exec_id":"E-1","order_id":"O-SPOT-F1","cl_ord_id":"{{spotOrder.ClientOrderId.Value}}","symbol":"BTC/USD","side":"buy","last_qty":0.2,"last_price":50000.0,"liquidity_ind":"m","timestamp":"2026-09-25T18:00:03.000000Z"}
+            ]}
+            """);
+
+        OrderFilled spotFill = Assert.IsType<OrderFilled>(Assert.Single(spot.Sink.AllOrderEvents));
+        Assert.Equal(("E-1", 0.2m, 50_000m), (spotFill.TradeId.Value, spotFill.LastQty.Value, spotFill.LastPx.Value));
+
+        using Fixture futures = new(futures: true);
+        await futures.Instruments.LoadAllAsync(CancellationToken.None);
+        Order futOrder = futures.Add("O-FUT-F1");
+
+        await futures.Account($$"""
+            {"feed":"fills","fills":[
+              {"fill_id":"F-1","order_id":"O-FUT-F1","cli_ord_id":"{{futOrder.ClientOrderId.Value}}","buy":true,"qty":0,"price":84000.0,"fill_type":"maker","time":1790360001000},
+              {"fill_id":"F-2","order_id":"O-FUT-F1","cli_ord_id":"{{futOrder.ClientOrderId.Value}}","buy":true,"qty":0.1,"price":0,"fill_type":"maker","time":1790360002000},
+              {"fill_id":"F-1","order_id":"O-FUT-F1","cli_ord_id":"{{futOrder.ClientOrderId.Value}}","buy":true,"qty":0.1,"price":84000.0,"fill_type":"maker","time":1790360003000}
+            ]}
+            """);
+
+        OrderFilled futFill = Assert.IsType<OrderFilled>(Assert.Single(futures.Sink.AllOrderEvents));
+        Assert.Equal(("F-1", 0.1m, 84_000m), (futFill.TradeId.Value, futFill.LastQty.Value, futFill.LastPx.Value));
+    }
 }
