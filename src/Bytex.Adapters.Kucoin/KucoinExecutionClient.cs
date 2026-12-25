@@ -210,6 +210,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     private void HandleMatch(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
     {
+        decimal price = o.Dec("matchPrice");
+        decimal size = o.Dec("matchSize");
+        if (price <= 0m || size <= 0m)
+        {
+            return;
+        }
+
         string tradeId = o.Str("tradeId");
         lock (_gate)
         {
@@ -224,9 +231,6 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             return;
         }
-
-        decimal price = o.Dec("matchPrice");
-        decimal size = o.Dec("matchSize");
         bool maker = Json.Liquidity(o) == LiquiditySide.Maker;
         // The stream does not carry the fee. It is worked out from the instrument's rate here; the fill reports, which
         // come from REST, carry the venue's own figure.
