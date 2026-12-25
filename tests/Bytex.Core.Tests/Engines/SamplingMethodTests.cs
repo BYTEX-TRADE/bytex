@@ -583,4 +583,25 @@ public class SamplingMethodTests
         Assert.Equal(1, builder.Count);
         Assert.Equal(At(0, 1), builder.TsLast);
     }
+
+    [Fact]
+    public void Time_aggregator_ignores_non_time_source_bars_without_throwing()
+    {
+        List<Bar> bars = new();
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator aggregator = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/5/last"), bars.Add, clock);
+        CandleSeries tickSeries = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/tick/2/last/provider");
+        Bar tickBar = new(tickSeries, Price.Parse("100.00"), Price.Parse("101.00"), Price.Parse("99.00"), Price.Parse("100.50"), Quantity.Parse("2.000"), At(0, 30), At(0, 30));
+
+        aggregator.HandleBar(tickBar);
+
+        Assert.Equal(0, clock.TimerCount);
+        Assert.Empty(bars);
+
+        CandleSeries oneMinute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        aggregator.HandleBar(new Bar(oneMinute, Price.Parse("100.00"), Price.Parse("102.00"), Price.Parse("99.50"), Price.Parse("101.00"), Quantity.Parse("3.000"), At(1, 0), At(1, 0)));
+        clock.AdvanceAndRun(At(5, 0));
+
+        AssertBar(Assert.Single(bars), "100.00", "102.00", "99.50", "101.00", "3.000", At(5, 0));
+    }
 }

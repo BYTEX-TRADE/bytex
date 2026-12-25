@@ -425,6 +425,11 @@ public sealed class TimeBarAggregator : BarAggregator
 
     public override void HandleBar(Bar bar)
     {
+        if (!bar.CandleSeries.Spec.IsTimeAggregated)
+        {
+            return;
+        }
+
         if (!_started)
         {
             Start();
