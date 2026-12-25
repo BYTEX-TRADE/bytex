@@ -215,6 +215,28 @@ public sealed class SandboxRestoreTests
     }
 
     [Fact]
+    public async Task Restoring_postonly_non_limit_or_self_or_dangling_linked_orders_is_refused()
+    {
+        SandboxRestoreConfig postOnlyStop = new()
+        {
+            Orders = [new SandboxRestoredOrder { ClientOrderId = "O-PO", MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP", Side = OrderSide.Sell, Type = OrderType.StopMarket, Quantity = 0.1m, TriggerPrice = 49_000m, PostOnly = true }],
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Sandbox(postOnlyStop)));
+
+        SandboxRestoreConfig selfLinked = new()
+        {
+            Orders = [new SandboxRestoredOrder { ClientOrderId = "O-SELF", MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP", Side = OrderSide.Buy, Type = OrderType.Limit, Quantity = 0.1m, Price = 49_000m, LinkedOrderIds = ["O-SELF"] }],
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Sandbox(selfLinked)));
+
+        SandboxRestoreConfig danglingLink = new()
+        {
+            Orders = [new SandboxRestoredOrder { ClientOrderId = "O-A", MarketKey = "bx-market:v2/FAKE/BTCUSDT-PERP", Side = OrderSide.Buy, Type = OrderType.Limit, Quantity = 0.1m, Price = 49_000m, LinkedOrderIds = ["O-MISSING"] }],
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => StartAsync(Sandbox(danglingLink)));
+    }
+
+    [Fact]
     public void The_restore_block_is_read_from_the_nodes_json_configuration()
     {
         const string json = """
