@@ -1050,4 +1050,23 @@ public sealed class TradingNodeTests
         Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
         Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
     }
+
+    [Fact]
+    public async Task Constructor_rejects_negative_intervals_lookback_and_nonpositive_connection_timeout()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TradingNode(Rig.Config() with { ReconciliationLookback = TimeSpan.FromSeconds(-1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TradingNode(Rig.Config() with { ReconciliationInterval = TimeSpan.FromSeconds(-1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TradingNode(Rig.Config() with { HeartbeatInterval = TimeSpan.FromSeconds(-1) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TradingNode(Rig.Config() with { ConnectionTimeout = TimeSpan.Zero }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TradingNode(Rig.Config() with { ConnectionTimeout = TimeSpan.FromSeconds(-2) }));
+
+        await using TradingNode valid = new(Rig.Config() with
+        {
+            ReconciliationLookback = TimeSpan.Zero,
+            ReconciliationInterval = TimeSpan.Zero,
+            HeartbeatInterval = TimeSpan.Zero,
+            ConnectionTimeout = Timeout.InfiniteTimeSpan,
+        });
+        Assert.Equal(Timeout.InfiniteTimeSpan, valid.Config.ConnectionTimeout);
+    }
 }
