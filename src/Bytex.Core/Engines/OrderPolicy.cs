@@ -1568,7 +1568,7 @@ public sealed class OrderPolicy : Component
                 }
 
                 return instrument is CurrencyPair && _cache.AccountForVenue(order.MarketKey.Venue) is CashAccount
-                    ? TrimReducingQuantity(instrument, order) : null;
+                    ? TrimReducingQuantity(instrument, order, position.Quantity.Value) : null;
             }
 
             return WouldReduce(order) ? TrimReducingQuantity(instrument, order)
@@ -1601,7 +1601,7 @@ public sealed class OrderPolicy : Component
     }
 
     /// <summary>Shrinks a Reducing close to the held size (stepped). Returns a deny reason when nothing remains.</summary>
-    private string? TrimReducingQuantity(Instrument instrument, Order order)
+    private string? TrimReducingQuantity(Instrument instrument, Order order, decimal? targetQuantity = null)
     {
         if (order.IsQuoteQuantity)
         {
@@ -1610,12 +1610,12 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        decimal booked = Math.Abs(_portfolio.NetPosition(order.MarketKey));
+        decimal booked = targetQuantity ?? Math.Abs(_portfolio.NetPosition(order.MarketKey));
         if (booked <= 0m)
         {
             booked = Math.Abs(Holding(instrument));
         }
-        decimal cap = SpotSellable.Base(instrument, booked, CashBase(instrument));
+        decimal cap = SpotSellable.Base(instrument, booked, order.IsSell ? CashBase(instrument) : null);
         if (order.Quantity.Value <= cap)
         {
             return null;
