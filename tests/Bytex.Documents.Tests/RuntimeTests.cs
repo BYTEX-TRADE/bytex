@@ -73,6 +73,20 @@ public sealed class RuntimeTests
     }
 
     [Fact]
+    public void A_position_closed_while_offline_returns_the_document_to_entry_once()
+    {
+        Dictionary<string, byte[]> saved = new(StringComparer.Ordinal)
+        {
+            ["document"] = """{"phase":"manage","index":12,"hadPosition":true,"nodes":{"protect":{"managed":"old-001"}}}"""u8.ToArray(),
+        };
+        DocumentStrategy strategy = Fixtures.RunWithSavedState(Fixtures.Example("breakout-retest"), saved, bars: 4);
+        Assert.Equal("entry", strategy.CurrentPhase);
+        var transition = Assert.Single(strategy.Decisions, d => d.Kind == "transition");
+        Assert.Contains("manage", transition.Message, StringComparison.Ordinal);
+        Assert.Equal(false, strategy.LastValues["protect:closed"]);
+    }
+
+    [Fact]
     public void Runtime_state_round_trips()
     {
         StrategyDocument doc = Fixtures.Example("breakout-retest");

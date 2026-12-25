@@ -35,12 +35,18 @@ public sealed class HyperliquidDataClient : DataClientBase
     private readonly HyperliquidInstrumentProvider _instruments;
     private readonly HashSet<string> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _candleSubscriptions = new(StringComparer.Ordinal);
-    private readonly Dictionary<CandleSeries, long> _formingOpen = new();
+    // A reconnect may refresh the current candle, but it must never reopen a closed one.
+    private readonly Dictionary<CandleSeries, long> _minimumOpenMs = new();
+    private readonly Dictionary<MarketKey, (UnixNanos Time, HashSet<string> Ids)> _lastTrades = new();
+    private readonly HashSet<(string Coin, Type Kind)> _interests = new();
 
     /// <summary>The newest state of each forming candle, so the one before it can be published when it closes.</summary>
     private readonly Dictionary<CandleSeries, Bar> _lastForming = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
+    private CancellationTokenSource? _closer;
+    private Task? _closing;
+    private ulong _bookSequence;
 
     public HyperliquidDataClient(ClientId clientId, HyperliquidDataClientConfig config, TradingRuntimeServices services)
         : base(clientId, HyperliquidVenue.Venue, services)
@@ -94,28 +100,55 @@ public sealed class HyperliquidDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                InvalidateFormingCandles();
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
         };
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
+        _closer = new CancellationTokenSource();
+        _closing = CloseCandlesAsync(_closer.Token);
         NotifyConnected();
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        StopClosing();
+        if (_closing is { } closing) { await closing.ConfigureAwait(false); }
+        _closing = null;
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
             _ws = null;
         }
 
+        InvalidateFormingCandles();
         NotifyDisconnected("disconnect requested");
+    }
+
+    private void InvalidateFormingCandles()
+    {
+        // A missing trade during an outage can change every field of a forming candle.
+        // Neither the clock nor a successor can confirm its pre-disconnect snapshot.
+        lock (_gate)
+        {
+            _lastForming.Clear();
+        }
+    }
+
+    private void StopClosing()
+    {
+        if (Interlocked.Exchange(ref _closer, null) is { } closer)
+        {
+            closer.Cancel();
+            closer.Dispose();
+        }
     }
 
     protected override void OnDispose()
     {
+        StopClosing();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
@@ -176,14 +209,16 @@ public sealed class HyperliquidDataClient : DataClientBase
                     break;
                 }
 
-            // Mark price and funding arrive on ONE channel, in one object, so either subscription asks for the same
-            // thing and both are published from it.
+            // Mark price, oracle price and funding arrive in one asset context.
+            case SubscribeIndexPrices i:
+                SubscribeContext(i.MarketKey, command.GetType());
+                break;
             case SubscribeMarkPrices m:
-                Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey));
+                SubscribeContext(m.MarketKey, command.GetType());
                 break;
 
             case SubscribeFundingRates f:
-                Subscribe(HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey));
+                SubscribeContext(f.MarketKey, command.GetType());
                 break;
 
             default:
@@ -200,6 +235,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             UnsubscribeQuoteTicks q => (HyperliquidChannels.Bbo, HyperliquidVenue.ToCoin(q.MarketKey), null),
             UnsubscribeTradeTicks t => (HyperliquidChannels.Trades, HyperliquidVenue.ToCoin(t.MarketKey), null),
             UnsubscribeOrderBookDeltas d => (HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey), null),
+            UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
             UnsubscribeBars b => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
@@ -215,10 +251,25 @@ public sealed class HyperliquidDataClient : DataClientBase
         bool removed;
         lock (_gate)
         {
+            if (command is UnsubscribeMarkPrices or UnsubscribeFundingRates or UnsubscribeIndexPrices)
+            {
+                Type kind = command switch
+                {
+                    UnsubscribeIndexPrices => typeof(SubscribeIndexPrices),
+                    UnsubscribeFundingRates => typeof(SubscribeFundingRates),
+                    _ => typeof(SubscribeMarkPrices),
+                };
+                if (!_interests.Remove((t2.Coin, kind)) || _interests.Any(t => t.Coin == t2.Coin))
+                {
+                    return Task.CompletedTask;
+                }
+            }
+
             removed = _subscriptions.Remove(subscribed);
+            if (command is UnsubscribeTradeTicks trades) { _lastTrades.Remove(trades.MarketKey); }
             if (command is UnsubscribeBars ub && _candleSubscriptions.Remove(CandleKey(ub.CandleSeries), out CandleSeries candleSeries))
             {
-                _formingOpen.Remove(candleSeries);
+                _minimumOpenMs.Remove(candleSeries);
                 _lastForming.Remove(candleSeries);
                 removed = true;
             }
@@ -233,6 +284,16 @@ public sealed class HyperliquidDataClient : DataClientBase
     }
 
     /// <summary>A channel and coin, remembered so a reconnected socket can be told about it again.</summary>
+    private void SubscribeContext(MarketKey key, Type kind)
+    {
+        string coin = HyperliquidVenue.ToCoin(key);
+        lock (_gate)
+        {
+            _interests.Add((coin, kind));
+            Subscribe(HyperliquidChannels.ActiveAssetCtx, coin);
+        }
+    }
+
     private void Subscribe(string channel, string coin) => Send(HyperliquidChannels.Subscribe(channel, coin, null));
 
     private void Send(string message)
@@ -354,7 +415,7 @@ public sealed class HyperliquidDataClient : DataClientBase
             return;
         }
 
-        foreach (JsonElement row in d.EnumerateArray())
+        foreach (JsonElement row in d.EnumerateArray().OrderBy(row => row.Long(HyperliquidChannels.Time)))
         {
             Instrument? instrument = InstrumentFor(row.Str(HyperliquidChannels.Coin));
             if (instrument is null)
@@ -362,13 +423,25 @@ public sealed class HyperliquidDataClient : DataClientBase
                 continue;
             }
 
+            UnixNanos timestamp = row.Ms(HyperliquidChannels.Time);
+            string id = row.Str(HyperliquidChannels.TradeId);
+            lock (_gate)
+            {
+                if (!_lastTrades.TryGetValue(instrument.Id, out var latest) || timestamp > latest.Time)
+                {
+                    _lastTrades[instrument.Id] = latest = (timestamp, new(StringComparer.Ordinal));
+                }
+
+                if (timestamp < latest.Time || !latest.Ids.Add(id)) { continue; }
+            }
+
             HandleData(new TradeTick(
                 instrument.Id,
                 instrument.MakePrice(row.Dec(HyperliquidChannels.Price)),
                 instrument.MakeQuantity(row.Dec(HyperliquidChannels.Size)),
                 row.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? AggressorSide.Buyer : AggressorSide.Seller,
-                new TradeId(row.Str(HyperliquidChannels.TradeId)),
-                row.Ms(HyperliquidChannels.Time),
+                new TradeId(id),
+                timestamp,
                 Clock.Timestamp));
         }
     }
@@ -388,30 +461,43 @@ public sealed class HyperliquidDataClient : DataClientBase
 
         JsonElement bids = levels[0];
         JsonElement asks = levels[1];
-        if (bids.ValueKind != JsonValueKind.Array || asks.ValueKind != JsonValueKind.Array
-            || bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
+        if (bids.ValueKind != JsonValueKind.Array || asks.ValueKind != JsonValueKind.Array) { return; }
+        UnixNanos time = d.Ms(HyperliquidChannels.Time);
+        UnixNanos received = Clock.Timestamp;
+        ulong sequence = ++_bookSequence;
+        List<OrderBookDelta> deltas = [OrderBookDelta.Clear(instrument.Id, sequence, time, received)];
+
+        BookOrder? Side(JsonElement rows, OrderSide side)
         {
-            return;
+            BookOrder? top = null;
+            foreach (JsonElement row in rows.EnumerateArray())
+            {
+                decimal size = row.Dec(HyperliquidChannels.Size);
+                if (size <= 0m) { continue; }
+                BookOrder level = new(side, instrument.MakePrice(row.Dec(HyperliquidChannels.Price)),
+                    instrument.MakeQuantity(size), (ulong)deltas.Count);
+                top ??= level;
+                deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, time, received));
+            }
+
+            return top;
         }
 
-        HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bids[0].Dec(HyperliquidChannels.Price)),
-            instrument.MakePrice(asks[0].Dec(HyperliquidChannels.Price)),
-            instrument.MakeQuantity(bids[0].Dec(HyperliquidChannels.Size)),
-            instrument.MakeQuantity(asks[0].Dec(HyperliquidChannels.Size)),
-            d.Ms(HyperliquidChannels.Time),
-            Clock.Timestamp));
+        BookOrder? bid = Side(bids, OrderSide.Buy);
+        BookOrder? ask = Side(asks, OrderSide.Sell);
+        if (bid is { } buy && ask is { } sell)
+        {
+            HandleData(new QuoteTick(instrument.Id, buy.Price, sell.Price, buy.Size, sell.Size, time, received));
+        }
+
+        HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, time, received));
     }
 
     /// <summary>
     /// A candle, republished as it forms and never marked closed by the venue.
     /// <para>
-    /// The message carries both ends of the interval, so there is no guessing which candle it is: when the open
-    /// moves on, the one before it has closed. That is how a bar is published here - by the arrival of its successor
-    /// rather than by a timer, which is why this client needs no closing loop and cannot publish a bar the venue
-    /// never sent. The cost is that the last bar of a quiet stretch waits for the next message; the venue republishes
-    /// a candle even with no trade in it, measured, so the wait is bounded by the interval and not by the next trade.
+    /// A successor confirms the held candle immediately. On quiet markets the clock can confirm it
+    /// after a short grace period. Only candles actually seen on the wire are eligible.
     /// </para>
     /// </summary>
     private void HandleCandle(JsonElement d)
@@ -448,13 +534,19 @@ public sealed class HyperliquidDataClient : DataClientBase
         Bar? previous = null;
         lock (_gate)
         {
-            if (_formingOpen.TryGetValue(candleSeries, out long formingOpen) && openMs > formingOpen
+            if (!_candleSubscriptions.ContainsKey(CandleKey(candleSeries))) { return; }
+            if (_minimumOpenMs.TryGetValue(candleSeries, out long minimumOpen) && openMs < minimumOpen)
+            {
+                return;
+            }
+
+            if (openMs > minimumOpen
                 && _lastForming.TryGetValue(candleSeries, out Bar held))
             {
                 previous = held;
             }
 
-            _formingOpen[candleSeries] = openMs;
+            _minimumOpenMs[candleSeries] = openMs;
             _lastForming[candleSeries] = bar;
         }
 
@@ -466,6 +558,48 @@ public sealed class HyperliquidDataClient : DataClientBase
         if (_config.HandleRevisedBars)
         {
             HandleData(bar with { IsRevision = true });
+        }
+    }
+
+    private async Task CloseCandlesAsync(CancellationToken ct)
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                if (!IsConnected) { continue; }
+                UnixNanos now = Clock.Timestamp;
+                List<Bar> due = [];
+                lock (_gate)
+                {
+                    foreach (var (series, bar) in _lastForming.ToArray())
+                    {
+                        if (now.Value - bar.EventTime.Value >= 2 * UnixNanos.NanosPerSecond)
+                        {
+                            due.Add(bar);
+                            _lastForming.Remove(series);
+                            _minimumOpenMs[series] = bar.EventTime.ToMilliseconds();
+                        }
+                    }
+                }
+
+                foreach (Bar bar in due)
+                {
+                    if (ct.IsCancellationRequested) { return; }
+                    try
+                    {
+                        HandleData(bar with { CreatedTime = now });
+                    }
+                    catch (Exception e)
+                    {
+                        Log.LogError(e, "Could not deliver a closed Hyperliquid candle");
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
         }
     }
 
@@ -562,7 +696,14 @@ public sealed class HyperliquidDataClient : DataClientBase
                 ct)
             .ConfigureAwait(false);
 
-        return [.. (request.Limit is { } limit ? rates.TakeLast(limit) : rates).Cast<IData>()];
+        var window = rates.Where(rate => (request.Start is not { } from || rate.EventTime >= from)
+            && (request.End is not { } to || rate.EventTime <= to));
+        if (request.Limit is { } limit)
+        {
+            window = request.Start is null ? window.TakeLast(limit) : window.Take(limit);
+        }
+
+        return [.. window.Cast<IData>()];
     }
 }
 
@@ -724,7 +865,7 @@ public static class HyperliquidChannels
             writer.WriteString(Coin, coin);
             if (interval is not null)
             {
-                writer.WriteString(CandleInterval, interval);
+                writer.WriteString("interval", interval);
             }
 
             writer.WriteEndObject();

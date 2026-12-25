@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -10,19 +11,80 @@ namespace Bytex.Backtest.Tests;
 // extreme comes first decides whether a take-profit or a stop-loss is hit inside the same bar.
 public sealed class BarExecutionTests
 {
-    [Fact]
-    public void Market_order_sent_from_the_bar_handler_fills_at_that_bars_close()
+    [Theory]
+    [InlineData(OrderSide.Buy, 101.00, 99.00, 100.50, 100.75)]
+    [InlineData(OrderSide.Sell, 101.00, 99.00, 100.50, 99.75)]
+    [InlineData(OrderSide.Buy, 100.03, 99.00, 100.00, 100.02)]
+    [InlineData(OrderSide.Sell, 101.00, 99.97, 100.00, 99.98)]
+    [InlineData(OrderSide.Buy, 100.01, 99.00, 100.00, 100.00)]
+    [InlineData(OrderSide.Sell, 101.00, 99.99, 100.00, 100.00)]
+    [InlineData(OrderSide.Buy, 100.00, 99.00, 100.00, 100.00)]
+    [InlineData(OrderSide.Sell, 101.00, 100.00, 100.00, 100.00)]
+    public void Bar_handler_market_order_fills_halfway_toward_the_adverse_extreme(
+        OrderSide side, decimal high, decimal low, decimal close, decimal expectedPrice)
     {
         using SimHarness sim = SimHarness.Spot();
         MarketOrder? order = null;
-        sim.Strategy.BarHandler = (s, _) => order ??= s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
-        sim.Bar(60_000, 100.00m, 101.00m, 99.00m, 100.50m)
-            .Bar(120_000, 100.50m, 103.00m, 100.00m, 102.00m)
+        sim.Strategy.BarHandler = (s, _) => order ??= s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m)));
+        sim.Bar(60_000, 100.00m, high, low, close)
+            .Bar(120_000, close, 103.00m, 99.00m, 102.00m)
             .Run();
 
-        OrderFilled fill = sim.SingleFill(order!);
-        Assert.Equal(sim.Px(100.50m), fill.LastPx);
+        Assert.NotNull(order);
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(expectedPrice), fill.LastPx);
+        Assert.Equal(Math.Abs(expectedPrice - close), order.Slippage);
+        Assert.Equal(order.Slippage, OrderUnpacker.FromEvents(order.Events).Slippage);
         Assert.Equal(Scripted.Ms(60_000), fill.EventTime);
+    }
+
+    [Fact]
+    public void A_market_order_waiting_for_volume_keeps_the_latest_candle_reference_for_its_fill()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m });
+        MarketOrder? order = null;
+        sim.Strategy.BarHandler = (s, _) => order ??= s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+        sim.Bar(60_000, 100m, 102m, 99m, 100m, volume: 0m)
+            .Bar(120_000, 100m, 105m, 99m, 104m, volume: 0m)
+            .Bar(180_000, 110m, 112m, 108m, 111m, volume: 20m)
+            .Run();
+
+        Assert.NotNull(order);
+        OrderFilled fill = sim.SingleFill(order);
+        Assert.Equal(sim.Px(110m), fill.LastPx);
+        Assert.Equal(104m, fill.FillReferencePrice);
+        Assert.Equal(6m, order.Slippage);
+        Assert.Equal(6m, OrderUnpacker.FromEvents(order.Events).Slippage);
+    }
+
+    [Fact]
+    public void Partial_spot_fill_reports_the_original_estimate_actual_spend_and_fee()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarVolumeShare = 0.1m, FeeModel = new FixedFeeModel(new Money(0.25m, Currencies.USDT)) });
+        MarketOrder? order = null;
+        sim.Strategy.BarHandler = (s, bar) =>
+        {
+            if (order is not null)
+            {
+                return;
+            }
+            order = s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m));
+            order.SetSizingReferencePrice(bar.Close.Value);
+            s.Submit(order);
+        };
+        sim.Bar(60_000, 100m, 102m, 98m, 100m, volume: 0m)
+            .Bar(120_000, 104m, 108m, 102m, 106m, volume: 5m)
+            .Run();
+
+        OrderReportRow row = Assert.Single(sim.Engine.GetResult().Orders);
+        Assert.Equal(0.5m, row.FilledQuantity.Value);
+        Assert.Equal(100m, row.SizingReferencePrice);
+        Assert.Equal(new Money(100m, Currencies.USDT), row.EstimatedQuoteNotional);
+        Assert.Equal(new Money(52m, Currencies.USDT), row.ExecutedQuoteNotional);
+        Assert.Equal(new Money(0.25m, Currencies.USDT), row.QuoteCommission);
+        Assert.Equal(100m, OrderReportRow.From(order!).SizingReferencePrice);
+        Assert.Equal(100m, OrderUnpacker.FromEvents(order!.Events).InitEvent.SizingReferencePrice);
+        Assert.Throws<InvalidOperationException>(() => order.SetSizingReferencePrice(106m));
     }
 
     [Theory]

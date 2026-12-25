@@ -289,6 +289,7 @@ class Bytex.Live.Sandbox.SandboxExecutionClient : Bytex.Core.Adapters.ExecutionC
     GenerateMassStatusAsync(System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> since, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<Bytex.Core.Model.Reports.ExecutionMassStatus>
     Matching() -> System.Collections.Generic.IReadOnlyList<Bytex.Core.Adapters.MatchingAgainst>
     ModifyOrderAsync(Bytex.Core.Model.Commands.ModifyOrder command, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task
+    OnDispose() -> System.Void
     SubmitOrderAsync(Bytex.Core.Model.Commands.SubmitOrder command, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task
     SubmitOrderListAsync(Bytex.Core.Model.Commands.SubmitOrderList command, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task
 class Bytex.Live.Sandbox.SandboxExecutionClientConfig : Bytex.Core.Adapters.ExecutionClientConfig, System.IEquatable<Bytex.Core.Adapters.ExecutionClientConfig>, System.IEquatable<Bytex.Live.Sandbox.SandboxExecutionClientConfig>

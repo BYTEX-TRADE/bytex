@@ -15,6 +15,116 @@ namespace Bytex.Core.Tests.Caching;
 // instrument, strategy, side). An index that lags behind the order state makes CancelAll miss orders.
 public class CacheOrderAndPositionIndexTests
 {
+    [Fact]
+    public void A_pending_local_cancel_survives_acknowledgement_and_partial_execution()
+    {
+        Cache cache = new();
+        LimitOrder order = Track(cache, TestOrders.Limit("O-CANCEL", TestIds.BtcUsdt, OrderSide.Buy, "2", "100.00"));
+        cache.UpdateOrderPendingCancelLocal(order);
+        foreach (OrderEvent e in new OrderEvent[] { Submitted(order), Accepted(order), TestEvents.Filled(order, "F", "1", "100.00") })
+        {
+            order.Apply(e);
+            cache.UpdateOrder(order);
+            Assert.True(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+        }
+
+        order.Apply(Model.ModelFixtures.CancelRejected(order));
+        cache.UpdateOrder(order);
+        Assert.False(cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void An_order_that_filled_elsewhere_forgets_only_its_unexecuted_intent()
+    {
+        Cache cache = new();
+        Position position = OpenPosition(cache, TestInstruments.BtcUsdt(), "P-1", OrderSide.Buy, "1", "100.00");
+        LimitOrder order = TestOrders.Limit("O-CLOSE", TestIds.BtcUsdt, OrderSide.Sell, "1", "100.00");
+        cache.AddOrder(order, position.Id);
+        Assert.Same(order, Assert.Single(cache.OrdersForPosition(position.Id)));
+        MarketOrder other = TestOrders.Market("O-OTHER", TestIds.BtcUsdt, OrderSide.Sell, "1");
+        position.Apply(TestEvents.Filled(other, "T-CLOSE", "1", "100.00", positionId: position.Id));
+        cache.UpdatePosition(position);
+        PositionId actual = new("P-2");
+        order.Apply(TestEvents.Filled(order, "T-NEW", "1", "100.00", positionId: actual));
+        cache.UpdateOrder(order);
+        Assert.Empty(cache.OrdersForPosition(position.Id));
+        Assert.Same(order, Assert.Single(cache.OrdersForPosition(actual)));
+        Assert.Equal(actual, cache.PositionIdFor(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void Replacement_refreshes_the_list_and_removes_superseded_lookups()
+    {
+        Cache cache = new();
+        OrderScheduleId schedule = new("TWAP");
+        ClientOrderId spawn = new("PARENT");
+        StopLimitOrder original = StopLimitOrder.Create(TestOrders.Params("O", TestIds.BtcUsdt, OrderSide.Buy, "1",
+            orderScheduleId: schedule, execSpawnId: spawn), Price.Parse("101.00"), Price.Parse("100.00"));
+        original.Apply(TestEvents.Accepted(original, "V-OLD"));
+        cache.AddOrder(original);
+        MarketOrder sibling = Track(cache, TestOrders.Market("SECOND", TestIds.BtcUsdt, OrderSide.Buy, "1"));
+        OrderList list = new(new OrderListId("L"), [original, sibling]);
+        cache.AddOrderList(list);
+        LimitOrder replacement = TestOrders.Limit("O", TestIds.BtcUsdt, OrderSide.Buy, "1", "101.00");
+        replacement.Apply(TestEvents.Accepted(replacement, "V-NEW"));
+        cache.ReplaceOrder(replacement);
+        Assert.Same(replacement, cache.OrderList(list.Id)!.First);
+        Assert.Same(sibling, cache.OrderList(list.Id)!.Orders[1]);
+        Assert.Null(cache.OrderForVenueId(new VenueOrderId("V-OLD")));
+        Assert.Same(replacement, cache.OrderForVenueId(new VenueOrderId("V-NEW")));
+        Assert.Empty(cache.OrdersForOrderSchedule(schedule));
+        Assert.Empty(cache.OrdersForExecSpawn(spawn));
+        Assert.True(cache.CheckIntegrity());
+    }
+
+    [Fact]
+    public void Orphan_updates_fail_before_indexing()
+    {
+        Cache cache = new();
+        MarketOrder absent = TestOrders.Market("UNKNOWN", TestIds.BtcUsdt, OrderSide.Buy, "1");
+        absent.Apply(Accepted(absent));
+        Position position = new(TestInstruments.BtcUsdt(), TestEvents.Filled(absent, "T", "1", "99", positionId: new PositionId("P")));
+        Assert.Throws<InvalidOperationException>(() => cache.UpdateOrder(absent));
+        Assert.Throws<InvalidOperationException>(() => cache.UpdateOrderPendingCancelLocal(absent));
+        Assert.Throws<InvalidOperationException>(() => cache.UpdatePosition(position));
+        Assert.False(cache.IsOrderPendingCancelLocal(absent.ClientOrderId));
+        Assert.Null(cache.OrderForVenueId(absent.VenueOrderId!.Value));
+        Assert.Null(cache.PositionIdFor(absent.ClientOrderId));
+        Assert.True(cache.CheckIntegrity());
+    }
+
+    [Fact]
+    public void Integrity_checks_missing_open_membership_and_stale_closed_positions()
+    {
+        Cache cache = new();
+        MarketOrder order = Track(cache, TestOrders.Market("O", TestIds.BtcUsdt, OrderSide.Sell, "1"));
+        order.Apply(Accepted(order));
+        Assert.False(cache.CheckIntegrity());
+        cache.UpdateOrder(order);
+        Position p = OpenPosition(cache, TestInstruments.BtcUsdt(), "P", OrderSide.Buy, "1", "100");
+        p.Apply(TestEvents.Filled(order, "T-CLOSE", "1", "101", positionId: p.Id));
+        cache.UpdatePosition(p);
+        Assert.True(cache.CheckIntegrity());
+        p.Apply(TestEvents.Filled(order, "T-REOPEN", "1", "101", positionId: p.Id));
+        Assert.False(cache.CheckIntegrity());
+        cache.UpdatePosition(p);
+        Assert.True(cache.CheckIntegrity());
+    }
+
+    [Fact]
+    public void Snapshot_time_follows_the_market_observation_without_predating_the_fill()
+    {
+        Cache cache = new();
+        Position p = OpenPosition(cache, TestInstruments.BtcUsdt(), "P", OrderSide.Buy, "1", "100", tsSeconds: 10);
+        foreach (int seconds in new[] { 1, 60, 120 })
+        {
+            UnixNanos time = TestOrders.T0 + TimeSpan.FromSeconds(seconds);
+            cache.AddQuoteTick(new(TestIds.BtcUsdt, new Price(100 + seconds, 2), new Price(101 + seconds, 2),
+                Quantity.Parse("1"), Quantity.Parse("1"), time, time));
+            Assert.Equal(time < p.TsLast ? p.TsLast : time, cache.SnapshotPosition(p).TsSnapshot);
+        }
+    }
+
     private static T Track<T>(Cache cache, T order, params Func<Order, OrderEvent>[] events) where T : Order
     {
         cache.AddOrder(order);

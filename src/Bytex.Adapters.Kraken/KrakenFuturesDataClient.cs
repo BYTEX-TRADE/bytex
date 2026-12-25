@@ -71,6 +71,9 @@ public sealed class KrakenFuturesDataClient : DataClientBase
     private readonly KrakenDataClientConfig _config;
     private readonly KrakenHttp _http;
     private readonly KrakenFuturesInstrumentProvider _instruments;
+    [Flags]
+    private enum TickerInterest { None = 0, Quote = 1, Mark = 2, Funding = 4, Index = 8 }
+    private readonly Dictionary<string, TickerInterest> _tickers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Feed, string? ProductId)> _subscriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _candleBars = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
@@ -202,13 +205,16 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             // One feed answers four commands, because the venue puts the quote, the mark price, the index price and
             // the funding rate on it together. Asking for any of them asks for the same feed once.
             case SubscribeQuoteTicks q:
-                Add(KrakenFuturesStream.TickerFeed, Raw(q.MarketKey));
+                Add(KrakenFuturesStream.TickerFeed, Raw(q.MarketKey), TickerInterest.Quote);
+                break;
+            case SubscribeIndexPrices i:
+                Add(KrakenFuturesStream.TickerFeed, Raw(i.MarketKey), TickerInterest.Index);
                 break;
             case SubscribeMarkPrices m:
-                Add(KrakenFuturesStream.TickerFeed, Raw(m.MarketKey));
+                Add(KrakenFuturesStream.TickerFeed, Raw(m.MarketKey), TickerInterest.Mark);
                 break;
             case SubscribeFundingRates f:
-                Add(KrakenFuturesStream.TickerFeed, Raw(f.MarketKey));
+                Add(KrakenFuturesStream.TickerFeed, Raw(f.MarketKey), TickerInterest.Funding);
                 break;
 
             case SubscribeTradeTicks t:
@@ -243,6 +249,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         (string Feed, string ProductId)? target = command switch
         {
             UnsubscribeQuoteTicks q => (KrakenFuturesStream.TickerFeed, Raw(q.MarketKey)),
+            UnsubscribeIndexPrices i => (KrakenFuturesStream.TickerFeed, Raw(i.MarketKey)),
             UnsubscribeMarkPrices m => (KrakenFuturesStream.TickerFeed, Raw(m.MarketKey)),
             UnsubscribeFundingRates f => (KrakenFuturesStream.TickerFeed, Raw(f.MarketKey)),
             UnsubscribeTradeTicks t => (KrakenFuturesStream.TradeFeed, Raw(t.MarketKey)),
@@ -259,6 +266,23 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         bool removed;
         lock (_gate)
         {
+            if (t2.Feed == KrakenFuturesStream.TickerFeed)
+            {
+                var departing = command switch
+                {
+                    UnsubscribeQuoteTicks => TickerInterest.Quote,
+                    UnsubscribeIndexPrices => TickerInterest.Index,
+                    UnsubscribeMarkPrices => TickerInterest.Mark,
+                    _ => TickerInterest.Funding,
+                };
+                var remaining = _tickers.GetValueOrDefault(t2.ProductId) & ~departing;
+                if (remaining != TickerInterest.None)
+                {
+                    _tickers[t2.ProductId] = remaining;
+                    return Task.CompletedTask;
+                }
+                _tickers.Remove(t2.ProductId);
+            }
             removed = _subscriptions.Remove(CandleKey(t2.Feed, t2.ProductId));
             if (command is UnsubscribeBars ub)
             {
@@ -282,11 +306,15 @@ public sealed class KrakenFuturesDataClient : DataClientBase
 
     private static string CandleKey(string feed, string productId) => feed + ":" + productId;
 
-    private void Add(string feed, string productId)
+    private void Add(string feed, string productId, TickerInterest interest = TickerInterest.None)
     {
         bool added;
         lock (_gate)
         {
+            if (interest != TickerInterest.None)
+            {
+                _tickers[productId] = _tickers.GetValueOrDefault(productId) | interest;
+            }
             added = _subscriptions.TryAdd(CandleKey(feed, productId), (feed, productId));
         }
 

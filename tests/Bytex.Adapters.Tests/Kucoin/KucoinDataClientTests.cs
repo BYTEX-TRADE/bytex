@@ -108,9 +108,9 @@ public sealed class KucoinDataClientTests
         Assert.Equal(new Money(0.1m, Currencies.USDT), btc.MinNotional);
         Assert.Equal((0.001m, 0.001m), (btc.MakerFee, btc.TakerFee));
 
-        // Base rate 0.1% times the symbol's coefficients 2 and 3.
+        // Category 2 base rate 0.2% times the symbol's coefficients 2 and 3.
         Instrument eth = rig.Client.Instruments.Find(MarketKey.Parse("bx-market:v2/KUCOIN/ETH-USDT"))!;
-        Assert.Equal((0.002m, 0.003m), (eth.MakerFee, eth.TakerFee));
+        Assert.Equal((0.004m, 0.006m), (eth.MakerFee, eth.TakerFee));
         Assert.Equal(new Quantity(5000m, 7), eth.MaxQuantity);
     }
 
@@ -442,6 +442,50 @@ public sealed class KucoinDataClientTests
     };
 
     private static UnixNanos At(long seconds) => new(seconds * UnixNanos.NanosPerSecond);
+
+    [Fact]
+    public async Task Anchored_limit_reaches_actual_earliest_trades_across_spot_pages()
+    {
+        long t = FormingStart - 2000 * Minute;
+        await using Rig rig = await new Rig(Written((t, "82"), (t + Minute, "83"),
+            (FormingStart - 3 * Minute, "84"), (FormingStart - 2 * Minute, "85"))).ConnectAsync();
+        await rig.Client.RequestAsync(Commands.RequestBars(_candleSeries, At(t + Minute), At(FormingStart), 2), CancellationToken.None);
+        var bars = (await rig.Sink.NextResponseAsync()).Data.Cast<Bar>().ToArray();
+        Assert.Equal([82m, 83m], bars.Select(b => b.Close.Value));
+        Assert.All(bars, b => Assert.Equal(2m, b.Volume.Value));
+    }
+
+    [Fact]
+    public async Task Calendar_months_close_at_utc_month_boundaries()
+    {
+        DateTimeOffset january = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var months = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/month/1/last/provider");
+        var rows = Enumerable.Range(0, 4).Select(n => (january.AddMonths(n).ToUnixTimeSeconds(), "120")).ToArray();
+        await using Rig rig = await new Rig(Written(rows)).ConnectAsync();
+        using KucoinHttp http = new(new KucoinDataClientConfig { BaseUrlHttp = rig.Server.HttpBase });
+        var bars = await KucoinHistory.FetchBarsAsync(http, rig.Client.Instruments.Find(_btc)!, months,
+            UnixNanos.FromDateTimeOffset(january.AddDays(2)), null, null, UnixNanos.FromDateTimeOffset(january.AddMonths(3).AddDays(2)));
+        Assert.Equal([january.AddMonths(1), january.AddMonths(2), january.AddMonths(3)], bars.Select(b => b.EventTime.ToDateTimeOffset()));
+        Assert.All(bars, b => Assert.Equal(2m, b.Volume.Value));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Symbol_fee_category_scales_both_coefficients(int category)
+    {
+        var row = new { symbol = "BTC-USDT", quoteCurrency = "USDT", baseCurrency = "BTC", enableTrading = true,
+            priceIncrement = "0.1", baseIncrement = "0.01", makerFeeCoefficient = "0.5", takerFeeCoefficient = "2", feeCategory = category };
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/api/v2/symbols", KucoinPayloads.Envelope(JsonSerializer.Serialize(new[] { row }))).Handle);
+        using KucoinHttp http = new(new KucoinDataClientConfig { BaseUrlHttp = server.HttpBase });
+        KucoinInstrumentProvider provider = new(http);
+        await provider.LoadAllAsync(CancellationToken.None);
+        var pair = Assert.Single(provider.GetAll());
+        Assert.Equal(category * 0.0005m, pair.MakerFee);
+        Assert.Equal(category * 0.002m, pair.TakerFee);
+    }
 
     [Fact]
     public async Task A_limit_with_a_start_takes_the_oldest_bars_from_that_start()

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -50,9 +51,35 @@ public sealed class SizingCeilingTests
         }
         """;
 
-    private static (decimal Quantity, decimal Notional, DocumentStrategy Strategy) Run(string sizing)
+    private static string WithSizing(string sizing, string? upstreamSizing, bool stopAtEntry = false)
     {
-        StrategyDocument document = DocumentJson.Deserialize(Document(sizing));
+        string source = Document(sizing);
+        if (upstreamSizing is not null)
+        {
+            JsonNode graph = JsonNode.Parse(source)!;
+            graph["nodes"]!.AsArray().Add(new JsonObject
+            {
+                ["id"] = "size", ["type"] = "risk.sizing",
+                ["params"] = new JsonObject { ["sizing"] = JsonNode.Parse(upstreamSizing) },
+            });
+            JsonArray edges = graph["edges"]!.AsArray();
+            edges.Add(new JsonObject { ["from"] = "bars:high", ["to"] = "size:entry" });
+            edges.Add(new JsonObject { ["from"] = "size:quantity", ["to"] = "buy:quantity" });
+            if (stopAtEntry)
+            {
+                edges.Add(new JsonObject { ["from"] = "bars:high", ["to"] = "size:stop" });
+            }
+
+            source = graph.ToJsonString();
+        }
+
+        return source;
+    }
+
+    private static (decimal Quantity, decimal Estimate, DocumentStrategy Strategy) Run(string sizing, decimal? expectedExecuted = null, string? upstreamSizing = null, bool useBarHigh = false, bool stopAtEntry = false)
+    {
+        string source = WithSizing(sizing, upstreamSizing, stopAtEntry);
+        StrategyDocument document = DocumentJson.Deserialize(source);
         ValidationReport report = new DocumentValidator().Validate(document);
         Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
 
@@ -67,17 +94,46 @@ public sealed class SizingCeilingTests
             StartingBalances = [new Money(Balance, Currencies.USDT)],
             FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
         });
-        engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, 40).Cast<IData>());
+        IReadOnlyList<Bar> bars = Fixtures.RandomWalkBars(instrument, candleSeries, 40);
+        engine.AddData(bars.Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new Core.Model.Identifiers.StrategyId("Doc-001") });
         engine.AddStrategy(strategy);
         engine.Run();
 
+        if (stopAtEntry)
+        {
+            Assert.Empty(engine.TradingRuntime.Cache.Positions());
+            Assert.Empty(engine.GetResult().Orders);
+            Assert.Contains(strategy.Decisions, d => d.Kind == "skip" && d.NodeId == "buy");
+            return (0m, 0m, strategy);
+        }
+
         Position position = Assert.Single(engine.TradingRuntime.Cache.Positions());
         decimal quantity = position.PeakQuantity.Value;
-        return (quantity, quantity * position.AvgPxOpen, strategy);
+        BacktestResult result = engine.GetResult();
+        OrderReportRow order = Assert.Single(result.Orders);
+        Bar signalBar = Assert.Single(bars, b => b.EventTime == order.CreatedTime);
+        decimal signalPrice = useBarHigh ? signalBar.High.Value : signalBar.Close.Value;
+        if (useBarHigh)
+        {
+            Assert.NotEqual(signalBar.Close.Value, signalPrice);
+        }
+        decimal estimate = quantity * signalPrice;
+        decimal executed = result.Fills.Sum(f => f.LastQty.Value * f.LastPx.Value);
+        Assert.Equal(signalPrice, order.SizingReferencePrice);
+        Assert.Equal(new Money(estimate, Currencies.USDT), order.EstimatedQuoteNotional);
+        Assert.Equal(new Money(executed, Currencies.USDT), order.ExecutedQuoteNotional);
+        Assert.Equal(Money.Zero(Currencies.USDT), order.QuoteCommission);
+        Assert.Equal(quantity * position.AvgPxOpen, executed);
+        if (expectedExecuted is { } expected)
+        {
+            Assert.Equal(expected, executed);
+        }
+
+        return (quantity, estimate, strategy);
     }
 
-    /// <summary>What share of the account the position was worth when it opened.</summary>
+    /// <summary>Share of the starting balance used by the signal-price estimate.</summary>
     private static decimal Share(decimal notional) => notional / Balance * 100m;
 
     [Fact]
@@ -90,23 +146,46 @@ public sealed class SizingCeilingTests
     }
 
     [Theory]
-    [InlineData("25", 25)]
-    [InlineData("10", 10)]
-    [InlineData("5", 5)]
-    public void A_ceiling_as_a_share_of_the_balance_holds_at_the_value_it_was_set_to(string percent, decimal expected)
+    [InlineData("25", 25, "2501.03341312")]
+    [InlineData("10", 10, "1000.38334324")]
+    [InlineData("5", 5, "500.16665328")]
+    public void Balance_share_limits_signal_value_and_reports_executed_value(string percent, decimal expected, string actual)
     {
-        (_, decimal notional, _) = Run($$"""{ "mode": "riskPercent", "value": "1", "maxPercentOfBalance": "{{percent}}" }""");
+        (_, decimal notional, _) = Run($$"""{ "mode": "riskPercent", "value": "1", "maxPercentOfBalance": "{{percent}}" }""", decimal.Parse(actual, CultureInfo.InvariantCulture));
 
         // Within a tenth of a percent of the account: the rest is the instrument's size step.
         Assert.InRange(Share(notional), expected - 0.1m, expected);
     }
 
     [Fact]
-    public void A_ceiling_as_an_amount_holds_in_the_quote_currency()
+    public void Quote_ceiling_limits_the_signal_estimate_and_records_the_higher_spot_spend()
     {
-        (_, decimal notional, _) = Run("""{ "mode": "riskPercent", "value": "1", "maxNotional": "2500" }""");
+        (_, decimal notional, _) = Run("""{ "mode": "riskPercent", "value": "1", "maxNotional": "2500" }""", 2501.03341312m);
 
         Assert.InRange(notional, 2_450m, 2_500m);
+    }
+
+    [Fact]
+    public void Wired_sizing_preserves_the_original_sizing_price_on_the_order_report()
+    {
+        const string sizing = """{ "mode": "notional", "value": "2500" }""";
+        Run(sizing, upstreamSizing: sizing, useBarHigh: true);
+    }
+
+    [Fact]
+    public void Wired_risk_sizing_without_a_stop_is_rejected_before_execution()
+    {
+        string source = WithSizing("""{ "mode": "notional", "value": "2500" }""", """{ "mode": "riskPercent", "value": "1" }""");
+        ValidationReport report = new DocumentValidator().Validate(DocumentJson.Deserialize(source));
+        Assert.False(report.IsValid);
+        Assert.Contains(report.Findings, f => f.Code == "SIZING_NEEDS_STOP" && f.Message.Contains("'size'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_wired_stop_at_entry_cannot_fall_back_to_local_sizing()
+    {
+        Run("""{ "mode": "notional", "value": "2500" }""",
+            upstreamSizing: """{ "mode": "riskPercent", "value": "1" }""", stopAtEntry: true);
     }
 
     [Fact]
@@ -161,11 +240,9 @@ public sealed class SizingCeilingTests
     }
 
     [Fact]
-    public void A_ceiling_of_ten_dollars_buys_ten_dollars()
+    public void A_ten_dollar_ceiling_sizes_at_the_signal_price()
     {
-        // The ceiling is the ceiling however small it is: the position is worth what was allowed and not a step more,
-        // down to whatever the instrument can express. Below that, sizing produces nothing and the order is not sent -
-        // which is the same rule that has always applied to a size under the venue's minimum.
+        // Quantity is rounded to a tradable lot even for a small signal-price estimate.
         (decimal quantity, decimal notional, _) = Run("""{ "mode": "riskPercent", "value": "1", "maxNotional": "10" }""");
 
         Assert.InRange(notional, 9m, 10m);

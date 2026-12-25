@@ -44,21 +44,23 @@ public sealed class BookImbalance : Indicator, IOrderBookIndicator
     public void Update(OrderBook book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        BidSize = book.Bids(_levels).Sum(level => level.Size.Value);
-        AskSize = book.Asks(_levels).Sum(level => level.Size.Value);
+        UpdateSizes(book.Bids(_levels).Sum(level => level.Size.Value),
+            book.Asks(_levels).Sum(level => level.Size.Value));
+    }
+
+    private void UpdateSizes(decimal bid, decimal ask)
+    {
+        BidSize = bid;
+        AskSize = ask;
         HasInputs = true;
-
-        decimal total = BidSize + AskSize;
-
-        // An empty book is not level: it is nothing to measure, and a zero would read as "balanced". So the value stays
-        // where it was and the indicator says it is not ready.
-        if (total == 0m)
+        // An empty book has no measurement. Retain the last value until liquidity returns.
+        if (bid == 0m && ask == 0m)
         {
             IsInitialized = false;
             return;
         }
 
-        Value = (BidSize - AskSize) / total;
+        Value = DecimalMath.Share(bid, ask, difference: true);
         IsInitialized = true;
     }
 
@@ -66,22 +68,7 @@ public sealed class BookImbalance : Indicator, IOrderBookIndicator
     /// A quote is the top of a book, so a quote's sizes are the imbalance of a one-level book. Useful where a venue
     /// gives quotes and no depth, and honest about what it measured: one level, however many were asked for.
     /// </summary>
-    public override void Update(QuoteTick tick)
-    {
-        BidSize = tick.BidSize.Value;
-        AskSize = tick.AskSize.Value;
-        HasInputs = true;
-
-        decimal total = BidSize + AskSize;
-        if (total == 0m)
-        {
-            IsInitialized = false;
-            return;
-        }
-
-        Value = (BidSize - AskSize) / total;
-        IsInitialized = true;
-    }
+    public override void Update(QuoteTick tick) => UpdateSizes(tick.BidSize.Value, tick.AskSize.Value);
 
     public override void UpdateRaw(decimal value) =>
         throw new NotSupportedException("A book imbalance is two sides of a book, so a single value cannot feed it.");

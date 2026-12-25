@@ -12,6 +12,7 @@ public abstract class Account
 {
     private readonly List<AccountState> _events = new();
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
+    private IReadOnlyDictionary<MarketKey, SecurityBalance>? _securities;
 
     protected Account(AccountState initial, bool calculateAccountState)
     {
@@ -35,6 +36,9 @@ public abstract class Account
     public bool IsMultiCurrency => BaseCurrency is null;
 
     public IReadOnlyDictionary<Currency, AccountBalance> Balances => _balances;
+
+    /// <summary>The latest complete holdings snapshot, or null until one has been reported.</summary>
+    public IReadOnlyDictionary<MarketKey, SecurityBalance>? Securities => _securities;
 
     public IReadOnlyList<AccountState> Events => _events;
 
@@ -71,11 +75,14 @@ public abstract class Account
             throw new ArgumentException($"AccountState id {state.AccountId} does not match account {Id}.", nameof(state));
         }
 
+        // Build the snapshot before mutating balances. An ambiguous duplicate cannot partly apply an update.
+        var securities = state.Securities?.ToDictionary(row => row.MarketKey);
         foreach (AccountBalance balance in state.Balances)
         {
             _balances[balance.Currency] = balance;
         }
 
+        _securities = securities ?? _securities;
         _events.Add(state);
     }
 
@@ -135,7 +142,8 @@ public sealed class CashAccount : Account
 
         if (baseCurrency is not null)
         {
-            Money baseChange = new(fill.IsBuy ? fill.LastQty.Value : -fill.LastQty.Value, baseCurrency);
+            decimal units = fill.LastQty.Value * instrument.Multiplier.Value;
+            Money baseChange = new(fill.IsBuy ? units : -units, baseCurrency);
             pnls.Add(baseChange);
         }
 
@@ -156,8 +164,9 @@ public sealed class CashAccount : Account
             return notional;
         }
 
-        Currency lockCurrency = instrument.BaseCurrency ?? instrument.QuoteCurrency;
-        return new Money(quantity.Value * instrument.Multiplier.Value, lockCurrency);
+        return instrument.BaseCurrency is { } asset
+            ? new Money(quantity.Value * instrument.Multiplier.Value, asset)
+            : Money.Zero(instrument.QuoteCurrency);
     }
 }
 
@@ -168,13 +177,22 @@ public sealed class MarginAccount : Account
 {
     private readonly Dictionary<MarketKey, decimal> _leverages = new();
     private readonly Dictionary<MarketKey, MarginBalance> _margins = new();
+    private decimal _defaultLeverage = 1m;
 
     public MarginAccount(AccountState initial, bool calculateAccountState = false)
         : base(initial, calculateAccountState)
     {
     }
 
-    public decimal DefaultLeverage { get; set; } = 1m;
+    public decimal DefaultLeverage
+    {
+        get => _defaultLeverage;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1m);
+            _defaultLeverage = value;
+        }
+    }
 
     /// <summary>
     /// How this account's margin is worked out (R4.12). The engine's own flat rate until it is given another - a tiered
@@ -202,7 +220,23 @@ public sealed class MarginAccount : Account
 
     public override void Apply(AccountState state)
     {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.DefaultLeverage is { } reported)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(reported, 1m);
+        }
+
+        if (state.Leverages is { } grants)
+        {
+            foreach (decimal value in grants.Values)
+            {
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, 1m);
+            }
+        }
+
         base.Apply(state);
+        // The margin list is a snapshot, including the empty list when the final position closes.
+        _margins.Clear();
         foreach (MarginBalance margin in state.Margins)
         {
             _margins[margin.MarketKey] = margin;
@@ -259,7 +293,7 @@ public sealed class MarginAccount : Account
 
         // Realized P&L is the change in the position's realized P&L caused by this fill (excluding commission, which is applied separately).
         OrderFilled last = position.LastEvent;
-        if (last.TradeId != fill.TradeId)
+        if (last.TradeId != fill.TradeId || last.ClientOrderId != fill.ClientOrderId)
         {
             return [];
         }

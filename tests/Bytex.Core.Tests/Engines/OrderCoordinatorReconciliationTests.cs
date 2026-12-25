@@ -54,6 +54,148 @@ public class OrderCoordinatorReconciliationTests
         TestIds.BinanceAccount, TestIds.BtcUsdt, new VenueOrderId(venueOrderId), new TradeId(tradeId), side, Quantity.Parse(quantity), Price.Parse(price),
         Money.Parse($"{commission} USDT"), LiquiditySide.Maker, At(atSeconds), At(atSeconds), Guid.NewGuid());
 
+    [Theory]
+    [InlineData(OrderStatus.Rejected)]
+    [InlineData(OrderStatus.Denied)]
+    [InlineData(OrderStatus.Expired)]
+    public void A_late_trade_on_a_refused_entry_cannot_open_a_position(OrderStatus terminal)
+    {
+        ExecHarness h = new();
+        MarketOrder order = TestOrders.Market("refused", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        h.Cache.AddOrder(order);
+        OrderEvent ended = terminal switch
+        {
+            OrderStatus.Rejected => TestEvents.Rejected(order, "refused"),
+            OrderStatus.Expired => TestEvents.Expired(order),
+            _ => new OrderDenied(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "denied", Guid.NewGuid(), At(1), At(1)),
+        };
+        h.Engine.Process(ended);
+        h.OrderEvents.Messages.Clear();
+        h.Engine.Process(TestEvents.Filled(order, "late", "1.000", "50000.00"));
+        Assert.Equal(terminal, order.Status);
+        Assert.Empty(order.TradeIds);
+        Assert.Empty(h.Cache.Positions());
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Empty(h.PositionEvents.Messages);
+    }
+
+    [Fact]
+    public void Refused_fills_cannot_flip_a_position_or_publish_a_trade()
+    {
+        ExecHarness h = new();
+        h.FillMarket("buy", OrderSide.Buy, "1.000", "50000.00");
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("sell", TestIds.BtcUsdt, OrderSide.Sell, "2.000", "50000.00"));
+        h.Engine.Process(TestEvents.Expired(order));
+        h.OrderEvents.Messages.Clear();
+        h.PositionEvents.Messages.Clear();
+
+        h.Engine.Process(TestEvents.Filled(order, "late", "2.000", "50000.00"));
+
+        Assert.Empty(order.TradeIds);
+        Assert.Null(order.PositionId);
+        Assert.Equal(1m, Assert.Single(h.Cache.Positions()).SignedQuantity);
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Empty(h.PositionEvents.Messages);
+    }
+
+    [Fact]
+    public void Reconciliation_submits_a_released_order_before_applying_the_fill_once()
+    {
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Cache.AddOrder(order);
+        h.Engine.Process(new OrderReleased(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            Price.Parse("50000.00"), Guid.NewGuid(), At(1), At(1)));
+        OrderStatusReport report = Report("V-O-1", OrderStatus.Filled, "1.000", "1.000", "O-1");
+        FillReport trade = Fill("V-O-1", "T-1", "1.000", "50000.00", 4);
+
+        h.Engine.ReconcileOrderReport(report, [trade]);
+        h.Engine.ReconcileOrderReport(report, [trade]);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Single(order.Events.OfType<OrderSubmitted>());
+        Assert.Single(h.OrderEvents.Of<OrderFilled>());
+        Assert.Equal(1m, Assert.Single(h.Cache.Positions()).SignedQuantity);
+    }
+
+    [Fact]
+    public void A_lagging_fill_page_never_adds_to_the_reported_total()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderStatusReport report = Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.400", "O-1");
+        FillReport oldTrade = Fill("V-O-1", "late", "0.400", "50000.00", 4);
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, [oldTrade]);
+        Assert.Equal(0.4m, order.FilledQuantity.Value);
+        Assert.Single(h.OrderEvents.Of<OrderFilled>());
+
+        h.Engine.Process(TestEvents.Filled(order, "late", "0.400", "50000.00", ts: At(4)));
+        Assert.Equal(0.4m, order.FilledQuantity.Value);
+        FillReport next = Fill("V-O-1", "new", "0.200", "50100.00", 10);
+        OrderStatusReport updated = report with { FilledQuantity = Quantity.Parse("0.600"), TsLast = At(11) };
+        h.Engine.ReconcileOrderReport(updated, [oldTrade, next]);
+        h.Engine.ReconcileOrderReport(updated, [oldTrade, next]);
+        Assert.Equal(0.6m, Assert.Single(h.Cache.Positions()).SignedQuantity);
+        Assert.Equal(next.TradeId, order.TradeIds.Last());
+    }
+
+    [Fact]
+    public void A_stale_page_cannot_supply_the_price_or_fee_for_the_new_delta()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderStatusReport report = Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.400", "O-1", avgPx: 100m);
+        h.Engine.ReconcileOrderReport(report, []);
+        FillReport stale = Fill("V-O-1", "old", "0.200", "100.00", 4, commission: "3");
+        h.Engine.ReconcileOrderReport(report with { FilledQuantity = Quantity.Parse("0.600"), AvgPx = 110m, TsLast = At(11) }, [stale]);
+        OrderFilled delta = order.Events.OfType<OrderFilled>().Last();
+        Assert.Equal(110m, order.AvgPx);
+        Assert.Equal(130m, delta.LastPx.Value);
+        Assert.Equal(0m, delta.Commission.Amount);
+        Assert.DoesNotContain(stale.TradeId, order.TradeIds);
+        h.Engine.Process(TestEvents.Filled(order, "fresh", "0.100", "120.00", ts: At(12)));
+        Assert.Equal(0.7m, order.FilledQuantity.Value);
+    }
+
+    [Fact]
+    public void A_rejected_fill_leaves_the_trade_id_available_for_the_correct_execution()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderFilled fill = TestEvents.Filled(order, "venue", "0.400", "50000.00", "1");
+        int count = order.Events.Count;
+        Assert.Throws<ArgumentException>(() => order.Apply(fill with { LastQty = Quantity.Zero(3) }));
+        Assert.Throws<ArgumentException>(() => order.Apply(fill with { MarketKey = TestIds.EthUsdt }));
+        Assert.Throws<ArgumentException>(() => order.Apply(fill with { OrderSide = OrderSide.Sell }));
+        Assert.Equal(count, order.Events.Count);
+        Assert.Empty(order.TradeIds);
+        h.Engine.Process(fill);
+        Assert.Equal(0.4m, order.FilledQuantity.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Reconciled_entry_releases_both_exits_only_once(bool withTrade)
+    {
+        ExecHarness h = new();
+        OrderList bracket = new Bytex.Core.Trading.OrderFactory(TestIds.ModuleHost, TestIds.Strategy, h.Clock)
+            .BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"), Price.Parse("45000.00"), Price.Parse("55000.00"));
+        h.Engine.Execute(new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, bracket, null, null, null, Guid.NewGuid(), At(1)));
+        h.Client.EmitAccepted(bracket.First, "venue");
+        Assert.Single(h.Client.Received<SubmitOrder>());
+        OrderStatusReport report = Report("venue", OrderStatus.Filled, "1.000", "1.000", bracket.First.ClientOrderId.Value,
+            type: OrderType.Market, price: null, avgPx: 50000m);
+        FillReport[] fills = withTrade ? [Fill("venue", "trade", "1.000", "50000.00", 6)] : [];
+
+        h.Engine.ReconcileOrderReport(report, fills);
+        h.Engine.ReconcileOrderReport(report, fills);
+
+        Assert.Equal(bracket.Orders, h.Client.Received<SubmitOrder>().Select(c => c.Order));
+    }
+
     // ----- asking after one order -----
 
     [Fact]
@@ -535,5 +677,242 @@ public class OrderCoordinatorReconciliationTests
 
         Assert.Equal(2, h.Engine.ReconciliationCount);
         Assert.Equal(2, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Missing_execution_price_is_the_residual_of_the_cumulative_cost()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        var report = Report("V-A", OrderStatus.PartiallyFilled, "1.000", "0.800", "A", avgPx: 49995m);
+        h.Engine.ReconcileOrderReport(report, [Fill("V-A", "T", "0.600", "50000.00", 2)]);
+        Assert.Equal(49980m, order.Events.OfType<OrderFilled>().Last().LastPx.Value);
+        Assert.Equal(49995m, order.AvgPx);
+        Assert.Equal(49995m, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+    }
+
+    [Fact]
+    public void A_split_reversal_reconciles_without_a_new_difference()
+    {
+        ExecHarness h = new();
+        h.FillMarket("A", OrderSide.Buy, "1.000", "50000.00");
+        h.FillMarket("B", OrderSide.Sell, "1.500", "51000.00");
+        h.Engine.ReconcileOrderReport(Report("V-B", OrderStatus.Filled, "1.500", "1.500", "B", OrderSide.Sell, OrderType.Market, null),
+            [Fill("V-B", "T-B", "1.500", "51000.00", 1, OrderSide.Sell)]);
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+        Assert.Equal(-.5m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
+    public void Reported_trigger_without_an_explicit_time_uses_last_venue_update_once()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.StopLimit("A", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "49000.00", "49100.00"));
+        var report = Report("V-A", OrderStatus.Triggered, "1.000", "0.000", "A", OrderSide.Sell, OrderType.StopLimit, "49000.00", "49100.00");
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+        Assert.Equal(OrderStatus.Triggered, order.Status);
+        Assert.Equal(report.TsLast, Assert.Single(order.Events.OfType<OrderTriggered>()).EventTime);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Resting_market_to_limit_gets_its_first_price_exactly_once()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(MarketToLimitOrder.Create(TestOrders.Params("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000")));
+        var report = Report("V-A", OrderStatus.PartiallyFilled, "1.000", "0.400", "A", type: OrderType.MarketToLimit, price: "49950.00", avgPx: 50000m);
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+        Assert.Equal(report.Price, order.Price);
+        Assert.Equal(.6m, order.LeavesQuantity.Value);
+        Assert.Single(order.Events.OfType<OrderUpdated>());
+    }
+
+    [Fact]
+    public void Reconciled_price_and_size_ignore_padding_but_count_real_amendments()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1", "50000"));
+        var report = Report("V-A", OrderStatus.Accepted, "1.000", "0.000", "A");
+        h.Engine.ReconcileOrderReport(report, []);
+        Assert.Empty(order.Events.OfType<OrderUpdated>());
+        h.Engine.ReconcileOrderReport(report with { Price = Price.Parse("49000.00") }, []);
+        Assert.Single(order.Events.OfType<OrderUpdated>());
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Rejected)]
+    [InlineData(OrderStatus.Expired)]
+    [InlineData(OrderStatus.Canceled)]
+    public void An_accepted_order_takes_the_terminal_reason_once_and_counts_one_difference(OrderStatus terminal)
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        var report = Report("V-A", terminal, "1.000", "0.000", "A", cancelReason: "venue refusal");
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+        Assert.Equal(terminal, order.Status);
+        Assert.Equal(report.TsLast, order.LastEvent.EventTime);
+        Assert.True(order.LastEvent.Reconciliation);
+        if (terminal == OrderStatus.Rejected)
+        {
+            Assert.Equal("venue refusal", Assert.IsType<OrderRejected>(order.LastEvent).Reason);
+        }
+
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Venue_fills_use_the_quote_currency_and_keep_the_fee_asset_even_without_open_order_reports(bool omitted)
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        var trade = Fill("V-A", "T", "1.000", "50000.00", 2) with { Commission = new Money(.01m, Currencies.BTC) };
+        ExecutionMassStatus status = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
+            omitted ? [] : [Report("V-A", OrderStatus.Filled, "1.000", "1.000", "A")], [trade],
+            [PositionReport(PositionSide.Long, "1.000")], At(10), Guid.NewGuid());
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        var fill = Assert.Single(order.Events.OfType<OrderFilled>());
+        Assert.Equal(Currencies.USDT, fill.Currency);
+        Assert.Equal(trade.Commission, fill.Commission);
+        Assert.Equal(TestIds.Strategy, Assert.Single(h.Cache.PositionsOpen()).StrategyId);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Fill_history_alone_cannot_overwrite_a_different_account_market_or_synthetic_delta()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.ReconcileOrderReport(Report("V-A", OrderStatus.PartiallyFilled, "1.000", "0.500", "A", avgPx: 50000m), []);
+        var trade = Fill("V-A", "old", "0.500", "50000.00", 2);
+        h.Engine.ReconcileMassStatus(new ExecutionMassStatus(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [],
+            [trade, trade with { AccountId = new AccountId("OTHER-001"), TradeId = new TradeId("X"), EventTime = At(11) },
+                trade with { MarketKey = TestIds.EthUsdt, TradeId = new TradeId("Y"), EventTime = At(12) }],
+            [], At(13), Guid.NewGuid()));
+        Assert.Equal(.5m, order.FilledQuantity.Value);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Each_adopted_position_counts_once_and_order_ids_survive_a_sequence_restart()
+    {
+        ExecHarness h = new();
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, PositionReport(PositionSide.Long, "0.500")));
+        long adopted = h.Engine.ReconciledDifferences;
+        h.Engine.Reset();
+        var larger = PositionsOnly(h, PositionReport(PositionSide.Long, "0.750"));
+        h.Engine.ReconcileMassStatus(larger);
+        h.Engine.ReconcileMassStatus(larger);
+        Assert.Equal(1, adopted);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+        Assert.Equal(.75m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Equal(2, h.Cache.Orders().Count);
+    }
+
+    [Theory]
+    [InlineData(PositionSide.Long, "0.250", 0.25)]
+    [InlineData(PositionSide.Flat, "0.000", 0)]
+    [InlineData(PositionSide.Short, "0.500", -0.5)]
+    public void Unclaimed_position_reductions_close_the_actual_strategy_before_adopting_any_remainder(PositionSide side, string size, double expected)
+    {
+        ExecHarness h = new();
+        var entry = h.FillMarket("A", OrderSide.Buy, "1.000", "50000.00");
+        var status = PositionsOnly(h, PositionReport(side, size, 51000m));
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+        if (side == PositionSide.Flat)
+        {
+            Assert.Empty(h.Cache.PositionsOpen());
+        }
+        else
+        {
+            var position = Assert.Single(h.Cache.PositionsOpen());
+            Assert.Equal((decimal)expected, position.SignedQuantity);
+            if (side == PositionSide.Long)
+            {
+                Assert.Equal(TestIds.Strategy, position.StrategyId);
+                Assert.Equal(entry.PositionId, position.Id);
+            }
+        }
+
+        if (side != PositionSide.Long)
+        {
+            Assert.Equal(TestIds.Strategy, Assert.Single(h.PositionEvents.Of<PositionClosed>()).StrategyId);
+        }
+
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Hedged_venue_reports_reconcile_only_the_named_leg()
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        var buy = h.FillMarket("A", OrderSide.Buy, "1.000", "50000.00", commandPositionId: new PositionId("LONG"));
+        var sell = h.FillMarket("B", OrderSide.Sell, "0.750", "51000.00", commandPositionId: new PositionId("SHORT"));
+        var up = PositionReport(PositionSide.Long, "1.000") with { VenuePositionId = buy.PositionId };
+        var down = PositionReport(PositionSide.Short, "0.750") with { VenuePositionId = sell.PositionId };
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, up, down));
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+        h.Engine.ReconcileMassStatus(PositionsOnly(h, up with { Quantity = Quantity.Parse("0.400") }, down));
+        Assert.Equal(.4m, h.Cache.Position(buy.PositionId!.Value)!.SignedQuantity);
+        Assert.Equal(-.75m, h.Cache.Position(sell.PositionId!.Value)!.SignedQuantity);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Missing_execution_can_average_between_price_ticks()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Filled(order, "known", "0.400", "50000.00"));
+        h.Engine.ReconcileOrderReport(Report("V-A", OrderStatus.PartiallyFilled, "1.000", "0.800", "A", avgPx: 50000.0075m), []);
+        Assert.Equal(50000.015m, order.Events.OfType<OrderFilled>().Last().LastPx.Value);
+        Assert.Equal(50000.0075m, order.AvgPx);
+        Assert.Equal(50000.0075m, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+    }
+
+    [Theory]
+    [InlineData(TrailingOffsetType.Price, 100)]
+    [InlineData(TrailingOffsetType.Ticks, 10000)]
+    [InlineData(TrailingOffsetType.BasisPoints, 20)]
+    public void Restored_trailing_limits_recover_the_gap_in_the_original_offset_units(TrailingOffsetType type, decimal expected)
+    {
+        ExecHarness h = new();
+        var report = Report("V-T", OrderStatus.Accepted, "0.100", "0.000", "T", OrderSide.Sell,
+            OrderType.TrailingStopLimit, "49900.00", "50000.00") with { TrailingOffset = 100m, TrailingOffsetType = type };
+        h.Engine.ReconcileOrderReport(report, []);
+        var order = Assert.IsType<TrailingStopLimitOrder>(Assert.Single(h.Cache.Orders()));
+        Assert.Equal(expected, order.LimitOffset);
+        Assert.Equal(report.Price, order.Price);
+        Assert.Equal(report.TriggerPrice, order.TriggerPrice);
+    }
+
+    [Fact]
+    public void A_missing_GTD_expiry_does_not_hide_the_next_resting_order()
+    {
+        ExecHarness h = new();
+        var first = Report("V-1", OrderStatus.Accepted, "0.050", "0.000") with { TimeInForce = TimeInForce.Gtd };
+        var second = Report("V-2", OrderStatus.Accepted, "0.010", "0.000") with { TimeInForce = TimeInForce.Gtd, ExpireTime = At(500) };
+        ExecutionMassStatus batch = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [first, second], [], [], At(10), Guid.NewGuid());
+        h.Engine.ReconcileMassStatus(batch);
+        h.Engine.ReconcileMassStatus(batch);
+        Assert.Equal(2, h.Cache.OrdersOpen().Count);
+        var unknown = h.Cache.OrderForVenueId(first.VenueOrderId)!;
+        Assert.Null(unknown.ExpireTime);
+        Assert.Equal(TimeInForce.Gtc, unknown.TimeInForce);
+        var known = h.Cache.OrderForVenueId(second.VenueOrderId)!;
+        Assert.Equal(At(500), known.ExpireTime);
+        Assert.Equal(TimeInForce.Gtd, known.TimeInForce);
+        h.Engine.ReconcileOrderReport(first with { OrderStatus = OrderStatus.Expired }, []);
+        Assert.True(unknown.IsClosed);
+        Assert.Same(known, Assert.Single(h.Cache.OrdersOpen()));
     }
 }

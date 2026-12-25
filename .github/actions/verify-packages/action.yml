@@ -1,0 +1,44 @@
+name: Verify release packages
+description: Check the package and symbol pairs against this checkout and extract the release notes.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        python3 - <<'PY'
+        import os, re, subprocess, xml.etree.ElementTree as ET
+        from pathlib import Path
+        from zipfile import ZipFile
+
+        version = ET.parse("Directory.Build.props").findtext(".//Version")
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        packages = Path("artifacts/packages")
+        ids = {file.stem for file in Path("src").glob("*/*.csproj")}
+        expected = {f"{name}.{version}.{extension}" for name in ids for extension in ("nupkg", "snupkg")}
+        actual = {file.name for file in packages.iterdir()}
+        if len(ids) != 20 or actual != expected:
+            raise SystemExit(f"Expected 20 package pairs. Missing or unexpected files: {sorted(expected ^ actual)}")
+
+        for name in sorted(ids):
+            for extension, suffix in (("nupkg", ".dll"), ("snupkg", ".pdb")):
+                path = packages / f"{name}.{version}.{extension}"
+                with ZipFile(path) as archive:
+                    metadata = ET.fromstring(archive.read(name + ".nuspec")).find("{*}metadata")
+                    if (metadata.findtext("{*}id") != name or metadata.findtext("{*}version") != version
+                            or metadata.find("{*}repository").get("commit") != commit
+                            or not any(item.endswith(suffix) for item in archive.namelist())
+                            or archive.testzip() is not None):
+                        raise SystemExit(f"Invalid package metadata, contents or revision: {path}")
+
+        changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+        sections = re.split(r"^## \[([^\]]+)\].*$", changelog, flags=re.MULTILINE)
+        notes = [body.strip() for key, body in zip(sections[1::2], sections[2::2]) if key == version]
+        if len(notes) != 1 or not notes[0]:
+            raise SystemExit(f"Expected one nonempty changelog section for {version}")
+        base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/v{version}/"
+        body = re.sub(r"\]\((?=[\w./-]+\.md[#)])", "](" + base, notes[0])
+        (packages / "release-notes.md").write_text(body + "\n", encoding="utf-8")
+        PY
+        cd artifacts/packages
+        sha256sum *.nupkg *.snupkg > SHA256SUMS.txt
+        sha256sum --check --strict SHA256SUMS.txt

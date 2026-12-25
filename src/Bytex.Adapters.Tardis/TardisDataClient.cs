@@ -209,8 +209,9 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadTradesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (limit is <= 0) { return []; }
         List<IData> result = new();
-        await foreach (string[] row in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
+        await foreach (var (_, row) in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,id,side,price,amount
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
@@ -221,11 +222,11 @@ public sealed class TardisDataClient : DataClientBase
 
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(Dec(row[7])),
+            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
             if (limit is { } l && result.Count >= l)
             {
@@ -239,8 +240,9 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadQuotesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (limit is <= 0) { return []; }
         List<IData> result = new();
-        await foreach (string[] row in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
+        await foreach (var (_, row) in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
@@ -251,11 +253,13 @@ public sealed class TardisDataClient : DataClientBase
 
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), instrument.MakeQuantity(Dec(row[7])), instrument.MakeQuantity(Dec(row[4])), ts, local));
+            // The archive permits one-sided quotes. A two-sided tick needs both prices and both amounts.
+            if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0) { continue; }
+            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
@@ -292,8 +296,9 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadBookSnapshotsAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
+        if (limit is <= 0) { return []; }
         List<IData> result = new();
-        await foreach (string[] row in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
+        await foreach (var (_, row) in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp, then FOUR columns per level, interleaved:
             // asks[L].price,asks[L].amount,bids[L].price,bids[L].amount - 104 columns for twenty-five levels.
@@ -310,7 +315,7 @@ public sealed class TardisDataClient : DataClientBase
 
             if (end is { } e && ts > e)
             {
-                break;
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
@@ -376,7 +381,7 @@ public sealed class TardisDataClient : DataClientBase
                 break;
             }
 
-            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), instrument.MakeQuantity(size)));
+            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), QuantityOf(instrument, size)));
         }
 
         return levels;
@@ -388,29 +393,108 @@ public sealed class TardisDataClient : DataClientBase
         List<IData> result = new();
         ulong sequence = 0;
         ulong orderId = 0;
-        await foreach (string[] row in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
+        // File order follows the receiver clock, so a later row can return to the requested
+        // exchange-time window. Each file also has its own pre-snapshot buffer.
+        Dictionary<(OrderSide Side, Price Price), Quantity> previous = [];
+        bool initialized = false;
+        bool inSnapshot = false;
+        bool started = false;
+        await foreach (var (first, row) in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
-            // exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            if (first)
+            {
+                initialized = false;
+                inSnapshot = false;
+                previous.Clear();
+            }
+
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
-            if (start is { } s && ts < s)
+            if (end is { } e && ts > e)
             {
                 continue;
             }
 
-            if (end is { } e && ts > e)
+            bool snapshot = row[4] == "true";
+            bool reset = snapshot && !inSnapshot;
+            if (reset)
             {
-                break;
+                previous.Clear();
+                initialized = true;
+            }
+
+            inSnapshot = snapshot;
+            if (!initialized)
+            {
+                continue;
+            }
+
+            OrderSide side = row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell;
+            Price price = instrument.MakePrice(Dec(row[6]));
+            decimal amount = Dec(row[7]);
+            Quantity size = QuantityOf(instrument, amount);
+            if (start is { } s && ts < s)
+            {
+                if (amount == 0m)
+                {
+                    previous.Remove((side, price));
+                }
+                else
+                {
+                    previous[(side, price)] = size;
+                }
+
+                continue;
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            bool snapshot = row[4] == "true";
-            decimal amount = Dec(row[7]);
+            if (reset && started)
+            {
+                result.Add(OrderBookDelta.Clear(instrument.Id, ++sequence, ts, local));
+            }
+            else if (!started)
+            {
+                // Materialize the state at entry without replaying any pre-window timestamp.
+                foreach (var (level, quantity) in previous)
+                {
+                    result.Add(new OrderBookDelta(instrument.Id, BookAction.Add,
+                        new BookOrder(level.Side, level.Price, quantity, ++orderId), RecordFlags.Snapshot, ++sequence, ts, local));
+                }
+
+                previous.Clear();
+            }
+
+            started = true;
             BookAction action = amount == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
-            result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell, instrument.MakePrice(Dec(row[6])), instrument.MakeQuantity(amount), ++orderId),
+            result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(side, price, size, ++orderId),
                 snapshot ? RecordFlags.Snapshot : RecordFlags.None, ++sequence, ts, local));
         }
 
         return result;
+    }
+
+    private static Quantity QuantityOf(Instrument instrument, decimal amount)
+    {
+        if (instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future)
+        {
+            string? key = instrument.Venue.Value switch
+            {
+                "OKX" => "contractValue",
+                "GATE" or "KUCOIN" => "contractMultiplier",
+                _ => null,
+            };
+            if (key is not null && instrument.Info.TryGetValue(key, out string? text))
+            {
+                decimal scale = Dec(text);
+                if (scale <= 0m)
+                {
+                    throw new FormatException($"Invalid {key} for {instrument.Id}.");
+                }
+
+                amount *= scale;
+            }
+        }
+
+        return instrument.MakeQuantity(amount);
     }
 
     private Instrument RequireInstrument(MarketKey id) =>
@@ -432,15 +516,19 @@ public sealed class TardisDataClient : DataClientBase
             + ". A market absent from that list is one nobody has verified the vendor's own name for, and asking "
             + "under a guessed name is answered with silence rather than an error.");
 
-    private async IAsyncEnumerable<string[]> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<(bool First, string[] Row)> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
-        string symbol = instrument.RawSymbol.Value;
-        DateOnly first = DateOnly.FromDateTime((start ?? Clock.Timestamp.Subtract(TimeSpan.FromDays(1))).ToDateTimeUtc());
+        string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
         DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
+        DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
-            string path = $"{exchange}/{dataType}/{day.Year}/{day.Month:00}/{day.Day:00}/{symbol}.csv.gz";
+            // The archive changed Kraken's currency aliases at the UTC day boundary.
+            string symbol = exchange == "kraken" && day < new DateOnly(2026, 7, 10)
+                ? string.Join("-", normalized.Split('-').Select(part => part switch { "BTC" => "XBT", "DOGE" => "XDG", _ => part }))
+                : normalized;
+            string path = FormattableString.Invariant($"{exchange}/{dataType}/{day:yyyy/MM/dd}/{Uri.EscapeDataString(symbol)}.csv.gz");
             byte[]? payload = await DownloadAsync(path, ct).ConfigureAwait(false);
             if (payload is null)
             {
@@ -456,6 +544,7 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
+            int rowNumber = 0;
             string? line;
             while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
             {
@@ -464,7 +553,15 @@ public sealed class TardisDataClient : DataClientBase
                     continue;
                 }
 
-                yield return line.Split(',');
+                string[] cells = line.Split(',');
+                rowNumber++;
+                if (dataType == "trades" && string.IsNullOrWhiteSpace(cells[4]))
+                {
+                    // Stable across overlapping queries and unique even for identical timestamps.
+                    cells[4] = FormattableString.Invariant($"tardis-{day:yyyyMMdd}-{rowNumber}");
+                }
+
+                yield return (rowNumber == 1, cells);
             }
         }
     }

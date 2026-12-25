@@ -45,6 +45,41 @@ public class InformationBarTests
 
     // ----- imbalance -----
 
+    [Theory]
+    [InlineData(SamplingMethod.TickRuns)]
+    [InlineData(SamplingMethod.TickImbalance)]
+    public void A_reset_drops_partial_ohlcv_as_well_as_flow(SamplingMethod method)
+    {
+        var (aggregator, bars) = Build(method, 2);
+        aggregator.HandleTradeTick(Trade(200m, 5m, AggressorSide.Buyer));
+        ((InformationBarAggregator)aggregator).ResetState();
+        aggregator.HandleTradeTick(Trade(100m, 1m, AggressorSide.Buyer));
+        aggregator.HandleTradeTick(Trade(101m, 2m, AggressorSide.Buyer));
+        var result = Assert.Single(bars);
+        Assert.Equal((100m, 101m, 3m), (result.Open.Value, result.High.Value, result.Volume.Value));
+    }
+
+    [Fact]
+    public void Value_flow_uses_aggressor_sign_and_resets_before_nested_delivery()
+    {
+        var (aggregator, bars) = Build(SamplingMethod.ValueImbalance, 100);
+        aggregator.HandleTradeTick(Trade(-50m, 1m, AggressorSide.Buyer));
+        Assert.Equal(50m, ((ImbalanceBarAggregator)aggregator).Imbalance);
+        Assert.Empty(bars);
+        RunsBarAggregator? runs = null;
+        runs = new RunsBarAggregator(_instrument, Type(SamplingMethod.ValueRuns, 100), bar =>
+        {
+            bars.Add(bar);
+            if (bars.Count == 1)
+            {
+                runs!.HandleTradeTick(Trade(25m, 1m, AggressorSide.Buyer));
+            }
+        }, new TestClock());
+        runs.HandleTradeTick(Trade(-100m, 1m, AggressorSide.Buyer));
+        Assert.Single(bars);
+        Assert.Equal(25m, runs.Buys);
+    }
+
     [Fact]
     public void A_tick_imbalance_bar_closes_when_one_side_has_outweighed_the_other_by_the_threshold()
     {

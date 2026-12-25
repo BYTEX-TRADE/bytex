@@ -53,18 +53,25 @@ public sealed class OrderBook
     public decimal SizeAt(OrderSide side, decimal price) =>
         SideOf(side).TryGetValue(price, out Level? level) ? level.Size.Value : 0m;
 
+    private void RequireMarket(MarketKey key)
+    {
+        if (key != MarketKey)
+        {
+            throw new ArgumentException($"Cannot apply {key} depth to the {MarketKey} book.", nameof(key));
+        }
+    }
+
     public void Apply(OrderBookDelta delta)
     {
+        RequireMarket(delta.MarketKey);
         switch (delta.Action)
         {
             case BookAction.Clear:
                 Clear();
                 break;
             case BookAction.Add:
-                Add(delta.Order);
-                break;
             case BookAction.Update:
-                Update(delta.Order);
+                Add(delta.Order);
                 break;
             case BookAction.Delete:
                 Delete(delta.Order);
@@ -78,6 +85,14 @@ public sealed class OrderBook
 
     public void Apply(OrderBookDeltas deltas)
     {
+        ArgumentNullException.ThrowIfNull(deltas);
+        RequireMarket(deltas.MarketKey);
+        // Validate the entire batch before applying a leading clear.
+        foreach (OrderBookDelta delta in deltas.Deltas)
+        {
+            RequireMarket(delta.MarketKey);
+        }
+
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
             Apply(delta);
@@ -87,8 +102,8 @@ public sealed class OrderBook
     public void Apply(OrderBookDepth depth)
     {
         ArgumentNullException.ThrowIfNull(depth);
+        RequireMarket(depth.MarketKey);
         Clear();
-        ulong id = 1;
 
         // An L1 book holds one level a side, and that level is the best one. Adding every level of a multi-level depth
         // left whichever arrived last, because each add clears the side first: a book quoting the worst of each side.
@@ -97,12 +112,12 @@ public sealed class OrderBook
 
         foreach (BookLevel level in bids)
         {
-            Add(new BookOrder(OrderSide.Buy, level.Price, level.Size, id++));
+            SetSnapshotLevel(OrderSide.Buy, level);
         }
 
         foreach (BookLevel level in asks)
         {
-            Add(new BookOrder(OrderSide.Sell, level.Price, level.Size, id++));
+            SetSnapshotLevel(OrderSide.Sell, level);
         }
 
         Sequence = depth.Sequence;
@@ -115,6 +130,7 @@ public sealed class OrderBook
     /// </summary>
     public void Apply(QuoteTick quote)
     {
+        RequireMarket(quote.MarketKey);
         Clear();
         Add(new BookOrder(OrderSide.Buy, quote.Bid, quote.BidSize, 1));
         Add(new BookOrder(OrderSide.Sell, quote.Ask, quote.AskSize, 2));
@@ -129,12 +145,28 @@ public sealed class OrderBook
         _orderIndex.Clear();
     }
 
+    private void SetSnapshotLevel(OrderSide side, BookLevel aggregate)
+    {
+        if (!aggregate.Size.IsZero)
+        {
+            // Depth has no order identities. Synthetic IDs could collide with later L3 executions.
+            Level level = new(aggregate.Price);
+            level.Set(aggregate.Size, aggregate.Count);
+            SideOf(side)[aggregate.Price.Value] = level;
+        }
+    }
+
     private void Add(BookOrder order)
     {
         if (order.Size.IsZero)
         {
             Delete(order);
             return;
+        }
+
+        if (BookType == BookType.L3 && _orderIndex.ContainsKey(order.OrderId))
+        {
+            Delete(order);
         }
 
         SortedDictionary<decimal, Level> side = SideOf(order.Side);
@@ -158,46 +190,29 @@ public sealed class OrderBook
         }
         else
         {
-            level.Set(order.Size);
+            level.Set(order.Size, 1);
         }
-    }
-
-    private void Update(BookOrder order)
-    {
-        if (order.Size.IsZero)
-        {
-            Delete(order);
-            return;
-        }
-
-        if (BookType == BookType.L3 && _orderIndex.TryGetValue(order.OrderId, out (OrderSide Side, decimal Price) existing) && existing.Price != order.Price.Value)
-        {
-            Delete(new BookOrder(existing.Side, new Price(existing.Price, order.Price.Precision), order.Size, order.OrderId));
-        }
-
-        Add(order);
     }
 
     private void Delete(BookOrder order)
     {
-        SortedDictionary<decimal, Level> side = SideOf(order.Side);
         if (BookType == BookType.L3)
         {
-            if (_orderIndex.TryGetValue(order.OrderId, out (OrderSide Side, decimal Price) existing) && side.TryGetValue(existing.Price, out Level? l3))
+            if (_orderIndex.Remove(order.OrderId, out var existing)
+                && SideOf(existing.Side).TryGetValue(existing.Price, out Level? l3))
             {
                 l3.Orders.Remove(order.OrderId);
-                _orderIndex.Remove(order.OrderId);
                 l3.Recompute();
-                if (l3.Orders.Count == 0)
+                if (l3.Size.IsZero)
                 {
-                    side.Remove(existing.Price);
+                    SideOf(existing.Side).Remove(existing.Price);
                 }
             }
 
             return;
         }
 
-        side.Remove(order.Price.Value);
+        SideOf(order.Side).Remove(order.Price.Value);
     }
 
     private SortedDictionary<decimal, Level> SideOf(OrderSide side) => side == OrderSide.Buy ? _bids : _asks;
@@ -213,7 +228,7 @@ public sealed class OrderBook
         byte precision = 0;
         foreach (Level level in levels.Values)
         {
-            precision = level.Price.Precision;
+            precision = Math.Max(precision, level.Price.Precision);
             decimal take = Math.Min(remaining, level.Size.Value);
             cost += take * level.Price.Value;
             remaining -= take;
@@ -242,6 +257,7 @@ public sealed class OrderBook
             return [];
         }
 
+        byte precision = quantity.Precision;
         SortedDictionary<decimal, Level> levels = side == OrderSide.Buy ? _asks : _bids;
         List<(Price, Quantity)> fills = new();
         decimal remaining = quantity.Value;
@@ -257,7 +273,8 @@ public sealed class OrderBook
             }
 
             decimal take = Math.Min(remaining, level.Size.Value);
-            fills.Add((level.Price, new Quantity(take, quantity.Precision)));
+            precision = Math.Max(precision, level.Size.Precision);
+            fills.Add((level.Price, new Quantity(take, precision)));
             remaining -= take;
             if (remaining <= 0m)
             {
@@ -291,16 +308,24 @@ public sealed class OrderBook
 
         public Quantity Size { get; private set; }
 
-        public int Count => Orders.Count == 0 ? 1 : Orders.Count;
+        public int Count { get; private set; }
+
+        private Quantity _snapshotSize;
+        private int _snapshotCount;
 
         public Dictionary<ulong, Quantity> Orders { get; } = new();
 
-        public void Set(Quantity size) => Size = size;
+        public void Set(Quantity size, int count)
+        {
+            Size = _snapshotSize = size;
+            Count = _snapshotCount = count;
+        }
 
         public void Recompute()
         {
-            decimal total = 0m;
-            byte precision = 0;
+            decimal total = _snapshotSize.Value;
+            byte precision = _snapshotSize.Precision;
+            Count = _snapshotCount + Orders.Count;
             foreach (Quantity q in Orders.Values)
             {
                 total += q.Value;

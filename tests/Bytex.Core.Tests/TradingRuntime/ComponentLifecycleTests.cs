@@ -384,4 +384,31 @@ public class ComponentLifecycleTests
         Assert.Contains(line.Values, v => v.Key == "Id" && string.Equals(v.Value?.ToString(), "Probe", StringComparison.Ordinal));
         Assert.Contains("Probe", line.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("OnResume")]
+    [InlineData("OnDegrade")]
+    [InlineData("OnReset")]
+    public void A_failing_transition_remains_disposable(string hook)
+    {
+        Probe probe = ReadyProbe(out var transitions);
+        probe.Start();
+        if (hook != "OnDegrade")
+        {
+            probe.Stop();
+        }
+
+        probe.ThrowIn = hook;
+        Action action = hook switch
+        {
+            "OnResume" => probe.Resume,
+            "OnDegrade" => probe.Degrade,
+            _ => probe.Reset,
+        };
+        Assert.Equal(hook + " failed", Assert.Throws<InvalidOperationException>(action).Message);
+        Assert.True(probe.IsFaulted);
+        Assert.Equal("Faulting->Faulted", transitions[^1]);
+        probe.Dispose();
+        Assert.Equal(ComponentState.Disposed, probe.State);
+    }
 }

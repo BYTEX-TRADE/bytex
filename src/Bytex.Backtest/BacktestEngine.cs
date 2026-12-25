@@ -8,6 +8,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Timing;
 using Bytex.Core.Trading;
@@ -66,7 +67,8 @@ public sealed class BacktestEngine : IDisposable
         _log = LoggerFactory.CreateLogger<BacktestEngine>();
         _clock = new TestClock();
         _tradingRuntime = new TradingRuntime(_config.TradingRuntime with { Environment = TradingEnvironment.Backtest }, _clock, LoggerFactory);
-        _tradingRuntime.MessageBus.Subscribe(Core.Model.Commands.Topics.AllPositionEvents, OnPositionEventForEquity);
+        _tradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, OnPositionEventForEquity);
+        _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, CaptureFill, priority: int.MaxValue);
     }
 
     public BacktestEngineConfig Config => _config;
@@ -91,6 +93,9 @@ public sealed class BacktestEngine : IDisposable
     public IReadOnlyDictionary<Venue, SimulatedExchange> Exchanges => _exchanges;
 
     public IReadOnlyList<IData> Data => _data;
+
+    // Installed only for historical execution. A read or prefetch is not a dispatch.
+    internal Action<IData>? HistoricalDispatch { get; set; }
 
     /// <summary>
     /// Lets go of every element this run has already dispatched, so that a run fed in chunks holds a chunk rather
@@ -117,11 +122,15 @@ public sealed class BacktestEngine : IDisposable
             return 0;
         }
 
+        // AddData can append rows between the last run and release.
+        EnsureSorted();
         int released = _dispatched;
         List<IData> pending = _sorted.Skip(_dispatched).ToList();
 
         _data.Clear();
         _data.AddRange(pending);
+        // All retained rows are new, including ties. Their indices now restart at zero.
+        _lastDispatchedOrder = -1;
         _sorted.Clear();
         _sortedOrder.Clear();
         _dispatched = 0;
@@ -225,6 +234,8 @@ public sealed class BacktestEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
         int before = _data.Count;
+        // Enumerate and check the whole input before committing it to the streaming cursor.
+        List<IData> batch = [];
         foreach (IData element in data)
         {
             // A chunk that starts before the run has already got to would be dispatched out of order - or, worse,
@@ -239,9 +250,10 @@ public sealed class BacktestEngine : IDisposable
                     + "cannot be placed in a run that has already passed that moment.");
             }
 
-            _data.Add(element);
+            batch.Add(element);
         }
 
+        _data.AddRange(batch);
         _dataSorted = false;
         _log.LogInformation("Added {Count} data elements (total {Total})", _data.Count - before, _data.Count);
     }
@@ -317,11 +329,27 @@ public sealed class BacktestEngine : IDisposable
             }
 
             Advance(ts);
+            if (StoppedOnFault)
+            {
+                break;
+            }
+
+            // Catalogs flatten snapshots. A clear followed by replacement levels is one book update,
+            // not a sequence of executable empty or half populated books.
+            int firstRow = i;
+            if (element is OrderBookDelta head)
+            {
+                element = ReadBookUpdate(head, ref i);
+            }
             Dispatch(element);
+            for (int row = firstRow; row <= i; row++)
+            {
+                HistoricalDispatch?.Invoke(_sorted[row]);
+            }
             _dispatched = i + 1;
             _lastDispatchedTs = ts;
             _lastDispatchedOrder = _sortedOrder[i];
-            Iteration++;
+            Iteration += i - firstRow + 1;
 
             // One sample a timestamp, taken once everything that shares it has been dispatched: the bar the venue
             // just matched on is the price the open positions are marked at.
@@ -330,22 +358,26 @@ public sealed class BacktestEngine : IDisposable
                 SampleEquity(ts);
             }
 
-            if (_config.StopOnRuntimeModuleFault && _tradingRuntime.ModuleHost.Strategies.Any(s => s.IsFaulted))
+            if (StoppedOnFault)
             {
-                _log.LogError("Stopping backtest: a strategy faulted");
                 break;
             }
         }
 
-        Advance(last);
-        foreach (SimulatedExchange exchange in _exchanges.Values)
+        if (!StoppedOnFault)
         {
-            exchange.ProcessDueCommands(last);
+            Advance(last);
+        }
+
+        if (StoppedOnFault)
+        {
+            BacktestEnd = _clock.Timestamp;
+            _log.LogError("Stopping backtest: a runtime module faulted at {Time}", BacktestEnd);
         }
 
         if (!streaming)
         {
-            _tradingRuntime.Stop();
+            End();
         }
 
         stopwatch.Stop();
@@ -362,59 +394,108 @@ public sealed class BacktestEngine : IDisposable
         if (_tradingRuntime.IsRunning)
         {
             _tradingRuntime.Stop();
+            // The final timer or strategy stop handler may have traded since the last data row.
+            SampleEquity(_clock.Timestamp);
+        }
+    }
+
+    internal bool StoppedOnFault => _config.StopOnRuntimeModuleFault &&
+        (ModuleHost.Strategies.Any(s => s.IsFaulted) || ModuleHost.RuntimeModules.Any(m => m.IsFaulted) ||
+         ModuleHost.OrderSchedules.Any(s => s.IsFaulted));
+
+    internal bool ClosedAtEnd { get; private set; }
+
+    internal void EndWithPaperClose()
+    {
+        if (!_tradingRuntime.IsRunning)
+        {
+            throw new InvalidOperationException("Closing requires an active streaming backtest.");
+        }
+
+        try
+        {
+            _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+            foreach (Strategy strategy in ModuleHost.Strategies.ToArray())
+            {
+                PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: true);
+            }
+            if (Cache.PositionsOpen().Count != 0 || Cache.OrdersOpen().Count != 0)
+            {
+                throw new InvalidOperationException("Stop and close could not finish with the available prices and liquidity.");
+            }
+
+            ClosedAtEnd = true;
+        }
+        finally
+        {
+            End();
         }
     }
 
     private void Advance(UnixNanos to)
     {
-        if (to < _clock.Timestamp)
+        // A callback can create or cancel the next timer or send an order with latency. Recompute the
+        // next boundary after each instant instead of removing every future timer in one advance.
+        while (!StoppedOnFault && to >= _clock.Timestamp)
         {
-            return;
-        }
-
-        IReadOnlyList<TimeEventHandler> due = _clock.AdvanceTime(to);
-        foreach (TimeEventHandler handler in due)
-        {
-            // Set the clock to the event time so anything the handler does is stamped correctly.
-            _clock.SetTime(handler.Event.EventTime);
-            RunDueCommands(handler.Event.EventTime);
-            handler.Handle();
-        }
-
-        // A command whose latency elapses between two data events is carried out then, at its own time, not at the time
-        // of the next event to arrive: that is the timestamp its acknowledgement and its fill would really have had.
-        RunDueCommands(to);
-        _clock.SetTime(to);
-    }
-
-    /// <summary>
-    /// Carries out every command in flight that comes due at or before the given time, each with the clock set to its own
-    /// due time, earliest first across venues.
-    /// </summary>
-    private void RunDueCommands(UnixNanos to)
-    {
-        while (true)
-        {
-            UnixNanos? next = null;
-            foreach (SimulatedExchange exchange in _exchanges.Values)
+            UnixNanos at = to;
+            if (_clock.TimerCount > 0)
             {
-                if (exchange.NextDueTime is { } due && due <= to && (next is not { } current || due < current))
+                foreach (string name in _clock.TimerNames)
                 {
-                    next = due;
+                    if (_clock.NextTime(name) is { } time && time < at)
+                    {
+                        at = time < _clock.Timestamp ? _clock.Timestamp : time;
+                    }
                 }
             }
 
-            if (next is not { } at)
+            foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                return;
+                if (exchange.NextDueTime is { } due && due < at)
+                {
+                    at = due < _clock.Timestamp ? _clock.Timestamp : due;
+                }
             }
 
-            _clock.SetTime(at);
+            IReadOnlyList<TimeEventHandler> handlers = _clock.AdvanceTime(at);
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
                 exchange.ProcessDueCommands(at);
             }
+
+            foreach (TimeEventHandler handler in handlers)
+            {
+                if (StoppedOnFault)
+                {
+                    return;
+                }
+                handler.Handle();
+            }
+
+            if (at == to && handlers.Count == 0)
+            {
+                return;
+            }
         }
+    }
+
+    private OrderBookDeltas ReadBookUpdate(OrderBookDelta head, ref int index)
+    {
+        List<OrderBookDelta> rows = [head];
+        OrderBookDelta last = head;
+        while ((last.Flags & RecordFlags.Last) == 0 &&
+            index + 1 < _sorted.Count && _sorted[index + 1] is OrderBookDelta next &&
+            next.MarketKey == head.MarketKey && next.Sequence == head.Sequence &&
+            next.EventTime == head.EventTime && next.CreatedTime == head.CreatedTime &&
+            next.Action != BookAction.Clear)
+        {
+            rows.Add(next);
+            last = next;
+            index++;
+        }
+
+        return new OrderBookDeltas(head.MarketKey, rows, last.Flags, head.Sequence, head.EventTime, head.CreatedTime);
     }
 
     private void Dispatch(IData element)
@@ -445,6 +526,20 @@ public sealed class BacktestEngine : IDisposable
                 if (_exchanges.TryGetValue(bar.CandleSeries.MarketKey.Venue, out SimulatedExchange? bx))
                 {
                     bx.ProcessBar(bar);
+                }
+
+                break;
+            case MarkPriceUpdate mark:
+                if (_exchanges.TryGetValue(mark.MarketKey.Venue, out SimulatedExchange? marks))
+                {
+                    marks.ProcessReference(mark.MarketKey, TriggerType.MarkPrice, mark.Value, mark.EventTime);
+                }
+
+                break;
+            case IndexPriceUpdate index:
+                if (_exchanges.TryGetValue(index.MarketKey.Venue, out SimulatedExchange? indices))
+                {
+                    indices.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.EventTime);
                 }
 
                 break;
@@ -499,9 +594,19 @@ public sealed class BacktestEngine : IDisposable
     {
         EnsureSorted();
         UnixNanos now = _clock.Timestamp;
-        IEnumerable<IData> query = _sorted.Where(d => d.CreatedTime <= now);
+        // A timer runs before the data at its timestamp. Earlier history is available on startup,
+        // but same-time rows cannot be observed before dispatch.
+        if (request.Limit is <= 0)
+        {
+            return [];
+        }
+
+        IEnumerable<IData> query = HistoricalDispatch is null
+            ? _sorted.TakeWhile((d, index) => d.CreatedTime < now || (d.CreatedTime == now && index < _dispatched))
+            : _sorted.Take(_dispatched).Where(d => d.CreatedTime <= now);
         query = request switch
         {
+            RequestFundingRates rates => query.OfType<FundingRateUpdate>().Where(f => f.MarketKey == rates.MarketKey).Cast<IData>(),
             RequestBars bars => query.OfType<Bar>().Where(b => b.CandleSeries == bars.CandleSeries).Cast<IData>(),
             RequestQuoteTicks quotes => query.OfType<QuoteTick>().Where(q => q.MarketKey == quotes.MarketKey).Cast<IData>(),
             RequestTradeTicks trades => query.OfType<TradeTick>().Where(t => t.MarketKey == trades.MarketKey).Cast<IData>(),
@@ -521,7 +626,7 @@ public sealed class BacktestEngine : IDisposable
         List<IData> result = query.ToList();
         if (request.Limit is { } limit && result.Count > limit)
         {
-            result = result.Skip(result.Count - limit).ToList();
+            result = request.Start is null ? result.Skip(result.Count - limit).ToList() : result.Take(limit).ToList();
         }
 
         return result;
@@ -538,6 +643,19 @@ public sealed class BacktestEngine : IDisposable
     /// strategy that never closes a loser had no risk. Realised profit is accumulated from position events, which is
     /// cheap per event; only the open positions are marked on each sample, which is the part that has to be fresh.
     /// </summary>
+    // Record execution order before a strategy callback can place another order at the same instant.
+    private readonly List<OrderFilled> _fills = new();
+
+    internal IReadOnlyList<OrderFilled> Fills => _fills;
+
+    private void CaptureFill(object message)
+    {
+        if (message is OrderFilled fill)
+        {
+            _fills.Add(fill);
+        }
+    }
+
     private readonly List<EquitySample> _equity = new();
     private readonly Dictionary<PositionId, (Currency Currency, decimal Realized)> _realizedPerPosition = new();
     private readonly Dictionary<Currency, decimal> _realized = new();
@@ -559,6 +677,12 @@ public sealed class BacktestEngine : IDisposable
 
     private void SampleEquity(UnixNanos ts)
     {
+        // Streaming ties and shutdown fills replace the previous mark at the same instant.
+        while (_equity.Count > 0 && _equity[^1].Timestamp == ts)
+        {
+            _equity.RemoveAt(_equity.Count - 1);
+        }
+
         // Every currency the run started with, so the curve begins at the starting balance and has a point at every
         // timestamp - including the ones before anything was traded, where the account is worth exactly what it was.
         Dictionary<Currency, decimal> totals = new();
@@ -577,9 +701,18 @@ public sealed class BacktestEngine : IDisposable
 
         foreach (SimulatedExchange exchange in _exchanges.Values)
         {
-            foreach ((Currency currency, Money unrealized) in _tradingRuntime.Portfolio.UnrealizedPnls(exchange.Venue))
+            foreach ((Currency currency, decimal amount) in exchange.Adjustments)
             {
-                totals[currency] = totals.GetValueOrDefault(currency) + unrealized.Amount;
+                totals[currency] = totals.GetValueOrDefault(currency) + amount;
+            }
+        }
+
+        foreach (Position position in Cache.PositionsOpen())
+        {
+            if (BacktestResult.Mark(position, Cache) is { } mark)
+            {
+                Currency currency = position.SettlementCurrency;
+                totals[currency] = totals.GetValueOrDefault(currency) + position.UnrealizedPnl(mark).Amount;
             }
         }
 
@@ -612,6 +745,11 @@ public sealed class BacktestEngine : IDisposable
         }
 
         _accountsInitialized = false;
+        ClosedAtEnd = false;
+        _fills.Clear();
+        _equity.Clear();
+        _realized.Clear();
+        _realizedPerPosition.Clear();
         _dispatched = 0;
         _lastDispatchedTs = null;
         _lastDispatchedOrder = -1;

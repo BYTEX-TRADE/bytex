@@ -80,10 +80,10 @@ public static class TimerResumption
 
         // Integer arithmetic rather than a loop: a node down for a month against a one-second timer is two and a half
         // million boundaries, and counting them one at a time is a pause nobody asked for at the moment of starting.
-        long behind = now.Value - next;
-        long steps = (behind / schedule.IntervalNanos) + 1;
-
-        return (new UnixNanos(next + (steps * schedule.IntervalNanos)), steps);
+        Int128 behind = (Int128)now.Value - next;
+        Int128 steps = (behind / schedule.IntervalNanos) + 1;
+        long future = checked((long)(next + (steps * schedule.IntervalNanos)));
+        return (new UnixNanos(future), checked((long)steps));
     }
 }
 
@@ -118,7 +118,7 @@ internal sealed class TimerEntry
     public TimeEvent Pop(UnixNanos createdTime)
     {
         TimeEvent e = new(Name, Guid.NewGuid(), NextTime, createdTime);
-        if (Repeating)
+        if (Repeating && NextTime.Value <= long.MaxValue - IntervalNanos)
         {
             NextTime = NextTime.AddNanos(IntervalNanos);
             if (Stop is { } stop && NextTime > stop)
@@ -184,9 +184,15 @@ public sealed class TestClock : IClock
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
-        long intervalNanos = interval.Ticks * UnixNanos.NanosPerTick;
+        long intervalNanos = checked(interval.Ticks * UnixNanos.NanosPerTick);
         UnixNanos startTime = start ?? Timestamp;
         UnixNanos first = fireImmediately ? startTime : startTime.AddNanos(intervalNanos);
+        if (stop is { } end && first > end)
+        {
+            CancelTimer(name);
+            return;
+        }
+
         _timers[name] = new TimerEntry(name, intervalNanos, first, stop, callback ?? _defaultHandler, repeating: true) { Sequence = _sequence++ };
     }
 
@@ -314,7 +320,7 @@ public sealed class LiveClock : IClock, IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
-        long intervalNanos = interval.Ticks * UnixNanos.NanosPerTick;
+        long intervalNanos = checked(interval.Ticks * UnixNanos.NanosPerTick);
 
         if (start is null && Resumption(name, intervalNanos) is { } resumed)
         {
@@ -394,6 +400,11 @@ public sealed class LiveClock : IClock, IDisposable
             if (_timers.Remove(entry.Name, out LiveTimer? existing))
             {
                 existing.Dispose();
+            }
+
+            if (entry.Stop is { } end && entry.NextTime > end)
+            {
+                return;
             }
 
             LiveTimer timer = new(entry, this);
@@ -486,6 +497,14 @@ public sealed class LiveClock : IClock, IDisposable
                 while (!_cts.IsCancellationRequested)
                 {
                     TimeSpan delay = Entry.NextTime - _clock.Timestamp;
+                    // Long expirations exceed the platform delay limit. Recheck the
+                    // remaining duration after each slice without firing the timer early.
+                    if (delay > TimeSpan.FromDays(1))
+                    {
+                        await Task.Delay(TimeSpan.FromDays(1), _cts.Token).ConfigureAwait(false);
+                        continue;
+                    }
+
                     if (delay > TimeSpan.Zero)
                     {
                         await Task.Delay(delay, _cts.Token).ConfigureAwait(false);

@@ -142,6 +142,49 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(message, rejected.Reason);
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/order", 503)]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order", 500)]
+    [InlineData(BinanceAccountType.CoinMFutures, "/dapi/v1/order", 504)]
+    public async Task An_uncertain_placement_is_sent_once_and_awaits_reconciliation(BinanceAccountType type, string path, int status)
+    {
+        await using BinanceExecRig rig = new(type);
+        rig.Routes.On("POST", path, _ => StubResponse.Error(status, """{"code":-1001,"msg":"unknown"}"""));
+        Order order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(25000m));
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest only = Assert.Single(rig.Server.RequestsTo(path), r => r.Method == "POST");
+        BinanceExecRig.AssertSigned(only);
+        order.Apply(Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents)));
+        Assert.Equal(OrderStatus.Submitted, order.Status);
+        RecordedRequest query = Assert.Single(rig.Server.RequestsTo(path), r => r.Method == "GET");
+        Assert.Equal(only.Query("newClientOrderId"), query.Query("origClientOrderId"));
+    }
+
+    [Fact]
+    public async Task An_uncertain_placement_can_be_confirmed_by_matching_status_and_fills()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot, brokerId: "x-Test");
+        Order order = Build(rig, "limit-gtc");
+        rig.Routes.On("POST", rig.OrderPath, _ => StubResponse.Error(503, "{}"))
+            .On("GET", rig.OrderPath, request => StubResponse.Json($$"""
+                {"symbol":"BTCUSDT","orderId":28,"clientOrderId":"{{request.Query("origClientOrderId")}}","side":"BUY",
+                 "type":"LIMIT","price":"25000.1","origQty":"0.5","executedQty":"0","status":"NEW"}
+                """))
+            .On("GET", "/api/v3/myTrades", "[]");
+
+        await rig.SubmitAsync(order);
+
+        RecordedRequest post = Assert.Single(rig.Server.RequestsTo(rig.OrderPath), r => r.Method == "POST");
+        RecordedRequest query = Assert.Single(rig.Server.RequestsTo(rig.OrderPath), r => r.Method == "GET");
+        Assert.Equal(post.Query("newClientOrderId"), query.Query("origClientOrderId"));
+        Assert.Equal("28", Assert.Single(rig.Server.RequestsTo("/api/v3/myTrades")).Query("orderId"));
+        Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(new VenueOrderId("28"), order.VenueOrderId);
+    }
+
     [Fact]
     public async Task An_order_type_the_venue_does_not_offer_is_rejected_locally_without_any_request()
     {
@@ -258,6 +301,39 @@ public sealed class BinanceExecutionCommandTests
         Assert.Equal(path, request.Path);
         Assert.Equal("BTCUSDT", request.Query("symbol"));
         BinanceExecRig.AssertSigned(request);
+    }
+
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, null, "0.3")]
+    [InlineData(BinanceAccountType.Spot, "0.75", "0.55")]
+    [InlineData(BinanceAccountType.Spot, "0.2", null)]
+    [InlineData(BinanceAccountType.UsdMFutures, "0.75", "0.75")]
+    public async Task A_replacement_only_rests_the_unfilled_quantity_while_an_in_place_amend_uses_the_total(
+        BinanceAccountType type, string? total, string? expected)
+    {
+        await using BinanceExecRig rig = new(type);
+        bool spot = type == BinanceAccountType.Spot;
+        string path = spot ? "/api/v3/order/cancelReplace" : "/fapi/v1/order";
+        rig.Routes.On(spot ? "POST" : "PUT", path, AckJson);
+        Order order = Build(rig, "limit-gtc");
+        TrackedOrders.PartFill(order, rig.Client.AccountId, rig.Instrument, 0.2m);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        Quantity? size = total is null ? null : rig.Qty(decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture));
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, size, rig.Px(24900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        if (expected is null)
+        {
+            Assert.Empty(rig.Server.RequestsTo(path));
+            Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+            return;
+        }
+
+        BinanceExecRig.AssertParameters(Assert.Single(rig.Server.RequestsTo(path)), "quantity=" + expected, string.Empty);
+        OrderUpdated update = Assert.IsType<OrderUpdated>(rig.Sink.AllOrderEvents.Last());
+        Assert.Equal(size ?? order.Quantity, update.Quantity);
     }
 
     [Fact]
