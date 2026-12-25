@@ -251,7 +251,9 @@ public sealed class NodeStore : IAsyncDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            Dictionary<string, string> encoded = state.ToDictionary(kv => kv.Key, kv => Convert.ToBase64String(kv.Value), StringComparer.Ordinal);
+            Dictionary<string, string> encoded = state
+                .Where(kv => kv.Value is not null)
+                .ToDictionary(kv => kv.Key, kv => Convert.ToBase64String(kv.Value), StringComparer.Ordinal);
             string temp = path + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(encoded, Lines), Encoding.UTF8);
             File.Move(temp, path, overwrite: true);
@@ -301,6 +303,7 @@ public sealed class NodeStore : IAsyncDisposable
         string path = ComponentPath(component);
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temp = path + ".tmp";
             File.WriteAllText(temp, json, Encoding.UTF8);
             File.Move(temp, path, overwrite: true);

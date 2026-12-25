@@ -211,6 +211,23 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal("{\"key\":\"AQ==\"}", store.LoadComponentState("clock"));
     }
 
+    [Fact]
+    public async Task SaveState_skips_null_entries_and_SaveComponentState_recreates_missing_state_directory()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        RuntimeModuleId id = new("Mod-001");
+
+        store.SaveState(id, new Dictionary<string, byte[]> { ["good"] = [1, 2], ["missing"] = null! });
+        IDictionary<string, byte[]>? loaded = store.LoadState(id);
+        Assert.NotNull(loaded);
+        Assert.Equal(new byte[] { 1, 2 }, loaded["good"]);
+        Assert.False(loaded.ContainsKey("missing"));
+
+        Directory.Delete(store.StateDirectory, recursive: true);
+        store.SaveComponentState("clock", "[{\"timer\":\"next\"}]");
+        Assert.Equal("[{\"timer\":\"next\"}]", store.LoadComponentState("clock"));
+    }
+
     private sealed class StopStrategy(Instrument instrument, bool failSave)
         : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
     {
