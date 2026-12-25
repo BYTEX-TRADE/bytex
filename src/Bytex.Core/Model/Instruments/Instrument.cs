@@ -374,6 +374,12 @@ public sealed class CryptoFuture : Instrument
     public CryptoFuture(InstrumentSpec spec, Currency underlying, UnixNanos activation, UnixNanos expiration)
         : base(Classify(spec, AssetClass.Crypto, InstrumentClass.Future))
     {
+        ArgumentNullException.ThrowIfNull(underlying);
+        if (expiration < activation)
+        {
+            throw new ArgumentException("Expiration must not precede activation.", nameof(expiration));
+        }
+
         Underlying = underlying;
         Activation = activation;
         Expiration = expiration;
@@ -408,6 +414,12 @@ public sealed class FuturesContract : Instrument
     public FuturesContract(InstrumentSpec spec, string underlying, UnixNanos activation, UnixNanos expiration, string? exchange = null)
         : base(Classify(spec, instrumentClass: InstrumentClass.Future))
     {
+        ArgumentNullException.ThrowIfNull(underlying);
+        if (expiration < activation)
+        {
+            throw new ArgumentException("Expiration must not precede activation.", nameof(expiration));
+        }
+
         Underlying = underlying;
         Activation = activation;
         Expiration = expiration;
@@ -431,6 +443,17 @@ public sealed class OptionContract : Instrument
     public OptionContract(InstrumentSpec spec, string underlying, OptionKind kind, Price strikePrice, UnixNanos activation, UnixNanos expiration, string? exchange = null)
         : base(Classify(spec, instrumentClass: InstrumentClass.Option))
     {
+        ArgumentNullException.ThrowIfNull(underlying);
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "OptionKind must be Call or Put.");
+        }
+
+        if (expiration < activation)
+        {
+            throw new ArgumentException("Expiration must not precede activation.", nameof(expiration));
+        }
+
         Underlying = underlying;
         Kind = kind;
         StrikePrice = strikePrice;

@@ -288,4 +288,23 @@ public class InstrumentTests
 
         Assert.Equal(new Money(0.0015m, Currencies.BTC), commission);
     }
+
+    [Fact]
+    public void Derivative_instrument_constructors_reject_null_underlying_inverted_dates_and_undefined_option_kind()
+    {
+        InstrumentSpec spec = EsFutureSpec();
+        UnixNanos open = At(100);
+        UnixNanos beforeOpen = At(50);
+
+        Assert.Throws<ArgumentNullException>(() => new CryptoFuture(spec, null!, open, At(200)));
+        Assert.Throws<ArgumentException>(() => new CryptoFuture(spec, Currencies.BTC, open, beforeOpen));
+
+        Assert.Throws<ArgumentNullException>(() => new FuturesContract(spec, null!, open, At(200)));
+        Assert.Throws<ArgumentException>(() => new FuturesContract(spec, "ES", open, beforeOpen));
+
+        Assert.Throws<ArgumentNullException>(() => new OptionContract(spec, null!, OptionKind.Call, Price.Parse("5000.00"), open, At(200)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OptionContract(spec, "ES", (OptionKind)0, Price.Parse("5000.00"), open, At(200)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OptionContract(spec, "ES", (OptionKind)99, Price.Parse("5000.00"), open, At(200)));
+        Assert.Throws<ArgumentException>(() => new OptionContract(spec, "ES", OptionKind.Put, Price.Parse("5000.00"), open, beforeOpen));
+    }
 }
