@@ -1124,8 +1124,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         EvaluationPlan plan = _plan!;
         _index = root.TryGetProperty("index", out JsonElement i) && i.ValueKind == JsonValueKind.Number ? i.GetInt64() : 0;
         _hadPosition = root.TryGetProperty("hadPosition", out JsonElement h) && h.ValueKind == JsonValueKind.True;
-        string? phase = root.TryGetProperty("phase", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : plan.InitialPhase;
-        _phase = phase;
+        string? savedPhase = root.TryGetProperty("phase", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+        _phase = Document.Phases.Count == 0
+            ? null
+            : savedPhase is not null && Document.Phases.Any(ph => string.Equals(ph.Id, savedPhase, StringComparison.Ordinal))
+                ? savedPhase
+                : plan.InitialPhase;
         if (root.TryGetProperty("nodes", out JsonElement nodes) && nodes.ValueKind == JsonValueKind.Object)
         {
             foreach (PlannedNode node in plan.Nodes)
