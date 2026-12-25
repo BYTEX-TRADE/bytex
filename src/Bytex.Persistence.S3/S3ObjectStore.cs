@@ -382,8 +382,10 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         }
 
         XElement? failure = result.DescendantsAndSelf().FirstOrDefault(element => element.Name.LocalName == "Error");
-        if (failure is not null || result.Name.LocalName != "CopyObjectResult"
-            || string.IsNullOrWhiteSpace(result.Element(result.Name.Namespace + "ETag")?.Value))
+        bool confirmed = result.Name.LocalName == "CopyObjectResult"
+            && result.Elements(result.Name.Namespace + "ETag").ToArray() is [{ HasElements: false } etag]
+            && !string.IsNullOrWhiteSpace(etag.Value.Trim('"'));
+        if (failure is not null || !confirmed)
         {
             string? code = failure?.Elements().FirstOrDefault(element => element.Name.LocalName == "Code")?.Value;
             throw new InvalidOperationException($"Object storage did not confirm COPY '{toKey}' ({code ?? "missing copy result"}).");
