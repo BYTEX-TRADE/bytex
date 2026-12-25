@@ -1198,4 +1198,19 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot)]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    public async Task Iceberg_display_quantity_is_rejected_locally_instead_of_exposing_full_size(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        LimitOrder iceberg = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(1.0m), rig.At(50_000m),
+            displayQuantity: rig.Qty(0.1m));
+        await rig.SubmitAsync(iceberg);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(product == BitgetProductType.Spot ? SpotPlaceOrder : FuturesPlaceOrder));
+    }
 }

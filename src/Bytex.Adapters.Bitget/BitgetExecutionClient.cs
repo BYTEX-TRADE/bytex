@@ -772,6 +772,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Iceberg display quantity orders are not supported by the Bitget {Market} client.", Clock.Timestamp);
+            return;
+        }
+
         if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
