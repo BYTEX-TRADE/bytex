@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2.0",
+  "id": "infinity6570-keltner-adx-squeeze",
+  "name": "Keltner-ADX Squeeze Breakout",
+  "description": "Long-only volatility-expansion breakout: enters when close crosses above the Keltner upper band with Bollinger Bands expanded outside Keltner (squeeze release), ADX above threshold, and +DI leading -DI; protects with Keltner-lower/ATR stop, 2.5R target, and 1R breakeven trail.",
+  "metadata": {
+    "template": false,
+    "tags": ["keltner", "bollinger", "squeeze", "adx", "breakout", "volatility", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "kcMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "0.5", "max": "4", "step": "0.1" },
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbK", "type": "decimal", "label": "Bollinger stddev multiplier", "value": "2", "min": "1", "max": "4", "step": "0.1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "7", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX trend strength", "value": "22", "min": "10", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below KC lower (ATR)", "value": "0.5", "min": "0", "max": "3", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "1", "max": "6", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcMult" } } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbK" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "volExpand", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendStrong", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "bullDi", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } }, "onlyWhenFlat": true } },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakUp:value" },
+    { "from": "kc:upper", "to": "breakUp:reference" },
+    { "from": "bb:upper", "to": "volExpand:a" },
+    { "from": "kc:upper", "to": "volExpand:b" },
+    { "from": "adx:value", "to": "trendStrong:a" },
+    { "from": "adx:plusDi", "to": "bullDi:a" },
+    { "from": "adx:minusDi", "to": "bullDi:b" },
+    { "from": "breakUp:out", "to": "entry:a" },
+    { "from": "volExpand:out", "to": "entry:b" },
+    { "from": "trendStrong:out", "to": "entry:c" },
+    { "from": "bullDi:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "kc:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakUp", "volExpand", "trendStrong", "bullDi", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
