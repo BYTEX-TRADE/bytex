@@ -305,7 +305,7 @@ public static class LegacyArchiveMigration
     private static CandleSeries Candle(string value) => value.StartsWith("bx-candle:", StringComparison.Ordinal) ? CandleSeries.Parse(value) : LegacyIdentityReader.ReadCandle(value);
 
     private static string DecodeLegacyName(string value) => value.StartsWith("bx-", StringComparison.Ordinal)
-        ? Bytex.Core.Serialization.ObjectKeyCodec.Decode(value) : value.Replace("%2F", "/", StringComparison.Ordinal).Replace("%5C", "\\", StringComparison.Ordinal).Replace("%3A", ":", StringComparison.Ordinal).Replace("%25", "%", StringComparison.Ordinal);
+        ? Bytex.Core.Serialization.ObjectKeyCodec.Decode(value) : value.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase).Replace("%5C", "\\", StringComparison.OrdinalIgnoreCase).Replace("%3A", ":", StringComparison.OrdinalIgnoreCase).Replace("%25", "%", StringComparison.OrdinalIgnoreCase);
 
     private static void Rename(JsonObject obj, string oldName, string newName)
     {
