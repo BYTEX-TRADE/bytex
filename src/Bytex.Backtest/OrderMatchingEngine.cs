@@ -1321,6 +1321,13 @@ internal sealed class OrderMatchingEngine
         decimal planned = 0m;
         bool reduce = order.IsReduceOnly && !_hedging;
         decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
+        if (reduce && capacity <= 0m)
+        {
+            Close(order);
+            Cancel(order);
+            return;
+        }
+
         List<(decimal Price, decimal Size)> plan = new();
         foreach ((decimal price, decimal size) in Reachable(order, limit))
         {
