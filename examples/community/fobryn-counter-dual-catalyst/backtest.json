@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "fobryn-counter-dual-catalyst",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Impulse-Counter Dual-Catalyst Trend (flow.counter + cond.any + act.note)",
+      "payload": {
+        "documentPath": "examples/community/fobryn-counter-dual-catalyst/strategy.json",
+        "strategyId": "CounterDualCatalyst-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
