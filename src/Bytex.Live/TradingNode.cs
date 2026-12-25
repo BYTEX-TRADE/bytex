@@ -129,6 +129,7 @@ public sealed class TradingNode : IAsyncDisposable
     private readonly List<IExecutionClient> _executionClients = new();
     private readonly List<Strategy> _strategies = new();
     private readonly List<MarketKey> _displayPrices = new();
+    private readonly SemaphoreSlim _startGate = new(1, 1);
     private bool _built;
     private bool _running;
     private bool _disposed;
@@ -531,6 +532,21 @@ public sealed class TradingNode : IAsyncDisposable
             return;
         }
 
+        await _startGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Another caller may have finished startup while this one waited.
+            if (!_running) { await StartCoreAsync(ct).ConfigureAwait(false); }
+        }
+        finally
+        {
+            _startGate.Release();
+        }
+    }
+
+    private async Task StartCoreAsync(CancellationToken ct)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         Build();
         _loop.Start();
         _log.LogInformation("Starting trading node {ModuleHostId} ({Environment})", ModuleHostId, _tradingRuntime.Environment);

@@ -360,6 +360,28 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task Overlapping_starts_connect_and_reconcile_each_client_once()
+    {
+        TaskCompletionSource checking = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<ExecutionMassStatus?> reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = new(exec => exec.Answer = ct =>
+        {
+            checking.TrySetResult();
+            return reply.Task.WaitAsync(ct);
+        });
+        await using TradingNode node = rig.Node();
+
+        Task first = node.StartAsync();
+        await checking.Task.WaitAsync(_timeout);
+        Task second = node.StartAsync();
+        reply.SetResult(null);
+        await Task.WhenAll(first, second).WaitAsync(_timeout);
+
+        Assert.True(node.IsRunning);
+        Assert.Equal(["data.connect", "exec.connect", "exec.mass-status"], rig.Journal.Snapshot());
+    }
+
+    [Fact]
     public async Task Starting_twice_does_not_reconnect_or_restart_anything()
     {
         Rig rig = new();
