@@ -887,7 +887,8 @@ public sealed class NodeControlServer : IAsyncDisposable
         && p.ValueKind == JsonValueKind.Object
         && p.TryGetProperty(name, out JsonElement value)
         && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
+        && value.GetString() is { } text
+        && !string.IsNullOrWhiteSpace(text)
             ? text
             : null;
 
