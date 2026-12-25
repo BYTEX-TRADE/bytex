@@ -319,4 +319,40 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(101, orders.Count);
         Assert.Equal(101, orders.Select(r => r.VenueOrderId).Distinct().Count());
     }
+
+    [Fact]
+    public async Task Spot_finish_push_for_already_closed_order_does_not_emit_duplicate_cancel()
+    {
+        using Fixture f = new(GateProductType.Spot);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        LimitOrder canceledOrder = f.Add("O-CLOSED-1");
+        TrackedOrders.Accept(canceledOrder, f.Client.AccountId, "170000001");
+
+        string finishFrame = """
+            {"id":"170000001","text":"t-O-CLOSED-1","currency_pair":"BTC_USDT","event":"finish","finish_as":"cancelled","update_time_ms":"1790350000123.000"}
+            """;
+        f.Push("HandleOrderChange", finishFrame);
+        OrderCanceled first = Assert.IsType<OrderCanceled>(Assert.Single(f.Sink.AllOrderEvents));
+        canceledOrder.Apply(first);
+        f.Runtime.TradingRuntime.Cache.UpdateOrder(canceledOrder);
+
+        // Redelivered finish push on an already-canceled order must not emit a second OrderCanceled.
+        f.Push("HandleOrderChange", finishFrame);
+        Assert.Single(f.Sink.AllOrderEvents);
+
+        // A finish push on an already-filled order must not emit OrderCanceled either.
+        LimitOrder filledOrder = f.Add("O-CLOSED-2");
+        TrackedOrders.Accept(filledOrder, f.Client.AccountId, "170000002");
+        filledOrder.Apply(new OrderFilled(
+            f.Runtime.Services.ModuleHostId, _strategy, _btc, filledOrder.ClientOrderId, new VenueOrderId("170000002"),
+            f.Client.AccountId, new TradeId("T-FILL-1"), null, OrderSide.Buy, OrderType.Limit,
+            filledOrder.Quantity, filledOrder.Price!.Value, Currencies.USDT, new Money(0.1m, Currencies.USDT),
+            LiquiditySide.Taker, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        f.Runtime.TradingRuntime.Cache.UpdateOrder(filledOrder);
+
+        f.Push("HandleOrderChange", """
+            {"id":"170000002","text":"t-O-CLOSED-2","currency_pair":"BTC_USDT","event":"finish","finish_as":"cancelled","update_time_ms":"1790350000223.000"}
+            """);
+        Assert.Single(f.Sink.AllOrderEvents);
+    }
 }
