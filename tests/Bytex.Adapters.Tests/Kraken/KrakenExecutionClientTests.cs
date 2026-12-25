@@ -1141,4 +1141,23 @@ public sealed class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Fact]
+    public async Task Futures_fill_reports_keep_both_legs_of_a_self_trade_sharing_a_fill_id()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/fills", _ => StubResponse.Json("""
+            {"result":"success","fills":[
+              {"fill_id":"self-fill-1","order_id":"O-BUY","cliOrdId":"C-BUY","symbol":"PF_XBTUSD","side":"buy","size":0.0006,"price":50000,"fillType":"maker","fillTime":"2026-09-25T18:00:01.000Z"},
+              {"fill_id":"self-fill-1","order_id":"O-SELL","cliOrdId":"C-SELL","symbol":"PF_XBTUSD","side":"sell","size":0.0006,"price":50000,"fillType":"taker","fillTime":"2026-09-25T18:00:01.000Z"},
+              {"fill_id":"self-fill-1","order_id":"O-BUY","cliOrdId":"C-BUY","symbol":"PF_XBTUSD","side":"buy","size":0.0006,"price":50000,"fillType":"maker","fillTime":"2026-09-25T18:00:01.000Z"}
+            ],"serverTime":"2026-09-25T18:00:02.000Z"}
+            """));
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(_perp, null, null, null, CancellationToken.None);
+
+        Assert.Equal(2, fills.Count);
+        Assert.Contains(fills, f => f.VenueOrderId == new VenueOrderId("O-BUY") && f.OrderSide == OrderSide.Buy && f.LiquiditySide == LiquiditySide.Maker);
+        Assert.Contains(fills, f => f.VenueOrderId == new VenueOrderId("O-SELL") && f.OrderSide == OrderSide.Sell && f.LiquiditySide == LiquiditySide.Taker);
+    }
 }

@@ -855,7 +855,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     private async IAsyncEnumerable<JsonElement> FillsAsync(UnixNanos? start,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        HashSet<string> ids = new(StringComparer.Ordinal);
+        HashSet<(string OrderId, string FillId)> ids = [];
         Dictionary<string, string> query = new(StringComparer.Ordinal);
         UnixNanos? before = null;
         while (true)
@@ -870,7 +870,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             foreach (var fill in page.EnumerateArray())
             {
                 if (oldest.ValueKind == JsonValueKind.Undefined || fill.Iso("fillTime") < oldest.Iso("fillTime")) { oldest = fill; }
-                if (ids.Add(fill.Str("fill_id"))) { yield return fill; }
+                if (ids.Add((fill.Str("order_id"), fill.Str("fill_id")))) { yield return fill; }
             }
             if (page.GetArrayLength() < 100) { yield break; }
             UnixNanos at = oldest.Iso("fillTime");
