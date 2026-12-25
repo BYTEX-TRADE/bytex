@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Vortex directional movement (`VortexIndicator`, factory key `VORTEX`, document node `ind.vortex`): exposes `PlusVi` and `MinusVi` over `period` bar-to-bar transitions (initialized on bar `period + 1`), their net spread `Value` and a `ready` port. When a full window has zero summed true range, all three report `0`; single-value, quote and trade updates are refused.
+
 ## [1.0.1]
 
 ### Engine and SDK
