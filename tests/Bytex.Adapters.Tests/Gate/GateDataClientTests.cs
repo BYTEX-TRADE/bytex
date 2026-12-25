@@ -762,4 +762,34 @@ public sealed class GateDataClientTests
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
     }
+
+    [Fact]
+    public async Task Depth_snapshot_selects_highest_bid_and_lowest_ask_when_levels_arrive_unsorted()
+    {
+        MarketKey btc = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+
+        await using Rig spot = await ConnectAsync(GateProductType.Spot);
+        await Client(spot).SubscribeAsync(Commands.Book(btc), CancellationToken.None);
+        await spot.Session.ReceiveTextAsync();
+        await spot.Session.SendTextAsync("""
+            {"channel":"spot.order_book","event":"update","result":{"t":1790360091670,"lastUpdateId":101,"s":"BTC_USDT",
+             "bids":[["83950.0","1.0"],["83956.3","0.5"]],"asks":[["83960.0","2.0"],["83956.4","0.8"]]}}
+            """);
+
+        QuoteTick spotQuote = Assert.IsType<QuoteTick>(await spot.Sink.NextDataAsync());
+        Assert.Equal((83956.3m, 83956.4m, 0.5m, 0.8m), (spotQuote.Bid.Value, spotQuote.Ask.Value, spotQuote.BidSize.Value, spotQuote.AskSize.Value));
+        Assert.IsType<OrderBookDeltas>(await spot.Sink.NextDataAsync());
+
+        await using Rig futures = await ConnectAsync(GateProductType.Futures);
+        await Client(futures).SubscribeAsync(Commands.Book(btc), CancellationToken.None);
+        await futures.Session.ReceiveTextAsync();
+        await futures.Session.SendTextAsync("""
+            {"channel":"futures.order_book","event":"all","result":{"id":202,"contract":"BTC_USDT","t":1790360091671,
+             "bids":[{"p":"83950.0","s":10},{"p":"83956.3","s":5}],"asks":[{"p":"83960.0","s":20},{"p":"83956.4","s":8}]}}
+            """);
+
+        QuoteTick futQuote = Assert.IsType<QuoteTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal((83956.3m, 83956.4m), (futQuote.Bid.Value, futQuote.Ask.Value));
+        Assert.IsType<OrderBookDeltas>(await futures.Sink.NextDataAsync());
+    }
 }

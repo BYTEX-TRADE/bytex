@@ -126,7 +126,10 @@ internal static class GateStream
                 if (size.IsZero) { continue; }
 
                 BookOrder level = new(side, instrument.MakePrice(price), size, 0);
-                best ??= level;
+                if (best is not { } current || (side == OrderSide.Buy ? level.Price > current.Price : level.Price < current.Price))
+                {
+                    best = level;
+                }
                 changes.Add(new(instrument.Id, BookAction.Add, level, RecordFlags.Snapshot, sequence, time, received));
             }
 
