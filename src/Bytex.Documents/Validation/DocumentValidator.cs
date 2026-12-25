@@ -598,6 +598,10 @@ public sealed class DocumentValidator
                             {
                                 f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' must be a whole number.", nodeId));
                             }
+                            else if (spec.Type == ParamType.Int && (r < int.MinValue || r > int.MaxValue))
+                            {
+                                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' parameter '{path}' = {DocumentJson.FormatDecimal(r)} is outside the 32-bit integer range.", nodeId));
+                            }
 
                             if (spec.Min is not null && TryDec(spec.Min, out decimal min) && r < min)
                             {

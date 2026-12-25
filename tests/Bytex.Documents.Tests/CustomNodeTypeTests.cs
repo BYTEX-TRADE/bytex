@@ -132,6 +132,40 @@ public sealed class CustomNodeTypeTests
         Assert.Throws<InvalidOperationException>(() => catalog.Register(Descriptor(ctx => new AboveValueNode(ctx))));
     }
 
+    [Fact]
+    public void An_integer_parameter_outside_32_bit_bounds_is_refused_by_the_validator()
+    {
+        NodeTypeDescriptor unbounded = Descriptor(ctx => new AboveValueNode(ctx)) with
+        {
+            Params = [new ParamSpec { Name = "count", Type = ParamType.Int, Default = "1" }],
+        };
+        NodeCatalog catalog = CatalogWith(unbounded);
+        DocumentValidator validator = new(catalog);
+        StrategyDocument baseline = Document();
+
+        StrategyDocument WithCount(string raw) => baseline with
+        {
+            Nodes =
+            [
+                baseline.Nodes[0],
+                baseline.Nodes[1],
+                baseline.Nodes[2] with { Params = System.Text.Json.JsonDocument.Parse(raw).RootElement.Clone() },
+                baseline.Nodes[3],
+            ],
+        };
+
+        ValidationReport tooLarge = validator.Validate(WithCount("""{ "count": 5000000000 }"""));
+        Assert.False(tooLarge.IsValid);
+        Assert.Contains(tooLarge.Blocks, b => b.Code == Codes.ParamInvalid && b.NodeId == "above");
+
+        ValidationReport tooSmall = validator.Validate(WithCount("""{ "count": -5000000000 }"""));
+        Assert.False(tooSmall.IsValid);
+        Assert.Contains(tooSmall.Blocks, b => b.Code == Codes.ParamInvalid && b.NodeId == "above");
+
+        Assert.True(validator.Validate(WithCount("""{ "count": 2147483647 }""")).IsValid);
+        Assert.True(validator.Validate(WithCount("""{ "count": -2147483648 }""")).IsValid);
+    }
+
     private static (BacktestResult Result, DocumentStrategy Strategy) Run(StrategyDocument document, NodeCatalog catalog)
     {
         Instrument instrument = Fixtures.BtcUsdt();
