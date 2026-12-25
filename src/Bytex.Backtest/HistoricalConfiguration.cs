@@ -66,17 +66,30 @@ internal static class HistoricalConfiguration
 
     private static BacktestVenueConfig VenueSettings(BacktestVenueConfig venue)
     {
-        // Keep all execution knobs, including the actual per-venue FillModelSeed. Parse balances
-        // exactly as ToVenueConfig does so decimal formatting does not distinguish equal amounts.
+        // Keep all execution knobs, including the actual per-venue FillModelSeed. Parse and aggregate
+        // balances as SimulatedExchange does so currency ordering, splits, and case-insensitive names
+        // do not distinguish economically identical venues.
+        string[] balances = venue.StartingBalances
+            .Select(Money.Parse)
+            .GroupBy(m => m.Currency)
+            .OrderBy(g => g.Key.Code, StringComparer.Ordinal)
+            .Select(g => new Money(g.Sum(m => m.Amount), g.Key).ToString())
+            .ToArray();
         return venue with
         {
-            StartingBalances = venue.StartingBalances.Select(s => Money.Parse(s).ToString()).ToArray(),
-            Fees = venue.Fees is { } fees ? fees with { Note = null } : null,
+            StartingBalances = balances,
+            Fees = venue.Fees is { } fees ? fees with { Mode = fees.Mode.ToLowerInvariant(), Note = null } : null,
             FeeModel = venue.FeeModel is { } model ? model with
             {
+                Kind = model.Kind.ToLowerInvariant(),
                 Amount = model.Amount is null ? null : Money.Parse(model.Amount).ToString(),
                 MakerAmount = model.MakerAmount is null ? null : Money.Parse(model.MakerAmount).ToString(),
             } : null,
+            MarginModel = venue.MarginModel is { } margin ? margin with
+            {
+                Kind = margin.Kind.ToLowerInvariant(),
+            } : null,
+            Modules = venue.Modules.Select(m => m with { Name = m.Name.ToLowerInvariant() }).ToArray(),
         };
     }
 

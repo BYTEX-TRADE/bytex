@@ -240,4 +240,42 @@ public sealed class HistoricalConfigurationTests
         }));
         Assert.Throws<InvalidOperationException>(() => HistoricalConfiguration.Hash(run, new Dictionary<MarketKey, Instrument>()));
     }
+
+    [Fact]
+    public void Equivalent_venue_balances_and_case_insensitive_knobs_produce_the_same_hash()
+    {
+        BacktestRunConfig baseline = Run() with
+        {
+            Venues =
+            [
+                new BacktestVenueConfig
+                {
+                    Venue = "OKX",
+                    BaseCurrency = "USDT",
+                    StartingBalances = ["10000 USDT", "2 BTC"],
+                    FeeModel = new FeeModelConfig { Kind = "percent", Rate = 0.001m },
+                    MarginModel = new MarginModelConfig { Kind = "rate" },
+                    Modules = [new SimulationModuleConfig { Name = "rolloverInterest" }],
+                },
+            ],
+        };
+
+        BacktestRunConfig equivalent = Run() with
+        {
+            Venues =
+            [
+                new BacktestVenueConfig
+                {
+                    Venue = "OKX",
+                    BaseCurrency = "USDT",
+                    StartingBalances = ["2 BTC", "7000 USDT", "3000 USDT"],
+                    FeeModel = new FeeModelConfig { Kind = "PERCENT", Rate = 0.001m },
+                    MarginModel = new MarginModelConfig { Kind = "RATE" },
+                    Modules = [new SimulationModuleConfig { Name = "RolloverInterest" }],
+                },
+            ],
+        };
+
+        Assert.Equal(Hash(baseline), Hash(equivalent));
+    }
 }
