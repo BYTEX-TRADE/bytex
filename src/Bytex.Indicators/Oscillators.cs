@@ -347,7 +347,17 @@ public sealed class TrueStrengthIndex : Indicator
             return;
         }
 
-        decimal momentum = value - _previous;
+        decimal momentum;
+        try
+        {
+            momentum = value - _previous;
+        }
+        catch (OverflowException)
+        {
+            // Decimal has symmetric limits, so the absolute value of either bound is representable.
+            momentum = value > _previous ? decimal.MaxValue : decimal.MinValue;
+        }
+
         _previous = value;
 
         _longMomentum.UpdateRaw(momentum);

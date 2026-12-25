@@ -148,6 +148,46 @@ public sealed class TrueStrengthIndexTests
         Assert.Equal(-100m, tsi.Value);
     }
 
+    [Fact]
+    public void Overflowing_changes_preserve_direction_and_the_actual_previous_price()
+    {
+        TrueStrengthIndex tsi = new(longPeriod: 1, shortPeriod: 1);
+
+        tsi.UpdateRaw(decimal.MaxValue);
+        tsi.UpdateRaw(-1m);
+        Assert.True(tsi.IsInitialized);
+        Assert.Equal(-100m, tsi.Value);
+
+        tsi.UpdateRaw(0m);
+        Assert.Equal(100m, tsi.Value);
+
+        tsi.UpdateRaw(decimal.MinValue);
+        tsi.UpdateRaw(decimal.MaxValue);
+        Assert.Equal(100m, tsi.Value);
+
+        tsi.UpdateRaw(decimal.MaxValue);
+        Assert.Equal(0m, tsi.Value);
+    }
+
+    [Fact]
+    public void Minimum_decimal_momentum_preserves_smoothing_across_a_reversal()
+    {
+        TrueStrengthIndex tsi = new(longPeriod: 3, shortPeriod: 1);
+
+        tsi.UpdateRaw(0m);
+        tsi.UpdateRaw(decimal.MinValue);
+        tsi.UpdateRaw(0m);
+        Assert.False(tsi.IsInitialized);
+
+        // With alpha = 1/2 the signed EMA goes from -M to 0, -M/2 and M/4. The absolute EMA stays at M.
+        tsi.UpdateRaw(decimal.MinValue);
+        Assert.True(tsi.IsInitialized);
+        Check.Close(-50m, tsi.Value);
+
+        tsi.UpdateRaw(0m);
+        Check.Close(25m, tsi.Value);
+    }
+
     private static decimal Reference(IReadOnlyList<decimal> prices, int longPeriod, int shortPeriod)
     {
         decimal longMomentum = 0m;
