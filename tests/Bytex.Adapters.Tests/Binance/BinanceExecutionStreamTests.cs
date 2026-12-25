@@ -286,4 +286,36 @@ public sealed class BinanceExecutionStreamTests
         }
         Assert.False(rig.Client.IsConnected);
     }
+
+    [Fact]
+    public async Task Disconnect_while_listen_key_rotation_is_in_flight_does_not_reopen_a_zombie_stream()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1");
+
+        using ManualResetEventSlim renewalStarted = new(false);
+        using ManualResetEventSlim releaseRenewal = new(false);
+        rig.Routes.On("POST", "/fapi/v1/listenKey", _ =>
+        {
+            renewalStarted.Set();
+            releaseRenewal.Wait(TimeSpan.FromSeconds(5));
+            return StubResponse.Json("""{"listenKey":"listen-key-2"}""");
+        });
+
+        try
+        {
+            await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
+            Assert.True(renewalStarted.Wait(Wait.Timeout));
+
+            await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            releaseRenewal.Set();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Server.NextSessionAsync(TimeSpan.FromMilliseconds(300)));
+            Assert.False(rig.Client.IsConnected);
+        }
+        finally
+        {
+            releaseRenewal.Set();
+        }
+    }
 }
