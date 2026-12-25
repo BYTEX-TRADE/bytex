@@ -217,4 +217,23 @@ public sealed class TrailingStopOrderTests
         Assert.Equal(OrderStatus.Accepted, order!.Status);
         Assert.Empty(sim.Fills(order));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unsupported_trailing_offset_type_is_rejected_instead_of_treated_as_price(bool limitOrder)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = limitOrder
+                ? s.Submit(s.Orders.TrailingStopLimit(sim.Id, OrderSide.Sell, sim.Qty(1m), 2m, 1m, TrailingOffsetType.PriceTier))
+                : s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), 2m, TrailingOffsetType.PriceTier)))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Rejected, order!.Status);
+        Assert.Contains("PriceTier", Assert.IsType<OrderRejected>(order.LastEvent).Reason, StringComparison.Ordinal);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
 }
