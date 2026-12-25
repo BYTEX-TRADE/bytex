@@ -131,4 +131,39 @@ public class OrderBoundaryTests
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
     }
+
+    [Fact]
+    public void Grid_load_state_clears_stale_levels_and_guards_corrupt_json()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("act.grid", new { levels = 2, sizePerLevel = 0.01m });
+        var armed = h.Eval(node, 1, new() { ["enable"] = true, ["from"] = 90m, ["to"] = 100m });
+        Assert.Equal(true, armed["armed"]);
+        Assert.Equal(2m, armed["levels"]);
+
+        IStatefulNode stateful = Assert.IsAssignableFrom<IStatefulNode>(node);
+
+        // Missing "levels" must clear previously armed levels rather than keeping stale ones.
+        stateful.LoadState(JsonSerializer.SerializeToElement(new { }));
+        var afterEmpty = h.Eval(node, 2, new() { ["enable"] = false });
+        Assert.Equal(false, afterEmpty["armed"]);
+        Assert.Equal(0m, afterEmpty["levels"]);
+
+        // Re-arm and verify non-object JSON resets state cleanly without throwing.
+        h.Eval(node, 3, new() { ["enable"] = true, ["from"] = 90m, ["to"] = 100m });
+        using JsonDocument nullDoc = JsonDocument.Parse("null");
+        stateful.LoadState(nullDoc.RootElement.Clone());
+        var afterNull = h.Eval(node, 4, new() { ["enable"] = false });
+        Assert.Equal(false, afterNull["armed"]);
+        Assert.Equal(0m, afterNull["levels"]);
+
+        // Fractional or overflowing roundTrips must fall back to 0 instead of throwing.
+        using JsonDocument fracDoc = JsonDocument.Parse("""{ "armed": false, "roundTrips": 1.5 }""");
+        stateful.LoadState(fracDoc.RootElement.Clone());
+        Assert.Equal(0m, h.Eval(node, 5, new() { ["enable"] = false })["roundTrips"]);
+
+        using JsonDocument bigDoc = JsonDocument.Parse("""{ "armed": false, "roundTrips": 5000000000 }""");
+        stateful.LoadState(bigDoc.RootElement.Clone());
+        Assert.Equal(0m, h.Eval(node, 6, new() { ["enable"] = false })["roundTrips"]);
+    }
 }
