@@ -238,9 +238,19 @@ public enum TradingEnvironment
 
 public static class EnumExtensions
 {
-    public static OrderSide Opposite(this OrderSide side) => side == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy;
+    public static OrderSide Opposite(this OrderSide side) => side switch
+    {
+        OrderSide.Buy => OrderSide.Sell,
+        OrderSide.Sell => OrderSide.Buy,
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "OrderSide must be Buy or Sell."),
+    };
 
-    public static PositionSide ToPositionSide(this OrderSide side) => side == OrderSide.Buy ? PositionSide.Long : PositionSide.Short;
+    public static PositionSide ToPositionSide(this OrderSide side) => side switch
+    {
+        OrderSide.Buy => PositionSide.Long,
+        OrderSide.Sell => PositionSide.Short,
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "OrderSide must be Buy or Sell."),
+    };
 
     public static OrderSide ToOrderSide(this PositionSide side) => side switch
     {
@@ -251,7 +261,12 @@ public static class EnumExtensions
 
     public static OrderSide ClosingSide(this PositionSide side) => side.ToOrderSide().Opposite();
 
-    public static AggressorSide ToAggressorSide(this OrderSide side) => side == OrderSide.Buy ? AggressorSide.Buyer : AggressorSide.Seller;
+    public static AggressorSide ToAggressorSide(this OrderSide side) => side switch
+    {
+        OrderSide.Buy => AggressorSide.Buyer,
+        OrderSide.Sell => AggressorSide.Seller,
+        _ => throw new ArgumentOutOfRangeException(nameof(side), side, "OrderSide must be Buy or Sell."),
+    };
 
     public static bool IsTimeBased(this SamplingMethod aggregation) => aggregation is SamplingMethod.Millisecond or SamplingMethod.Second or SamplingMethod.Minute
         or SamplingMethod.Hour or SamplingMethod.Day or SamplingMethod.Week or SamplingMethod.Month;
