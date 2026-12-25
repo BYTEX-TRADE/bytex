@@ -166,4 +166,32 @@ public sealed class SizingBoundaryTests
             Assert.Empty(h.Orders);
         }
     }
+
+    [Fact]
+    public void Spot_sell_clamps_negative_free_base_balance_to_zero()
+    {
+        using NodeHarness h = new();
+        AccountState state = new(new AccountId("SIM-001"), AccountType.Cash, null, true,
+            [AccountBalance.Of(new Money(0.1m, Currencies.BTC), new Money(0.5m, Currencies.BTC))],
+            [], new Dictionary<string, string>(StringComparer.Ordinal), Guid.NewGuid(), default, default);
+        h.Store.AddAccount(new CashAccount(state));
+
+        var order = h.Create("act.order", new { side = "sell", sizing = new { value = 1m } });
+        h.Eval(order, 1, new() { ["trigger"] = true });
+
+        Assert.Empty(h.Orders);
+    }
+
+    [Fact]
+    public void Margin_rate_affordability_does_not_overflow_for_large_free_balance()
+    {
+        using NodeHarness h = new(Perp());
+        MarginAccount account = Fund(h, 5e27m);
+        account.SetDefaultLeverage(20m);
+
+        var order = h.Create("act.order", new { sizing = new { mode = "fixed", value = 1m } });
+        h.Eval(order, 1, new() { ["trigger"] = true }, h.Candle(1, 100m));
+
+        Assert.Equal(1m, Assert.Single(h.Orders).Quantity.Value);
+    }
 }

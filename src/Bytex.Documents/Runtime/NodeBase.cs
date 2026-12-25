@@ -305,13 +305,13 @@ internal static class Sizing
 
         if (account is CashAccount && side == OrderSide.Sell && instrument.BaseCurrency is { } asset)
         {
-            return Math.Min(requested, (account.BalanceFree(asset)?.Amount ?? 0m) / instrument.Multiplier.Value);
+            return Math.Min(requested, Math.Max(0m, account.BalanceFree(asset)?.Amount ?? 0m) / instrument.Multiplier.Value);
         }
 
         decimal budget = Math.Max(0m, FreeBalance(services, instrument) ?? 0m) * FeeHeadroom;
         if (account is not MarginAccount margin)
         {
-            return Math.Min(requested, budget / settlementCost);
+            return CapOpenQuantity(requested, budget, settlementCost, 1m);
         }
 
         decimal closing = 0m;
@@ -329,7 +329,7 @@ internal static class Sizing
         if (margin.MarginModel is RateMarginModel)
         {
             decimal rate = instrument.InitialMarginRate(margin.Leverage(instrument.Id));
-            return Math.Min(requested, closing + (budget / rate / settlementCost));
+            return closing + CapOpenQuantity(requested - closing, budget, settlementCost, rate);
         }
 
         // Tier thresholds can change the charge on the entire opening quantity. Test whole lots
@@ -353,6 +353,33 @@ internal static class Sizing
         }
 
         return closing + (low * step);
+    }
+
+    private static decimal CapOpenQuantity(decimal maxOpen, decimal budget, decimal settlementCost, decimal rate)
+    {
+        if (maxOpen <= 0m || budget <= 0m)
+        {
+            return 0m;
+        }
+
+        if (rate <= 0m || settlementCost <= 0m)
+        {
+            return maxOpen;
+        }
+
+        if (settlementCost <= 1m || maxOpen <= decimal.MaxValue / settlementCost)
+        {
+            decimal notional = maxOpen * settlementCost;
+            if ((rate <= 1m || notional <= decimal.MaxValue / rate) && notional * rate <= budget)
+            {
+                return maxOpen;
+            }
+        }
+
+        decimal affordable = rate >= 1m || budget <= decimal.MaxValue * rate
+            ? budget / rate / settlementCost
+            : budget / settlementCost / rate;
+        return Math.Min(maxOpen, affordable);
     }
 
     public static decimal? FreeBalance(IStrategyServices services, Instrument instrument)
