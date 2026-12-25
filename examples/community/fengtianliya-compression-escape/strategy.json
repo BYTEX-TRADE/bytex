@@ -1,0 +1,431 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fengtianliya-compression-escape",
+  "name": "Compression Escape",
+  "description": "Buy an upside escape from a persistently narrow prior range when price is above a rising-trend proxy and RSI confirms momentum.",
+  "metadata": {
+    "tags": [
+      "compression",
+      "range-breakout",
+      "trend-filter",
+      "long-only"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "btc",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "btc_1h",
+      "instrument": "btc",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rangeLookback",
+      "type": "int",
+      "label": "Prior range lookback",
+      "value": "24",
+      "min": "12",
+      "max": "72",
+      "step": "1"
+    },
+    {
+      "name": "maxRangePercent",
+      "type": "decimal",
+      "label": "Maximum prior range width (%)",
+      "value": "4",
+      "min": "1",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "compressionBars",
+      "type": "int",
+      "label": "Consecutive compressed bars",
+      "value": "6",
+      "min": "2",
+      "max": "24",
+      "step": "1"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "100",
+      "min": "30",
+      "max": "200",
+      "step": "10"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "14",
+      "min": "5",
+      "max": "30",
+      "step": "1"
+    },
+    {
+      "name": "minRsi",
+      "type": "decimal",
+      "label": "Minimum RSI",
+      "value": "55",
+      "min": "45",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "30",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrOffset",
+      "type": "decimal",
+      "label": "Stop buffer below range low (ATR)",
+      "value": "0.5",
+      "min": "0",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R)",
+      "value": "2",
+      "min": "1",
+      "max": "5",
+      "step": "0.5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Maximum holding time (bars)",
+      "value": "48",
+      "min": "6",
+      "max": "120",
+      "step": "6"
+    },
+    {
+      "name": "riskPercent",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "btc_1h"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "rangeLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "rangeWidth",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "isNarrow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxRangePercent"
+        }
+      }
+    },
+    {
+      "id": "compression",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "compressionBars"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "momentum",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "minRsi"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "compressedBreakout",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "trendMomentum",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPercent"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrOffset"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "range:high",
+      "to": "rangeWidth:value"
+    },
+    {
+      "from": "range:low",
+      "to": "rangeWidth:reference"
+    },
+    {
+      "from": "rangeWidth:value",
+      "to": "isNarrow:a"
+    },
+    {
+      "from": "isNarrow:out",
+      "to": "compression:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "momentum:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "compression:out",
+      "to": "compressedBreakout:a"
+    },
+    {
+      "from": "breakout:out",
+      "to": "compressedBreakout:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "trendMomentum:a"
+    },
+    {
+      "from": "momentum:out",
+      "to": "trendMomentum:b"
+    },
+    {
+      "from": "compressedBreakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trendMomentum:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "isNarrow",
+        "compression",
+        "breakout",
+        "aboveTrend",
+        "momentum",
+        "compressedBreakout",
+        "trendMomentum",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
