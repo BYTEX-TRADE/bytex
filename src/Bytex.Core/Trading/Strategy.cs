@@ -331,9 +331,26 @@ public abstract class Strategy : RuntimeModule
         SendTradingCommand(new SubmitOrderList(ModuleHostId, StrategyId, list, positionId, list.First.OrderScheduleId, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
+    private void RequireOwned(Order order, string paramName)
+    {
+        if (order.StrategyId != StrategyId && order.StrategyId.Value != OrderFactory.StrategyId.Value)
+        {
+            throw new ArgumentException($"Order {order.ClientOrderId} belongs to {order.StrategyId}, not {StrategyId}.", paramName);
+        }
+    }
+
+    private void RequireOwned(Position position, string paramName)
+    {
+        if (position.StrategyId != StrategyId)
+        {
+            throw new ArgumentException($"Position {position.Id} belongs to {position.StrategyId}, not {StrategyId}.", paramName);
+        }
+    }
+
     protected void ModifyOrder(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(order);
+        RequireOwned(order, nameof(order));
         if (quantity is null && price is null && triggerPrice is null)
         {
             Log.LogWarning("ModifyOrder for {ClientOrderId} ignored: nothing to change", order.ClientOrderId);
@@ -352,6 +369,7 @@ public abstract class Strategy : RuntimeModule
     protected void CancelOrder(Order order, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(order);
+        RequireOwned(order, nameof(order));
         if (order.IsClosed || order.Status == OrderStatus.PendingCancel)
         {
             Log.LogWarning("Cannot cancel {ClientOrderId}: state {Status}", order.ClientOrderId, order.Status);
@@ -367,6 +385,12 @@ public abstract class Strategy : RuntimeModule
         if (orders.Count == 0)
         {
             return;
+        }
+
+        foreach (Order order in orders)
+        {
+            ArgumentNullException.ThrowIfNull(order);
+            RequireOwned(order, nameof(orders));
         }
 
         List<CancelOrder> cancels = new();
@@ -409,6 +433,7 @@ public abstract class Strategy : RuntimeModule
     protected void ClosePosition(Position position, ClientId? clientId = null, IReadOnlyList<string>? tags = null, bool reduceOnly = true, TimeInForce timeInForce = TimeInForce.Gtc)
     {
         ArgumentNullException.ThrowIfNull(position);
+        RequireOwned(position, nameof(position));
         if (position.IsClosed)
         {
             Log.LogWarning("Cannot close {PositionId}: already closed", position.Id);
@@ -438,6 +463,7 @@ public abstract class Strategy : RuntimeModule
     protected void QueryOrder(Order order, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(order);
+        RequireOwned(order, nameof(order));
         SendTradingCommand(new QueryOrder(ModuleHostId, StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, clientId, Guid.NewGuid(), Clock.Timestamp));
     }
 
