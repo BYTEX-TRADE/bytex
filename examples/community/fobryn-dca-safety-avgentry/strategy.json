@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fobryn-dca-safety-avgentry",
+  "name": "Safety-Order DCA Ladder + Average-Entry Re-Priced Trend",
+  "description": "Opens a base 12% long position when price trades above daily VWAP and HMA(34) with a positive Chande Momentum zero-line cross, arms a 2-step ATR-spaced post-only safety-order ladder (act.dca), and dynamically re-prices protective stops and profit targets from the updated average entry via risk.exit (anchor = averageEntry).",
+  "metadata": {
+    "tags": ["dca", "safety-orders", "average-entry", "vwap", "hma", "cmo", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "hmaPeriod", "type": "int", "label": "HMA period", "value": "34", "min": "10", "max": "120", "step": "1" },
+    { "name": "cmoPeriod", "type": "int", "label": "CMO period", "value": "14", "min": "5", "max": "40", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "baseAllocPct", "type": "decimal", "label": "Initial position size (% of free balance)", "value": "12", "min": "5", "max": "25", "step": "1" },
+    { "name": "safetyCount", "type": "int", "label": "Number of safety orders", "value": "2", "min": "1", "max": "5", "step": "1" },
+    { "name": "firstStepAtr", "type": "decimal", "label": "First safety step below entry (ATR)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop (ATR multiples)", "value": "5.0", "min": "2.0", "max": "10.0", "step": "0.5" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.4", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Post-loss cooldown bars", "value": "15", "min": "1", "max": "60", "step": "1" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "420", "min": "30", "max": "1440", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "vwap", "type": "ind.vwap" },
+    { "id": "hma", "type": "ind.hma", "params": { "period": { "$param": "hmaPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "cmoPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "zeroLine", "type": "ind.math", "params": { "op": "multiply", "value": "0" } },
+    { "id": "aboveVwap", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveHma", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cmoCrossUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "setupOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": { "$param": "baseAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "dca-base-entry"
+      }
+    },
+    {
+      "id": "safety",
+      "type": "act.dca",
+      "params": {
+        "count": { "$param": "safetyCount" },
+        "firstStep": { "unit": "atr", "value": { "$param": "firstStepAtr" } },
+        "stepScale": "1.5",
+        "volumeScale": "1.0",
+        "firstSize": "0.5",
+        "maxTotalSize": "0",
+        "tif": "gtc",
+        "postOnly": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1.2", "to": "breakeven", "value": "0.1" },
+        "anchor": "averageEntry",
+        "timeStopBars": { "$param": "timeStop" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "vwap:bars" },
+    { "from": "bars:bars", "to": "hma:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "zeroLine:a" },
+    { "from": "bars:close", "to": "aboveVwap:a" },
+    { "from": "vwap:value", "to": "aboveVwap:b" },
+    { "from": "bars:close", "to": "aboveHma:a" },
+    { "from": "hma:value", "to": "aboveHma:b" },
+    { "from": "cmo:value", "to": "cmoCrossUp:value" },
+    { "from": "zeroLine:value", "to": "cmoCrossUp:reference" },
+    { "from": "aboveVwap:out", "to": "setupOk:a" },
+    { "from": "aboveHma:out", "to": "setupOk:b" },
+    { "from": "cmoCrossUp:out", "to": "setupOk:c" },
+    { "from": "setupOk:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "buy:filled", "to": "safety:trigger" },
+    { "from": "buy:position", "to": "safety:position" },
+    { "from": "atr:value", "to": "safety:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
