@@ -304,4 +304,17 @@ public class CacheMarketDataTests
 
         Assert.Empty(cache.Instruments());
     }
+
+    [Fact]
+    public void Negative_index_lookups_return_null_for_quotes_trades_and_bars()
+    {
+        Cache cache = new();
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49990.00", "50010.00"));
+        cache.AddTradeTick(Trade(TestIds.BtcUsdt, "50000.00"));
+        cache.AddBar(MinuteBar(BtcMinute, "50000.00", 60));
+
+        Assert.Null(cache.QuoteTick(TestIds.BtcUsdt, -1));
+        Assert.Null(cache.TradeTick(TestIds.BtcUsdt, -1));
+        Assert.Null(cache.Bar(BtcMinute, -1));
+    }
 }
