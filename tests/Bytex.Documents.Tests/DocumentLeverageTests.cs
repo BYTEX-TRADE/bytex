@@ -185,4 +185,77 @@ public sealed class DocumentLeverageTests
         Assert.Single(positions);
         Assert.True(orders > 0, "nothing was sent");
     }
+
+    [Fact]
+    public void An_unready_earlier_venue_does_not_skip_checking_known_underleveraged_venues()
+    {
+        const string MultiVenueDocument = """
+            {
+              "schemaVersion": "2.0",
+              "id": "document-leverage-multi",
+              "name": "Multi-venue leverage check",
+              "instruments": [
+                { "ref": "unready", "marketKey": "bx-market:v2/OTHER/ETHUSDT-PERP" },
+                { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP" }
+              ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "account": { "leverage": 10 },
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "avg", "type": "ind.ema", "params": { "period": 3 } },
+                { "id": "gate", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "notional", "value": "10000000" } } }
+              ],
+              "edges": [
+                { "from": "bars:bars", "to": "avg:bars" },
+                { "from": "avg:value", "to": "gate:a" },
+                { "from": "gate:out", "to": "buy:trigger" }
+              ]
+            }
+            """;
+
+        StrategyDocument document = DocumentJson.Deserialize(MultiVenueDocument);
+        ValidationReport report = new DocumentValidator().Validate(document);
+        Assert.True(report.IsValid, string.Join("; ", report.Findings.Select(f => f.Code + " " + f.Message)));
+
+        Instrument traded = Perp();
+        CryptoPerpetual other = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ETHUSDT-PERP"), new Venue("OTHER")),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+        CandleSeries candleSeries = Fixtures.MinuteBars(traded);
+
+        using BacktestEngine engine = new(new BacktestEngineConfig { RunId = "document-leverage-multi" });
+        engine.AddInstrument(other);
+        engine.AddInstrument(traded);
+        // Only SIM has a cached account (granting 1x); OTHER has not reported an account yet.
+        engine.AddVenue(new SimulatedVenueConfig
+        {
+            Venue = Fixtures.Sim,
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(Balance, Currencies.USDT)],
+            DefaultLeverage = 1m,
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        engine.AddData(Fixtures.RandomWalkBars(traded, candleSeries, 40).Cast<IData>());
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = new StrategyId("Doc-001") });
+        engine.AddStrategy(strategy);
+        engine.Run();
+
+        BacktestResult result = engine.GetResult();
+        Assert.Equal(["Doc-001"], result.FaultedStrategies);
+        Assert.Empty(engine.TradingRuntime.Cache.Positions());
+        Assert.Equal(0, engine.TradingRuntime.Cache.Orders().Count);
+    }
 }
