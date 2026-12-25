@@ -33,16 +33,19 @@ internal sealed class ArchiveJournal(IObjectStore store)
             ArchiveCommit commit = JsonSerializer.Deserialize<ArchiveCommit>(store.ReadText(file.Key), Json)
                 ?? throw new InvalidDataException($"Empty manifest: {file.Key}");
             if (commit.Format != 2 || commit.Sequence < 0 || commit.Segments is null || commit.Replaces is null
-                || commit.Segments.Length == 0 || commit.Replaces.Distinct(StringComparer.Ordinal).Count() != commit.Replaces.Length)
+                || commit.Segments.Length == 0 || commit.Replaces.Distinct(StringComparer.Ordinal).Count() != commit.Replaces.Length
+                || (commit.SourceHash is not null && (commit.SourceHash.Length != 64 || !commit.SourceHash.All(Uri.IsHexDigit))))
             {
                 throw new InvalidDataException($"Invalid manifest: {file.Key}");
             }
+            HashSet<string> segmentKeys = new(StringComparer.Ordinal);
             for (int i = 0; i < commit.Segments.Length; i++)
             {
                 ArchiveSegment segment = commit.Segments[i]
                     ?? throw new InvalidDataException($"Null segment metadata: {file.Key}");
                 ValidateObjectKey(prefix, segment.ObjectKey);
-                if (segment.Start > segment.End || segment.Rows is < 1 or > MarketArchive.MaxRowsPerFile
+                if (!segmentKeys.Add(segment.ObjectKey)
+                    || segment.Start > segment.End || segment.Rows is < 1 or > MarketArchive.MaxRowsPerFile
                     || segment.Bytes < 1 || segment.Ordinal != i || segment.Sha256 is null
                     || segment.Sha256.Length != 64 || !segment.Sha256.All(Uri.IsHexDigit))
                 {
