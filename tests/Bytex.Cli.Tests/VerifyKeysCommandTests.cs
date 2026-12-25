@@ -753,4 +753,34 @@ public sealed class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Theory]
+    [InlineData("BYBIT")]
+    [InlineData("KUCOIN")]
+    [InlineData("OKX")]
+    public async Task Secondary_account_probe_http_errors_degrade_to_warn_for_valid_Bybit_KuCoin_and_OKX_keys(string venue)
+    {
+        string env = venue switch
+        {
+            "BYBIT" => BybitEnv,
+            "KUCOIN" => KucoinEnv,
+            _ => $"OKX_API_KEY={Key}\nOKX_API_SECRET={Secret}\nOKX_API_PASSPHRASE=open-sesame\n",
+        };
+        const string okxConfig = """{"code":"0","msg":"","data":[{"uid":"44705892343619584","acctLv":"2","posMode":"net_mode","ip":"203.0.113.7","perm":"read_only,trade"}]}""";
+
+        Run run = await VerifyAsync(venue, env, r => r.Path switch
+        {
+            "/v5/user/query-api" => StubResponse.Json(BybitKeyInfo()),
+            "/api/v1/user/api-key" => StubResponse.Json(KucoinKeyInfo()),
+            "/api/v5/account/config" => StubResponse.Json(okxConfig),
+            "/v5/account/wallet-balance" or "/api/v1/accounts" or "/api/v5/account/balance" => StubResponse.Error(400, "<html>gateway error</html>"),
+            _ => StubResponse.Error(404, "{}"),
+        });
+
+        Assert.Equal(0, run.Cli.ExitCode);
+        Assert.True(run.Json.GetProperty("ok").GetBoolean());
+        Assert.True(Fact(run.Json, "keyAccepted"));
+        Assert.Contains(run.Json.GetProperty("checks").EnumerateArray(),
+            c => c.GetProperty("name").GetString() == "account" && c.GetProperty("status").GetString() == "warn");
+    }
 }
