@@ -140,4 +140,16 @@ public class SchemaTests
     {
         Assert.Throws<JsonException>(() => DocumentJson.Deserialize("null"));
     }
+
+    [Fact]
+    public void Uninitialized_param_value_and_overflowing_json_numbers_fail_cleanly()
+    {
+        ParamValue uninitialized = default;
+
+        Assert.Equal(string.Empty, uninitialized.ToString());
+        Assert.Throws<InvalidOperationException>(() => uninitialized.Resolve(new Dictionary<string, decimal>()));
+        Assert.Throws<ArgumentNullException>(() => new ParamValue("fast").Resolve(null!));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(uninitialized));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ParamValue>("1e40"));
+    }
 }
