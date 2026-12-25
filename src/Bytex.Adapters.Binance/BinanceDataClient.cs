@@ -412,11 +412,13 @@ public sealed class BinanceDataClient : DataClientBase
         ulong orderId = 0;
         foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
         {
+            if (level[0].DecValue() <= 0m) { continue; }
             deltas.Add(Delta(instrument, OrderSide.Buy, level, sequence, eventTime, ++orderId));
         }
 
         foreach (JsonElement level in d.GetProperty("a").EnumerateArray())
         {
+            if (level[0].DecValue() <= 0m) { continue; }
             deltas.Add(Delta(instrument, OrderSide.Sell, level, sequence, eventTime, ++orderId));
         }
 
@@ -508,12 +510,18 @@ public sealed class BinanceDataClient : DataClientBase
         ulong orderId = 0;
         foreach (JsonElement level in root.GetProperty("bids").EnumerateArray())
         {
-            deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Buy, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(level[1].DecValue()), ++orderId), RecordFlags.None, sequence, now, now));
+            decimal price = level[0].DecValue();
+            decimal size = level[1].DecValue();
+            if (price <= 0m || size <= 0m) { continue; }
+            deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Buy, instrument.MakePrice(price), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, now, now));
         }
 
         foreach (JsonElement level in root.GetProperty("asks").EnumerateArray())
         {
-            deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Sell, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(level[1].DecValue()), ++orderId), RecordFlags.None, sequence, now, now));
+            decimal price = level[0].DecValue();
+            decimal size = level[1].DecValue();
+            if (price <= 0m || size <= 0m) { continue; }
+            deltas.Add(new OrderBookDelta(marketKey, BookAction.Add, new BookOrder(OrderSide.Sell, instrument.MakePrice(price), instrument.MakeQuantity(size), ++orderId), RecordFlags.None, sequence, now, now));
         }
 
         lock (_subscriptions)
