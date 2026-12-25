@@ -163,4 +163,25 @@ public sealed class MarginModelAgreementTests
         // The same position the tiered run margins at 37 500: one rate for any size is the whole difference.
         Assert.Equal(new Money(7_500m, Currencies.USDT), Assert.Single(account.Margins.Values).Initial);
     }
+
+    [Fact]
+    public void Margin_model_config_rejects_tiers_on_rate_and_null_tiers_on_tiered()
+    {
+        MarginModelConfig conflicting = new()
+        {
+            Kind = MarginModelConfig.Rate,
+            Tiers = [new MarginTierConfig(0m, 0.1m, 0.05m)],
+        };
+        Assert.Throws<InvalidOperationException>(() => conflicting.Build());
+
+        Assert.Throws<ArgumentException>(() => new MarginModelConfig { Kind = MarginModelConfig.Tiered, Tiers = null! }.Build());
+        Assert.Throws<ArgumentException>(() => new MarginModelConfig { Kind = MarginModelConfig.Tiered, Tiers = [null!] }.Build());
+
+        Assert.Same(RateMarginModel.Default, new MarginModelConfig { Kind = MarginModelConfig.Rate }.Build());
+        Assert.IsType<TieredMarginModel>(new MarginModelConfig
+        {
+            Kind = MarginModelConfig.Tiered,
+            Tiers = [new MarginTierConfig(0m, 0.05m, 0.025m)],
+        }.Build());
+    }
 }
