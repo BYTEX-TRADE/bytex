@@ -438,6 +438,25 @@ public class PluginRegistryTests
         Assert.True(imported.Validate(wrong with { Name = typeof(ProbeRuntimeModule).AssemblyQualifiedName! }).IsValid);
     }
 
+    private sealed class GenericPlugin<T> : IPlugin
+    {
+        public string Id => "generic";
+        public string Version => "1.0.0";
+
+        public void Register(IPluginRegistry registry)
+        {
+        }
+    }
+
+    [Fact]
+    public void Discovery_ignores_open_generic_plugins_and_keeps_concrete_entries()
+    {
+        var plugins = PluginLoader.FindPlugins(typeof(SamplePlugin).Assembly);
+
+        Assert.Contains(plugins, plugin => plugin is SamplePlugin);
+        Assert.DoesNotContain(plugins, plugin => plugin.GetType().ContainsGenericParameters);
+    }
+
     private sealed class ParameterlessStrategy : Strategy
     {
         public ParameterlessStrategy()

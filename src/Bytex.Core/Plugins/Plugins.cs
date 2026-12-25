@@ -468,7 +468,8 @@ public static class PluginLoader
         List<IPlugin> plugins = new();
         foreach (Type type in assembly.GetTypes())
         {
-            if (typeof(IPlugin).IsAssignableFrom(type) && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) is not null)
+            if (typeof(IPlugin).IsAssignableFrom(type) && !type.IsAbstract && !type.ContainsGenericParameters
+                && type.GetConstructor(Type.EmptyTypes) is not null)
             {
                 plugins.Add((IPlugin)Activator.CreateInstance(type)!);
             }
