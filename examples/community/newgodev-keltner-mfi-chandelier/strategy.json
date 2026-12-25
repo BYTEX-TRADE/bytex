@@ -1,0 +1,736 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-keltner-mfi-chandelier",
+  "name": "Keltner-Channel & Money-Flow-Index Breakout with Chandelier Exit (2-Phase Pure Document v2.0)",
+  "description": "Long-only 2-phase finite-state-machine trend-breakout strategy (scan -> manage) in pure BYTEX Strategy Document v2.0. Detects volatility-normalized Keltner Channel upper breakouts (ind.keltner(20, 1.75, 14)) constrained strictly inside a +2.0x ATR anti-chase expansion sleeve via cond.inBand above golden-aligned dual-EMA macro structure (EMA(50) > EMA(200), close > EMA(200), and rising 18-bar EMA(200) slope). Confirms breakouts with Money Flow Index volume-weighted buying conviction (55 <= MFI(14) <= 85, rejecting both weak volume and parabolic blow-off climaxes) and directional trend power (ADX(14) >= 18 with +DI > -DI) held across 2 consecutive 4-hour closes via cond.holdFor. Sizes positions by volatility-normalized riskPercent (2.5% risked to a 3.0x ATR initial stop, capped at 90% balance) behind dailyLoss (5%), post-loss cooldown (6 bars), and maxPositions (1) circuit breakers. Manages open positions using Chuck LeBeau's native Chandelier Exit via flow.latch-armed act.trail anchored 4.5x ATR below the rolling 22-bar highest high (level.range(22, excludeCurrent: false):high) once profit reaches +1.0R, locks fee-buffered breakeven (1.005x avgEntry) at +2.0R via cond.once + act.moveStop, and flattens via act.close on a 4-bar confirmed breakdown below EMA(200) with MFI distribution (< 40).",
+  "metadata": {
+    "tags": [
+      "keltner-channel",
+      "mfi",
+      "money-flow-index",
+      "chandelier-exit",
+      "adx",
+      "dual-ema",
+      "breakout",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "trending-breakout",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastEmaPeriod",
+      "type": "int",
+      "label": "Medium-term trend EMA period (4h bars)",
+      "value": "50",
+      "min": "15",
+      "max": "150",
+      "step": "5"
+    },
+    {
+      "name": "slowEmaPeriod",
+      "type": "int",
+      "label": "Macro trend EMA floor period (4h bars)",
+      "value": "200",
+      "min": "60",
+      "max": "500",
+      "step": "10"
+    },
+    {
+      "name": "macroSlopeBars",
+      "type": "int",
+      "label": "Macro EMA slope lookback (4h bars)",
+      "value": "18",
+      "min": "3",
+      "max": "60",
+      "step": "3"
+    },
+    {
+      "name": "keltnerPeriod",
+      "type": "int",
+      "label": "Keltner Channel EMA midline period",
+      "value": "20",
+      "min": "10",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "keltnerMult",
+      "type": "decimal",
+      "label": "Keltner Channel upper breakout ATR multiple",
+      "value": "1.75",
+      "min": "0.75",
+      "max": "3.5",
+      "step": "0.25"
+    },
+    {
+      "name": "chaseCapAtr",
+      "type": "decimal",
+      "label": "Anti-chase breakout sleeve width above upper Keltner (ATR)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "Money Flow Index period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "mfiMinEntry",
+      "type": "decimal",
+      "label": "Minimum MFI volume-weighted buying conviction",
+      "value": "55",
+      "min": "40",
+      "max": "75",
+      "step": "5"
+    },
+    {
+      "name": "mfiMaxEntry",
+      "type": "decimal",
+      "label": "Maximum MFI anti-climax exhaustion cap",
+      "value": "85",
+      "min": "70",
+      "max": "98",
+      "step": "1"
+    },
+    {
+      "name": "mfiDistExit",
+      "type": "decimal",
+      "label": "Maximum MFI threshold confirming distribution exit",
+      "value": "40",
+      "min": "15",
+      "max": "55",
+      "step": "5"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX directional strength period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX trend expansion threshold",
+      "value": "18",
+      "min": "10",
+      "max": "40",
+      "step": "2"
+    },
+    {
+      "name": "confirmHoldBars",
+      "type": "int",
+      "label": "Consecutive confirmation bars before breakout entry",
+      "value": "2",
+      "min": "1",
+      "max": "10",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial protective stop distance (ATR multiple)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Arm Chandelier Exit trail after profit (R)",
+      "value": "1.0",
+      "min": "0.25",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "chandelierLookback",
+      "type": "int",
+      "label": "Chandelier Exit rolling highest-high lookback (4h bars)",
+      "value": "22",
+      "min": "10",
+      "max": "60",
+      "step": "2"
+    },
+    {
+      "name": "chandelierAtrMult",
+      "type": "decimal",
+      "label": "Chandelier Exit stop offset below highest high (ATR)",
+      "value": "4.5",
+      "min": "2.0",
+      "max": "7.0",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": { "$param": "fastEmaPeriod" }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": { "$param": "slowEmaPeriod" }
+      }
+    },
+    {
+      "id": "emaSlowSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": { "$param": "macroSlopeBars" },
+        "percent": true
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": { "$param": "keltnerPeriod" },
+        "k": { "$param": "keltnerMult" },
+        "atrPeriod": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": { "$param": "mfiPeriod" }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": { "$param": "adxPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "chandelierRange",
+      "type": "level.range",
+      "params": {
+        "lookback": { "$param": "chandelierLookback" },
+        "excludeCurrent": false
+      }
+    },
+    {
+      "id": "chaseOffset",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "chaseCapAtr" }
+      }
+    },
+    {
+      "id": "chaseCeiling",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrMult" }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "aboveSlowEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "emaGoldenAlign",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "slowEmaRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "macroBullGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "inBreakoutSleeve",
+      "type": "cond.inBand",
+      "params": {
+        "inclusive": false
+      }
+    },
+    {
+      "id": "keltnerReadyGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "mfiConviction",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "mfiMinEntry" }
+      }
+    },
+    {
+      "id": "mfiNotClimax",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": { "$param": "mfiMaxEntry" }
+      }
+    },
+    {
+      "id": "adxExpanding",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "adxMin" }
+      }
+    },
+    {
+      "id": "diBullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "flowMomentumGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "rawBreakout",
+      "type": "cond.all"
+    },
+    {
+      "id": "breakoutConfirmed",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": { "$param": "confirmHoldBars" }
+      }
+    },
+    {
+      "id": "breakoutEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "KELTNER_MFI_BREAKOUT_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "trailAfterR" }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "chandelierTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": { "$param": "chandelierAtrMult" }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "beLockR" }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "belowSlowEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "mfiDistribution",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": { "$param": "mfiDistExit" }
+      }
+    },
+    {
+      "id": "regimeBreak",
+      "type": "cond.all"
+    },
+    {
+      "id": "regimeBreakHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 4
+      }
+    },
+    {
+      "id": "regimeExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaFast:bars" },
+    { "from": "bars:bars", "to": "emaSlow:bars" },
+    { "from": "emaSlow:value", "to": "emaSlowSlope:value" },
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "chandelierRange:bars" },
+
+    { "from": "atr:value", "to": "chaseOffset:a" },
+    { "from": "keltner:upper", "to": "chaseCeiling:a" },
+    { "from": "chaseOffset:value", "to": "chaseCeiling:b" },
+
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "pos:avgEntry", "to": "breakevenPx:a" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "bars:close", "to": "aboveSlowEma:a" },
+    { "from": "emaSlow:value", "to": "aboveSlowEma:b" },
+    { "from": "emaFast:value", "to": "emaGoldenAlign:a" },
+    { "from": "emaSlow:value", "to": "emaGoldenAlign:b" },
+    { "from": "emaSlowSlope:value", "to": "slowEmaRising:a" },
+    { "from": "aboveSlowEma:out", "to": "macroBullGate:a" },
+    { "from": "emaGoldenAlign:out", "to": "macroBullGate:b" },
+    { "from": "slowEmaRising:out", "to": "macroBullGate:c" },
+    { "from": "emaSlowSlope:ready", "to": "macroBullGate:d" },
+
+    { "from": "bars:close", "to": "inBreakoutSleeve:value" },
+    { "from": "keltner:upper", "to": "inBreakoutSleeve:lower" },
+    { "from": "chaseCeiling:value", "to": "inBreakoutSleeve:upper" },
+    { "from": "inBreakoutSleeve:out", "to": "keltnerReadyGate:a" },
+    { "from": "keltner:ready", "to": "keltnerReadyGate:b" },
+    { "from": "chandelierRange:ready", "to": "keltnerReadyGate:c" },
+    { "from": "adx:ready", "to": "keltnerReadyGate:d" },
+
+    { "from": "mfi:value", "to": "mfiConviction:a" },
+    { "from": "mfi:value", "to": "mfiNotClimax:a" },
+    { "from": "adx:value", "to": "adxExpanding:a" },
+    { "from": "adx:plusDi", "to": "diBullish:a" },
+    { "from": "adx:minusDi", "to": "diBullish:b" },
+    { "from": "mfiConviction:out", "to": "flowMomentumGate:a" },
+    { "from": "mfiNotClimax:out", "to": "flowMomentumGate:b" },
+    { "from": "adxExpanding:out", "to": "flowMomentumGate:c" },
+    { "from": "diBullish:out", "to": "flowMomentumGate:d" },
+
+    { "from": "macroBullGate:out", "to": "rawBreakout:a" },
+    { "from": "keltnerReadyGate:out", "to": "rawBreakout:b" },
+    { "from": "flowMomentumGate:out", "to": "rawBreakout:c" },
+    { "from": "rawBreakout:out", "to": "breakoutConfirmed:in" },
+    { "from": "breakoutConfirmed:out", "to": "breakoutEntry:a" },
+    { "from": "riskOk:out", "to": "breakoutEntry:b" },
+
+    { "from": "breakoutEntry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "trailArmed:a" },
+    { "from": "trailArmed:out", "to": "trailLatch:set" },
+    { "from": "trailLatch:out", "to": "chandelierTrail:enable" },
+    { "from": "chandelierRange:high", "to": "chandelierTrail:reference" },
+    { "from": "atr:value", "to": "chandelierTrail:atr" },
+
+    { "from": "protect:rMultiple", "to": "beReached:a" },
+    { "from": "beReached:out", "to": "beOnce:in" },
+    { "from": "beOnce:out", "to": "moveStopBe:trigger" },
+    { "from": "breakevenPx:value", "to": "moveStopBe:price" },
+
+    { "from": "bars:close", "to": "belowSlowEma:a" },
+    { "from": "emaSlow:value", "to": "belowSlowEma:b" },
+    { "from": "mfi:value", "to": "mfiDistribution:a" },
+    { "from": "belowSlowEma:out", "to": "regimeBreak:a" },
+    { "from": "mfiDistribution:out", "to": "regimeBreak:b" },
+    { "from": "regimeBreak:out", "to": "regimeBreakHeld:in" },
+    { "from": "regimeBreakHeld:out", "to": "regimeExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for confirmed Keltner expansion & MFI-ADX breakout",
+      "nodes": [
+        "aboveSlowEma",
+        "emaGoldenAlign",
+        "slowEmaRising",
+        "macroBullGate",
+        "inBreakoutSleeve",
+        "keltnerReadyGate",
+        "mfiConviction",
+        "mfiNotClimax",
+        "adxExpanding",
+        "diBullish",
+        "flowMomentumGate",
+        "rawBreakout",
+        "breakoutConfirmed",
+        "breakoutEntry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage Chandelier Exit trail, breakeven lock & distribution breakdown exit",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "chandelierTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "belowSlowEma",
+        "mfiDistribution",
+        "regimeBreak",
+        "regimeBreakHeld",
+        "regimeExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
