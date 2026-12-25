@@ -337,10 +337,21 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        string code = root.Str("code");
+        if (code.Length > 0 && code != OkxVenue.Ok)
+        {
+            Log.LogWarning("OKX private stream login failed {Code}: {Message}", code, root.Str("msg"));
+            return;
+        }
+
         // The orders and positions channels are per market and the balance channel is account-wide, which is why one
-        // of the three subscriptions carries no instType at all.
+        // of the three subscriptions carries no instType at all. Cash spot has no positions channel on OKX.
         _ws?.SendText(OkxStream.SubscribePrivate(ChannelOrders, _http.InstType));
-        _ws?.SendText(OkxStream.SubscribePrivate(ChannelPositions, _http.InstType));
+        if (!IsSpot)
+        {
+            _ws?.SendText(OkxStream.SubscribePrivate(ChannelPositions, _http.InstType));
+        }
+
         _ws?.SendText(OkxStream.SubscribePrivate(ChannelAccount, null));
     }
 
