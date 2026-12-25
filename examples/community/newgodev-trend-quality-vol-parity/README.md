@@ -149,3 +149,9 @@ dotnet run --project ../../../src/Bytex.Cli -c Release -- --plugins ./plugin_onl
 ```
 
 AI disclosure: AI tools assisted with implementation, research scripting, documentation, and verification; all unit tests, determinism checks, and backtests were executed locally on BYTEX Engine `v1.0.1` (`main` `0cc833da`, `.NET 10.0.405`).
+
+---
+
+### Provenance & Verification Notes
+
+- **Committed LF `result.json` SHA-256:** `d002001bcf01633c2644b0240261dc37eedb5003ab8c143c6f7a833e7cee5fad`
