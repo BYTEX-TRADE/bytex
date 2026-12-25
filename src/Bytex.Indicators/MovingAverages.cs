@@ -153,39 +153,49 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
 /// </summary>
 public sealed class TripleExponentialMovingAverage : MovingAverage
 {
-    private readonly ExponentialMovingAverage _ema1;
-    private readonly ExponentialMovingAverage _ema2;
-    private readonly ExponentialMovingAverage _ema3;
+    private readonly decimal _alpha;
+    private decimal _ema1;
+    private decimal _ema2;
+    private decimal _ema3;
 
     public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
         : base("TEMA", period, priceType)
     {
-        _ema1 = new ExponentialMovingAverage(period);
-        _ema2 = new ExponentialMovingAverage(period);
-        _ema3 = new ExponentialMovingAverage(period);
+        _alpha = 2m / (period + 1m);
     }
 
     public override void UpdateRaw(decimal value)
     {
-        _ema1.UpdateRaw(value);
-        _ema2.UpdateRaw(_ema1.Value);
-        _ema3.UpdateRaw(_ema2.Value);
+        // Evaluate all three EMA stages and the stepped combination into locals before committing
+        // so an OverflowException leaves internal stage values and metadata completely unchanged.
+        decimal ema1 = !HasInputs ? value : Smooth(_ema1, value);
+        decimal ema2 = !HasInputs ? ema1 : Smooth(_ema2, ema1);
+        decimal ema3 = !HasInputs ? ema2 : Smooth(_ema3, ema2);
+
         // Equivalent to 3 * EMA1 - 3 * EMA2 + EMA3, arranged as EMA3 + 3 * (EMA1 - EMA2) via
         // repeated addition of the stage difference so large representable prices do not overflow 3m * EMA1.
-        decimal step = _ema1.Value - _ema2.Value;
-        Value = _ema3.Value + step + step + step;
+        decimal step = ema1 - ema2;
+        decimal next = ema3 + step + step + step;
+
+        _ema1 = ema1;
+        _ema2 = ema2;
+        _ema3 = ema3;
+        Value = next;
         HasInputs = true;
         Count++;
-        IsInitialized = _ema3.IsInitialized;
+        IsInitialized = Count >= Period;
     }
 
     public override void Reset()
     {
         base.Reset();
-        _ema1.Reset();
-        _ema2.Reset();
-        _ema3.Reset();
+        _ema1 = 0m;
+        _ema2 = 0m;
+        _ema3 = 0m;
     }
+
+    private decimal Smooth(decimal previous, decimal input) =>
+        input == previous ? previous : _alpha * input + (1m - _alpha) * previous;
 }
 
 public sealed class HullMovingAverage : MovingAverage

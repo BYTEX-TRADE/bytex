@@ -394,6 +394,48 @@ public class TripleExponentialMovingAverageTests
     }
 
     [Fact]
+    public void Overflow_during_update_leaves_all_stages_and_metadata_unchanged()
+    {
+        // Period 4 (alpha = 0.4): [0, ±7.8e28] lands on Value = ±6.1152e28 (Count = 2, not initialized).
+        // A second ±7.8e28 keeps all three stages representable (±5.088e28, ±2.784e28, ±1.41312e28)
+        // while the stepped TEMA overshoot (±8.13696e28) exceeds decimal.MaxValue.
+        // Throwing must leave Value, Count, HasInputs, IsInitialized, and all three hidden EMA stages
+        // identical to a clean twin that never saw the overflowing input.
+        foreach (decimal sign in new[] { 1m, -1m })
+        {
+            TripleExponentialMovingAverage tema = new(4);
+            TripleExponentialMovingAverage reference = new(4);
+
+            tema.UpdateRaw(0m);
+            reference.UpdateRaw(0m);
+            tema.UpdateRaw(sign * 7.8e28m);
+            reference.UpdateRaw(sign * 7.8e28m);
+            Assert.Equal(sign * 6.1152e28m, tema.Value);
+
+            Assert.Throws<OverflowException>(() => tema.UpdateRaw(sign * 7.8e28m));
+            Assert.Equal(reference.Value, tema.Value);
+            Assert.Equal(2, tema.Count);
+            Assert.True(tema.HasInputs);
+            Assert.False(tema.IsInitialized);
+
+            // Subsequent valid inputs must match the clean twin exactly and initialize on input #4.
+            tema.UpdateRaw(sign * 2e28m);
+            reference.UpdateRaw(sign * 2e28m);
+            Assert.Equal(sign * 3.58976e28m, tema.Value);
+            Assert.Equal(reference.Value, tema.Value);
+            Assert.Equal(3, tema.Count);
+            Assert.False(tema.IsInitialized);
+
+            tema.UpdateRaw(sign * 1e28m);
+            reference.UpdateRaw(sign * 1e28m);
+            Assert.Equal(sign * 1.706752e28m, tema.Value);
+            Assert.Equal(reference.Value, tema.Value);
+            Assert.Equal(4, tema.Count);
+            Assert.True(tema.IsInitialized);
+        }
+    }
+
+    [Fact]
     public void Largest_valid_period_does_not_overflow_and_advances()
     {
         TripleExponentialMovingAverage tema = new(int.MaxValue);
