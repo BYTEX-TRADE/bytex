@@ -754,6 +754,13 @@ public static class HyperliquidSigner
         }
         else
         {
+            if (vaultAddress.Length != Secp256k1.AddressSize)
+            {
+                throw new ArgumentException(
+                    $"A Hyperliquid vault address must be {Secp256k1.AddressSize} bytes, not {vaultAddress.Length}.",
+                    nameof(vaultAddress));
+            }
+
             data.Add(0x01);
             data.AddRange(vaultAddress);
         }
