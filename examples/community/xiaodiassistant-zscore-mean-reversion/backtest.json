@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "xiaod-zscore-mean-reversion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "xiaod-zscore-mean-reversion",
+      "payload": {
+        "documentPath": "examples/community/xiaod-zscore-mean-reversion/strategy.json",
+        "strategyId": "xiaod-zscore-mean-reversion-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
