@@ -91,19 +91,19 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<string> topics;
+                lock (_gate)
+                {
+                    topics = _topics.ToList();
+                }
+
+                foreach (string topic in topics)
+                {
+                    _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+                }
+
                 if (isReconnect)
                 {
-                    List<string> topics;
-                    lock (_gate)
-                    {
-                        topics = _topics.ToList();
-                    }
-
-                    foreach (string topic in topics)
-                    {
-                        _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
-                    }
-
                     NotifyConnected();
                 }
 

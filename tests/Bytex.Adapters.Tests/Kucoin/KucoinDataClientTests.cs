@@ -143,6 +143,67 @@ public sealed class KucoinDataClientTests
     }
 
     [Fact]
+    public async Task Reopening_spot_after_disconnect_fetches_a_new_token_and_replays_active_topics()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession reopened = await rig.Server.NextSessionAsync();
+
+        Assert.Contains("token=public-token-2", reopened.RawQuery, StringComparison.Ordinal);
+        using JsonDocument again = JsonDocument.Parse(await reopened.ReceiveTextAsync(Wait.Timeout));
+        Assert.Equal(("subscribe", "/market/match:BTC-USDT"), (again.RootElement.GetProperty("type").GetString(), again.RootElement.GetProperty("topic").GetString()));
+    }
+
+    [Fact]
+    public async Task Reopening_futures_after_disconnect_fetches_a_new_token_and_replays_active_topics()
+    {
+        int tokens = 0;
+        LoopbackServer? server = null;
+        Routes routes = new Routes()
+            .On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts)
+            .On("POST", "/api/v1/bullet-public", _ => StubResponse.Json(KucoinPayloads.Bullet(server!.WsBase, "futures-token-" + (++tokens))));
+        server = new LoopbackServer(routes.Handle);
+        using TestTradingRuntime tradingRuntime = new();
+        KucoinFuturesDataClient client = new(new ClientId("KUCOIN"), new KucoinDataClientConfig
+        {
+            ProductType = KucoinProductType.Futures,
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+        RecordingDataSink sink = new();
+        client.AttachSink(sink);
+        try
+        {
+            await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession first = await server.NextSessionAsync();
+            await first.SendTextAsync(KucoinPayloads.Welcome);
+
+            MarketKey perp = MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP");
+            await client.SubscribeAsync(Commands.Trades(perp), CancellationToken.None);
+            using JsonDocument sub = JsonDocument.Parse(await first.ReceiveTextAsync(Wait.Timeout));
+            Assert.Equal("/contractMarket/execution:XBTUSDTM", sub.RootElement.GetProperty("topic").GetString());
+
+            await client.DisconnectAsync(CancellationToken.None);
+            await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession reopened = await server.NextSessionAsync();
+
+            Assert.Contains("token=futures-token-2", reopened.RawQuery, StringComparison.Ordinal);
+            using JsonDocument again = JsonDocument.Parse(await reopened.ReceiveTextAsync(Wait.Timeout));
+            Assert.Equal(("subscribe", "/contractMarket/execution:XBTUSDTM"), (again.RootElement.GetProperty("type").GetString(), again.RootElement.GetProperty("topic").GetString()));
+        }
+        finally
+        {
+            await client.DisconnectAsync(CancellationToken.None);
+            client.Dispose();
+            await server.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Subscriptions_use_the_documented_topics_as_public_channels()
     {
         await using Rig rig = await new Rig().ConnectAsync();
