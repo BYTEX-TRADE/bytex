@@ -260,4 +260,12 @@ public sealed class ExecutionBudgetTests
             .Quote(1400, 99m, 99.49m, size: 1m).Run();
         Assert.Equal(5m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastQty.Value);
     }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(1.01)]
+    public void Bar_volume_share_outside_zero_to_one_is_refused(decimal share)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => SimHarness.Perp(new SimOptions { BarVolumeShare = share }));
+    }
 }
