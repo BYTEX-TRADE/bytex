@@ -141,6 +141,27 @@ public sealed class StorageValidationTests
         Assert.Empty(bus.Topics);
     }
 
+    [Theory]
+    [InlineData(" data.quotes")]
+    [InlineData("data.quotes ")]
+    [InlineData("data quotes")]
+    [InlineData("events\n")]
+    [InlineData("events\u0000")]
+    public async Task Stream_topics_with_whitespace_or_control_chars_and_blank_connection_are_rejected(string badTopic)
+    {
+        MessageBus bus = new(new ModuleHostId("TESTER-001"));
+        RedisBusStreamConfig config = new() { ModuleHostId = "node", Topics = ["events", badTopic] };
+        Assert.Throws<ArgumentException>(() => new RedisBusStream(config, bus, new MemoryRedisStore()));
+        Assert.Throws<ArgumentException>(() => new RedisBusStream(
+            new RedisBusStreamConfig { ModuleHostId = "node", ConnectionString = "   ", Topics = ["events"] }, bus, new MemoryRedisStore()));
+        Assert.Empty(bus.Topics);
+
+        await using RedisBusStream valid = new(
+            new RedisBusStreamConfig { ModuleHostId = "node", Topics = ["data.bars.bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider"] },
+            bus, new MemoryRedisStore());
+        Assert.Single(bus.Topics);
+    }
+
     private sealed class Connection : IDisposable
     {
         public bool Disposed { get; private set; }
