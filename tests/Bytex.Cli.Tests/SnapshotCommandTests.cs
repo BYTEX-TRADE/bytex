@@ -97,6 +97,32 @@ public sealed class SnapshotCommandTests
     }
 
     [Fact]
+    public async Task Bar_reads_leave_out_forming_revisions()
+    {
+        using TempDirectory temp = new();
+        string source = temp.Combine("source"), snapshot = temp.Combine("snapshot");
+        MarketArchive catalog = new(source);
+        // Minute 3 is still forming: the venue's update at 00:02:30 is a revision, not a closed candle.
+        Price forming = new(150m, 2);
+        Bar revision = new(CandleSeries.Parse(Series), forming, forming, forming, forming, new Quantity(1m, 2),
+            new UnixNanos(3 * UnixNanos.NanosPerMinute), new UnixNanos(2 * UnixNanos.NanosPerMinute + 30 * UnixNanos.NanosPerSecond), IsRevision: true);
+        await catalog.WriteBarsAsync([Candle(1), Candle(2), revision]);
+        string revisionId = await ArchiveSnapshot.CreateAsync(source, snapshot);
+        string[] options = ["catalog", "bars", "--path", snapshot, "--revision", revisionId, "--series", Series];
+
+        CliResult summary = await CliRunner.RunAsync([.. options, "--summary"]);
+        Assert.True(summary.ExitCode == 0, summary.AllOutput);
+        using var window = JsonDocument.Parse(summary.StdOut);
+        Assert.Equal(2, window.RootElement.GetProperty("count").GetInt64());
+        Assert.Equal(102m, window.RootElement.GetProperty("last").GetProperty("close").GetDecimal());
+
+        CliResult latest = await CliRunner.RunAsync([.. options, "--limit", "1"]);
+        Assert.True(latest.ExitCode == 0, latest.AllOutput);
+        using var page = JsonDocument.Parse(latest.StdOut);
+        Assert.Equal(102m, Assert.Single(page.RootElement.EnumerateArray()).GetProperty("close").GetDecimal());
+    }
+
+    [Fact]
     public async Task Reads_reject_unpinned_catalogs_wrong_revisions_and_changed_data()
     {
         using TempDirectory temp = new();
