@@ -253,6 +253,25 @@ public sealed class KucoinFuturesTests
     // ----- candles -----
 
     [Fact]
+    public async Task Xbt_history_rejects_a_different_contract_before_converting_lots()
+    {
+        const long startMs = 1_758_441_600_000L;
+        const string path = "/api/v1/kline/query";
+        var routes = Contracts().On("GET", path, KucoinPayloads.FuturesCandles(
+            KucoinPayloads.FuturesCandle(startMs, "100.1", "400.4", "10.2", "250.5", "4000")));
+        await using LoopbackServer server = new(routes.Handle);
+        var provider = await LoadedAsync(server);
+        Instrument doge = provider.Find(MarketKey.Parse("bx-market:v2/KUCOIN/DOGEUSDT-PERP"))!;
+        UnixNanos open = UnixNanos.FromMilliseconds(startMs);
+        using var http = Http(server);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            KucoinHistory.FetchBarsAsync(http, doge, _candleSeries, open, open, null, new UnixNanos(open.Value + Minute)));
+
+        Assert.Empty(server.RequestsTo(path));
+    }
+
+    [Fact]
     public async Task A_candle_row_is_read_in_the_futures_order_not_the_spot_one()
     {
         // The single most dangerous difference on this venue. Futures is [start, open, HIGH, LOW, close, volume] and
