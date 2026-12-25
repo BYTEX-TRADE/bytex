@@ -277,4 +277,25 @@ public sealed class QueuePositionTests
         Assert.Equal(0m, sim.Exchange.SizeAhead(order!));
         Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
     }
+
+    [Fact]
+    public void A_quote_that_shrinks_the_touch_advances_the_queue_without_clearing_deeper_levels()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        decimal? afterBetterBid = null;
+        decimal? afterShrunkTouch = null;
+        sim.BookDepth(1000, bid: 99.99m, ask: 100.00m, size: 6m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(99.99m))))
+            .Quote(2000, 100.05m, 100.10m, size: 1m)
+            .At(2500, _ => afterBetterBid = sim.Exchange.SizeAhead(order!))
+            .Quote(3000, 99.99m, 100.00m, size: 2m)
+            .At(3500, _ => afterShrunkTouch = sim.Exchange.SizeAhead(order!))
+            .Trade(4000, 99.99m, size: 3m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(6m, afterBetterBid);
+        Assert.Equal(2m, afterShrunkTouch);
+        Assert.Equal(1m, Assert.Single(sim.Fills(order!)).LastQty.Value);
+    }
 }
