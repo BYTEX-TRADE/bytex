@@ -45,6 +45,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     private readonly InstrumentProviderBase _instruments;
     private readonly HashSet<(MarketKey Market, string Order, string Trade)> _seenTrades = new();
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
+    private readonly Dictionary<ClientOrderId, VenueOrderId> _placedIds = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -367,6 +368,11 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        lock (_gate)
+        {
+            _placedIds.Remove(clientOrderId);
+        }
+
         switch (o.Str("finish_as"))
         {
             case "filled":
@@ -602,7 +608,17 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(Prefix + "/orders", body, null, ct).ConfigureAwait(false);
+            JsonElement placed = await _http.PostSignedAsync(Prefix + "/orders", body, null, ct).ConfigureAwait(false);
+
+            // The venue's own id, kept so that a cancel or a query sent before the stream acknowledges the order can
+            // still name it: the delivery path takes only this id, never the text one.
+            if (placed.ValueKind == JsonValueKind.Object && placed.Str("id") is { Length: > 0 } venueId)
+            {
+                lock (_gate)
+                {
+                    _placedIds[order.ClientOrderId] = new VenueOrderId(venueId);
+                }
+            }
         }
         catch (GateApiException e)
         {
@@ -912,14 +928,32 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && cached.InstrumentClass == ExpectedClass ? cached : null);
 
     /// <summary>
-    /// What goes in the order's path. The venue takes either its own id or the user's <c>text</c> id there, and the
-    /// text id works only while the order is resting and for a minute after it closes - so the venue id is preferred
-    /// wherever one is known.
+    /// What goes in the order's path. The perpetual market takes either its own id or the user's <c>text</c> id there,
+    /// and the text id works only while the order is resting and for a minute after it closes; the delivery market
+    /// documents only the id returned when the order was created. So the venue id is preferred wherever one is known,
+    /// including the one the create answer returned before the stream has acknowledged the order.
     /// </summary>
-    private static string OrderPath(ClientOrderId? clientOrderId, VenueOrderId? venueOrderId) =>
-        venueOrderId is { } v ? v.Value
-        : clientOrderId is { } c && GateVenue.ToOrderText(c) is { } text ? text
-        : throw new ArgumentException("Gate needs an order id or a client order id to act on an order.", nameof(venueOrderId));
+    private string OrderPath(ClientOrderId? clientOrderId, VenueOrderId? venueOrderId)
+    {
+        if (venueOrderId is { } v)
+        {
+            return v.Value;
+        }
+
+        if (clientOrderId is { } placed)
+        {
+            lock (_gate)
+            {
+                if (_placedIds.TryGetValue(placed, out VenueOrderId known))
+                {
+                    return known.Value;
+                }
+            }
+        }
+
+        return clientOrderId is { } c && GateVenue.ToOrderText(c) is { } text ? text
+            : throw new ArgumentException("Gate needs an order id or a client order id to act on an order.", nameof(venueOrderId));
+    }
 
     private static UnixNanos OrderTime(JsonElement row) =>
         row.Dec("finish_time") > 0m ? row.FractionalSeconds("finish_time")

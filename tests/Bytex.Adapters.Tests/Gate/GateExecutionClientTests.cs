@@ -699,6 +699,35 @@ public sealed class GateExecutionClientTests
         Assert.Equal("DELETE", sent.Method);
     }
 
+    [Fact]
+    public async Task A_dated_order_cancelled_before_its_stream_acknowledgement_is_named_by_the_id_the_venue_returned()
+    {
+        // Gate documents the delivery order path as taking only the "ID returned when order is successfully
+        // created" - unlike perpetual futures, it takes no t- text id. The create answer carries that id, so a cancel
+        // sent before the private stream has acknowledged the order must still name it.
+        await using Rig rig = await new Rig(GateProductType.Delivery).ConnectAsync();
+        rig.Routes.On("DELETE", "/api/v4/delivery/usdt/orders/900000001",
+            _ => StubResponse.Json(GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", finishAs: "cancelled")));
+        LimitOrder order = rig.Track(rig.Orders.Limit(
+            rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(80_000m), clientOrderId: new ClientOrderId("O-1")));
+        await rig.SubmitAsync(order);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(
+                rig.TradingRuntime.Services.ModuleHostId,
+                Rig.Strategy,
+                rig.Traded.Id,
+                order.ClientOrderId,
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        RecordedRequest sent = Assert.Single(rig.Server.Requests, r => r.Method == "DELETE");
+        Assert.Equal("/api/v4/delivery/usdt/orders/900000001", sent.Path);
+    }
+
     [Theory]
     [InlineData(GateProductType.Spot, "170000001")]
     [InlineData(GateProductType.Futures, "900000001")]
