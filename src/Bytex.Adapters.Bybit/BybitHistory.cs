@@ -185,6 +185,8 @@ public static class BybitHistory
             long oldest = long.MaxValue;
             foreach (JsonElement r in list.EnumerateArray())
             {
+                if (r.TryGetProperty("symbol", out JsonElement symbol) && !symbol.ValueEquals(query["symbol"])) { continue; }
+
                 long ms = long.Parse(r.Str("fundingRateTimestamp"), CultureInfo.InvariantCulture);
                 oldest = Math.Min(oldest, ms);
                 if ((startMs.HasValue && ms < startMs.Value) || (until.HasValue && ms > until.Value) || !seen.Add(ms)) { continue; }
@@ -192,7 +194,7 @@ public static class BybitHistory
                 rates.Add(new FundingRateUpdate(marketKey, r.Dec("fundingRate"), null, ts, ts));
             }
 
-            if (list.GetArrayLength() < BybitVenue.FundingPage || oldest <= (startMs ?? 0)
+            if (list.GetArrayLength() < BybitVenue.FundingPage || oldest == long.MaxValue || oldest <= (startMs ?? 0)
                 || (until.HasValue && oldest > until.Value)
                 || (!startMs.HasValue && limit is { } wanted && rates.Count >= wanted))
             {
