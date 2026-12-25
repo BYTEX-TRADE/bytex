@@ -519,4 +519,35 @@ public class OrderPolicyLossWatchTests
             Assert.True(command.Order.IsReduceOnly);
         });
     }
+
+
+
+    [Fact]
+    public void Emergency_flatten_does_not_collide_when_strategies_share_an_order_id_tag()
+    {
+        using TradingRuntimeHarness h = new(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand), OnLossLimit = LossLimitBreach.Flatten },
+        });
+        h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BinanceAccount, (Currencies.USDT, 20_000m, 0m))));
+        var first = h.AddStrategy(new Bytex.Core.Trading.StrategyConfig { StrategyId = new StrategyId("Alpha-001"), OrderIdTag = "DESK" });
+        var second = h.AddStrategy(new Bytex.Core.Trading.StrategyConfig { StrategyId = new StrategyId("Beta-001"), OrderIdTag = "DESK" });
+        h.TradingRuntime.Start();
+
+        var openA = TestOrders.Market("O-OPEN-A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", first.StrategyId);
+        var openB = TestOrders.Market("O-OPEN-B", TestIds.EthUsdt, OrderSide.Buy, "1.000", second.StrategyId);
+        h.Cache.AddOrder(openA, new PositionId("P-A"));
+        h.Cache.AddOrder(openB, new PositionId("P-B"));
+        h.Cache.AddPosition(new Bytex.Core.Model.Positions.Position(TestInstruments.BtcUsdt(), TestEvents.Filled(openA, "T-A", "1.000", "50000.00", positionId: new PositionId("P-A"))));
+        h.Cache.AddPosition(new Bytex.Core.Model.Positions.Position(TestInstruments.EthUsdt(), TestEvents.Filled(openB, "T-B", "1.000", "3000.00", positionId: new PositionId("P-B"))));
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse("48000.00"), Price.Parse("48000.00"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        h.TradingRuntime.OrderPolicy.WatchOpenLoss();
+
+        var closes = h.Client.Received<SubmitOrder>().ToArray();
+        Assert.Equal(2, closes.Length);
+        Assert.Equal(2, closes.Select(c => c.Order.ClientOrderId).Distinct().Count());
+        Assert.Equal(2, h.TradingRuntime.OrderPolicy.LossLimitFlattenedCount);
+    }
+
 }
