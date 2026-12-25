@@ -978,7 +978,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         HashSet<string>? used = null;
         while (!warm && _phase is { } current && plan.Transitions.TryGetValue(current, out IReadOnlyList<TransitionDef>? transitions))
         {
-            TransitionDef? next = transitions.FirstOrDefault(t => used?.Contains(t.On) != true && _frame.TryGet(t.On, out object? value) && value is true);
+            TransitionDef? next = transitions.FirstOrDefault(t =>
+                used?.Contains(t.On) != true
+                && (used is null || _frame.Pulses.Contains(t.On))
+                && _frame.TryGet(t.On, out object? value) && value is true);
             if (next is null)
             {
                 break;
