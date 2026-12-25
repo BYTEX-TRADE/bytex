@@ -184,6 +184,12 @@ The futures column is the same on both futures families: the coin-margined
 family publishes the same seven order types and the same four times in force
 on every one of its 30 contracts.
 
+On both futures families the five conditional types go to the algo service
+(`POST /fapi/v1/algoOrder` or `POST /dapi/v1/algoOrder`, `algoType=CONDITIONAL`),
+which the venue made the only route for them (USD-margined on 2025-12-09; the
+coin-margined `/dapi/v1/order` answers -4120 for them since its algo endpoints
+arrived on 2026-11-27); their lifecycle arrives as `ALGO_UPDATE`.
+
 Time in force: GTC, IOC, FOK; GTD on futures. `reduceOnly` on futures.
 Modifications use `PUT` on the family's own order path on futures and
 cancel-replace on spot (limit orders only). Cancel-all uses the venue's
