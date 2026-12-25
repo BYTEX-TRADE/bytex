@@ -792,7 +792,7 @@ public sealed class DocumentValidator
     private void Semantic(StrategyDocument doc, IValidationContext context, List<Finding> f)
     {
         List<NodeDef> active = doc.Nodes.Where(n => !n.Disabled).ToList();
-        if (!active.Any(n => EntryTypes.Contains(n.Type)))
+        if (!active.Any(n => EntryTypes.Contains(n.Type) || IsPluginAction(n.Type)))
         {
             f.Add(new Finding(FindingLevel.Block, Codes.NoEntry, "The strategy never places an order.", Fix: "Add a Place order, Bracket, Ladder, or Grid node."));
         }
@@ -952,6 +952,11 @@ public sealed class DocumentValidator
             }
         }
     }
+
+    // Only a plugin knows whether its action node opens a position, so the strategy is not told that it never does. The
+    // built-in actions that only manage orders and positions stay out: the engine knows those.
+    private bool IsPluginAction(string type) =>
+        _catalog.Find(type) is { Kind: NodeKind.Action } && !NodeCatalog.Default.Contains(type);
 
     private void CheckContradiction(StrategyDocument doc, NodeDef all, Dictionary<string, List<(string Port, string From)>> incoming, Dictionary<string, NodeDef> nodes, List<Finding> f)
     {
