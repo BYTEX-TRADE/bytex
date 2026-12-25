@@ -57,7 +57,15 @@ internal sealed class SandboxDurableStore : IDisposable
         if (stream.Length is <= 0 or > MaximumBytes) { throw new InvalidDataException("Invalid sandbox checkpoint length."); }
         var document = JsonSerializer.Deserialize<SandboxDurableDocument>(stream, BytexJson.Strict)
             ?? throw new InvalidDataException("Missing sandbox checkpoint.");
-        if (document.Version != 1 || document.Scope != _scope || document.HostOrders.Count > 100000 || document.HostPositions.Count > 100000)
+        if (document.Version != 1 || document.Scope != _scope || document.Metadata is null || document.Venue is null
+            || document.Venue.Balances is null || document.Venue.Positions is null || document.Venue.Orders is null || document.Venue.Owners is null
+            || document.HostOrders is null || document.HostPositions is null
+            || document.HostOrders.Count > 100000 || document.HostPositions.Count > 100000
+            || document.HostOrders.Any(events => events is null || events.Any(e => e is null))
+            || document.HostPositions.Any(events => events is null || events.Any(e => e is null))
+            || document.Venue.Balances.Any(b => b is null) || document.Venue.Positions.Any(p => p is null)
+            || document.Venue.Orders.Any(o => o is null || o.Events is null || o.Linked is null)
+            || document.Venue.Owners.Any(o => o is null))
         { throw new InvalidDataException("Sandbox checkpoint scope/version/bounds mismatch."); }
         if (document.ContentSha256 is null || !StringComparer.Ordinal.Equals(document.ContentSha256, Digest(document)))
         {
