@@ -583,4 +583,20 @@ public class SamplingMethodTests
         Assert.Equal(1, builder.Count);
         Assert.Equal(At(0, 1), builder.TsLast);
     }
+
+    [Fact]
+    public void Bar_builder_validates_precisions_and_refuses_build_from_last_close_before_first_bar()
+    {
+        CandleSeries series = Type("bx-sampling:v2/minute/1/last");
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BarBuilder(series, (byte)(Price.MaxPrecision + 1), 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new BarBuilder(series, 2, (byte)(Quantity.MaxPrecision + 1)));
+
+        BarBuilder builder = new(series, 2, 3);
+        Assert.Throws<InvalidOperationException>(() => builder.BuildFromLastClose(At(1, 0), At(1, 0)));
+
+        builder.Update(Price.Parse("100.00"), Quantity.Parse("1.000"), At(0, 30));
+        builder.Build(At(1, 0), At(1, 0));
+        Bar flat = builder.BuildFromLastClose(At(2, 0), At(2, 0));
+        AssertBar(flat, "100.00", "100.00", "100.00", "100.00", "0.000", At(2, 0));
+    }
 }
