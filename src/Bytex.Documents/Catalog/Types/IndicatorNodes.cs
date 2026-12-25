@@ -332,7 +332,7 @@ internal static class IndicatorNodes
         public SlopeNode(NodeBuildContext ctx)
             : base(ctx)
         {
-            _lookback = P.Int("lookback", 5);
+            _lookback = Math.Max(1, P.Int("lookback", 5));
             _percent = P.Bool("percent", false);
             _history = new History(_lookback + 1);
         }
