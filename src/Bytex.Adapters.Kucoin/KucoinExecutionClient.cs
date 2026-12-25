@@ -372,6 +372,17 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.TimeInForce == TimeInForce.Gtd && order.ExpireTime is { } expire && expire <= Clock.Timestamp)
+        {
+            GenerateOrderRejected(
+                order.StrategyId,
+                order.MarketKey,
+                order.ClientOrderId,
+                "GTD order expire time is not in the future.",
+                Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = Body(order, instrument, order.ClientOrderId.Value, order.Quantity, order.Price, order.TriggerPrice);
         string path = stop ? "/api/v1/stop-order" : "/api/v1/hf/orders";
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);

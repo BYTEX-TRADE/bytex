@@ -871,4 +871,21 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-60L)]
+    public async Task An_already_expired_good_till_date_order_is_rejected_before_submission(long offsetSeconds)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+        UnixNanos expire = new(TestTradingRuntime.Now.Value + offsetSeconds * UnixNanos.NanosPerSecond);
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m), TimeInForce.Gtd, expire));
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders"));
+    }
 }
