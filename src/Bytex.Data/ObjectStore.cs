@@ -157,13 +157,15 @@ public sealed class LocalObjectStore : IObjectStore
         return reader.ReadToEnd();
     }
 
-    public Task WriteTextAsync(string key, string text, CancellationToken ct = default) =>
-        WriteAsync(key, async stream =>
+    public Task WriteTextAsync(string key, string text, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return WriteAsync(key, async stream =>
         {
-            ArgumentNullException.ThrowIfNull(text);
             await using StreamWriter writer = new(stream, leaveOpen: true);
             await writer.WriteAsync(text.AsMemory(), ct).ConfigureAwait(false);
         }, ct);
+    }
 
     public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
         Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
