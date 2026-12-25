@@ -510,4 +510,22 @@ public sealed class HyperliquidDataClientTests
             Assert.All(depth.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
         }
     }
+
+    [Fact]
+    public async Task Book_frames_skip_nonpositive_price_levels_and_do_not_emit_zero_top_quote()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"channel":"l2Book","data":{"coin":"BTC","time":1790358575700,"levels":[
+              [{"px":"0","sz":"5"},{"px":"100","sz":"1"}],
+              [{"px":"","sz":"4"},{"px":"101","sz":"2"}]
+            ]}}
+            """);
+
+        QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        OrderBookDeltas depth = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal((100m, 101m), (quote.Bid.Value, quote.Ask.Value));
+        Assert.Equal([100m, 101m], depth.Deltas.Skip(1).Select(d => d.Order.Price.Value).ToArray());
+    }
 }
