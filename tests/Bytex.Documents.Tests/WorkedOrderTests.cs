@@ -418,4 +418,34 @@ public sealed class WorkedOrderTests
             Assert.False(string.IsNullOrWhiteSpace(spec.Description), $"{field} does not say what it does");
         }
     }
+
+    [Fact]
+    public void Worked_order_resolves_position_id_from_spawned_piece_in_cache()
+    {
+        using NodeHarness h = new();
+        MarketOrder parent = h.OrderFactory.Market(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(2m), orderScheduleId: TwapSchedule.DefaultOrderScheduleId);
+        h.Store.AddOrder(parent);
+        MarketOrder piece = MarketOrder.Create(new OrderParams
+        {
+            ModuleHostId = parent.ModuleHostId, StrategyId = parent.StrategyId, MarketKey = parent.MarketKey,
+            ClientOrderId = new ClientOrderId(parent.ClientOrderId.Value + "-E1"), Side = parent.Side,
+            Quantity = h.Market.MakeQuantity(2m), OrderScheduleId = TwapSchedule.DefaultOrderScheduleId,
+            ExecSpawnId = parent.ClientOrderId, InitId = Guid.NewGuid(), CreatedTime = default,
+        });
+        h.Store.AddOrder(piece);
+
+        PositionId expected = new("P-TWAP-1");
+        var engineFill = h.Fill(2m, 100m, expected, order: piece);
+        h.Store.AddPosition(new Position(h.Market, engineFill));
+
+        TrackedOrder viaEvent = new();
+        viaEvent.Track(parent, 1, new UnixNanos(10_000_000_000L));
+        viaEvent.OnOrderEvent(engineFill with { PositionId = null }, h.Cache);
+        Assert.Equal(expected, viaEvent.PositionId);
+
+        TrackedOrder viaRefresh = new();
+        viaRefresh.Track(parent, 1, new UnixNanos(10_000_000_000L));
+        viaRefresh.Refresh(h);
+        Assert.Equal(expected, viaRefresh.PositionId);
+    }
 }
