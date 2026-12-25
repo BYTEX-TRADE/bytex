@@ -707,7 +707,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         MarketKey id = order.TriggerMarketKey ?? order.MarketKey;
         Price? seen = order.EmulationTrigger switch
         {
-            TriggerType.LastPrice => _cache.Price(id, PriceType.Last),
+            TriggerType.LastPrice => _cache.TradeTick(id)?.Price ?? LastTradeClose(id),
             TriggerType.BidAsk => _cache.QuoteTick(id)?.ExtractPrice(order.IsBuy ? PriceType.Ask : PriceType.Bid),
             TriggerType.MarkPrice => _cache.MarkPrice(id)?.Value,
             TriggerType.IndexPrice => _cache.IndexPrice(id)?.Value,
@@ -723,6 +723,22 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             ? order.IsBuy ? price.Value >= trigger.Value : price.Value <= trigger.Value
             : order.IsBuy ? price.Value <= trigger.Value : price.Value >= trigger.Value;
         return reached ? price : null;
+    }
+
+    // Cache.Price allows a close from any price basis, but a quote or mark candle is not a trade.
+    private Price? LastTradeClose(MarketKey id)
+    {
+        Bar? newest = null;
+        foreach (CandleSeries series in _cache.CandleSeriesDefinitions(id))
+        {
+            if (series.Spec.PriceType == PriceType.Last && _cache.Bar(series) is { } bar
+                && (newest is null || bar.EventTime > newest.Value.EventTime))
+            {
+                newest = bar;
+            }
+        }
+
+        return newest?.Close;
     }
 
     /// <summary>

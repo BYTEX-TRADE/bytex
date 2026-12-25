@@ -82,6 +82,32 @@ public class OrderEmulationTests
     }
 
     [Fact]
+    public void A_last_price_stop_ignores_newer_bid_candles_on_a_mixed_bar_feed()
+    {
+        ExecHarness h = new();
+        void CloseBar(PriceType basis, string price)
+        {
+            h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+            CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(1, SamplingMethod.Minute, basis));
+            Price close = Price.Parse(price);
+            Bar bar = new(series, close, close, close, close, Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp);
+            h.Cache.AddBar(bar);
+            h.Bus.Publish(Topics.Bars(series), bar);
+        }
+
+        CloseBar(PriceType.Last, "49010.00");
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Sell), Price.Parse("49000.00")));
+        CloseBar(PriceType.Bid, "48990.00");
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+
+        CloseBar(PriceType.Last, "48995.00");
+        Assert.Equal(OrderType.Market, Routed(h).Type);
+        Assert.Equal(Price.Parse("48995.00"), Assert.Single(h.OrderEvents.Messages.OfType<OrderReleased>()).ReleasedPrice);
+    }
+
+    [Fact]
     public void A_stop_limit_leaves_as_a_limit_order_at_the_price_it_was_holding()
     {
         ExecHarness h = new();
