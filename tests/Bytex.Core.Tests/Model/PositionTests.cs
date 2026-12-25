@@ -475,4 +475,20 @@ public class PositionTests
         Assert.Equal(PositionSide.Long, closed.EntrySide);
         Assert.Equal(new ClientOrderId("O-2"), closed.ClosingOrderId);
     }
+
+    [Fact]
+    public void A_fill_with_an_invalid_order_side_is_rejected_instead_of_acting_as_a_sell()
+    {
+        CryptoPerpetual perp = EthPerp();
+
+        Assert.Throws<ArgumentException>(() => new Position(perp, Fill(perp, default, "1.000", "2000.00", "T-BAD-OPEN")));
+        Assert.Throws<ArgumentException>(() => new Position(perp, Fill(perp, (OrderSide)99, "1.000", "2000.00", "T-BAD-OPEN-2")));
+
+        Position position = new(perp, Fill(perp, OrderSide.Buy, "2.000", "2000.00", "T-OPEN"));
+
+        Assert.Throws<ArgumentException>(() => position.Apply(Fill(perp, default, "1.000", "2050.00", "T-BAD-APPLY")));
+        Assert.Equal(1, position.EventCount);
+        Assert.Equal(2m, position.SignedQuantity);
+        Assert.Equal(Quantity.Parse("0.000"), position.SellQuantity);
+    }
 }

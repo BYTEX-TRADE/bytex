@@ -34,6 +34,11 @@ public sealed class Position
             throw new ArgumentException("Opening fill does not belong to the supplied instrument.", nameof(fill));
         }
 
+        if (fill.OrderSide is not (OrderSide.Buy or OrderSide.Sell))
+        {
+            throw new ArgumentException($"Fill order side {fill.OrderSide} must be Buy or Sell.", nameof(fill));
+        }
+
         Instrument = instrument;
         Id = fill.PositionId.Value;
         ModuleHostId = fill.ModuleHostId;
@@ -138,9 +143,9 @@ public sealed class Position
     {
         ArgumentNullException.ThrowIfNull(fill);
         if (fill.MarketKey != MarketKey || fill.PositionId != Id || fill.StrategyId != StrategyId ||
-            fill.AccountId != AccountId || fill.LastQty.Value <= 0m)
+            fill.AccountId != AccountId || fill.LastQty.Value <= 0m || fill.OrderSide is not (OrderSide.Buy or OrderSide.Sell))
         {
-            throw new ArgumentException("Fill must have positive size and match the position, market, strategy and account.", nameof(fill));
+            throw new ArgumentException("Fill must have positive size, a valid buy or sell side, and match the position, market, strategy and account.", nameof(fill));
         }
 
         // A self-match has one venue trade id and a fill on each of our two orders.
