@@ -143,6 +143,7 @@ public class IndicatorContractTests
     [InlineData("ATR", "period=5", 5)]
     // One extra bar, because the first one only provides the reference price.
     [InlineData("RSI", "period=5", 6)]
+    [InlineData("KAMA", "period=5;fast=2;slow=10", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
     // Cumulative indicators are usable from the first bar.
