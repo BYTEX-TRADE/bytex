@@ -300,6 +300,23 @@ public sealed class BacktestEngineTests
     }
 
     [Fact]
+    public void Disposed_engine_refuses_mutations_and_end()
+    {
+        SimHarness sim = SimHarness.Spot();
+        sim.Quote(1000, 100.00m, 100.10m);
+        sim.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.AddVenue(new SimulatedVenueConfig { Venue = TestInstruments.Alt }));
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.AddInstrument(TestInstruments.EthSpot(TestInstruments.Alt)));
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.AddData([Scripted.Quote(sim.Instrument, 2000, 100.00m, 100.10m)]));
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.AddRuntimeModule(new FailingModule(TestInstruments.Spot())));
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.AddStrategy(new ScriptedStrategy(new ScriptedStrategyConfig())));
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.ClearData());
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.ClearStrategies());
+        Assert.Throws<ObjectDisposedException>(() => sim.Engine.End());
+    }
+
+    [Fact]
     public void A_history_request_on_the_bar_boundary_excludes_the_undispatched_bar()
     {
         using SimHarness sim = SimHarness.Spot();

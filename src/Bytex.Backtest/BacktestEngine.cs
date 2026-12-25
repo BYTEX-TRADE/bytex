@@ -161,6 +161,7 @@ public sealed class BacktestEngine : IDisposable
 
     public SimulatedExchange AddVenue(SimulatedVenueConfig config)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(config);
         if (_exchanges.ContainsKey(config.Venue))
         {
@@ -222,6 +223,7 @@ public sealed class BacktestEngine : IDisposable
 
     public void AddInstrument(Instrument instrument)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(instrument);
         _tradingRuntime.Cache.AddInstrument(instrument);
         if (_exchanges.TryGetValue(instrument.Venue, out SimulatedExchange? exchange))
@@ -232,6 +234,7 @@ public sealed class BacktestEngine : IDisposable
 
     public void AddData(IEnumerable<IData> data)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(data);
         int before = _data.Count;
         // Enumerate and check the whole input before committing it to the streaming cursor.
@@ -258,11 +261,23 @@ public sealed class BacktestEngine : IDisposable
         _log.LogInformation("Added {Count} data elements (total {Total})", _data.Count - before, _data.Count);
     }
 
-    public void AddRuntimeModule(RuntimeModule runtimeModule) => _tradingRuntime.ModuleHost.AddRuntimeModule(runtimeModule);
+    public void AddRuntimeModule(RuntimeModule runtimeModule)
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.AddRuntimeModule(runtimeModule);
+    }
 
-    public void AddStrategy(Strategy strategy) => _tradingRuntime.ModuleHost.AddStrategy(strategy);
+    public void AddStrategy(Strategy strategy)
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.AddStrategy(strategy);
+    }
 
-    public void AddOrderSchedule(OrderSchedule algorithm) => _tradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+    public void AddOrderSchedule(OrderSchedule algorithm)
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+    }
 
     // ----- Running -----
 
@@ -391,6 +406,7 @@ public sealed class BacktestEngine : IDisposable
     /// </summary>
     public void End()
     {
+        ThrowIfDisposed();
         if (_tradingRuntime.IsRunning)
         {
             _tradingRuntime.Stop();
@@ -763,6 +779,7 @@ public sealed class BacktestEngine : IDisposable
 
     public void ClearData()
     {
+        ThrowIfDisposed();
         _data.Clear();
         _sorted.Clear();
         _sortedOrder.Clear();
@@ -772,7 +789,11 @@ public sealed class BacktestEngine : IDisposable
         _lastDispatchedOrder = -1;
     }
 
-    public void ClearStrategies() => _tradingRuntime.ModuleHost.Clear();
+    public void ClearStrategies()
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.Clear();
+    }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
