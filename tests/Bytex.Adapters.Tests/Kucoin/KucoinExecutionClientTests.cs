@@ -871,4 +871,37 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Duplicate_closed_and_triggered_stream_events_are_ignored()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var pushOrder = OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleOrderChange");
+        var pushStop = OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleStopOrder");
+        var now = TestTradingRuntime.Now;
+
+        // 1) Already-Canceled regular limit order must ignore redelivered "canceled" and "update" frames.
+        LimitOrder closed = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(50_000m));
+        TrackedOrders.Accept(closed, rig.Client.AccountId, "ord-closed");
+        closed.Apply(new OrderCanceled(rig.TradingRuntime.Services.ModuleHostId, closed.StrategyId, rig.Instrument.Id, closed.ClientOrderId, new VenueOrderId("ord-closed"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.Track(closed);
+
+        // 2) Already-Triggered stop order must ignore duplicate "triggered" frames; already-Canceled stop must ignore "cancel".
+        StopLimitOrder triggeredStop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(48_000m), rig.Px(49_000m));
+        TrackedOrders.Accept(triggeredStop, rig.Client.AccountId, "stop-trig");
+        triggeredStop.Apply(new OrderTriggered(rig.TradingRuntime.Services.ModuleHostId, triggeredStop.StrategyId, rig.Instrument.Id, triggeredStop.ClientOrderId, new VenueOrderId("stop-trig"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.Track(triggeredStop);
+
+        StopLimitOrder closedStop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(47_000m), rig.Px(48_000m));
+        TrackedOrders.Accept(closedStop, rig.Client.AccountId, "stop-closed");
+        closedStop.Apply(new OrderCanceled(rig.TradingRuntime.Services.ModuleHostId, closedStop.StrategyId, rig.Instrument.Id, closedStop.ClientOrderId, new VenueOrderId("stop-closed"), rig.Client.AccountId, Guid.NewGuid(), now, now));
+        rig.Track(closedStop);
+
+        pushOrder(JsonSerializer.Deserialize<JsonElement>($$"""{"clientOid":"{{closed.ClientOrderId.Value}}","orderId":"ord-closed","type":"canceled","ts":1729177117878000000}"""));
+        pushOrder(JsonSerializer.Deserialize<JsonElement>($$"""{"clientOid":"{{closed.ClientOrderId.Value}}","orderId":"ord-closed","type":"update","size":"0.5","price":"49500","ts":1729177117879000000}"""));
+        pushStop(JsonSerializer.Deserialize<JsonElement>("""{"orderId":"stop-trig","type":"triggered","ts":1729177117880000000}"""));
+        pushStop(JsonSerializer.Deserialize<JsonElement>("""{"orderId":"stop-closed","type":"cancel","ts":1729177117881000000}"""));
+
+        Assert.Empty(rig.Sink.AllOrderEvents);
+    }
 }

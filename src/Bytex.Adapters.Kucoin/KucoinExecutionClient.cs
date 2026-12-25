@@ -195,7 +195,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 HandleMatch(o, order, strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
             case "update":
-                if ((_instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey)) is { } instrument)
+                if (!order.IsClosed && (_instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey)) is { } instrument)
                 {
                     decimal price = o.Dec("price");
                     GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, instrument.MakeQuantity(o.Dec("size")), price > 0m ? instrument.MakePrice(price) : null, null, ts);
@@ -203,7 +203,11 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
                 break;
             case "canceled":
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
         }
     }
@@ -268,10 +272,18 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 break;
             case "cancel":
             case "canceled":
-                GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+                }
+
                 break;
             case "triggered":
-                GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+                if (order.Status is OrderStatus.Initialized or OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.PendingUpdate)
+                {
+                    GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
+                }
+
                 break;
         }
     }
