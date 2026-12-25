@@ -129,8 +129,29 @@ public sealed class HyperliquidInstrumentTests
         Assert.Equal((byte)sizeDecimals, instrument.SizePrecision);
         Assert.Equal((byte)priceDecimals, instrument.PricePrecision);
 
-        // The smallest tradable size is one step, and there is no minimum notional the venue publishes per asset.
+        // The smallest tradable size is one step; the venue's order-value floor is a notional, not a size.
         Assert.Equal(instrument.SizeIncrement.Value, instrument.MinQuantity!.Value);
+    }
+
+    [Theory]
+
+    // The venue refuses any perpetual order worth less than 10 USDC with "Order must have minimum value of $10."
+    // (Hyperliquid API docs, error responses). It is one floor for every asset, like the base fees, so meta does not
+    // repeat it per asset; without it on the instrument the order policy and the paper venue pass a 5 USDC order
+    // that the venue then refuses.
+    [InlineData("BTC")]
+    [InlineData("ETH")]
+    [InlineData("ATOM")]
+    [InlineData("SOL")]
+    public async Task Every_perpetual_carries_the_venues_ten_dollar_order_minimum(string coin)
+    {
+        await using LoopbackServer server = new(MetaRoute().Handle);
+        HyperliquidInstrumentProvider provider = await LoadedAsync(server);
+        Instrument instrument = provider.Find(HyperliquidVenue.ToMarketKey(coin))!;
+
+        Assert.NotNull(instrument.MinNotional);
+        Assert.Equal(10m, instrument.MinNotional!.Value.Amount);
+        Assert.Equal("USDC", instrument.MinNotional.Value.Currency.Code);
     }
 
     [Theory]
