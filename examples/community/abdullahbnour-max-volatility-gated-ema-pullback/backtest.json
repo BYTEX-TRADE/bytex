@@ -1,0 +1,7 @@
+{
+  "engine": { "runId": "volatility-gated-ema-pullback", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false } },
+  "venues": [ { "venue": "SIM", "omsType": "netting", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"], "barExecution": "ohlcPath" } ],
+  "data": [ { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" } ],
+  "strategies": [ { "providerId": "bytex.document", "name": "Volatility-gated EMA pullback", "payload": { "documentPath": "./strategy.json", "strategyId": "VolGatedEmaPullback-001", "parameterOverrides": { "fast": 8, "slow": 34, "risk": 0.5 } } } ],
+  "outputDirectory": "./reports"
+}
