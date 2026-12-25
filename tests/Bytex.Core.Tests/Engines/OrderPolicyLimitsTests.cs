@@ -351,4 +351,24 @@ public class OrderPolicyLimitsTests
         h.Submit(TestOrders.Limit("B", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
         Assert.Single(h.Forwarded);
     }
+
+    [Fact]
+    public void Drawdown_order_denials_increment_loss_limit_denied_count()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits
+            {
+                MaxDrawdown = RiskLimit.Of(Thousand),
+                DrawdownBaseline = DrawdownBaseline.Day,
+                OnLossLimit = LossLimitBreach.DenyAdds,
+            },
+        });
+        Realize(h, -1_200m);
+
+        h.Submit(TestOrders.Limit("DD-1", TestIds.BtcUsdt, OrderSide.Buy, "0.010", "50000.00"));
+
+        AssertDenied(h, "DRAWDOWN_LIMIT");
+        Assert.Equal(1, h.Engine.LossLimitDeniedCount);
+    }
 }
