@@ -261,6 +261,23 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Fact]
+    public async Task Futures_position_with_zero_update_time_or_zero_entry_price_falls_back_cleanly()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("GET", "/fapi/v2/positionRisk", """
+            [
+              {"symbol":"BTCUSDT","positionAmt":"0.100","entryPrice":"0.0","breakEvenPrice":"0.0","markPrice":"25100.0","unRealizedProfit":"0","liquidationPrice":"0","leverage":"10","marginType":"cross","positionSide":"BOTH","updateTime":0}
+            ]
+            """);
+
+        PositionStatusReport position = Assert.Single(
+            await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None).WaitAsync(Wait.Timeout));
+
+        Assert.Equal(TestTradingRuntime.Now, position.TsLast);
+        Assert.Null(position.AvgPxOpen);
+    }
+
+    [Fact]
     public async Task Spot_accounts_report_no_positions_without_calling_the_venue()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);
