@@ -152,6 +152,28 @@ public sealed class InputContractTests
         Assert.Equal((decimal?)figure, Program.ReportedFigure(objective, fitness));
     }
 
+    [Theory]
+    [InlineData("sharpeRatio", false, false)]
+    [InlineData("sharpeRatio", false, true)]
+    [InlineData("ulcer", true, false)]
+    [InlineData("ulcer", true, true)]
+    public void Unmeasurable_search_sentinel_is_reported_as_null_rather_than_decimal_extremum(
+        string figure, bool custom, bool minimize)
+    {
+        BacktestSearchObjective objective = new()
+        {
+            Figure = figure,
+            Currency = "USDT",
+            Minimize = minimize,
+            Custom = custom ? [figure] : [],
+        };
+        BacktestBatchRow unmeasurable = new(0, "r", "i", "p", "x=1", 0, 0m, 0m, 0m, double.NaN, null, string.Empty);
+        decimal fitness = objective.Fitness()(unmeasurable);
+
+        Assert.Equal(decimal.MinValue, fitness);
+        Assert.Null(Program.ReportedFigure(objective, fitness));
+    }
+
     [Fact]
     public void Mixed_success_does_not_hide_a_fault_and_reused_candidates_are_listed_once()
     {

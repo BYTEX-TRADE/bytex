@@ -87,8 +87,22 @@ internal static class Program
         return true;
     }
 
-    internal static decimal? ReportedFigure(BacktestSearchObjective objective, decimal? fitness) =>
-        objective.Minimize ? -fitness : fitness;
+    internal static decimal? ReportedFigure(BacktestSearchObjective objective, decimal? fitness)
+    {
+        if (fitness is null)
+        {
+            return null;
+        }
+
+        if (fitness.Value == decimal.MinValue
+            && (objective.Figure.Equals("sharpeRatio", StringComparison.OrdinalIgnoreCase)
+                || objective.Custom.Contains(objective.Figure, StringComparer.Ordinal)))
+        {
+            return null;
+        }
+
+        return objective.Minimize ? -fitness.Value : fitness.Value;
+    }
 
     private static Command BuildBacktestCommand(Option<string> logLevel, Option<string?> plugins)
     {
@@ -132,7 +146,10 @@ internal static class Program
                     return 1;
                 }
 
-                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {ReportedFigure(search.Objective, best.Fitness)}) in {best.Run.RunId}");
+                string reported = ReportedFigure(search.Objective!, best.Fitness) is { } value
+                    ? value.ToString(CultureInfo.InvariantCulture)
+                    : "not available";
+                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {reported}) in {best.Run.RunId}");
                 return 0;
             }
 
