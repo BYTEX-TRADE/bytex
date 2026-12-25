@@ -148,6 +148,12 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     /// </summary>
     public async Task StopAsync(TimeSpan? timeout = null)
     {
+        TimeSpan drain = timeout ?? DefaultDrainTimeout;
+        if (drain < TimeSpan.Zero && drain != Timeout.InfiniteTimeSpan)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Drain timeout must be non-negative or Timeout.InfiniteTimeSpan.");
+        }
+
         if (Volatile.Read(ref _started) == 0)
         {
             AbortPending();
@@ -156,7 +162,7 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
 
         _queue.Writer.TryComplete();
         Task wait = _stopped.Task;
-        if (await Task.WhenAny(wait, Task.Delay(timeout ?? DefaultDrainTimeout)).ConfigureAwait(false) != wait)
+        if (await Task.WhenAny(wait, Task.Delay(drain)).ConfigureAwait(false) != wait)
         {
             _log.LogWarning("TradingRuntime loop did not drain in time; cancelling");
             AbortPending();
