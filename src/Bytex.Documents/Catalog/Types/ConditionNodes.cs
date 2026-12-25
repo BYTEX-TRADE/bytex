@@ -563,7 +563,8 @@ internal static class ConditionNodes
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_since);
 
-        public void LoadState(JsonElement state) => _since = state.Deserialize<long?>();
+        public void LoadState(JsonElement state) =>
+            _since = state.ValueKind == JsonValueKind.Number && state.TryGetInt64(out long index) ? index : null;
 
         public AfterBarsNode(NodeBuildContext ctx)
             : base(ctx)

@@ -286,4 +286,21 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("\"bad\"")]
+    [InlineData("1.5")]
+    [InlineData("1e30")]
+    public void After_bars_load_state_ignores_corrupt_json(string raw)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.afterBars", new { bars = 3 });
+        h.Eval(node, 10, new() { ["since"] = true });
+
+        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(raw);
+        Assert.IsAssignableFrom<IStatefulNode>(node).LoadState(doc.RootElement.Clone());
+
+        Assert.Equal(false, h.Eval(node, 20)["out"]);
+    }
 }
