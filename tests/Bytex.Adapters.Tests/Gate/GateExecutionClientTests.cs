@@ -376,6 +376,17 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_market_sale_marked_fill_or_kill_is_sent_as_fill_or_kill()
+    {
+        // Gate's spot market order takes "ioc" or "fok". Sent as "ioc", an all-or-nothing sale fills whatever the
+        // book holds and leaves the strategy with part of what it meant to sell.
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        await rig.SubmitAsync(rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.01m), TimeInForce.Fok)));
+
+        Assert.Equal("fok", rig.Body(rig.Prefix + "/orders").GetProperty("time_in_force").GetString());
+    }
+
+    [Fact]
     public async Task An_order_type_this_venue_does_not_take_is_refused_rather_than_approximated()
     {
         // A stop order on Gate lives on a separate price-trigger endpoint with its own shape, which this adapter
