@@ -800,9 +800,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     /// open orders are read and cancelled in batches - which is one request per twenty orders rather than one per
     /// order, and matters when a node is shutting down and the orders are the only thing left at the venue.
     /// </summary>
+    private bool HasOtherStrategyOrders(MarketKey marketKey, StrategyId strategyId) =>
+        Services.Cache.Orders(Venue, marketKey).Any(o => o.StrategyId != strategyId && (o.IsOpen || o.Status == OrderStatus.Submitted));
+
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (HasOtherStrategyOrders(command.MarketKey, command.StrategyId))
+        {
+            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+            return;
+        }
+
         IReadOnlyList<OrderStatusReport> open = await GenerateOrderStatusReportsAsync(command.MarketKey, null, null, openOnly: true, ct).ConfigureAwait(false);
         List<object> pending = [];
         foreach (OrderStatusReport report in open)
