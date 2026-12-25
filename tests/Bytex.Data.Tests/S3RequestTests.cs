@@ -310,4 +310,21 @@ public sealed class S3RequestTests
             Assert.Throws<InvalidDataException>(() => store.List(""));
         }
     }
+
+    [Theory]
+    [InlineData("<CopyObjectResult><ETag>\"\"</ETag></CopyObjectResult>")]
+    [InlineData("<CopyObjectResult><ETag>\"   \"</ETag></CopyObjectResult>")]
+    [InlineData("<CopyObjectResult><ETag>\"a\"</ETag><ETag>\"b\"</ETag></CopyObjectResult>")]
+    [InlineData("<CopyObjectResult><ETag><Nested>\"a\"</Nested></ETag></CopyObjectResult>")]
+    public void Empty_quoted_or_ambiguous_copy_etags_never_delete_the_source(string response)
+    {
+        (S3ObjectStore store, Recorder wire) = Store();
+        wire.Response = response;
+        using (store)
+        {
+            Assert.Throws<InvalidOperationException>(() => store.Move("old", "new"));
+        }
+
+        Assert.Equal(HttpMethod.Put, Assert.Single(wire.Requests).Method);
+    }
 }
