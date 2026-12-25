@@ -372,6 +372,12 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "KuCoin spot does not support reduce-only orders.", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = Body(order, instrument, order.ClientOrderId.Value, order.Quantity, order.Price, order.TriggerPrice);
         string path = stop ? "/api/v1/stop-order" : "/api/v1/hf/orders";
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
