@@ -148,3 +148,10 @@ Running the Step 3 command twice produces bit-for-bit identical canonical `resul
 - **Spread / Dispersion Risk:** The dollar-neutral core assumes that relative underperformance of high-funding perpetuals compensates for idiosyncratic rallies in the short leg. During sharp single-asset regime shifts (such as `2025`, `-12.87%` annual return, `29.77%` intra-year drawdown), a short leg can rally faster than funding carry accrues.
 - **Funding-Frequency Changes:** Exchanges occasionally shorten funding intervals from 8h to 4h during extreme dislocations (observed on `SOLUSDT-PERP` in `5,518` vs `5,443` settlements). Because `FundingEma` smooths per-settlement rates, extreme 4h funding regimes could be modeled even more tightly with time-normalized annualized funding rates in live deployments.
 - **Execution Assumptions:** Although all `683` fills pay full Binance taker fees (`0.05%`) and respect `BarVolumeShare = 0.10`, bar-level backtests do not simulate L2 order-book impact during flash-crash liquidity droughts or exchange ADL (auto-deleveraging). Live deployments should combine passive post-only limit execution with exchange-native circuit breakers.
+
+---
+
+### Provenance & Verification Notes
+
+- **Committed LF `result.json` SHA-256:** `dda27fd7d5d97f479d09bba901cbedfe877d1fe028b42eb85964e4f9511c4a32`
+- **AI disclosure:** Strategy design, verification scripts, and documentation were assisted by an AI coding assistant under human direction; all builds, tests, validations, and backtests were executed directly by the BYTEX Engine (`v1.0.1` @ `0cc833da`).
