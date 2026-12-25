@@ -70,6 +70,15 @@ public static class CsvLoader
             Price high = instrument.MakePrice(Dec(Get(row, columns.High)));
             Price low = instrument.MakePrice(Dec(Get(row, columns.Low)));
             Price close = instrument.MakePrice(Dec(Get(row, columns.Close)));
+            if (high.Value < low.Value
+                || high.Value < open.Value
+                || high.Value < close.Value
+                || low.Value > open.Value
+                || low.Value > close.Value)
+            {
+                throw new FormatException($"CSV bar OHLC values are inconsistent: O={open}, H={high}, L={low}, C={close}.");
+            }
+
             Quantity volume = new(Dec(GetOptional(row, columns.Volume, Defaults.Volume) ?? "0"), instrument.SizePrecision);
             bars.Add(new Bar(candleSeries, open, high, low, close, volume, ts, ts));
         }
