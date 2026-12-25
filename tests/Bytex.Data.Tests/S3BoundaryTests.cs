@@ -197,4 +197,22 @@ public sealed class S3BoundaryTests
             CancellationToken.None));
         Assert.False(File.Exists(path));
     }
+
+    [Theory]
+    [InlineData(12, 64)]
+    [InlineData(24, 64)]
+    [InlineData(72, 64)]
+    public async Task Mismatched_body_length_against_content_length_is_rejected_and_cleans_spool(int actual, int declared)
+    {
+        using StreamContent content = new(new Chunks(new byte[actual]));
+        content.Headers.ContentLength = declared;
+        using TempDirectory temp = new();
+        string path = Path.Combine(temp.Root, "spool");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => S3ObjectStore.BufferAsync(content, 16,
+            () => new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose),
+            CancellationToken.None));
+
+        Assert.False(File.Exists(path));
+    }
 }

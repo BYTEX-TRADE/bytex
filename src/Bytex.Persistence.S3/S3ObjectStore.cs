@@ -171,6 +171,13 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 }
                 await destination.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             }
+            if (content.Headers.ContentLength is long expected
+                && content.Headers.ContentEncoding.Count == 0
+                && destination.Length != expected)
+            {
+                throw new InvalidDataException(
+                    $"Object storage body length {destination.Length} did not match declared Content-Length {expected}.");
+            }
             destination.Position = 0;
             return destination;
         }
