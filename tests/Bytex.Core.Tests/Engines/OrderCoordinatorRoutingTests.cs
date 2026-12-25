@@ -502,4 +502,21 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(submitted.ClientOrderId, cancel.ClientOrderId);
         Assert.Null(cancel.VenueOrderId);
     }
+
+    [Fact]
+    public void Explicit_unknown_client_id_is_denied_instead_of_falling_back()
+    {
+        ExecHarness h = new();
+        h.Engine.RegisterDefaultClient(h.Client);
+        ClientId missing = new("BINANCE-MISSING");
+
+        Assert.Null(h.Engine.ClientFor(missing, TestIds.Binance));
+
+        LimitOrder order = TestOrders.Limit("O-MISS", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order, clientId: missing);
+
+        Assert.Empty(h.Client.Commands);
+        Assert.Equal(OrderStatus.Denied, order.Status);
+        Assert.Single(h.OrderEvents.Of<OrderDenied>());
+    }
 }

@@ -137,9 +137,9 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     public IDataClient? ClientFor(ClientId? clientId, Venue? venue)
     {
-        if (clientId is { } id && _clients.TryGetValue(id, out IDataClient? byId))
+        if (clientId is { } id)
         {
-            return byId;
+            return _clients.GetValueOrDefault(id);
         }
 
         if (venue is { } v)

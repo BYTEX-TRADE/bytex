@@ -206,9 +206,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     public IExecutionClient? ClientFor(ClientId? clientId, Venue venue)
     {
-        if (clientId is { } id && _clients.TryGetValue(id, out IExecutionClient? byId))
+        if (clientId is { } id)
         {
-            return byId;
+            return _clients.GetValueOrDefault(id);
         }
 
         if (_routing.TryGetValue(venue, out IExecutionClient? byVenue))
