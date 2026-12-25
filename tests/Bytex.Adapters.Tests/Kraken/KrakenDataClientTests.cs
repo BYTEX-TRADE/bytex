@@ -758,4 +758,34 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Spot_and_futures_tickers_with_zero_price_or_size_do_not_emit_quote_ticks()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        await spot.Session.SendTextAsync("""
+            {"channel":"ticker","type":"update","data":[{"symbol":"BTC/USD","bid":0,"bid_qty":0,"ask":83744.3,"ask_qty":0.5,"timestamp":"2026-09-25T17:48:25.000000Z"}]}
+            """);
+        await spot.Session.SendTextAsync("""
+            {"channel":"ticker","type":"update","data":[{"symbol":"BTC/USD","bid":83744.2,"bid_qty":0,"ask":83744.3,"ask_qty":0.5,"timestamp":"2026-09-25T17:48:26.000000Z"}]}
+            """);
+        await spot.Session.SendTextAsync(KrakenPayloads.Ticker);
+
+        QuoteTick validSpot = Assert.IsType<QuoteTick>(await spot.Sink.NextDataAsync());
+        Assert.Equal(83744.2m, validSpot.Bid.Value);
+        Assert.Equal(0.56251979m, validSpot.BidSize.Value);
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        await futures.Session.SendTextAsync("""
+            {"time":1790359997224,"product_id":"PF_XBTUSD","feed":"ticker","bid":84001.0,"ask":0.0,"bid_size":0.0273,"ask_size":0.0,"markPrice":84004.0}
+            """);
+        MarkPriceUpdate firstMark = Assert.IsType<MarkPriceUpdate>(await futures.Sink.NextDataAsync());
+        Assert.Equal(84004m, firstMark.Value.Value);
+
+        await futures.Session.SendTextAsync("""
+            {"time":1790359998224,"product_id":"PF_XBTUSD","feed":"ticker","bid":84001.0,"ask":84002.0,"bid_size":0.0,"ask_size":0.006,"markPrice":84005.0}
+            """);
+        MarkPriceUpdate secondMark = Assert.IsType<MarkPriceUpdate>(await futures.Sink.NextDataAsync());
+        Assert.Equal(84005m, secondMark.Value.Value);
+    }
 }

@@ -417,14 +417,21 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         UnixNanos ts = d.Ms("time");
         if (d.Has("bid") && d.Has("ask"))
         {
-            HandleData(new QuoteTick(
-                instrument.Id,
-                instrument.MakePrice(d.Dec("bid")),
-                instrument.MakePrice(d.Dec("ask")),
-                instrument.MakeQuantity(d.Dec("bid_size")),
-                instrument.MakeQuantity(d.Dec("ask_size")),
-                ts,
-                Clock.Timestamp));
+            decimal bid = d.Dec("bid");
+            decimal ask = d.Dec("ask");
+            decimal bidSize = d.Dec("bid_size");
+            decimal askSize = d.Dec("ask_size");
+            if (bid > 0m && ask > 0m && bidSize > 0m && askSize > 0m)
+            {
+                HandleData(new QuoteTick(
+                    instrument.Id,
+                    instrument.MakePrice(bid),
+                    instrument.MakePrice(ask),
+                    instrument.MakeQuantity(bidSize),
+                    instrument.MakeQuantity(askSize),
+                    ts,
+                    Clock.Timestamp));
+            }
         }
 
         if (d.Has("markPrice"))
