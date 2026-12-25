@@ -82,4 +82,14 @@ public class EnumExtensionsTests
         Assert.Equal(isConditional, type.IsConditional());
         Assert.Equal(hasLimitPrice, type.HasLimitPrice());
     }
+
+    [Theory]
+    [InlineData((OrderSide)0)]
+    [InlineData((OrderSide)99)]
+    public void Undefined_order_side_is_rejected_by_side_mapping_extensions(OrderSide invalid)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => invalid.Opposite());
+        Assert.Throws<ArgumentOutOfRangeException>(() => invalid.ToPositionSide());
+        Assert.Throws<ArgumentOutOfRangeException>(() => invalid.ToAggressorSide());
+    }
 }
