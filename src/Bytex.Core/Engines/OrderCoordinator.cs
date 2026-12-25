@@ -827,6 +827,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         try
         {
             Task task = action(client, CancellationToken.None);
+            if (command is SubmitOrderList sent && client is ExecutionClientBase ec &&
+                sent.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto))
+            {
+                foreach (Order order in sent.OrderList.Orders)
+                {
+                    if (order.ParentOrderId is { } parent && order.Status == OrderStatus.Initialized && ec.HasHeldChildren(parent))
+                    {
+                        _routed.Remove(order.ClientOrderId);
+                    }
+                }
+            }
             if (task.IsCompleted)
             {
                 if (task.IsFaulted)
