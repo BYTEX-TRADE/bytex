@@ -25,27 +25,34 @@ downward releases are refused. Market: SIM BTCUSDT 1-minute bars
 
 ## Position sizing and risk
 
-riskPercent 0.5% with notional capped at 5% of balance
-(`maxPercentOfBalance`). The cap matters: without it a tight stop sizes
-enormous positions and fees eat the account (first iteration: 215
-positions, -27.5%, fees 365k USDT on the same data).
+Each entry is sized at 5% of the free quote balance
+(`percentOfBalance`, value 5) — a fixed notional share per trade, not a
+risk-based size: the 2-ATR stop in `risk.exit` decides the exit, and the
+loss if it is hit depends on how far 2 ATR is at entry. The fixed 5%
+share is deliberate. An earlier iteration sized by `riskPercent` with no
+notional ceiling, and a tight stop reference sized enormous positions
+until fees ate the account (215 positions, -27.5%, fees 365k USDT on the
+same data); capping every position at 5% of balance is what keeps the
+fee load survivable on 1-minute bars.
 
 ## Reproduce
 
 From the repository root:
 
 ```sh
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/oopspie-squeeze-release/strategy.json
-# generate the synthetic catalog (20,000 SIM BTCUSDT 1-minute bars, deterministic; seed 7, start price 50000, generator defaults)
+# generate the synthetic catalog first (20,000 SIM BTCUSDT 1-minute bars, deterministic; seed 7, start price 50000, generator defaults)
 dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/oopspie-squeeze-release/strategy.json --catalog ./catalog
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/oopspie-squeeze-release/backtest.json --output ./reports
 ```
 
 `backtest.json` paths are relative to the repository root; the catalog is
 the deterministic sample generator output, starting balances
-1,000,000 USDT + 10 BTC, SIM venue. No parameter overrides;
-engine-default fees/fills (bookDepth + partialFills simulation, as
-recorded in result.json).
+1,000,000 USDT + 10 BTC, SIM venue. No parameter overrides. Fees are
+the sample instrument's stored rates: maker 0.1% and taker 0.1%
+(`TestData.BtcUsdt` in the examples project); fills use the engine
+defaults (bookDepth + partialFills simulation, as recorded in
+result.json).
 
 ## Result (result.json, check these figures)
 

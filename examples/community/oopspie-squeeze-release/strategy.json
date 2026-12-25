@@ -88,10 +88,6 @@
       "to": "buy:trigger"
     },
     {
-      "from": "bb:lower",
-      "to": "buy:stop"
-    },
-    {
       "from": "widthZ:value",
       "to": "zShift:a"
     },
@@ -232,11 +228,8 @@
         "orderType": "market",
         "side": "buy",
         "sizing": {
-          "mode": "riskPercent",
-          "value": {
-            "$param": "riskPct"
-          },
-          "maxPercentOfBalance": "5"
+          "mode": "percentOfBalance",
+          "value": "5"
         }
       },
       "type": "act.order"
@@ -336,15 +329,6 @@
       "step": "0.1",
       "type": "decimal",
       "value": "2"
-    },
-    {
-      "label": "Risk per trade (%)",
-      "max": "5",
-      "min": "0.1",
-      "name": "riskPct",
-      "step": "0.1",
-      "type": "decimal",
-      "value": "0.5"
     }
   ],
   "phases": [
