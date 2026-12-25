@@ -619,6 +619,10 @@ internal static class ActionNodes
                 ctx.Emit("skip", "trigger ignored: no price for the selected instrument");
             }
 
+            bool submitted = _entry.PendingSubmitted;
+            bool filled = _entry.PendingFilled;
+            PositionId? positionId = _entry.PositionId;
+
             if (fire && (ctx.Dec("stop") is not { } stop || ctx.Dec("target") is not { } target))
             {
                 fire = false;
@@ -672,10 +676,14 @@ internal static class ActionNodes
                 }
             }
 
-            ctx.Set("submitted", _entry.PendingSubmitted);
-            ctx.Set("filled", _entry.PendingFilled);
+            submitted |= _entry.PendingSubmitted;
+            filled |= _entry.PendingFilled;
+            positionId = _entry.PositionId ?? positionId;
+
+            ctx.Set("submitted", submitted);
+            ctx.Set("filled", filled);
             ctx.Set("closed", _pendingClosed);
-            if (_entry.PositionId is { } pid)
+            if (positionId is { } pid)
             {
                 ctx.Set("position", pid);
             }
