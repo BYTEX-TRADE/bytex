@@ -319,4 +319,44 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(101, orders.Count);
         Assert.Equal(101, orders.Select(r => r.VenueOrderId).Distinct().Count());
     }
+
+    [Fact]
+    public async Task Zero_size_or_price_user_trades_are_ignored_and_do_not_poison_trade_dedup()
+    {
+        using Fixture spot = new(GateProductType.Spot);
+        await spot.Instruments.LoadAllAsync(CancellationToken.None);
+        LimitOrder spotOrder = spot.Add("O-SPOT-UT");
+        TrackedOrders.Accept(spotOrder, spot.Client.AccountId, "180000001");
+
+        spot.Push("HandleUserTrade", """
+            {"id":"UT-1","order_id":"180000001","text":"t-O-SPOT-UT","currency_pair":"BTC_USDT","side":"buy","amount":"0","price":"83000","fee":"0","fee_currency":"USDT","role":"maker","create_time_ms":"1790350000123.000"}
+            """);
+        spot.Push("HandleUserTrade", """
+            {"id":"UT-2","order_id":"180000001","text":"t-O-SPOT-UT","currency_pair":"BTC_USDT","side":"buy","amount":"0.02","price":"0","fee":"0","fee_currency":"USDT","role":"maker","create_time_ms":"1790350000124.000"}
+            """);
+        spot.Push("HandleUserTrade", """
+            {"id":"UT-1","order_id":"180000001","text":"t-O-SPOT-UT","currency_pair":"BTC_USDT","side":"buy","amount":"0.02","price":"83000","fee":"0.1","fee_currency":"USDT","role":"maker","create_time_ms":"1790350000125.000"}
+            """);
+
+        OrderFilled spotFill = Assert.IsType<OrderFilled>(Assert.Single(spot.Sink.AllOrderEvents));
+        Assert.Equal(("UT-1", 0.02m, 83_000m), (spotFill.TradeId.Value, spotFill.LastQty.Value, spotFill.LastPx.Value));
+
+        using Fixture futures = new(GateProductType.Futures);
+        await futures.Instruments.LoadAllAsync(CancellationToken.None);
+        LimitOrder futOrder = futures.Add("O-FUT-UT");
+        TrackedOrders.Accept(futOrder, futures.Client.AccountId, "180000002");
+
+        futures.Push("HandleUserTrade", """
+            {"id":"FUT-1","order_id":"180000002","text":"t-O-FUT-UT","contract":"BTC_USDT","size":0,"price":"83000","fee":"0","role":"maker","create_time":1790350000.123}
+            """);
+        futures.Push("HandleUserTrade", """
+            {"id":"FUT-2","order_id":"180000002","text":"t-O-FUT-UT","contract":"BTC_USDT","size":200,"price":"0","fee":"0","role":"maker","create_time":1790350000.124}
+            """);
+        futures.Push("HandleUserTrade", """
+            {"id":"FUT-1","order_id":"180000002","text":"t-O-FUT-UT","contract":"BTC_USDT","size":200,"price":"83000","fee":"0.2","role":"maker","create_time":1790350000.125}
+            """);
+
+        OrderFilled futFill = Assert.IsType<OrderFilled>(Assert.Single(futures.Sink.AllOrderEvents));
+        Assert.Equal(("FUT-1", 0.02m, 83_000m), (futFill.TradeId.Value, futFill.LastQty.Value, futFill.LastPx.Value));
+    }
 }

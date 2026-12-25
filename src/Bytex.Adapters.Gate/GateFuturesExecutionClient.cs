@@ -410,6 +410,14 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        // Signed contracts, as on every size this market reports: the sign is the side.
+        decimal contracts = t.Dec("size");
+        decimal px = t.Dec("price");
+        if (contracts == 0m || px <= 0m)
+        {
+            return;
+        }
+
         string tradeId = t.Str("id");
         lock (_gate)
         {
@@ -419,10 +427,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             }
         }
 
-        // Signed contracts, as on every size this market reports: the sign is the side.
-        decimal contracts = t.Dec("size");
         Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
-        Price price = instrument.MakePrice(t.Dec("price"));
+        Price price = instrument.MakePrice(px);
         LiquiditySide liquidity = t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
 
         GenerateOrderFilled(

@@ -254,6 +254,13 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        decimal amount = t.Dec("amount");
+        decimal px = t.Dec("price");
+        if (amount <= 0m || px <= 0m)
+        {
+            return;
+        }
+
         string tradeId = t.Str("id");
         lock (_gate)
         {
@@ -263,8 +270,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
             }
         }
 
-        Quantity filled = instrument.MakeQuantity(t.Dec("amount"));
-        Price price = instrument.MakePrice(t.Dec("price"));
+        Quantity filled = instrument.MakeQuantity(amount);
+        Price price = instrument.MakePrice(px);
         LiquiditySide liquidity = t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
         Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
 
