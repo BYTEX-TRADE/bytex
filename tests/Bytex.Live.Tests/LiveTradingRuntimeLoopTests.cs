@@ -250,4 +250,21 @@ public sealed class LiveTradingRuntimeLoopTests
         Assert.Equal([loop.ManagedThreadId], threads.Distinct().ToArray());
         await loop.StopAsync();
     }
+
+    [Fact]
+    public async Task Start_rejects_disposed_or_already_stopped_loop()
+    {
+        LiveTradingRuntimeLoop disposed = new();
+        disposed.Dispose();
+        Assert.Throws<ObjectDisposedException>(disposed.Start);
+
+        using LiveTradingRuntimeLoop stoppedBefore = new();
+        await stoppedBefore.StopAsync().WaitAsync(_timeout);
+        Assert.Throws<InvalidOperationException>(stoppedBefore.Start);
+
+        using LiveTradingRuntimeLoop stoppedAfter = new();
+        stoppedAfter.Start();
+        await stoppedAfter.StopAsync().WaitAsync(_timeout);
+        Assert.Throws<InvalidOperationException>(stoppedAfter.Start);
+    }
 }
