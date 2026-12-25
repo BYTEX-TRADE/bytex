@@ -120,10 +120,16 @@ public sealed class NodeController
             // Off the loop on purpose: reading a file and building an object must not stall a trading node.
             strategy = await Task.Run(() => read(path)).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or FormatException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or FormatException)
         {
             _log.LogError(e, "A strategy could not be read from {Path}", path);
             return ControllerOutcome.No($"Nothing could be read from '{path}': {e.Message}", await ListAsync().ConfigureAwait(false));
+        }
+
+        if (strategy is null)
+        {
+            _log.LogError("Strategy reader returned null for {Path}", path);
+            return ControllerOutcome.No($"Nothing could be read from '{path}': the strategy reader returned no strategy.", await ListAsync().ConfigureAwait(false));
         }
 
         return await AddAsync(strategy).ConfigureAwait(false);

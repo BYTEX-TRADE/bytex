@@ -146,6 +146,28 @@ public sealed class NodeControllerTests
         Assert.Empty(outcome.Strategies);
     }
 
+    [Fact]
+    public async Task A_strategy_reader_that_returns_null_or_throws_NotSupportedException_is_a_refusal()
+    {
+        await using Rig nullRig = await StartAsync(fromPath: _ => null!);
+
+        ControllerOutcome nullOutcome = await nullRig.Controller.AddFromPathAsync("empty.json").WaitAsync(_timeout);
+
+        Assert.False(nullOutcome.Done);
+        Assert.Contains("empty.json", nullOutcome.Refused, StringComparison.Ordinal);
+        Assert.True(nullRig.Node.IsRunning);
+        Assert.Empty(nullOutcome.Strategies);
+
+        await using Rig unsupportedRig = await StartAsync(fromPath: _ => throw new NotSupportedException("unsupported path syntax"));
+
+        ControllerOutcome unsupportedOutcome = await unsupportedRig.Controller.AddFromPathAsync("bad:path:name").WaitAsync(_timeout);
+
+        Assert.False(unsupportedOutcome.Done);
+        Assert.Contains("unsupported path syntax", unsupportedOutcome.Refused, StringComparison.Ordinal);
+        Assert.True(unsupportedRig.Node.IsRunning);
+        Assert.Empty(unsupportedOutcome.Strategies);
+    }
+
     // ----- starting and stopping -----
 
     [Fact]
