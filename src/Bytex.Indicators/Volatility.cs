@@ -87,13 +87,72 @@ public sealed class BollingerBands : Indicator
 
     public override void UpdateRaw(decimal value)
     {
+        decimal evicted = _window.IsFull ? _window.Oldest : 0m;
+        decimal nextSum = _window.Total.Replace(new WindowTotal(evicted), value).Divide(1);
+        int nextCount = _window.IsFull ? _window.Capacity : _window.Count + 1;
+        decimal middle = nextSum / nextCount;
+        decimal deviation = CandidateStandardDeviation(value) * _k;
+        decimal upper = middle + deviation;
+        decimal lower = middle - deviation;
+
         _window.Add(value);
         HasInputs = true;
-        Middle = _window.Average;
-        decimal deviation = _window.StandardDeviation() * _k;
-        Upper = Middle + deviation;
-        Lower = Middle - deviation;
+        Middle = middle;
+        Upper = upper;
+        Lower = lower;
         IsInitialized = _window.IsFull;
+    }
+
+    private decimal CandidateStandardDeviation(decimal value)
+    {
+        int start = _window.IsFull ? 1 : 0;
+        int nextCount = _window.IsFull ? _window.Capacity : _window.Count + 1;
+        decimal origin = value;
+        decimal max = value;
+        for (int i = start; i < _window.Count; i++)
+        {
+            decimal sample = _window[i];
+            origin = Math.Min(origin, sample);
+            max = Math.Max(max, sample);
+        }
+
+        decimal scale = max - origin;
+        if (scale == 0m)
+        {
+            return 0m;
+        }
+
+        decimal range = scale;
+        scale = 1m;
+        while (range / scale > 1e8m)
+        {
+            scale *= 10m;
+        }
+
+        while (range / scale < 1m)
+        {
+            scale /= 10m;
+        }
+
+        decimal mean = 0m;
+        for (int i = start; i < _window.Count; i++)
+        {
+            mean += (_window[i] - origin) / scale;
+        }
+
+        mean += (value - origin) / scale;
+        mean /= nextCount;
+
+        decimal variance = 0m;
+        for (int i = start; i < _window.Count; i++)
+        {
+            decimal d = (_window[i] - origin) / scale - mean;
+            variance += d * d;
+        }
+
+        decimal last = (value - origin) / scale - mean;
+        variance += last * last;
+        return scale * DecimalMath.Sqrt(variance / nextCount);
     }
 
     public override void Reset()
