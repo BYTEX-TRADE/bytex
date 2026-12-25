@@ -147,4 +147,20 @@ public class AroonOscillatorTests
         aroon.UpdateRaw(3m);
         Assert.Equal((100m, 0m), (aroon.AroonUp, aroon.AroonDown));
     }
+
+    [Fact]
+    public void Overflow_in_low_window_leaves_high_window_unmutated_so_later_bars_do_not_throw()
+    {
+        AroonOscillator aroon = new(2);
+        aroon.Update(0m, -5e28m);
+
+        Assert.Throws<OverflowException>(() => aroon.Update(0m, -5e28m));
+
+        // Subsequent normal bars must not fail with ArgumentOutOfRangeException from desynchronized windows.
+        aroon.Update(100m, 90m);
+        aroon.Update(110m, 95m);
+        Assert.True(aroon.IsInitialized);
+        Assert.Equal(100m, aroon.AroonUp);
+        Assert.Equal(0m, aroon.AroonDown);
+    }
 }
