@@ -153,4 +153,24 @@ public sealed class TradingSessionTests
 
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
     }
+
+    [Fact]
+    public void A_day_bracket_child_parked_past_the_session_close_expires_on_modify_and_expires_its_sibling()
+    {
+        using SimHarness sim = SimHarness.Spot(Session(TradingSession.EndingAt(_eveningClose)));
+        OrderList? bracket = null;
+        sim.Quote(AtHour(9), 100.00m, 100.10m)
+            .At(AtHour(9.1), s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m),
+                entryPrice: sim.Px(99.00m), entryType: OrderType.Limit, timeInForce: TimeInForce.Day)))
+            .At(AtHour(21.5), s => s.Modify(bracket!.Orders[2], price: sim.Px(108.00m)))
+            .Quote(AtHour(22), 100.00m, 100.10m)
+            .Run();
+
+        Order stopLoss = bracket!.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        Assert.Equal(OrderStatus.Expired, takeProfit.Status);
+        Assert.Equal(OrderStatus.Expired, stopLoss.Status);
+        Assert.Equal(sim.Px(110.00m), takeProfit.Price);
+    }
 }
