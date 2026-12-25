@@ -1,0 +1,57 @@
+{
+  "engine": {
+    "runId": "three-sessions",
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2024-09-23T00:00:01Z",
+  "end": "2026-12-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1,
+      "probSlippage": 0,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/astrorehan-three-sessions/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "examples/community/astrorehan-three-sessions/obj/cat10",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Astrorehan.ThreeSessions.ThreeSessions",
+      "payload": {
+        "strategyId": "ThreeSessions-001",
+        "series": [
+          "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+        ],
+        "start": "2025-01-01T00:00:00Z",
+        "end": "2026-12-01T00:00:00Z",
+        "window": 56,
+        "trail": 0.2,
+        "lagHours": 1,
+        "fraction": 0.5,
+        "control": false
+      }
+    }
+  ]
+}
