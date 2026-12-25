@@ -102,6 +102,25 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void History_preserves_every_volume_bar_from_one_trade_without_repeating_the_overlap()
+    {
+        Harness h = new();
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(1, SamplingMethod.Volume, PriceType.Last), CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(Trade("100.00", "3.000", At(3, 0)));
+        Assert.Equal(3, h.Cache.BarCount(series));
+        Bar last = h.Cache.Bar(series)!.Value;
+        DataResponse history = new(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(Bar),
+            [Close(series, 1), last, last], At(4, 0));
+
+        h.Engine.OnResponse(history);
+        h.Engine.OnResponse(history);
+
+        Assert.Equal([At(3, 0), At(3, 0), At(3, 0), At(1, 0)], h.Cache.Bars(series).Select(bar => bar.EventTime));
+        Assert.Equal(4m, h.Cache.Bars(series).Sum(bar => bar.Volume.Value));
+    }
+
+    [Fact]
     public void Historical_funding_updates_an_empty_cache_but_never_overwrites_a_newer_rate()
     {
         Harness h = new();

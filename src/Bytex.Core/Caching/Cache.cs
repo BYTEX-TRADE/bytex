@@ -564,15 +564,36 @@ public sealed class Cache : ICache
                 streams.Add(group.Key, window);
             }
 
-            var newest = window.ToList().Concat(group.Reverse())
-                .OrderByDescending(item => item.EventTime.Value)
-                .DistinctBy(identity)
+            var cached = window.ToList();
+            var history = group.Reverse();
+            var merged = group.Key is CandleSeries { Spec.IsTimeAggregated: false }
+                ? cached.Concat(Unmatched(history, cached))
+                : cached.Concat(history).DistinctBy(identity);
+            var newest = merged.OrderByDescending(item => item.EventTime.Value)
                 .Take(Math.Max(1, capacity))
                 .ToArray();
             window.Clear();
             for (int i = newest.Length - 1; i >= 0; i--)
             {
                 window.Add(newest[i]);
+            }
+        }
+    }
+
+    // One trade can close several identical volume bars. Match each cached occurrence
+    // at most once against the response, keeping any additional historical closes.
+    private static IEnumerable<T> Unmatched<T>(IEnumerable<T> history, IEnumerable<T> cached) where T : notnull
+    {
+        var remaining = cached.CountBy(item => item).ToDictionary();
+        foreach (T item in history)
+        {
+            if (remaining.TryGetValue(item, out int count) && count > 0)
+            {
+                remaining[item] = count - 1;
+            }
+            else
+            {
+                yield return item;
             }
         }
     }
