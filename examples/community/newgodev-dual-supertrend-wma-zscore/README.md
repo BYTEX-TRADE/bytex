@@ -33,6 +33,16 @@ Crypto spot trend cycles exhibit two distinct structural layers: multi-month vol
 
 ## 2. Verified 7-Year Backtest Results (`result.json`)
 
+| Asset (`BINANCE` Spot, 4h) | Ending Equity | Net Return | Max DD | PF | Sharpe | Sortino | Closed (`WR`) | Ord/Fill | Exercised Exits | Fees |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| **BTCUSDT (`result.json`)** | **`$240,966.04`** | **`+140.97%`** | `15.98%` | **`1.73`** | `0.72` | `1.17` | `80/80` (`36.2%`) | `226/176` | `close`: `50`, `stop`: `30` | `$19,180.32` |
+| ETHUSDT *(untouched check)* | **`$224,425.09`** | **`+124.43%`** | `21.81%` | **`1.64`** | `0.68` | `1.11` | `83/83` (`39.8%`) | `229/188` | `close`: `41`, `stop`: `42` | `$13,629.86` |
+| SOLUSDT *(untouched check)* | **`$328,563.40`** | **`+228.56%`** | `15.71%` | **`2.33`** | `0.98` | `1.76` | `60/60` (`50.0%`) | `171/136` | `close`: `35`, `stop`: `25` | `$11,212.56` |
+| BNBUSDT *(untouched check)* | **`$306,463.43`** | **`+206.46%`** | `29.23%` | **`2.08`** | `0.63` | `1.32` | `81/81` (`38.3%`) | `227/183` | `close`: `44`, `stop`: `37` | `$17,257.50` |
+
+- **Validator:** `bytex documents validate` → **`valid (0 warnings)`**
+- **Determinism:** Two independent `BTCUSDT` runs produced **`0` CSV diffs** (`fills.csv` SHA-256 prefix `cb16eab70368a534`) and identical canonical `result.json` (`JSON_EQ=True`).
+- **Committed LF `result.json` SHA-256:** `c179371a0241dd21465b440a8d828571a0e670ae545564f5da5273ef1d4f43ed`
 
 ---
 
@@ -52,7 +62,6 @@ dotnet run -c Release --project src/Bytex.Cli -- \
   --output ./reports
 ```
 
-- **Committed LF `result.json` SHA-256:** `c179371a0241dd21465b440a8d828571a0e670ae545564f5da5273ef1d4f43ed`
 
 ---
 
@@ -66,18 +75,3 @@ dotnet run -c Release --project src/Bytex.Cli -- \
 ## 5. AI Disclosure
 
 AI assistance was used to help draft the Strategy Document v2.0 JSON graph and documentation; all trading rules, node connections, parameters, and reported backtest figures are verified directly against the BYTEX engine.
-
----
-
-## Verified 7-Year Backtest Results (`BINANCE` Spot, 4h, `100,000.00 USDT`, `0.10%` Fees, `OhlcPath`)
-
-| Asset (`BINANCE` Spot, 4h) | Ending Equity | Net Return | Max DD | PF | Sharpe | Sortino | Closed (`WR`) | Ord/Fill | Exercised Exits | Fees |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| **BTCUSDT (`result.json`)** | **`$240,966.04`** | **`+140.97%`** | `15.98%` | **`1.73`** | `0.72` | `1.17` | `80/80` (`36.2%`) | `226/176` | `close`: `50`, `stop`: `30` | `$19,180.32` |
-| ETHUSDT *(untouched check)* | **`$224,425.09`** | **`+124.43%`** | `21.81%` | **`1.64`** | `0.68` | `1.11` | `83/83` (`39.8%`) | `229/188` | `close`: `41`, `stop`: `42` | `$13,629.86` |
-| SOLUSDT *(untouched check)* | **`$328,563.40`** | **`+228.56%`** | `15.71%` | **`2.33`** | `0.98` | `1.76` | `60/60` (`50.0%`) | `171/136` | `close`: `35`, `stop`: `25` | `$11,212.56` |
-| BNBUSDT *(untouched check)* | **`$306,463.43`** | **`+206.46%`** | `29.23%` | **`2.08`** | `0.63` | `1.32` | `81/81` (`38.3%`) | `227/183` | `close`: `44`, `stop`: `37` | `$17,257.50` |
-
-- **Validator:** `bytex documents validate` → **`valid (0 warnings)`**
-- **Determinism:** Two independent `BTCUSDT` runs produced **`0` CSV diffs** (`fills.csv` SHA-256 prefix `cb16eab70368a534`) and identical canonical `result.json` (`JSON_EQ=True`).
-- **Committed LF `result.json` SHA-256:** `c179371a0241dd21465b440a8d828571a0e670ae545564f5da5273ef1d4f43ed`
