@@ -264,6 +264,23 @@ public sealed class BacktestNodeTests : IDisposable
         Assert.True(File.Exists(Path.Combine(runDirectory, "summary.txt")));
     }
 
+    [Theory]
+    [InlineData("   ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("../escape")]
+    [InlineData("nested/run")]
+    public async Task Run_with_invalid_or_escaping_run_id_is_refused_before_creating_output_directory(string runId)
+    {
+        await WriteGoldenCatalogAsync();
+        string output = Path.Combine(_root, "safe-reports");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => NodeWithEmaProvider().RunAsync(GoldenRun(runId, outputDirectory: output)));
+        await Assert.ThrowsAsync<ArgumentException>(() => NodeWithEmaProvider().RunAsync([GoldenRun(runId, outputDirectory: output)]));
+        Assert.False(Directory.Exists(output));
+        Assert.False(Directory.Exists(Path.Combine(_root, "escape")));
+    }
+
     [Fact]
     public async Task Quote_data_from_the_catalog_drives_the_simulated_venue()
     {
