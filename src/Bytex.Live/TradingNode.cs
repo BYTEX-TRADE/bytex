@@ -205,7 +205,7 @@ public sealed class TradingNode : IAsyncDisposable
     /// </summary>
     private void SubscribeDisplayPrices()
     {
-        IReadOnlyList<MarketKey> named = _config.DisplayPriceInstruments;
+        IReadOnlyList<MarketKey> named = _config.DisplayPriceInstruments ?? [];
         if (named.Count == 0)
         {
             List<MarketKey> held = _tradingRuntime.Cache.Instruments().Select(i => i.Id).Distinct().ToList();
@@ -340,8 +340,9 @@ public sealed class TradingNode : IAsyncDisposable
             return;
         }
 
-        foreach (ClientEntry entry in _config.DataClients)
+        foreach (ClientEntry? entry in _config.DataClients ?? [])
         {
+            if (entry is null) { throw new InvalidOperationException("DataClients contains a null entry."); }
             if (!_registry.DataClientFactories.TryGetValue(entry.Factory, out IDataClientFactory? factory))
             {
                 throw new InvalidOperationException($"No data client factory registered for '{entry.Factory}'.");
@@ -353,8 +354,9 @@ public sealed class TradingNode : IAsyncDisposable
             AddDataClient(client);
         }
 
-        foreach (ClientEntry entry in _config.ExecutionClients)
+        foreach (ClientEntry? entry in _config.ExecutionClients ?? [])
         {
+            if (entry is null) { throw new InvalidOperationException("ExecutionClients contains a null entry."); }
             if (!_registry.ExecutionClientFactories.TryGetValue(entry.Factory, out IExecutionClientFactory? factory))
             {
                 throw new InvalidOperationException($"No execution client factory registered for '{entry.Factory}'.");
@@ -366,18 +368,21 @@ public sealed class TradingNode : IAsyncDisposable
             AddExecutionClient(client);
         }
 
-        foreach (RuntimeModuleDefinition definition in _config.RuntimeModules)
+        foreach (RuntimeModuleDefinition? definition in _config.RuntimeModules ?? [])
         {
+            if (definition is null) { throw new InvalidOperationException("RuntimeModules contains a null entry."); }
             _tradingRuntime.ModuleHost.AddRuntimeModule(_registry.CreateRuntimeModule(definition));
         }
 
-        foreach (OrderScheduleDefinition definition in _config.OrderSchedules)
+        foreach (OrderScheduleDefinition? definition in _config.OrderSchedules ?? [])
         {
+            if (definition is null) { throw new InvalidOperationException("OrderSchedules contains a null entry."); }
             _tradingRuntime.ModuleHost.AddOrderSchedule(_registry.CreateOrderSchedule(definition));
         }
 
-        foreach (StrategyDefinition definition in _config.Strategies)
+        foreach (StrategyDefinition? definition in _config.Strategies ?? [])
         {
+            if (definition is null) { throw new InvalidOperationException("Strategies contains a null entry."); }
             AddStrategy(_registry.CreateStrategy(definition));
         }
 

@@ -1050,4 +1050,21 @@ public sealed class TradingNodeTests
         Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
         Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
     }
+
+    [Fact]
+    public async Task Build_and_display_prices_handle_json_null_collections_and_reject_null_entries()
+    {
+        const string nullsJson = """{"tradingRuntime":{"environment":"live"},"dataClients":null,"executionClients":null,"strategies":null,"runtimeModules":null,"orderSchedules":null,"displayPriceInstruments":null,"displayPrices":true,"heartbeatInterval":"00:00:00"}""";
+        TradingNodeConfig nullLists = JsonSerializer.Deserialize<TradingNodeConfig>(nullsJson, BytexJson.Strict)!;
+        await using (TradingNode node = new(nullLists))
+        {
+            await node.StartAsync().WaitAsync(_timeout);
+            Assert.True(node.IsRunning);
+        }
+
+        const string nullEntryJson = """{"tradingRuntime":{"environment":"live"},"dataClients":[null]}""";
+        TradingNodeConfig badEntry = JsonSerializer.Deserialize<TradingNodeConfig>(nullEntryJson, BytexJson.Strict)!;
+        await using TradingNode badNode = new(badEntry);
+        Assert.Throws<InvalidOperationException>(badNode.Build);
+    }
 }
