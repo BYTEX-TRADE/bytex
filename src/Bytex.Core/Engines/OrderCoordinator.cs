@@ -1640,9 +1640,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cache.BindPosition(order, position);
         }
 
+        // A venue average can lie between valid order ticks.
+        Price fillPrice = report.AvgPxOpen is > 0m
+            ? new Price(price, Math.Max(instrument.PricePrecision, Price.InferPrecision(price)))
+            : instrument.MakePrice(price);
         Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId,
-            new TradeId($"RECON-POS-{clientOrderId.Value}"), target, side, OrderType.Market, quantity, instrument.MakePrice(price),
+            new TradeId($"RECON-POS-{clientOrderId.Value}"), target, side, OrderType.Market, quantity, fillPrice,
             instrument.QuoteCurrency, Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true,
             "Adopted from the venue's position report"));
         if (order.Status != OrderStatus.Filled)
