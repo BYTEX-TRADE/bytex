@@ -357,4 +357,28 @@ public class OrderEmulationTests
         Assert.Equal(other.ClientId, routed.ClientId);
         Assert.Equal("2", routed.Order.OrderScheduleParams!["depth"]);
     }
+
+    [Fact]
+    public void Amending_a_held_iceberg_stop_limit_below_display_quantity_is_rejected_and_does_not_strand_release()
+    {
+        ExecHarness h = new();
+        StopLimitOrder stop = StopLimitOrder.Create(
+            Emulated("ICE", OrderSide.Sell),
+            Price.Parse("48000.00"),
+            Price.Parse("49000.00"),
+            displayQuantity: Quantity.Parse("0.600"));
+        h.Submit(stop);
+
+        h.Engine.Execute(new ModifyOrder(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId, null,
+            Quantity.Parse("0.400"), null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Single(h.OrderEvents.Messages.OfType<OrderModifyRejected>());
+        Assert.Equal(Quantity.Parse("1.000"), stop.Quantity);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+
+        Traded(h, "48900.00");
+        LimitOrder released = Assert.IsType<LimitOrder>(Routed(h));
+        Assert.Equal(Quantity.Parse("1.000"), released.Quantity);
+        Assert.Equal(Quantity.Parse("0.600"), released.DisplayQuantity);
+    }
 }
