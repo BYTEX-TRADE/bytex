@@ -9,6 +9,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Bytex.Community.KeltnerCompressionBreakout;
 
+public enum CompressionMethod
+{
+    Fixed,
+    Percentile
+}
+
 public sealed record KeltnerCompressionBreakoutConfig : StrategyConfig
 {
     public required MarketKey MarketKey { get; init; }
@@ -19,6 +25,9 @@ public sealed record KeltnerCompressionBreakoutConfig : StrategyConfig
     public decimal MaxDrawdownFraction { get; init; } = 0.08m;
     public int EmaPeriod { get; init; } = 20;
     public int AtrPeriod { get; init; } = 14;
+    public CompressionMethod CompressionMethod { get; init; } = CompressionMethod.Fixed;
+    public int WidthHistoryPeriod { get; init; } = 120;
+    public decimal WidthPercentile { get; init; } = 0.20m;
     public int CompressionLookback { get; init; } = 20;
     public decimal MaxChannelWidthFraction { get; init; } = 0.008m;
     public decimal KeltnerAtrMultiple { get; init; } = 1.5m;
@@ -28,6 +37,10 @@ public sealed record KeltnerCompressionBreakoutConfig : StrategyConfig
     public decimal MinimumCmo { get; init; } = 20m;
     public decimal StopAtrMultiple { get; init; } = 2.5m;
     public decimal EstimatedFeeRate { get; init; } = 0.001m;
+    public bool UseCompression { get; init; } = true;
+    public bool UseRocFilter { get; init; } = true;
+    public bool UseCmoFilter { get; init; } = true;
+    public bool UseTrailingStop { get; init; } = true;
 }
 
 /// <summary>
@@ -37,6 +50,9 @@ public sealed record KeltnerCompressionBreakoutConfig : StrategyConfig
 public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBreakoutConfig>
 {
     private readonly List<decimal> _closes = new();
+    private readonly Queue<decimal> _widths = new();
+    private readonly decimal[] _sortedWidths;
+    private UnixNanos? _lastBarTime;
     private Instrument? _instrument;
     private decimal _ema;
     private decimal _atr;
@@ -45,6 +61,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
     private int _barsSeen;
     private decimal? _lastClose;
     private decimal _previousUpper;
+    private bool _hasPriorSignalBar;
     private int _squeezeBarsRemaining;
     private decimal _positionQuantity;
     private decimal _averageEntry;
@@ -53,6 +70,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
     private decimal _realizedPnl;
     private decimal _peakEquity;
     private ClientOrderId? _pendingOrderId;
+    private bool _exitRequested;
     private bool _halted;
     private bool _unmanagedStartupPosition;
 
@@ -70,7 +88,10 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             || config.MaxExposureFraction <= 0m || config.MaxExposureFraction > 1m
             || config.MaxDrawdownFraction <= 0m || config.MaxDrawdownFraction >= 1m
             || config.EmaPeriod < 2 || config.AtrPeriod < 2
+            || !Enum.IsDefined(config.CompressionMethod)
+            || config.WidthHistoryPeriod < 1 || config.WidthPercentile <= 0m || config.WidthPercentile > 1m
             || config.CompressionLookback < 1 || config.RocPeriod < 1 || config.CmoPeriod < 1
+            || config.RocPeriod == int.MaxValue || config.CmoPeriod == int.MaxValue
             || config.MaxChannelWidthFraction <= 0m || config.KeltnerAtrMultiple <= 0m
             || config.MinimumCmo < -100m || config.MinimumCmo > 100m
             || config.StopAtrMultiple <= 0m
@@ -79,7 +100,30 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             throw new ArgumentOutOfRangeException(nameof(config), "One or more strategy parameters are outside their valid range.");
         }
 
+        _sortedWidths = new decimal[config.WidthHistoryPeriod];
         _peakEquity = config.StartingEquity;
+    }
+
+    protected override void OnReset()
+    {
+        base.OnReset();
+        _closes.Clear();
+        _widths.Clear();
+        Array.Clear(_sortedWidths);
+        _lastBarTime = null;
+        _instrument = null;
+        _ema = _atr = _atrSeedSum = 0m;
+        _atrSamples = _barsSeen = 0;
+        _lastClose = null;
+        _previousUpper = 0m;
+        _hasPriorSignalBar = false;
+        _squeezeBarsRemaining = 0;
+        _positionQuantity = _averageEntry = _highestClose = _trailingStop = 0m;
+        _realizedPnl = 0m;
+        _peakEquity = Config.StartingEquity;
+        _pendingOrderId = null;
+        _exitRequested = false;
+        _halted = _unmanagedStartupPosition = false;
     }
 
     protected override void OnStart()
@@ -107,7 +151,8 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         if (_instrument is null
             || _unmanagedStartupPosition
             || bar.CandleSeries != Config.CandleSeries
-            || bar.IsRevision)
+            || bar.IsRevision
+            || (_lastBarTime is { } last && bar.EventTime <= last))
         {
             return;
         }
@@ -115,11 +160,12 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         decimal close = bar.Close.Value;
         decimal high = bar.High.Value;
         decimal low = bar.Low.Value;
-        if (close <= 0m)
+        if (close <= 0m || high < close || low > close || low <= 0m)
         {
             return;
         }
 
+        _lastBarTime = bar.EventTime;
         decimal? priorClose = _lastClose;
         decimal priorUpper = _previousUpper;
         decimal trueRange = priorClose is decimal previous
@@ -173,21 +219,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
         decimal cmo = CalculateCmo();
 
         decimal channelWidth = (2m * Config.KeltnerAtrMultiple * _atr) / _ema;
-        bool withinCompressionWindow;
-        if (channelWidth <= Config.MaxChannelWidthFraction)
-        {
-            _squeezeBarsRemaining = Config.CompressionLookback;
-            withinCompressionWindow = true;
-        }
-        else if (_squeezeBarsRemaining > 0)
-        {
-            withinCompressionWindow = true;
-            _squeezeBarsRemaining--;
-        }
-        else
-        {
-            withinCompressionWindow = false;
-        }
+        bool eligible = AdvanceCompressionWindow(channelWidth);
 
         bool crossedUpper = priorClose is decimal oldClose
             && priorUpper > 0m
@@ -209,18 +241,25 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return;
         }
 
-        if (HasOpenPendingOrder())
-        {
-            return;
-        }
-
         if (!Portfolio.IsFlat(Config.MarketKey))
         {
             if (Portfolio.IsNetLong(Config.MarketKey) && _positionQuantity > 0m)
             {
-                _highestClose = Math.Max(_highestClose, close);
-                _trailingStop = Math.Max(_trailingStop, _highestClose - Config.StopAtrMultiple * _atr);
+                // Disabling the ratchet keeps the initial stop set on the first fill.
+                if (Config.UseTrailingStop)
+                {
+                    _highestClose = Math.Max(_highestClose, close);
+                    _trailingStop = Math.Max(_trailingStop, _highestClose - Config.StopAtrMultiple * _atr);
+                }
+
+                // UseCmoFilter controls entries only.
                 if (close <= _trailingStop || (close < _ema && cmo <= 0m))
+                {
+                    _exitRequested = true;
+                }
+
+                // A rejected or canceled order leaves the exit request active until flat.
+                if (_exitRequested)
                 {
                     SubmitExit();
                 }
@@ -229,14 +268,45 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return;
         }
 
-        if (!_halted
-            && withinCompressionWindow
+        if (eligible
             && crossedUpper
-            && roc >= Config.MinimumRoc
-            && cmo >= Config.MinimumCmo)
+            && (!Config.UseRocFilter || roc >= Config.MinimumRoc)
+            && (!Config.UseCmoFilter || cmo >= Config.MinimumCmo)
+            && !HasOpenPendingOrder())
         {
-            SubmitEntry(close, _atr);
+            SubmitEntry(equity, high, close);
         }
+    }
+
+    private bool AdvanceCompressionWindow(decimal width)
+    {
+        // Give fixed, percentile and unfiltered runs identical warm-up and first possible entry.
+        if (_widths.Count < Config.WidthHistoryPeriod)
+        {
+            _widths.Enqueue(width);
+            return false;
+        }
+
+        // A squeeze at t qualifies t+1 through t+lookback. A fresh squeeze can renew
+        // a previous window, but cannot qualify its own breakout.
+        bool eligible = _hasPriorSignalBar && (!Config.UseCompression || _squeezeBarsRemaining > 0);
+        _hasPriorSignalBar = true;
+        decimal threshold = Config.MaxChannelWidthFraction;
+        if (Config.UseCompression && Config.CompressionMethod == CompressionMethod.Percentile)
+        {
+            // Nearest rank on completed widths [t-N, t-1] only.
+            _widths.CopyTo(_sortedWidths, 0);
+            Array.Sort(_sortedWidths);
+            int rank = (int)decimal.Ceiling(Config.WidthPercentile * _widths.Count);
+            threshold = _sortedWidths[rank - 1];
+        }
+
+        _squeezeBarsRemaining = width <= threshold
+            ? Config.CompressionLookback
+            : Math.Max(0, _squeezeBarsRemaining - 1);
+        _widths.Dequeue();
+        _widths.Enqueue(width);
+        return eligible;
     }
 
     protected override void OnOrderFilled(OrderFilled e)
@@ -271,6 +341,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             _positionQuantity = Math.Max(0m, _positionQuantity - closedQuantity);
             if (_positionQuantity == 0m)
             {
+                _exitRequested = false;
                 _averageEntry = 0m;
                 _highestClose = 0m;
                 _trailingStop = 0m;
@@ -347,40 +418,44 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
     private decimal EquityAt(decimal mark) =>
         Config.StartingEquity + _realizedPnl + (_positionQuantity * (mark - _averageEntry));
 
-    private void SubmitEntry(decimal close, decimal atr)
+    private void SubmitEntry(decimal equity, decimal high, decimal close)
     {
-        if (_instrument is null || atr <= 0m)
+        if (_instrument is null || _atr <= 0m)
         {
             return;
         }
 
-        decimal equity = EquityAt(close);
-        if (equity <= 0m)
-        {
-            _halted = true;
-            return;
-        }
-
-        decimal stopDistance = Config.StopAtrMultiple * atr;
+        // Size at the signal bar's high. This allows for an adverse fill within
+        // that bar, but cannot bound a gap beyond it.
+        decimal stopDistance = Config.StopAtrMultiple * _atr;
         decimal estimatedRoundTripLossPerUnit = stopDistance
-            + (close + Math.Max(0m, close - stopDistance)) * Config.EstimatedFeeRate;
-        if (estimatedRoundTripLossPerUnit <= 0m)
-        {
-            return;
-        }
+            + (high + Math.Max(0m, high - stopDistance)) * Config.EstimatedFeeRate;
 
         decimal riskBudget = equity * Config.RiskPerTrade;
-        decimal maxNotional = equity * Config.MaxExposureFraction;
-        decimal rawQuantity = Math.Min(riskBudget / estimatedRoundTripLossPerUnit, maxNotional / close);
+        decimal maxNotional = Math.Min(equity * Config.MaxExposureFraction, equity / (1m + Config.EstimatedFeeRate));
+        if (_instrument.MaxNotional is { } maxValue)
+        {
+            maxNotional = Math.Min(maxNotional, maxValue.Amount);
+        }
+
+        decimal rawQuantity = Math.Min(riskBudget / estimatedRoundTripLossPerUnit, maxNotional / high);
+        if (_instrument.MaxQuantity is { } maxQuantity)
+        {
+            rawQuantity = Math.Min(rawQuantity, maxQuantity.Value);
+        }
+
         Quantity quantity = _instrument.MakeQuantity(rawQuantity);
         if (quantity.IsZero
+            || (_instrument.MinQuantity is { } minQuantity && quantity.Value < minQuantity.Value)
+            || (_instrument.MinNotional is { } minValue && quantity.Value * close < minValue.Amount)
             || quantity.Value * estimatedRoundTripLossPerUnit > riskBudget
-            || quantity.Value * close > maxNotional)
+            || quantity.Value * high > maxNotional)
         {
             return;
         }
 
-        var order = OrderFactory.Market(Config.MarketKey, OrderSide.Buy, quantity);
+        // An entry remainder must not occupy the pending slot on subsequent bars.
+        var order = OrderFactory.Market(Config.MarketKey, OrderSide.Buy, quantity, timeInForce: TimeInForce.Ioc);
         _pendingOrderId = order.ClientOrderId;
         SubmitOrder(order);
     }
@@ -407,7 +482,7 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return;
         }
 
-        var order = OrderFactory.Market(Config.MarketKey, OrderSide.Sell, quantity, reduceOnly: true);
+        var order = OrderFactory.Market(Config.MarketKey, OrderSide.Sell, quantity, timeInForce: TimeInForce.Gtc, reduceOnly: true);
         _pendingOrderId = order.ClientOrderId;
         SubmitOrder(order);
     }

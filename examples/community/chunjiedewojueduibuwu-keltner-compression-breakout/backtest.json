@@ -1,4 +1,5 @@
 {
+  "closePositionsAtEnd": true,
   "engine": {
     "runId": "chunjiedewojueduibuwu-keltner-compression-breakout-001",
     "tradingRuntime": {
@@ -43,6 +44,9 @@
         "maxDrawdownFraction": 0.08,
         "emaPeriod": 20,
         "atrPeriod": 14,
+        "compressionMethod": "percentile",
+        "widthHistoryPeriod": 120,
+        "widthPercentile": 0.20,
         "compressionLookback": 20,
         "maxChannelWidthFraction": 0.008,
         "keltnerAtrMultiple": 1.5,
@@ -51,7 +55,11 @@
         "cmoPeriod": 14,
         "minimumCmo": 20,
         "stopAtrMultiple": 2.5,
-        "estimatedFeeRate": 0.001
+        "estimatedFeeRate": 0.001,
+        "useCompression": true,
+        "useRocFilter": true,
+        "useCmoFilter": true,
+        "useTrailingStop": true
       }
     }
   ],
