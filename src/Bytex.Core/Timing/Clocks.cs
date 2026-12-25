@@ -322,7 +322,7 @@ public sealed class LiveClock : IClock, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
         long intervalNanos = checked(interval.Ticks * UnixNanos.NanosPerTick);
 
-        if (start is null && Resumption(name, intervalNanos) is { } resumed)
+        if (start is null && Resumption(name, intervalNanos, stop) is { } resumed)
         {
             Schedule(new TimerEntry(name, intervalNanos, resumed, stop, callback ?? _defaultHandler, repeating: true));
             return;
@@ -378,7 +378,7 @@ public sealed class LiveClock : IClock, IDisposable
     /// firings do not - so the timer lands on the first boundary still ahead of now.
     /// </para>
     /// </summary>
-    private UnixNanos? Resumption(string name, long intervalNanos)
+    private UnixNanos? Resumption(string name, long intervalNanos, UnixNanos? stop)
     {
         lock (_gate)
         {
@@ -387,7 +387,23 @@ public sealed class LiveClock : IClock, IDisposable
                 return null;
             }
 
-            (UnixNanos next, long skipped) = TimerResumption.NextFrom(schedule, Timestamp);
+            UnixNanos now = Timestamp;
+            if (stop is { } end)
+            {
+                if (schedule.NextNanos > end.Value)
+                {
+                    return new UnixNanos(schedule.NextNanos);
+                }
+
+                if (end.Value < now.Value)
+                {
+                    (UnixNanos afterStop, long skippedBeforeStop) = TimerResumption.NextFrom(schedule, end);
+                    Missed += skippedBeforeStop;
+                    return afterStop;
+                }
+            }
+
+            (UnixNanos next, long skipped) = TimerResumption.NextFrom(schedule, now);
             Missed += skipped;
             return next;
         }
