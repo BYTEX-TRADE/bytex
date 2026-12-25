@@ -208,10 +208,11 @@ internal static class HistoricalConfiguration
 
         static void NormalizeDecimals(JsonObject obj, params string[] names)
         {
+            const NumberStyles style = NumberStyles.Number & ~NumberStyles.AllowThousands;
             foreach (string name in names)
             {
                 if (obj[name] is JsonValue value && value.TryGetValue<string>(out string? text) &&
-                    decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal amount))
+                    decimal.TryParse(text, style, CultureInfo.InvariantCulture, out decimal amount))
                 {
                     obj[name] = amount;
                 }
