@@ -208,21 +208,30 @@ public sealed class DonchianChannel : Indicator
         {
             // Read the bands from the bars already in the window, then let this bar in: the values a caller sees
             // describe the period before the bar it just passed, which is what a breakout is measured against.
+            _ = _highs.Total.Replace(new WindowTotal(_highs.IsFull ? _highs.Oldest : 0m), high).Divide(1);
+            _ = _lows.Total.Replace(new WindowTotal(_lows.IsFull ? _lows.Oldest : 0m), low).Divide(1);
             bool ready = _highs.IsFull;
+            decimal upper = Upper;
+            decimal lower = Lower;
+            decimal middle = Middle;
             if (_highs.Count > 0)
             {
-                Upper = _highs.Max();
-                Lower = _lows.Min();
-                Middle = (Upper + Lower) / 2m;
+                upper = _highs.Max();
+                lower = _lows.Min();
+                middle = (upper + lower) / 2m;
             }
 
             _highs.Add(high);
             _lows.Add(low);
+            Upper = upper;
+            Lower = lower;
+            Middle = middle;
             HasInputs = true;
             IsInitialized = ready;
             return;
         }
 
+        _ = _lows.Total.Replace(new WindowTotal(_lows.IsFull ? _lows.Oldest : 0m), low).Divide(1);
         _highs.Add(high);
         _lows.Add(low);
         Upper = _highs.Max();
