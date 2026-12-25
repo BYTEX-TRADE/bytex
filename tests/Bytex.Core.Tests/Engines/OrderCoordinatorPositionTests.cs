@@ -417,4 +417,15 @@ public class OrderCoordinatorPositionTests
         Assert.Equal(SecondNettingId, h.Cache.PositionIdFor(reverse.ClientOrderId));
         Assert.Equal(-.5m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
     }
+
+    [Fact]
+    public void Register_oms_type_rejects_undefined_values_and_claims_reject_null()
+    {
+        ExecHarness h = new();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => h.Engine.RegisterOmsType(TestIds.Strategy, (OmsType)(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => h.Engine.RegisterOmsType(TestIds.Strategy, (OmsType)99));
+        ArgumentNullException ex = Assert.Throws<ArgumentNullException>(() => h.Engine.RegisterExternalOrderClaims(TestIds.Strategy, null!));
+        Assert.Equal("marketKeys", ex.ParamName);
+    }
 }
