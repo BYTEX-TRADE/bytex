@@ -160,6 +160,11 @@ public static class BybitHistory
         }
 
         List<FundingRateUpdate> rates = new();
+        if (limit is <= 0)
+        {
+            return rates;
+        }
+
         long? until = endMs ?? (startMs.HasValue ? http.VenueTimeMs : null);
         HashSet<long> seen = [];
         while (true)
