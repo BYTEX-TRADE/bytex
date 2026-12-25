@@ -161,6 +161,47 @@ public sealed class ChunkedRunTests : IDisposable
         Assert.Equal(2, sim.Engine.Iteration);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(5)]
+    public async Task Stream_end_past_run_end_is_clamped_without_buffering_post_window_data(int? chunk)
+    {
+        await _catalog.Catalog.WriteInstrumentsAsync([TestInstruments.Spot()]);
+        await _catalog.Catalog.WriteQuoteTicksAsync(Enumerable.Range(1, 60).Select(i => Quote(i * 1_000_000_000L, 100m + i)));
+
+        UnixNanos runEnd = new(10_000_000_000L);
+        UnixNanos streamEnd = new(60_000_000_000L);
+        BacktestRunConfig run = new()
+        {
+            Engine = new BacktestEngineConfig { RunId = chunk is null ? "clamped-whole" : "clamped-chunked" },
+            ChunkSize = chunk,
+            Start = new UnixNanos(1_000_000_000L),
+            End = runEnd,
+            Venues = [new BacktestVenueConfig { Venue = "SIM", StartingBalances = ["100000 USDT"] }],
+            Data =
+            [
+                new BacktestDataConfig
+                {
+                    CatalogPath = _catalog.Root,
+                    DataKind = "quotes",
+                    MarketKey = _instrument,
+                    Start = new UnixNanos(1_000_000_000L),
+                    End = streamEnd,
+                },
+            ],
+        };
+
+        int postWindowCount = -1;
+        BacktestNode node = new(new Core.Plugins.PluginRegistry())
+        {
+            BeforeReport = engine => postWindowCount = engine.Data.Count(d => d.CreatedTime > runEnd),
+        };
+        BacktestResult result = await node.RunAsync(run);
+
+        Assert.Equal(10, result.Iterations);
+        Assert.Equal(0, postWindowCount);
+    }
+
     private BacktestRunConfig Run(int? chunk) => new()
     {
         Engine = new BacktestEngineConfig { RunId = chunk is null ? "whole" : "chunked" },

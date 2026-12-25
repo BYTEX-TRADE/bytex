@@ -755,11 +755,14 @@ public sealed partial class BacktestNode
         }
     }
 
+    private static UnixNanos? EffectiveEnd(UnixNanos? streamEnd, UnixNanos? runEnd) =>
+        streamEnd is { } s && runEnd is { } r ? (s < r ? s : r) : streamEnd ?? runEnd;
+
     /// <summary>The catalog's streaming read for one data config, as the element type a run is fed.</summary>
     private static async IAsyncEnumerable<IData> StreamFor(MarketArchive catalog, BacktestDataConfig dataConfig, BacktestRunConfig run, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         UnixNanos? start = dataConfig.Start ?? run.Start;
-        UnixNanos? end = dataConfig.End ?? run.End;
+        UnixNanos? end = EffectiveEnd(dataConfig.End, run.End);
 
         IAsyncEnumerable<IData> source = dataConfig.DataKind.ToLowerInvariant() switch
         {
@@ -855,7 +858,7 @@ public sealed partial class BacktestNode
         {
             MarketArchive catalog = catalogs[dataConfig.CatalogPath];
             UnixNanos? start = dataConfig.Start ?? run.Start;
-            UnixNanos? end = dataConfig.End ?? run.End;
+            UnixNanos? end = EffectiveEnd(dataConfig.End, run.End);
             IEnumerable<IData> data = dataConfig.DataKind.ToLowerInvariant() switch
             {
                 "quotes" => (await catalog.QuoteTicksAsync(Require(dataConfig.MarketKey, dataConfig), start, end, ct).ConfigureAwait(false)).Cast<IData>(),
