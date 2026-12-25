@@ -350,6 +350,19 @@ public sealed class TearsheetTests
     }
 
     [Fact]
+    public void One_underwater_observation_below_start_gets_a_visible_marker()
+    {
+        var curves = new Dictionary<Currency, IReadOnlyList<EquityPoint>>
+        {
+            [Currencies.USDT] = [new EquityPoint(new UnixNanos(1000), 50m)],
+        };
+        var chart = Assert.Single(Parse(TearsheetWriter.ToHtml(Rewrite(Result(), curves: curves)))
+            .Descendants("svg"), svg => (string?)svg.Attribute("class") == "chart underwater");
+        Assert.True((decimal?)Assert.Single(chart.Elements("circle")).Attribute("r") > 0m);
+        Assert.Empty(chart.Elements("polyline"));
+    }
+
+    [Fact]
     public void Reports_keep_small_money_and_price_movements()
     {
         var original = Result();

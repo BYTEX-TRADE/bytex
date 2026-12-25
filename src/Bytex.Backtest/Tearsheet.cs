@@ -637,15 +637,25 @@ public static class TearsheetWriter
 
         sb.Append("<svg class=\"chart underwater\" viewBox=\"0 0 ").Append(ChartWidth).Append(' ').Append(UnderwaterHeight)
           .Append("\" preserveAspectRatio=\"none\" role=\"img\"><title>Distance below the running peak, in percent</title>\n");
-        sb.Append("<polyline class=\"line\" points=\"");
-        for (int i = 0; i < points.Count; i++)
+        if (points.Count == 1)
         {
-            double x = X(points, i);
-            double y = worst == 0m ? 1d : (double)(points[i].Equity / worst) * (UnderwaterHeight - 2d);
-            sb.Append(Num(x)).Append(',').Append(Num(y)).Append(i == points.Count - 1 ? string.Empty : " ");
+            sb.Append("<circle cx=\"").Append(ChartWidth / 2).Append("\" cy=\"").Append(UnderwaterHeight - 2)
+              .Append("\" r=\"4\" fill=\"#a32020\" />\n");
+        }
+        else
+        {
+            sb.Append("<polyline class=\"line\" points=\"");
+            for (int i = 0; i < points.Count; i++)
+            {
+                double x = X(points, i);
+                double y = worst == 0m ? 1d : (double)(points[i].Equity / worst) * (UnderwaterHeight - 2d);
+                sb.Append(Num(x)).Append(',').Append(Num(y)).Append(i == points.Count - 1 ? string.Empty : " ");
+            }
+
+            sb.Append("\" />\n");
         }
 
-        sb.Append("\" />\n</svg>\n");
+        sb.Append("</svg>\n");
     }
 
     private static void Grid(StringBuilder sb, int height)
