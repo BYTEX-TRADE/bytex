@@ -165,9 +165,18 @@ internal static class DataNodes
                     _previousSize = e.Quantity.Value;
                     _adds = 1;
                     break;
-                case PositionChanged changed when changed.PositionId == _tracked:
-                    // A fill that grew the position; one that reduced it leaves the count alone.
-                    if (changed.Quantity.Value > _previousSize)
+                case PositionChanged changed when _tracked is null || changed.PositionId == _tracked:
+                    if (_tracked is null)
+                    {
+                        _tracked = changed.PositionId;
+                        _adds = Math.Max(_adds, 1);
+                        if (Services.Cache.Position(changed.PositionId) is { IsOpen: true } adopted
+                            && adopted.LastEvent.OrderSide == (adopted.IsLong ? Bytex.Core.Model.OrderSide.Buy : Bytex.Core.Model.OrderSide.Sell))
+                        {
+                            _adds++;
+                        }
+                    }
+                    else if (changed.Quantity.Value > _previousSize)
                     {
                         _adds++;
                     }
@@ -175,7 +184,7 @@ internal static class DataNodes
                     _previousSize = changed.Quantity.Value;
 
                     break;
-                case PositionClosed closed when closed.PositionId == _tracked:
+                case PositionClosed closed when _tracked is null || closed.PositionId == _tracked:
                     _pendingExitPrice = closed.AvgPxClose ?? closed.LastPx.Value;
 
                     // The venue's own closing time when it gave one, rather than the moment this node heard about it.
