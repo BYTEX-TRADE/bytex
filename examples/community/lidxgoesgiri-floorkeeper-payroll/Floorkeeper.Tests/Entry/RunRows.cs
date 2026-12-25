@@ -1,0 +1,32 @@
+using System.Globalization;
+using Floorkeeper.Tool.Runs;
+
+namespace Floorkeeper.Tests.Entry;
+
+/// <summary>What a page shows of the rows of a table.</summary>
+internal static class RunRows
+{
+    private static readonly string[] _header = RunTable.Header.Split(',');
+
+    public static decimal Money(string[] row) => Number(row[Array.IndexOf(_header, "ending_balance")]);
+
+    public static decimal Drawdown(string[] row) => Number(row[Array.IndexOf(_header, "max_drawdown_percent")]);
+
+    /// <summary>The value in the middle, or halfway between the two in the middle.</summary>
+    public static decimal Middle(IEnumerable<decimal> values)
+    {
+        decimal[] sorted = [.. values.Order()];
+        return (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2m;
+    }
+
+    /// <summary>A tenth of the values are at or below this one.</summary>
+    public static decimal WorstTenth(decimal[] values) => values.Order().ElementAt((values.Length - 1) / 10);
+
+    public static string Text(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    /// <summary>The drawdown in the middle of these runs and, in brackets, the deepest.</summary>
+    public static string Drawdowns(string[][] rows) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Middle(rows.Select(Drawdown)):0.0}% ({rows.Max(Drawdown):0.0}%)");
+
+    public static decimal Number(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
+}
