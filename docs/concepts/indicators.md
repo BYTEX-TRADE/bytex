@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -40,6 +41,27 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### TEMA: triple smoothing and step overshoot
+
+`TripleExponentialMovingAverage` (`"TEMA"`, document node `ind.tema`) computes
+Mulloy's `3 × EMA1 − 3 × EMA2 + EMA3`, where each stage smooths the preceding
+stage with the same `period` and first-value EMA seeding. `IsInitialized` turns
+true on the `period`-th input; `period = 1` reproduces every input price
+exactly. Unlike DEMA, which still trails a quadratic trend by `(N − 1)² / 2`,
+TEMA eliminates both linear and quadratic steady-state lag; the trade-off is
+intentional overshoot after a sharp step (for example, `period = 3` stepping
+from flat `8` to flat `16` outputs `15`, `16.5`, `16.5`, `16.25`, `16.0625`
+before settling at `16`), so crossover rules built on TEMA should expect brief
+readings beyond the underlying price that produced them.
+
+| Bar | Input | `EMA1` | `EMA2` | `EMA3` | `TEMA = 3*EMA1 - 3*EMA2 + EMA3` |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1–7 | `8` | `8` | `8` | `8` | `8` *(steady state; `IsInitialized` true on bar 3 for `period = 3`)* |
+| 8 | `16` | `12` | `10` | `9` | `15` *(jumps 87.5% of step in 1 bar)* |
+| 9 | `16` | `14` | `12` | `10.5` | **`16.5`** *(+0.5 overshoot above step ceiling `16`)* |
+| 10 | `16` | `15` | `13.5` | `12` | **`16.5`** *(plateau at peak overshoot)* |
+| 11 | `16` | `15.5` | `14.5` | `13.25` | **`16.25`** *(decays back toward `16`)* |
 
 ### Ichimoku: which cloud
 
