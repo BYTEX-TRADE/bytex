@@ -1345,6 +1345,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return null;
         }
 
+        string orderId = o.Str("orderId");
+        if (orderId.Length == 0)
+        {
+            return null;
+        }
+
         string clientOid = o.Str("clientOid");
         bool spotOpen = !IsFutures && openOnly && !o.Has("price");
         decimal price = o.Dec(spotOpen ? "priceAvg" : "price");
@@ -1359,6 +1365,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             size = filled;
         }
 
+        if (size <= 0m || filled < 0m)
+        {
+            return null;
+        }
+
         UnixNanos created = o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
         string force = o.Str("force");
@@ -1370,7 +1381,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             // A spot order that was replaced carries the marker this client appended, and the engine's order is the
             // one without it.
             clientOid.Length == 0 ? null : new ClientOrderId(Engine(clientOid)),
-            new VenueOrderId(o.Str("orderId")),
+            new VenueOrderId(orderId),
             string.Equals(o.Str("side"), "buy", StringComparison.OrdinalIgnoreCase) ? OrderSide.Buy : OrderSide.Sell,
             MapOrderType(o.Str("orderType")),
             MapTimeInForce(force),
