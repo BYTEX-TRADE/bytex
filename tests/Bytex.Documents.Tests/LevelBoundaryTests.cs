@@ -111,6 +111,36 @@ public sealed class LevelBoundaryTests
         Assert.Equal(98.5m, Assert.IsType<Price>(result["nextPrice"]).Value);
     }
 
+    [Theory]
+    [InlineData(20, 1)]
+    [InlineData(24, 2)]
+    public void Canceled_safety_order_reserves_only_its_executed_size_against_the_cap(int capTenths, int expectedOrders)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var node = h.Create("act.dca", new
+        {
+            count = 2, firstStep = new { value = 1m }, volumeScale = 1m,
+            maxTotalSize = capTenths / 10m, tif = "ioc", postOnly = false,
+        });
+        var accept = h.OnSubmit!;
+        h.OnSubmit = order =>
+        {
+            accept(order);
+            if (h.Orders.Count == 1)
+            {
+                h.Execute(node, order, .4m, 99m);
+                h.Change(position, .4m, 99m, node);
+                h.Cancel(node, order);
+            }
+        };
+
+        h.Eval(node, 1, Command());
+
+        // A second unit fits exactly at 2.4, but would breach a cap of 2.
+        Assert.Equal(expectedOrders, h.Orders.Count);
+    }
+
     [Fact]
     public void Grid_turns_over_only_after_complete_entry_and_exit()
     {

@@ -884,6 +884,8 @@ internal static class ActionNodes
                 tracked.Refresh(Services);
                 if (tracked.PendingRejected || (order.IsClosed && order.Status != OrderStatus.Filled))
                 {
+                    // A canceled IOC can have added to the position before its remainder was canceled.
+                    total += order.FilledQuantity.Value;
                     _rungs.Remove(tracked);
                     ctx.Emit("reject", $"safety order {i + 1} of {count} was not accepted");
                 }
