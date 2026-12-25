@@ -437,7 +437,14 @@ public sealed class BybitDataClient : DataClientBase
                 continue;
             }
 
-            HandleData(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("p")), instrument.MakeQuantity(t.Dec("v")),
+            decimal price = t.Dec("p");
+            decimal size = t.Dec("v");
+            if (price <= 0m || size <= 0m)
+            {
+                continue;
+            }
+
+            HandleData(new TradeTick(instrument.Id, instrument.MakePrice(price), instrument.MakeQuantity(size),
                 t.Str("S") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("i")), t.Ms("T"), Clock.Timestamp));
         }
     }
@@ -621,8 +628,11 @@ public sealed class BybitDataClient : DataClientBase
         List<IData> trades = new();
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
+            decimal price = t.Dec("price");
+            decimal size = t.Dec("size");
+            if (price <= 0m || size <= 0m) { continue; }
             UnixNanos ts = t.Ms("time");
-            trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("price")), instrument.MakeQuantity(t.Dec("size")),
+            trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(price), instrument.MakeQuantity(size),
                 t.Str("side") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("execId")), ts, ts));
         }
 
