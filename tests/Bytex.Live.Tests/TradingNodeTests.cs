@@ -1050,4 +1050,28 @@ public sealed class TradingNodeTests
         Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
         Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
     }
+
+    [Fact]
+    public async Task PluginDirectory_containing_copies_of_already_registered_builtin_plugins_does_not_throw()
+    {
+        string plugins = Path.Combine(Path.GetTempPath(), "bytex-node-plugins-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(plugins);
+        try
+        {
+            string documentsDll = typeof(Bytex.Documents.DocumentsPlugin).Assembly.Location;
+            File.Copy(documentsDll, Path.Combine(plugins, Path.GetFileName(documentsDll)));
+
+            Rig rig = new();
+            rig.Registry.AddPlugin(new Bytex.Documents.DocumentsPlugin());
+
+            await using TradingNode node = new(Rig.Config() with { PluginDirectory = plugins }, rig.Registry);
+
+            Assert.Single(node.Registry.Plugins, p => p.Id == "bytex.documents");
+        }
+        finally
+        {
+            try { Directory.Delete(plugins, recursive: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
 }
