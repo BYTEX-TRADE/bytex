@@ -175,4 +175,54 @@ public sealed class NodeLevelsTests
         Assert.Throws<ArgumentException>(() => levels.Ensure("  "));
         Assert.Throws<ArgumentNullException>(() => levels.Ensure(null!));
     }
+
+    [Fact]
+    public void Level_load_clears_missing_orders_and_guards_corrupt_numbers()
+    {
+        using JsonDocument doc = JsonDocument.Parse("""
+            [
+              {
+                "key": "1",
+                "price": 100,
+                "size": 1,
+                "roundTrips": 3,
+                "entry": { "id": "O-1", "working": true },
+                "exit": { "id": "O-2", "working": true }
+              },
+              {
+                "key": "1",
+                "price": 1e40,
+                "size": 1e40,
+                "roundTrips": 1.5
+              },
+              {
+                "key": "2",
+                "price": 50,
+                "size": 2,
+                "roundTrips": 5000000000,
+                "entry": null,
+                "exit": 42
+              }
+            ]
+            """);
+
+        NodeLevels loaded = new();
+        loaded.Load(doc.RootElement.Clone());
+
+        NodeLevel one = loaded["1"];
+        Assert.Equal(0m, one.Price);
+        Assert.Equal(0m, one.Size);
+        Assert.Equal(0, one.RoundTrips);
+        Assert.Null(one.Entry.Id);
+        Assert.False(one.Entry.IsWorking);
+        Assert.Null(one.Exit.Id);
+        Assert.False(one.Exit.IsWorking);
+
+        NodeLevel two = loaded["2"];
+        Assert.Equal(50m, two.Price);
+        Assert.Equal(2m, two.Size);
+        Assert.Equal(0, two.RoundTrips);
+        Assert.Null(two.Entry.Id);
+        Assert.Null(two.Exit.Id);
+    }
 }
