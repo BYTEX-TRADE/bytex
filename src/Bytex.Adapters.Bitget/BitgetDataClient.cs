@@ -508,10 +508,17 @@ public sealed class BitgetDataClient : DataClientBase
 
         foreach (JsonElement t in data.EnumerateArray().Reverse().OrderBy(row => row.Long("ts")))
         {
+            decimal price = t.Dec("price");
+            decimal size = t.Dec("size");
+            if (price <= 0m || size <= 0m)
+            {
+                continue;
+            }
+
             HandleData(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(t.Dec("price")),
-                instrument.MakeQuantity(t.Dec("size")),
+                instrument.MakePrice(price),
+                instrument.MakeQuantity(size),
                 string.Equals(t.Str("side"), "buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(t.Str("tradeId")),
                 t.Ms("ts"),
@@ -939,10 +946,17 @@ public sealed class BitgetDataClient : DataClientBase
                 continue;
             }
 
+            decimal price = row.Dec("price");
+            decimal size = row.Dec("size");
+            if (price <= 0m || size <= 0m)
+            {
+                continue;
+            }
+
             trades.Add(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(row.Dec("price")),
-                instrument.MakeQuantity(row.Dec("size")),
+                instrument.MakePrice(price),
+                instrument.MakeQuantity(size),
                 string.Equals(row.Str("side"), "buy", StringComparison.Ordinal) ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(row.Str("tradeId")),
                 ts,

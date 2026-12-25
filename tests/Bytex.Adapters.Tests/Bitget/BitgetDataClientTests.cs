@@ -595,4 +595,28 @@ public sealed class BitgetDataClientTests
         Assert.Null(update.NextFundingTime);
         Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
+
+    [Fact]
+    public async Task Non_positive_trade_ticks_are_dropped_on_stream_and_rest()
+    {
+        const string mixedTrades = """
+            [{"tradeId":"301","price":"83960","size":"0","ts":"1790359841572","side":"buy"},
+             {"tradeId":"300","price":"0","size":"0.5","ts":"1790359841571","side":"sell"},
+             {"tradeId":"299","price":"83955","size":"0.25","ts":"1790359841570","side":"buy"}]
+            """;
+
+        await using Rig rig = await new Rig(trades: mixedTrades).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_spot), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+
+        await rig.Session.SendTextAsync(
+            """{"action":"update","arg":{"instType":"SPOT","channel":"trade","instId":"BTCUSDT"},"data":""" + mixedTrades + "}");
+        TradeTick streamTrade = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(("299", 83_955m, 0.25m), (streamTrade.TradeId.Value, streamTrade.Price.Value, streamTrade.Size.Value));
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(_spot), CancellationToken.None).WaitAsync(Wait.Timeout);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        TradeTick restTrade = Assert.IsType<TradeTick>(Assert.Single(response.Data));
+        Assert.Equal("299", restTrade.TradeId.Value);
+    }
 }
