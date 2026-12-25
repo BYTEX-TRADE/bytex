@@ -1198,4 +1198,21 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot, TimeInForce.Ioc)]
+    [InlineData(BitgetProductType.Spot, TimeInForce.Fok)]
+    [InlineData(BitgetProductType.UsdtFutures, TimeInForce.Ioc)]
+    [InlineData(BitgetProductType.UsdtFutures, TimeInForce.Fok)]
+    public async Task Post_only_with_immediate_time_in_force_is_rejected_before_submission(BitgetProductType product, TimeInForce tif)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.01m), rig.At(50000m), timeInForce: tif, postOnly: true);
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Contains("post-only", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(product == BitgetProductType.Spot ? SpotPlaceOrder : FuturesPlaceOrder));
+    }
 }
