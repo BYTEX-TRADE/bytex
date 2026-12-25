@@ -136,6 +136,11 @@ public sealed class LocalObjectStore : IObjectStore
     {
         string from = Resolve(fromKey);
         string to = Resolve(toKey);
+        if (!File.Exists(from))
+        {
+            throw new FileNotFoundException("The source object does not exist.", fromKey);
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         File.Move(from, to, overwrite: true);
     }

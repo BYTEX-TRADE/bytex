@@ -115,4 +115,14 @@ public sealed class StoreBoundaryTests
             Directory.Delete(root);
         }
     }
+
+    [Fact]
+    public void Moving_a_missing_object_does_not_create_empty_destination_directories()
+    {
+        using TempDirectory temp = new();
+        LocalObjectStore store = new(temp.Root);
+
+        Assert.Throws<FileNotFoundException>(() => store.Move("missing/source.parquet", "bars/nested/target.parquet"));
+        Assert.False(Directory.Exists(Path.Combine(temp.Root, "bars")));
+    }
 }
