@@ -375,6 +375,12 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate spot does not support reduce-only orders.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity)
         {
             RefuseSize(order, "The Gate spot client does not support quote quantities. Use a base quantity for limits and market sells");
