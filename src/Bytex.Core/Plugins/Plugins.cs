@@ -279,7 +279,7 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
                 return type;
             }
 
-            type = assembly.GetTypes().FirstOrDefault(t => t.FullName == name || t.Name == name);
+            type = PluginLoader.LoadableTypes(assembly).FirstOrDefault(t => t.FullName == name || t.Name == name);
             if (type is not null)
             {
                 return type;
@@ -466,7 +466,7 @@ public static class PluginLoader
     {
         ArgumentNullException.ThrowIfNull(assembly);
         List<IPlugin> plugins = new();
-        foreach (Type type in assembly.GetTypes())
+        foreach (Type type in LoadableTypes(assembly))
         {
             if (typeof(IPlugin).IsAssignableFrom(type) && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) is not null)
             {
@@ -475,6 +475,18 @@ public static class PluginLoader
         }
 
         return plugins;
+    }
+
+    internal static IEnumerable<Type> LoadableTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException e)
+        {
+            return e.Types.OfType<Type>();
+        }
     }
 
     private sealed class PluginLoadContext : AssemblyLoadContext

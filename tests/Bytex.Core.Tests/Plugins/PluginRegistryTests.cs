@@ -454,6 +454,26 @@ public class PluginRegistryTests
 
         public int Period { get; }
     }
+
+    private sealed class PartiallyLoadableAssembly(Type?[] loadedTypes) : System.Reflection.Assembly
+    {
+        public override Type? GetType(string name, bool throwOnError) => null;
+
+        public override Type[] GetTypes() =>
+            throw new System.Reflection.ReflectionTypeLoadException(
+                loadedTypes,
+                loadedTypes.Select(t => t is null ? (Exception?)new FileNotFoundException("missing dependency") : null).ToArray());
+    }
+
+    [Fact]
+    public void Plugin_discovery_skips_unloadable_types_on_reflection_type_load_exception()
+    {
+        PartiallyLoadableAssembly assembly = new([null, typeof(SamplePlugin), typeof(PluginThatNeedsArguments)]);
+
+        IReadOnlyList<IPlugin> plugins = PluginLoader.FindPlugins(assembly);
+
+        Assert.IsType<SamplePlugin>(Assert.Single(plugins));
+    }
 }
 
 internal sealed class SamplePlugin : IPlugin
