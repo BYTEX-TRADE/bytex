@@ -130,9 +130,17 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
 
     public override void UpdateRaw(decimal value)
     {
+        decimal nextEma1 = !_ema1.HasInputs || value == _ema1.Value
+            ? value
+            : _ema1.Alpha * value + (1m - _ema1.Alpha) * _ema1.Value;
+        decimal nextEma2 = !_ema2.HasInputs || nextEma1 == _ema2.Value
+            ? nextEma1
+            : _ema2.Alpha * nextEma1 + (1m - _ema2.Alpha) * _ema2.Value;
+        decimal next = nextEma1 + (nextEma1 - nextEma2);
+
         _ema1.UpdateRaw(value);
         _ema2.UpdateRaw(_ema1.Value);
-        Value = _ema1.Value + (_ema1.Value - _ema2.Value);
+        Value = next;
         HasInputs = true;
         Count++;
         IsInitialized = _ema2.IsInitialized;
