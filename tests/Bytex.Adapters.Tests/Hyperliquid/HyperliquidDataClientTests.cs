@@ -510,4 +510,24 @@ public sealed class HyperliquidDataClientTests
             Assert.All(depth.Deltas.Skip(1), d => Assert.Equal(BookAction.Add, d.Action));
         }
     }
+
+    [Fact]
+    public async Task Non_last_bar_subscriptions_and_requests_are_rejected_without_touching_live_last_candles()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        CandleSeries lastBars = new(rig.Btc, _minute);
+        CandleSeries bidBars = new(rig.Btc, new SamplingRule(1, SamplingMethod.Minute, PriceType.Bid));
+        await rig.Client.SubscribeAsync(Commands.Bars(lastBars), CancellationToken.None);
+        Assert.Equal("candle", (await rig.NextSubscriptionAsync()).GetProperty("subscription").GetProperty("type").GetString());
+        await rig.Client.SubscribeAsync(Commands.Bars(bidBars), CancellationToken.None);
+        Assert.Single(rig.Sink.SubscriptionFailures);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(bidBars, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannel);
+        await rig.Session.SendTextAsync(HyperliquidPayloads.CandleChannelNext);
+        Assert.Equal(lastBars, Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).CandleSeries);
+        await rig.Client.RequestAsync(Commands.RequestBars(bidBars, null, null, 2), CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.NotNull(response.Error);
+        Assert.Contains("last price", response.Error, StringComparison.OrdinalIgnoreCase);
+    }
 }
