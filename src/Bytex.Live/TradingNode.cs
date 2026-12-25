@@ -161,8 +161,21 @@ public sealed class TradingNode : IAsyncDisposable
 
         if (config.PluginDirectory is { } pluginDir)
         {
+            // Plugin build outputs commonly include private copies of built-in engine/adapter assemblies.
+            // Match the exact assembly build and type already registered, mirroring Program.CreateRegistry.
+            HashSet<(Guid ModuleVersionId, string? FullName)> registered = _registry.Plugins
+                .Select(p => p.GetType())
+                .Select(t => (t.Module.ModuleVersionId, t.FullName))
+                .ToHashSet();
+
             foreach (IPlugin plugin in PluginLoader.LoadFromDirectory(pluginDir))
             {
+                Type type = plugin.GetType();
+                if (registered.Contains((type.Module.ModuleVersionId, type.FullName)))
+                {
+                    continue;
+                }
+
                 _registry.AddPlugin(plugin);
             }
         }
