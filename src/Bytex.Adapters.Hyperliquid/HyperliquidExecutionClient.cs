@@ -1030,6 +1030,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return reports;
         }
 
+        UnixNanos stateTime = state.Has(Time) && state.Long(Time) > 0 ? state.Ms(Time) : Clock.Timestamp;
         foreach (JsonElement wrapper in positions.EnumerateArray())
         {
             if (!wrapper.TryGetProperty(PositionField, out JsonElement p))
@@ -1044,16 +1045,17 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
 
             decimal signed = p.Dec(SignedSize);
+            decimal entryPx = p.Has(EntryPrice) ? p.Dec(EntryPrice) : 0m;
             reports.Add(new PositionStatusReport(
                 AccountId,
                 instrument.Id,
                 signed > 0m ? PositionSide.Long : signed < 0m ? PositionSide.Short : PositionSide.Flat,
                 instrument.MakeQuantity(Math.Abs(signed)),
-                Clock.Timestamp,
+                stateTime,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null,
-                p.Has(EntryPrice) ? p.Dec(EntryPrice) : null));
+                entryPx > 0m ? entryPx : null));
         }
 
         return reports;

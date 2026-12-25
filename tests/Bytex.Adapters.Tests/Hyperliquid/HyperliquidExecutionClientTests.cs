@@ -776,6 +776,41 @@ public sealed class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task Position_reports_use_venue_timestamp_and_null_entry_price_when_empty_or_zero()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = request =>
+        {
+            using JsonDocument doc = JsonDocument.Parse(request.Body);
+            return doc.RootElement.GetProperty("type").GetString() switch
+            {
+                HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
+                HyperliquidReads.ClearinghouseState => StubResponse.Json("""
+                    {"marginSummary":{"accountValue":"1000","totalMarginUsed":"100"},"crossMaintenanceMarginUsed":"10","assetPositions":[
+                      {"type":"oneWay","position":{"coin":"BTC","szi":"1.5","entryPx":"81285.0"}},
+                      {"type":"oneWay","position":{"coin":"ETH","szi":"0","entryPx":""}},
+                      {"type":"oneWay","position":{"coin":"SOL","szi":"0","entryPx":"0"}}
+                    ],"time":1790360864964}
+                    """),
+                _ => StubResponse.Json("[]"),
+            };
+        };
+
+        IReadOnlyList<PositionStatusReport> reports = await rig.Client
+            .GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        Assert.Equal(3, reports.Count);
+        PositionStatusReport btc = reports.Single(r => r.MarketKey == rig.Btc.Id);
+        PositionStatusReport eth = reports.Single(r => r.MarketKey == MarketKey.Parse("bx-market:v2/HYPERLIQUID/ETH-PERP"));
+        PositionStatusReport sol = reports.Single(r => r.MarketKey == rig.Sol.Id);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790360864964L), btc.TsLast);
+        Assert.Equal(81285.0m, btc.AvgPxOpen);
+        Assert.Equal(UnixNanos.FromMilliseconds(1790360864964L), eth.TsLast);
+        Assert.Null(eth.AvgPxOpen);
+        Assert.Null(sol.AvgPxOpen);
+    }
+
+    [Fact]
     public async Task An_order_status_query_needs_the_venues_own_id_and_says_nothing_without_one()
     {
         // The venue answers by its numeric id only - there is no read that takes a client order id - so an order
