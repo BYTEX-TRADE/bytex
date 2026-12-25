@@ -758,4 +758,17 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Futures_ticker_with_zero_mark_or_index_price_does_not_emit_zero_price_updates()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"time":1790359997224,"product_id":"PF_XBTUSD","feed":"ticker","markPrice":0,"index":0,"relative_funding_rate":0.00015}
+            """);
+
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.00015m, funding.Rate);
+    }
 }
