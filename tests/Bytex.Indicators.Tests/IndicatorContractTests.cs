@@ -145,6 +145,8 @@ public class IndicatorContractTests
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
+    // Two transitions per Vortex window: the first bar only supplies the reference high, low and close.
+    [InlineData("VORTEX", "period=5", 6)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
     [InlineData("OBV", "", 1)]
