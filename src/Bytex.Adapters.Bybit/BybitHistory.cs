@@ -135,7 +135,7 @@ public static class BybitHistory
         FetchFundingRatesAsync(
             http,
             marketKey,
-            UnixNanos.FromDateTimeOffset(start).ToMilliseconds(),
+            (long)decimal.Ceiling(UnixNanos.FromDateTimeOffset(start).Value / (decimal)UnixNanos.NanosPerMillisecond),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             null,
             ct);
@@ -161,6 +161,7 @@ public static class BybitHistory
 
         List<FundingRateUpdate> rates = new();
         long? until = endMs ?? (startMs.HasValue ? http.VenueTimeMs : null);
+        if (startMs > until) { return rates; }
         HashSet<long> seen = [];
         while (true)
         {
