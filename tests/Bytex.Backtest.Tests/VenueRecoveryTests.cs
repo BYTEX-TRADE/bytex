@@ -49,6 +49,30 @@ public sealed class VenueRecoveryTests
     }
 
     [Fact]
+    public void Restoring_durable_state_with_pending_children_advances_venue_order_counter_past_their_ids()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100m, 101m)
+            .At(1200, s => bracket = s.SubmitList(s.Orders.BracketOrder(
+                sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(90m), sim.Px(110m),
+                entryPrice: sim.Px(95m), entryType: OrderType.Limit)))
+            .Quote(2000, 100m, 101m)
+            .Run();
+
+        SimulatedVenueSnapshot snapshot = sim.Exchange.CaptureDurableState();
+        Assert.Equal(2, snapshot.PendingChildren!.Count);
+        VenueOrderId[] childIds = bracket!.Orders.Skip(1).Select(o => o.VenueOrderId!.Value).ToArray();
+
+        sim.Exchange.Reset();
+        sim.Exchange.RestoreDurableState(snapshot with { VenueOrderCounter = 1 });
+
+        VenueOrderId next = sim.Exchange.NextVenueOrderId();
+        Assert.DoesNotContain(next, childIds);
+        Assert.Throws<InvalidDataException>(() => sim.Exchange.RestoreDurableState(snapshot));
+    }
+
+    [Fact]
     public void Restoring_a_partial_bid_locks_only_the_unfilled_notional_and_fees()
     {
         using SimHarness sim = SimHarness.Spot();
