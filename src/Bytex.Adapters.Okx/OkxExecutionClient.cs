@@ -663,7 +663,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             body["tgtCcy"] = order.IsQuoteQuantity ? OkxVenue.SizeInQuoteCurrency : OkxVenue.SizeInBaseCurrency;
         }
 
-        if (order.IsReduceOnly)
+        if (!IsSpot && order.IsReduceOnly)
         {
             body["reduceOnly"] = true;
         }
