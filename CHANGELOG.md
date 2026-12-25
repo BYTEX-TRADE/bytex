@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Ehlers' Fisher Transform indicator, available as `FISHER` and the `ind.fisher` document node,
+  with a previous-value trigger output.
+
 ## [1.0.1]
 
 ### Engine and SDK
@@ -48,8 +53,6 @@ For Engine 1.0.1 we reviewed 864 distinct reports. We made corrections for 843, 
 
 ### Added
 
-- Ehlers' Fisher Transform indicator, available as `FISHER` and the `ind.fisher` document node,
-  with a previous-value trigger output.
 - Explicit legacy document and archive conversion into separate destinations,
   with source verification, resumable archive checkpoints and deterministic
   document IDs when a legacy document omits its ID.

@@ -246,14 +246,15 @@ reverse, and `bars` and `position` connect only to themselves.
 
 | Family | Types |
 |---|---|
-| Data (7) | bars, quotes, trades, book, mark price, funding, position |
-| Indicators (20) | every engine indicator, plus slope, distance, z-score |
+| Data (8) | bars, current price, quotes, trades, book, mark price, funding, position |
+| Indicators (29) | 25 engine indicators including Fisher Transform, plus slope, distance, math, z-score |
 | Levels (9) | range, swing points, session levels, VWAP bands, Fibonacci, pinned price, previous bar, regression channel, round numbers |
 | Conditions (14) | cross, compare, inside band, hold for N bars, pin bar, engulfing, divergence, time window, session phase, after N bars, all of, any of, not, once |
 | Actions (13) | place order, bracket, ladder, safety orders, grid, cancel, close, modify, trail, move stop, scale out, publish signal, note |
 | Risk (8) | exit and risk, position size, max positions, max orders, daily loss, cooldown, exposure, no entry near events |
 | Flow (6) | every N bars, counter, latch, complete run, gate, delay |
 | Events (2) | near an event, event window active |
+| **Total (89)** | |
 
 A type's name says which family it belongs to, and a family may group its types
 further (`cond.pattern.pinBar`, `cond.time.window`). Every action reads a

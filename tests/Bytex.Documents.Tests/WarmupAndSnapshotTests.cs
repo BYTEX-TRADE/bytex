@@ -7,6 +7,7 @@ using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
+using Bytex.Indicators;
 
 namespace Bytex.Documents.Tests;
 
@@ -81,13 +82,14 @@ public sealed class WarmupAndSnapshotTests
           "nodes": [
             { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
             { "id": "fisher", "type": "ind.fisher", "params": { "period": 4 } },
-            { "id": "positive", "type": "cond.compare", "params": { "op": "gt", "value": 0 } },
+            { "id": "rising", "type": "cond.compare", "params": { "op": "gt" } },
             { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } }
           ],
           "edges": [
             { "from": "bars:bars", "to": "fisher:bars" },
-            { "from": "fisher:value", "to": "positive:a" },
-            { "from": "positive:out", "to": "buy:trigger" }
+            { "from": "fisher:value", "to": "rising:a" },
+            { "from": "fisher:trigger", "to": "rising:b" },
+            { "from": "rising:out", "to": "buy:trigger" }
           ],
           "repeat": { "enabled": true }
         }
@@ -378,6 +380,33 @@ public sealed class WarmupAndSnapshotTests
 
         WarmupState state = Assert.Single(strategy.Warmup);
         Assert.Equal(5, state.Needed);
-        Assert.True(state.Needed > 0);
+    }
+
+    [Theory]
+    [InlineData(104, true)]
+    [InlineData(99, false)]
+    public void Fisher_compares_the_current_value_with_the_previous_bar(int lastClose, bool rising)
+    {
+        decimal[] closes = [100m, 101m, 102m, 103m, lastClose];
+        List<Bar> bars = [];
+        FisherTransform fisher = new(period: 4);
+        decimal previous = 0m;
+        UnixNanos time = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        foreach (decimal close in closes)
+        {
+            time = time.AddNanos(_candleSeries.Spec.IntervalNanos);
+            Price price = _instrument.MakePrice(close);
+            bars.Add(new Bar(_candleSeries, price, price, price, price, _instrument.MakeQuantity(10m), time, time));
+            previous = fisher.Value;
+            fisher.UpdateRaw(close);
+        }
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(FisherDocument, bars);
+
+        Assert.Empty(result.FaultedStrategies);
+        ConditionSnapshot comparison = Condition(strategy, "rising");
+        Assert.Equal(fisher.Value, decimal.Parse(comparison.Inputs["a"], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(previous, decimal.Parse(comparison.Inputs["b"], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(rising, comparison.Output);
     }
 }
