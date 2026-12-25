@@ -312,10 +312,14 @@ public sealed class TrueStrengthIndex : Indicator
     /// <summary>The shorter smoothing period conventionally used for TSI.</summary>
     public const int DefaultShortPeriod = 13;
 
-    private readonly ExponentialMovingAverage _longMomentum;
-    private readonly ExponentialMovingAverage _longAbsoluteMomentum;
-    private readonly ExponentialMovingAverage _shortMomentum;
-    private readonly ExponentialMovingAverage _shortAbsoluteMomentum;
+    private readonly decimal _longAlpha;
+    private readonly decimal _shortAlpha;
+    private readonly int _warmupChanges;
+    private int _changes;
+    private decimal _longMomentum;
+    private decimal _longAbsoluteMomentum;
+    private decimal _shortMomentum;
+    private decimal _shortAbsoluteMomentum;
     private decimal _previous;
 
     public TrueStrengthIndex(int longPeriod = DefaultLongPeriod, int shortPeriod = DefaultShortPeriod, PriceType priceType = PriceType.Last)
@@ -325,10 +329,9 @@ public sealed class TrueStrengthIndex : Indicator
         ArgumentOutOfRangeException.ThrowIfLessThan(shortPeriod, 1);
         LongPeriod = longPeriod;
         ShortPeriod = shortPeriod;
-        _longMomentum = new ExponentialMovingAverage(longPeriod);
-        _longAbsoluteMomentum = new ExponentialMovingAverage(longPeriod);
-        _shortMomentum = new ExponentialMovingAverage(shortPeriod);
-        _shortAbsoluteMomentum = new ExponentialMovingAverage(shortPeriod);
+        _longAlpha = 2m / (longPeriod + 1m);
+        _shortAlpha = 2m / (shortPeriod + 1m);
+        _warmupChanges = Math.Max(longPeriod, shortPeriod);
     }
 
     public int LongPeriod { get; }
@@ -358,32 +361,52 @@ public sealed class TrueStrengthIndex : Indicator
             momentum = value > _previous ? decimal.MaxValue : decimal.MinValue;
         }
 
-        _previous = value;
-
-        _longMomentum.UpdateRaw(momentum);
-        _longAbsoluteMomentum.UpdateRaw(Math.Abs(momentum));
-        _shortMomentum.UpdateRaw(_longMomentum.Value);
-        _shortAbsoluteMomentum.UpdateRaw(_longAbsoluteMomentum.Value);
-
-        if (!_longMomentum.IsInitialized || !_longAbsoluteMomentum.IsInitialized ||
-            !_shortMomentum.IsInitialized || !_shortAbsoluteMomentum.IsInitialized)
+        // Both stages seed on the first change. Compute the entire step before advancing any state.
+        decimal longMomentum = Smooth(_longMomentum, momentum, _longAlpha);
+        decimal longAbsolute = Smooth(_longAbsoluteMomentum, Math.Abs(momentum), _longAlpha);
+        decimal shortMomentum = Smooth(_shortMomentum, longMomentum, _shortAlpha);
+        decimal shortAbsolute = Smooth(_shortAbsoluteMomentum, longAbsolute, _shortAlpha);
+        int changes = _changes < _warmupChanges ? _changes + 1 : _changes;
+        decimal nextValue = 0m;
+        if (changes == _warmupChanges && shortAbsolute > 0m)
         {
-            return;
+            // Roundoff can put the signed average just outside its mathematical bounds.
+            decimal ratio = Math.Clamp(shortMomentum, -shortAbsolute, shortAbsolute) / shortAbsolute;
+            nextValue = Scales.Percent * ratio;
         }
 
-        decimal absoluteMomentum = _shortAbsoluteMomentum.Value;
-        decimal ratio = absoluteMomentum == 0m ? 0m : _shortMomentum.Value / absoluteMomentum;
-        Value = Math.Clamp(Scales.Percent * ratio, -Scales.Percent, Scales.Percent);
-        IsInitialized = true;
+        _previous = value;
+        _longMomentum = longMomentum;
+        _longAbsoluteMomentum = longAbsolute;
+        _shortMomentum = shortMomentum;
+        _shortAbsoluteMomentum = shortAbsolute;
+        _changes = changes;
+        Value = nextValue;
+        IsInitialized = changes == _warmupChanges;
+    }
+
+    private decimal Smooth(decimal previous, decimal value, decimal alpha)
+    {
+        if (_changes == 0 || alpha == 1m)
+        {
+            return value;
+        }
+
+        // Near a decimal limit, two rounded products of the same sign can overflow
+        // when added. For opposite signs it is the difference that can overflow.
+        return Math.Sign(previous) == Math.Sign(value)
+            ? previous + alpha * (value - previous)
+            : alpha * value + (1m - alpha) * previous;
     }
 
     public override void Reset()
     {
         base.Reset();
-        _longMomentum.Reset();
-        _longAbsoluteMomentum.Reset();
-        _shortMomentum.Reset();
-        _shortAbsoluteMomentum.Reset();
+        _changes = 0;
+        _longMomentum = 0m;
+        _longAbsoluteMomentum = 0m;
+        _shortMomentum = 0m;
+        _shortAbsoluteMomentum = 0m;
         _previous = 0m;
         Value = 0m;
     }

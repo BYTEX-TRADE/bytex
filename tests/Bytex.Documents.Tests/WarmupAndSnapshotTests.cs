@@ -370,6 +370,39 @@ public sealed class WarmupAndSnapshotTests
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
 
+    [Fact]
+    public void Tsi_publishes_its_first_value_to_the_comparison_on_bar_four()
+    {
+        decimal[] closes = [100m, 101m, 99m, 102m];
+        Bar[] bars = Bars(closes.Length).Select((bar, index) =>
+        {
+            Price price = _instrument.MakePrice(closes[index]);
+            return bar with { Open = price, High = price, Low = price, Close = price };
+        }).ToArray();
+        string document = TsiDocument(3, 2);
+
+        // Each run exposes the last evaluated frame, so stop at each warm-up bar in turn.
+        for (int count = 1; count < bars.Length; count++)
+        {
+            (BacktestResult partial, DocumentStrategy warming) = Run(document, bars.Take(count));
+            Assert.Empty(partial.FaultedStrategies);
+            FrameSnapshot frame = Assert.IsType<FrameSnapshot>(warming.LastFrame);
+            Assert.Equal("false", frame.Values["tsi:ready"]);
+            Assert.DoesNotContain("tsi:value", frame.Values.Keys);
+            Assert.DoesNotContain("a", Condition(warming, "positive").Inputs.Keys);
+        }
+
+        (BacktestResult result, DocumentStrategy strategy) = Run(document, bars);
+        Assert.Empty(result.FaultedStrategies);
+        FrameSnapshot ready = Assert.IsType<FrameSnapshot>(strategy.LastFrame);
+        Assert.Equal("true", ready.Values["tsi:ready"]);
+        string value = ready.Values["tsi:value"];
+        Assert.Equal(300m / 7m, decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), 12);
+        ConditionSnapshot positive = Condition(strategy, "positive");
+        Assert.Equal(value, positive.Inputs["a"]);
+        Assert.True(positive.Output);
+    }
+
     [Theory]
     [InlineData(25, 13, 26)]
     [InlineData(3, 7, 8)]

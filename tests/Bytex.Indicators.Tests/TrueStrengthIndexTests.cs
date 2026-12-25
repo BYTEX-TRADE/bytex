@@ -188,6 +188,49 @@ public sealed class TrueStrengthIndexTests
         Check.Close(25m, tsi.Value);
     }
 
+    [Theory]
+    [InlineData(116, 1)]
+    [InlineData(1, 116)]
+    public void Clipped_momentum_survives_ema_rounding(int longPeriod, int shortPeriod)
+    {
+        TrueStrengthIndex tsi = new(longPeriod, shortPeriod);
+
+        // The first change clips to M. The next is M - 1. At period 116 the
+        // two separately rounded EMA terms would sum to M + 0.5.
+        tsi.UpdateRaw(decimal.MinValue);
+        tsi.UpdateRaw(1m);
+        tsi.UpdateRaw(decimal.MaxValue);
+
+        for (int changes = 2; changes < 116; changes++)
+        {
+            Assert.False(tsi.IsInitialized);
+            tsi.UpdateRaw(decimal.MaxValue);
+        }
+
+        Assert.True(tsi.IsInitialized);
+        Assert.Equal(100m, tsi.Value);
+        tsi.UpdateRaw(decimal.MaxValue);
+        Assert.Equal(100m, tsi.Value);
+    }
+
+    [Fact]
+    public void Matches_hand_calculated_value_at_different_price_scales()
+    {
+        // For changes +1, -2, +3, the final signed and absolute double EMAs
+        // are 5/6 and 35/18. Their ratio is 3/7 at every positive scale.
+        foreach (decimal scale in new[] { 0.001m, 1m, 1000m })
+        {
+            TrueStrengthIndex tsi = new(3, 2);
+            foreach (decimal price in new[] { 100m, 101m, 99m, 102m })
+            {
+                tsi.UpdateRaw(price * scale);
+            }
+
+            Assert.True(tsi.IsInitialized);
+            Check.Close(300m / 7m, tsi.Value);
+        }
+    }
+
     private static decimal Reference(IReadOnlyList<decimal> prices, int longPeriod, int shortPeriod)
     {
         decimal longMomentum = 0m;
