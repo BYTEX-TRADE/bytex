@@ -143,6 +143,27 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Futures_disconnect_discards_the_interrupted_candle_before_the_next_update()
+    {
+        using Fixture f = new(true);
+        await OfflineVenue.Read<InstrumentProviderBase>(f.Feed, "_instruments").LoadAllAsync(CancellationToken.None);
+        var series = new CandleSeries(_perp, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await f.Market(KrakenPayloads.FuturesCandleSnapshot);
+        Assert.Empty(f.Data.TakeData());
+
+        await f.Feed.DisconnectAsync(CancellationToken.None);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+        await f.Market(KrakenPayloads.FuturesCandle(1790359980000, "101", "104", "99", "103", "2"));
+        Assert.Empty(f.Data.TakeData());
+
+        await f.Market(KrakenPayloads.FuturesCandle(1790360040000, "103", "108", "102", "107", "3"));
+        var bar = Assert.IsType<Bar>(Assert.Single(f.Data.TakeData()));
+        Assert.Equal(103m, bar.Close.Value);
+        Assert.False(bar.IsRevision);
+    }
+
+    [Fact]
     public async Task A_ticker_is_released_only_after_quote_mark_and_funding_are_done()
     {
         using Fixture f = new(true);

@@ -145,6 +145,8 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                // A later interval cannot confirm a candle whose updates were interrupted.
+                lock (_gate) { _forming.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -166,6 +168,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             _ws = null;
         }
 
+        lock (_gate) { _forming.Clear(); }
         NotifyDisconnected("disconnect requested");
     }
 
