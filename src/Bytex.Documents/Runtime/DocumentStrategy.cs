@@ -817,6 +817,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _heldBack.Clear();
         foreach (Bar bar in held)
         {
+            if (!_leverageChecked)
+            {
+                CheckLeverage();
+                if (!IsRunning)
+                {
+                    return;
+                }
+            }
+
             ProcessBar(bar, warm: false);
         }
     }
