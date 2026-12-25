@@ -230,6 +230,20 @@ internal sealed class OrderMatchingEngine
             _bookFromQuote = true;
         }
 
+        if (_queue.Count > 0)
+        {
+            if (_book is not null && _bookFromQuote)
+            {
+                _queue.Observe(_book);
+            }
+            else
+            {
+                OrderBook touch = new(quote.MarketKey, BookType.L1);
+                touch.Apply(quote);
+                _queue.Observe(touch);
+            }
+        }
+
         NewTouch();
         Iterate();
     }
