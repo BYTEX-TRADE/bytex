@@ -1568,9 +1568,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        decimal? price = report.AvgPxOpen is > 0m ? report.AvgPxOpen :
+        // Zero is not a usable price, but a negative average is a real entry on contracts that trade below zero.
+        decimal? price = report.AvgPxOpen is { } reported && reported != 0m ? reported :
             _cache.QuoteTick(report.MarketKey)?.Mid.Value ?? _cache.TradeTick(report.MarketKey)?.Price.Value;
-        if (price is not > 0m)
+        if (price is null or 0m)
         {
             Log.LogError("Cannot reconcile {MarketKey} without a price", report.MarketKey);
             return;
