@@ -404,4 +404,22 @@ public class AccountTests
 
         Assert.Empty(account.CalculatePnls(perp, open, position));
     }
+
+    [Fact]
+    public void A_state_with_a_mismatched_account_type_is_rejected_and_changes_nothing()
+    {
+        CashAccount cash = MultiCurrencyCash();
+        AccountState marginUpdate = State(AccountType.Margin, null, [AccountBalance.Unlocked(Usdt("1"))], t: 5);
+
+        Assert.Throws<ArgumentException>(() => cash.Apply(marginUpdate));
+        Assert.Equal(Usdt("100000"), cash.BalanceTotal(Currencies.USDT));
+        Assert.Equal(1, cash.EventCount);
+
+        MarginAccount margin = UsdtMargin();
+        AccountState cashUpdate = State(AccountType.Cash, Currencies.USDT, [AccountBalance.Unlocked(Usdt("1"))], t: 5);
+
+        Assert.Throws<ArgumentException>(() => margin.Apply(cashUpdate));
+        Assert.Equal(Usdt("50000"), margin.BalanceTotal());
+        Assert.Equal(1, margin.EventCount);
+    }
 }
