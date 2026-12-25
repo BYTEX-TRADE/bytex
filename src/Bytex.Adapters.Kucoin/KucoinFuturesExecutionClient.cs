@@ -368,9 +368,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         decimal total = w.Has("walletBalance") ? w.Dec("walletBalance") : w.Dec("availableBalance") + w.Dec("holdBalance");
         decimal available = w.Has("availableBalance") ? w.Dec("availableBalance") : total;
         List<AccountBalance> all;
+        decimal locked = Math.Clamp(total - available, 0m, Math.Max(0m, total));
         lock (_gate)
         {
-            _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Max(0m, total - available), currency));
+            _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(locked, currency));
             all = _balances.Values.ToList();
         }
 
@@ -422,9 +423,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 Currency c = Currency.FromCode(currency);
                 decimal equity = data.Dec("accountEquity");
                 decimal available = data.Has("availableBalance") ? data.Dec("availableBalance") : equity;
+                decimal locked = Math.Clamp(equity - available, 0m, Math.Max(0m, equity));
                 lock (_gate)
                 {
-                    _balances[c] = AccountBalance.Of(new Money(equity, c), new Money(Math.Max(0m, equity - available), c));
+                    _balances[c] = AccountBalance.Of(new Money(equity, c), new Money(locked, c));
                     all = _balances.Values.ToList();
                 }
             }
