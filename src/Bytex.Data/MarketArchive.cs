@@ -635,6 +635,24 @@ public sealed class MarketArchive
     public IReadOnlyList<CatalogProblem> Check()
     {
         List<CatalogProblem> problems = new();
+        foreach (StoredObject stored in _store.List(InstrumentsDir))
+        {
+            if (!stored.Key.EndsWith(".json", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            try
+            {
+                _ = ReadInstrument(stored.Key);
+            }
+            catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException
+                or FormatException or ArgumentException or OverflowException or InvalidOperationException)
+            {
+                problems.Add(new CatalogProblem(InstrumentsDir, stored.Key, NameOf(stored.Key), error.Message));
+            }
+        }
+
         foreach ((string kind, string label) in _kinds)
         {
             foreach (string encoded in _store.List(kind).Select(o => Segment(o.Key, kind)).OfType<string>().Distinct(StringComparer.Ordinal))
