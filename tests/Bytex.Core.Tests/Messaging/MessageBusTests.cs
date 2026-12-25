@@ -427,4 +427,22 @@ public class MessageBusTests
         bus.Respond(pong);
         Assert.Equal([1, 3], calls);
     }
+
+    [Fact]
+    public void Wildcard_matcher_anchors_end_of_string_strictly_and_handles_newlines()
+    {
+        MessageBus bus = NewBus();
+        List<object> singleChar = new();
+        List<object> wildcard = new();
+        bus.Subscribe("orders.?", singleChar.Add);
+        bus.Subscribe("orders.*", wildcard.Add);
+
+        bus.Publish("orders.1\n", "trailing-newline");
+        bus.Publish("orders.a\nb", "embedded-newline");
+
+        // '?' matches exactly one character; a trailing '\n' must not slip past '$'.
+        Assert.Empty(singleChar);
+        // '*' matches any characters across the entire topic string, including '\n'.
+        Assert.Equal(["trailing-newline", "embedded-newline"], wildcard);
+    }
 }
