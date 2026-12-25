@@ -352,4 +352,23 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    [Theory]
+    [InlineData("hostOrders")]
+    [InlineData("hostPositions")]
+    [InlineData("venue")]
+    public async Task Corrupt_checkpoint_with_null_required_sections_fails_with_InvalidDataException(string field)
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path)) { await first.Start(); }
+        string checkpoint = dir.Checkpoint;
+        JsonNode document = JsonNode.Parse(await File.ReadAllTextAsync(checkpoint))!;
+        document[field] = null;
+        await File.WriteAllTextAsync(checkpoint, document.ToJsonString());
+        byte[] damaged = await File.ReadAllBytesAsync(checkpoint);
+
+        await using Rig second = new(dir.Path);
+        await Assert.ThrowsAsync<InvalidDataException>(() => second.Start());
+        Assert.Equal(damaged, await File.ReadAllBytesAsync(checkpoint));
+    }
 }
