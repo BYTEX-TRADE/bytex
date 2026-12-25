@@ -97,4 +97,20 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("")]
+    public void Empty_or_non_object_saved_document_state_is_ignored_cleanly(string payload)
+    {
+        Dictionary<string, byte[]> saved = new(StringComparer.Ordinal)
+        {
+            ["document"] = System.Text.Encoding.UTF8.GetBytes(payload),
+        };
+
+        DocumentStrategy strategy = Fixtures.RunWithSavedState(Fixtures.Example("breakout-retest"), saved, bars: 4);
+
+        Assert.Equal("entry", strategy.CurrentPhase);
+    }
 }

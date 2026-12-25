@@ -1101,12 +1101,17 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     protected override void OnLoad(IDictionary<string, byte[]> state)
     {
-        if (!state.TryGetValue("document", out byte[]? bytes))
+        if (!state.TryGetValue("document", out byte[]? bytes) || bytes is null || bytes.Length == 0)
         {
             return;
         }
 
         using JsonDocument doc = JsonDocument.Parse(bytes);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
         JsonElement root = doc.RootElement.Clone();
         // OnStart replaces any plan left by a previous stopped run.
         if (_plan is null || !IsRunning)
