@@ -1018,12 +1018,12 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        if (_bid is null && _ask is null && order.Type != OrderType.Limit)
+        bool triggered = _triggered.Contains(order.ClientOrderId);
+        if (_bid is null && _ask is null && order.Type != OrderType.Limit &&
+            (triggered || order.TriggerType is not (TriggerType.MarkPrice or TriggerType.IndexPrice)))
         {
             return;
         }
-
-        bool triggered = _triggered.Contains(order.ClientOrderId);
 
         switch (order.Type)
         {
@@ -1040,7 +1040,7 @@ internal sealed class OrderMatchingEngine
                         FillStopMarket(order);
                     }
                 }
-                else if (triggered)
+                else if (triggered && (order.IsBuy ? _ask : _bid) is not null)
                 {
                     FillMarket(order, LiquiditySide.Taker);
                 }
@@ -1081,12 +1081,12 @@ internal sealed class OrderMatchingEngine
             case OrderType.MarketIfTouched:
                 if (!triggered && IsTouched(order.Side, order.TriggerPrice!.Value.Value, order.TriggerType))
                 {
-                    if (Trigger(order))
+                    if (Trigger(order) && (order.IsBuy ? _ask : _bid) is not null)
                     {
                         FillMarket(order, LiquiditySide.Taker, order.TriggerPrice!.Value.Value);
                     }
                 }
-                else if (triggered)
+                else if (triggered && (order.IsBuy ? _ask : _bid) is not null)
                 {
                     FillMarket(order, LiquiditySide.Taker);
                 }

@@ -305,4 +305,33 @@ public sealed class ConditionalMatchingTests
         Assert.Equal(1m, fill.LastQty.Value);
         Assert.Equal(OrderStatus.Filled, order.Status);
     }
+
+    [Theory]
+    [InlineData(TriggerType.MarkPrice)]
+    [InlineData(TriggerType.IndexPrice)]
+    public void Reference_orders_trigger_without_quotes_and_fill_once_a_quote_arrives(TriggerType type)
+    {
+        using SimHarness sim = SimHarness.Perp();
+        StopMarketOrder? stop = null;
+        MarketIfTouchedOrder? touched = null;
+        IData Reference(long time, decimal price) => type == TriggerType.MarkPrice
+            ? new MarkPriceUpdate(sim.Id, sim.Px(price), Scripted.Ms(time), Scripted.Ms(time))
+            : new IndexPriceUpdate(sim.Id, sim.Px(price), Scripted.Ms(time), Scripted.Ms(time));
+        sim.Engine.AddData([Reference(2000, 98m), Reference(2500, 105m), Reference(3000, 100m)]);
+        sim.Funding(1000, 0m)
+            .At(1500, s =>
+            {
+                stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(99m), type));
+                touched = s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(105m), type));
+            })
+            .Quote(4000, 100m, 100.1m, size: 10m)
+            .Run();
+
+        Assert.Equal(Scripted.Ms(2000), Assert.Single(stop!.Events.OfType<OrderTriggered>()).EventTime);
+        Assert.Equal(Scripted.Ms(2500), Assert.Single(touched!.Events.OfType<OrderTriggered>()).EventTime);
+        Assert.Equal(Scripted.Ms(4000), sim.SingleFill(stop).EventTime);
+        Assert.Equal(Scripted.Ms(4000), sim.SingleFill(touched).EventTime);
+        Assert.Equal(sim.Px(100m), sim.SingleFill(stop).LastPx);
+        Assert.Equal(sim.Px(100m), sim.SingleFill(touched).LastPx);
+    }
 }
