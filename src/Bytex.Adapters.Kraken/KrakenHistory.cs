@@ -71,8 +71,8 @@ public static class KrakenHistory
     // holds fewer than 720 weeks.
     //
     // The row is [open time in SECONDS, open, high, low, close, vwap, volume, count] and the last row is the candle
-    // still forming - the answer's own `last` field is the open time of the last CLOSED one. BarWindow.Closed drops
-    // it, so nothing here has to read `last` to know which row not to trust.
+    // still forming. The response's `last` field identifies the last committed open even if the local clock has
+    // already crossed the next boundary.
 
     private static async Task<IReadOnlyList<Bar>> FetchSpotBarsAsync(KrakenHttp http, Instrument instrument, CandleSeries candleSeries, UnixNanos? start, UnixNanos? end, int? limit, UnixNanos now, CancellationToken ct)
     {
@@ -96,10 +96,12 @@ public static class KrakenHistory
             .GetPublicAsync(KrakenVenue.RestVersion + "/public/OHLC", query, ct)
             .ConfigureAwait(false);
 
+        long? lastClosed = result.ValueKind == JsonValueKind.Object && result.Has("last") ? result.Long("last") : null;
         List<Bar> bars = new();
         foreach (JsonElement row in Rows(result))
         {
             long openSeconds = row[0].LongValue();
+            if (lastClosed is { } last && openSeconds > last) { continue; }
             UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
             bars.Add(new Bar(
                 candleSeries,

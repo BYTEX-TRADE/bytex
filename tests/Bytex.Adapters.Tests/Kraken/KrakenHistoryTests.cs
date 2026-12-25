@@ -129,6 +129,19 @@ public sealed class KrakenHistoryTests
     }
 
     [Fact]
+    public async Task Spot_history_respects_the_last_committed_interval_even_when_the_clock_is_ahead()
+    {
+        await using LoopbackServer server = new(new Routes().On("GET", "/0/public/OHLC", KrakenPayloads.Ohlc).Handle);
+        using KrakenHttp http = SpotHttp(server);
+        var afterBoundary = UnixNanos.FromSeconds(KrakenPayloads.OhlcFormingOpenSeconds + 3601);
+
+        var bars = await KrakenHistory.FetchBarsAsync(
+            http, Spot(), _spotBars, null, null, 1, afterBoundary, CancellationToken.None);
+
+        Assert.Equal(UnixNanos.FromSeconds(KrakenPayloads.OhlcFormingOpenSeconds), Assert.Single(bars).EventTime);
+    }
+
+    [Fact]
     public async Task Bars_come_back_oldest_first()
     {
         await using LoopbackServer server = new(new Routes().On("GET", "/0/public/OHLC", KrakenPayloads.Ohlc).Handle);
