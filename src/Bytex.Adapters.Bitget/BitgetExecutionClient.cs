@@ -1013,10 +1013,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
+        if (command.OrderSide is not null || HasOtherStrategyOrders(command.MarketKey, command.StrategyId))
         {
-            // The venue cancels every order of a symbol or none of them, so a one-sided cancel is done the base
-            // class's way: one cancel per order the engine holds.
+            // The venue cancels every order of a symbol or none of them, so a one-sided cancel or a cancel on a
+            // contract shared with another strategy is done the base class's way: one cancel per order owned by
+            // the requesting strategy.
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
             return;
         }
@@ -1040,6 +1041,10 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             Log.LogError(e, "Bitget cancel-all failed for {Instrument}", command.MarketKey);
         }
     }
+
+    private bool HasOtherStrategyOrders(MarketKey marketKey, StrategyId strategyId) =>
+        Services.Cache.Orders(Venue, marketKey)
+            .Any(o => (o.IsOpen || o.Status == OrderStatus.Submitted) && o.StrategyId != strategyId);
 
     // ----- reports -----
 

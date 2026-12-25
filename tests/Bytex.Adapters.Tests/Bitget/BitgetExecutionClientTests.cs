@@ -769,6 +769,37 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("USDT", body.RootElement.GetProperty("marginCoin").GetString());
     }
 
+    [Theory]
+    [InlineData(BitgetProductType.Spot)]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    public async Task Cancel_all_on_a_shared_instrument_only_cancels_the_requesting_strategys_orders(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+
+        LimitOrder mine = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.05m), rig.At(50000m),
+            clientOrderId: new ClientOrderId("Mine-1"));
+        TrackedOrders.Accept(mine, rig.Client.AccountId, "101");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(mine);
+
+        OrderFactory peerOrders = new(rig.TradingRuntime.Services.ModuleHostId, new StrategyId("Peer-002"), rig.TradingRuntime.Clock);
+        LimitOrder peer = peerOrders.Limit(rig.Instrument, OrderSide.Sell, rig.Qty(0.05m), rig.At(52000m),
+            clientOrderId: new ClientOrderId("Peer-1"));
+        TrackedOrders.Accept(peer, rig.Client.AccountId, "102");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(peer);
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        string bulkPath = futures ? FuturesBatchCancel : SpotCancelSymbol;
+        string singlePath = futures ? FuturesCancelOrder : SpotCancelOrder;
+        Assert.Empty(rig.Server.RequestsTo(bulkPath));
+        RecordedRequest single = Assert.Single(rig.Server.RequestsTo(singlePath));
+        using JsonDocument body = JsonDocument.Parse(single.Body);
+        Assert.Equal("Mine-1", body.RootElement.GetProperty("clientOid").GetString());
+    }
+
     // ----- leverage, which this venue holds per side -----
 
     [Fact]
