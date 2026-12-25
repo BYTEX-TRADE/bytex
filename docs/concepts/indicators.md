@@ -47,7 +47,9 @@ short period to both momentum and absolute momentum:
 
 The two recurrences seed from their first momentum input. `IsInitialized` stays
 false until both periods have filled. If the smoothed absolute momentum is zero,
-the value is zero. `BuiltinIndicatorFactory` accepts `"TSI"` with `"long"` and
+the value is zero. If a price change exceeds the `decimal` range, TSI clips
+that change to the nearest limit and keeps the actual price for the next update.
+`BuiltinIndicatorFactory` accepts `"TSI"` with `"long"` and
 `"short"` integer parameters.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
