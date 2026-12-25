@@ -762,4 +762,22 @@ public sealed class GateDataClientTests
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
     }
+
+    [Fact]
+    public async Task Futures_ticker_with_zero_mark_or_index_price_does_not_emit_zero_price_updates()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        MarketKey id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        await Client(rig).SubscribeAsync(Commands.Mark(id), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"time":1790360097,"time_ms":1790360097100,"channel":"futures.tickers","event":"update","result":[
+              {"contract":"BTC_USDT","mark_price":"0","index_price":"0","funding_rate":"0.0001","funding_next_apply":1790380800}
+            ]}
+            """);
+
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.0001m, funding.Rate);
+    }
 }

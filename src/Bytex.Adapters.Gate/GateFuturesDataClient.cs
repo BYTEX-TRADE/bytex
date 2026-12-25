@@ -540,14 +540,14 @@ public class GateFuturesDataClient : DataClientBase
         }
 
         UnixNanos ts = d.Has("t") ? d.Ms("t") : envelope;
-        if (d.Str("mark_price") is { Length: > 0 } mark)
+        if (d.Str("mark_price") is { Length: > 0 } mark && Parse(mark) is > 0m and var markPrice)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(Parse(mark)), ts, Clock.Timestamp));
+            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(markPrice), ts, Clock.Timestamp));
         }
 
-        if (d.Str("index_price") is { Length: > 0 } index)
+        if (d.Str("index_price") is { Length: > 0 } index && Parse(index) is > 0m and var indexPrice)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(Parse(index)), ts, Clock.Timestamp));
+            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(indexPrice), ts, Clock.Timestamp));
         }
 
         if (Product == GateProductType.Futures && d.Str("funding_rate") is { Length: > 0 } rate)
