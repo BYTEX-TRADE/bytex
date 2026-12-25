@@ -974,6 +974,40 @@ public sealed class OkxExecutionClientTests
         Assert.True(rig.Client.IsConnected);
     }
 
+    [Fact]
+    public async Task Modify_and_cancel_without_command_venue_order_id_preserve_cached_venue_order_id()
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        LimitOrder order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m), rig.Instrument(_pair).MakePrice(100m));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "312269865356374016");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        rig.Routes
+            .On("POST", OkxVenue.AmendOrderPath, _ => StubResponse.Json(OkxPayloads.Error("51400", "Amend refused")))
+            .On("POST", CancelPath, _ => StubResponse.Json(OkxPayloads.Error("51400", "Cancel refused")));
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, order.ClientOrderId, null,
+                rig.Instrument(_pair).MakeQuantity(0.02m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        await rig.Client.CancelOrderAsync(
+            new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, _pair, order.ClientOrderId, null,
+                null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        VenueOrderId expected = new("312269865356374016");
+        OrderPendingUpdate pendingUpdate = await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderModifyRejected modifyRejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        OrderPendingCancel pendingCancel = await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        OrderCancelRejected cancelRejected = await rig.Sink.NextOrderEventAsync<OrderCancelRejected>();
+        Assert.Equal(expected, pendingUpdate.VenueOrderId);
+        Assert.Equal(expected, modifyRejected.VenueOrderId);
+        Assert.Equal(expected, pendingCancel.VenueOrderId);
+        Assert.Equal(expected, cancelRejected.VenueOrderId);
+    }
+
     // ----- the account a client claims to be -----
 
     [Theory]

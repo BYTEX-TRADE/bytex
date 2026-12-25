@@ -697,22 +697,23 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
         StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        VenueOrderId? venueOrderId = command.VenueOrderId ?? order?.VenueOrderId;
         Instrument? instrument = Find(command.MarketKey);
         if (instrument is null)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"instrument {command.MarketKey} unknown to the OKX client", Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId, $"instrument {command.MarketKey} unknown to the OKX client", Clock.Timestamp);
             return;
         }
 
         if (command.Quantity is null && command.Price is null)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "OKX refuses an amendment that changes neither the size nor the price", Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId, "OKX refuses an amendment that changes neither the size nor the price", Clock.Timestamp);
             return;
         }
 
-        if (OrderIdentity(command.ClientOrderId, command.VenueOrderId) is not { } identity)
+        if (OrderIdentity(command.ClientOrderId, venueOrderId) is not { } identity)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "No OKX order identity", Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId, "No OKX order identity", Clock.Timestamp);
             return;
         }
         Dictionary<string, object> body = new(StringComparer.Ordinal)
@@ -731,7 +732,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             body["newPx"] = Json.Fmt(price.Value);
         }
 
-        GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId, Clock.Timestamp);
         try
         {
             JsonElement data = await _http.PostSignedAsync(OkxVenue.AmendOrderPath, body, ct).ConfigureAwait(false);
@@ -744,7 +745,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Failure(e), Clock.Timestamp);
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId, Failure(e), Clock.Timestamp);
         }
     }
 
@@ -772,10 +773,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         ct.ThrowIfCancellationRequested();
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? venueOrderId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueOrderId, Clock.Timestamp);
         try
         {
-            var identity = OrderIdentity(command.ClientOrderId, command.VenueOrderId)
+            var identity = OrderIdentity(command.ClientOrderId, venueOrderId)
                 ?? throw new InvalidOperationException("No OKX order identity");
             JsonElement data = await _http.PostSignedAsync(CancelPath, new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -791,7 +793,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Failure(e), Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueOrderId, Failure(e), Clock.Timestamp);
         }
     }
 
