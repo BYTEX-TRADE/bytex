@@ -251,6 +251,38 @@ public sealed class OkxExecutionClientTests
         Assert.True(rig.Client.IsConnected);
     }
 
+    [Fact]
+    public async Task Spot_private_login_subscribes_only_to_orders_and_account_without_positions()
+    {
+        await using Rig rig = new(OkxInstrumentType.Spot);
+        await rig.ConnectAsync();
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync(OkxPayloads.LoginAck);
+
+        List<string> channels = [];
+        for (int i = 0; i < 2; i++)
+        {
+            using JsonDocument message = JsonDocument.Parse(await rig.Session.ReceiveTextAsync());
+            channels.Add(message.RootElement.GetProperty("args")[0].GetProperty("channel").GetString()!);
+        }
+
+        Assert.Equal(["account", "orders"], channels.Order(StringComparer.Ordinal).ToArray());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+    }
+
+    [Fact]
+    public async Task A_failed_login_event_with_nonzero_code_does_not_subscribe_to_private_channels()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        await rig.Session.ReceiveTextAsync();
+
+        await rig.Session.SendTextAsync("""{"event":"login","code":"60009","msg":"Login failed"}""");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Session.ReceiveTextAsync(TimeSpan.FromMilliseconds(250)));
+    }
+
     // ----- what an order carries -----
 
     [Fact]
