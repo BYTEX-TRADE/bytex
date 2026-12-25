@@ -319,6 +319,41 @@ public class OrderPolicyPreTradeTests
     }
 
     [Fact]
+    public void A_stop_triggered_on_another_instrument_is_valued_at_its_own_market_not_at_the_trigger()
+    {
+        // A buy stop on BTC/USDT held here until ETH/USDT trades at 2,500.00. The trigger is an ETH price; what the
+        // order buys is BTC, whose ask is 50,010.00. 10 BTC is 500,100 USDT, far above the 100,000 cap; valued at
+        // the ETH trigger it would be 10 * 2,500 = 25,000 and pass.
+        RiskHarness h = HarnessWith(TestInstruments.BtcUsdt(), new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 100_000m } });
+        h.Cache.AddInstrument(TestInstruments.EthUsdt());
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse("49990.00"), Price.Parse("50010.00"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), TestOrders.T0, TestOrders.T0));
+        StopMarketOrder stop = StopMarketOrder.Create(
+            TestOrders.Params("O-1", TestIds.BtcUsdt, OrderSide.Buy, "10.000") with { EmulationTrigger = TriggerType.LastPrice, TriggerMarketKey = TestIds.EthUsdt },
+            Price.Parse("2500.00"));
+
+        h.Submit(stop);
+
+        AssertDenied(h, stop, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
+    }
+
+    [Fact]
+    public void A_stop_triggered_on_another_instrument_is_not_denied_for_the_trigger_instruments_price()
+    {
+        // The mirror: 1 ETH (ask 2,500.50) bought when BTC/USDT trades at 60,000.00 is 2,500.50 USDT, well under
+        // the 10,000 cap. Valued at the BTC trigger it would be 60,000 and be denied.
+        RiskHarness h = HarnessWith(TestInstruments.EthUsdt(), new OrderPolicyConfig { MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.EthUsdt] = 10_000m } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddQuoteTick(new QuoteTick(TestIds.EthUsdt, Price.Parse("2499.50"), Price.Parse("2500.50"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), TestOrders.T0, TestOrders.T0));
+        StopMarketOrder stop = StopMarketOrder.Create(
+            TestOrders.Params("O-1", TestIds.EthUsdt, OrderSide.Buy, "1.000") with { EmulationTrigger = TriggerType.LastPrice, TriggerMarketKey = TestIds.BtcUsdt },
+            Price.Parse("60000.00"));
+
+        SubmitOrder command = h.Submit(stop);
+
+        AssertForwarded(h, command);
+    }
+
+    [Fact]
     public void Market_order_with_no_market_data_at_all_cannot_be_valued_and_is_forwarded()
     {
         // There is no price to compute a notional from, so only the quantity checks can run.
