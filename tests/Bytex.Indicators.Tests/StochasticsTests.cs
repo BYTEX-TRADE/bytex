@@ -169,4 +169,37 @@ public class StochasticsTests
         Assert.Equal(100m, stoch.ValueK);
         Assert.Equal(100m, stoch.ValueD);
     }
+
+    [Fact]
+    public void Stochastics_preserves_window_alignment_when_low_window_overflows()
+    {
+        Stochastics actual = new(3, 2);
+        Stochastics expected = new(3, 2);
+
+        actual.Update(100m, -5e28m, 50m);
+        expected.Update(100m, -5e28m, 50m);
+
+        Assert.Throws<OverflowException>(() => actual.Update(1000m, -5e28m, 500m));
+        Assert.Equal(expected.ValueK, actual.ValueK);
+        Assert.Equal(expected.ValueD, actual.ValueD);
+        Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+
+        (decimal High, decimal Low, decimal Close)[] recovery =
+        [
+            (20m, 10m, 20m),
+            (20m, 10m, 15m),
+            (20m, 10m, 10m),
+        ];
+
+        foreach ((decimal high, decimal low, decimal close) in recovery)
+        {
+            actual.Update(high, low, close);
+            expected.Update(high, low, close);
+            Assert.Equal(expected.IsInitialized, actual.IsInitialized);
+            Assert.Equal(expected.ValueK, actual.ValueK);
+            Assert.Equal(expected.ValueD, actual.ValueD);
+        }
+
+        Assert.True(actual.IsInitialized);
+    }
 }
