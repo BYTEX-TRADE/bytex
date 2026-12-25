@@ -185,7 +185,7 @@ public static class BinanceHistory
         FetchFundingRatesAsync(
             http,
             marketKey,
-            UnixNanos.FromDateTimeOffset(start).ToMilliseconds(),
+            (long)decimal.Ceiling(UnixNanos.FromDateTimeOffset(start).Value / (decimal)UnixNanos.NanosPerMillisecond),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             null,
             ct);

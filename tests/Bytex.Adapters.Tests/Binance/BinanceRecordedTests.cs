@@ -122,6 +122,26 @@ public sealed class BinanceRecordedTests
         Assert.Equal(anchored ? new long[] { 1, 2 } : [4, 5], rates.Select(r => r.EventTime.ToMilliseconds()));
     }
 
+    [Theory]
+    [InlineData(Usd)]
+    [InlineData(Coin)]
+    public async Task Date_range_excludes_the_settlement_just_before_the_requested_start(BinanceAccountType type)
+    {
+        using Fixture f = new(type);
+        var first = DateTimeOffset.FromUnixTimeMilliseconds(1700000000000);
+        var next = first.AddHours(8);
+        f.Reply = _ => JsonSerializer.Serialize(new[]
+        {
+            new { symbol = f.Instrument.RawSymbol.Value, fundingTime = first.ToUnixTimeMilliseconds(), fundingRate = "0.001" },
+            new { symbol = f.Instrument.RawSymbol.Value, fundingTime = next.ToUnixTimeMilliseconds(), fundingRate = "0.002" },
+        });
+
+        var rates = await BinanceHistory.FetchFundingRatesAsync(f.Http, f.Key, first.AddTicks(1), next);
+
+        Assert.Equal(UnixNanos.FromDateTimeOffset(next), Assert.Single(rates).EventTime);
+        Assert.Contains("startTime=1700000000001", Assert.Single(f.Calls).Query, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Zero_settlements_need_no_transport()
     {
