@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "trend-dip-rider",
   "name": "Trend-dip rider",
-  "description": "Buys pullbacks inside an established uptrend only: fast EMA above slow EMA, ADX confirms trend strength, and RSI crossing back up through the dip threshold triggers entry. Protects with a 1.5 ATR stop, targets 2R, trails to breakeven after 1R, and cools down after each close so one trend leg is not re-bought bar after bar.",
+  "description": "Buys pullbacks inside an established uptrend only: fast EMA above slow EMA, ADX confirms trend strength, and RSI crossing back up through the dip threshold triggers entry. Protects with a 2.0 ATR stop, targets 2R, trails to breakeven after 1.5R, and cools down after each close so one trend leg is not re-bought bar after bar.",
   "metadata": {
     "tags": [
       "trend-following",
@@ -71,7 +71,7 @@
       "name": "atrMult",
       "type": "decimal",
       "label": "Stop distance (ATR)",
-      "value": "1.5",
+      "value": "2",
       "min": "0.5",
       "max": "5",
       "step": "0.25"
@@ -225,7 +225,7 @@
         },
         "trail": {
           "enabled": true,
-          "afterR": "1",
+          "afterR": "1.5",
           "to": "breakeven",
           "value": "0"
         },
