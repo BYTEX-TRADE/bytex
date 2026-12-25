@@ -135,7 +135,8 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
     /// </summary>
     private static JsonElement WithDocumentFrom(JsonElement payload, string path)
     {
-        if (payload.TryGetProperty("document", out _))
+        // Settings binds Document case-insensitively, including members copied from the path payload.
+        if (payload.EnumerateObject().Any(p => p.Name.Equals("document", StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
                 "This payload says where its document is twice: 'documentPath' names a file and 'document' carries "
