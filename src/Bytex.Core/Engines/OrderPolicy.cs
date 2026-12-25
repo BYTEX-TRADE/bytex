@@ -622,7 +622,7 @@ public sealed class OrderPolicy : Component
             if (_config.MaxNotionalPerOrder.TryGetValue(order.MarketKey, out decimal cap))
             {
                 Quantity amended = command.Quantity ?? order.Quantity;
-                Price? reference = command.Price ?? order.Price ?? command.TriggerPrice ?? ReferencePrice(order);
+                Price? reference = command.Price ?? order.Price ?? OwnTrigger(order, command.TriggerPrice) ?? ReferencePrice(order);
                 Money? notional = Cost(instrument, amended, reference, order.IsQuoteQuantity);
                 if (notional is null)
                 {
@@ -1010,7 +1010,14 @@ public sealed class OrderPolicy : Component
 
     /// <summary>The price an order's value is judged against: its own, its trigger, or what the market last said.</summary>
     private Price? ReferencePrice(Order order) =>
-        order.Price ?? order.TriggerPrice ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
+        order.Price ?? OwnTrigger(order, order.TriggerPrice) ?? _cache.Price(order.MarketKey, order.IsBuy ? PriceType.Ask : PriceType.Bid) ?? _cache.Price(order.MarketKey, PriceType.Last);
+
+    /// <summary>
+    /// A trigger is a price of the instrument it watches. One watching another instrument (an order held here until
+    /// another market trades at it) says nothing about what the order's own instrument costs.
+    /// </summary>
+    private static Price? OwnTrigger(Order order, Price? trigger) =>
+        order.TriggerMarketKey is { } watched && watched != order.MarketKey ? null : trigger;
 
     private static Money? Cost(Instrument instrument, Quantity quantity, Price? reference, bool quote)
     {
