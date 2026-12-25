@@ -216,6 +216,21 @@ public sealed class KrakenRecordedTests
     }
 
     [Theory]
+    [InlineData(TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok)]
+    public async Task Spot_post_only_cannot_be_combined_with_immediate_execution(TimeInForce tif)
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (_, _) => KrakenPayloads.AddOrder;
+
+        await f.Submit(f.Orders.Limit(_btc, OrderSide.Buy, new Quantity(.5m, 1), new Price(50000m, 1), tif, postOnly: true));
+
+        Assert.Empty(f.Calls);
+        Assert.IsType<OrderRejected>(Assert.Single(f.Sink.AllOrderEvents));
+    }
+
+    [Theory]
     [InlineData(TimeInForce.Fok, false, false)]
     [InlineData(TimeInForce.Gtd, false, false)]
     [InlineData(TimeInForce.Ioc, true, false)]
