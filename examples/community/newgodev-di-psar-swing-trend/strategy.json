@@ -1,0 +1,978 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-di-psar-swing-trend",
+  "name": "Dual-Horizon Parabolic SAR & Directional Movement Swing-High Breakout (2-Phase Pure Document v2.0)",
+  "description": "Long-only 2-phase finite-state-machine trend-breakout strategy (scan -> ride) in pure BYTEX Strategy Document v2.0. Combines a Dual-Horizon Parabolic SAR regime filter (macro PSAR(0.005, 0.08) + tactical PSAR(0.02, 0.20) both bullish), rising SMA(180) macro trend floor with an ind.distance overextension band (0% < close-to-SMA distance <= 25% to avoid vertical blow-off tops), Wilder Directional Movement polarity spread (+DI - -DI >= 8 via ind.distance) with expanding trend strength (ADX(14) >= 20 and positive 3-bar ADX slope), and a Dow-Theory confirmed pivot swing-high breakout (close > level.swing(5):high) held across 2 consecutive 4h closes via cond.holdFor. Sizes positions via volatility-normalized riskPercent (2.5% risked to a 3.0x ATR initial stop, capped at 90% balance), arms a flow.latch-gated accelerating Parabolic SAR trailing stop via act.trail (1.0x ATR below macro PSAR(0.005, 0.08):value while bullish) once profit reaches +1.0R, locks fee-buffered breakeven (1.005x avgEntry) at +2.0R via act.moveStop, and flattens via act.close on a 3-bar confirmed macro PSAR bear flip with bearish directional dominance (-DI > +DI).",
+  "metadata": {
+    "tags": [
+      "parabolic-sar",
+      "directional-movement",
+      "adx-slope",
+      "swing-breakout",
+      "overextension-filter",
+      "psar-trail",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "structural-trend-breakout",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "macroSmaPeriod",
+      "type": "int",
+      "label": "Macro 30-day-equivalent SMA period (4h bars)",
+      "value": "180",
+      "min": "60",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "smaSlopeBars",
+      "type": "int",
+      "label": "Macro SMA slope lookback (bars)",
+      "value": "18",
+      "min": "3",
+      "max": "60",
+      "step": "3"
+    },
+    {
+      "name": "maxExtensionPct",
+      "type": "decimal",
+      "label": "Max close-to-macro-SMA extension cap (%)",
+      "value": "25",
+      "min": "5",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "psarSlowStep",
+      "type": "decimal",
+      "label": "Macro Parabolic SAR acceleration step",
+      "value": "0.005",
+      "min": "0.001",
+      "max": "0.02",
+      "step": "0.001"
+    },
+    {
+      "name": "psarSlowMax",
+      "type": "decimal",
+      "label": "Macro Parabolic SAR acceleration maximum",
+      "value": "0.08",
+      "min": "0.02",
+      "max": "0.25",
+      "step": "0.01"
+    },
+    {
+      "name": "psarFastStep",
+      "type": "decimal",
+      "label": "Tactical Parabolic SAR acceleration step",
+      "value": "0.02",
+      "min": "0.005",
+      "max": "0.05",
+      "step": "0.005"
+    },
+    {
+      "name": "psarFastMax",
+      "type": "decimal",
+      "label": "Tactical Parabolic SAR acceleration maximum",
+      "value": "0.20",
+      "min": "0.05",
+      "max": "0.40",
+      "step": "0.02"
+    },
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Confirmed pivot swing-high strength (bars each side)",
+      "value": "5",
+      "min": "2",
+      "max": "15",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "Wilder ADX / DI period",
+      "value": "14",
+      "min": "7",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX trend strength",
+      "value": "20",
+      "min": "10",
+      "max": "40",
+      "step": "2"
+    },
+    {
+      "name": "adxSlopeBars",
+      "type": "int",
+      "label": "ADX expansion slope lookback (bars)",
+      "value": "3",
+      "min": "1",
+      "max": "12",
+      "step": "1"
+    },
+    {
+      "name": "minDiSpread",
+      "type": "decimal",
+      "label": "Minimum bullish directional spread (+DI minus -DI)",
+      "value": "8",
+      "min": "0",
+      "max": "30",
+      "step": "2"
+    },
+    {
+      "name": "confirmHoldBars",
+      "type": "int",
+      "label": "Consecutive breakout confirmation bars",
+      "value": "2",
+      "min": "1",
+      "max": "8",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial protective stop distance (ATR multiple)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Arm Macro PSAR structural trail after profit (R)",
+      "value": "1.0",
+      "min": "0.25",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "psarTrailAtr",
+      "type": "decimal",
+      "label": "Trail buffer below Macro Parabolic SAR (ATR)",
+      "value": "1.0",
+      "min": "0.0",
+      "max": "3.5",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "smaMacro",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "macroSmaPeriod"
+        }
+      }
+    },
+    {
+      "id": "smaSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "smaSlopeBars"
+        },
+        "percent": true
+      }
+    },
+    {
+      "id": "distFromSma",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "psarSlow",
+      "type": "ind.psar",
+      "params": {
+        "step": {
+          "$param": "psarSlowStep"
+        },
+        "maximum": {
+          "$param": "psarSlowMax"
+        }
+      }
+    },
+    {
+      "id": "psarFast",
+      "type": "ind.psar",
+      "params": {
+        "step": {
+          "$param": "psarFastStep"
+        },
+        "maximum": {
+          "$param": "psarFastMax"
+        }
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "adxSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "adxSlopeBars"
+        },
+        "percent": false
+      }
+    },
+    {
+      "id": "diSpread",
+      "type": "ind.distance",
+      "params": {
+        "unit": "absolute"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "psarSlowBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "aboveMacroSma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "notOverextended",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxExtensionPct"
+        }
+      }
+    },
+    {
+      "id": "smaRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "macroGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "adxExpanding",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "diBullSpread",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minDiSpread"
+        }
+      }
+    },
+    {
+      "id": "diGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "breakSwingHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "psarFastBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "structureGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "rawSignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "signalConfirmed",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "confirmHoldBars"
+        }
+      }
+    },
+    {
+      "id": "breakoutEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxAllocPct"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "DI_PSAR_SWING_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "trailAfterR"
+        }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "trailEnable",
+      "type": "cond.all"
+    },
+    {
+      "id": "psarTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": {
+            "$param": "psarTrailAtr"
+          }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "beLockR"
+        }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "psarSlowBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "diBearDom",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "reversalBear",
+      "type": "cond.all"
+    },
+    {
+      "id": "reversalHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 3
+      }
+    },
+    {
+      "id": "reversalExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "smaMacro:bars"
+    },
+    {
+      "from": "smaMacro:value",
+      "to": "smaSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "distFromSma:value"
+    },
+    {
+      "from": "smaMacro:value",
+      "to": "distFromSma:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "psarSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "psarFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxSlope:value"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diSpread:value"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diSpread:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrStopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrStopDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "pos:avgEntry",
+      "to": "breakevenPx:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskOk:c"
+    },
+    {
+      "from": "psarSlow:direction",
+      "to": "psarSlowBull:a"
+    },
+    {
+      "from": "distFromSma:value",
+      "to": "aboveMacroSma:a"
+    },
+    {
+      "from": "distFromSma:value",
+      "to": "notOverextended:a"
+    },
+    {
+      "from": "smaSlope:value",
+      "to": "smaRising:a"
+    },
+    {
+      "from": "psarSlowBull:out",
+      "to": "macroGate:a"
+    },
+    {
+      "from": "aboveMacroSma:out",
+      "to": "macroGate:b"
+    },
+    {
+      "from": "notOverextended:out",
+      "to": "macroGate:c"
+    },
+    {
+      "from": "smaRising:out",
+      "to": "macroGate:d"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adxSlope:value",
+      "to": "adxExpanding:a"
+    },
+    {
+      "from": "diSpread:value",
+      "to": "diBullSpread:a"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "diGate:a"
+    },
+    {
+      "from": "adxExpanding:out",
+      "to": "diGate:b"
+    },
+    {
+      "from": "diBullSpread:out",
+      "to": "diGate:c"
+    },
+    {
+      "from": "adx:ready",
+      "to": "diGate:d"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakSwingHigh:a"
+    },
+    {
+      "from": "swing:high",
+      "to": "breakSwingHigh:b"
+    },
+    {
+      "from": "psarFast:direction",
+      "to": "psarFastBull:a"
+    },
+    {
+      "from": "breakSwingHigh:out",
+      "to": "structureGate:a"
+    },
+    {
+      "from": "psarFastBull:out",
+      "to": "structureGate:b"
+    },
+    {
+      "from": "smaMacro:ready",
+      "to": "structureGate:c"
+    },
+    {
+      "from": "macroGate:out",
+      "to": "rawSignal:a"
+    },
+    {
+      "from": "diGate:out",
+      "to": "rawSignal:b"
+    },
+    {
+      "from": "structureGate:out",
+      "to": "rawSignal:c"
+    },
+    {
+      "from": "rawSignal:out",
+      "to": "signalConfirmed:in"
+    },
+    {
+      "from": "signalConfirmed:out",
+      "to": "breakoutEntry:a"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "breakoutEntry:b"
+    },
+    {
+      "from": "breakoutEntry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "protect:rMultiple",
+      "to": "trailArmed:a"
+    },
+    {
+      "from": "trailArmed:out",
+      "to": "trailLatch:set"
+    },
+    {
+      "from": "trailLatch:out",
+      "to": "trailEnable:a"
+    },
+    {
+      "from": "psarSlowBull:out",
+      "to": "trailEnable:b"
+    },
+    {
+      "from": "trailEnable:out",
+      "to": "psarTrail:enable"
+    },
+    {
+      "from": "psarSlow:value",
+      "to": "psarTrail:reference"
+    },
+    {
+      "from": "atr:value",
+      "to": "psarTrail:atr"
+    },
+    {
+      "from": "protect:rMultiple",
+      "to": "beReached:a"
+    },
+    {
+      "from": "beReached:out",
+      "to": "beOnce:in"
+    },
+    {
+      "from": "beOnce:out",
+      "to": "moveStopBe:trigger"
+    },
+    {
+      "from": "breakevenPx:value",
+      "to": "moveStopBe:price"
+    },
+    {
+      "from": "psarSlow:direction",
+      "to": "psarSlowBear:a"
+    },
+    {
+      "from": "diSpread:value",
+      "to": "diBearDom:a"
+    },
+    {
+      "from": "psarSlowBear:out",
+      "to": "reversalBear:a"
+    },
+    {
+      "from": "diBearDom:out",
+      "to": "reversalBear:b"
+    },
+    {
+      "from": "reversalBear:out",
+      "to": "reversalHeld:in"
+    },
+    {
+      "from": "reversalHeld:out",
+      "to": "reversalExit:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for confirmed swing-high breakout with Dual-PSAR & expanding +DI dominance",
+      "nodes": [
+        "aboveMacroSma",
+        "notOverextended",
+        "smaRising",
+        "macroGate",
+        "adxStrong",
+        "adxExpanding",
+        "diBullSpread",
+        "diGate",
+        "breakSwingHigh",
+        "psarFastBull",
+        "structureGate",
+        "rawSignal",
+        "signalConfirmed",
+        "breakoutEntry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "ride",
+      "name": "Ride trend with Macro PSAR structural trail, BE lock & Dual-PSAR/-DI reversal guard",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "trailEnable",
+        "psarTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "psarSlowBear",
+        "diBearDom",
+        "reversalBear",
+        "reversalHeld",
+        "reversalExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "ride",
+      "on": "buy:filled"
+    },
+    {
+      "from": "ride",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
