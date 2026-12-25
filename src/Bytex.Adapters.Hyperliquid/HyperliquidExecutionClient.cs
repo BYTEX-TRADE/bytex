@@ -569,7 +569,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            CheckStatus(await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false));
+            CheckStatus(await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false), "placement");
         }
         catch (HyperliquidApiException e)
         {
@@ -777,7 +777,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
 
             JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
-            CheckStatus(response);
+            CheckStatus(response, "amendment", expectStatuses: false);
             GenerateOrderUpdated(
                 strategyId,
                 command.MarketKey,
@@ -794,17 +794,25 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         }
     }
 
-    /// <summary>The exchange can acknowledge transport while refusing one or more actions.</summary>
-    private static void CheckStatus(JsonElement response)
+    /// <summary>
+    /// The exchange can acknowledge transport while refusing one or more actions, so the per-action status is the
+    /// acknowledgement and an answer carrying none has acknowledged nothing. A placement and a cancellation each
+    /// answer one status per order - resting or filled, the string "success", or an error - so a missing, non-array
+    /// or empty <c>statuses</c> there is a refusal this node must report rather than an order left submitted or
+    /// pending-cancel for ever, or an amendment reported updated that the venue never took. The one exception is a
+    /// single amendment, whose whole acknowledgement is <c>{"type":"default"}</c> with no data at all.
+    /// </summary>
+    private static void CheckStatus(JsonElement response, string action, bool expectStatuses = true)
     {
-        if (response.ValueKind != JsonValueKind.Object) { return; }
-        if (response.Str("error") is { Length: > 0 } refusal)
+        if (response.ValueKind == JsonValueKind.Object && response.Str("error") is { Length: > 0 } refusal)
         {
             throw new HyperliquidApiException(refusal, 200);
         }
 
-        if (response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
-            && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
+        if (response.ValueKind == JsonValueKind.Object
+            && response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array
+            && statuses.GetArrayLength() > 0)
         {
             foreach (JsonElement status in statuses.EnumerateArray())
             {
@@ -813,7 +821,17 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     throw new HyperliquidApiException(error, 200);
                 }
             }
+
+            return;
         }
+
+        if (!expectStatuses && response.ValueKind == JsonValueKind.Object
+            && response.Str("type") == "default" && !response.TryGetProperty("data", out _))
+        {
+            return;
+        }
+
+        throw new HyperliquidApiException($"Hyperliquid did not acknowledge the {action}.", 200);
     }
 
     private VenueOrderId? VenueId(ClientOrderId id)
@@ -844,7 +862,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             HyperliquidAction action = id is { } known
                 ? HyperliquidActions.Cancel(asset.Index, ulong.Parse(known.Value, CultureInfo.InvariantCulture))
                 : HyperliquidActions.CancelByCloid(asset.Index, HyperliquidVenue.CloidFor(command.ClientOrderId));
-            CheckStatus(await _http.ExchangeAsync(action, _http.NextNonce(), ct).ConfigureAwait(false));
+            CheckStatus(await _http.ExchangeAsync(action, _http.NextNonce(), ct).ConfigureAwait(false), "cancellation");
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {

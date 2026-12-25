@@ -834,4 +834,89 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Theory]
+    [InlineData("""{"status":"ok","response":{"type":"order","data":{"statuses":[]}}}""")]
+    [InlineData("""{"status":"ok","response":{"type":"order"}}""")]
+    [InlineData("""{"status":"ok","response":{"type":"order","data":{"statuses":"success"}}}""")]
+    [InlineData("""{"status":"ok","response":{}}""")]
+    public async Task An_action_the_venue_never_acknowledges_is_rejected_rather_than_left_pending(string response)
+    {
+        // The per-action status is the acknowledgement: an ok envelope carrying none of it has acknowledged
+        // nothing. Reading it as success leaves a placement submitted and a cancellation pending-cancel for
+        // ever, and reports an amendment updated that the venue never took.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = _ => StubResponse.Json(response);
+
+        LimitOrder first = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(first);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        Assert.Contains("did not acknowledge the placement", (await rig.Sink.NextOrderEventAsync<OrderRejected>()).Reason, StringComparison.Ordinal);
+
+        LimitOrder second = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.02m), rig.Btc.MakePrice(83000m));
+        TrackedOrders.Accept(second, rig.Client.AccountId, "912");
+        rig.Track(second);
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(second.ModuleHostId, second.StrategyId, second.MarketKey,
+            second.ClientOrderId, second.VenueOrderId, null, rig.Btc.MakePrice(82000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        Assert.Contains("did not acknowledge the amendment", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(second.ModuleHostId, Rig.Strategy, rig.Btc.Id,
+            second.ClientOrderId, second.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        Assert.Contains("did not acknowledge the cancellation", (await rig.Sink.NextOrderEventAsync<OrderCancelRejected>()).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_default_answer_acknowledges_an_amendment_and_nothing_else()
+    {
+        // A single amendment's whole acknowledgement is {"type":"default"} with no data, so that shape must
+        // still update the order - and must not be read as acknowledging a placement or a cancellation, which
+        // each answer one status per order.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = _ => StubResponse.Json("""{"status":"ok","response":{"type":"default"}}""");
+
+        LimitOrder first = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(first);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        Assert.Contains("did not acknowledge the placement", (await rig.Sink.NextOrderEventAsync<OrderRejected>()).Reason, StringComparison.Ordinal);
+
+        LimitOrder second = rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.02m), rig.Btc.MakePrice(83000m));
+        TrackedOrders.Accept(second, rig.Client.AccountId, "912");
+        rig.Track(second);
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(second.ModuleHostId, second.StrategyId, second.MarketKey,
+            second.ClientOrderId, second.VenueOrderId, null, rig.Btc.MakePrice(82000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(second.ModuleHostId, Rig.Strategy, rig.Btc.Id,
+            second.ClientOrderId, second.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        Assert.Contains("did not acknowledge the cancellation", (await rig.Sink.NextOrderEventAsync<OrderCancelRejected>()).Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_status_per_order_still_acknowledges_a_placement_and_a_cancellation()
+    {
+        // The shapes the venue really answers: a resting status for a placement and the string "success" for a
+        // cancellation. Neither may be refused by the acknowledgement check.
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected);
+
+        rig.Server.Handler = _ => StubResponse.Json("""{"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}""");
+        await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, Rig.Strategy, rig.Btc.Id,
+            order.ClientOrderId, new VenueOrderId("912"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCancelRejected);
+    }
 }
