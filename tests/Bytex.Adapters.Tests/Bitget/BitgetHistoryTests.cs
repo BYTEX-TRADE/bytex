@@ -564,4 +564,23 @@ public sealed class BitgetHistoryTests
 
         Assert.Equal(5, bars.Count);
     }
+
+    [Fact]
+    public async Task History_bars_skip_malformed_non_positive_or_inverted_ohlc_rows()
+    {
+        await using LoopbackServer server = new(new Routes().On("GET", BitgetHistory.FuturesHistoryCandlesPath, BitgetPayloads.Envelope($$"""
+            [["{{OpenOf(0)}}","0","110","95","105","1.0","100"],
+             ["{{OpenOf(1)}}","100","90","110","105","1.0","100"],
+             ["{{OpenOf(2)}}","100","110","95","105","2.5","250"]]
+            """)).Handle);
+        using BitgetHttp http = new(new BitgetDataClientConfig { ProductType = BitgetProductType.UsdtFutures, BaseUrlHttp = server.HttpBase });
+
+        IReadOnlyList<Bar> bars = await BitgetHistory.FetchBarsAsync(
+            http, Contract(), _candleSeries,
+            UnixNanos.FromMilliseconds(OpenOf(0)), UnixNanos.FromMilliseconds(OpenOf(3)),
+            null, UnixNanos.FromMilliseconds(OpenOf(5)), CancellationToken.None);
+        Bar bar = Assert.Single(bars);
+        Assert.Equal((100m, 110m, 95m, 105m, 2.5m),
+            (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value));
+    }
 }

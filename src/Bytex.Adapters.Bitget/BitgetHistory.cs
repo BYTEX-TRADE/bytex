@@ -107,25 +107,37 @@ public static class BitgetHistory
             foreach (JsonElement row in data.EnumerateArray())
             {
                 count++;
+                if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 6)
+                {
+                    continue;
+                }
+
                 long openMs = row[0].LongValue();
                 oldest = Math.Min(oldest, openMs);
+                decimal open = row[1].DecValue();
+                decimal high = row[2].DecValue();
+                decimal low = row[3].DecValue();
+                decimal closePrice = row[4].DecValue();
+                decimal volume = row[5].DecValue();
                 UnixNanos close = UnixNanos.FromMilliseconds(openMs).AddNanos(interval);
-                if (close > now || close.Value - interval > lastOpen || !eligible.Add(openMs))
+                if (close > now || close.Value - interval > lastOpen
+                    || open <= 0m || high <= 0m || low <= 0m || closePrice <= 0m || high < low || volume < 0m
+                    || !eligible.Add(openMs))
                 {
                     continue;
                 }
 
                 bars.Add(new Bar(
                     candleSeries,
-                    instrument.MakePrice(row[1].DecValue()),
-                    instrument.MakePrice(row[2].DecValue()),
-                    instrument.MakePrice(row[3].DecValue()),
-                    instrument.MakePrice(row[4].DecValue()),
+                    instrument.MakePrice(open),
+                    instrument.MakePrice(high),
+                    instrument.MakePrice(low),
+                    instrument.MakePrice(closePrice),
 
                     // Index five is the volume in base currency on both markets. The spot row has eight columns and
                     // the derivative row seven - spot adds a USDT-converted turnover the derivatives leave out - but
                     // the first six are the same fields in the same order, so one reader serves both.
-                    instrument.MakeQuantity(row[5].DecValue()),
+                    instrument.MakeQuantity(volume),
                     close,
                     close));
             }
