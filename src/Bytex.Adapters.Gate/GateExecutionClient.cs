@@ -266,7 +266,6 @@ public sealed class GateExecutionClient : ExecutionClientBase
         Quantity filled = instrument.MakeQuantity(t.Dec("amount"));
         Price price = instrument.MakePrice(t.Dec("price"));
         LiquiditySide liquidity = t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
-        Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
 
         GenerateOrderFilled(
             order.StrategyId,
@@ -280,10 +279,31 @@ public sealed class GateExecutionClient : ExecutionClientBase
             filled,
             price,
             instrument.QuoteCurrency,
-            new Money(t.Dec("fee"), feeCurrency),
+            SpotFee(t, instrument),
             liquidity,
             t.FractionalMilliseconds("create_time_ms"));
     }
+
+    /// <summary>
+    /// What a spot trade cost. With GT deduction on, the venue takes the fee in GT and reports it in <c>gt_fee</c>,
+    /// leaving <c>fee</c> at zero in the trade's own currency, so the GT figure is the commission when it is the only
+    /// fee charged.
+    /// </summary>
+    private static Money SpotFee(JsonElement t, Instrument instrument)
+    {
+        decimal fee = t.Dec("fee");
+        decimal gtFee = t.Dec("gt_fee");
+        if (fee == 0m && gtFee != 0m)
+        {
+            return new Money(gtFee, Currency.FromCode(GtFeeCurrency));
+        }
+
+        Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
+        return new Money(fee, feeCurrency);
+    }
+
+    /// <summary>The venue's own token, which a spot fee is paid in when GT deduction is on.</summary>
+    private const string GtFeeCurrency = "GT";
 
     private void HandleBalance(JsonElement b)
     {
@@ -623,7 +643,6 @@ public sealed class GateExecutionClient : ExecutionClientBase
                         continue;
                     }
 
-                    Currency feeCurrency = t.Str("fee_currency") is { Length: > 0 } code ? Currency.FromCode(code) : instrument.QuoteCurrency;
                     fills.Add(new FillReport(
                         AccountId,
                         instrument.Id,
@@ -632,7 +651,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
                         t.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
                         instrument.MakeQuantity(t.Dec("amount")),
                         instrument.MakePrice(t.Dec("price")),
-                        new Money(t.Dec("fee"), feeCurrency),
+                        SpotFee(t, instrument),
                         t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
                         at,
                         Clock.Timestamp,

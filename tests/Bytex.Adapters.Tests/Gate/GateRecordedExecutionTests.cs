@@ -212,6 +212,34 @@ public sealed class GateRecordedExecutionTests
             Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents)).Commission.Amount);
     }
 
+    // With GT deduction on, the venue takes a spot fee in GT and reports it in gt_fee, leaving fee at zero.
+    private static string GtPaidSpotTrade() => JsonSerializer.Serialize(new
+    {
+        text = "t-O-1", order_id = 1, id = 1001, currency_pair = "BTC_USDT", price = "83000", amount = ".01", side = "buy",
+        role = "taker", create_time_ms = "1790350000100.000", fee = "0", fee_currency = "BTC", point_fee = "0", gt_fee = "0.0312",
+    });
+
+    [Fact]
+    public async Task A_spot_fill_paid_in_gt_books_the_gt_fee()
+    {
+        using Fixture f = new(GateProductType.Spot);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Add("O-1");
+        f.Push("HandleUserTrade", GtPaidSpotTrade());
+        Money commission = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents)).Commission;
+        Assert.Equal(("GT", 0.0312m), (commission.Currency.Code, commission.Amount));
+    }
+
+    [Fact]
+    public async Task A_spot_fill_report_paid_in_gt_carries_the_gt_fee()
+    {
+        using Fixture f = new(GateProductType.Spot);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = _ => "[" + GtPaidSpotTrade() + "]";
+        FillReport report = Assert.Single(await f.Client.GenerateFillReportsAsync(_btc, null, null, null, CancellationToken.None));
+        Assert.Equal(("GT", 0.0312m), (report.Commission.Currency.Code, report.Commission.Amount));
+    }
+
     [Theory]
     [InlineData(GateProductType.Futures)]
     [InlineData(GateProductType.Spot)]
