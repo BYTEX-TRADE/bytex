@@ -144,4 +144,26 @@ public sealed class VaultArchiveStoreTests
         byte[] duplicate = Encoding.UTF8.GetBytes("{\"Version\":2," + Inventory(grant).ToJsonString()[1..]);
         Assert.Throws<InvalidDataException>(() => VaultArchiveStore.ParseManifest(Pinned(grant, duplicate), duplicate));
     }
+
+    [Fact]
+    public void Null_inputs_and_whitespace_only_manifest_key_segments_are_rejected()
+    {
+        var grant = Grant();
+        Assert.Throws<ArgumentNullException>(() => VaultArchiveStore.ValidateGrant(null!));
+        Assert.Throws<ArgumentNullException>(() => VaultArchiveStore.ParseManifest(null!, [1]));
+        Assert.Throws<ArgumentNullException>(() => VaultArchiveStore.ParseManifest(grant, null!));
+
+        foreach (string badKey in new[]
+        {
+            "bars/   /empty-spans.json",
+            "bars/   /segments/1234567890abcdef1234567890abcdef.parquet",
+            "instruments/   .json",
+        })
+        {
+            JsonObject manifest = Inventory(grant);
+            manifest["Objects"]![badKey.StartsWith("instruments/", StringComparison.Ordinal) ? 1 : 0]!["Key"] = badKey;
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(manifest);
+            Assert.Throws<InvalidDataException>(() => VaultArchiveStore.ParseManifest(Pinned(grant, bytes), bytes));
+        }
+    }
 }
