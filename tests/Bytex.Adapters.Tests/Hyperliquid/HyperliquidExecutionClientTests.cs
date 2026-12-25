@@ -834,4 +834,29 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
     }
+
+    [Theory]
+    [InlineData(OrderType.Limit)]
+    [InlineData(OrderType.StopLimit)]
+    [InlineData(OrderType.LimitIfTouched)]
+    public async Task Iceberg_orders_with_display_quantity_are_rejected_before_submission(OrderType orderType)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Quantity qty = rig.Btc.MakeQuantity(1.0m);
+        Quantity display = rig.Btc.MakeQuantity(0.1m);
+        Price limit = rig.Btc.MakePrice(83000m);
+        Price trigger = rig.Btc.MakePrice(82500m);
+        Order order = rig.Track<Order>(orderType switch
+        {
+            OrderType.Limit => rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, qty, limit, displayQuantity: display),
+            OrderType.StopLimit => rig.Orders.StopLimit(rig.Btc.Id, OrderSide.Sell, qty, limit, trigger, displayQuantity: display),
+            _ => rig.Orders.LimitIfTouched(rig.Btc.Id, OrderSide.Sell, qty, limit, trigger, displayQuantity: display),
+        });
+
+        await rig.SubmitAsync(order);
+
+        OrderRejected rejected = Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Contains("iceberg", rejected.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+    }
 }

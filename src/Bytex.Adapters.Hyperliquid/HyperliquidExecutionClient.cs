@@ -592,6 +592,10 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private async Task<HyperliquidOrderWire?> WireAsync(Order order, Instrument instrument, Quantity quantity, Price? price, Price? trigger, CancellationToken ct)
     {
         HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
+        if (order.DisplayQuantity is not null)
+        {
+            throw new NotSupportedException("Hyperliquid does not support iceberg orders with a display quantity.");
+        }
         if (order.TimeInForce == TimeInForce.Fok)
         {
             throw new NotSupportedException("Hyperliquid does not support fill-or-kill (Fok) orders.");
