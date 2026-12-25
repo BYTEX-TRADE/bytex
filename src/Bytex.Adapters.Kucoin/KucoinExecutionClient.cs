@@ -276,6 +276,9 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
     }
 
+    private static AccountBalance SpotBalance(Currency currency, decimal total, decimal hold) =>
+        AccountBalance.Of(new Money(total, currency), new Money(Math.Clamp(hold, 0m, Math.Max(0m, total)), currency));
+
     private void HandleBalance(JsonElement b)
     {
         string relation = b.Str("relationEvent");
@@ -291,7 +294,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         List<AccountBalance> all;
         lock (_gate)
         {
-            _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, hold), currency));
+            _balances[currency] = SpotBalance(currency, total, hold);
             all = _balances.Values.ToList();
         }
 
@@ -311,7 +314,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 {
                     Currency currency = Currency.FromCode(a.Str("currency"));
                     decimal total = a.Dec("balance");
-                    _balances[currency] = AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, a.Dec("holds")), currency));
+                    _balances[currency] = SpotBalance(currency, total, a.Dec("holds"));
                 }
 
                 all = _balances.Values.ToList();

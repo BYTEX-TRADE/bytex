@@ -70,6 +70,31 @@ public sealed class KucoinExecutionClientTests
         Assert.All(rig.Server.RequestsTo(path), r => Assert.Equal("18", r.Query("orderId")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Spot_locked_funds_cannot_be_negative_or_increase_available_cash(bool stream)
+    {
+        await using Rig rig = new();
+        rig.Routes.On("GET", "/api/v1/accounts", KucoinPayloads.Envelope("""
+            [{"currency":"USDT","type":"trade","balance":"-2","holds":"0"}]
+            """));
+        await rig.ConnectAsync();
+        var state = await rig.Sink.NextAccountStateAsync();
+        if (stream)
+        {
+            await rig.Session.SendTextAsync("""
+                {"topic":"/account/balance","type":"message","data":{"relationEvent":"trade.hold","currency":"USDT","total":"5","hold":"-3"}}
+                """);
+            state = await rig.Sink.NextAccountStateAsync();
+        }
+
+        var balance = Assert.Single(state.Balances);
+        Assert.Equal(0m, balance.Locked.Amount);
+        Assert.Equal(stream ? 5m : -2m, balance.Total.Amount);
+        Assert.Equal(balance.Total, balance.Free);
+    }
+
     [Fact]
     public async Task Non_trading_wallet_events_cannot_replace_the_cash_balance()
     {
