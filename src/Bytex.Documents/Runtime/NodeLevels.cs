@@ -50,24 +50,42 @@ public sealed class NodeLevel
         exit = Exit.Save(),
     });
 
+    private static readonly JsonElement EmptyObject = JsonDocument.Parse("{}").RootElement.Clone();
+
     internal void Load(JsonElement state)
     {
         Price = Number(state, "price") ?? 0m;
         Size = Number(state, "size") ?? 0m;
-        RoundTrips = state.TryGetProperty("roundTrips", out JsonElement trips) && trips.ValueKind == JsonValueKind.Number ? trips.GetInt32() : 0;
+        RoundTrips = state.TryGetProperty("roundTrips", out JsonElement trips)
+            && trips.ValueKind == JsonValueKind.Number
+            && trips.TryGetInt32(out int count)
+            ? count
+            : 0;
         if (state.TryGetProperty("entry", out JsonElement entry) && entry.ValueKind == JsonValueKind.Object)
         {
             Entry.Load(entry);
+        }
+        else
+        {
+            Entry.Load(EmptyObject);
         }
 
         if (state.TryGetProperty("exit", out JsonElement exit) && exit.ValueKind == JsonValueKind.Object)
         {
             Exit.Load(exit);
         }
+        else
+        {
+            Exit.Load(EmptyObject);
+        }
     }
 
     private static decimal? Number(JsonElement state, string name) =>
-        state.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number ? value.GetDecimal() : null;
+        state.TryGetProperty(name, out JsonElement value)
+        && value.ValueKind == JsonValueKind.Number
+        && value.TryGetDecimal(out decimal parsed)
+            ? parsed
+            : null;
 }
 
 /// <summary>
