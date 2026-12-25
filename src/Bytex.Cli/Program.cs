@@ -145,11 +145,17 @@ internal static class Program
                     batch = batch with { Run = batch.Run with { OutputDirectory = outputDir } };
                 }
 
+                if (capture && string.IsNullOrWhiteSpace(batch.Run.OutputDirectory))
+                {
+                    throw new InvalidOperationException("An output directory is required.");
+                }
+
                 BacktestBatch done = await node.RunBatchAsync(batch, ct).ConfigureAwait(false);
                 int completed = done.Completed;
                 if (capture)
                 {
-                    string directory = batch.Run.OutputDirectory ?? throw new InvalidOperationException("An output directory is required.");
+                    string directory = batch.Run.OutputDirectory!;
+                    Directory.CreateDirectory(directory);
                     var rows = done.Runs.Select(r => new
                     {
                         r.RunId,
@@ -280,10 +286,24 @@ internal static class Program
         using JsonDocument doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind == JsonValueKind.Array)
         {
-            return doc.RootElement.EnumerateArray().Select(e => ReadConfig<BacktestRunConfig>(e.GetRawText(), path)!).ToList();
+            List<BacktestRunConfig> runs = [];
+            foreach (JsonElement element in doc.RootElement.EnumerateArray())
+            {
+                runs.Add(ReadConfig<BacktestRunConfig>(element.GetRawText(), path)
+                    ?? throw new InvalidOperationException($"{path} contains a null backtest run."));
+            }
+
+            if (runs.Count == 0)
+            {
+                throw new InvalidOperationException($"{path} must contain at least one backtest run.");
+            }
+
+            return runs;
         }
 
-        return [ReadConfig<BacktestRunConfig>(json, path)!];
+        BacktestRunConfig run = ReadConfig<BacktestRunConfig>(json, path)
+            ?? throw new InvalidOperationException($"{path} requires a non-null backtest run.");
+        return [run];
     }
 
     // ----- run -----
