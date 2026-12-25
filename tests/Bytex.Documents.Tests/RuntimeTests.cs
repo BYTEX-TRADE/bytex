@@ -97,4 +97,22 @@ public sealed class RuntimeTests
         Assert.Contains("\"index\":", text, StringComparison.Ordinal);
         Assert.Contains("\"phase\":", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Restoring_an_unknown_or_removed_phase_falls_back_to_initial_phase_instead_of_wedging()
+    {
+        Dictionary<string, byte[]> stalePhased = new(StringComparer.Ordinal)
+        {
+            ["document"] = """{"phase":"removed-phase","index":10,"hadPosition":false,"nodes":{}}"""u8.ToArray(),
+        };
+        DocumentStrategy phased = Fixtures.RunWithSavedState(Fixtures.Example("breakout-retest"), stalePhased, bars: 4);
+        Assert.Equal("entry", phased.CurrentPhase);
+
+        Dictionary<string, byte[]> staleUnphased = new(StringComparer.Ordinal)
+        {
+            ["document"] = """{"phase":"old-phase","index":10,"hadPosition":false,"nodes":{}}"""u8.ToArray(),
+        };
+        DocumentStrategy unphased = Fixtures.RunWithSavedState(Fixtures.Example("ema-cross"), staleUnphased, bars: 4);
+        Assert.Null(unphased.CurrentPhase);
+    }
 }
