@@ -354,4 +354,41 @@ public class AdapterSdkTests
         LeverageGuard.EnsureGranted(null, [], "test");
         LeverageGuard.EnsureGranted(1m, [TestInstruments.BtcUsdt()], "test");
     }
+
+    [Fact]
+    public async Task Failed_oto_list_submission_releases_held_children_slot_for_retry()
+    {
+        TradingRuntimeServices services = Services(out _, out _);
+        List<SubmitOrder> released = new();
+        services.MessageBus.Register(Endpoints.OrderCoordinatorExecute, m =>
+        {
+            if (m is SubmitOrder s)
+            {
+                released.Add(s);
+            }
+        });
+        RecordingExecutionClient client = new(services, TestIds.Binance) { ThrowOnSubmit = true };
+        client.AttachSink(new RecordingExecSink());
+
+        MarketOrder entry = MarketOrder.Create(TestOrders.Params("O-ENTRY", TestIds.BtcUsdt, OrderSide.Buy, "1.000", contingency: ContingencyType.Oto, linked: [new ClientOrderId("O-SL-1")]));
+        StopMarketOrder staleStop = StopMarketOrder.Create(TestOrders.Params("O-SL-1", TestIds.BtcUsdt, OrderSide.Sell, "1.000", parent: entry.ClientOrderId), Price.Parse("45000.00"));
+        StopMarketOrder freshStop = StopMarketOrder.Create(TestOrders.Params("O-SL-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", parent: entry.ClientOrderId), Price.Parse("46000.00"));
+
+        OrderList first = new(new OrderListId("OL-1"), [entry, staleStop]);
+        OrderList retry = new(new OrderListId("OL-2"), [entry, freshStop]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SubmitOrderListAsync(
+            new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, first, null, null, null, Guid.NewGuid(), TestOrders.T0),
+            CancellationToken.None));
+
+        client.ThrowOnSubmit = false;
+        await client.SubmitOrderListAsync(
+            new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, retry, null, null, null, Guid.NewGuid(), TestOrders.T0),
+            CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+
+        SubmitOrder child = Assert.Single(released);
+        Assert.Equal(freshStop.ClientOrderId, child.Order.ClientOrderId);
+    }
 }
