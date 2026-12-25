@@ -601,4 +601,143 @@ public sealed class BybitDataClientTests
         await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
         Assert.Equal("unsubscribe tickers." + symbol, await rig.NextControlMessageAsync());
     }
+
+    [Fact]
+    public async Task Disconnect_clears_cached_top_of_book_and_next_funding_time()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Session.SendTextAsync(BybitPayloads.TopOfBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Session.SendTextAsync(BybitPayloads.TickerSnapshot);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        FundingRateUpdate beforeDrop = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1_673_280_000_000), beforeDrop.NextFundingTime);
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+
+        // A bid-only delta after reconnect must not reuse the pre-drop ask, and a funding delta without
+        // nextFundingTime must not reuse the pre-drop settlement timestamp.
+        await retry.SendTextAsync("""
+            {"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1672304486978,"data":{"s":"BTCUSDT","b":[["16494.00","0.250"]],"a":[],"u":18521290,"seq":7961638726},"cts":1672304486976}
+            """);
+        await retry.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","fundingRate":"0.000100"},"cs":24987956061,"ts":1673272863686}
+            """);
+
+        FundingRateUpdate afterDrop = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0.000100m, afterDrop.Rate);
+        Assert.Null(afterDrop.NextFundingTime);
+    }
+
+    [Fact]
+    public async Task Explicit_disconnect_clears_cached_top_of_book_and_next_funding_time()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Session.SendTextAsync(BybitPayloads.TopOfBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        await rig.Session.SendTextAsync(BybitPayloads.TickerSnapshot);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession retry = await rig.Server.NextSessionAsync();
+
+        await retry.SendTextAsync("""
+            {"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1672304486978,"data":{"s":"BTCUSDT","b":[["16494.00","0.250"]],"a":[],"u":18521290,"seq":7961638726},"cts":1672304486976}
+            """);
+        await retry.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","fundingRate":"0.000100"},"cs":24987956061,"ts":1673272863686}
+            """);
+
+        FundingRateUpdate afterReconnect = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Null(afterReconnect.NextFundingTime);
+    }
+
+    [Fact]
+    public async Task Unsubscribing_quotes_clears_cached_top_of_book()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Session.SendTextAsync(BybitPayloads.TopOfBookSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1672304486978,"data":{"s":"BTCUSDT","b":[["16494.00","0.250"]],"a":[],"u":18521290,"seq":7961638726},"cts":1672304486976}
+            """);
+        await rig.Session.SendTextAsync(BybitPayloads.PublicTrades);
+
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
+    public async Task Option_disconnect_and_unsubscribe_clear_cached_top_of_book()
+    {
+        await using Rig rig = await new Rig(type: BybitProductType.Option, instrumentsAtVenue: BybitPayloads.OptionInstruments).ConnectAsync();
+        const string symbol = "BTC-25JUN27-106000-P-USDT";
+        var id = MarketKey.Parse("bx-market:v2/BYBIT/" + symbol);
+        await rig.Client.SubscribeAsync(Commands.Quotes(id), CancellationToken.None);
+        Assert.Equal("subscribe tickers." + symbol, await rig.NextControlMessageAsync());
+
+        await rig.Session.SendTextAsync(BybitPayloads.OptionTickerSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        Assert.Equal("subscribe tickers." + symbol, await rig.NextControlMessageAsync(retry));
+
+        await retry.SendTextAsync(BybitPayloads.OptionTickerDelta);
+        await retry.SendTextAsync(BybitPayloads.OptionPublicTrades);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+
+        await retry.SendTextAsync(BybitPayloads.OptionTickerSnapshot);
+        Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe tickers." + symbol, await rig.NextControlMessageAsync(retry));
+        await rig.Client.SubscribeAsync(Commands.Quotes(id), CancellationToken.None);
+        Assert.Equal("subscribe tickers." + symbol, await rig.NextControlMessageAsync(retry));
+
+        await retry.SendTextAsync(BybitPayloads.OptionTickerDelta);
+        await retry.SendTextAsync(BybitPayloads.OptionPublicTrades);
+        Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+    }
+
+    [Fact]
+    public async Task Unsubscribing_last_ticker_consumer_clears_cached_next_funding_time()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Session.SendTextAsync(BybitPayloads.TickerSnapshot);
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(UnixNanos.FromMilliseconds(1_673_280_000_000), Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync()).NextFundingTime);
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","fundingRate":"0.000100"},"cs":24987956061,"ts":1673272863686}
+            """);
+
+        FundingRateUpdate funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Null(funding.NextFundingTime);
+    }
 }

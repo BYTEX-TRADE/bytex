@@ -75,6 +75,12 @@ public sealed class BybitDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_subscriptions)
+                {
+                    _bookTops.Clear();
+                    _nextFunding.Clear();
+                }
+
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -89,6 +95,12 @@ public sealed class BybitDataClient : DataClientBase
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
             _ws = null;
+        }
+
+        lock (_subscriptions)
+        {
+            _bookTops.Clear();
+            _nextFunding.Clear();
         }
 
         NotifyDisconnected("disconnect requested");
@@ -262,17 +274,43 @@ public sealed class BybitDataClient : DataClientBase
             _ => null,
         };
 
-        if (topic is not null) { RemoveTopic(topic); }
+        if (topic is not null && RemoveTopic(topic))
+        {
+            if (command is UnsubscribeQuoteTicks q && _config.ProductType != BybitProductType.Option)
+            {
+                _bookTops.Remove(q.MarketKey);
+            }
+            else if (topic.StartsWith("tickers.", StringComparison.Ordinal))
+            {
+                MarketKey? id = command switch
+                {
+                    UnsubscribeQuoteTicks uq => uq.MarketKey,
+                    UnsubscribeMarkPrices um => um.MarketKey,
+                    UnsubscribeIndexPrices ui => ui.MarketKey,
+                    UnsubscribeFundingRates uf => uf.MarketKey,
+                    _ => null,
+                };
+                if (id is { } key)
+                {
+                    _bookTops.Remove(key);
+                    _nextFunding.Remove(key);
+                }
+            }
+        }
+
         return Task.CompletedTask;
     }
 
-    private void RemoveTopic(string topic)
+    private bool RemoveTopic(string topic)
     {
         if (_topics.Remove(topic))
         {
             _klineTopics.Remove(topic);
             Send(new { op = "unsubscribe", args = new[] { topic } });
+            return true;
         }
+
+        return false;
     }
 
     /// <summary>
@@ -375,20 +413,24 @@ public sealed class BybitDataClient : DataClientBase
             return;
         }
 
-        (decimal bid, decimal ask, decimal bidSize, decimal askSize) = snapshot ? default : _bookTops.GetValueOrDefault(instrument.Id);
-        foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
+        decimal bid, ask, bidSize, askSize;
+        lock (_subscriptions)
         {
-            decimal size = level[1].DecValue();
-            if (size > 0m) { (bid, bidSize) = (level[0].DecValue(), size); }
-            else if (bid == level[0].DecValue()) { (bid, bidSize) = (0m, 0m); }
+            (bid, ask, bidSize, askSize) = snapshot ? default : _bookTops.GetValueOrDefault(instrument.Id);
+            foreach (JsonElement level in d.GetProperty("b").EnumerateArray())
+            {
+                decimal size = level[1].DecValue();
+                if (size > 0m) { (bid, bidSize) = (level[0].DecValue(), size); }
+                else if (bid == level[0].DecValue()) { (bid, bidSize) = (0m, 0m); }
+            }
+            foreach (JsonElement level in d.GetProperty("a").EnumerateArray())
+            {
+                decimal size = level[1].DecValue();
+                if (size > 0m) { (ask, askSize) = (level[0].DecValue(), size); }
+                else if (ask == level[0].DecValue()) { (ask, askSize) = (0m, 0m); }
+            }
+            _bookTops[instrument.Id] = (bid, ask, bidSize, askSize);
         }
-        foreach (JsonElement level in d.GetProperty("a").EnumerateArray())
-        {
-            decimal size = level[1].DecValue();
-            if (size > 0m) { (ask, askSize) = (level[0].DecValue(), size); }
-            else if (ask == level[0].DecValue()) { (ask, askSize) = (0m, 0m); }
-        }
-        _bookTops[instrument.Id] = (bid, ask, bidSize, askSize);
         if (bid <= 0m || ask <= 0m) { return; }
         HandleData(new QuoteTick(instrument.Id, instrument.MakePrice(bid), instrument.MakePrice(ask), instrument.MakeQuantity(bidSize), instrument.MakeQuantity(askSize), ts, Clock.Timestamp));
     }
@@ -480,8 +522,7 @@ public sealed class BybitDataClient : DataClientBase
         UnixNanos now = Clock.Timestamp;
         if (_config.ProductType == BybitProductType.Option)
         {
-            if (snapshot) { _bookTops.Remove(instrument.Id); }
-            HandleOptionTopOfBook(instrument, d, ts, now);
+            HandleOptionTopOfBook(instrument, d, ts, now, snapshot);
         }
 
         if (d.Has("markPrice"))
@@ -495,12 +536,16 @@ public sealed class BybitDataClient : DataClientBase
         }
 
         if (instrument.InstrumentClass != InstrumentClass.Swap) { return; }
-        if (snapshot || d.Has("nextFundingTime")) { _nextFunding.Remove(instrument.Id); }
-        if (d.Long("nextFundingTime") > 0) { _nextFunding[instrument.Id] = d.Ms("nextFundingTime"); }
+        UnixNanos? nextFunding = null;
+        lock (_subscriptions)
+        {
+            if (snapshot || d.Has("nextFundingTime")) { _nextFunding.Remove(instrument.Id); }
+            if (d.Long("nextFundingTime") > 0) { _nextFunding[instrument.Id] = d.Ms("nextFundingTime"); }
+            if (_nextFunding.TryGetValue(instrument.Id, out var next)) { nextFunding = next; }
+        }
         if (d.Has("fundingRate") && d.Str("fundingRate").Length > 0)
         {
-            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"),
-                _nextFunding.TryGetValue(instrument.Id, out var next) ? next : null, ts, now));
+            HandleData(new FundingRateUpdate(instrument.Id, d.Dec("fundingRate"), nextFunding, ts, now));
         }
     }
 
@@ -514,14 +559,19 @@ public sealed class BybitDataClient : DataClientBase
     /// contracts are illiquid enough that one-sided books are ordinary rather than exceptional.
     /// </para>
     /// </summary>
-    private void HandleOptionTopOfBook(Instrument instrument, JsonElement d, UnixNanos ts, UnixNanos now)
+    private void HandleOptionTopOfBook(Instrument instrument, JsonElement d, UnixNanos ts, UnixNanos now, bool snapshot)
     {
-        (decimal bid, decimal ask, decimal bidSize, decimal askSize) = _bookTops.GetValueOrDefault(instrument.Id);
-        if (d.Has("bidPrice")) { bid = d.Dec("bidPrice"); }
-        if (d.Has("askPrice")) { ask = d.Dec("askPrice"); }
-        if (d.Has("bidSize")) { bidSize = d.Dec("bidSize"); }
-        if (d.Has("askSize")) { askSize = d.Dec("askSize"); }
-        _bookTops[instrument.Id] = (bid, ask, bidSize, askSize);
+        decimal bid, ask, bidSize, askSize;
+        lock (_subscriptions)
+        {
+            if (snapshot) { _bookTops.Remove(instrument.Id); }
+            (bid, ask, bidSize, askSize) = _bookTops.GetValueOrDefault(instrument.Id);
+            if (d.Has("bidPrice")) { bid = d.Dec("bidPrice"); }
+            if (d.Has("askPrice")) { ask = d.Dec("askPrice"); }
+            if (d.Has("bidSize")) { bidSize = d.Dec("bidSize"); }
+            if (d.Has("askSize")) { askSize = d.Dec("askSize"); }
+            _bookTops[instrument.Id] = (bid, ask, bidSize, askSize);
+        }
         if (bid <= 0m || ask <= 0m)
         {
             return;
