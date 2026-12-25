@@ -107,6 +107,10 @@ internal static class Program
             string path = parseResult.GetValue(config)!;
             string json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
             string? outputDir = parseResult.GetValue(output);
+            if (outputDir is not null && string.IsNullOrWhiteSpace(outputDir))
+            {
+                throw new ArgumentException("--output must not be blank.");
+            }
             BacktestNode node = new(registry, loggerFactory);
 
             // A configuration that names a run and a space to search in is a search: generations of candidates, each
