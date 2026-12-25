@@ -204,6 +204,10 @@ public readonly record struct AccountId
 
         Issuer = Value.Substring(0, dash);
         Number = Value.Substring(dash + 1);
+        if (string.IsNullOrWhiteSpace(Issuer) || Issuer.Contains('.') || string.IsNullOrWhiteSpace(Number))
+        {
+            throw new ArgumentException("AccountId must have a valid venue issuer and non-blank account number.", nameof(value));
+        }
     }
 
     public string Value { get; }

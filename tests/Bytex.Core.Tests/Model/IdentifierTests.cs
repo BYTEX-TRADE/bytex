@@ -216,4 +216,14 @@ public class IdentifierTests
     {
         Assert.ThrowsAny<ArgumentException>(() => MarketKey.Parse(text));
     }
+
+    [Theory]
+    [InlineData(" -123456")]
+    [InlineData("BINANCE- ")]
+    [InlineData("BINANCE.US-001")]
+    [InlineData(" . -001")]
+    public void AccountId_rejects_blank_or_dotted_issuer_and_blank_number(string value)
+    {
+        Assert.Throws<ArgumentException>(() => new AccountId(value));
+    }
 }
