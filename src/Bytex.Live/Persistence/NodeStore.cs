@@ -81,6 +81,7 @@ public sealed class NodeStore : IAsyncDisposable
     private long _dropped;
     private long _enqueued;
     private long _written;
+    private int _disposed;
 
     public NodeStore(NodeStoreConfig config, ILoggerFactory? loggerFactory = null)
     {
@@ -350,6 +351,11 @@ public sealed class NodeStore : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _queue.CompleteAdding();
         try
         {
