@@ -226,7 +226,19 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
+            if (string.IsNullOrWhiteSpace(row[6]) || string.IsNullOrWhiteSpace(row[7]))
+            {
+                continue;
+            }
+
+            decimal price = Dec(row[6]);
+            decimal amount = Dec(row[7]);
+            if (price <= 0m || amount <= 0m)
+            {
+                continue;
+            }
+
+            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(price), QuantityOf(instrument, amount),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
             if (limit is { } l && result.Count >= l)
             {
@@ -257,9 +269,14 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            // The archive permits one-sided quotes. A two-sided tick needs both prices and both amounts.
-            if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0) { continue; }
-            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
+            // The archive permits one-sided quotes. A two-sided tick needs positive prices and amounts on both sides.
+            if (string.IsNullOrWhiteSpace(row[4]) || string.IsNullOrWhiteSpace(row[5]) || string.IsNullOrWhiteSpace(row[6]) || string.IsNullOrWhiteSpace(row[7])) { continue; }
+            decimal askSize = Dec(row[4]);
+            decimal askPrice = Dec(row[5]);
+            decimal bidPrice = Dec(row[6]);
+            decimal bidSize = Dec(row[7]);
+            if (askSize <= 0m || askPrice <= 0m || bidPrice <= 0m || bidSize <= 0m) { continue; }
+            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(bidPrice), instrument.MakePrice(askPrice), QuantityOf(instrument, bidSize), QuantityOf(instrument, askSize), ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
