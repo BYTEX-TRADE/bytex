@@ -692,4 +692,38 @@ public sealed class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Rest_and_wallet_balance_updates_clamp_locked_margin_to_non_negative_total()
+    {
+        await using Rig rig = new();
+        rig.Routes.On("GET", "/api/v1/account-overview", r => StubResponse.Json(KucoinPayloads.Envelope(
+            r.Query("currency") == "USDT"
+                ? """{"accountEquity":1000.0,"availableBalance":-250.0,"currency":"USDT"}"""
+                : """{"accountEquity":-100.0,"availableBalance":-300.0,"currency":"USDC"}""")));
+
+        await rig.ConnectAsync();
+
+        AccountState restState = await rig.Sink.NextAccountStateAsync();
+        AccountBalance restUsdt = Assert.Single(restState.Balances, b => b.Currency == Currencies.USDT);
+        AccountBalance restUsdc = Assert.Single(restState.Balances, b => b.Currency == Currencies.USDC);
+        Assert.Equal((1000m, 1000m, 0m), (restUsdt.Total.Amount, restUsdt.Locked.Amount, restUsdt.Free.Amount));
+        Assert.Equal((-100m, 0m, -100m), (restUsdc.Total.Amount, restUsdc.Locked.Amount, restUsdc.Free.Amount));
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"walletBalance.change",
+             "data":{"walletBalance":500,"availableBalance":-120,"currency":"USDT","timestamp":1719256259000}}
+            """);
+        AccountState wsUsdtState = await rig.Sink.NextAccountStateAsync();
+        AccountBalance wsUsdt = Assert.Single(wsUsdtState.Balances, b => b.Currency == Currencies.USDT);
+        Assert.Equal((500m, 500m, 0m), (wsUsdt.Total.Amount, wsUsdt.Locked.Amount, wsUsdt.Free.Amount));
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"walletBalance.change",
+             "data":{"walletBalance":-40,"availableBalance":-90,"currency":"USDC","timestamp":1719256260000}}
+            """);
+        AccountState wsUsdcState = await rig.Sink.NextAccountStateAsync();
+        AccountBalance wsUsdc = Assert.Single(wsUsdcState.Balances, b => b.Currency == Currencies.USDC);
+        Assert.Equal((-40m, 0m, -40m), (wsUsdc.Total.Amount, wsUsdc.Locked.Amount, wsUsdc.Free.Amount));
+    }
 }
