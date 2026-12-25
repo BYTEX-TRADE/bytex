@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Bytex.Backtest;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Orders;
 using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
@@ -211,5 +214,93 @@ public class PluginNodeTypeTests
             .Validate(Document([new RequirementDef("acme.nodes")]));
 
         Assert.Contains(report.Blocks, b => b.Code == Codes.NodeProviderUndeclared);
+    }
+
+    // ----- a plugin's node that trades -----
+
+    /// <summary>Buys once at the market, on its first frame.</summary>
+    private sealed class BuyOnce(NodeBuildContext build) : INodeEvaluator
+    {
+        private bool _sent;
+
+        public void Evaluate(EvalContext ctx)
+        {
+            if (!_sent)
+            {
+                _sent = true;
+                build.Services.SubmitOrder(build.Services.OrderFactory.Market(build.MarketKey, OrderSide.Buy, build.Instrument!.MakeQuantity(0.01m)));
+            }
+        }
+    }
+
+    private sealed class TradingProvider(NodeKind kind) : INodeTypeProvider
+    {
+        public string TypePrefix => "acme";
+
+        public IEnumerable<NodeTypeDescriptor> NodeTypes() =>
+        [
+            new NodeTypeDescriptor
+            {
+                Type = "acme.entry",
+                Kind = kind,
+                DisplayName = "Buy once",
+                FaceTemplate = "Buy once",
+                Inputs = [new PortSpec("bars", ValueKind.Bars, Required: true)],
+                Factory = build => new BuyOnce(build),
+            },
+        ];
+    }
+
+    private static StrategyDocument PluginEntry(bool disabled = false)
+    {
+        StrategyDocument example = Fixtures.Example("ema-cross");
+        return example with
+        {
+            Requires = [new RequirementDef("acme", "Acme Nodes")],
+            Nodes = [example.Nodes.First(n => n.Type == "data.bars") with { Id = "bars" }, new NodeDef { Id = "entry", Type = "acme.entry", Disabled = disabled }],
+            Edges = [new EdgeDef { From = "bars:bars", To = "entry:bars" }],
+        };
+    }
+
+    [Fact]
+    public void A_document_whose_entry_is_a_plugins_action_node_validates_and_trades()
+    {
+        NodeCatalog catalog = NodeCatalogComposer.Compose([new TradingProvider(NodeKind.Action)]);
+
+        ValidationReport report = new DocumentValidator(catalog).Validate(PluginEntry());
+        Assert.Empty(report.Blocks);
+
+        (BacktestResult result, _) = Fixtures.RunBacktest(PluginEntry(), bars: 20, catalog: catalog);
+        Assert.Equal(1, result.TotalOrders);
+        Assert.Equal(1, result.TotalPositions);
+    }
+
+    [Theory]
+    [InlineData(NodeKind.Action, true)]
+    [InlineData(NodeKind.Condition, false)]
+    public void A_plugins_node_that_is_disabled_or_places_no_orders_is_not_an_entry(NodeKind kind, bool disabled)
+    {
+        NodeCatalog catalog = NodeCatalogComposer.Compose([new TradingProvider(kind)]);
+
+        ValidationReport report = new DocumentValidator(catalog).Validate(PluginEntry(disabled));
+
+        Assert.Single(report.Blocks, b => b.Code == Codes.NoEntry);
+    }
+
+    [Fact]
+    public void A_built_in_action_that_only_closes_is_still_not_an_entry()
+    {
+        StrategyDocument example = Fixtures.Example("ema-cross");
+        HashSet<string> orders = [.. example.Nodes.Where(n => n.Type == "act.order").Select(n => n.Id)];
+        StrategyDocument closing = example with
+        {
+            Nodes = [.. example.Nodes.Where(n => !orders.Contains(n.Id))],
+            Edges = [.. example.Edges.Where(e => !orders.Contains(EdgeDef.Split(e.From).NodeId) && !orders.Contains(EdgeDef.Split(e.To).NodeId))],
+        };
+        Assert.Contains(closing.Nodes, n => n.Type == "act.close");
+
+        ValidationReport report = new DocumentValidator().Validate(closing);
+
+        Assert.Single(report.Blocks, b => b.Code == Codes.NoEntry);
     }
 }

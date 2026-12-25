@@ -78,6 +78,8 @@ describe what the engine can run.
 - A document can be checked without a runtime, an instrument catalog or any
   data; each of those only adds a layer.
 - The catalog is what the structural layer checks against, so a plugin's
-  `custom.*` types are validated exactly like the built-in ones.
+  `custom.*` types are validated exactly like the built-in ones. An action node
+  from a plugin counts as an entry for `NO_ENTRY`, because the engine cannot
+  tell what it places.
 - A reason code is public API. Adding one is additive; changing what one means
   is not.
