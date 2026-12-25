@@ -412,6 +412,17 @@ public sealed class VerifyKeysCommandTests
     }
 
     [Theory]
+    [InlineData(401, -2008, "Invalid Api-Key ID.")]
+    [InlineData(401, -2017, "API key is locked.")]
+    public async Task A_Binance_unauthorized_error_with_an_unknown_or_unmapped_key_code_is_classified_as_bad_key(int status, int venueCode, string message)
+    {
+        Run run = await VerifyAsync("BINANCE", BinanceEnv, _ => StubResponse.Error(status, BinanceError(venueCode, message)));
+
+        AssertFailure(run, "bad_key", status, venueCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.False(Fact(run.Json, "keyAccepted"));
+    }
+
+    [Theory]
     [InlineData(429)]
     [InlineData(418)]
     public async Task A_rate_limit_answer_is_rate_limited_and_the_retry_log_stays_off_standard_output(int status)

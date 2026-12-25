@@ -984,7 +984,7 @@ internal static class KeyCommands
                 (HttpStatusCode)BinanceTeapot => "rate_limited",
                 HttpStatusCode.UnavailableForLegalReasons => "geo_blocked",
                 HttpStatusCode.Forbidden when restrictedPlace => "geo_blocked",
-                HttpStatusCode.Unauthorized when venueCode is null => "bad_key",
+                HttpStatusCode.Unauthorized => "bad_key",
                 _ => "venue_error",
             };
         }
@@ -1119,7 +1119,7 @@ internal static class KeyCommands
 
     private static string? BinanceCode(int code) => code switch
     {
-        -2014 => "bad_key",
+        -2008 or -2014 => "bad_key",
         -2015 => "bad_key_or_ip",
         -1022 => "bad_signature",
         -1021 => "clock_skew",
