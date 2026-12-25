@@ -54,7 +54,8 @@ internal static class EventSerializer
             return null;
         }
 
-        return (OrderEvent?)JsonSerializer.Deserialize(envelope.Payload.GetRawText(), type, Options);
+        OrderEvent? decoded = (OrderEvent?)JsonSerializer.Deserialize(envelope.Payload.GetRawText(), type, Options);
+        return decoded is not null && IsValidOrderEvent(decoded) ? decoded : null;
     }
 
     public static AccountState? DeserializeAccountState(string json)
@@ -65,8 +66,51 @@ internal static class EventSerializer
             return null;
         }
 
-        return JsonSerializer.Deserialize<AccountState>(envelope.Payload.GetRawText(), Options);
+        AccountState? decoded = JsonSerializer.Deserialize<AccountState>(envelope.Payload.GetRawText(), Options);
+        return decoded is not null && IsValidAccountState(decoded) ? decoded : null;
     }
+
+    private static bool IsValidOrderEvent(OrderEvent e)
+    {
+        if (string.IsNullOrEmpty(e.ModuleHostId.Value)
+            || string.IsNullOrEmpty(e.StrategyId.Value)
+            || string.IsNullOrEmpty(e.MarketKey.Value)
+            || string.IsNullOrEmpty(e.ClientOrderId.Value))
+        {
+            return false;
+        }
+
+        return e switch
+        {
+            OrderInitialized init => init.Options is not null
+                && init.LinkedOrderIds is not null
+                && init.Tags is not null
+                && Enum.IsDefined(init.OrderSide)
+                && Enum.IsDefined(init.OrderType)
+                && Enum.IsDefined(init.TimeInForce)
+                && Enum.IsDefined(init.Contingency),
+            OrderFilled fill => !string.IsNullOrEmpty(fill.TradeId.Value)
+                && fill.Currency is not null
+                && fill.Commission.Currency is not null
+                && Enum.IsDefined(fill.OrderSide)
+                && Enum.IsDefined(fill.OrderType)
+                && Enum.IsDefined(fill.LiquiditySide),
+            OrderDenied denied => denied.Reason is not null,
+            OrderRejected rejected => rejected.Reason is not null,
+            OrderModifyRejected modRej => modRej.Reason is not null,
+            OrderCancelRejected cancelRej => cancelRej.Reason is not null,
+            _ => true,
+        };
+    }
+
+    private static bool IsValidAccountState(AccountState state) =>
+        !string.IsNullOrEmpty(state.AccountId.Value)
+        && Enum.IsDefined(state.AccountType)
+        && state.Balances is not null
+        && state.Margins is not null
+        && state.Info is not null
+        && state.Balances.All(b => b is not null && b.Total.Currency is not null && b.Locked.Currency is not null && b.Free.Currency is not null)
+        && state.Margins.All(m => m is not null && m.Initial.Currency is not null && m.Maintenance.Currency is not null && !string.IsNullOrEmpty(m.MarketKey.Value));
 
     private sealed record Envelope(string Type, JsonElement Payload);
 }
