@@ -305,12 +305,20 @@ public readonly record struct ParamValue
             return literal;
         }
 
-        return parameters.TryGetValue(ParameterName!, out decimal value)
+        if (ParameterName is null)
+        {
+            throw new InvalidOperationException("Parameter value is uninitialized.");
+        }
+
+        ArgumentNullException.ThrowIfNull(parameters);
+        return parameters.TryGetValue(ParameterName, out decimal value)
             ? value
             : throw new InvalidOperationException($"Parameter '{ParameterName}' is not defined.");
     }
 
-    public override string ToString() => Literal is { } l ? l.ToString(System.Globalization.CultureInfo.InvariantCulture) : "$" + ParameterName;
+    public override string ToString() => Literal is { } l
+        ? l.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        : ParameterName is not null ? "$" + ParameterName : string.Empty;
 }
 
 public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
@@ -320,7 +328,9 @@ public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
         switch (reader.TokenType)
         {
             case JsonTokenType.Number:
-                return new ParamValue(reader.GetDecimal());
+                return reader.TryGetDecimal(out decimal number)
+                    ? new ParamValue(number)
+                    : throw new JsonException("Numeric parameter is out of decimal range.");
             case JsonTokenType.String:
                 return DocumentJson.TryNumber(reader.GetString(), out decimal literal)
                     ? new ParamValue(literal) : throw new JsonException("Invalid numeric parameter.");
@@ -348,9 +358,13 @@ public sealed class ParamValueJsonConverter : JsonConverter<ParamValue>
             writer.WriteString("$param", value.ParameterName);
             writer.WriteEndObject();
         }
+        else if (value.Literal is { } literal)
+        {
+            writer.WriteStringValue(literal.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
         else
         {
-            writer.WriteStringValue(value.Literal!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            throw new JsonException("Cannot serialize an uninitialized ParamValue.");
         }
     }
 }
