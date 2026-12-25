@@ -250,4 +250,19 @@ public sealed class LiveTradingRuntimeLoopTests
         Assert.Equal([loop.ManagedThreadId], threads.Distinct().ToArray());
         await loop.StopAsync();
     }
+
+    [Fact]
+    public async Task StopAsync_rejects_negative_timeout_before_completing_the_queue()
+    {
+        using LiveTradingRuntimeLoop unstarted = new();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => unstarted.StopAsync(TimeSpan.FromMilliseconds(-5)));
+
+        using LiveTradingRuntimeLoop loop = new();
+        loop.Start();
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => loop.StopAsync(TimeSpan.FromMilliseconds(-5)));
+
+        int result = await loop.InvokeAsync(() => 42).WaitAsync(_timeout);
+        Assert.Equal(42, result);
+        await loop.StopAsync(_timeout);
+    }
 }
