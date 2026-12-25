@@ -485,4 +485,68 @@ public sealed class KucoinFuturesDataClientTests
         Assert.Null(response.Error);
         Assert.Equal(new[] { 0.2m, 0.3m }, response.Data.Cast<FundingRateUpdate>().Select(t => t.Rate));
     }
+
+    [Fact]
+    public async Task Zero_price_or_zero_size_quotes_are_dropped_on_spot_and_futures_streams()
+    {
+        await using Rig futures = await new Rig().ConnectAsync();
+        await futures.Client.SubscribeAsync(Commands.Quotes(_btc), CancellationToken.None);
+        await futures.NextControlAsync();
+        await futures.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        await futures.NextControlAsync();
+
+        // Zero bid size on tickerV2 and zero ask price on level2Depth50 must not emit invalid QuoteTicks.
+        await futures.Session.SendTextAsync("""
+            {"topic":"/contractMarket/tickerV2:XBTUSDTM","type":"message","subject":"tickerV2","data":
+             {"symbol":"XBTUSDTM","sequence":1,"bestBidSize":0,"bestBidPrice":"84116.9",
+              "bestAskPrice":"84117","bestAskSize":65,"ts":1729177117878000000}}
+            """);
+        await futures.Session.SendTextAsync("""
+            {"topic":"/contractMarket/level2Depth50:XBTUSDTM","type":"message","subject":"level2","data":
+             {"sequence":2,"asks":[["0",204]],"bids":[["84116.9",3121]],"timestamp":1729177117879}}
+            """);
+        await futures.Session.SendTextAsync("""
+            {"topic":"/contractMarket/tickerV2:XBTUSDTM","type":"message","subject":"tickerV2","data":
+             {"symbol":"XBTUSDTM","sequence":3,"bestBidSize":804,"bestBidPrice":"84116.9",
+              "bestAskPrice":"84117","bestAskSize":65,"ts":1729177117880000000}}
+            """);
+
+        Assert.IsType<OrderBookDeltas>(await futures.Sink.NextDataAsync());
+        QuoteTick futuresQuote = Assert.IsType<QuoteTick>(await futures.Sink.NextDataAsync());
+        Assert.Equal((84116.9m, 84117m, 0.804m, 0.065m), (futuresQuote.Bid.Value, futuresQuote.Ask.Value, futuresQuote.BidSize.Value, futuresQuote.AskSize.Value));
+
+        // Spot level1 with zero bid size must also be dropped before the next valid quote.
+        LoopbackServer? spotServer = null;
+        Routes spotRoutes = new Routes()
+            .On("GET", "/api/v2/symbols", KucoinPayloads.Symbols)
+            .On("POST", "/api/v1/bullet-public", _ => StubResponse.Json(KucoinPayloads.Bullet(spotServer!.WsBase, "spot-token")));
+        await using LoopbackServer server = spotServer = new LoopbackServer(spotRoutes.Handle);
+        using TestTradingRuntime runtime = new();
+        KucoinDataClient spot = new(new ClientId("KUCOIN"), new KucoinDataClientConfig
+        {
+            BaseUrlHttp = server.HttpBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            RecordingDataSink spotSink = new();
+            spot.AttachSink(spotSink);
+            await spot.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+            WsSession spotSession = await server.NextSessionAsync();
+            await spotSession.SendTextAsync(KucoinPayloads.Welcome);
+
+            await spotSession.SendTextAsync("""
+                {"topic":"/spotMarket/level1:BTC-USDT","type":"message","subject":"level1","data":{"asks":["68145.8","0.5"],"bids":["68145.7","0"],"timestamp":1729816058700}}
+                """);
+            await spotSession.SendTextAsync(KucoinPayloads.Level1);
+
+            QuoteTick spotQuote = Assert.IsType<QuoteTick>(await spotSink.NextDataAsync());
+            Assert.Equal(1.29267802m, spotQuote.BidSize.Value);
+        }
+        finally
+        {
+            await spot.DisconnectAsync(CancellationToken.None);
+            spot.Dispose();
+        }
+    }
 }
