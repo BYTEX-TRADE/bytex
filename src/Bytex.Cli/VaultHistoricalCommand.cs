@@ -80,13 +80,20 @@ internal static class VaultHistoricalCommand
             throw new InvalidDataException("Expected version 2 and a single run or batch.");
         }
         var run = request.Run ?? request.Batch!.Run;
-        if (run.Strategies is not [{ ProviderId: DocumentStrategyProvider.ProviderId }] ||
+        if (run == null ||
+            run.Strategies is not [{ ProviderId: DocumentStrategyProvider.ProviderId } strategy] ||
+            HasExternalDocumentPath(strategy.Payload) ||
             run.RuntimeModules.Count != 0 || run.OutputDirectory != null)
         {
             throw new InvalidDataException("Expected one self-contained historical document.");
         }
         if (request.Batch is { } batch)
         {
+            if (TargetsExternalDocumentPath(batch))
+            {
+                throw new InvalidDataException("Expected one self-contained historical document.");
+            }
+
             // Bound the cross-product before the native planner allocates the grid.
             int points = checked(Math.Max(1, batch.Instruments.Count) * Math.Max(1, batch.Periods.Count) *
                 Math.Max(1, batch.ParameterSets.Count));
@@ -156,6 +163,27 @@ internal static class VaultHistoricalCommand
             response["instrumentsBase64"] = captured.Instruments;
         }
         return JsonSerializer.SerializeToUtf8Bytes(response);
+    }
+
+    private static bool HasExternalDocumentPath(JsonElement payload) =>
+        payload.ValueKind == JsonValueKind.Object &&
+        payload.EnumerateObject().Any(p => p.Name.Equals("documentPath", StringComparison.OrdinalIgnoreCase));
+
+    private static bool TargetsExternalDocumentPath(BacktestBatchConfig batch) =>
+        batch.Sweeps?.Any(s => s is not null && TargetsDocumentPath(s.Path)) == true ||
+        batch.ParameterSets?.Any(ps => ps is not null && ps.Values?.Keys.Any(TargetsDocumentPath) == true) == true ||
+        batch.InstrumentPaths?.Any(TargetsDocumentPath) == true ||
+        batch.CandleSeriesPaths?.Any(TargetsDocumentPath) == true;
+
+    private static bool TargetsDocumentPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        string first = path.Split('.', 2)[0];
+        return first.Equals("documentPath", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class CaptureProvider : IStrategyProvider
