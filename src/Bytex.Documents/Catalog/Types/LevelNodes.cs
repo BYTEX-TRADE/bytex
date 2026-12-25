@@ -206,7 +206,7 @@ internal static class LevelNodes
         public SwingNode(NodeBuildContext ctx)
             : base(ctx)
         {
-            _strength = P.Int("strength", 3);
+            _strength = Math.Max(1, P.Int("strength", 3));
         }
 
         public void OnBar(Bar bar)

@@ -286,4 +286,21 @@ public class NodeBoundaryTests
         decimal a = 10000m / 1001, b = 10000m / 1002;
         Assert.Equal((a * a + b * b) / 2m, width * width, 16);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void Swing_node_clamps_nonpositive_strength_to_one(int strength)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("level.swing", new { strength });
+
+        Observe(node, h.Candle(1, 5m));
+        Assert.Equal(false, h.Eval(node, 1)["newHigh"]);
+
+        Observe(node, h.Candle(2, 8m), h.Candle(3, 5m));
+        var confirmed = h.Eval(node, 3);
+        Assert.Equal(true, confirmed["newHigh"]);
+        Assert.Equal(8m, confirmed["high"]);
+    }
 }
