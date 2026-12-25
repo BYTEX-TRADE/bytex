@@ -340,48 +340,91 @@ public sealed class TradingNode : IAsyncDisposable
             return;
         }
 
-        foreach (ClientEntry entry in _config.DataClients)
+        List<IDataClient> addedData = [];
+        List<IExecutionClient> addedExecution = [];
+        List<RuntimeModuleId> addedModules = [];
+        List<StrategyId> addedStrategies = [];
+        try
         {
-            if (!_registry.DataClientFactories.TryGetValue(entry.Factory, out IDataClientFactory? factory))
+            foreach (ClientEntry entry in _config.DataClients)
             {
-                throw new InvalidOperationException($"No data client factory registered for '{entry.Factory}'.");
+                if (!_registry.DataClientFactories.TryGetValue(entry.Factory, out IDataClientFactory? factory))
+                {
+                    throw new InvalidOperationException($"No data client factory registered for '{entry.Factory}'.");
+                }
+
+                DataClientConfig config = CoerceConfig<DataClientConfig>(entry, factory.ConfigType);
+                EnsureVenueDoes(entry, config, c => c.MarketData, "market data");
+                IDataClient client = factory.Create(new ClientId(entry.ClientId), config, _tradingRuntime.Services);
+                AddDataClient(client);
+                addedData.Add(client);
             }
 
-            DataClientConfig config = CoerceConfig<DataClientConfig>(entry, factory.ConfigType);
-            EnsureVenueDoes(entry, config, c => c.MarketData, "market data");
-            IDataClient client = factory.Create(new ClientId(entry.ClientId), config, _tradingRuntime.Services);
-            AddDataClient(client);
-        }
-
-        foreach (ClientEntry entry in _config.ExecutionClients)
-        {
-            if (!_registry.ExecutionClientFactories.TryGetValue(entry.Factory, out IExecutionClientFactory? factory))
+            foreach (ClientEntry entry in _config.ExecutionClients)
             {
-                throw new InvalidOperationException($"No execution client factory registered for '{entry.Factory}'.");
+                if (!_registry.ExecutionClientFactories.TryGetValue(entry.Factory, out IExecutionClientFactory? factory))
+                {
+                    throw new InvalidOperationException($"No execution client factory registered for '{entry.Factory}'.");
+                }
+
+                ExecutionClientConfig config = CoerceConfig<ExecutionClientConfig>(entry, factory.ConfigType);
+                EnsureVenueDoes(entry, config, c => c.Execution, "execution");
+                IExecutionClient client = factory.Create(new ClientId(entry.ClientId), config, _tradingRuntime.Services);
+                AddExecutionClient(client);
+                addedExecution.Add(client);
             }
 
-            ExecutionClientConfig config = CoerceConfig<ExecutionClientConfig>(entry, factory.ConfigType);
-            EnsureVenueDoes(entry, config, c => c.Execution, "execution");
-            IExecutionClient client = factory.Create(new ClientId(entry.ClientId), config, _tradingRuntime.Services);
-            AddExecutionClient(client);
-        }
+            foreach (RuntimeModuleDefinition definition in _config.RuntimeModules)
+            {
+                RuntimeModule module = _registry.CreateRuntimeModule(definition);
+                _tradingRuntime.ModuleHost.AddRuntimeModule(module);
+                addedModules.Add(module.RuntimeModuleId);
+            }
 
-        foreach (RuntimeModuleDefinition definition in _config.RuntimeModules)
+            foreach (OrderScheduleDefinition definition in _config.OrderSchedules)
+            {
+                _tradingRuntime.ModuleHost.AddOrderSchedule(_registry.CreateOrderSchedule(definition));
+            }
+
+            foreach (StrategyDefinition definition in _config.Strategies)
+            {
+                Strategy strategy = _registry.CreateStrategy(definition);
+                AddStrategy(strategy);
+                addedStrategies.Add(strategy.StrategyId);
+            }
+
+            _built = true;
+        }
+        catch
         {
-            _tradingRuntime.ModuleHost.AddRuntimeModule(_registry.CreateRuntimeModule(definition));
-        }
+            foreach (StrategyId id in addedStrategies)
+            {
+                RemoveStrategy(id);
+            }
 
-        foreach (OrderScheduleDefinition definition in _config.OrderSchedules)
-        {
-            _tradingRuntime.ModuleHost.AddOrderSchedule(_registry.CreateOrderSchedule(definition));
-        }
+            foreach (RuntimeModuleId id in addedModules)
+            {
+                _tradingRuntime.ModuleHost.RemoveRuntimeModule(id);
+            }
 
-        foreach (StrategyDefinition definition in _config.Strategies)
-        {
-            AddStrategy(_registry.CreateStrategy(definition));
-        }
+            foreach (IExecutionClient client in addedExecution)
+            {
+                _tradingRuntime.OrderCoordinator.DeregisterClient(client);
+                _executionClients.Remove(client);
+                if (client is Sandbox.SandboxExecutionClient sandbox)
+                {
+                    sandbox.Dispose();
+                }
+            }
 
-        _built = true;
+            foreach (IDataClient client in addedData)
+            {
+                _tradingRuntime.MarketDataService.DeregisterClient(client);
+                _dataClients.Remove(client);
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
