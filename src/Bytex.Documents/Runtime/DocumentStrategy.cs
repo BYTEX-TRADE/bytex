@@ -832,7 +832,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             _annotations.Add(annotation);
             long cutoff = Clock.Timestamp.Value - (long)Config.AnnotationWindow.TotalSeconds * UnixNanos.NanosPerSecond;
-            _annotations.RemoveAll(a => (a.TsEnd ?? a.EventTime).Value < cutoff);
+            _annotations.RemoveAll(a => Math.Max(a.EventTime.Value, a.TsEnd?.Value ?? a.EventTime.Value) < cutoff);
             foreach (IAnnotationObserver observer in _annotationObservers)
             {
                 observer.OnAnnotation(annotation);
