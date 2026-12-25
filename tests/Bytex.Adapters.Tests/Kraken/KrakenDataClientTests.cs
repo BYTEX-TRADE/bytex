@@ -758,4 +758,35 @@ public sealed class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Malformed_non_positive_or_inverted_candles_are_ignored_on_spot_and_futures()
+    {
+        await using SpotRig spot = await new SpotRig().ConnectAsync();
+        await spot.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await spot.NextRequestAsync();
+
+        await spot.Session.SendTextAsync(KrakenPayloads.CandleRecorded);
+        await spot.Session.SendTextAsync(KrakenPayloads.Candle(
+            "2026-09-25T17:48:00.000000000Z", "2026-09-25T17:49:00.000000Z", "0", "83745.2", "83729.4", "83744.3", "1.0"));
+        await spot.Session.SendTextAsync(KrakenPayloads.Candle(
+            "2026-09-25T17:48:00.000000000Z", "2026-09-25T17:49:00.000000Z", "83729.5", "83700.0", "83750.0", "83744.3", "1.0"));
+        await spot.Session.SendTextAsync(KrakenPayloads.Candle(
+            "2026-09-25T17:49:00.000000000Z", "2026-09-25T17:50:00.000000Z", "83744.3", "83800.0", "83700.0", "83790.0", "1.5"));
+
+        Bar spotBar = Assert.IsType<Bar>(await spot.Sink.NextDataAsync());
+        Assert.Equal((83729.5m, 83745.2m, 83729.4m, 83744.3m), (spotBar.Open.Value, spotBar.High.Value, spotBar.Low.Value, spotBar.Close.Value));
+
+        await using FuturesRig futures = await new FuturesRig().ConnectAsync();
+        await futures.Client.SubscribeAsync(Commands.Bars(_futuresBars), CancellationToken.None);
+        await futures.NextRequestAsync();
+
+        await futures.Session.SendTextAsync(KrakenPayloads.FuturesCandleSnapshot);
+        await futures.Session.SendTextAsync(KrakenPayloads.FuturesCandle(1790359920000L, "0", "84007", "83954", "83999", "0.5"));
+        await futures.Session.SendTextAsync(KrakenPayloads.FuturesCandle(1790359920000L, "83954", "83900", "84000", "83999", "0.5"));
+        await futures.Session.SendTextAsync(KrakenPayloads.FuturesCandle(1790359980000L, "83999", "84010", "83990", "84005", "0.5"));
+
+        Bar futBar = Assert.IsType<Bar>(await futures.Sink.NextDataAsync());
+        Assert.Equal((83954m, 84007m, 83954m, 83999m), (futBar.Open.Value, futBar.High.Value, futBar.Low.Value, futBar.Close.Value));
+    }
 }
