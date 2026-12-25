@@ -166,4 +166,26 @@ public sealed class SizingBoundaryTests
             Assert.Empty(h.Orders);
         }
     }
+
+    [Fact]
+    public void Daily_loss_percent_limit_clamps_negative_balance_and_avoids_overflow()
+    {
+        using NodeHarness big = new();
+        big.Store.AddAccount(new CashAccount(State(AccountType.Cash, (Currencies.USDT, 5e27m))));
+        var bigNode = big.Create("risk.dailyLoss", new { unit = "percentOfBalance", limit = 50m });
+        Assert.Equal(true, big.Eval(bigNode, 1)["ok"]);
+
+        using NodeHarness neg = new();
+        AccountState negState = new(new AccountId("SIM-001"), AccountType.Cash, null, true,
+            [AccountBalance.Of(new Money(100m, Currencies.USDT), new Money(200m, Currencies.USDT))],
+            [], new Dictionary<string, string>(StringComparer.Ordinal), Guid.NewGuid(), default, default);
+        neg.Store.AddAccount(new CashAccount(negState));
+        var negNode = neg.Create("risk.dailyLoss", new { unit = "percentOfBalance", limit = 10m });
+        neg.Eval(negNode, 1);
+        var p = neg.Open(1m, 100m, minute: 1);
+        neg.Change(p, -1m, 105m, minute: 2);
+        var profitable = neg.Eval(negNode, 2);
+        Assert.Equal(5m, profitable["todayPnl"]);
+        Assert.Equal(true, profitable["ok"]);
+    }
 }
