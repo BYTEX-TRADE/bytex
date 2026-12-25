@@ -758,9 +758,24 @@ public sealed class NodeControlServer : IAsyncDisposable
             case ControlProtocol.CmdCancelAll:
                 _node.Loop.Post(() =>
                 {
-                    foreach (Strategy strategy in _node.TradingRuntime.ModuleHost.Strategies)
+                    var runtime = _node.TradingRuntime;
+                    HashSet<StrategyId> cancelled = [];
+                    foreach (Strategy strategy in runtime.ModuleHost.Strategies)
                     {
-                        ShutdownHelper.Flatten(strategy, _node.TradingRuntime, cancelOrders: true, closePositions: false);
+                        cancelled.Add(strategy.StrategyId);
+                        ShutdownHelper.Flatten(strategy, runtime, cancelOrders: true, closePositions: false);
+                    }
+
+                    UnixNanos now = runtime.Clock.Timestamp;
+                    foreach ((StrategyId owner, MarketKey marketKey) in runtime.Cache.OrdersOpen()
+                        .Concat(runtime.Cache.OrdersEmulated())
+                        .Where(o => !cancelled.Contains(o.StrategyId))
+                        .Select(o => (o.StrategyId, o.MarketKey))
+                        .Distinct()
+                        .ToList())
+                    {
+                        runtime.MessageBus.Send(Endpoints.OrderPolicyExecute,
+                            new CancelAllOrders(runtime.ModuleHostId, owner, marketKey, null, null, Guid.NewGuid(), now));
                     }
                 });
                 _log.LogWarning("Control channel: cancel-all requested");
