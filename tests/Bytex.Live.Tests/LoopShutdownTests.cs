@@ -62,4 +62,37 @@ public sealed class LoopShutdownTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => queued.WaitAsync(Limit));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.InvokeAsync(() => 2).WaitAsync(Limit));
     }
+
+    [Fact]
+    public async Task Post_after_stop_or_while_blocked_on_full_queue_during_abrupt_shutdown_does_not_throw()
+    {
+        using LiveTradingRuntimeLoop stopped = new();
+        stopped.Start();
+        await stopped.StopAsync().WaitAsync(Limit);
+        bool ranAfterStop = false;
+        stopped.Post(() => ranAfterStop = true);
+        Assert.False(ranAfterStop);
+
+        using LiveTradingRuntimeLoop full = new(capacity: 1);
+        using ManualResetEventSlim busy = new();
+        using ManualResetEventSlim release = new();
+        full.Start();
+        full.Post(() => { busy.Set(); release.Wait(Limit); });
+        Assert.True(busy.Wait(Limit));
+        full.Post(() => { });
+        bool ranBlocked = false;
+        Task blockedPost = Task.Run(() => full.Post(() => ranBlocked = true));
+        try
+        {
+            Task stop = full.StopAsync(TimeSpan.Zero);
+            await blockedPost.WaitAsync(Limit);
+            release.Set();
+            await stop.WaitAsync(Limit);
+            Assert.False(ranBlocked);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
 }
