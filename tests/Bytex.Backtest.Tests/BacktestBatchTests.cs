@@ -269,6 +269,33 @@ public sealed class BacktestBatchTests : IDisposable
         Assert.Equal(rows.OrderByDescending(r => r.ReturnPercent).First(), done.Best(Currencies.USDT, r => r.ReturnPercent)[0]);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public async Task The_batch_instrument_supplies_the_market_for_each_quote_stream(int? chunkSize)
+    {
+        MarketArchive catalog = new(CatalogPath);
+        await catalog.WriteInstrumentsAsync([_spot, _eth]);
+        await catalog.WriteQuoteTicksAsync([Scripted.Quote(_spot, 1000, 100m, 101m)]);
+        await catalog.WriteQuoteTicksAsync([Scripted.Quote(_eth, 1000, 50m, 51m), Scripted.Quote(_eth, 2000, 51m, 52m)]);
+        BacktestRunConfig template = Run() with
+        {
+            Data = [new BacktestDataConfig { CatalogPath = CatalogPath, DataKind = "quotes" }],
+            Strategies = [],
+            ChunkSize = chunkSize,
+        };
+
+        BacktestBatch batch = await Node().RunBatchAsync(new BacktestBatchConfig
+        {
+            Run = template,
+            Instruments = [_spot.Id, _eth.Id],
+        });
+
+        Assert.All(batch.Runs, run => Assert.Null(run.Failure));
+        Assert.Equal([1L, 2L], batch.Runs.Select(run => run.Result!.Iterations));
+        Assert.Null(template.Data[0].MarketKey);
+    }
+
     [Fact]
     public async Task One_strategy_over_two_instruments_is_two_runs_side_by_side()
     {

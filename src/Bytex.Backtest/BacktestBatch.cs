@@ -392,7 +392,8 @@ public static class BacktestBatchPlanner
     {
         List<BacktestDataConfig> data = run.Data.Select(d => d with
         {
-            MarketKey = d.MarketKey is null ? null : instrument,
+            // Only bars can take their market from the candle series instead of an explicit key.
+            MarketKey = d.MarketKey is null && string.Equals(d.DataKind, "bars", StringComparison.OrdinalIgnoreCase) ? null : instrument,
             CandleSeries = d.CandleSeries is { } candleSeries ? candleSeries with { MarketKey = instrument } : null,
         }).ToList();
 
