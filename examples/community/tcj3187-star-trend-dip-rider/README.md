@@ -1,5 +1,22 @@
 # Trend-dip rider
 
+> **30-second review summary**
+> - **What:** v2 JSON document buying pullbacks only inside a confirmed
+>   uptrend (EMA 21>55 + ADX>28 + RSI reclaim 45); 2.0 ATR stop, 2R
+>   target, +1.5R breakeven trail, 240-bar cooldown, `risk.dailyLoss`
+>   account halt. Every threshold is a named parameter.
+> - **Verified:** Engine 1.0.1 (commit `0cc833d`, 0 behind main),
+>   `documents validate` valid / 0 warnings; baseline rerun reproduced
+>   the original figures exactly.
+> - **IS → OOS:** synthetic 1m (in-sample sweep) net +251.34 USDT,
+>   30 trades; frozen Binance 2025 OOS — BTC 15m +332.07, BTC 1h
+>   +175.75, ETH 15m zero-shot +390.02 (buy-and-hold -6.3% / -11.0%).
+> - **Mechanism:** moving the breakeven trail +1R → +1.5R cut
+>   fee-only breakeven exits 8 → 2 and raised target exits 12 → 17
+>   on identical bars (exit table below).
+> - **Reproduce:** exact commands + data hashes under "Reproduce the
+>   backtest" below; losing variants reported throughout.
+
 A JSON strategy document (Engine document format v2) that buys pullbacks
 inside an established uptrend, and stays out otherwise. It is a
 risk-bounded, fully parameterized document another developer can sweep —
@@ -50,7 +67,22 @@ independent confirmations before it spends anything:
   rest of the UTC day once realised loss reaches the limit. This is an
   account-level guardrail; it never tripped in any sample below
   (re-running with it added reproduced every figure exactly), so it is
-  insurance, not a performance contributor.
+  insurance, not a performance contributor. Runtime trigger test
+  (temporary tightened limits, submitted parameter unchanged,
+  validate 0 warnings): synthetic 1m with limit 0.005% of balance
+  (50 USDT) tripped on 6 UTC days and blocked same-day re-entries —
+  30 → 26 positions, net +251.34 → +273.98 (it blocked the second
+  2025-01-09 loss of -102.46, and also blocked later winners on
+  01-16/01-19; the net change is sample noise, the blocking is the
+  point). On the losing BTC 15m time-rescaled variant with limit
+  0.01% (100 USDT), the 2025-04-21 realised loss of -139.67 tripped
+  the halt and blocked that day's second entry: 52 → 51 positions,
+  net -1,796.88 → -2,096.27 — the blocked trade would have won
+  +299.57. Both runs are in `sensitivity.json`
+  (`synth-dl005`, `scaled-dl01`): the halt demonstrably intercepts
+  entries after a breached day, for better and for worse, which is
+  why the submitted 0.25% limit is set as tail insurance rather
+  than an active filter.
 
 Stop width and trail trigger were set from the sensitivity sweep below
 (previous version: 1.5 ATR / +1R; both variants are in the table, along
@@ -270,7 +302,17 @@ versus the strategy's +332.07 / +390.02 net on the same notional
 scale. That says the entry gates avoided a down year; it does not
 say the strategy has positive expectancy — gross edge per trade is
 small relative to the 0.1%-per-side fee, and every net figure here
-is within noise of zero.
+is within noise of zero. Friction boundary, quantified: adopted
+BTC 15m nets +332.07 over 35 trades = **+9.49 USDT per trade on
+~20,000 notional ≈ 4.7 bps of round-trip headroom** — any extra
+round-trip cost (spread, slippage, worse fills) above ~4.7 bps, or
+a per-side fee above 0.124% instead of the assumed 0.1%
+(0.1% × gross/fees = 0.1% × 1,734.02/1,401.96), flips that run
+negative. ETH 15m headroom is similar (+10.00/trade ≈ 5.0 bps;
+fee breakeven 0.125%/side); BTC 1h is wider (+19.53/trade ≈
+9.8 bps; 0.149%/side) on only 9 trades. The OOS result therefore
+survives the engine's fee assumption and little more — stated
+plainly so nobody extrapolates it to a venue with worse friction.
 
 Exit mix on real data (adopted): BTC 15m — 15 target (+3,696.11),
 17 stop (-3,244.01), 3 breakeven (-120.04), 0 time-stop. BTC 1h —
