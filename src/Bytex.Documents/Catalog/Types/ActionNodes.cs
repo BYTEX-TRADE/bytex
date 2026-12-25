@@ -980,8 +980,23 @@ internal static class ActionNodes
 
         public void LoadState(JsonElement state)
         {
+            _armed = false;
+            _roundTrips = 0;
+            _pendingFilled = false;
+            _pendingClosed = false;
+            _refused = null;
+            _levels.Clear();
+            if (state.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
             _armed = state.TryGetProperty("armed", out JsonElement armed) && armed.ValueKind == JsonValueKind.True;
-            _roundTrips = state.TryGetProperty("roundTrips", out JsonElement trips) && trips.ValueKind == JsonValueKind.Number ? trips.GetInt32() : 0;
+            _roundTrips = state.TryGetProperty("roundTrips", out JsonElement trips)
+                && trips.ValueKind == JsonValueKind.Number
+                && trips.TryGetInt32(out int count)
+                ? count
+                : 0;
             if (state.TryGetProperty("levels", out JsonElement levels))
             {
                 _levels.Load(levels);
