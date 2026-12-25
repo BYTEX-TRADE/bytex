@@ -1,0 +1,303 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar where the MACD line crosses above its signal line while MACD itself is still below zero, with the close above EMA(200). A MACD cross above zero usually confirms a move that already happened; the same cross below zero, inside a longer uptrend, is the earlier and riskier version - momentum turning up out of a pullback rather than momentum already stretched. EMA(200) is the guardrail that keeps 'below zero' meaning pullback instead of downtrend.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrRisk:bars"
+    },
+    {
+      "from": "macd:value",
+      "to": "cross:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "cross:reference"
+    },
+    {
+      "from": "macd:value",
+      "to": "belowZero:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "cross:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "belowZero:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "signal:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrRisk:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sobarkemat-macd-cross-below-zero",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "macd",
+      "momentum",
+      "ema",
+      "pullback",
+      "trend-following",
+      "community"
+    ]
+  },
+  "name": "MACD signal cross below zero in an uptrend",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "macd",
+      "params": {
+        "fast": {
+          "$param": "macdFast"
+        },
+        "signal": {
+          "$param": "macdSignal"
+        },
+        "slow": {
+          "$param": "macdSlow"
+        }
+      },
+      "type": "ind.macd"
+    },
+    {
+      "id": "emaTrend",
+      "params": {
+        "period": {
+          "$param": "emaTrendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atrRisk",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "cross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "belowZero",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "MACD fast period (bars)",
+      "max": "50",
+      "min": "2",
+      "name": "macdFast",
+      "step": "1",
+      "type": "int",
+      "value": "12"
+    },
+    {
+      "label": "MACD slow period (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "macdSlow",
+      "step": "1",
+      "type": "int",
+      "value": "26"
+    },
+    {
+      "label": "MACD signal period (bars)",
+      "max": "50",
+      "min": "2",
+      "name": "macdSignal",
+      "step": "1",
+      "type": "int",
+      "value": "9"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "1000",
+      "min": "20",
+      "name": "emaTrendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (multiples of risk)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
