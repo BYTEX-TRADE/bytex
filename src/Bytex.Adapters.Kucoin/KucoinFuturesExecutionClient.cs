@@ -727,7 +727,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
             await foreach (var row in Pages(path, parameters, ct).ConfigureAwait(false))
             {
-                if (ParseOrder(row) is { } report)
+                if (ParseOrder(row) is { } report && (marketKey is null || report.MarketKey == marketKey.Value))
                 {
                     reports.TryAdd(report.VenueOrderId, report);
                 }
