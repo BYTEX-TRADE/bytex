@@ -238,11 +238,12 @@ public static class OkxHistory
         HashSet<long> seen = [];
         while (cursor > from && limit is null or > 0)
         {
+            string requested = OkxVenue.ToRawSymbol(marketKey);
             JsonElement data = await http.GetPublicAsync(
                 FundingPath,
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["instId"] = OkxVenue.ToRawSymbol(marketKey),
+                    ["instId"] = requested,
                     ["limit"] = OkxVenue.FundingPage.ToString(CultureInfo.InvariantCulture),
 
                     // Measured: `after` here means settlements OLDER than this timestamp, which is the opposite of
@@ -256,6 +257,8 @@ public static class OkxHistory
             foreach (JsonElement row in Items(data))
             {
                 rows++;
+                if (row.TryGetProperty("instId", out JsonElement id) && !id.ValueEquals(requested)) { continue; }
+
                 long at = row.Long("fundingTime");
                 oldest = Math.Min(oldest, at);
                 if (at < from || at >= cursor || !seen.Add(at))
