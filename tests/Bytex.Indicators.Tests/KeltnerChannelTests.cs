@@ -117,4 +117,51 @@ public class KeltnerChannelTests
         kc.Update(Make.Bar(high: 10m, low: 8m, close: 9m));
         Assert.Equal((13m, 9m, 5m), (kc.Upper, kc.Middle, kc.Lower));
     }
+
+    [Fact]
+    public void KeltnerChannel_preserves_ema_and_atr_when_update_overflows()
+    {
+        // Case 1: _atr.Update throws OverflowException after _ema already mutated.
+        KeltnerChannel atrActual = new(3, 2m, 2);
+        KeltnerChannel atrExpected = new(3, 2m, 2);
+        var seed = Make.Bar(high: 100m, low: 90m, close: 95m);
+        atrActual.Update(seed);
+        atrExpected.Update(seed);
+
+        Assert.Throws<OverflowException>(() => atrActual.Update(Make.Bar(high: 5e28m, low: -5e28m, close: 0m)));
+        Assert.Equal((atrExpected.Upper, atrExpected.Middle, atrExpected.Lower, atrExpected.IsInitialized),
+            (atrActual.Upper, atrActual.Middle, atrActual.Lower, atrActual.IsInitialized));
+
+        Bytex.Core.Model.Data.Bar[] recovery =
+        [
+            Make.Bar(high: 110m, low: 100m, close: 105m),
+            Make.Bar(high: 112m, low: 102m, close: 107m),
+            Make.Bar(high: 108m, low: 98m, close: 103m),
+        ];
+        foreach (var bar in recovery)
+        {
+            atrActual.Update(bar);
+            atrExpected.Update(bar);
+            Assert.Equal((atrExpected.Upper, atrExpected.Middle, atrExpected.Lower, atrExpected.IsInitialized),
+                (atrActual.Upper, atrActual.Middle, atrActual.Lower, atrActual.IsInitialized));
+        }
+
+        // Case 2: band multiplication k * ATR overflows after both _ema and _atr already mutated.
+        KeltnerChannel bandActual = new(3, 3m, 2);
+        KeltnerChannel bandExpected = new(3, 3m, 2);
+        bandActual.Update(seed);
+        bandExpected.Update(seed);
+
+        Assert.Throws<OverflowException>(() => bandActual.Update(Make.Bar(high: 4e28m, low: -2e28m, close: 1e28m)));
+        Assert.Equal((bandExpected.Upper, bandExpected.Middle, bandExpected.Lower, bandExpected.IsInitialized),
+            (bandActual.Upper, bandActual.Middle, bandActual.Lower, bandActual.IsInitialized));
+
+        foreach (var bar in recovery)
+        {
+            bandActual.Update(bar);
+            bandExpected.Update(bar);
+            Assert.Equal((bandExpected.Upper, bandExpected.Middle, bandExpected.Lower, bandExpected.IsInitialized),
+                (bandActual.Upper, bandActual.Middle, bandActual.Lower, bandActual.IsInitialized));
+        }
+    }
 }
