@@ -295,54 +295,80 @@ public sealed class AverageDirectionalIndex : Indicator
         decimal minusDm = downMove > upMove && downMove > 0m ? downMove : 0m;
         decimal tr = Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
 
-        _lastHigh = high;
-        _lastLow = low;
-        _lastClose = close;
-        _count++;
-
-        if (_count <= _period)
+        int nextCount = _count + 1;
+        decimal nextSmoothedTr;
+        decimal nextSmoothedPlusDm;
+        decimal nextSmoothedMinusDm;
+        if (nextCount <= _period)
         {
-            _smoothedTr += tr;
-            _smoothedPlusDm += plusDm;
-            _smoothedMinusDm += minusDm;
+            nextSmoothedTr = _smoothedTr + tr;
+            nextSmoothedPlusDm = _smoothedPlusDm + plusDm;
+            nextSmoothedMinusDm = _smoothedMinusDm + minusDm;
         }
         else
         {
-            _smoothedTr = _smoothedTr - _smoothedTr / _period + tr;
-            _smoothedPlusDm = _smoothedPlusDm - _smoothedPlusDm / _period + plusDm;
-            _smoothedMinusDm = _smoothedMinusDm - _smoothedMinusDm / _period + minusDm;
+            nextSmoothedTr = _smoothedTr - _smoothedTr / _period + tr;
+            nextSmoothedPlusDm = _smoothedPlusDm - _smoothedPlusDm / _period + plusDm;
+            nextSmoothedMinusDm = _smoothedMinusDm - _smoothedMinusDm / _period + minusDm;
         }
+
+        decimal nextPlusDi = PlusDi;
+        decimal nextMinusDi = MinusDi;
 
         // A flat bar leaves both ratios unchanged while Wilder weights decay. The period-one
         // case forgets the preceding bar entirely. Zero range contributes a zero DX to the seed.
-        if (tr != 0m || _period == 1 || _count <= _period)
+        if (tr != 0m || _period == 1 || nextCount <= _period)
         {
-            PlusDi = _smoothedTr == 0m ? 0m : _smoothedPlusDm / _smoothedTr * Scales.Percent;
-            MinusDi = _smoothedTr == 0m ? 0m : _smoothedMinusDm / _smoothedTr * Scales.Percent;
+            nextPlusDi = nextSmoothedTr == 0m ? 0m : nextSmoothedPlusDm / nextSmoothedTr * Scales.Percent;
+            nextMinusDi = nextSmoothedTr == 0m ? 0m : nextSmoothedMinusDm / nextSmoothedTr * Scales.Percent;
         }
 
-        if (_count < _period)
+        if (nextCount < _period)
         {
             // The directional movement sums are still filling, so the DI pair they give is not the real one yet and
             // the DX taken from it does not belong in the seed. Averaging those in never converged on Wilder's ADX.
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            _count = nextCount;
+            _smoothedTr = nextSmoothedTr;
+            _smoothedPlusDm = nextSmoothedPlusDm;
+            _smoothedMinusDm = nextSmoothedMinusDm;
+            PlusDi = nextPlusDi;
+            MinusDi = nextMinusDi;
             return;
         }
 
-        decimal sum = PlusDi + MinusDi;
-        decimal dx = sum == 0m ? 0m : Math.Abs(PlusDi - MinusDi) / sum * Scales.Percent;
+        decimal sum = nextPlusDi + nextMinusDi;
+        decimal dx = sum == 0m ? 0m : Math.Abs(nextPlusDi - nextMinusDi) / sum * Scales.Percent;
 
-        if (_dxCount < _period)
+        decimal nextDxSum = _dxSum;
+        int nextDxCount = _dxCount;
+        decimal nextAdx;
+        if (nextDxCount < _period)
         {
             // Wilder seeds the ADX with the mean of the first N real DX values, which is why it appears on bar 2N-1.
-            _dxSum += dx;
-            _dxCount++;
-            _adx = _dxSum / _dxCount;
+            nextDxSum += dx;
+            nextDxCount++;
+            nextAdx = nextDxSum / nextDxCount;
         }
         else
         {
-            _adx = (_adx * (_period - 1) + dx) / _period;
+            nextAdx = (_adx * (_period - 1) + dx) / _period;
         }
 
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        _count = nextCount;
+        _smoothedTr = nextSmoothedTr;
+        _smoothedPlusDm = nextSmoothedPlusDm;
+        _smoothedMinusDm = nextSmoothedMinusDm;
+        PlusDi = nextPlusDi;
+        MinusDi = nextMinusDi;
+        _dxSum = nextDxSum;
+        _dxCount = nextDxCount;
+        _adx = nextAdx;
         IsInitialized = _dxCount >= _period;
     }
 
