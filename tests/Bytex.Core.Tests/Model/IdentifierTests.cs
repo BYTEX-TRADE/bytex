@@ -216,4 +216,20 @@ public class IdentifierTests
     {
         Assert.ThrowsAny<ArgumentException>(() => MarketKey.Parse(text));
     }
+
+    [Fact]
+    public void Strategy_and_host_ids_reject_empty_trailing_tags_and_market_key_rejects_default_parts()
+    {
+        Assert.Throws<ArgumentException>(() => new ModuleHostId("TRADER-"));
+        Assert.Throws<ArgumentException>(() => new ModuleHostId("TRADER- "));
+        Assert.Throws<ArgumentException>(() => new ModuleHostId("-"));
+        Assert.Throws<ArgumentException>(() => new StrategyId("EmaCross-"));
+        Assert.Throws<ArgumentException>(() => new StrategyId("EmaCross- "));
+        Assert.Throws<ArgumentException>(() => new StrategyId("-"));
+
+        ArgumentException badSymbol = Assert.Throws<ArgumentException>(() => new MarketKey(default, new Venue("BINANCE")));
+        Assert.Equal("symbol", badSymbol.ParamName);
+        ArgumentException badVenue = Assert.Throws<ArgumentException>(() => new MarketKey(new Symbol("BTCUSDT"), default));
+        Assert.Equal("venue", badVenue.ParamName);
+    }
 }
