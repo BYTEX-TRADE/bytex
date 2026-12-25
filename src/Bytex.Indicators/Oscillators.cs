@@ -205,13 +205,28 @@ public sealed class Stochastics : Indicator
 
     public void Update(decimal high, decimal low, decimal close)
     {
+        _ = _highs.Total.Replace(new WindowTotal(_highs.IsFull ? _highs.Oldest : 0m), high).Divide(1);
+        _ = _lows.Total.Replace(new WindowTotal(_lows.IsFull ? _lows.Oldest : 0m), low).Divide(1);
+        decimal highest = high;
+        int start = _highs.IsFull ? 1 : 0;
+        for (int i = start; i < _highs.Count; i++)
+        {
+            highest = Math.Max(highest, _highs[i]);
+        }
+
+        decimal lowest = low;
+        for (int i = start; i < _lows.Count; i++)
+        {
+            lowest = Math.Min(lowest, _lows[i]);
+        }
+
+        decimal range = highest - lowest;
+        decimal valueK = range == 0m ? NeutralValue : (close - lowest) / range * Scales.Percent;
+
         _highs.Add(high);
         _lows.Add(low);
         HasInputs = true;
-        decimal highest = _highs.Max();
-        decimal lowest = _lows.Min();
-        decimal range = highest - lowest;
-        ValueK = range == 0m ? NeutralValue : (close - lowest) / range * Scales.Percent;
+        ValueK = valueK;
         if (_highs.IsFull)
         {
             // %D averages %K, and a %K measured over a window that has not filled yet is not one of its inputs.
