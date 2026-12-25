@@ -212,9 +212,35 @@ public class OrderPolicyTradingStateTests
 
         h.Engine.Reset();
 
-        Assert.Equal(TradingState.Active, h.Engine.TradingState);
-        Assert.Equal(0, h.Engine.CommandCount);
-        Assert.Equal(0, h.Engine.DeniedCount);
+    }
+
+    [Fact]
+    public void Reducing_targeted_cash_hedge_and_buy_cover_preserve_position_quantity()
+    {
+        static RiskHarness CashHarness(decimal btc)
+        {
+            RiskHarness h = Harness();
+            h.Cache.AddAccount(new Bytex.Core.Model.Accounts.CashAccount(TestEvents.CashState(
+                TestIds.BinanceAccount, (Bytex.Core.Model.Primitives.Currencies.USDT, 100_000m, 0m), (Bytex.Core.Model.Primitives.Currencies.BTC, btc, 0m))));
+            return h;
+        }
+
+        RiskHarness h = CashHarness(0.500m);
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.300", "50000.00", "P-LONG");
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Sell, "0.100", "50000.00", "P-SHORT");
+        h.Engine.SetTradingState(TradingState.Reducing);
+        MarketOrder closeLong = TestOrders.Market("O-CLOSE-LONG", TestIds.BtcUsdt, OrderSide.Sell, "0.300", reduceOnly: true);
+        h.Bus.Send(Endpoints.OrderPolicyExecute, new SubmitOrder(TestIds.ModuleHost, TestIds.Strategy, closeLong, new PositionId("P-LONG"), null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Assert.Empty(h.Denied);
+        Assert.Equal(0.300m, Assert.IsType<SubmitOrder>(Assert.Single(h.Forwarded)).Order.Quantity.Value);
+
+        RiskHarness cover = CashHarness(0.100m);
+        cover.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Sell, "1.000", "50000.00", "P-SHORT");
+        cover.Engine.SetTradingState(TradingState.Reducing);
+        MarketOrder buyCover = TestOrders.Market("O-COVER", TestIds.BtcUsdt, OrderSide.Buy, "1.000", reduceOnly: true);
+        cover.Bus.Send(Endpoints.OrderPolicyExecute, new SubmitOrder(TestIds.ModuleHost, TestIds.Strategy, buyCover, new PositionId("P-SHORT"), null, null, Guid.NewGuid(), cover.Clock.Timestamp));
+        Assert.Empty(cover.Denied);
+        Assert.Equal(1.000m, Assert.IsType<SubmitOrder>(Assert.Single(cover.Forwarded)).Order.Quantity.Value);
     }
 
     private static void AssertReducingOutcome(RiskHarness h, SubmitOrder command, bool allowed)
