@@ -1,0 +1,736 @@
+{
+  "schemaVersion": "2.0",
+  "id": "newgodev-donchian-linreg-cmo-turtle",
+  "name": "Donchian-Turtle & Linear-Regression R-Squared Breakout with CMO & Dual-Channel Exit (2-Phase Pure Document v2.0)",
+  "description": "Long-only 2-phase finite-state-machine trend-breakout strategy (scan -> manage) in pure BYTEX Strategy Document v2.0. Detects completed 7-day Donchian Channel breakouts (ind.donchian(42, excludeCurrent: true):upper) constrained inside a +2.0x ATR anti-chase expansion sleeve via cond.inBand above a low-lag dual Hull Moving Average macro trend (HMA(80) > HMA(300), close > HMA(300), and rising 24-bar HMA(300) slope). Filters out noisy single-candle fakeouts using least-squares Linear Regression trend fit quality (ind.linreg(30):slope > 0, rSquared >= 0.30, and close > linreg:value) paired with Chande Momentum Oscillator directional dominance (20 <= CMO(14) <= 80, blocking weak drift and parabolic blow-offs). Sizes positions via volatility-normalized riskPercent (2.5% risked to a 3.0x ATR initial stop, capped at 90% balance) behind dailyLoss (5%), post-loss cooldown (6 bars), and maxPositions (1) circuit breakers. Manages open trends with a flow.latch-armed Turtle lower-channel trailing stop (act.trail at 1.25x ATR below donchianExit(20, excludeCurrent: true):lower once profit reaches +1.0R), a fee-buffered breakeven stop lock (1.005x avgEntry) at +2.0R via cond.once + act.moveStop, and an active 2-bar confirmed Turtle lower-channel + CMO distribution exit (close < donchianExit:lower and CMO < -10) via act.close.",
+  "metadata": {
+    "tags": [
+      "donchian-channel",
+      "turtle-breakout",
+      "linear-regression",
+      "r-squared",
+      "cmo",
+      "hull-moving-average",
+      "dual-channel-exit",
+      "state-machine",
+      "btcusdt"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "structural-trend-breakout",
+    "author": "newgodev"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "h4",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastHmaPeriod",
+      "type": "int",
+      "label": "Intermediate Hull Moving Average period (4h bars)",
+      "value": "80",
+      "min": "20",
+      "max": "200",
+      "step": "10"
+    },
+    {
+      "name": "slowHmaPeriod",
+      "type": "int",
+      "label": "Macro Hull Moving Average trend floor period (4h bars)",
+      "value": "300",
+      "min": "100",
+      "max": "500",
+      "step": "20"
+    },
+    {
+      "name": "macroSlopeBars",
+      "type": "int",
+      "label": "Macro HMA slope lookback (4h bars)",
+      "value": "24",
+      "min": "6",
+      "max": "72",
+      "step": "6"
+    },
+    {
+      "name": "donchianEntryPeriod",
+      "type": "int",
+      "label": "Entry Donchian Channel breakout period (4h bars)",
+      "value": "42",
+      "min": "18",
+      "max": "120",
+      "step": "6"
+    },
+    {
+      "name": "donchianExitPeriod",
+      "type": "int",
+      "label": "Exit Donchian lower-channel period (4h bars)",
+      "value": "20",
+      "min": "10",
+      "max": "60",
+      "step": "2"
+    },
+    {
+      "name": "chaseCapAtr",
+      "type": "decimal",
+      "label": "Anti-chase breakout sleeve width above Donchian upper (ATR)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "linregPeriod",
+      "type": "int",
+      "label": "Linear regression trend-quality window (4h bars)",
+      "value": "30",
+      "min": "10",
+      "max": "90",
+      "step": "5"
+    },
+    {
+      "name": "minRSquared",
+      "type": "decimal",
+      "label": "Minimum Linear Regression R-squared trend smoothness (0 to 1)",
+      "value": "0.30",
+      "min": "0.10",
+      "max": "0.80",
+      "step": "0.05"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "Chande Momentum Oscillator period",
+      "value": "14",
+      "min": "5",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "cmoMinEntry",
+      "type": "decimal",
+      "label": "Minimum CMO directional dominance for breakout entry",
+      "value": "20",
+      "min": "0",
+      "max": "60",
+      "step": "5"
+    },
+    {
+      "name": "cmoMaxEntry",
+      "type": "decimal",
+      "label": "Maximum CMO anti-climax exhaustion cap",
+      "value": "80",
+      "min": "50",
+      "max": "98",
+      "step": "2"
+    },
+    {
+      "name": "cmoExitMax",
+      "type": "decimal",
+      "label": "CMO distribution threshold confirming lower-channel exit",
+      "value": "-10",
+      "min": "-60",
+      "max": "10",
+      "step": "5"
+    },
+    {
+      "name": "exitConfirmBars",
+      "type": "int",
+      "label": "Consecutive bars below Donchian exit channel before closing",
+      "value": "2",
+      "min": "1",
+      "max": "6",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR volatility period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Initial protective stop distance (ATR multiple)",
+      "value": "3.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Arm Turtle lower-channel trailing stop after profit (R)",
+      "value": "1.0",
+      "min": "0.25",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAtrBuffer",
+      "type": "decimal",
+      "label": "ATR cushion below Donchian exit lower channel for trailing stop",
+      "value": "1.25",
+      "min": "0.25",
+      "max": "4.0",
+      "step": "0.25"
+    },
+    {
+      "name": "beLockR",
+      "type": "decimal",
+      "label": "Breakeven stop-lock threshold (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAllocPct",
+      "type": "decimal",
+      "label": "Max allocation cap (% of balance)",
+      "value": "90",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss circuit breaker (%)",
+      "value": "5.0",
+      "min": "1.0",
+      "max": "15.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (4h bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h4"
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "hmaFast",
+      "type": "ind.hma",
+      "params": {
+        "period": { "$param": "fastHmaPeriod" }
+      }
+    },
+    {
+      "id": "hmaSlow",
+      "type": "ind.hma",
+      "params": {
+        "period": { "$param": "slowHmaPeriod" }
+      }
+    },
+    {
+      "id": "hmaSlowSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": { "$param": "macroSlopeBars" },
+        "percent": true
+      }
+    },
+    {
+      "id": "donchianEntry",
+      "type": "ind.donchian",
+      "params": {
+        "period": { "$param": "donchianEntryPeriod" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "donchianExit",
+      "type": "ind.donchian",
+      "params": {
+        "period": { "$param": "donchianExitPeriod" },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": {
+        "period": { "$param": "linregPeriod" }
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": { "$param": "cmoPeriod" }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" }
+      }
+    },
+    {
+      "id": "chaseOffset",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "chaseCapAtr" }
+      }
+    },
+    {
+      "id": "chaseCeiling",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "atrStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": { "$param": "stopAtrMult" }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "breakevenPx",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.005"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "aboveSlowHma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "hmaBullAlign",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "slowHmaRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "macroBullGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "inBreakoutSleeve",
+      "type": "cond.inBand",
+      "params": {
+        "inclusive": false
+      }
+    },
+    {
+      "id": "channelsReadyGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "linregSlopePos",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "linregQuality",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "minRSquared" }
+      }
+    },
+    {
+      "id": "aboveLinreg",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cmoConviction",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "cmoMinEntry" }
+      }
+    },
+    {
+      "id": "cmoNotClimax",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": { "$param": "cmoMaxEntry" }
+      }
+    },
+    {
+      "id": "trendQualityGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "momentumCapGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "rawBreakout",
+      "type": "cond.all"
+    },
+    {
+      "id": "breakoutEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "DONCHIAN_LINREG_CMO_ENTRY"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrMult" }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "entry",
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "trailArmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "trailAfterR" }
+      }
+    },
+    {
+      "id": "trailLatch",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "turtleTrail",
+      "type": "act.trail",
+      "params": {
+        "distance": {
+          "unit": "atr",
+          "value": { "$param": "trailAtrBuffer" }
+        }
+      }
+    },
+    {
+      "id": "beReached",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "beLockR" }
+      }
+    },
+    {
+      "id": "beOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "moveStopBe",
+      "type": "act.moveStop",
+      "params": {
+        "onlyImprove": true
+      }
+    },
+    {
+      "id": "belowExitChannel",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "cmoDistribution",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": { "$param": "cmoExitMax" }
+      }
+    },
+    {
+      "id": "channelBreak",
+      "type": "cond.all"
+    },
+    {
+      "id": "channelBreakHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": { "$param": "exitConfirmBars" }
+      }
+    },
+    {
+      "id": "turtleExit",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "hmaFast:bars" },
+    { "from": "bars:bars", "to": "hmaSlow:bars" },
+    { "from": "hmaSlow:value", "to": "hmaSlowSlope:value" },
+    { "from": "bars:bars", "to": "donchianEntry:bars" },
+    { "from": "bars:bars", "to": "donchianExit:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "atr:value", "to": "chaseOffset:a" },
+    { "from": "donchianEntry:upper", "to": "chaseCeiling:a" },
+    { "from": "chaseOffset:value", "to": "chaseCeiling:b" },
+
+    { "from": "atr:value", "to": "atrStopDist:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "atrStopDist:value", "to": "stopPrice:b" },
+    { "from": "pos:avgEntry", "to": "breakevenPx:a" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "bars:close", "to": "aboveSlowHma:a" },
+    { "from": "hmaSlow:value", "to": "aboveSlowHma:b" },
+    { "from": "hmaFast:value", "to": "hmaBullAlign:a" },
+    { "from": "hmaSlow:value", "to": "hmaBullAlign:b" },
+    { "from": "hmaSlowSlope:value", "to": "slowHmaRising:a" },
+    { "from": "aboveSlowHma:out", "to": "macroBullGate:a" },
+    { "from": "hmaBullAlign:out", "to": "macroBullGate:b" },
+    { "from": "slowHmaRising:out", "to": "macroBullGate:c" },
+    { "from": "hmaSlowSlope:ready", "to": "macroBullGate:d" },
+
+    { "from": "bars:close", "to": "inBreakoutSleeve:value" },
+    { "from": "donchianEntry:upper", "to": "inBreakoutSleeve:lower" },
+    { "from": "chaseCeiling:value", "to": "inBreakoutSleeve:upper" },
+    { "from": "inBreakoutSleeve:out", "to": "channelsReadyGate:a" },
+    { "from": "donchianEntry:ready", "to": "channelsReadyGate:b" },
+    { "from": "donchianExit:ready", "to": "channelsReadyGate:c" },
+    { "from": "linreg:ready", "to": "channelsReadyGate:d" },
+
+    { "from": "linreg:slope", "to": "linregSlopePos:a" },
+    { "from": "linreg:rSquared", "to": "linregQuality:a" },
+    { "from": "bars:close", "to": "aboveLinreg:a" },
+    { "from": "linreg:value", "to": "aboveLinreg:b" },
+    { "from": "cmo:value", "to": "cmoConviction:a" },
+    { "from": "cmo:value", "to": "cmoNotClimax:a" },
+    { "from": "linregSlopePos:out", "to": "trendQualityGate:a" },
+    { "from": "linregQuality:out", "to": "trendQualityGate:b" },
+    { "from": "aboveLinreg:out", "to": "trendQualityGate:c" },
+    { "from": "cmoConviction:out", "to": "trendQualityGate:d" },
+
+    { "from": "cmoNotClimax:out", "to": "momentumCapGate:a" },
+    { "from": "cmo:ready", "to": "momentumCapGate:b" },
+
+    { "from": "macroBullGate:out", "to": "rawBreakout:a" },
+    { "from": "channelsReadyGate:out", "to": "rawBreakout:b" },
+    { "from": "trendQualityGate:out", "to": "rawBreakout:c" },
+    { "from": "momentumCapGate:out", "to": "rawBreakout:d" },
+    { "from": "rawBreakout:out", "to": "breakoutEntry:a" },
+    { "from": "riskOk:out", "to": "breakoutEntry:b" },
+
+    { "from": "breakoutEntry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "trailArmed:a" },
+    { "from": "trailArmed:out", "to": "trailLatch:set" },
+    { "from": "trailLatch:out", "to": "turtleTrail:enable" },
+    { "from": "donchianExit:lower", "to": "turtleTrail:reference" },
+    { "from": "atr:value", "to": "turtleTrail:atr" },
+
+    { "from": "protect:rMultiple", "to": "beReached:a" },
+    { "from": "beReached:out", "to": "beOnce:in" },
+    { "from": "beOnce:out", "to": "moveStopBe:trigger" },
+    { "from": "breakevenPx:value", "to": "moveStopBe:price" },
+
+    { "from": "bars:close", "to": "belowExitChannel:a" },
+    { "from": "donchianExit:lower", "to": "belowExitChannel:b" },
+    { "from": "cmo:value", "to": "cmoDistribution:a" },
+    { "from": "belowExitChannel:out", "to": "channelBreak:a" },
+    { "from": "cmoDistribution:out", "to": "channelBreak:b" },
+    { "from": "channelBreak:out", "to": "channelBreakHeld:in" },
+    { "from": "channelBreakHeld:out", "to": "turtleExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for confirmed Donchian breakout with HMA macro, Linear-Regression R-squared & CMO",
+      "nodes": [
+        "aboveSlowHma",
+        "hmaBullAlign",
+        "slowHmaRising",
+        "macroBullGate",
+        "inBreakoutSleeve",
+        "channelsReadyGate",
+        "linregSlopePos",
+        "linregQuality",
+        "aboveLinreg",
+        "cmoConviction",
+        "cmoNotClimax",
+        "trendQualityGate",
+        "momentumCapGate",
+        "rawBreakout",
+        "breakoutEntry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage Turtle lower-channel trailing stop, breakeven lock & dual-channel breakdown exit",
+      "nodes": [
+        "trailArmed",
+        "trailLatch",
+        "turtleTrail",
+        "beReached",
+        "beOnce",
+        "moveStopBe",
+        "belowExitChannel",
+        "cmoDistribution",
+        "channelBreak",
+        "channelBreakHeld",
+        "turtleExit"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
