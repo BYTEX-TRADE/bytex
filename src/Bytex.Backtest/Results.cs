@@ -867,6 +867,11 @@ public static class ReportWriter
         sb.AppendLine(string.Join(',', properties.Select(p => p.Name)));
         foreach (T row in rows)
         {
+            if (row is null)
+            {
+                throw new ArgumentException("CSV rows cannot contain null elements.", nameof(rows));
+            }
+
             sb.AppendLine(string.Join(',', properties.Select(p => Format(p.GetValue(row)))));
         }
 
@@ -979,7 +984,15 @@ public static class ReportWriter
     public static void WriteBatch(BacktestBatch batch, string directory, string name = "batch")
     {
         ArgumentNullException.ThrowIfNull(batch);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name is "." or ".." || Path.IsPathRooted(name) ||
+            name.Contains('/', StringComparison.Ordinal) || name.Contains('\\', StringComparison.Ordinal) ||
+            name.Contains("..", StringComparison.Ordinal) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new ArgumentException($"Batch report name '{name}' must be a valid file name without path separators.", nameof(name));
+        }
+
         Directory.CreateDirectory(directory);
         IReadOnlyList<Currency> currencies = [.. batch.Runs
             .Where(r => r.Result is not null)
@@ -1010,6 +1023,7 @@ public static class ReportWriter
     public static void WriteSearch(BacktestSearch search, string directory)
     {
         ArgumentNullException.ThrowIfNull(search);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "search.txt"), search.Summary());
 
@@ -1053,6 +1067,7 @@ public static class ReportWriter
     public static void WriteAll(BacktestResult result, string directory)
     {
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "summary.txt"), result.Summary());
         File.WriteAllText(Path.Combine(directory, "result.json"), ToJson(result));

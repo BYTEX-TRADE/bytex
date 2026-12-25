@@ -260,6 +260,33 @@ public sealed class ReportsAndSerializationTests
     }
 
     [Fact]
+    public void Report_writer_refuses_null_csv_rows_blank_directories_and_escaping_batch_names()
+    {
+        Assert.Throws<ArgumentException>(() => ReportWriter.ToCsv<CsvProbe>([new CsvProbe("a", "b", null, 1m), null!]));
+
+        using SimHarness sim = StatisticsScenario.Run();
+        BacktestResult result = sim.Engine.GetResult();
+        BacktestBatch batch = new() { Runs = [new BacktestBatchRun { Index = 0, RunId = "r0", Result = result }] };
+        string root = Path.Combine(Path.GetTempPath(), "bytex-report-guard-" + Guid.NewGuid().ToString("N"));
+        string dir = Path.Combine(root, "out");
+        try
+        {
+            Assert.Throws<ArgumentException>(() => ReportWriter.WriteAll(result, "   "));
+            Assert.Throws<ArgumentException>(() => ReportWriter.WriteBatch(batch, "   "));
+            Assert.Throws<ArgumentException>(() => ReportWriter.WriteBatch(batch, dir, "../escape"));
+            Assert.Throws<ArgumentException>(() => ReportWriter.WriteBatch(batch, dir, "sub/batch"));
+            Assert.False(Directory.Exists(root));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void Json_document_has_a_stable_shape_with_camel_case_names()
     {
         using SimHarness sim = StatisticsScenario.Run();
