@@ -82,6 +82,10 @@ number.
 
 Credentials: `BYBIT_API_KEY`/`BYBIT_API_SECRET`.
 
+For paper trading, `examples/configs/sandbox-bybit-ema-cross.json` runs the
+EMA cross example on public spot BTC/USDT data with the sandbox execution
+client. It needs no credentials.
+
 **Broker id:** `brokerId` in the execution client config travels in the
 `X-Referer` header on order requests, which this venue's broker programme
 expects. It is not part of the signed payload, so carrying one leaves the
