@@ -34,6 +34,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
+| Vortex | `VortexIndicator(period)` | `Positive`, `Negative`, `Value` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
@@ -99,6 +100,18 @@ do and may withdraw, and the side with more of it is not the side that wins.
 bars, and a document has no book input; the other seven are all available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
+
+### Vortex: warm-up and flat bars
+
+The Vortex lines (`VORTEX` in the factory) sum directional movement and true
+range over `period` bar-to-bar transitions, so `IsInitialized` turns true on
+bar `period + 1`, not bar `period`: the first bar only seeds the previous
+high, low and close. `Positive` is the summed distance from each high to the
+previous low over the summed true range, `Negative` the summed distance from
+each low to the previous high, and `Value` is their difference. Neither line
+is bounded by one, because a gap can make a movement larger than the true
+range containing it. A window of perfectly flat bars has zero summed true
+range; both lines then read zero instead of holding a stale ratio.
 
 ## Using them in a strategy
 
