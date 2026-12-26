@@ -1,0 +1,429 @@
+{
+  "schemaVersion": "2.0",
+  "id": "2021108835-climax-reclaim",
+  "name": "Volume-climax failed-auction reclaim",
+  "description": "Long-only BTC-USDT 1h mean reversion: a capitulation setup (close more than 3% below EMA50 on a volume z-score above 3) arms a 24-bar latch; entry only when price reclaims EMA9 with RSI between 35 and 65. Risk-percent sizing, ATR-buffered range-low stop, 2R target, breakeven trail after 1R, 72-bar time stop, cooldown after a loss and a daily-loss gate.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "volume-climax",
+      "community"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "stretchPct",
+      "type": "decimal",
+      "label": "Stretch below EMA50 (%)",
+      "value": "-3",
+      "min": "-10",
+      "max": "-0.5",
+      "step": "0.5"
+    },
+    {
+      "name": "volZ",
+      "type": "decimal",
+      "label": "Volume z-score (50 bars)",
+      "value": "3",
+      "min": "1",
+      "max": "5",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ema50",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "ema9",
+      "type": "ind.ema",
+      "params": {
+        "period": 9
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": 48,
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "dist",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "volz",
+      "type": "ind.zscore",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "stretchPct"
+        }
+      }
+    },
+    {
+      "id": "climax",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "volZ"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "expiry",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": 24
+      }
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "reclaim",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "rsiLo",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": 35
+      }
+    },
+    {
+      "id": "rsiHi",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": 65
+      }
+    },
+    {
+      "id": "rsiBand",
+      "type": "cond.all"
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "daily",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema50:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema9:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "dist:value"
+    },
+    {
+      "from": "ema50:value",
+      "to": "dist:reference"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volz:value"
+    },
+    {
+      "from": "dist:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "volz:value",
+      "to": "climax:a"
+    },
+    {
+      "from": "stretched:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "climax:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "setup:out",
+      "to": "expiry:since"
+    },
+    {
+      "from": "expiry:out",
+      "to": "armed:reset"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "ema9:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLo:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiHi:a"
+    },
+    {
+      "from": "rsiLo:out",
+      "to": "rsiBand:a"
+    },
+    {
+      "from": "rsiHi:out",
+      "to": "rsiBand:b"
+    },
+    {
+      "from": "armed:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "rsiBand:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "daily:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "stretched",
+        "climax",
+        "setup",
+        "expiry",
+        "armed",
+        "reclaim",
+        "rsiLo",
+        "rsiHi",
+        "rsiBand",
+        "entryCore",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

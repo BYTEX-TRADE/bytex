@@ -1,0 +1,18 @@
+{
+  "engine": { "runId": "2021108835-climax-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false } },
+  "venues": [
+    { "venue": "OKX", "omsType": "netting", "accountType": "cash", "startingBalances": ["100000 USDT"], "barExecution": "ohlcPath", "probSlippage": 0, "fillModelSeed": 42 }
+  ],
+  "data": [
+    { "catalogPath": "./catalog-climax-reclaim", "dataKind": "bars", "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Volume-climax failed-auction reclaim",
+      "payload": { "documentPath": "examples/community/2021108835-climax-reclaim/strategy.json", "strategyId": "ClimaxReclaim-001" }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports-climax-reclaim"
+}
