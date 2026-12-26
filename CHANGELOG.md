@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `EfficiencyRatio` indicator (factory name `ER`, document node `ind.efficiency-ratio`): Kaufman efficiency ratio in [0, 1], net price change over total movement, for trend-quality gating.
+
 ## [1.0.1]
 
 ### Engine and SDK
