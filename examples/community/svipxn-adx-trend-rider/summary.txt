@@ -1,0 +1,9 @@
+Backtest adx-ema-trend-btcusdt-4h (BACKTESTER-001)
+  Period:      2021-01-01T00:00:00.0000000Z -> 2026-12-25T04:00:00.0000000Z
+  Iterations:  13106 in 0.966s
+  Orders:      114   Positions: 57 (closed 56, open 1)
+  Win rate:    55.4 %   Winners: 31   Losers: 25   Avg duration: 11.15:08:34.2857142
+  [USDT] start 100,000.00  end 162,119.04617158  pnl 104,746.22822124 (104.75%)  realized 103,089.76231084  unrealized 1,656.4659104  fees 5,034.54523961
+           max drawdown 13,378.0293684 (10.29%)  sharpe 1.08  sortino 2.06  profit factor 2.83  expectancy 1,841.62
+  [BTC] start 0.00  end 0.85534747  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
