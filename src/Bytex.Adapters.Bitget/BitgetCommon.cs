@@ -279,6 +279,16 @@ public static class BitgetVenue
     public const string Locale = "en-US";
 
     /// <summary>
+    /// The header that marks a REST request as one for the demo account. The venue's demo trading guide: use a demo
+    /// API key and add <c>paptrading: 1</c> to the request header. The S-prefixed product type names the demo market;
+    /// this says which account the key is for.
+    /// </summary>
+    internal const string DemoTradingHeader = "paptrading";
+
+    /// <summary>The value of <see cref="DemoTradingHeader"/> that turns it on.</summary>
+    internal const string DemoTradingOn = "1";
+
+    /// <summary>
     /// What the engine appends to a perpetual's symbol, as on the other venues, so a perpetual reads as one wherever
     /// it comes from.
     /// </summary>
@@ -698,6 +708,13 @@ public sealed class BitgetHttp : IDisposable
             // Outside the signature, so an id changes nothing about the request the venue authenticates. Untagged,
             // these headers are byte-for-byte what they were before the field existed.
             headers[BitgetVenue.BrokerIdHeader] = broker;
+        }
+
+        if (TradingMode == BitgetTradingMode.Demo)
+        {
+            // On every request, as the venue's demo guide puts it, so the data and the fills of a demo node come from
+            // the same account.
+            headers[BitgetVenue.DemoTradingHeader] = BitgetVenue.DemoTradingOn;
         }
 
         StringContent? content = string.IsNullOrEmpty(json) ? null : new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
