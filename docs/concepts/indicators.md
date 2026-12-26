@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value` 0 (straight run) to 100 (sideways), higher after a gap |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,36 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness index
+
+`CHOP` compares how far price travelled over the window with how much ground it
+covered:
+
+```
+100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)
+```
+
+A market that runs one way covers all the ground it travels and reads 0. One
+that crosses the same ground on every bar reads 100. The value says how much of
+a trend there is, not which way it points.
+
+- **The first value is on bar `period`.** `Value` is 0 until then, which is also
+  what the strongest trend reads, so check `IsInitialized` before comparing it.
+  The first bar has no previous close, so its true range is its high less its
+  low.
+- **A gap can take it past 100, and it is not capped.** The jump between two bars
+  counts toward the second. When the first leaves the window, the jump is still
+  in the sum and no longer in the range.
+- **A window with no range reads 100.** The formula has no answer there. A market
+  that is not moving is not trending, so a rule that only trades below a
+  threshold stays out of it.
+- **`period` is at least two.** The logarithm of one is zero, and the formula
+  divides by it.
+
+The logarithm is worked out in decimal like everything else here, so the same
+bars give the same digits on every machine. There is no document node for it yet:
+use it from a C# strategy, or by name through the factory.
 
 ### Ichimoku: which cloud
 

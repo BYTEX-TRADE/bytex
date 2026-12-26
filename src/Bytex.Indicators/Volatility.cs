@@ -424,3 +424,83 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Dreiss's choppiness index: how far price travelled over the window against the ground it covered, on a logarithmic
+/// scale.
+///
+/// <para>
+/// The distance is the sum of the true ranges and the ground is the highest high less the lowest low. A straight run
+/// covers all the ground it travels and reads 0; a market that crosses the same ground on every bar reads 100. A gap into
+/// a narrow window is distance the window does not contain, so it can take the value past 100. It is not capped, because
+/// the formula is not.
+/// </para>
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>A window without any range has no ratio. A market that is not moving is not trending, so it reads as sideways.</summary>
+    private const decimal FlatValue = 100m;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // The value is measured in logarithms of the period, and the logarithm of one is zero.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _logPeriod = DecimalMath.Log(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    /// <summary>0 for a straight run, 100 for a sideways market, and more than that after a gap.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        _lastClose = close;
+        HasInputs = true;
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        decimal distance = _trueRanges.Sum;
+        decimal range = _highs.Max() - _lows.Min();
+        Value = distance > 0m && range > 0m ? DecimalMath.Log(distance / range) / _logPeriod * Scales.Percent : FlatValue;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}

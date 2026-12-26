@@ -296,4 +296,47 @@ public static class DecimalMath
 
         return x;
     }
+
+    // The natural logarithm of two, to the last digit a decimal holds.
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    /// <summary>
+    /// The natural logarithm of a positive value, in decimal arithmetic throughout. <see cref="Math.Log(double)"/> stops at
+    /// sixteen digits and leaves the last of them to the platform's C runtime, so the same bars could give different values
+    /// on two machines.
+    /// </summary>
+    internal static decimal Log(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        // value = m * 2^k with m near one, where the series below needs the fewest terms.
+        int k = 0;
+        while (value > 1.5m)
+        {
+            value /= 2m;
+            k++;
+        }
+
+        while (value < 0.75m)
+        {
+            value *= 2m;
+            k--;
+        }
+
+        // ln(m) = 2 * (z + z^3/3 + z^5/5 + ...) with z = (m - 1) / (m + 1), which is a fifth at most. The sum is complete
+        // when the next power is too small for a decimal to hold.
+        decimal z = (value - 1m) / (value + 1m);
+        decimal square = z * z;
+        decimal sum = 0m;
+        for (int n = 1; z != 0m; n += 2)
+        {
+            sum += z / n;
+            z *= square;
+        }
+
+        return k * Ln2 + 2m * sum;
+    }
 }

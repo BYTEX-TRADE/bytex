@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Choppiness index: `ChoppinessIndex(period)`, created by name as `CHOP`. It reads 0 for a straight run and 100 for a sideways market, and a gap can take it higher. A window with no range reads 100. The logarithm is computed in decimal, so the value does not depend on the platform.
+
 ## [1.0.1]
 
 ### Engine and SDK
