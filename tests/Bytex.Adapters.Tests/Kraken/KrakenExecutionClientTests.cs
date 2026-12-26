@@ -1133,6 +1133,90 @@ public sealed class KrakenExecutionClientTests
         Assert.False(form.ContainsKey("txid"));
     }
 
+    [Fact]
+    public async Task A_single_order_query_without_a_venue_id_looks_up_an_open_order_by_cl_ord_id()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        ClientOrderId clientId = new("O-LOOKUP-1");
+        rig.Routes.On("POST", "/0/private/QueryOrders", _ => StubResponse.Json(KrakenPayloads.Error("EOrder:Invalid order")));
+        rig.Routes.On("POST", "/0/private/OpenOrders", req =>
+            Form(req).TryGetValue("cl_ord_id", out string? clOrdId) && clOrdId == clientId.Value
+                ? StubResponse.Json(KrakenPayloads.Envelope("""
+                    {"open":{"OQCLML-BW3P3-BUCMWZ":{"cl_ord_id":"O-LOOKUP-1","status":"open","opentm":1790359841.1382287,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.2","price":"50000.0"}}}
+                    """))
+                : StubResponse.Json(KrakenPayloads.Envelope("""{"open":{}}""")));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(_btc, clientId, null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(new VenueOrderId("OQCLML-BW3P3-BUCMWZ"), report!.VenueOrderId);
+        Assert.Equal(clientId, report.ClientOrderId);
+        Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+        Assert.Empty(rig.Server.RequestsTo("/0/private/QueryOrders"));
+        Assert.Equal(clientId.Value, Form(Assert.Single(rig.Server.RequestsTo("/0/private/OpenOrders")))["cl_ord_id"]);
+    }
+
+    [Fact]
+    public async Task A_single_order_query_without_a_venue_id_falls_back_to_closed_orders_by_cl_ord_id()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        ClientOrderId clientId = new("O-LOOKUP-2");
+        rig.Routes.On("POST", "/0/private/QueryOrders", _ => StubResponse.Json(KrakenPayloads.Error("EOrder:Invalid order")));
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""{"open":{}}"""));
+        rig.Routes.On("POST", "/0/private/ClosedOrders", req =>
+            Form(req).TryGetValue("cl_ord_id", out string? clOrdId) && clOrdId == clientId.Value
+                ? StubResponse.Json(KrakenPayloads.Envelope("""
+                    {"closed":{"OCLOSED-12345-ABCDEF":{"cl_ord_id":"O-LOOKUP-2","status":"closed","opentm":1790359841.1382287,"closetm":1790359849.5,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.5","price":"50000.0"}}}
+                    """))
+                : StubResponse.Json(KrakenPayloads.Envelope("""{"closed":{}}""")));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(_btc, clientId, null, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(new VenueOrderId("OCLOSED-12345-ABCDEF"), report!.VenueOrderId);
+        Assert.Equal(clientId, report.ClientOrderId);
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Empty(rig.Server.RequestsTo("/0/private/QueryOrders"));
+        Assert.Equal(clientId.Value, Form(Assert.Single(rig.Server.RequestsTo("/0/private/OpenOrders")))["cl_ord_id"]);
+        Assert.Equal(clientId.Value, Form(Assert.Single(rig.Server.RequestsTo("/0/private/ClosedOrders")))["cl_ord_id"]);
+    }
+
+    [Fact]
+    public async Task A_single_order_query_with_a_venue_id_queries_QueryOrders_by_txid()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        VenueOrderId venueId = new("OQCLML-BW3P3-BUCMWZ");
+        rig.Routes.On("POST", "/0/private/QueryOrders", req =>
+            Form(req).TryGetValue("txid", out string? txid) && txid == venueId.Value
+                ? StubResponse.Json(KrakenPayloads.Envelope("""
+                    {"OQCLML-BW3P3-BUCMWZ":{"cl_ord_id":"O-LOOKUP-3","status":"open","opentm":1790359841.1382287,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.0","price":"50000.0"}}
+                    """))
+                : StubResponse.Json(KrakenPayloads.Error("EOrder:Invalid order")));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(_btc, new ClientOrderId("O-LOOKUP-3"), venueId, CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(venueId, report!.VenueOrderId);
+        Assert.Equal(venueId.Value, Form(Assert.Single(rig.Server.RequestsTo("/0/private/QueryOrders")))["txid"]);
+        Assert.Empty(rig.Server.RequestsTo("/0/private/OpenOrders"));
+        Assert.Empty(rig.Server.RequestsTo("/0/private/ClosedOrders"));
+    }
+
+    [Fact]
+    public async Task A_single_order_query_without_a_venue_id_ignores_orders_with_different_cl_ord_id()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        ClientOrderId clientId = new("O-WANTED");
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+            {"open":{"OOTHER-1":{"cl_ord_id":"O-OTHER","status":"open","opentm":1790359841.1382287,"descr":{"pair":"BTC/USD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.0","price":"50000.0"}}}
+            """));
+        rig.Routes.On("POST", "/0/private/ClosedOrders", KrakenPayloads.Envelope("""{"closed":{}}"""));
+
+        OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(_btc, clientId, null, CancellationToken.None);
+
+        Assert.Null(report);
+    }
+
     [Theory]
     [InlineData("wss://proxy.example:8443", "wss://proxy.example:8443/v2")]
     [InlineData("ws://recorder:9000", "ws://recorder:9000/v2")]

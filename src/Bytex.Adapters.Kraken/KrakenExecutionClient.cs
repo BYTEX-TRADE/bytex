@@ -764,24 +764,48 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
-        string? id = venueOrderId?.Value ?? clientOrderId?.Value;
-        if (id is null)
+        if (venueOrderId is null && clientOrderId is null)
         {
             return null;
         }
 
+        string id = venueOrderId?.Value ?? clientOrderId!.Value.Value;
         try
         {
-            JsonElement data = await _http.PostSignedAsync(
-                KrakenSpot.QueryOrdersPath,
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["txid"] = id },
-                ct).ConfigureAwait(false);
-
-            foreach (JsonProperty order in data.EnumerateObject())
+            if (venueOrderId is { } vid)
             {
-                if (ParseOrder(order.Name, order.Value) is { } report)
+                JsonElement data = await _http.PostSignedAsync(
+                    KrakenSpot.QueryOrdersPath,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["txid"] = vid.Value },
+                    ct).ConfigureAwait(false);
+
+                foreach (JsonProperty order in data.EnumerateObject())
                 {
-                    return report;
+                    if (ParseOrder(order.Name, order.Value) is { } report)
+                    {
+                        return report;
+                    }
+                }
+
+                return null;
+            }
+
+            ClientOrderId cid = clientOrderId!.Value;
+            Dictionary<string, string> query = new(StringComparer.Ordinal) { ["cl_ord_id"] = cid.Value };
+            foreach ((string path, string group) in new[] { (KrakenSpot.OpenOrdersPath, "open"), (KrakenSpot.ClosedOrdersPath, "closed") })
+            {
+                JsonElement data = await _http.PostSignedAsync(path, query, ct).ConfigureAwait(false);
+                if (!data.TryGetProperty(group, out JsonElement orders) || orders.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                foreach (JsonProperty order in orders.EnumerateObject())
+                {
+                    if (ParseOrder(order.Name, order.Value) is { } report && report.ClientOrderId == cid)
+                    {
+                        return report;
+                    }
                 }
             }
         }
