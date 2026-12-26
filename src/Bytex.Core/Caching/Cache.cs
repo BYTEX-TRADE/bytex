@@ -679,14 +679,16 @@ public sealed class Cache : ICache
             }
         }
 
-        if (newest is { } current)
+        // A trade that arrived after the newest bar is the fresher price; Last has already looked at it.
+        TradeTick? lastTrade = priceType != PriceType.Last ? TradeTick(id) : null;
+        if (newest is { } current && (lastTrade is null || current.CreatedTime >= lastTrade.Value.CreatedTime))
         {
             return current.Close;
         }
 
-        if (priceType != PriceType.Last && TradeTick(id) is { } lastTrade)
+        if (lastTrade is { } printed)
         {
-            return lastTrade.Price;
+            return printed.Price;
         }
 
         return null;

@@ -234,6 +234,23 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Unrealized_pnl_without_quotes_uses_a_trade_newer_than_the_last_bar()
+    {
+        // A minute bar closed at 50,000 at 00:01; a trade printed at 50,500 thirty seconds later. With no quote the
+        // long is marked at the last trade, as above: 2 x (50,500 - 50,000) = 1,000. The older bar close gives 0.
+        Fixture f = new();
+        f.Open(TestIds.BtcUsdt, OrderSide.Buy, "2.000", "50000.00");
+        CandleSeries minute = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        Price close = Price.Parse("50000.00");
+        f.Cache.AddBar(new Bar(minute, close, close, close, close, Quantity.Parse("1.000"), UnixNanos.FromSeconds(60), UnixNanos.FromSeconds(60)));
+        f.Cache.AddTradeTick(new TradeTick(TestIds.BtcUsdt, Price.Parse("50500.00"), Quantity.Parse("1.000"), AggressorSide.Seller,
+            new TradeId("X"), UnixNanos.FromSeconds(90), UnixNanos.FromSeconds(90)));
+
+        Assert.Equal(Price.Parse("50500.00"), f.Cache.Price(TestIds.BtcUsdt, PriceType.Last));
+        Assert.Equal(Money.Parse("1000 USDT"), f.Portfolio.UnrealizedPnl(TestIds.BtcUsdt));
+    }
+
+    [Fact]
     public void Unrealized_pnl_is_unknown_without_a_price_zero_without_positions_and_null_for_unknown_instruments()
     {
         Fixture f = new();
