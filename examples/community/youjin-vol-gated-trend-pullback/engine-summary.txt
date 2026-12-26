@@ -1,0 +1,9 @@
+Backtest youjin-vol-gated-trend-pullback (BACKTESTER-001)
+  Period:      2025-01-01T00:00:00.0000000Z -> 2026-12-26T00:00:00.0000000Z
+  Iterations:  17377 in 3.214s
+  Orders:      42   Positions: 14 (closed 14, open 0)
+  Win rate:    21.4 %   Winners: 3   Losers: 11   Avg duration: 18:00:00
+  [USDT] start 100,000.00  end 99,264.43203197  pnl -735.56796803 (-0.74%)  realized -735.56796803  unrealized 0.00  fees 700.09298125
+           max drawdown 1,623.8075794 (1.61%)  sharpe -0.28  sortino -0.40  profit factor 0.70  expectancy -52.54
+  [BTC] start 0.00  end 0.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
