@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Chuyyakamil.ResidualMomentum</AssemblyName>
+    <RootNamespace>Chuyyakamil.ResidualMomentum</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../../../../src/Bytex.Indicators/Bytex.Indicators.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>
