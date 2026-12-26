@@ -2,7 +2,7 @@
 
 Every Monday this strategy makes itself an eight-week call option on BTC and another on ETH, using nothing but spot trades. Each one is a **ticket** with a budget of 250 USDT, which is about the most it can lose. It needs no options market, no borrowing and no forecast.
 
-On Binance hourly candles from January 2020 to November 2026, 100,000 USDT became **161,170.18 USDT** after costs of 0.15% a side. The deepest fall on the way was 7.32%. Of 706 tickets, 225 made 422 USDT on average, 340 lost 100 on average, and 141 did neither. The worst one lost 256.87.
+On Binance hourly candles from January 2020 to November 2026, 100,000 USDT became **161,170.18 USDT** after costs of 0.15% a side, which is 7.1% a year. The deepest fall on the way was 7.32%. Of 706 tickets, 225 made 422 USDT on average, 340 lost 100 on average, and 141 did neither. The worst one lost 256.87.
 
 ![Scatter chart of 690 tickets. When the coin fell or stood still, the losses stop at a dashed line at 250 USDT. When it rose, results reach up to 3,038 USDT.](payoff.svg)
 
@@ -47,7 +47,9 @@ Striking a ticket buys nothing yet.
 **Looking after a ticket.** At every later close, the first of these that applies:
 
 1. **Time.** 56 days have passed: sell everything.
-2. **Budget.** The premium plus the fee for selling everything has reached 250 USDT: sell everything. The premium is the payoff at this close, less the cash the ticket has brought in or spent, less the value of its coins. The fee is taken at the rate of the ticket's last trade.
+2. **Budget.** The premium plus the fee for selling everything has reached 250 USDT: sell everything. The fee is taken at the rate of the ticket's last trade. The premium is the payoff less what the ticket really has:
+   - The payoff is `½ × slope × (close − P)²` above `P` and 0 below it. Past the price where the holding stops growing, it rises by that many coins for every further USDT.
+   - The ticket has its coins at this close, plus what its sales brought in, less what its purchases and all its fees cost.
 3. **Step.** The close is at least one step from the price where the ticket was last put right, which is the strike to begin with: trade to `slope × (close − P)` coins, but no fewer than 0 and no more than the most it may hold, rounded down to the lot (0.00001 BTC or 0.0001 ETH). If that is what it holds already, only the price it was put right at changes. A target worth less than 10 USDT counts as 0, and a change worth less than 10 USDT waits for a later close.
 
 **Orders.** Every order is an immediate-or-cancel limit order 0.1% beyond the close. Whatever does not fill is cancelled, and the next close tries again. When the strategy is stopped, it sells every ticket at the market.
@@ -125,7 +127,7 @@ Running out of budget is not the same as losing. A coin that climbs a long way a
 
 **By year:** 2020 +23,912, 2021 +8,040, 2022 −5,238, 2023 +12,020, 2024 +17,533, 2025 +3,125, 2026 to November +1,778.
 
-**Against simpler rules that took the same risk.** Each rule gives both coins half of a fixed share of the account, rebalances every Monday and pays the same 0.15%. The share is set so that daily returns varied as much as the strategy's, 6.7% a year. Falls are measured on daily closes.
+**Against simpler rules that took the same risk.** Each rule puts half of a fixed share of the account into each coin, rebalances every Monday and pays the same 0.15%. The share is set so that daily returns varied as much as the strategy's, 6.7% a year. Falls are measured on daily closes.
 
 | | Share | 2020–2023: profit | Sharpe | Fall | 2024–2026: profit | Sharpe | Fall |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -145,7 +147,7 @@ The strategy did better than holding at the same risk in both periods, with smal
 
 ## How the rules were chosen
 
-They were chosen on candles before 2024 and committed, together with this `backtest.json`, before the later candles were run. That commit is the first in this pull request, and nothing in the strategy changed after it. The runs on 2020–2023 covered lives of 14 to 56 days, steps of 0.5 to 3, several intervals between tickets and two budgets. All of them were profitable in total at 0.15%.
+They were chosen on candles before 2024 and committed, together with this `backtest.json`, before the later candles were run. That commit is the first in this pull request, and nothing in the strategy changed after it. The trials on 2020–2023, made with a quick model of the rules in Python, covered lives of 14 to 56 days, steps of 0.5 to 3, several intervals between tickets and two budgets. All of them were profitable in total at 0.15%.
 
 - **56 days** was chosen because eight overlapping tickets depend least on the day they start. It also earned the most per ticket.
 - **A step of 2** earned about the same as a step of 1 with a third of the orders, and more when costs were high.
