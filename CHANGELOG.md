@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Added Williams %R (`WilliamsPercentR`, factory key `WILLR`) with a default lookback of 14 bars.
+
 ## [1.0.1]
 
 ### Engine and SDK
