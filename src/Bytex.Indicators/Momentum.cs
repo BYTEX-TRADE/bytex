@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -169,6 +171,217 @@ public sealed class MoneyFlowIndex : Indicator
         _previousTypical = 0m;
         _hasPrevious = false;
         Value = 0m;
+    }
+}
+
+/// <summary>
+/// Chaikin money flow: volume-weighted closing position within each bar's high-low range over a rolling window.
+///
+/// <para>
+/// Each bar contributes <c>volume * ((close - low) - (high - close)) / (high - low)</c> to the signed numerator and
+/// <c>volume</c> to the denominator. A flat bar (<c>high == low</c>) contributes zero signed flow while its volume
+/// still enters the denominator; a window with zero total volume reports <c>0</c>. Like <see cref="MoneyFlowIndex"/>,
+/// it requires bar range and volume and refuses single-price, quote, and trade inputs.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private const int GuardScale = 12;
+    private const int MfvExtraScale = 28 + GuardScale;
+    private static readonly BigInteger[] Pow10 = BuildPow10();
+    private static readonly BigInteger DecimalMax = (BigInteger)decimal.MaxValue;
+
+    private readonly BigInteger[] _mfvScaled;
+    private readonly BigInteger[] _volumes;
+    private BigInteger _sumMfvScaled;
+    private BigInteger _sumVolume;
+    private int _head;
+    private int _count;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"CMF({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _mfvScaled = new BigInteger[period];
+        _volumes = new BigInteger[period];
+    }
+
+    public int Period => _mfvScaled.Length;
+
+    /// <summary>Value from -1 to 1 for OHLCV bars whose close lies within the high-low range.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal highVal = bar.High.Value;
+        decimal lowVal = bar.Low.Value;
+        decimal closeVal = bar.Close.Value;
+        decimal volumeVal = bar.Volume.Value;
+
+        if (highVal < lowVal)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bar), "Bar high cannot be less than bar low.");
+        }
+
+        if (volumeVal < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(bar), "Bar volume cannot be negative.");
+        }
+
+        // Compute the new entry and resulting window totals in exact BigInteger units before mutating any state:
+        // scale 10^28 for volume and 10^68 (28 decimal + 12 guard fractional digits) for signed money-flow volume
+        // prevents intermediate overflow on extreme magnitudes and eviction drift over long series.
+        BigInteger high = ToUnits(highVal);
+        BigInteger low = ToUnits(lowVal);
+        BigInteger close = ToUnits(closeVal);
+        BigInteger volume = ToUnits(volumeVal);
+        BigInteger range = high - low;
+
+        BigInteger mfvScaled;
+        if (range.IsZero || volume.IsZero)
+        {
+            mfvScaled = BigInteger.Zero;
+        }
+        else
+        {
+            BigInteger numerator = (close - low) - (high - close);
+            mfvScaled = DivideRoundHalfToEven(numerator * volume * Pow10[MfvExtraScale], range);
+        }
+
+        bool full = _count == _mfvScaled.Length;
+        BigInteger nextSumMfv = _sumMfvScaled - (full ? _mfvScaled[_head] : BigInteger.Zero) + mfvScaled;
+        BigInteger nextSumVol = _sumVolume - (full ? _volumes[_head] : BigInteger.Zero) + volume;
+        int nextCount = full ? _count : _count + 1;
+
+        decimal nextValue = Value;
+        if (nextCount == _mfvScaled.Length)
+        {
+            nextValue = nextSumVol.IsZero ? 0m : DivideScaledToDecimal(nextSumMfv, nextSumVol);
+        }
+
+        _mfvScaled[_head] = mfvScaled;
+        _volumes[_head] = volume;
+        _head = (_head + 1) % _mfvScaled.Length;
+        _count = nextCount;
+        _sumMfvScaled = nextSumMfv;
+        _sumVolume = nextSumVol;
+        HasInputs = true;
+
+        if (_count == _mfvScaled.Length)
+        {
+            Value = nextValue;
+            IsInitialized = true;
+        }
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs high, low, close and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose high, low and volume span the period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_mfvScaled);
+        Array.Clear(_volumes);
+        _sumMfvScaled = BigInteger.Zero;
+        _sumVolume = BigInteger.Zero;
+        _head = 0;
+        _count = 0;
+        Value = 0m;
+    }
+
+    private static BigInteger[] BuildPow10()
+    {
+        BigInteger[] table = new BigInteger[MfvExtraScale + 1];
+        table[0] = BigInteger.One;
+        for (int i = 1; i < table.Length; i++)
+        {
+            table[i] = table[i - 1] * 10;
+        }
+
+        return table;
+    }
+
+    private static BigInteger ToUnits(decimal value)
+    {
+        Span<int> bits = stackalloc int[4];
+        decimal.GetBits(value, bits);
+        BigInteger mantissa = ((BigInteger)(uint)bits[2] << 64) | ((BigInteger)(uint)bits[1] << 32) | (uint)bits[0];
+        int scale = (bits[3] >> 16) & 0x7F;
+        BigInteger units = mantissa * Pow10[28 - scale];
+        return (bits[3] & int.MinValue) != 0 ? -units : units;
+    }
+
+    private static BigInteger DivideRoundHalfToEven(BigInteger numerator, BigInteger positiveDenominator)
+    {
+        if (numerator.IsZero)
+        {
+            return BigInteger.Zero;
+        }
+
+        bool negative = numerator.Sign < 0;
+        BigInteger abs = BigInteger.Abs(numerator);
+        BigInteger quotient = BigInteger.DivRem(abs, positiveDenominator, out BigInteger remainder);
+        int half = (remainder << 1).CompareTo(positiveDenominator);
+        if (half > 0 || (half == 0 && !quotient.IsEven))
+        {
+            quotient++;
+        }
+
+        return negative ? -quotient : quotient;
+    }
+
+    private static decimal DivideScaledToDecimal(BigInteger scaledNumerator, BigInteger positiveDenominator)
+    {
+        if (scaledNumerator.IsZero)
+        {
+            return 0m;
+        }
+
+        bool negative = scaledNumerator.Sign < 0;
+        BigInteger abs = BigInteger.Abs(scaledNumerator);
+        BigInteger denominator = positiveDenominator * Pow10[GuardScale];
+
+        for (int scale = 28; scale >= 0; scale--, denominator *= 10)
+        {
+            BigInteger n = BigInteger.DivRem(abs, denominator, out BigInteger remainder);
+            int half = (remainder << 1).CompareTo(denominator);
+            if (half > 0 || (half == 0 && !n.IsEven))
+            {
+                n++;
+            }
+
+            if (n <= DecimalMax)
+            {
+                int finalScale = scale;
+                while (finalScale > 0 && (n % 10).IsZero)
+                {
+                    n /= 10;
+                    finalScale--;
+                }
+
+                if (n.IsZero)
+                {
+                    return 0m;
+                }
+
+                return new decimal(
+                    unchecked((int)(uint)(n & uint.MaxValue)),
+                    unchecked((int)(uint)((n >> 32) & uint.MaxValue)),
+                    unchecked((int)(uint)(n >> 64)),
+                    negative,
+                    (byte)finalScale);
+            }
+        }
+
+        throw new OverflowException("Chaikin money flow value cannot be represented as a decimal.");
     }
 }
 
