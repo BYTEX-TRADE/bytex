@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squeeze Release with Trend Gate — Bytex community strategy</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+  header { padding: 28px 36px 8px; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  .sub { color: #9fb0c3; max-width: 980px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; padding: 18px 36px; }
+  .card { background: #161b22; border: 1px solid #2a3342; border-radius: 10px; padding: 12px 16px; min-width: 150px; }
+  .card .k { color: #9fb0c3; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .card .v { font-size: 22px; font-weight: 650; margin-top: 2px; }
+  .pos { color: #3fb68b; } .neg { color: #e5534b; }
+  section { padding: 6px 36px 20px; }
+  h2 { font-size: 16px; margin: 14px 0 8px; }
+  canvas { width: 100%; background: #11161f; border: 1px solid #2a3342; border-radius: 10px; }
+  .legend { color: #9fb0c3; font-size: 13px; margin-top: 6px; }
+  .sw { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin: 0 5px 2px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid #232b38; }
+  th { color: #9fb0c3; font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  .note { color: #9fb0c3; font-size: 13px; max-width: 980px; }
+  code { background: #1c2330; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Squeeze release with trend gate</h1>
+  <p class="sub">A long-only Bytex strategy document: Bollinger Bands (20, 2) squeeze inside the
+  Keltner Channel (20, 1.5) for at least 3 bars, then a close crossing above the upper Bollinger
+  band releases the squeeze. ADX(14) +DI &gt; &minus;DI and close above EMA(50) gate the entry.
+  Stop under the lower band minus 0.5 ATR, 2R target, breakeven after 1R, 240-bar time stop,
+  30-bar cooldown after a loss, 1% risk sizing capped at 25% of balance.</p>
+</header>
+<div class="cards" id="cards"></div>
+<section>
+  <h2>Price, Bollinger Bands and Keltner Channel (20,000 seeded 1-minute bars, downsampled)</h2>
+  <canvas id="price" width="1560" height="460"></canvas>
+  <p class="legend">
+    <span class="sw" style="background:#e6edf3"></span>close
+    <span class="sw" style="background:#58a6ff"></span>Bollinger (20, 2)
+    <span class="sw" style="background:#d29922"></span>Keltner (20, 1.5)
+    <span class="sw" style="background:rgba(88,166,255,.35);height:10px"></span>squeeze (BB inside KC)
+    <span style="color:#3fb68b;margin-left:14px">&#9650;</span> entry
+    <span style="color:#e5534b;margin-left:8px">&#9660;</span> exit
+  </p>
+</section>
+<section>
+  <h2>Detail: last 1,600 bars — squeeze shading, both channels, entries and exits</h2>
+  <canvas id="detail" width="1560" height="420"></canvas>
+</section>
+<section>
+  <h2>Equity curve (100,000 USDT start, 0.1% fee per side)</h2>
+  <canvas id="equity" width="1560" height="300"></canvas>
+</section>
+<section>
+  <h2>First trades</h2>
+  <table id="trades"><thead><tr>
+    <th>Entry bar</th><th>Entry</th><th>Stop</th><th>Target</th><th>Exit bar</th>
+    <th>Exit</th><th>Reason</th><th>Qty</th><th>P&amp;L (USDT)</th><th>R</th>
+  </tr></thead><tbody></tbody></table>
+  <p class="note">Reference implementation on seeded synthetic regime data (<code>src/data.mjs</code>):
+  the generator alternates contraction with expansion, which flatters breakout rules, so this is a
+  reproducibility demo, not a profitability claim. On a plain random-walk control the same rules lose
+  money after fees — see <code>tools/sensitivity.mjs</code>. Engine run: <code>strategy.json</code> +
+  <code>backtest.json</code>, commands in the README.</p>
+</section>
+<script>
+fetch('/api/backtest').then(r => r.json()).then(d => {
+  const m = d.metrics;
+  const cards = [
+    ['Final equity', m.finalEquity.toLocaleString() + ' USDT', m.netPnl >= 0 ? 'pos' : 'neg'],
+    ['Net P&L', (m.netPnlPct >= 0 ? '+' : '') + m.netPnlPct.toFixed(2) + '%', m.netPnl >= 0 ? 'pos' : 'neg'],
+    ['Trades', m.trades, ''],
+    ['Win rate', m.winRatePct.toFixed(1) + '%', ''],
+    ['Profit factor', m.profitFactor.toFixed(2), ''],
+    ['Max drawdown', m.maxDrawdownPct.toFixed(2) + '%', ''],
+    ['Squeeze bars', d.squeezeBars.toLocaleString() + ' / ' + d.bars.toLocaleString(), ''],
+    ['Fees paid', m.totalFees.toLocaleString() + ' USDT', ''],
+  ];
+  document.getElementById('cards').innerHTML = cards.map(([k, v, cls]) =>
+    `<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`).join('');
+
+  const s = d.series;
+  draw(document.getElementById('price'), s, {
+    bands: [
+      { hi: 'bbUpper', lo: 'bbLower', color: 'rgba(88,166,255,.16)', line: '#58a6ff' },
+      { hi: 'kcUpper', lo: 'kcLower', color: 'rgba(210,153,34,.10)', line: '#d29922' },
+    ],
+    line: 'close', lineColor: '#e6edf3', squeeze: true, trades: d.trades, step: d.step,
+  });
+  draw(document.getElementById('equity'), s, { line: 'equity', lineColor: '#3fb68b', fill: true });
+  const offset = d.bars - d.detail.length;
+  draw(document.getElementById('detail'), d.detail, {
+    bands: [
+      { hi: 'bbUpper', lo: 'bbLower', color: 'rgba(88,166,255,.16)', line: '#58a6ff' },
+      { hi: 'kcUpper', lo: 'kcLower', color: 'rgba(210,153,34,.10)', line: '#d29922' },
+    ],
+    line: 'close', lineColor: '#e6edf3', squeeze: true,
+    trades: d.trades.filter(t => t.entryIndex >= offset)
+      .map(t => ({ ...t, entryIndex: t.entryIndex - offset, exitIndex: t.exitIndex - offset })),
+    step: 1,
+  });
+
+  document.querySelector('#trades tbody').innerHTML = d.trades.slice(0, 12).map(t =>
+    `<tr><td>${t.entryIndex}</td><td>${t.entryPrice}</td><td>${t.stop}</td><td>${t.target}</td>` +
+    `<td>${t.exitIndex}</td><td>${t.exitPrice}</td><td>${t.reason}</td><td>${t.qty}</td>` +
+    `<td class="${t.pnl >= 0 ? 'pos' : 'neg'}">${t.pnl}</td><td>${t.rMultiple}</td></tr>`).join('');
+});
+
+function draw(canvas, s, opts) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height, pad = 46;
+  const keys = [opts.line, ...(opts.bands ?? []).flatMap(b => [b.hi, b.lo])];
+  let min = Infinity, max = -Infinity;
+  for (const p of s) for (const k of keys) { min = Math.min(min, p[k]); max = Math.max(max, p[k]); }
+  const span = (max - min) || 1; min -= span * 0.04; max += span * 0.04;
+  const x = i => pad + (W - pad - 12) * i / (s.length - 1);
+  const y = v => 14 + (H - 40) * (1 - (v - min) / (max - min));
+
+  ctx.strokeStyle = '#232b38'; ctx.fillStyle = '#9fb0c3'; ctx.font = '12px system-ui';
+  for (let g = 0; g <= 4; g++) {
+    const v = min + (max - min) * g / 4;
+    ctx.beginPath(); ctx.moveTo(pad, y(v)); ctx.lineTo(W - 12, y(v)); ctx.stroke();
+    ctx.fillText(v.toFixed(v > 1000 ? 0 : 1), 4, y(v) + 4);
+  }
+  if (opts.squeeze) {
+    ctx.fillStyle = 'rgba(88,166,255,.13)';
+    s.forEach((p, i) => { if (p.squeeze) ctx.fillRect(x(i), 14, Math.max(1, (W - pad) / s.length), H - 40); });
+  }
+  for (const band of opts.bands ?? []) {
+    ctx.beginPath();
+    s.forEach((p, i) => i ? ctx.lineTo(x(i), y(p[band.hi])) : ctx.moveTo(x(i), y(p[band.hi])));
+    [...s].reverse().forEach((p, j) => ctx.lineTo(x(s.length - 1 - j), y(p[band.lo])));
+    ctx.closePath(); ctx.fillStyle = band.color; ctx.fill();
+    for (const k of [band.hi, band.lo]) {
+      ctx.beginPath(); ctx.strokeStyle = band.line; ctx.lineWidth = 1;
+      s.forEach((p, i) => i ? ctx.lineTo(x(i), y(p[k])) : ctx.moveTo(x(i), y(p[k])));
+      ctx.stroke();
+    }
+  }
+  ctx.beginPath(); ctx.strokeStyle = opts.lineColor; ctx.lineWidth = 1.6;
+  s.forEach((p, i) => i ? ctx.lineTo(x(i), y(p[opts.line])) : ctx.moveTo(x(i), y(p[opts.line])));
+  ctx.stroke();
+  if (opts.fill) {
+    ctx.lineTo(x(s.length - 1), y(min)); ctx.lineTo(x(0), y(min)); ctx.closePath();
+    ctx.fillStyle = 'rgba(63,182,139,.14)'; ctx.fill();
+  }
+  if (opts.trades) {
+    for (const t of opts.trades) {
+      marker(ctx, x(t.entryIndex / opts.step), y(t.entryPrice), '#3fb68b', true);
+      marker(ctx, x(t.exitIndex / opts.step), y(t.exitPrice), '#e5534b', false);
+    }
+  }
+}
+function marker(ctx, cx, cy, color, up) {
+  ctx.fillStyle = color; ctx.beginPath();
+  if (up) { ctx.moveTo(cx, cy + 12); ctx.lineTo(cx - 5, cy + 22); ctx.lineTo(cx + 5, cy + 22); }
+  else { ctx.moveTo(cx, cy - 12); ctx.lineTo(cx - 5, cy - 22); ctx.lineTo(cx + 5, cy - 22); }
+  ctx.closePath(); ctx.fill();
+}
+</script>
+</body>
+</html>

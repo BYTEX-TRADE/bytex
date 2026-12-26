@@ -1,0 +1,412 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only volatility-contraction strategy: Bollinger Bands (20, 2) squeeze inside the Keltner Channel (20, 1.5) for at least 3 bars, then a close crossing above the upper Bollinger band releases the squeeze. Entry also requires ADX(14) +DI above -DI and the close above EMA(50). Stop under the lower Bollinger band minus 0.5 ATR, 2R target, breakeven trail after 1R, 240-bar time stop, 30-bar cooldown after a losing close.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bb:upper",
+      "to": "bbInsideTop:a"
+    },
+    {
+      "from": "kc:upper",
+      "to": "bbInsideTop:b"
+    },
+    {
+      "from": "bb:lower",
+      "to": "bbInsideBottom:a"
+    },
+    {
+      "from": "kc:lower",
+      "to": "bbInsideBottom:b"
+    },
+    {
+      "from": "bbInsideTop:out",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "bbInsideBottom:out",
+      "to": "squeeze:b"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "squeezeHeld:in"
+    },
+    {
+      "from": "squeezeHeld:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "bars:close",
+      "to": "release:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "release:reference"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diOk:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diOk:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "armed:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "release:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "diOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "bb:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "gate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "id": "squeeze-release-trend-gate",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "medium",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "volatility",
+      "squeeze",
+      "breakout",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Squeeze release with trend gate",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": 2,
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "kc",
+      "params": {
+        "atrPeriod": 10,
+        "k": {
+          "$param": "kcK"
+        },
+        "period": 20
+      },
+      "type": "ind.keltner"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": 50
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "bbInsideTop",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "bbInsideBottom",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.all"
+    },
+    {
+      "id": "squeezeHeld",
+      "params": {
+        "bars": {
+          "$param": "squeezeBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "armed",
+      "params": {
+        "resetOnPhaseEntry": true
+      },
+      "type": "flow.latch"
+    },
+    {
+      "id": "release",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "diOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrOffset"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Squeeze must hold (bars)",
+      "max": "50",
+      "min": "1",
+      "name": "squeezeBars",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "Keltner band width (ATR)",
+      "max": "4",
+      "min": "0.5",
+      "name": "kcK",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Stop offset below Bollinger lower (ATR)",
+      "max": "3",
+      "min": "0",
+      "name": "stopAtrOffset",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "Cooldown after a loss (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "squeeze",
+        "squeezeHeld",
+        "armed",
+        "release",
+        "diOk",
+        "aboveTrend",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}

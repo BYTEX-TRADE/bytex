@@ -1,0 +1,16 @@
+{
+  "name": "squeeze-release-trend-gate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bytex community strategy: squeeze release with trend gate (strategy document + Node reference implementation)",
+  "scripts": {
+    "backtest": "node src/cli.mjs",
+    "demo": "node src/server.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "sensitivity": "node tools/sensitivity.mjs",
+    "verify": "python3 tools/verify.py"
+  },
+  "engines": { "node": ">=18" },
+  "license": "Apache-2.0"
+}
