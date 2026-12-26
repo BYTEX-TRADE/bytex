@@ -1,0 +1,230 @@
+[
+  {
+    "engine": {
+      "runId": "rebound-speed-tuning-2020-2023",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath",
+        "fees": {
+          "mode": "custom",
+          "maker": 0.0015,
+          "taker": 0.0015,
+          "note": "0.10% Binance spot taker fee plus 0.05% allowance for spread and slippage"
+        }
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./rebound-catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "start": "2020-01-01T00:00:00Z",
+        "end": "2024-01-01T00:00:00Z"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "ReboundSpeed.ReboundSpeedStrategy",
+        "payload": {
+          "strategyId": "ReboundSpeed-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "lookbackBars": 168,
+          "minDrop": 0.05,
+          "minFallBars": 3,
+          "maxHoldBars": 168,
+          "riskFraction": 0.01,
+          "costPerSide": 0.0015,
+          "maxBalanceShare": 0.95,
+          "onlyFast": true
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "rebound-speed-holdout-2024-2026",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath",
+        "fees": {
+          "mode": "custom",
+          "maker": 0.0015,
+          "taker": 0.0015,
+          "note": "0.10% Binance spot taker fee plus 0.05% allowance for spread and slippage"
+        }
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./rebound-catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "start": "2023-12-25T00:00:00Z",
+        "end": "2026-12-01T00:00:00Z"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "ReboundSpeed.ReboundSpeedStrategy",
+        "payload": {
+          "strategyId": "ReboundSpeed-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "lookbackBars": 168,
+          "minDrop": 0.05,
+          "minFallBars": 3,
+          "maxHoldBars": 168,
+          "riskFraction": 0.01,
+          "costPerSide": 0.0015,
+          "maxBalanceShare": 0.95,
+          "onlyFast": true
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "any-speed-tuning-2020-2023",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath",
+        "fees": {
+          "mode": "custom",
+          "maker": 0.0015,
+          "taker": 0.0015,
+          "note": "0.10% Binance spot taker fee plus 0.05% allowance for spread and slippage"
+        }
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./rebound-catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "start": "2020-01-01T00:00:00Z",
+        "end": "2024-01-01T00:00:00Z"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "ReboundSpeed.ReboundSpeedStrategy",
+        "payload": {
+          "strategyId": "ReboundSpeed-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "lookbackBars": 168,
+          "minDrop": 0.05,
+          "minFallBars": 3,
+          "maxHoldBars": 168,
+          "riskFraction": 0.01,
+          "costPerSide": 0.0015,
+          "maxBalanceShare": 0.95,
+          "onlyFast": false
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "any-speed-holdout-2024-2026",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath",
+        "fees": {
+          "mode": "custom",
+          "maker": 0.0015,
+          "taker": 0.0015,
+          "note": "0.10% Binance spot taker fee plus 0.05% allowance for spread and slippage"
+        }
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./rebound-catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "start": "2023-12-25T00:00:00Z",
+        "end": "2026-12-01T00:00:00Z"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "ReboundSpeed.ReboundSpeedStrategy",
+        "payload": {
+          "strategyId": "ReboundSpeed-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "lookbackBars": 168,
+          "minDrop": 0.05,
+          "minFallBars": 3,
+          "maxHoldBars": 168,
+          "riskFraction": 0.01,
+          "costPerSide": 0.0015,
+          "maxBalanceShare": 0.95,
+          "onlyFast": false
+        }
+      }
+    ],
+    "outputDirectory": "./reports"
+  }
+]
