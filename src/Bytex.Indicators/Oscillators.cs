@@ -168,6 +168,67 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: the one-bar percentage rate of change of a triple-smoothed exponential moving average.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousTriple;
+    private bool _hasPrevious;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>One-bar percentage change of the triple-smoothed average.</summary>
+    public decimal Value { get; private set; }
+
+    public int Count { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        Count++;
+        HasInputs = true;
+        // Each smoothing stage needs Period inputs of the stage before it before its value is the
+        // textbook one, and the rate of change needs one more bar, so the first defined TRIX is
+        // on input 3 * Period - 1. Before that the value is still settling and reads as zero.
+        bool defined = Count >= 3 * Period - 1 && _hasPrevious && _previousTriple != 0m;
+        Value = defined ? (_ema3.Value - _previousTriple) / _previousTriple * Scales.Percent : 0m;
+        IsInitialized = defined;
+        _previousTriple = _ema3.Value;
+        _hasPrevious = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousTriple = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+        Count = 0;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
