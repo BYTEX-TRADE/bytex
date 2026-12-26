@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| Vortex (`VORTEX`) | `VortexIndicator(period)`, default 14 | `Plus` (VI+), `Minus` (VI−). First full value on bar period + 1; both 0 when the window has no true range |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -59,13 +60,31 @@ here, named for which they are:
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
 
+### Vortex: reaching up against reaching down
+
+Each bar after the first is compared with the bar before it. The distance from
+the previous low up to this high counts for `Plus`, the distance from the
+previous high down to this low counts for `Minus`, and both sums are divided by
+the summed true range of the same `period` bars. A strategy usually compares the
+two: `Plus` above `Minus` means price has been reaching further up than down.
+
+- **Warm-up.** The first bar has nothing before it, so a period of 14 needs 15
+  bars. Until then the lines cover the bars seen so far and `IsInitialized` is
+  false.
+- **Scale.** The lines are ratios, not percentages, and they are not capped at 1.
+  Neither is a share of the other.
+- **No range.** If every true range in the window is zero, both lines read 0.
+  That means there is nothing to measure, not that the two sides are balanced.
+
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
-rather than measuring nothing:
+Most indicators take a price from anything. These do not, and say so rather than
+measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
+- **The vortex indicator** needs bars too. With one price for high, low and close
+  both of its lines would read 1 whichever way price went.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
