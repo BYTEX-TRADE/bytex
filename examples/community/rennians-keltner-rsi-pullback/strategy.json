@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "2.0",
+  "id": "rennians-keltner-rsi-pullback",
+  "name": "Keltner-RSI Trend Pullback",
+  "description": "Long-only OKX BTC-USDT 4H pullback strategy combining EMA trend slope and ADX/+DI regime filtering with Keltner Channel volatility pullbacks, RSI momentum exhaustion, loss-cooldown and daily-loss risk guards, capped risk-percent sizing, and ATR-buffered stop/target/trailing/time-stop exits.",
+  "metadata": {
+    "tags": ["pullback", "keltner", "rsi", "adx", "risk-managed", "community"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "trendPeriod", "type": "int", "label": "Trend EMA period", "value": "50", "min": "20", "max": "200", "step": "5" },
+    { "name": "slopeLookback", "type": "int", "label": "Trend slope lookback (bars)", "value": "5", "min": "2", "max": "20", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "7", "max": "50", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX for trend regime", "value": "18", "min": "10", "max": "40", "step": "1" },
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "kcAtrPeriod", "type": "int", "label": "Keltner ATR period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "kcMult", "type": "decimal", "label": "Keltner channel ATR multiplier", "value": "2.0", "min": "0.5", "max": "4", "step": "0.1" },
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "5", "max": "30", "step": "1" },
+    { "name": "rsiMax", "type": "decimal", "label": "RSI pullback ceiling", "value": "52", "min": "25", "max": "65", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Max balance allocation (%)", "value": "25", "min": "5", "max": "50", "step": "5" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner lower (ATR)", "value": "0.5", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R-multiple)", "value": "3.0", "min": "1", "max": "6", "step": "0.1" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Activate ATR trail after (R)", "value": "1.5", "min": "0.5", "max": "3", "step": "0.1" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "2.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Maximum holding period (bars)", "value": "60", "min": "12", "max": "180", "step": "6" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after a loss", "value": "6", "min": "1", "max": "60", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss circuit-breaker (%)", "value": "2.5", "min": "0.5", "max": "10", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "trendEma", "type": "ind.ema", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "trendSlope", "type": "ind.slope", "params": { "lookback": { "$param": "slopeLookback" }, "percent": false } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "atrPeriod": { "$param": "kcAtrPeriod" }, "k": { "$param": "kcMult" } } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "kcAtrPeriod" } } },
+
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "bullishDi", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "regimeOk", "type": "cond.all" },
+
+    { "id": "inPullbackBand", "type": "cond.inBand", "params": { "inclusive": true } },
+    { "id": "rsiExhausted", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "rsiMax" } } },
+    { "id": "pullbackOk", "type": "cond.all" },
+
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "riskOk", "type": "cond.all" },
+
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "keltner-rsi-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "trendEma:bars" },
+    { "from": "trendEma:value", "to": "trendSlope:value" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "bars:close", "to": "aboveTrend:a" },
+    { "from": "trendEma:value", "to": "aboveTrend:b" },
+    { "from": "trendSlope:value", "to": "trendRising:a" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "bullishDi:a" },
+    { "from": "adx:minusDi", "to": "bullishDi:b" },
+    { "from": "aboveTrend:out", "to": "regimeOk:a" },
+    { "from": "trendRising:out", "to": "regimeOk:b" },
+    { "from": "adxStrong:out", "to": "regimeOk:c" },
+    { "from": "bullishDi:out", "to": "regimeOk:d" },
+
+    { "from": "bars:close", "to": "inPullbackBand:value" },
+    { "from": "kc:lower", "to": "inPullbackBand:lower" },
+    { "from": "kc:middle", "to": "inPullbackBand:upper" },
+    { "from": "rsi:value", "to": "rsiExhausted:a" },
+    { "from": "inPullbackBand:out", "to": "pullbackOk:a" },
+    { "from": "rsiExhausted:out", "to": "pullbackOk:b" },
+
+    { "from": "cooldown:ok", "to": "riskOk:a" },
+    { "from": "dailyLoss:ok", "to": "riskOk:b" },
+
+    { "from": "regimeOk:out", "to": "entry:a" },
+    { "from": "pullbackOk:out", "to": "entry:b" },
+    { "from": "riskOk:out", "to": "entry:c" },
+
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "kc:lower", "to": "buy:stop" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for pullback",
+      "nodes": [
+        "aboveTrend",
+        "trendRising",
+        "adxStrong",
+        "bullishDi",
+        "regimeOk",
+        "inPullbackBand",
+        "rsiExhausted",
+        "pullbackOk",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
