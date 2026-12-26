@@ -12,16 +12,44 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Inspect risk node and catalog commands
+      - name: Fix, validate, backtest
         run: |
-          dotnet run --project src/Bytex.Cli -- documents catalog > /tmp/catalog.json
+          set -x
+          S=examples/community/lyantran-trend-pullback-reclaim
           python3 - <<'PY'
-          import json
-          d=json.load(open('/tmp/catalog.json'))
-          for n in d['types']:
-              s=json.dumps(n)
-              if 'risk.exit' in s or 'act.order' in s:
-                  print(s[:3000])
+          import json, pathlib
+          p=pathlib.Path('examples/community/lyantran-trend-pullback-reclaim/strategy.json')
+          d=json.loads(p.read_text().replace('BINANCE:SPOT/BTCUSDT','SIM/BTCUSDT'))
+          nodes=[n for n in d['nodes'] if n['id'] not in ('riskExit','atr')]
+          nodes.append({"id":"atr","type":"ind.atr","params":{"period":14}})
+          nodes.append({"id":"protect","type":"risk.exit","params":{"stop":{"anchor":"entry","offset":{"unit":"percent","value":2.5}},"target":{"unit":"percent","value":6.0},"trail":{"enabled":False,"afterR":"1","to":"breakeven","value":"0"}}})
+          d['nodes']=nodes
+          edges=[e for e in d['edges'] if 'riskExit' not in e['from']+e['to'] and 'protect' not in e['from']+e['to'] and 'atr:' not in e['from']]
+          edges += [{"from":"bars:bars","to":"atr:bars"},{"from":"buy:position","to":"protect:position"},{"from":"atr:value","to":"protect:atr"}]
+          d['edges']=edges
+          p.write_text(json.dumps(d,indent=2)+'\n')
           PY
-          for c in import-csv add-instrument fetch-instruments inspect download; do echo "=== catalog $c"; dotnet run --project src/Bytex.Cli -- catalog $c --help || true; done
-          dotnet run --project src/Bytex.Cli -- backtest --help || true
+          dotnet --version; uname -a; git rev-parse HEAD
+          dotnet run --project src/Bytex.Cli -- documents validate $S/strategy.json | tee /tmp/validate.txt
+          python3 - <<'PY'
+          import urllib.request, json, csv, datetime
+          start=int(datetime.datetime(2026,1,1,tzinfo=datetime.timezone.utc).timestamp()*1000)
+          end=int(datetime.datetime(2026,12,25,tzinfo=datetime.timezone.utc).timestamp()*1000)
+          rows=[]
+          while start<end:
+              url=f'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=15m&startTime={start}&endTime={end}&limit=1000'
+              data=json.load(urllib.request.urlopen(url))
+              if not data: break
+              rows+=data; start=data[-1][0]+900000
+          with open('/tmp/btcusdt-15m.csv','w',newline='') as f:
+              w=csv.writer(f); w.writerow(['timestamp','open','high','low','close','volume'])
+              for r in rows: w.writerow([datetime.datetime.fromtimestamp(r[0]/1000,datetime.timezone.utc).isoformat(),r[1],r[2],r[3],r[4],r[5]])
+          print('bars',len(rows),rows[0][0],rows[-1][0])
+          PY
+          grep -RIl 'add-instrument\|instrument.*definition' examples docs | head -20
+          ls examples/configs
+          cd $S
+          dotnet run --project ../../../src/Bytex.Cli -- catalog import-csv --path ./catalog --file /tmp/btcusdt-15m.csv --kind bars --instrument bx-market:v2/SIM/BTCUSDT --candle-series bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider || true
+          dotnet run --project ../../../src/Bytex.Cli -- catalog inspect --path ./catalog || true
+          dotnet run --project ../../../src/Bytex.Cli -- backtest --config backtest.json | tee /tmp/backtest.txt || true
+          find reports -type f | head -20; ls -R reports 2>/dev/null | head -50
