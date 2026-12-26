@@ -26,6 +26,7 @@ internal static class IndicatorNodes
         yield return Single("ind.vwap", "VWAP", "Volume-weighted average price, resetting daily", "VWAP (daily)", _ => new VolumeWeightedAveragePrice(), i => ((VolumeWeightedAveragePrice)i).Value);
         yield return Single("ind.rsi", "RSI", "Relative strength index, 0 to 100", "RSI {period}", p => new RelativeStrengthIndex(p.Int("period", 14), PriceTypeOf(p)), i => ((RelativeStrengthIndex)i).Value, P.Int("period", 14));
         yield return Single("ind.roc", "ROC", "Rate of change, percent", "ROC {period}", p => new RateOfChange(p.Int("period", 10), PriceTypeOf(p)), i => ((RateOfChange)i).Value, P.Int("period", 10));
+        yield return Single("ind.efficiency-ratio" , "ER", "Efficiency ratio, 0 to 1","ER {period}", p => new EfficiencyRatio(p.Int("period", 10), PriceTypeOf(p)), i => ((EfficiencyRatio)i).Value, P.Int("period", 10));
         yield return Single("ind.obv", "OBV", "On-balance volume", "OBV", _ => new OnBalanceVolume(), i => ((OnBalanceVolume)i).Value);
         yield return Single("ind.atr", "ATR", "Average true range", "ATR {period}", p => new AverageTrueRange(p.Int("period", 14)), i => ((AverageTrueRange)i).Value, P.Int("period", 14));
 
