@@ -1,0 +1,302 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar where stochastic %K (14/3) crosses above %D while %K is still under 30, with the close above EMA(200). An oversold stochastic on its own mostly says the market is falling; the cross back above %D is the first sign the selling is easing, and EMA(200) is what makes 'oversold' read as a dip inside an uptrend instead of a downtrend doing what downtrends do. Waiting for %K to leave the oversold zone entirely would give back most of the bounce this is trying to catch, so the entry is the turn itself, taken early and small.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "stoch:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrRisk:bars"
+    },
+    {
+      "from": "stoch:k",
+      "to": "cross:value"
+    },
+    {
+      "from": "stoch:d",
+      "to": "cross:reference"
+    },
+    {
+      "from": "stoch:k",
+      "to": "oversold:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "cross:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "signal:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrRisk:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sobarkemat-stochastic-oversold-turn",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "stochastic",
+      "oscillator",
+      "ema",
+      "pullback",
+      "mean-reversion",
+      "community"
+    ]
+  },
+  "name": "Stochastic oversold turn in an uptrend",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "stoch",
+      "params": {
+        "d": {
+          "$param": "stochD"
+        },
+        "k": {
+          "$param": "stochK"
+        }
+      },
+      "type": "ind.stoch"
+    },
+    {
+      "id": "emaTrend",
+      "params": {
+        "period": {
+          "$param": "emaTrendPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atrRisk",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "cross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "oversold",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "oversoldLevel"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "uptrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Stochastic %K period (bars)",
+      "max": "50",
+      "min": "2",
+      "name": "stochK",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Stochastic %D smoothing (bars)",
+      "max": "20",
+      "min": "1",
+      "name": "stochD",
+      "step": "1",
+      "type": "int",
+      "value": "3"
+    },
+    {
+      "label": "Oversold level for %K",
+      "max": "50",
+      "min": "5",
+      "name": "oversoldLevel",
+      "step": "5",
+      "type": "decimal",
+      "value": "30"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "1000",
+      "min": "20",
+      "name": "emaTrendPeriod",
+      "step": "10",
+      "type": "int",
+      "value": "200"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (multiples of risk)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
