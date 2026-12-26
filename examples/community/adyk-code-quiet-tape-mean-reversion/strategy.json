@@ -1,0 +1,419 @@
+{
+    "candleSeriesDefinitions": [
+        {
+            "aggregation": "hour",
+            "instrument": "primary",
+            "priceType": "last",
+            "ref": "main",
+            "source": "provider",
+            "step": 1
+        }
+    ],
+    "description": "Long-only hourly mean reversion that only trades a quiet tape: ADX below 20, close at least two standard deviations under its 48-bar mean, and RSI crossing back above 35. Entry is delayed one bar so the signal bar never fills itself. Exit on z-score recovery to -0.25, a 1.5 ATR stop, or a 48-bar time stop.",
+    "edges": [
+        {
+            "from": "bars:bars",
+            "to": "adx:bars"
+        },
+        {
+            "from": "bars:close",
+            "to": "z:value"
+        },
+        {
+            "from": "bars:bars",
+            "to": "rsi:bars"
+        },
+        {
+            "from": "bars:bars",
+            "to": "atr:bars"
+        },
+        {
+            "from": "bars:close",
+            "to": "zero:a"
+        },
+        {
+            "from": "zero:value",
+            "to": "rsiLevel:a"
+        },
+        {
+            "from": "atr:value",
+            "to": "atrScaled:a"
+        },
+        {
+            "from": "bars:close",
+            "to": "stopPrice:a"
+        },
+        {
+            "from": "atrScaled:value",
+            "to": "stopPrice:b"
+        },
+        {
+            "from": "adx:value",
+            "to": "quiet:a"
+        },
+        {
+            "from": "z:value",
+            "to": "stretched:a"
+        },
+        {
+            "from": "rsi:value",
+            "to": "rsiCross:value"
+        },
+        {
+            "from": "rsiLevel:value",
+            "to": "rsiCross:reference"
+        },
+        {
+            "from": "quiet:out",
+            "to": "setupCore:a"
+        },
+        {
+            "from": "stretched:out",
+            "to": "setupCore:b"
+        },
+        {
+            "from": "rsiCross:out",
+            "to": "setupCore:c"
+        },
+        {
+            "from": "cooldown:ok",
+            "to": "setupCore:d"
+        },
+        {
+            "from": "setupCore:out",
+            "to": "setup:a"
+        },
+        {
+            "from": "dailyLoss:ok",
+            "to": "setup:b"
+        },
+        {
+            "from": "setup:out",
+            "to": "entryDelay:in"
+        },
+        {
+            "from": "entryDelay:out",
+            "to": "buy:trigger"
+        },
+        {
+            "from": "stopPrice:value",
+            "to": "buy:stop"
+        },
+        {
+            "from": "atr:value",
+            "to": "buy:atr"
+        },
+        {
+            "from": "buy:position",
+            "to": "protect:position"
+        },
+        {
+            "from": "atr:value",
+            "to": "protect:atr"
+        },
+        {
+            "from": "z:value",
+            "to": "recovered:a"
+        },
+        {
+            "from": "recovered:out",
+            "to": "close:trigger"
+        }
+    ],
+    "id": "quiet-tape-mean-reversion",
+    "instruments": [
+        {
+            "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+            "ref": "primary"
+        }
+    ],
+    "metadata": {
+        "marketRegime": "ranging",
+        "tags": [
+            "mean-reversion",
+            "ranging",
+            "community"
+        ]
+    },
+    "name": "Quiet-Tape Mean Reversion",
+    "nodes": [
+        {
+            "id": "bars",
+            "params": {
+                "candleSeries": "main"
+            },
+            "type": "data.bars"
+        },
+        {
+            "id": "adx",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.adx"
+        },
+        {
+            "id": "z",
+            "params": {
+                "period": 48
+            },
+            "type": "ind.zscore"
+        },
+        {
+            "id": "rsi",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.rsi"
+        },
+        {
+            "id": "atr",
+            "params": {
+                "period": 14
+            },
+            "type": "ind.atr"
+        },
+        {
+            "id": "zero",
+            "params": {
+                "op": "multiply",
+                "value": "0"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "rsiLevel",
+            "params": {
+                "op": "add",
+                "value": {
+                    "$param": "rsiReclaim"
+                }
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "atrScaled",
+            "params": {
+                "op": "multiply",
+                "value": "1.5"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "stopPrice",
+            "params": {
+                "op": "subtract"
+            },
+            "type": "ind.math"
+        },
+        {
+            "id": "quiet",
+            "params": {
+                "op": "lt",
+                "value": {
+                    "$param": "adxMax"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "stretched",
+            "params": {
+                "op": "lte",
+                "value": {
+                    "$param": "zEntry"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "rsiCross",
+            "params": {
+                "confirm": "barClose",
+                "direction": "above"
+            },
+            "type": "cond.cross"
+        },
+        {
+            "id": "cooldown",
+            "params": {
+                "afterAnyClose": true,
+                "bars": 12
+            },
+            "type": "risk.cooldown"
+        },
+        {
+            "id": "dailyLoss",
+            "params": {
+                "limit": "1.5",
+                "unit": "percentOfBalance"
+            },
+            "type": "risk.dailyLoss"
+        },
+        {
+            "id": "setupCore",
+            "type": "cond.all"
+        },
+        {
+            "id": "setup",
+            "type": "cond.all"
+        },
+        {
+            "id": "entryDelay",
+            "params": {
+                "bars": 1
+            },
+            "type": "flow.delay"
+        },
+        {
+            "id": "buy",
+            "params": {
+                "onlyWhenFlat": true,
+                "orderType": "market",
+                "side": "buy",
+                "sizing": {
+                    "maxPercentOfBalance": {
+                        "$param": "maxPercentOfBalance"
+                    },
+                    "mode": "riskPercent",
+                    "value": {
+                        "$param": "riskPercent"
+                    }
+                }
+            },
+            "type": "act.order"
+        },
+        {
+            "id": "protect",
+            "params": {
+                "stop": {
+                    "anchor": "entry",
+                    "offset": {
+                        "unit": "atr",
+                        "value": "1.5"
+                    }
+                },
+                "target": {
+                    "unit": "none",
+                    "value": "0"
+                },
+                "timeStopBars": 48,
+                "trail": {
+                    "afterR": "1",
+                    "enabled": false,
+                    "to": "breakeven",
+                    "value": "0"
+                }
+            },
+            "type": "risk.exit"
+        },
+        {
+            "id": "recovered",
+            "params": {
+                "op": "gte",
+                "value": {
+                    "$param": "zExit"
+                }
+            },
+            "type": "cond.compare"
+        },
+        {
+            "id": "close",
+            "type": "act.close"
+        }
+    ],
+    "parameters": [
+        {
+            "label": "ADX ceiling for a quiet tape",
+            "max": "40",
+            "min": "5",
+            "name": "adxMax",
+            "step": "1",
+            "type": "decimal",
+            "value": "20"
+        },
+        {
+            "label": "Z-score entry stretch",
+            "max": "-1",
+            "min": "-4",
+            "name": "zEntry",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "-2"
+        },
+        {
+            "label": "RSI reclaim level",
+            "max": "50",
+            "min": "20",
+            "name": "rsiReclaim",
+            "step": "1",
+            "type": "decimal",
+            "value": "35"
+        },
+        {
+            "label": "Z-score exit recovery",
+            "max": "1",
+            "min": "-1",
+            "name": "zExit",
+            "step": "0.25",
+            "type": "decimal",
+            "value": "-0.25"
+        },
+        {
+            "label": "Risk per trade (% of balance)",
+            "max": "2",
+            "min": "0.1",
+            "name": "riskPercent",
+            "step": "0.1",
+            "type": "decimal",
+            "value": "0.5"
+        },
+        {
+            "label": "Notional ceiling (% of balance)",
+            "max": "100",
+            "min": "5",
+            "name": "maxPercentOfBalance",
+            "step": "5",
+            "type": "decimal",
+            "value": "25"
+        }
+    ],
+    "phases": [
+        {
+            "id": "entry",
+            "initial": true,
+            "name": "Entry",
+            "nodes": [
+                "quiet",
+                "stretched",
+                "rsiCross",
+                "setupCore",
+                "setup",
+                "entryDelay"
+            ]
+        },
+        {
+            "id": "manage",
+            "name": "In position",
+            "nodes": [
+                "recovered",
+                "close"
+            ]
+        }
+    ],
+    "repeat": {
+        "enabled": true
+    },
+    "schemaVersion": "2.0",
+    "transitions": [
+        {
+            "from": "entry",
+            "on": "buy:filled",
+            "to": "manage"
+        },
+        {
+            "from": "manage",
+            "on": "protect:closed",
+            "to": "entry"
+        }
+    ]
+}
