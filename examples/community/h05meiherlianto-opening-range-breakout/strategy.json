@@ -1,0 +1,341 @@
+{
+  "schemaVersion": "2.0",
+  "id": "h05meiherlianto-opening-range-breakout",
+  "name": "Opening range breakout",
+  "description": "Long only, and only in the first hours of the UTC day: after the opening hour has printed a 60-bar range, a close crossing above that range high inside the 01:00-06:00 UTC entry window opens a position, provided the range is not already wider than six ATRs. The position is closed by an ATR stop, a 2R target, a breakeven trail, a time stop, or the end of the morning window, whichever comes first.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "opening-range",
+      "session",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rangeBars",
+      "type": "int",
+      "label": "Opening range (bars)",
+      "value": "60",
+      "min": "15",
+      "max": "240",
+      "step": "5"
+    },
+    {
+      "name": "maxRangeAtr",
+      "type": "decimal",
+      "label": "Widest tradable range (ATR)",
+      "value": "6",
+      "min": "1",
+      "max": "8",
+      "step": "0.5"
+    },
+    {
+      "name": "atrStop",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.1",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "rangeBars"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rangeCap",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "maxRangeAtr"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "narrowEnough",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "entryWindow",
+      "type": "cond.time.window",
+      "params": {
+        "from": "01:00",
+        "to": "06:00"
+      }
+    },
+    {
+      "id": "morning",
+      "type": "cond.time.window",
+      "params": {
+        "from": "01:00",
+        "to": "12:00"
+      }
+    },
+    {
+      "id": "notMorning",
+      "type": "cond.not"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 120,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "2"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "close",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrStop"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 300
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "rangeCap:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "range:width",
+      "to": "narrowEnough:a"
+    },
+    {
+      "from": "rangeCap:value",
+      "to": "narrowEnough:b"
+    },
+    {
+      "from": "morning:out",
+      "to": "notMorning:in"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "narrowEnough:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "entryWindow:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "notMorning:out",
+      "to": "close:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "narrowEnough",
+        "entryWindow",
+        "entryCore",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "morning",
+        "notMorning"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "close:done"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
