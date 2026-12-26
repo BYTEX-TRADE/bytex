@@ -1,0 +1,21 @@
+17:31:03.138 info: Bytex.Core.Engines.MarketDataService[0] Registered data client BITGET
+17:31:03.234 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client BITGET-SANDBOX for BITGET
+17:31:03.363 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+17:31:03.365 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+17:31:10.959 info: Bytex.Adapters.Bitget.BitgetDataClient[0] WebSocket connected to wss://ws.bitget.com/v2/ws/public
+17:31:10.961 info: Bytex.Core.Engines.MarketDataService[0] Data client BITGET connected
+17:31:10.992 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked BITGET for the book of bx-market:v2/BITGET/BTCUSDT: this node's paper venue matches against it
+17:31:11.009 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=BITGET-SANDBOX, type=Cash, base=None, balances=[100000.00000000 USDT, 1.00000000 BTC])
+17:31:11.017 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client BITGET-SANDBOX connected
+17:31:11.018 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance 437b92f888c24d509d4f67504dfa6a21)
+17:31:11.045 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+17:31:11.046 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+17:32:11.048 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 1375 processed, orders open 0, positions open 0, data 1367, events 1
+17:33:11.046 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 2787 processed, orders open 0, positions open 0, data 2778, events 1
+17:34:11.046 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 4200 processed, orders open 0, positions open 0, data 4190, events 1
+17:34:33.049 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+17:34:35.056 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Stopping tradingRuntime SANDBOX-001
+17:34:35.062 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 stopped
+17:34:35.063 warn: Bytex.Core.Engines.OrderCoordinator[0] Execution client BITGET-SANDBOX disconnected: disconnect requested
+17:34:35.136 warn: Bytex.Core.Engines.MarketDataService[0] Data client BITGET disconnected: disconnect requested
+17:34:35.137 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 stopped
