@@ -14,20 +14,15 @@ jobs:
           global-json-file: global.json
       - name: Explore CLI
         run: |
-          dotnet --version
-          ls -R .github/hackathon examples/community | head -100
-          cat examples/configs/backtest-document.json
-          dotnet run --project src/Bytex.Cli -- documents catalog > /tmp/catalog.json 2>/tmp/catalog.err || cat /tmp/catalog.err
+          cat .github/hackathon/README.md
+          ls .github/ISSUE_TEMPLATE
+          for f in .github/ISSUE_TEMPLATE/*; do echo "=== $f"; cat "$f"; done
+          dotnet run --project src/Bytex.Cli -- documents catalog > /tmp/catalog.json
           python3 - <<'PY'
           import json
           d=json.load(open('/tmp/catalog.json'))
-          print(type(d), list(d)[:10] if isinstance(d,dict) else len(d))
-          nodes=d.get('nodes') or d.get('nodeTypes') or d.get('catalog') or []
-          print('NODES', len(nodes))
-          for n in nodes:
-              t=n.get('type') or n.get('id') or n.get('name')
-              print(t, '| params:', [p.get('name') for p in n.get('parameters',[])], '| in:', [(p.get('name'),p.get('type')) for p in n.get('inputs',[])], '| out:', [(p.get('name'),p.get('type')) for p in n.get('outputs',[])])
+          for n in d['types']:
+              print(n.get('typeId'), '| params:', [(p.get('name'),p.get('type'),p.get('defaultValue')) for p in n.get('parameters',[])], '| in:', [(p.get('name'),p.get('type')) for p in n.get('inputs',[])], '| out:', [(p.get('name'),p.get('type')) for p in n.get('outputs',[])])
           PY
-          dotnet run --project src/Bytex.Cli -- data --help || true
-          dotnet run --project src/Bytex.Cli -- backtest --help || true
-          dotnet run --project src/Bytex.Cli -- documents validate --help || true
+          dotnet run --project src/Bytex.Cli -- catalog --help || true
+          dotnet run --project src/Bytex.Cli -- documents --help || true
