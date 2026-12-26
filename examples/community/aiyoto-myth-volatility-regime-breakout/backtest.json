@@ -1,0 +1,59 @@
+{
+  "engine": {
+    "runId": "aiyoto-myth-volatility-regime-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.VolatilityRegimeBreakout.VolatilityRegimeBreakoutStrategy",
+      "payload": {
+        "strategyId": "VolRegimeBreakout-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+        "fastVolPeriod": 14,
+        "slowVolPeriod": 48,
+        "breakoutPeriod": 20,
+        "trendEmaPeriod": 50,
+        "adxPeriod": 14,
+        "atrPeriod": 14,
+        "minAdx": 18,
+        "maxEntryVolRatio": 1.30,
+        "shockVolRatio": 1.75,
+        "maxEntryJumpShare": 0.40,
+        "shockJumpShare": 0.65,
+        "stopAtrMultiplier": 2.0,
+        "trailAtrMultiplier": 2.2,
+        "shockTrailAtrMultiplier": 1.0,
+        "riskPerTradeFraction": 0.015,
+        "maxPositionNotionalFraction": 0.45,
+        "targetBarVolatility": 0.010,
+        "cooldownBars": 6,
+        "maxDrawdownFraction": 0.15
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
