@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "profit44-keltner-aroon-pullback-2026",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner-Aroon Regime Pullback",
+      "payload": {
+        "documentPath": "./examples/community/profit44-keltner-aroon-pullback/strategy.json",
+        "strategyId": "KeltnerAroonPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
