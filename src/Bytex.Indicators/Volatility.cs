@@ -424,3 +424,95 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: how far price reached up and down from one bar to the next, against the true range it covered.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every bar after the first adds one transition: <c>|high - previous low|</c> to the positive movement,
+/// <c>|low - previous high|</c> to the negative movement and the true range to the distance. Each line is its movement
+/// divided by that distance, both summed over the last <c>period</c> transitions.
+/// </para>
+/// <para>
+/// A window whose true ranges are all zero has no distance to measure against, so both lines read zero and the
+/// indicator stays initialized. The next bar with a range is measured normally.
+/// </para>
+/// </remarks>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _positive;
+    private readonly RollingWindow _negative;
+    private readonly RollingWindow _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _positive = new RollingWindow(period);
+        _negative = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>VI+. Above <see cref="Minus"/> when price reached further up than down.</summary>
+    public decimal Plus { get; private set; }
+
+    /// <summary>VI-. Above <see cref="Plus"/> when price reached further down than up.</summary>
+    public decimal Minus { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (HasInputs)
+        {
+            _positive.Add(Math.Abs(high - _lastLow));
+            _negative.Add(Math.Abs(low - _lastHigh));
+            _trueRange.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+
+            decimal distance = _trueRange.Sum;
+            Plus = distance == 0m ? 0m : _positive.Sum / distance;
+            Minus = distance == 0m ? 0m : _negative.Sum / distance;
+            IsInitialized = _trueRange.IsFull;
+        }
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        HasInputs = true;
+    }
+
+    /// <summary>Refused: see <see cref="UpdateRaw"/>.</summary>
+    public override void Update(QuoteTick tick) => throw NeedsBars();
+
+    /// <summary>Refused: see <see cref="UpdateRaw"/>.</summary>
+    public override void Update(TradeTick tick) => throw NeedsBars();
+
+    /// <summary>
+    /// Refused. With one price for high, low and close, both movements equal the true range, so both lines would read
+    /// one whichever way price went.
+    /// </summary>
+    public override void UpdateRaw(decimal value) => throw NeedsBars();
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positive.Clear();
+        _negative.Clear();
+        _trueRange.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Plus = Minus = 0m;
+    }
+
+    private static NotSupportedException NeedsBars() =>
+        new("The vortex indicator compares a bar's high and low with the bar before it, so it needs bars. A single price gives both lines the same value.");
+}
