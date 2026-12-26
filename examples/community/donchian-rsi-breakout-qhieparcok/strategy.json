@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "name": "Donchian 40 breakout with RSI 55-75 filter (qhieparcok)",
+  "description": "Long-only Donchian 40 breakout filtered by RSI(14) between 55 and 75, with Donchian 20 lower-band and RSI below 45 exits.",
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "venue": "SIM", "symbol": "BTCUSDT", "interval": "1m" } },
+    { "id": "channel40", "type": "ind.donchian", "params": { "period": 40 } },
+    { "id": "channel20", "type": "ind.donchian", "params": { "period": 20 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross_above" },
+    { "id": "rsi_min", "type": "cond.compare", "params": { "op": "gte", "value": 55 } },
+    { "id": "rsi_max", "type": "cond.compare", "params": { "op": "lte", "value": 75 } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "exit_band", "type": "cond.cross_below" },
+    { "id": "rsi_exit", "type": "cond.compare", "params": { "op": "lt", "value": 45 } },
+    { "id": "buy", "type": "action.market_order", "params": { "side": "Buy", "quantity": 0.01 } },
+    { "id": "sell_band", "type": "action.market_order", "params": { "side": "Sell", "quantity": 0.01 } },
+    { "id": "sell_rsi", "type": "action.market_order", "params": { "side": "Sell", "quantity": 0.01 } }
+  ],
+  "edges": [
+    { "from": "bars:bar", "to": "channel40:bar" },
+    { "from": "bars:bar", "to": "channel20:bar" },
+    { "from": "bars:bar", "to": "rsi:bar" },
+    { "from": "bars:close", "to": "breakout:a" },
+    { "from": "channel40:upper", "to": "breakout:b" },
+    { "from": "rsi:value", "to": "rsi_min:a" },
+    { "from": "rsi:value", "to": "rsi_max:a" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "rsi_min:out", "to": "entry:b" },
+    { "from": "rsi_max:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "bars:close", "to": "exit_band:a" },
+    { "from": "channel20:lower", "to": "exit_band:b" },
+    { "from": "exit_band:out", "to": "sell_band:trigger" },
+    { "from": "rsi:value", "to": "rsi_exit:a" },
+    { "from": "rsi_exit:out", "to": "sell_rsi:trigger" }
+  ]
+}
