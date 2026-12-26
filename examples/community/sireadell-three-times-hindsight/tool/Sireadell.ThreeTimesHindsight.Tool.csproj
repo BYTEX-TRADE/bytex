@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Sireadell.ThreeTimesHindsight.Tool</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The strategy leaves the engine out of its own output; this program needs it, and gets it from here. -->
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <ProjectReference Include="../strategy/Sireadell.ThreeTimesHindsight.csproj" />
+  </ItemGroup>
+
+</Project>
