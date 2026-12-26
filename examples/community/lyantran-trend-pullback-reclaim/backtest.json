@@ -18,7 +18,7 @@
     {
       "catalogPath": "./catalog",
       "dataKind": "bars",
-      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/minute/15/last/provider"
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/minute/60/last/provider"
     }
   ],
   "strategies": [

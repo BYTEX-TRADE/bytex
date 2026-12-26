@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "lyantran-trend-pullback-reclaim",
   "name": "Trend pullback reclaim (lyantran)",
-  "description": "Long-only 15-minute BTC strategy. It waits for a pullback inside an established uptrend (21-period EMA above 89-period EMA), then enters only when the 8-period EMA reclaims the 21-period EMA from below, so entries follow resumed momentum rather than chasing the first dip. It exits when the 8-period EMA crosses back below the 21-period EMA, with a fixed percentage stop-loss and take-profit as independent risk guards.",
+  "description": "Long-only 1-hour BTC strategy. It waits for a pullback inside an established uptrend (21-period EMA above 89-period EMA), then enters only when the 8-period EMA reclaims the 21-period EMA from below, so entries follow resumed momentum rather than chasing the first dip. It exits when the 8-period EMA crosses back below the 21-period EMA, with a fixed percentage stop-loss and take-profit as independent risk guards.",
   "metadata": {
     "tags": [
       "trend",
@@ -25,7 +25,7 @@
     {
       "ref": "main",
       "instrument": "primary",
-      "step": 15,
+      "step": 60,
       "aggregation": "minute",
       "priceType": "last",
       "source": "provider"
@@ -163,12 +163,12 @@
           "anchor": "entry",
           "offset": {
             "unit": "percent",
-            "value": 2.5
+            "value": 3.0
           }
         },
         "target": {
           "unit": "percent",
-          "value": 6.0
+          "value": 9.0
         },
         "trail": {
           "enabled": false,
