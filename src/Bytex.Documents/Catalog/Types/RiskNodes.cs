@@ -184,6 +184,7 @@ internal static class RiskNodes
         private bool _pendingClosed;
         private bool _trailing;
         private bool _timeStopSent;
+        private decimal _timeStopSize;
         private decimal? _atr;
         private decimal? _stopLevel;
         private decimal? _targetLevel;
@@ -204,6 +205,10 @@ internal static class RiskNodes
             else if (e is PositionChanged change && change.PositionId == _managed &&
                 Services.Cache.Position(change.PositionId) is { IsOpen: true } position)
             {
+                // The rest of an entry can fill after the time stop asked for the close, which only covered what was there.
+                _timeStopSent &= position.Quantity.Value <= _timeStopSize;
+                _timeStopSize = position.Quantity.Value;
+
                 // A scale-in and an exit can trade before another frame arrives. Amend on the fill,
                 // and cover a residual immediately if the old exit won the race with its amendment.
                 AdjustProtection(RequireInstrument(), position);
@@ -678,15 +683,21 @@ internal static class RiskNodes
             }
         }
 
+        private bool IsClosing(Instrument instrument) =>
+            Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
+                .Concat(Services.Cache.OrdersInflight(marketKey: instrument.Id, strategyId: Services.StrategyId))
+                .Any(o => o.IsReduceOnly && o.Type == OrderType.Market);
+
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
             AdjustProtection(instrument, position);
             int timeStop = P.Int("timeStopBars", 0);
             if (timeStop > 0 && ctx.Index - _openedAt >= timeStop)
             {
-                if (!_timeStopSent)
+                if (!_timeStopSent && !IsClosing(instrument))
                 {
                     _timeStopSent = true;
+                    _timeStopSize = position.Quantity.Value;
                     Services.CloseAllPositions(instrument.Id);
                     ctx.Emit("exit", $"time stop after {timeStop} bars");
                 }

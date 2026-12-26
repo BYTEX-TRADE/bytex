@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Tests;
@@ -50,6 +51,31 @@ public sealed class ExitBoundaryTests
         h.Eval(exit, 4);
         Assert.Equal(1, h.CloseRequests);
         Assert.Empty(h.Canceled);
+    }
+
+    // 3 of an entry for 5 had filled when the time stop closed "the position". The other 2 filled behind it, and stayed open.
+    [Fact]
+    public void A_time_stop_also_closes_what_fills_after_it()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(3m, 100m);
+        var exit = h.Create("risk.exit", new { timeStopBars = 2 });
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        var close = h.OrderFactory.Market(h.Market.Id, OrderSide.Sell, h.Market.MakeQuantity(3m), reduceOnly: true);
+        h.OnClose = () => h.SubmitOrder(close);
+        h.Eval(exit, 3);
+        Assert.Equal(1, h.CloseRequests);
+
+        h.Change(position, 2m, 100m, exit);
+        h.OnClose = null;
+        h.Eval(exit, 4);
+        Assert.Equal(1, h.CloseRequests);
+
+        h.Execute(exit, close, 3m, 100m);
+        h.Change(position, -3m, 100m, exit);
+        h.Eval(exit, 5);
+        h.Eval(exit, 6);
+        Assert.Equal(2, h.CloseRequests);
     }
 
     [Fact]
