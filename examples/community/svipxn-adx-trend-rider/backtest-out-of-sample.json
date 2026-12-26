@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "adx-ema-trend-btcusdt-4h-out-of-sample",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ADX-gated dual-EMA trend rider (BTC/USDT 4h)",
+      "payload": {
+        "documentPath": "./examples/community/svipxn-adx-trend-rider/strategy.json",
+        "strategyId": "AdxEmaTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports",
+  "start": "2024-07-01T00:00:00Z",
+  "end": "2026-12-26T00:00:00Z"
+}
