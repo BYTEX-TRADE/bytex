@@ -187,6 +187,112 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman adaptive moving average. The smoothing constant follows the efficiency ratio of the last
+/// <see cref="MovingAverage.Period"/> moves: a clean trend adapts at the fast rate, a noisy or flat
+/// path at the slow one. The first <see cref="MovingAverage.Period"/> inputs seed the value with their
+/// simple average; the first adaptive value, and <see cref="Indicator.IsInitialized"/>, arrive on the
+/// next input, the first one with a full efficiency window behind it.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    /// <summary>The fast smoothing period Kaufman conventionally pairs with a ten-bar efficiency window.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow smoothing period Kaufman conventionally pairs with a ten-bar efficiency window.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+    private readonly decimal[] _prices;
+    private readonly decimal[] _changes;
+    private int _priceHead;
+    private int _changeHead;
+    private int _changeCount;
+    private decimal _seedSum;
+    private decimal _sumAbsChanges;
+    private decimal _last;
+
+    public KaufmanAdaptiveMovingAverage(int period = 10, int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod, PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod >= slowPeriod)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fastPeriod), fastPeriod, "The fast period must be shorter than the slow period.");
+        }
+
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastAlpha = 2m / (fastPeriod + 1m);
+        _slowAlpha = 2m / (slowPeriod + 1m);
+        _prices = new decimal[period + 1];
+        _changes = new decimal[period];
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    /// <summary>The efficiency ratio behind the latest adaptive value, 0 for a flat path and 1 for a clean trend.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (HasInputs)
+        {
+            decimal change = Math.Abs(value - _last);
+            if (_changeCount == Period)
+            {
+                _sumAbsChanges -= _changes[_changeHead];
+            }
+            else
+            {
+                _changeCount++;
+            }
+
+            _changes[_changeHead] = change;
+            _changeHead = (_changeHead + 1) % Period;
+            _sumAbsChanges += change;
+        }
+
+        _last = value;
+        _prices[_priceHead] = value;
+        _priceHead = (_priceHead + 1) % _prices.Length;
+        HasInputs = true;
+        Count++;
+
+        if (Count <= Period)
+        {
+            _seedSum += value;
+            Value = _seedSum / Count;
+            return;
+        }
+
+        // The ring holds the last Period + 1 prices; the oldest of them is the one Period bars back.
+        decimal netChange = Math.Abs(value - _prices[_priceHead]);
+        EfficiencyRatio = _sumAbsChanges == 0m ? 0m : netChange / _sumAbsChanges;
+        decimal smoothing = EfficiencyRatio * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        Value += smoothing * smoothing * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_prices);
+        Array.Clear(_changes);
+        _priceHead = 0;
+        _changeHead = 0;
+        _changeCount = 0;
+        _seedSum = 0m;
+        _sumAbsChanges = 0m;
+        _last = 0m;
+        EfficiencyRatio = 0m;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
