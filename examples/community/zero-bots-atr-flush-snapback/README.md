@@ -154,9 +154,23 @@ not: dropping it would have earned more. This was measured after the parameters
 were frozen, so the submitted document is unchanged. Switching now would mean
 choosing rules on the held-out years.
 
+Order of prices inside a bar, BTCUSDT. A 4-hour bar does not say whether the high
+or the low came first, so the run was repeated under each assumption the Engine
+offers in `barExecution`:
+
+| `barExecution` | Return | 2024 on | Max drawdown | Positions |
+| --- | --- | --- | --- | --- |
+| `ohlcPath` (submitted) | +50.79 % | +2.79 % | 10.84 % | 89 |
+| `highFirst` | +50.79 % | +2.79 % | 10.84 % | 89 |
+| `lowFirst` | +50.79 % | +2.79 % | 10.84 % | 89 |
+| `tickSizePath` | +50.79 % | +2.79 % | 10.84 % | 89 |
+
+The result does not rest on that assumption. With one stop and no profit target,
+no bar holds two exits that could be hit in a different order.
+
 ## Limits
 
 - 89 trades is a small sample, and most of the BTC gain came in 2020 and 2023.
-- A 4-hour bar hides the order of prices inside it. The Engine assumes a path.
+- A 4-hour bar hides price gaps and thin moments inside it, and fills there could be worse.
 - No slippage model beyond the Engine's bar fills. The strategy has not run in a sandbox or live.
 - Spot, long only. In a long fall it stays out or takes small losses.
