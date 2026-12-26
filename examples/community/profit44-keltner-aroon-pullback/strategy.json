@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "profit44-keltner-aroon-pullback",
   "name": "Keltner-Aroon Regime Pullback",
-  "description": "Long-only hourly trend-pullback strategy for ETHUSDT on Binance. Combines a 200-hour EMA macro trend filter, Aroon regime confirmation, and positive Linear Regression slope to stay flat during bear trends, then enters when price reclaims the Keltner Channel midline with a non-stretched Z-score. Protected by an ATR-anchored stop, 3.0R target, breakeven trail after 1.2R, 72-hour time stop, post-close cooldown, and daily loss circuit breaker.",
+  "description": "Long-only hourly trend-pullback strategy for ETHUSDT on Binance. Combines a 200-hour EMA macro trend filter, Aroon regime confirmation, and positive Linear Regression slope to stay flat during bear trends, then enters when price reclaims the Keltner Channel midline with a non-stretched Z-score. Sized so that 1% of the balance is lost if the 2.5 ATR stop is hit, and protected by an ATR-anchored stop, 3.0R target, breakeven trail after 1.2R, 72-hour time stop, post-close cooldown, and daily loss circuit breaker.",
   "metadata": {
     "tags": [
       "keltner",
@@ -376,6 +376,23 @@
       "params": {
         "op": "gt"
       }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrStopMult"
+        }
+      }
+    },
+    {
+      "id": "sizingStop",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
     }
   ],
   "edges": [
@@ -464,7 +481,7 @@
       "to": "buy:trigger"
     },
     {
-      "from": "keltner:lower",
+      "from": "sizingStop:value",
       "to": "buy:stop"
     },
     {
@@ -494,6 +511,18 @@
     {
       "from": "aboveMacro:out",
       "to": "entry:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "sizingStop:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "sizingStop:b"
     }
   ]
 }

@@ -22,7 +22,7 @@ Trend-pullback strategies often suffer severe whipsaw losses when a market trans
 
 ## Position Sizing & Risk Rules
 
-- **Sizing:** `riskPercent = 1.0%` of account equity per trade (`onlyWhenFlat: true`).
+- **Sizing:** `riskPercent = 1.0%` of the free quote balance per trade (`onlyWhenFlat: true`). The sizing stop wired into `act.order` is `close - atrStopMult x ATR(14)`, the same 2.5xATR distance that `risk.exit` places from the fill, so a full stop-out loses about 1% of the balance before fees. The first entry (2026-01-17) is the exception: the uncapped 1% size exceeded the cash balance, so the order was capped at what the account could buy.
 - **Protective Stop (`risk.exit`):** Anchored to entry minus `2.5 × ATR(14)`.
 - **Profit Target:** `3.0R` reward-to-risk limit order.
 - **Trailing Stop:** Automatically moves stop to breakeven (`0R`) once unrealized profit reaches `+1.2R`.
@@ -107,14 +107,18 @@ Over the 11-month window (`2026-01-01` to `2026-11-30`), ETHUSDT spot declined *
 | Total Orders | 28 | orders |
 | Closed Positions | 9 (0 open) | positions |
 | Starting Balance | 100,000.00 | USDT |
-| Final Account Value | 90,844.96 | USDT |
-| Net Realized PnL | -9,155.04 (-9.16%) | USDT |
-| Total Commissions | 1,343.33 | USDT |
-| Maximum Drawdown | 10,597.08 (10.45%) | USDT |
+| Final Account Value | 93,873.23 | USDT |
+| Net Realized PnL | -6,126.77 (-6.13%) | USDT |
+| Total Commissions | 988.04 | USDT |
+| Maximum Drawdown | 7,568.81 (7.46%) | USDT |
 | Win Rate | 11.11% (1 winner, 8 losers) | % |
-| Largest Winner | +2,136.52 | USDT |
-| Largest Loser | -1,803.25 | USDT |
-| Sharpe Ratio | -1.96 | ratio |
+| Largest Winner | +1,648.52 | USDT |
+| Largest Loser | -1,113.36 | USDT |
+| Sharpe Ratio | -1.90 | ratio |
 | Benchmark (ETHUSDT Buy & Hold) | -44.11% | % |
 
 Rerunning the backtest produces identical figures across all metrics (`endingBalance`, `totalOrders`, `totalPositions`, `maxDrawdown`, and `trades`).
+
+### Engine 1.0.1 rerun
+
+`result.json` was produced on the pinned commit `a0e400c`. Current upstream `main` (`0cc833d`, Engine 1.0.1) fills candle-close market orders with an adverse half-range estimate, so the same files do not reproduce the pinned figures. On `0cc833d` the same strategy, config and catalog give 28 orders, 9 closed positions, ending balance **93,437.91 USDT** (-6.56%), fees 985.79 USDT, max drawdown 8,004.12 USDT (7.89%), Sharpe -2.21. Entry timestamps are unchanged; fill prices differ.
