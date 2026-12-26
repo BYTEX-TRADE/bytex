@@ -187,6 +187,150 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman's adaptive moving average: an exponential average whose smoothing constant is earned by the efficiency
+/// ratio of the lookback and squared, so that a noisy market decays towards the slow constant and a clean trend
+/// accelerates towards the fast one.
+///
+/// <para>
+/// Efficiency is the net move |close[i] - close[i - period]| divided by the distance travelled,
+/// the sum of |close[k] - close[k - 1]| over the same <c>period</c> steps. A path of zero length carries no
+/// direction, so its efficiency reads as 0 (the TA-Lib convention) and the average holds its value under the squared
+/// slow constant. The ratio is capped at 1, its bound by the triangle inequality, so decimal rounding can never lift
+/// the constant past the fast one.
+/// </para>
+///
+/// <para>
+/// The first <c>period</c> prices seed the average with their mean; <see cref="Indicator.IsInitialized"/> turns on with the
+/// next price, the first one that has a full lookback of moves behind it. <see cref="FastSc"/> and
+/// <see cref="SlowSc"/> are the fast and slow EMA constants 2 / (period + 1) before the interpolation.
+/// </para>
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The lookback this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _prices;
+    private readonly RollingWindow _path;
+    private decimal _previous;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"KAMA({period},{fastPeriod},{slowPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        FastSc = 2m / (fastPeriod + 1m);
+        SlowSc = 2m / (slowPeriod + 1m);
+        _prices = new RollingWindow(period);
+        _path = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    /// <summary>The fast EMA constant, 2 / (fastPeriod + 1), before the efficiency interpolation.</summary>
+    public decimal FastSc { get; }
+
+    /// <summary>The slow EMA constant, 2 / (slowPeriod + 1), before the efficiency interpolation.</summary>
+    public decimal SlowSc { get; }
+
+    /// <summary>The adaptive moving average; zero until the seed window has been seen.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>Prices received so far.</summary>
+    public int Count { get; private set; }
+
+    /// <summary>The efficiency ratio behind the latest value, from 0 (no net movement) to 1 (a straight line). Zero until <see cref="Indicator.IsInitialized"/>.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    /// <summary>The squared adaptive constant the latest value was moved by. Zero until <see cref="Indicator.IsInitialized"/>.</summary>
+    public decimal SmoothingConstant { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!HasInputs)
+        {
+            _previous = value;
+            _prices.Add(value);
+            HasInputs = true;
+            Count = 1;
+            if (Count == Period)
+            {
+                Value = _prices.Average;
+            }
+
+            return;
+        }
+
+        _path.Add(Math.Abs(value - _previous));
+        _previous = value;
+
+        if (Count < Period)
+        {
+            _prices.Add(value);
+            Count++;
+            if (Count == Period)
+            {
+                // Seed with the mean of the first window: the level the smoothing starts from before a full lookback of moves exists.
+                Value = _prices.Average;
+            }
+
+            return;
+        }
+
+        decimal change = value - _prices.Oldest;
+        decimal volatility = _path.Sum;
+        decimal efficiency = volatility == 0m ? 0m : Math.Abs(change) / volatility;
+        if (efficiency > 1m)
+        {
+            efficiency = 1m;
+        }
+
+        decimal constant = efficiency * (FastSc - SlowSc) + SlowSc;
+        constant *= constant;
+        EfficiencyRatio = efficiency;
+        SmoothingConstant = constant;
+        if (value != Value)
+        {
+            Value += constant * (value - Value);
+        }
+
+        _prices.Add(value);
+        Count++;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _path.Clear();
+        _previous = 0m;
+        Value = 0m;
+        Count = 0;
+        EfficiencyRatio = 0m;
+        SmoothingConstant = 0m;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator

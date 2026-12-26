@@ -362,6 +362,48 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Kaufman's adaptive moving average, recomputed from scratch for every index: the efficiency ratio of the last
+    /// <paramref name="period"/> moves weights the squared interpolation between the fast and slow EMA constants.
+    /// The first window is seeded with its mean, as the indicator's issue specifies; a price path of zero length has
+    /// efficiency 0. Entries before index <paramref name="period"/> are not defined.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period, int fast, int slow)
+    {
+        decimal?[] result = new decimal?[x.Count];
+        if (x.Count <= period)
+        {
+            return result;
+        }
+
+        decimal fastSc = 2m / (fast + 1m);
+        decimal slowSc = 2m / (slow + 1m);
+        decimal seed = 0m;
+        for (int j = 0; j < period; j++)
+        {
+            seed += x[j];
+        }
+
+        decimal kama = seed / period;
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal path = 0m;
+            for (int k = i - period + 1; k <= i; k++)
+            {
+                path += Math.Abs(x[k] - x[k - 1]);
+            }
+
+            decimal change = x[i] - x[i - period];
+            decimal efficiency = path == 0m ? 0m : Math.Abs(change) / path;
+            decimal constant = efficiency * (fastSc - slowSc) + slowSc;
+            constant *= constant;
+            kama += constant * (x[i] - kama);
+            result[i] = kama;
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

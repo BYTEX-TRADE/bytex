@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `KaufmanAdaptiveMovingAverage` (factory key `KAMA`): Kaufman's adaptive moving average over a decimal lookback, seeded with the mean of its first window and smoothing by the squared efficiency-ratio interpolation between the fast and slow EMA constants. Also available in `BuiltinIndicatorFactory` and the indicator guide.
+
 ## [1.0.1]
 
 ### Engine and SDK
