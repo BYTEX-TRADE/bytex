@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "cunong05-cloud-cci-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Cloud trend CCI pullback",
+      "payload": {
+        "documentPath": "examples/community/cunong05-cloud-cci-pullback/strategy.json",
+        "strategyId": "CloudCciPullback-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

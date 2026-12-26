@@ -1,0 +1,350 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cunong05-cloud-cci-pullback",
+  "name": "Cloud trend CCI pullback",
+  "description": "Long-only pullback strategy: only trades while price is above the Ichimoku cloud with conversion above base and ADX confirming a trend, enters when CCI recovers back above -100 after a dip, sizes by risk against a stop under the cloud bottom (offset by ATR), and protects the position with that stop, a 2.5R target and a breakeven trail after 1R.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "pullback",
+      "ichimoku",
+      "cci"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "cciPeriod",
+      "type": "int",
+      "label": "CCI period",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "cciTrigger",
+      "type": "decimal",
+      "label": "CCI recovery trigger",
+      "value": "-100",
+      "min": "-200",
+      "max": "0",
+      "step": "5"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "18",
+      "min": "0",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ichimoku",
+      "type": "ind.ichimoku",
+      "params": {
+        "conversion": 9,
+        "base": 26,
+        "spanB": 52
+      }
+    },
+    {
+      "id": "cci",
+      "type": "ind.cci",
+      "params": {
+        "period": {
+          "$param": "cciPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "cciZero",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "0"
+      }
+    },
+    {
+      "id": "cciLevel",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "cciTrigger"
+        }
+      }
+    },
+    {
+      "id": "aboveCloud",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "conversionAboveBase",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trendStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "cciRecovered",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ichimoku:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cci:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveCloud:a"
+    },
+    {
+      "from": "ichimoku:cloudTop",
+      "to": "aboveCloud:b"
+    },
+    {
+      "from": "ichimoku:conversion",
+      "to": "conversionAboveBase:a"
+    },
+    {
+      "from": "ichimoku:base",
+      "to": "conversionAboveBase:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "cci:value",
+      "to": "cciRecovered:value"
+    },
+    {
+      "from": "aboveCloud:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "conversionAboveBase:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cciRecovered:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "cci:value",
+      "to": "cciZero:a"
+    },
+    {
+      "from": "cciZero:value",
+      "to": "cciLevel:a"
+    },
+    {
+      "from": "cciLevel:value",
+      "to": "cciRecovered:reference"
+    },
+    {
+      "from": "ichimoku:cloudBottom",
+      "to": "buy:stop"
+    },
+    {
+      "from": "ichimoku:cloudBottom",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "aboveCloud",
+        "conversionAboveBase",
+        "trendStrong",
+        "cciRecovered",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
