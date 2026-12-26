@@ -130,7 +130,7 @@ public sealed record BacktestBatchRun
 
     public BacktestPeriod? Period { get; init; }
 
-    /// <summary>The swept values this run used, by path.</summary>
+    /// <summary>The swept values this run used, by path - qualified as <c>strategies[i].path</c> where the run has more than one strategy.</summary>
     public IReadOnlyDictionary<string, string> Parameters { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     /// <summary>What the run produced, or null when it failed.</summary>
@@ -294,7 +294,15 @@ public static class BacktestBatchPlanner
                     foreach ((int strategy, string path, string value) in combination)
                     {
                         run = WithStrategyValue(run, strategy, path, value);
-                        parameters[path] = value;
+
+                        // Keyed by path alone, two strategies sweeping the same path would overwrite each other in
+                        // the description while their payloads stayed correct - two different runs describing
+                        // identically. Qualify with the strategy index where there is more than one; a single
+                        // strategy keeps the plain path it has always printed.
+                        string key = batch.Run.Strategies.Count > 1
+                            ? $"strategies[{strategy.ToString(CultureInfo.InvariantCulture)}].{path}"
+                            : path;
+                        parameters[key] = value;
                     }
 
                     // Every run needs an id of its own: it is what its reports are written under, and two runs of one

@@ -366,6 +366,38 @@ public sealed class BacktestBatchTests : IDisposable
     }
 
     [Fact]
+    public void Two_strategies_sweeping_the_same_path_both_appear_in_the_description()
+    {
+        // The payloads were always right; the description keyed values by path alone, so the second
+        // strategy overwrote the first and two different runs described identically in the table.
+        BacktestRunConfig twoStrategies = Run() with
+        {
+            Strategies =
+            [
+                EmaCrossProvider.Definition(_spot.Id, Scripted.MinuteBars(_spot), 2m, "Ema-A"),
+                EmaCrossProvider.Definition(_spot.Id, Scripted.MinuteBars(_spot), 2m, "Ema-B"),
+            ],
+        };
+        BacktestBatchConfig batch = new()
+        {
+            Run = twoStrategies,
+            Sweeps =
+            [
+                new BacktestSweep { Path = "tradeSize", Values = ["1", "2"], Strategy = 0 },
+                new BacktestSweep { Path = "tradeSize", Values = ["3"], Strategy = 1 },
+            ],
+        };
+
+        IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> planned = BacktestBatchPlanner.Expand(batch);
+
+        Assert.Equal(2, planned.Count);
+        Assert.Equal("strategies[0].tradeSize=1; strategies[1].tradeSize=3", planned[0].Description.ParameterText);
+        Assert.Equal("strategies[0].tradeSize=2; strategies[1].tradeSize=3", planned[1].Description.ParameterText);
+        Assert.Equal(1m, planned[0].Run.Strategies[0].Payload.GetProperty("tradeSize").GetDecimal());
+        Assert.Equal(3m, planned[0].Run.Strategies[1].Payload.GetProperty("tradeSize").GetDecimal());
+    }
+
+    [Fact]
     public void A_set_of_one_value_and_a_sweep_of_one_value_describe_the_same_run()
     {
         // The two front doors have to lead to the same place, or a search would be reading figures produced by a
