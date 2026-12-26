@@ -524,7 +524,7 @@ public sealed class BybitDataClientTests
     {
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
-        await rig.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(_perp, depth: 50), CancellationToken.None);
         await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
         await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
         await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
@@ -578,6 +578,34 @@ public sealed class BybitDataClientTests
         var id = type == BybitProductType.Spot ? MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT") : _perp;
         await rig.RequestAsync(Commands.RequestTrades(id, limit: limit));
         Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo("/v5/market/recent-trade")).Query("limit"));
+    }
+
+    [Theory]
+    [InlineData(BybitProductType.Linear, 0, 1000)]
+    [InlineData(BybitProductType.Linear, 500, 1000)]
+    [InlineData(BybitProductType.Linear, 1000, 1000)]
+    [InlineData(BybitProductType.Linear, 200, 200)]
+    [InlineData(BybitProductType.Linear, 25, 50)]
+    [InlineData(BybitProductType.Spot, 0, 1000)]
+    [InlineData(BybitProductType.Spot, 300, 1000)]
+    [InlineData(BybitProductType.Option, 0, 100)]
+    public async Task A_book_subscription_is_served_by_the_shallowest_published_depth_that_covers_it(BybitProductType type, int requested, int expected)
+    {
+        // Bybit publishes orderbook.1/50/200/1000 on linear, inverse and spot, and 25/100 on options. A depth of zero
+        // asks for as much as the venue will give (SandboxExecutionClientConfig.BookDepth), so it gets the deepest.
+        const string option = "BTC-25JUN27-106000-P-USDT";
+        string symbol = type == BybitProductType.Option ? option : "BTCUSDT";
+        MarketKey id = type switch
+        {
+            BybitProductType.Spot => MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT"),
+            BybitProductType.Option => MarketKey.Parse("bx-market:v2/BYBIT/" + option),
+            _ => _perp,
+        };
+        await using Rig rig = await new Rig(type: type, instrumentsAtVenue: type == BybitProductType.Option ? BybitPayloads.OptionInstruments : null).ConnectAsync();
+
+        await rig.Client.SubscribeAsync(Commands.Book(id, requested), CancellationToken.None);
+
+        Assert.Equal($"subscribe orderbook.{expected}.{symbol}", await rig.NextControlMessageAsync());
     }
 
     [Fact]
