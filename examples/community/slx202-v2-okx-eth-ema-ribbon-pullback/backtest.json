@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "slx202-v2-okx-eth-ema-ribbon-pullback",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "probSlippage": 1,
+      "probFillOnLimit": 0,
+      "fillModelSeed": 101,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0008,
+        "taker": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "OKX ETH Ribbon Pullback and Breakeven Trail",
+      "payload": {
+        "documentPath": "./examples/community/slx202-v2-okx-eth-ema-ribbon-pullback/strategy.json",
+        "strategyId": "Ribbon-001"
+      }
+    }
+  ],
+  "start": 1704081600000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
