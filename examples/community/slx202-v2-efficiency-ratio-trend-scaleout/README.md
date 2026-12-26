@@ -5,7 +5,8 @@
 A one-day burst can come from a single candle. This strategy asks whether the
 longer path was already efficient before a short pause and whether the next
 burst has buying volume behind it. It trades only the renewed lead of the
-short horizon. The run made money before commissions and lost money after them.
+short horizon. The run gained 297.39750825 USDT after commissions. Doubling
+the modeled fees turned that gain into a loss.
 
 ## The signal
 
@@ -18,8 +19,8 @@ A flat path scores zero. The sign matters because the cash account only buys.
 | --- | --- |
 | Scan | Require 36-bar efficiency ≥ 15 for two consecutive closes. Arm when 6-bar efficiency falls to or below the 36-bar reading. |
 | Armed | Within six more bars, the 6-bar reading must cross above the 36-bar reading while the latter is still ≥ 15. Require positive three-bar OBV slope. Expire on lost efficiency or timeout. |
-| Full | At the first close at or above 1R, sell 33% of the position by market order. |
-| Reduced | At a subsequent close at or above 2R, sell 50% of the remaining quantity. |
+| Full | A close at or above 1R schedules a sale of 33% at the next close. |
+| Reduced | A close at or above 2R in this phase schedules a sale of half the remainder at the next close. |
 | Runner | Leave the residual to the protective stop or time limit. |
 | Cool | After any exit, wait two full bars before scanning again. |
 
@@ -38,14 +39,21 @@ A qualifying fill wins over an expiry on the sixth armed bar.
   of free USDT at that reference. Quantity rounds down to 0.00001 BTC.
   Price changes can overshoot the estimate. The largest entry cost 15,392.50312740 USDT before fees.
 - One position at a time. A reduce-only stop starts two prior ATRs below the
-  actual fill. R is the fill-to-stop distance after tick rounding. The two
-  `act.scaleOut` actions run in separate phases and advance on fills.
-  The stop resizes after each reduction. A jump through both thresholds
-  cannot execute both stages in one frame.
-- At 1R the stop can begin ratcheting to the close less 2.5 prior ATRs.
-  It never loosens. Close any remainder 42 bars after entry. Scale-outs use
-  the observed close against fixed R levels. Resting stops can execute inside
-  the bar before close evaluation.
+  actual fill. R stays fixed at the tick-rounded initial risk per BTC.
+- Each stage has its own one-bar `flow.delay`. Only the matching phase can
+  confirm or execute a reduction. The delays run every bar so unused signals
+  expire even after a phase change. A jump through both levels can schedule
+  only the first sale while the full position is held.
+- A signal at close t schedules an order for the next 4h close, even if price has
+  retreated. At t+1 the graph requires a managed position, unchanged size
+  since the signal and fewer than 42 bars since entry. A stop can fill
+  intrabar. Even a partial stop fill changes the size and blocks the sale.
+  The time stop closes the balance at bar 42. Both checks use `holdBars`.
+- The reduce-only market sells use `act.order` with immediate-or-cancel
+  instructions. Any unfilled quantity expires on that bar. Only a fill
+  advances the phase and resizes the stop to the remaining BTC. The first
+  sale fill enables a trail at the close less 2.5 prior ATRs. It can tighten
+  on that close and later closes, and resets when the position closes.
 - `risk.dailyLoss` blocks arming and entry when realized instrument P&L since
   UTC midnight reaches −250 USDT or worse. It leaves protective exits active.
   This guard cannot cap an individual loss or a mark-to-market drawdown.
@@ -60,19 +68,19 @@ A qualifying fill wins over an expiry on the sixth armed bar.
 | Measure | Result |
 | --- | ---: |
 | Input events processed | 4,386 |
-| Orders | 98 |
-| Fills | 91 |
-| Closed positions | 35 |
+| Orders | 97 |
+| Fills | 90 |
+| Closed positions | 34 |
 | Open positions / faulted strategies | 0 / 0 |
-| Winners / losers / breakeven | 16 / 19 / 0 |
+| Winners / losers / breakeven | 16 / 18 / 0 |
 | Initial balance (USDT) | 100,000 |
-| Final balance (USDT) | 99,626.83128855 |
-| Gross P&L before commissions (USDT) | 677.38701020 |
-| Commissions (USDT) | 1,050.55572165 |
-| Net P&L (USDT) | -373.16871145 |
-| Return | -0.37316871% |
-| Maximum drawdown (USDT) | 2,887.97663180 |
-| Maximum drawdown (%) | 2.856726963748765531442452700 |
+| Final balance (USDT) | 100,297.39750825 |
+| Gross P&L before commissions (USDT) | 1,318.54362370 |
+| Commissions (USDT) | 1,021.14611545 |
+| Net P&L (USDT) | +297.39750825 |
+| Return | +0.2973975082500% |
+| Maximum drawdown (USDT) | 2,823.98164244 |
+| Maximum drawdown (%) | 2.7664708105505273612492520400 |
 
 The USDT row includes commissions in net P&L. Gross adds them back once. Drawdown
 uses the Engine's marked equity at bar closes. Intrabar losses can be deeper.
@@ -81,13 +89,18 @@ The run disables forced end-of-test liquidation. All orders finished filled or c
 
 ## Reading the fills
 
-An independent replay of the rules identified 85 setups. Of those, 27 timed
-out, 23 lost the trend filter and 35 bought BTC. Twenty trades took neither
-partial exit, nine took only the first, and six took both. The 91 fills are
-35 buys, 15 first reductions, six second reductions and 35 final exits.
-The final exits split into 28 stops and seven time limits.
+An independent replay identified 85 setups. Of those, 26 timed out, 25 lost
+the trend filter and 34 bought BTC. Nineteen trades took neither partial
+exit, eight took only the first and seven took both. The 90 fills comprise
+34 buys, 15 first reductions, seven second reductions and 34 final exits.
+The final exits split into 27 stops and seven time limits.
 
-Closed-position P&L was +267.27596169 USDT in 2024 and −640.44467314 USDT
+All 22 reductions filled one bar after confirmation. Seven filled after
+the close had fallen back below the threshold. For example, BTC closed at
+49,917.80 on 2024-02-12 at 16:00 UTC, above the 49,667.61 first target.
+The 20:00 close was 49,532.03. Fill `T-4` sold 0.10365 BTC at 49,532.02.
+
+Closed-position P&L was +1,355.24267267 USDT in 2024 and −1,057.84516442 USDT
 in 2025. These are two slices of a single continuous run. The rules were
 not selected by optimizing those annual results.
 
@@ -97,10 +110,10 @@ not selected by optimizing those annual results.
   volume the sign of its close change, even on a very small uptick.
 - One bar of lag can miss most of the resumption. Taking profit twice can
   also cut exposure to the few moves that pay for many failed entries.
-- The 677.38701020 USDT gross profit did not cover the modeled fees. A real
-  spread, order latency and market impact can add further cost.
+- Commissions absorbed most of the gross gain. A real spread, order latency
+  and market impact can add further cost.
 - Stop gaps can exceed the daily threshold. There is no order book, partial
-  queue or exchange outage in this test. The 35 round trips are limited evidence.
+  queue or exchange outage in this test. The 34 round trips are limited evidence.
 
 ## Market and execution
 
@@ -108,7 +121,7 @@ not selected by optimizing those annual results.
 - 4,386 × 4h finalized bars. Opens span [2024-01-01 00:00, 2026-01-01 00:00) UTC.
   Each timestamp is the **exclusive** close boundary. The final close at 2026-01-01 00:00 UTC is included.
 - Fixed fee assumptions from the instrument snapshot, maker 10 bp and taker 10 bp on each fill,
-  in USDT. The run recorded 0 maker and 91 taker fills.
+  in USDT. The run recorded 0 maker and 90 taker fills.
   Live tiers, discounts and settlement currencies can differ. No rebates.
 - The simulated venue walks OHLC, nearer extreme first. Ordinary market orders pay one adverse tick
   (0.01 USDT). A resting stop trades at a continuous crossing or the opening price through a gap.
@@ -119,13 +132,13 @@ not selected by optimizing those annual results.
 
 ## Checks and sensitivity
 
-- Replaying only through 2025-01-01 00:00 UTC preserved all 48 fills and 2,195
+- Replaying only through 2025-01-01 00:00 UTC preserved all 47 fills and 2,195
   USDT equity observations strictly before that boundary. This checks for dependence on later data.
 - Reconstructing cash and signed inventory from the fills and marking at each close matched
   all 4,386 reported USDT equity points to the last reported decimal.
-- Forcing the high first gave -373.16871145 USDT net. Forcing the low first gave
-  -373.16871145 USDT net. Other intrabar paths remain possible.
-- Doubling both venue fee rates gave -1,423.72443309 USDT net across 91 fills.
+- The high-first and low-first runs each gave +297.39750825 USDT net.
+  Other intrabar paths remain possible.
+- Doubling both venue fee rates gave -723.74860720 USDT net across 90 fills.
   This is a separate cost sensitivity run with all strategy settings fixed.
 
 For each check, change just one field group in a separate copy of the config and rerun the backtest.
@@ -280,8 +293,8 @@ for key in ("endingBalance", "totalPnl", "totalCommissions", "maxDrawdown", "max
 
 The two local reports must match byte for byte after removing only `runStarted`,
 `runFinished` and `elapsedSeconds`. The Windows replay produced SHA-256
-`4703fc3f1be2133c5d817869d81b4f5b48c73081458666e70612908a6451e700` after that removal.
+`d03b2bd0f94ce61245f445686f2f091768ca863ad03d43a3752a76aa4d468c87` after that removal.
 The same bytes with LF line endings hash to
-`2d1e6a071663fc2418d6a58ef8764baad7221889f642605e9c18afd67b716f18`. The comparison with the submission
+`97cb91aec19673c984f804271f809ea07620e15cd7448e9e596a6195d70e42cf`. The comparison with the submission
 allows for the host line ending. A failed CSV hash can signal a revised exchange archive.
 Stop there and compare inputs before interpreting any difference in results.
