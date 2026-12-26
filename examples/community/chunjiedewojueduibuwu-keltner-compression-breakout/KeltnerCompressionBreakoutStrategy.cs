@@ -1,4 +1,5 @@
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -476,9 +477,24 @@ public sealed class KeltnerCompressionBreakout : Strategy<KeltnerCompressionBrea
             return;
         }
 
-        Quantity quantity = _instrument.MakeQuantity(_positionQuantity);
-        if (quantity.IsZero)
+        decimal sellable = _positionQuantity;
+        if (_instrument is CurrencyPair
+            && _instrument.BaseCurrency is { } baseCurrency
+            && Cache.AccountForVenue(Config.MarketKey.Venue) is CashAccount cash
+            && cash.BalanceFree(baseCurrency) is { } freeBase)
         {
+            sellable = Math.Min(sellable, Math.Max(0m, freeBase.Amount));
+        }
+
+        Quantity quantity = _instrument.MakeQuantity(sellable);
+        if (quantity.IsZero || (_instrument.MinQuantity is { } minQuantity && quantity.Value < minQuantity.Value))
+        {
+            // Clear unsellable base-currency fee dust so the exit latch does not retry indefinitely.
+            _positionQuantity = 0m;
+            _exitRequested = false;
+            _averageEntry = 0m;
+            _highestClose = 0m;
+            _trailingStop = 0m;
             return;
         }
 
