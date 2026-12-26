@@ -298,3 +298,70 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// TRIX: the one-bar percentage change of a triple exponential moving average.
+/// The triple smoothing filters out moves shorter than the period, so the
+/// oscillator only turns on a trend that survives three passes of averaging.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previous;
+    private bool _hasPrevious;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>One-bar percentage change of the triple-smoothed average.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The triple-smoothed average itself, for callers that plot it beside the oscillator.</summary>
+    public decimal Smoothed => _ema3.Value;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        HasInputs = true;
+
+        // A percentage change needs the previous smoothed value, and a previous
+        // value of zero has no percentage change to report.
+        Value = _hasPrevious && _previous != 0m
+            ? (_ema3.Value - _previous) / _previous * Scales.Percent
+            : 0m;
+        _previous = _ema3.Value;
+        _hasPrevious = true;
+
+        // Each EMA stage waits for its own period of inputs, so the textbook
+        // value exists only once the third stage has filled and one more bar
+        // has given it something to change from.
+        IsInitialized = _ema3.IsInitialized && _ema3.Count > Period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previous = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+}
