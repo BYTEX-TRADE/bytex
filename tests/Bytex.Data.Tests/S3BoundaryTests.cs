@@ -100,6 +100,21 @@ public sealed class S3BoundaryTests
         Assert.Equal(1, wire.Calls);
     }
 
+    [Fact]
+    public void Listings_accept_keys_in_the_requested_catalog_directory()
+    {
+        using Wire wire = new(_ => new StringContent("""
+            <ListBucketResult>
+                <Contents><Key>catalog/bars/valid.parquet</Key><Size>8</Size></Contents>
+            </ListBucketResult>
+            """));
+        using HttpClient client = new(wire);
+        using S3ObjectStore store = new(Config with { Prefix = "catalog" }, Credentials, client);
+
+        Assert.Equal("bars/valid.parquet", Assert.Single(store.List("bars")).Key);
+        Assert.Equal(1, wire.Calls);
+    }
+
     [Theory]
     [InlineData("other/bars/one.parquet")]
     [InlineData("catalog/bars-old/one.parquet")]
