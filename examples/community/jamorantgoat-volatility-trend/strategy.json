@@ -1,0 +1,493 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only trend following where volatility does three jobs: the Supertrend ATR band defines the regime and the protective stop level, the distance to that band sizes the position by fixed fractional risk, and an ATR-percent ceiling refuses entries during volatility blow-offs. An EMA level-and-slope filter keeps entries aligned with the slower trend, and the whole regime must persist for a confirmation window before buying, which is the anti-whipsaw device. Exits on a Supertrend flip or a close back below the EMA, whichever comes first, with an ATR trailing stop and a time stop as backstops.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "st:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "ema:value",
+      "to": "emaSlope:value"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrPct:b"
+    },
+    {
+      "from": "st:direction",
+      "to": "stBull:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "emaSlope:value",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volOk:a"
+    },
+    {
+      "from": "stBull:out",
+      "to": "regime:a"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "regime:b"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "regime:c"
+    },
+    {
+      "from": "volOk:out",
+      "to": "regime:d"
+    },
+    {
+      "from": "regime:out",
+      "to": "confirmed:in"
+    },
+    {
+      "from": "confirmed:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "st:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "st:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "st:direction",
+      "to": "stBear:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowEma:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "belowEma:b"
+    },
+    {
+      "from": "stBear:out",
+      "to": "trendBroken:a"
+    },
+    {
+      "from": "belowEma:out",
+      "to": "trendBroken:b"
+    },
+    {
+      "from": "trendBroken:out",
+      "to": "exit:trigger"
+    }
+  ],
+  "id": "jamorantgoat-volatility-trend",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "volatility",
+      "supertrend",
+      "atr",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Volatility-adaptive trend (Supertrend regime + EMA direction)",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "st",
+      "params": {
+        "multiplier": {
+          "$param": "stMult"
+        },
+        "period": {
+          "$param": "stPeriod"
+        }
+      },
+      "type": "ind.supertrend"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "emaSlope",
+      "params": {
+        "lookback": 10,
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrPct",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stBull",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveEma",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "slopeUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "atrPctCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "regime",
+      "type": "cond.all"
+    },
+    {
+      "id": "confirmed",
+      "params": {
+        "bars": {
+          "$param": "confirmBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "40",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "stBear",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "belowEma",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendBroken",
+      "type": "cond.any"
+    },
+    {
+      "id": "exit",
+      "type": "act.close"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Supertrend ATR period (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "stPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    },
+    {
+      "label": "Supertrend band width (x ATR)",
+      "max": "8",
+      "min": "1",
+      "name": "stMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "5"
+    },
+    {
+      "label": "Trend EMA period (bars)",
+      "max": "500",
+      "min": "20",
+      "name": "emaPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "360"
+    },
+    {
+      "label": "Regime confirmation (bars)",
+      "max": "120",
+      "min": "1",
+      "name": "confirmBars",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Entry ATR ceiling (fraction of price)",
+      "max": "0.02",
+      "min": "0.0005",
+      "name": "atrPctCap",
+      "step": "0.0005",
+      "type": "decimal",
+      "value": "0.0035"
+    },
+    {
+      "label": "Risk per trade (% of balance to the stop)",
+      "max": "3",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Stop buffer below the band (x ATR)",
+      "max": "3",
+      "min": "0",
+      "name": "stopBufferAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Trailing stop distance after 1R (x ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "trailAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "3"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "1440",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "480"
+    },
+    {
+      "label": "Time stop (bars, 0 disables)",
+      "max": "20160",
+      "min": "0",
+      "name": "timeStopBars",
+      "step": "60",
+      "type": "int",
+      "value": "2880"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Waiting for a confirmed uptrend regime",
+      "nodes": [
+        "stBull",
+        "aboveEma",
+        "slopeUp",
+        "volOk",
+        "regime",
+        "confirmed",
+        "entryGate"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "stBear",
+        "belowEma",
+        "trendBroken"
+      ]
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    },
+    {
+      "from": "manage",
+      "on": "exit:filled",
+      "to": "entry"
+    }
+  ]
+}
