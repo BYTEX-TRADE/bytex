@@ -1,0 +1,1247 @@
+{
+  "simulator": "sim.py (local Python, NOT the Bytex engine)",
+  "data": "synthetic hourly bars, seed 20261226, 20000 bars, regime-switching random walk",
+  "starting_balance_usdt": 100000.0,
+  "ending_equity_usdt": 143248.33,
+  "net_pnl_usdt": 43248.33,
+  "closed_trades": 154,
+  "wins": 94,
+  "win_rate_pct": 61.0,
+  "max_drawdown_usdt": 6910.52,
+  "open_position_at_end": false,
+  "fees": "0.1% per side",
+  "trades": [
+    {
+      "entry_bar": 196,
+      "exit_bar": 250,
+      "entry": 69322.54,
+      "exit": 72095.44,
+      "reason": "target",
+      "pnl_usdt": 758.42
+    },
+    {
+      "entry_bar": 268,
+      "exit_bar": 299,
+      "entry": 71844.28,
+      "exit": 74718.06,
+      "reason": "target",
+      "pnl_usdt": 764.17
+    },
+    {
+      "entry_bar": 324,
+      "exit_bar": 365,
+      "entry": 75260.82,
+      "exit": 78271.25,
+      "reason": "target",
+      "pnl_usdt": 769.97
+    },
+    {
+      "entry_bar": 433,
+      "exit_bar": 474,
+      "entry": 80342.41,
+      "exit": 83556.1,
+      "reason": "target",
+      "pnl_usdt": 775.81
+    },
+    {
+      "entry_bar": 485,
+      "exit_bar": 524,
+      "entry": 82129.82,
+      "exit": 85415.01,
+      "reason": "target",
+      "pnl_usdt": 781.69
+    },
+    {
+      "entry_bar": 538,
+      "exit_bar": 574,
+      "entry": 85420.5,
+      "exit": 88837.32,
+      "reason": "target",
+      "pnl_usdt": 787.62
+    },
+    {
+      "entry_bar": 592,
+      "exit_bar": 622,
+      "entry": 89848.52,
+      "exit": 93442.47,
+      "reason": "target",
+      "pnl_usdt": 793.59
+    },
+    {
+      "entry_bar": 669,
+      "exit_bar": 679,
+      "entry": 98994.07,
+      "exit": 102953.83,
+      "reason": "target",
+      "pnl_usdt": 799.61
+    },
+    {
+      "entry_bar": 737,
+      "exit_bar": 768,
+      "entry": 105592.55,
+      "exit": 109816.26,
+      "reason": "target",
+      "pnl_usdt": 805.68
+    },
+    {
+      "entry_bar": 789,
+      "exit_bar": 876,
+      "entry": 110193.6,
+      "exit": 114601.35,
+      "reason": "target",
+      "pnl_usdt": 811.79
+    },
+    {
+      "entry_bar": 887,
+      "exit_bar": 891,
+      "entry": 113715.94,
+      "exit": 111441.62,
+      "reason": "stop",
+      "pnl_usdt": -473.65
+    },
+    {
+      "entry_bar": 896,
+      "exit_bar": 930,
+      "entry": 112866.37,
+      "exit": 117381.02,
+      "reason": "target",
+      "pnl_usdt": 814.35
+    },
+    {
+      "entry_bar": 949,
+      "exit_bar": 1027,
+      "entry": 114752.84,
+      "exit": 112457.79,
+      "reason": "stop",
+      "pnl_usdt": -475.15
+    },
+    {
+      "entry_bar": 1089,
+      "exit_bar": 1115,
+      "entry": 117552.39,
+      "exit": 122254.48,
+      "reason": "target",
+      "pnl_usdt": 816.92
+    },
+    {
+      "entry_bar": 1139,
+      "exit_bar": 1159,
+      "entry": 126637.33,
+      "exit": 131702.82,
+      "reason": "target",
+      "pnl_usdt": 823.12
+    },
+    {
+      "entry_bar": 1174,
+      "exit_bar": 1220,
+      "entry": 131348.8,
+      "exit": 136602.75,
+      "reason": "target",
+      "pnl_usdt": 829.36
+    },
+    {
+      "entry_bar": 1242,
+      "exit_bar": 1274,
+      "entry": 136358.36,
+      "exit": 141812.69,
+      "reason": "target",
+      "pnl_usdt": 835.65
+    },
+    {
+      "entry_bar": 1287,
+      "exit_bar": 1318,
+      "entry": 141102.56,
+      "exit": 146746.66,
+      "reason": "target",
+      "pnl_usdt": 841.99
+    },
+    {
+      "entry_bar": 1364,
+      "exit_bar": 1378,
+      "entry": 150877.16,
+      "exit": 147859.61,
+      "reason": "stop",
+      "pnl_usdt": -491.27
+    },
+    {
+      "entry_bar": 1391,
+      "exit_bar": 1421,
+      "entry": 148204.48,
+      "exit": 145240.39,
+      "reason": "stop",
+      "pnl_usdt": -489.11
+    },
+    {
+      "entry_bar": 1477,
+      "exit_bar": 1502,
+      "entry": 150630.68,
+      "exit": 156655.91,
+      "reason": "target",
+      "pnl_usdt": 840.94
+    },
+    {
+      "entry_bar": 1547,
+      "exit_bar": 1567,
+      "entry": 164475.65,
+      "exit": 171054.68,
+      "reason": "target",
+      "pnl_usdt": 847.32
+    },
+    {
+      "entry_bar": 1585,
+      "exit_bar": 1675,
+      "entry": 170627.62,
+      "exit": 177452.73,
+      "reason": "target",
+      "pnl_usdt": 853.75
+    },
+    {
+      "entry_bar": 1714,
+      "exit_bar": 1817,
+      "entry": 183865.72,
+      "exit": 180188.41,
+      "reason": "stop",
+      "pnl_usdt": -498.13
+    },
+    {
+      "entry_bar": 1851,
+      "exit_bar": 1956,
+      "entry": 187075.83,
+      "exit": 194558.86,
+      "reason": "target",
+      "pnl_usdt": 856.44
+    },
+    {
+      "entry_bar": 2029,
+      "exit_bar": 2092,
+      "entry": 199367.62,
+      "exit": 207342.33,
+      "reason": "target",
+      "pnl_usdt": 862.94
+    },
+    {
+      "entry_bar": 2096,
+      "exit_bar": 2106,
+      "entry": 204619.7,
+      "exit": 200527.31,
+      "reason": "stop",
+      "pnl_usdt": -503.49
+    },
+    {
+      "entry_bar": 2116,
+      "exit_bar": 2186,
+      "entry": 202101.82,
+      "exit": 198059.78,
+      "reason": "stop",
+      "pnl_usdt": -501.28
+    },
+    {
+      "entry_bar": 2283,
+      "exit_bar": 2403,
+      "entry": 194713.04,
+      "exit": 192600.87,
+      "reason": "time",
+      "pnl_usdt": -291.48
+    },
+    {
+      "entry_bar": 2732,
+      "exit_bar": 2746,
+      "entry": 178896.27,
+      "exit": 175318.34,
+      "reason": "stop",
+      "pnl_usdt": -497.8
+    },
+    {
+      "entry_bar": 2928,
+      "exit_bar": 2943,
+      "entry": 169392.79,
+      "exit": 166004.93,
+      "reason": "stop",
+      "pnl_usdt": -495.61
+    },
+    {
+      "entry_bar": 2995,
+      "exit_bar": 3084,
+      "entry": 168030.8,
+      "exit": 164670.19,
+      "reason": "stop",
+      "pnl_usdt": -493.44
+    },
+    {
+      "entry_bar": 3246,
+      "exit_bar": 3313,
+      "entry": 163751.25,
+      "exit": 170301.3,
+      "reason": "target",
+      "pnl_usdt": 848.38
+    },
+    {
+      "entry_bar": 3323,
+      "exit_bar": 3338,
+      "entry": 168895.54,
+      "exit": 165517.63,
+      "reason": "stop",
+      "pnl_usdt": -495.0
+    },
+    {
+      "entry_bar": 3350,
+      "exit_bar": 3442,
+      "entry": 166705.34,
+      "exit": 163371.23,
+      "reason": "stop",
+      "pnl_usdt": -492.82
+    },
+    {
+      "entry_bar": 3702,
+      "exit_bar": 3757,
+      "entry": 156311.57,
+      "exit": 153185.34,
+      "reason": "stop",
+      "pnl_usdt": -490.66
+    },
+    {
+      "entry_bar": 3833,
+      "exit_bar": 3871,
+      "entry": 155515.59,
+      "exit": 161736.22,
+      "reason": "target",
+      "pnl_usdt": 843.6
+    },
+    {
+      "entry_bar": 3882,
+      "exit_bar": 3984,
+      "entry": 160756.91,
+      "exit": 167187.18,
+      "reason": "target",
+      "pnl_usdt": 849.99
+    },
+    {
+      "entry_bar": 3996,
+      "exit_bar": 4044,
+      "entry": 167010.6,
+      "exit": 163670.39,
+      "reason": "stop",
+      "pnl_usdt": -495.94
+    },
+    {
+      "entry_bar": 4785,
+      "exit_bar": 4795,
+      "entry": 108541.63,
+      "exit": 106370.8,
+      "reason": "stop",
+      "pnl_usdt": -493.76
+    },
+    {
+      "entry_bar": 5333,
+      "exit_bar": 5342,
+      "entry": 72782.01,
+      "exit": 71326.37,
+      "reason": "stop",
+      "pnl_usdt": -491.59
+    },
+    {
+      "entry_bar": 5823,
+      "exit_bar": 5886,
+      "entry": 48775.06,
+      "exit": 47799.56,
+      "reason": "stop",
+      "pnl_usdt": -489.44
+    },
+    {
+      "entry_bar": 6078,
+      "exit_bar": 6198,
+      "entry": 46072.26,
+      "exit": 46194.29,
+      "reason": "time",
+      "pnl_usdt": 14.3
+    },
+    {
+      "entry_bar": 6259,
+      "exit_bar": 6379,
+      "entry": 47038.59,
+      "exit": 47687.5,
+      "reason": "time",
+      "pnl_usdt": 261.19
+    },
+    {
+      "entry_bar": 6384,
+      "exit_bar": 6504,
+      "entry": 47617.95,
+      "exit": 48205.54,
+      "reason": "time",
+      "pnl_usdt": 229.49
+    },
+    {
+      "entry_bar": 6600,
+      "exit_bar": 6646,
+      "entry": 47968.36,
+      "exit": 47008.99,
+      "reason": "stop",
+      "pnl_usdt": -489.5
+    },
+    {
+      "entry_bar": 6793,
+      "exit_bar": 6857,
+      "entry": 47666.79,
+      "exit": 49573.46,
+      "reason": "target",
+      "pnl_usdt": 841.61
+    },
+    {
+      "entry_bar": 6884,
+      "exit_bar": 7004,
+      "entry": 50062.19,
+      "exit": 51394.17,
+      "reason": "time",
+      "pnl_usdt": 549.09
+    },
+    {
+      "entry_bar": 7005,
+      "exit_bar": 7125,
+      "entry": 51587.68,
+      "exit": 52223.0,
+      "reason": "time",
+      "pnl_usdt": 231.27
+    },
+    {
+      "entry_bar": 7161,
+      "exit_bar": 7281,
+      "entry": 53025.33,
+      "exit": 54571.95,
+      "reason": "time",
+      "pnl_usdt": 610.47
+    },
+    {
+      "entry_bar": 7307,
+      "exit_bar": 7427,
+      "entry": 55106.31,
+      "exit": 56303.15,
+      "reason": "time",
+      "pnl_usdt": 445.48
+    },
+    {
+      "entry_bar": 7436,
+      "exit_bar": 7539,
+      "entry": 56205.5,
+      "exit": 58453.73,
+      "reason": "target",
+      "pnl_usdt": 861.92
+    },
+    {
+      "entry_bar": 7553,
+      "exit_bar": 7673,
+      "entry": 58306.15,
+      "exit": 59810.18,
+      "reason": "time",
+      "pnl_usdt": 543.8
+    },
+    {
+      "entry_bar": 7674,
+      "exit_bar": 7794,
+      "entry": 59880.3,
+      "exit": 60539.53,
+      "reason": "time",
+      "pnl_usdt": 206.82
+    },
+    {
+      "entry_bar": 7816,
+      "exit_bar": 7888,
+      "entry": 60335.09,
+      "exit": 62748.5,
+      "reason": "target",
+      "pnl_usdt": 874.15
+    },
+    {
+      "entry_bar": 7940,
+      "exit_bar": 7953,
+      "entry": 63457.94,
+      "exit": 62188.78,
+      "reason": "stop",
+      "pnl_usdt": -510.04
+    },
+    {
+      "entry_bar": 8008,
+      "exit_bar": 8037,
+      "entry": 64431.6,
+      "exit": 67008.86,
+      "reason": "target",
+      "pnl_usdt": 876.91
+    },
+    {
+      "entry_bar": 8041,
+      "exit_bar": 8064,
+      "entry": 66121.57,
+      "exit": 68766.43,
+      "reason": "target",
+      "pnl_usdt": 883.56
+    },
+    {
+      "entry_bar": 8157,
+      "exit_bar": 8185,
+      "entry": 69742.8,
+      "exit": 72532.51,
+      "reason": "target",
+      "pnl_usdt": 890.26
+    },
+    {
+      "entry_bar": 8210,
+      "exit_bar": 8248,
+      "entry": 74928.33,
+      "exit": 73429.76,
+      "reason": "stop",
+      "pnl_usdt": -519.44
+    },
+    {
+      "entry_bar": 8255,
+      "exit_bar": 8263,
+      "entry": 74119.49,
+      "exit": 72637.1,
+      "reason": "stop",
+      "pnl_usdt": -517.16
+    },
+    {
+      "entry_bar": 8305,
+      "exit_bar": 8335,
+      "entry": 74508.2,
+      "exit": 77488.53,
+      "reason": "target",
+      "pnl_usdt": 889.15
+    },
+    {
+      "entry_bar": 8347,
+      "exit_bar": 8365,
+      "entry": 76747.55,
+      "exit": 79817.46,
+      "reason": "target",
+      "pnl_usdt": 895.9
+    },
+    {
+      "entry_bar": 8427,
+      "exit_bar": 8464,
+      "entry": 84034.92,
+      "exit": 87396.32,
+      "reason": "target",
+      "pnl_usdt": 902.69
+    },
+    {
+      "entry_bar": 8509,
+      "exit_bar": 8588,
+      "entry": 89280.08,
+      "exit": 92851.28,
+      "reason": "target",
+      "pnl_usdt": 909.54
+    },
+    {
+      "entry_bar": 8604,
+      "exit_bar": 8633,
+      "entry": 93363.15,
+      "exit": 97097.68,
+      "reason": "target",
+      "pnl_usdt": 916.44
+    },
+    {
+      "entry_bar": 8657,
+      "exit_bar": 8692,
+      "entry": 97915.63,
+      "exit": 101832.26,
+      "reason": "target",
+      "pnl_usdt": 923.39
+    },
+    {
+      "entry_bar": 8726,
+      "exit_bar": 8738,
+      "entry": 106322.68,
+      "exit": 110575.59,
+      "reason": "target",
+      "pnl_usdt": 930.39
+    },
+    {
+      "entry_bar": 8805,
+      "exit_bar": 8838,
+      "entry": 111622.81,
+      "exit": 116087.72,
+      "reason": "target",
+      "pnl_usdt": 937.45
+    },
+    {
+      "entry_bar": 8858,
+      "exit_bar": 8886,
+      "entry": 116571.2,
+      "exit": 121234.05,
+      "reason": "target",
+      "pnl_usdt": 944.56
+    },
+    {
+      "entry_bar": 8911,
+      "exit_bar": 8942,
+      "entry": 121215.01,
+      "exit": 126063.61,
+      "reason": "target",
+      "pnl_usdt": 951.72
+    },
+    {
+      "entry_bar": 8949,
+      "exit_bar": 8971,
+      "entry": 125101.69,
+      "exit": 130105.75,
+      "reason": "target",
+      "pnl_usdt": 958.94
+    },
+    {
+      "entry_bar": 9031,
+      "exit_bar": 9050,
+      "entry": 137676.43,
+      "exit": 143183.49,
+      "reason": "target",
+      "pnl_usdt": 966.21
+    },
+    {
+      "entry_bar": 9095,
+      "exit_bar": 9104,
+      "entry": 149199.43,
+      "exit": 146215.44,
+      "reason": "stop",
+      "pnl_usdt": -563.75
+    },
+    {
+      "entry_bar": 9116,
+      "exit_bar": 9154,
+      "entry": 146848.43,
+      "exit": 143911.46,
+      "reason": "stop",
+      "pnl_usdt": -561.27
+    },
+    {
+      "entry_bar": 9157,
+      "exit_bar": 9186,
+      "entry": 145772.94,
+      "exit": 151603.86,
+      "reason": "target",
+      "pnl_usdt": 965.01
+    },
+    {
+      "entry_bar": 9208,
+      "exit_bar": 9292,
+      "entry": 152395.7,
+      "exit": 158491.53,
+      "reason": "target",
+      "pnl_usdt": 972.33
+    },
+    {
+      "entry_bar": 9322,
+      "exit_bar": 9326,
+      "entry": 159812.04,
+      "exit": 156615.8,
+      "reason": "stop",
+      "pnl_usdt": -567.32
+    },
+    {
+      "entry_bar": 9379,
+      "exit_bar": 9442,
+      "entry": 155348.07,
+      "exit": 152241.11,
+      "reason": "stop",
+      "pnl_usdt": -564.83
+    },
+    {
+      "entry_bar": 9494,
+      "exit_bar": 9563,
+      "entry": 160842.66,
+      "exit": 167276.37,
+      "reason": "target",
+      "pnl_usdt": 971.11
+    },
+    {
+      "entry_bar": 9608,
+      "exit_bar": 9644,
+      "entry": 172917.82,
+      "exit": 179834.53,
+      "reason": "target",
+      "pnl_usdt": 978.48
+    },
+    {
+      "entry_bar": 9651,
+      "exit_bar": 9667,
+      "entry": 178286.17,
+      "exit": 174720.45,
+      "reason": "stop",
+      "pnl_usdt": -570.91
+    },
+    {
+      "entry_bar": 9677,
+      "exit_bar": 9766,
+      "entry": 175625.41,
+      "exit": 182650.42,
+      "reason": "target",
+      "pnl_usdt": 981.57
+    },
+    {
+      "entry_bar": 9837,
+      "exit_bar": 9911,
+      "entry": 198507.91,
+      "exit": 206448.23,
+      "reason": "target",
+      "pnl_usdt": 989.01
+    },
+    {
+      "entry_bar": 10022,
+      "exit_bar": 10049,
+      "entry": 227910.83,
+      "exit": 223352.62,
+      "reason": "stop",
+      "pnl_usdt": -577.05
+    },
+    {
+      "entry_bar": 10112,
+      "exit_bar": 10183,
+      "entry": 221432.47,
+      "exit": 217003.82,
+      "reason": "stop",
+      "pnl_usdt": -574.52
+    },
+    {
+      "entry_bar": 10686,
+      "exit_bar": 10738,
+      "entry": 187760.47,
+      "exit": 184005.26,
+      "reason": "stop",
+      "pnl_usdt": -572.0
+    },
+    {
+      "entry_bar": 11014,
+      "exit_bar": 11119,
+      "entry": 168486.33,
+      "exit": 175225.78,
+      "reason": "target",
+      "pnl_usdt": 983.44
+    },
+    {
+      "entry_bar": 11132,
+      "exit_bar": 11252,
+      "entry": 173404.88,
+      "exit": 172335.01,
+      "reason": "time",
+      "pnl_usdt": -213.13
+    },
+    {
+      "entry_bar": 11286,
+      "exit_bar": 11311,
+      "entry": 175131.84,
+      "exit": 171629.2,
+      "reason": "stop",
+      "pnl_usdt": -572.87
+    },
+    {
+      "entry_bar": 11482,
+      "exit_bar": 11503,
+      "entry": 166802.37,
+      "exit": 163466.32,
+      "reason": "stop",
+      "pnl_usdt": -570.35
+    },
+    {
+      "entry_bar": 11587,
+      "exit_bar": 11678,
+      "entry": 165993.37,
+      "exit": 162673.5,
+      "reason": "stop",
+      "pnl_usdt": -567.85
+    },
+    {
+      "entry_bar": 11923,
+      "exit_bar": 11981,
+      "entry": 160293.06,
+      "exit": 157087.2,
+      "reason": "stop",
+      "pnl_usdt": -565.35
+    },
+    {
+      "entry_bar": 12102,
+      "exit_bar": 12215,
+      "entry": 157838.29,
+      "exit": 154681.52,
+      "reason": "stop",
+      "pnl_usdt": -562.87
+    },
+    {
+      "entry_bar": 12626,
+      "exit_bar": 12665,
+      "entry": 124713.33,
+      "exit": 122219.06,
+      "reason": "stop",
+      "pnl_usdt": -560.4
+    },
+    {
+      "entry_bar": 12729,
+      "exit_bar": 12737,
+      "entry": 123093.3,
+      "exit": 120631.43,
+      "reason": "stop",
+      "pnl_usdt": -557.94
+    },
+    {
+      "entry_bar": 12971,
+      "exit_bar": 13001,
+      "entry": 115103.64,
+      "exit": 112801.56,
+      "reason": "stop",
+      "pnl_usdt": -555.49
+    },
+    {
+      "entry_bar": 13040,
+      "exit_bar": 13062,
+      "entry": 115041.23,
+      "exit": 112740.4,
+      "reason": "stop",
+      "pnl_usdt": -553.05
+    },
+    {
+      "entry_bar": 13576,
+      "exit_bar": 13582,
+      "entry": 96014.29,
+      "exit": 94094.01,
+      "reason": "stop",
+      "pnl_usdt": -550.62
+    },
+    {
+      "entry_bar": 13638,
+      "exit_bar": 13647,
+      "entry": 94790.53,
+      "exit": 98582.15,
+      "reason": "target",
+      "pnl_usdt": 946.69
+    },
+    {
+      "entry_bar": 13665,
+      "exit_bar": 13692,
+      "entry": 98546.35,
+      "exit": 96575.42,
+      "reason": "stop",
+      "pnl_usdt": -552.36
+    },
+    {
+      "entry_bar": 13967,
+      "exit_bar": 13985,
+      "entry": 85604.11,
+      "exit": 83892.03,
+      "reason": "stop",
+      "pnl_usdt": -549.93
+    },
+    {
+      "entry_bar": 14012,
+      "exit_bar": 14132,
+      "entry": 85955.85,
+      "exit": 86410.11,
+      "reason": "time",
+      "pnl_usdt": 81.66
+    },
+    {
+      "entry_bar": 14135,
+      "exit_bar": 14225,
+      "entry": 86621.72,
+      "exit": 90086.59,
+      "reason": "target",
+      "pnl_usdt": 946.13
+    },
+    {
+      "entry_bar": 14271,
+      "exit_bar": 14350,
+      "entry": 91067.47,
+      "exit": 89246.12,
+      "reason": "stop",
+      "pnl_usdt": -552.03
+    },
+    {
+      "entry_bar": 14526,
+      "exit_bar": 14646,
+      "entry": 88805.59,
+      "exit": 89766.18,
+      "reason": "time",
+      "pnl_usdt": 220.15
+    },
+    {
+      "entry_bar": 14770,
+      "exit_bar": 14890,
+      "entry": 88417.07,
+      "exit": 89519.02,
+      "reason": "time",
+      "pnl_usdt": 261.74
+    },
+    {
+      "entry_bar": 14893,
+      "exit_bar": 15013,
+      "entry": 89666.28,
+      "exit": 90698.63,
+      "reason": "time",
+      "pnl_usdt": 238.47
+    },
+    {
+      "entry_bar": 15135,
+      "exit_bar": 15255,
+      "entry": 90386.46,
+      "exit": 92282.17,
+      "reason": "time",
+      "pnl_usdt": 476.58
+    },
+    {
+      "entry_bar": 15255,
+      "exit_bar": 15375,
+      "entry": 92282.17,
+      "exit": 94595.25,
+      "reason": "time",
+      "pnl_usdt": 581.58
+    },
+    {
+      "entry_bar": 15382,
+      "exit_bar": 15502,
+      "entry": 94618.5,
+      "exit": 97453.85,
+      "reason": "time",
+      "pnl_usdt": 708.41
+    },
+    {
+      "entry_bar": 15514,
+      "exit_bar": 15634,
+      "entry": 97325.14,
+      "exit": 100179.33,
+      "reason": "time",
+      "pnl_usdt": 696.06
+    },
+    {
+      "entry_bar": 15785,
+      "exit_bar": 15905,
+      "entry": 101119.33,
+      "exit": 103321.37,
+      "reason": "time",
+      "pnl_usdt": 506.48
+    },
+    {
+      "entry_bar": 15915,
+      "exit_bar": 16035,
+      "entry": 103564.74,
+      "exit": 104254.14,
+      "reason": "time",
+      "pnl_usdt": 119.67
+    },
+    {
+      "entry_bar": 16095,
+      "exit_bar": 16130,
+      "entry": 107593.08,
+      "exit": 111896.8,
+      "reason": "target",
+      "pnl_usdt": 978.0
+    },
+    {
+      "entry_bar": 16166,
+      "exit_bar": 16186,
+      "entry": 115284.11,
+      "exit": 119895.47,
+      "reason": "target",
+      "pnl_usdt": 985.42
+    },
+    {
+      "entry_bar": 16273,
+      "exit_bar": 16298,
+      "entry": 133592.62,
+      "exit": 138936.32,
+      "reason": "target",
+      "pnl_usdt": 992.9
+    },
+    {
+      "entry_bar": 16394,
+      "exit_bar": 16400,
+      "entry": 158457.7,
+      "exit": 155288.54,
+      "reason": "stop",
+      "pnl_usdt": -579.32
+    },
+    {
+      "entry_bar": 16412,
+      "exit_bar": 16446,
+      "entry": 156256.4,
+      "exit": 153131.27,
+      "reason": "stop",
+      "pnl_usdt": -576.77
+    },
+    {
+      "entry_bar": 16454,
+      "exit_bar": 16488,
+      "entry": 154763.3,
+      "exit": 160953.83,
+      "reason": "target",
+      "pnl_usdt": 991.66
+    },
+    {
+      "entry_bar": 16569,
+      "exit_bar": 16648,
+      "entry": 156558.3,
+      "exit": 162820.63,
+      "reason": "target",
+      "pnl_usdt": 999.18
+    },
+    {
+      "entry_bar": 16766,
+      "exit_bar": 16814,
+      "entry": 183302.3,
+      "exit": 190634.39,
+      "reason": "target",
+      "pnl_usdt": 1006.76
+    },
+    {
+      "entry_bar": 16824,
+      "exit_bar": 16919,
+      "entry": 189113.3,
+      "exit": 196677.83,
+      "reason": "target",
+      "pnl_usdt": 1014.39
+    },
+    {
+      "entry_bar": 16967,
+      "exit_bar": 16992,
+      "entry": 202458.12,
+      "exit": 210556.45,
+      "reason": "target",
+      "pnl_usdt": 1022.09
+    },
+    {
+      "entry_bar": 17015,
+      "exit_bar": 17042,
+      "entry": 212905.92,
+      "exit": 221422.16,
+      "reason": "target",
+      "pnl_usdt": 1029.84
+    },
+    {
+      "entry_bar": 17084,
+      "exit_bar": 17150,
+      "entry": 226930.94,
+      "exit": 222392.32,
+      "reason": "stop",
+      "pnl_usdt": -600.87
+    },
+    {
+      "entry_bar": 17289,
+      "exit_bar": 17322,
+      "entry": 251504.59,
+      "exit": 261564.77,
+      "reason": "target",
+      "pnl_usdt": 1033.09
+    },
+    {
+      "entry_bar": 17329,
+      "exit_bar": 17373,
+      "entry": 258153.19,
+      "exit": 268479.31,
+      "reason": "target",
+      "pnl_usdt": 1040.93
+    },
+    {
+      "entry_bar": 17389,
+      "exit_bar": 17426,
+      "entry": 264892.4,
+      "exit": 275488.09,
+      "reason": "target",
+      "pnl_usdt": 1048.82
+    },
+    {
+      "entry_bar": 17468,
+      "exit_bar": 17527,
+      "entry": 290391.72,
+      "exit": 302007.39,
+      "reason": "target",
+      "pnl_usdt": 1056.77
+    },
+    {
+      "entry_bar": 17567,
+      "exit_bar": 17598,
+      "entry": 312966.44,
+      "exit": 325485.1,
+      "reason": "target",
+      "pnl_usdt": 1064.79
+    },
+    {
+      "entry_bar": 17640,
+      "exit_bar": 17665,
+      "entry": 336865.72,
+      "exit": 350340.35,
+      "reason": "target",
+      "pnl_usdt": 1072.87
+    },
+    {
+      "entry_bar": 17710,
+      "exit_bar": 17734,
+      "entry": 356446.3,
+      "exit": 370704.15,
+      "reason": "target",
+      "pnl_usdt": 1081.0
+    },
+    {
+      "entry_bar": 17754,
+      "exit_bar": 17794,
+      "entry": 366364.24,
+      "exit": 381018.81,
+      "reason": "target",
+      "pnl_usdt": 1089.2
+    },
+    {
+      "entry_bar": 17820,
+      "exit_bar": 17880,
+      "entry": 372925.99,
+      "exit": 387843.03,
+      "reason": "target",
+      "pnl_usdt": 1097.46
+    },
+    {
+      "entry_bar": 17931,
+      "exit_bar": 17955,
+      "entry": 407041.44,
+      "exit": 423323.1,
+      "reason": "target",
+      "pnl_usdt": 1105.78
+    },
+    {
+      "entry_bar": 17973,
+      "exit_bar": 18080,
+      "entry": 421881.32,
+      "exit": 413443.69,
+      "reason": "stop",
+      "pnl_usdt": -645.19
+    },
+    {
+      "entry_bar": 18168,
+      "exit_bar": 18233,
+      "entry": 419849.63,
+      "exit": 436643.62,
+      "reason": "target",
+      "pnl_usdt": 1109.28
+    },
+    {
+      "entry_bar": 18246,
+      "exit_bar": 18366,
+      "entry": 436396.29,
+      "exit": 441162.23,
+      "reason": "time",
+      "pnl_usdt": 262.33
+    },
+    {
+      "entry_bar": 18372,
+      "exit_bar": 18432,
+      "entry": 442311.03,
+      "exit": 433464.81,
+      "reason": "stop",
+      "pnl_usdt": -648.38
+    },
+    {
+      "entry_bar": 18528,
+      "exit_bar": 18588,
+      "entry": 443352.93,
+      "exit": 434485.87,
+      "reason": "stop",
+      "pnl_usdt": -645.53
+    },
+    {
+      "entry_bar": 18632,
+      "exit_bar": 18640,
+      "entry": 444157.62,
+      "exit": 435274.47,
+      "reason": "stop",
+      "pnl_usdt": -642.69
+    },
+    {
+      "entry_bar": 18679,
+      "exit_bar": 18696,
+      "entry": 440045.31,
+      "exit": 457647.12,
+      "reason": "target",
+      "pnl_usdt": 1104.99
+    },
+    {
+      "entry_bar": 18722,
+      "exit_bar": 18814,
+      "entry": 458478.38,
+      "exit": 476817.51,
+      "reason": "target",
+      "pnl_usdt": 1113.37
+    },
+    {
+      "entry_bar": 18931,
+      "exit_bar": 18947,
+      "entry": 454743.29,
+      "exit": 445648.43,
+      "reason": "stop",
+      "pnl_usdt": -649.61
+    },
+    {
+      "entry_bar": 19092,
+      "exit_bar": 19138,
+      "entry": 437652.49,
+      "exit": 428899.44,
+      "reason": "stop",
+      "pnl_usdt": -646.76
+    },
+    {
+      "entry_bar": 19210,
+      "exit_bar": 19259,
+      "entry": 431061.54,
+      "exit": 448304.0,
+      "reason": "target",
+      "pnl_usdt": 1111.99
+    },
+    {
+      "entry_bar": 19270,
+      "exit_bar": 19341,
+      "entry": 444799.82,
+      "exit": 435903.83,
+      "reason": "stop",
+      "pnl_usdt": -648.8
+    },
+    {
+      "entry_bar": 19446,
+      "exit_bar": 19453,
+      "entry": 449692.97,
+      "exit": 440699.11,
+      "reason": "stop",
+      "pnl_usdt": -645.95
+    },
+    {
+      "entry_bar": 19527,
+      "exit_bar": 19597,
+      "entry": 440806.2,
+      "exit": 431990.07,
+      "reason": "stop",
+      "pnl_usdt": -643.12
+    },
+    {
+      "entry_bar": 19700,
+      "exit_bar": 19766,
+      "entry": 433483.04,
+      "exit": 424813.38,
+      "reason": "stop",
+      "pnl_usdt": -640.29
+    },
+    {
+      "entry_bar": 19799,
+      "exit_bar": 19840,
+      "entry": 431115.84,
+      "exit": 422493.52,
+      "reason": "stop",
+      "pnl_usdt": -637.48
+    },
+    {
+      "entry_bar": 19867,
+      "exit_bar": 19921,
+      "entry": 428718.79,
+      "exit": 420144.41,
+      "reason": "stop",
+      "pnl_usdt": -634.68
+    },
+    {
+      "entry_bar": 19958,
+      "exit_bar": 19973,
+      "entry": 425175.01,
+      "exit": 416671.51,
+      "reason": "stop",
+      "pnl_usdt": -631.89
+    }
+  ]
+}
