@@ -1,0 +1,10 @@
+{
+  "mode": "backtest",
+  "strategyDocument": "examples/community/donchian-rsi-breakout-qhieparcok/strategy.json",
+  "instruments": [
+    { "venue": "SIM", "symbol": "BTCUSDT", "interval": "1m" }
+  ],
+  "bars": { "synthetic": { "seed": 7, "count": 5000, "startPrice": 100000 } },
+  "startingCash": 100000,
+  "risk": { "maxPositionNotional": 50000, "maxGrossExposure": 60000 }
+}
