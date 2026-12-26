@@ -12,17 +12,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Explore CLI
+      - name: Run strategy
         run: |
-          cat .github/hackathon/README.md
-          ls .github/ISSUE_TEMPLATE
-          for f in .github/ISSUE_TEMPLATE/*; do echo "=== $f"; cat "$f"; done
-          dotnet run --project src/Bytex.Cli -- documents catalog > /tmp/catalog.json
+          set -x
+          dotnet --version; uname -a
+          S=examples/community/lyantran-trend-pullback-reclaim
           python3 - <<'PY'
-          import json
-          d=json.load(open('/tmp/catalog.json'))
-          for n in d['types']:
-              print(n.get('typeId'), '| params:', [(p.get('name'),p.get('type'),p.get('defaultValue')) for p in n.get('parameters',[])], '| in:', [(p.get('name'),p.get('type')) for p in n.get('inputs',[])], '| out:', [(p.get('name'),p.get('type')) for p in n.get('outputs',[])])
+          import pathlib
+          p=pathlib.Path('examples/community/lyantran-trend-pullback-reclaim/strategy.json')
+          t=p.read_text().replace('BINANCE:SPOT/BTCUSDT','SIM/BTCUSDT')
+          p.write_text(t)
           PY
+          dotnet run --project src/Bytex.Cli -- --help || true
           dotnet run --project src/Bytex.Cli -- catalog --help || true
           dotnet run --project src/Bytex.Cli -- documents --help || true
+          dotnet run --project src/Bytex.Cli -- documents validate --document $S/strategy.json || true
+          dotnet run --project src/Bytex.Cli -- documents validate $S/strategy.json || true
