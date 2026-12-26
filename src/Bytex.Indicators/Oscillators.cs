@@ -298,3 +298,71 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// TRIX: the one-bar percent rate of change of a triple-smoothed EMA.
+/// The price is smoothed by three chained EMAs of the same period, then
+/// Value = (smoothed - previous smoothed) / previous smoothed * 100.
+/// Triple smoothing filters out cycles shorter than the period, so TRIX
+/// reads as a momentum oscillator around zero.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _first;
+    private readonly ExponentialMovingAverage _second;
+    private readonly ExponentialMovingAverage _third;
+    private decimal _previousSmoothed;
+    private int _count;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _first = new ExponentialMovingAverage(period);
+        _second = new ExponentialMovingAverage(period);
+        _third = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Percent change of the triple-smoothed EMA over one bar.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The triple-smoothed EMA itself, before the percent change.</summary>
+    public decimal Smoothed => _third.Value;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _first.UpdateRaw(value);
+        _second.UpdateRaw(_first.Value);
+        _third.UpdateRaw(_second.Value);
+        _count++;
+        HasInputs = true;
+
+        if (_count > 1 && _previousSmoothed != 0m)
+        {
+            Value = (_third.Value - _previousSmoothed) / _previousSmoothed * Scales.Percent;
+        }
+
+        _previousSmoothed = _third.Value;
+        // Each EMA needs `period` inputs to settle; the chain is only
+        // meaningful once the third stage has seen a full period of the
+        // second stage's settled output.
+        IsInitialized = _count >= 3 * Period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _first.Reset();
+        _second.Reset();
+        _third.Reset();
+        _previousSmoothed = 0m;
+        _count = 0;
+        Value = 0m;
+    }
+}
