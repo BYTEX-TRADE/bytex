@@ -1485,7 +1485,10 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        decimal held = Holding(instrument);
+        // The cap is in base-asset units and a linear contract carries Multiplier of them, so 50 contracts of 0.01 BTC
+        // are 0.5 BTC, not 50. A spot holding already comes in coins, and an inverse contract's face is in the quote.
+        decimal units = instrument is CurrencyPair || instrument.IsInverse ? 1m : instrument.Multiplier.Value;
+        decimal held = Holding(instrument) * units;
         bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
         if (reducingSide || WouldReduce(order))
         {
@@ -1498,12 +1501,13 @@ public sealed class OrderPolicy : Component
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
         }
 
-        if (order.Quantity.Value <= room)
+        decimal adding = order.Quantity.Value * units;
+        if (adding <= room)
         {
             return null;
         }
 
-        return $"MAX_POSITION: order {order.Quantity.Value} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
+        return $"MAX_POSITION: order {adding} would exceed the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"} with room {room}";
     }
 
     /// <summary>

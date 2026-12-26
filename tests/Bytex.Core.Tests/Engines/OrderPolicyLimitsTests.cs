@@ -297,6 +297,54 @@ public class OrderPolicyLimitsTests
         Assert.Empty(h.Denied);
     }
 
+    // MaxPositionBase is a cap in base-asset units, while a contract order is sized in contracts that each carry
+    // Multiplier units of the base asset. 0.01 BTC per contract: 50 contracts are 0.5 BTC, inside a 1 BTC cap, and 150
+    // contracts are 1.5 BTC, past it. 10 DOGE-style units per contract: 50 contracts are 500 units, past a cap of 100.
+    [Theory]
+    [InlineData("0.01", "1", "50", true)]
+    [InlineData("0.01", "1", "150", false)]
+    [InlineData("10", "100", "50", false)]
+    [InlineData("10", "100", "10", true)]
+    public void Max_position_counts_contracts_in_base_units(string multiplier, string cap, string contracts, bool allowed)
+    {
+        CryptoPerpetual instrument = new(new InstrumentSpec
+        {
+            Multiplier = Quantity.Parse(multiplier),
+            Id = TestIds.BtcPerp,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 0,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(1m, 0),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+        RiskHarness h = new(new OrderPolicyConfig
+        {
+            CheckMargin = false,
+            Limits = new RiskLimits { MaxPositionBase = new Dictionary<string, decimal> { [TestIds.BtcPerp.Value] = decimal.Parse(cap, System.Globalization.CultureInfo.InvariantCulture) } }
+        });
+        h.Cache.AddInstrument(instrument);
+        h.Cache.AddAccount(new MarginAccount(TestEvents.MarginState(TestIds.BybitAccount, (Currencies.USDT, 1_000_000m, 0m))));
+
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcPerp, OrderSide.Buy, contracts, "100.0"));
+
+        if (allowed)
+        {
+            Assert.Equal(Array.Empty<string>(), h.Denied.Select(d => d.Reason).ToArray());
+            Assert.Single(h.Forwarded);
+        }
+        else
+        {
+            Assert.Equal(["MAX_POSITION"], h.Denied.Select(d => d.Reason.Split(':')[0]).ToArray());
+            Assert.Empty(h.Forwarded);
+        }
+    }
+
     [Fact]
     public void A_limit_that_is_not_a_limit_is_refused_when_it_is_written()
     {
