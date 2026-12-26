@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| Choppiness (`CHOP`) | `ChoppinessIndex(period = 14)`, period 2 or more | `Value`: 0 one-way, 100 sideways; 0 until `period` bars have arrived, 100 if they have no range |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -40,6 +41,25 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness: what the ends of the scale mean
+
+`ChoppinessIndex` compares the distance price travelled, the sum of the true
+ranges, with the distance it covered, the highest high less the lowest low. At
+0 every bar carried on from the last one. At 100 every bar went over the same
+ground. It measures how directional a market is and says nothing about the
+direction.
+
+- **Warm-up.** `Value` is 0 until `period` bars have arrived, and 0 is also the
+  strongest trend reading. Check `IsInitialized` before comparing it.
+- **No range.** A window whose highest high equals its lowest low reads 100. That
+  is what identical bars read at any width, however narrow.
+- **Above 100.** The reading is not clamped. When the oldest bar in the window
+  opened on a gap, the gap is in the distance travelled and the close it started
+  from is not in the range. At period 2, a close of 100 followed by two bars from
+  9 to 10 reads about 652.
+- **Single prices.** `UpdateRaw`, quotes and trades are measured as bars whose
+  high, low and close are the same price, as in ATR.
 
 ### Ichimoku: which cloud
 
