@@ -40,6 +40,7 @@ internal static class Check
         ParabolicSar psar => [psar.Value, psar.Direction],
         CommodityChannelIndex cci => [cci.Value],
         MoneyFlowIndex mfi => [mfi.Value],
+        ChaikinMoneyFlow cmf => [cmf.Value],
         ChandeMomentumOscillator cmo => [cmo.Value],
         LinearRegression linreg => [linreg.Slope, linreg.Intercept, linreg.Value, linreg.RSquared],
         BookImbalance imbalance => [imbalance.Value, imbalance.BidSize, imbalance.AskSize],
