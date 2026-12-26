@@ -35,6 +35,16 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+| Williams %R (`WILLR`) | `WilliamsPercentR(period)` | `Value` −100–0 |
+
+Williams %R is `−100 × (highestHigh − close) / (highestHigh − lowestLow)` over the last
+`period` bars, the current bar included. `IsInitialized` is true once `period` bars have
+been seen; a partly filled window keeps updating `Value` but does not report itself ready.
+A flat window (the highest high equals the lowest low) reads −50: the close is neither at
+the top nor at the bottom of a range that has no width, so the middle of the scale is
+reported instead of dividing by zero. With `period = 3`, bars
+`(high, low, close) = (10, 8, 9), (12, 9, 10), (11, 8, 9)` read −75 on the third bar, and a
+close at the highest high reads 0.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
@@ -61,11 +71,11 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Five of these do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and Williams %R** need a bar's high and low,
+  so a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
