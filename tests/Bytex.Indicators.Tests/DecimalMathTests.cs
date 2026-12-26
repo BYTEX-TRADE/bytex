@@ -55,4 +55,45 @@ public class DecimalMathTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Sqrt(-0.0001m));
     }
+
+    [Theory]
+    [InlineData("1", "0")]
+    [InlineData("10", "1")]
+    [InlineData("1000", "3")]
+    [InlineData("0.01", "-2")]
+    [InlineData("100000000000000000000", "20")]
+    [InlineData("0.00000000000000000001", "-20")]
+    public void Powers_of_ten_have_exact_logarithms(string value, string expected)
+    {
+        Assert.Equal(Series.Parse(expected)[0], DecimalMath.Log10(Series.Parse(value)[0]));
+    }
+
+    [Theory]
+    // log10(2), log10(3) and log10(7) to 28 places, from the standard tables.
+    [InlineData("2", "0.3010299956639811952137388947")]
+    [InlineData("3", "0.4771212547196624372950279033")]
+    [InlineData("7", "0.8450980400142568307122162586")]
+    [InlineData("0.5", "-0.3010299956639811952137388947")]
+    [InlineData("20", "1.301029995663981195213738895")]
+    public void Known_logarithms_are_correct_well_beyond_double_precision(string value, string expected)
+    {
+        Check.Close(Series.Parse(expected)[0], DecimalMath.Log10(Series.Parse(value)[0]), 0.000000000000000000000001m);
+    }
+
+    [Fact]
+    public void It_agrees_with_the_double_logarithm_to_double_precision()
+    {
+        foreach (decimal value in new[] { 0.001m, 1.5m, 9.99m, 12345.678m })
+        {
+            Check.Close((decimal)Math.Log10((double)value), DecimalMath.Log10(value), 0.0000000000001m);
+        }
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void A_non_positive_value_is_rejected(string value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Log10(Series.Parse(value)[0]));
+    }
 }

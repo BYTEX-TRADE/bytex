@@ -362,6 +362,36 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Dreiss's choppiness index: 100 * log10(sum of the period's true ranges / (highest high - lowest low))
+    /// / log10(period). The logarithm here is the double one, so agreement is only expected to double
+    /// precision; the exact ends of the scale are pinned by hand in the indicator's own tests. A window
+    /// with no range reads 100, and a ratio past the period - a gap into the window - is held at 100.
+    /// </summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = TrueRange(bars);
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal travelled = 0m;
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                travelled += tr[j];
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            decimal range = highest - lowest;
+            result[i] = range == 0m ? 100m
+                : (decimal)Math.Clamp(100.0 * Math.Log10((double)(travelled / range)) / Math.Log10(period), 0.0, 100.0);
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

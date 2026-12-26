@@ -4,6 +4,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Choppiness index (`ChoppinessIndex`, factory name `CHOP`, document node
+  `ind.chop`): 0 for a period that travelled exactly the range it covered, 100
+  for one that crossed the same range on every bar, with no direction in it.
+  The period must be at least two, and a window with no range reads 100.
+  `DecimalMath.Log10` joins `DecimalMath.Sqrt` so the index is computed at
+  decimal precision throughout.
+
 ## [1.0.1]
 
 ### Engine and SDK
