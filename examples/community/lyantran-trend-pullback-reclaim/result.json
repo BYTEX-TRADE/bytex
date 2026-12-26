@@ -1,0 +1,34 @@
+{
+  "strategy": "lyantran-trend-pullback-reclaim",
+  "market": "KUCOIN BTC-USDT",
+  "timeframe": "15m",
+  "dataRange": "2026-01-01 to 2026-12-25 UTC",
+  "dataSource": "KuCoin public candles API",
+  "startingBalance": "100000 USDT",
+  "validateOutput": "INFO CONTEXT_SKIPPED: Instrument and data checks were skipped: no catalog or cache was supplied.\nTrend pullback reclaim (lyantran): valid (0 warnings)\n",
+  "backtestOutputTail": "nator[0] OrderSubmitted(O-20261223-173000-001-001-1287)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261223-173000-001-001-1287)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261223-214500-001-001-1288)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261223-214500-001-001-1288)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261223-214500-001-001-1288, Sell 0.10000000 @ 46811.4, commission=4.68114000 USDT, Taker)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderCanceled(O-20261223-173000-001-001-1286)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderCanceled(O-20261223-173000-001-001-1287)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261223-220000-001-001-1289)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261223-220000-001-001-1289)\n01:24:03.994 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261223-220000-001-001-1289, Buy 0.10000000 @ 47126.7, commission=4.71267000 USDT, Taker)\n01:24:03.995 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261223-220000-001-001-1290)\n01:24:03.995 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261223-220000-001-001-1290)\n01:24:03.995 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261223-220000-001-001-1291)\n01:24:03.995 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261223-220000-001-001-1291)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261224-184500-001-001-1292)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261224-184500-001-001-1292)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261224-184500-001-001-1292, Sell 0.10000000 @ 48502.8, commission=4.85028000 USDT, Taker)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderCanceled(O-20261223-220000-001-001-1290)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderCanceled(O-20261223-220000-001-001-1291)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261224-221500-001-001-1293)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261224-221500-001-001-1293)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderFilled(O-20261224-221500-001-001-1293, Buy 0.10000000 @ 49342.5, commission=4.93425000 USDT, Taker)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261224-221500-001-001-1294)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261224-221500-001-001-1294)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderSubmitted(O-20261224-221500-001-001-1295)\n01:24:03.997 info: Bytex.Core.Engines.OrderCoordinator[0] OrderAccepted(O-20261224-221500-001-001-1295)\n01:24:03.998 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Stopping tradingRuntime BACKTESTER-001\n01:24:04.015 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime BACKTESTER-001 stopped\n01:24:04.015 info: Bytex.Backtest.BacktestEngine[0] Backtest lyantran-trend-pullback-reclaim processed 34368 elements in 00:00:01.8072382\n\nBacktest lyantran-trend-pullback-reclaim (BACKTESTER-001)\n  Period:      2026-01-01T00:00:00.0000000Z -> 2026-12-24T23:45:00.0000000Z\n  Iterations:  34368 in 1.807s\n  Orders:      1295   Positions: 326 (closed 325, open 1)\n  Win rate:    20.6 %   Winners: 67   Losers: 258   Avg duration: 04:46:50.7692307\n  [USDT] start 100,000.00  end 88,824.08125498  pnl -6,263.89874502 (-6.26%)  realized -6,241.66874502  unrealized -22.23  fees 4,709.00338465\n           max drawdown 6,632.67530502 (6.62%)  sharpe -3.32  sortino -4.44  profit factor 0.47  expectancy -19.19\n  [BTC] start 0.00  end 0.10  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00\n           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00\n\n",
+  "reportFiles": [
+    "reports/lyantran-trend-pullback-reclaim/accounts.csv",
+    "reports/lyantran-trend-pullback-reclaim/equity_BTC.csv",
+    "reports/lyantran-trend-pullback-reclaim/equity_USDT.csv",
+    "reports/lyantran-trend-pullback-reclaim/fills.csv",
+    "reports/lyantran-trend-pullback-reclaim/orders.csv",
+    "reports/lyantran-trend-pullback-reclaim/positions.csv",
+    "reports/lyantran-trend-pullback-reclaim/result.json",
+    "reports/lyantran-trend-pullback-reclaim/summary.txt",
+    "reports/lyantran-trend-pullback-reclaim/tearsheet.html"
+  ],
+  "summary": {
+    "runId": "lyantran-trend-pullback-reclaim",
+    "moduleHostId": "BACKTESTER-001",
+    "runStarted": 1798248242208495800,
+    "runFinished": 1798248244015818400,
+    "backtestStart": 1767225600000000000,
+    "backtestEnd": 1798155900000000000,
+    "elapsedSeconds": 1.8072382,
+    "iterations": 34368,
+    "totalEvents": 4875,
+    "totalOrders": 1295,
+    "totalPositions": 326
+  }
+}
