@@ -1,0 +1,19 @@
+{
+  "job": "backtest",
+  "payload": {
+    "documentPath": "examples/community/festac-dev-efficiency-trend/strategy.json",
+    "documentParameters": { "symbol": "BTCUSDT", "quantity": 0.01 },
+    "exchange": "binance",
+    "symbol": "BTCUSDT",
+    "timeframe": "1h",
+    "initialBalance": 100000,
+    "makerFeeRate": 0.001,
+    "takerFeeRate": 0.001,
+    "slippageBps": 2,
+    "seed": 7,
+    "synthetic": true,
+    "count": 5000,
+    "startPrice": 65000,
+    "warmup": 60
+  }
+}

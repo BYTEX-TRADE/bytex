@@ -1,0 +1,11 @@
+{
+  "strategy": "EfficiencyTrend",
+  "author": "festac-dev",
+  "github": "festac-dev",
+  "discord": "0xfestac",
+  "data": "synthetic",
+  "synthetic": true,
+  "pnl": -40.08,
+  "currency": "USDT",
+  "note": "Honest synthetic result: the strategy lost money on synthetic data (PnL -40.08). This is the reported artifact result, not a live or real-market result, and it is not cherry-picked. Re-run backtest.json after the ind.efficiency-ratio node from the EfficiencyRatio indicator PR is merged to reproduce with the engine; the document cannot validate on main until that node lands."
+}
