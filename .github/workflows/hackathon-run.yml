@@ -12,41 +12,22 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Backtest on KuCoin data and commit result
+      - name: Backtest and commit result
         run: |
           set -x
           S=examples/community/lyantran-trend-pullback-reclaim
-          python3 - <<'PY'
-          import json, pathlib, re
-          s=pathlib.Path('examples/community/lyantran-trend-pullback-reclaim')
-          t=(s/'strategy.json').read_text()
-          t=re.sub(r'bx-market:v2/[^\"]+','bx-market:v2/KUCOIN/BTC-USDT',t)
-          d=json.loads(t)
-          nodes=[n for n in d['nodes'] if n['id'] not in ('riskExit','atr','protect')]
-          nodes.append({"id":"atr","type":"ind.atr","params":{"period":14}})
-          nodes.append({"id":"protect","type":"risk.exit","params":{"stop":{"anchor":"entry","offset":{"unit":"percent","value":2.5}},"target":{"unit":"percent","value":6.0},"trail":{"enabled":False,"afterR":"1","to":"breakeven","value":"0"}}})
-          d['nodes']=nodes
-          edges=[e for e in d['edges'] if 'riskExit' not in e['from']+e['to'] and 'protect' not in e['from']+e['to'] and not e['from'].startswith('atr:')]
-          edges += [{"from":"bars:bars","to":"atr:bars"},{"from":"buy:position","to":"protect:position"},{"from":"atr:value","to":"protect:atr"}]
-          d['edges']=edges
-          (s/'strategy.json').write_text(json.dumps(d,indent=2)+'\n')
-          bt={"engine":{"runId":"lyantran-trend-pullback-reclaim","tradingRuntime":{"moduleHostId":"BACKTESTER-001"}},"venues":[{"venue":"KUCOIN","accountType":"cash","startingBalances":["100000 USDT"]}],"data":[{"catalogPath":"./catalog","dataKind":"bars","candleSeries":"bx-candle:v2/KUCOIN/BTC-USDT/minute/15/last/provider"}],"strategies":[{"providerId":"bytex.document","name":"Trend pullback reclaim (lyantran)","payload":{"documentPath":"./strategy.json","strategyId":"TrendPullbackReclaim-001","parameterOverrides":{}}}],"outputDirectory":"./reports"}
-          (s/'backtest.json').write_text(json.dumps(bt,indent=2)+'\n')
-          PY
           dotnet --version; uname -a; git rev-parse HEAD
           dotnet run --project src/Bytex.Cli -- documents validate --document $S/strategy.json | tee /tmp/validate.txt
           python3 - <<'PY'
           import urllib.request, json, csv, datetime
           start=int(datetime.datetime(2026,1,1,tzinfo=datetime.timezone.utc).timestamp())
           end=int(datetime.datetime(2026,12,25,tzinfo=datetime.timezone.utc).timestamp())
-          rows={}
-          cur=start
+          rows={}; cur=start
           while cur<end:
               nxt=min(cur+1500*900,end)
               url=f'https://api.kucoin.com/api/v1/market/candles?type=15min&symbol=BTC-USDT&startAt={cur}&endAt={nxt}'
               req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
-              data=json.load(urllib.request.urlopen(req))['data']
-              for r in data: rows[int(r[0])]=r
+              for r in json.load(urllib.request.urlopen(req))['data']: rows[int(r[0])]=r
               cur=nxt
           with open('/tmp/btcusdt-15m.csv','w',newline='') as f:
               w=csv.writer(f); w.writerow(['timestamp','open','high','low','close','volume'])
@@ -56,13 +37,58 @@ jobs:
           PY
           cd $S
           dotnet run --project ../../../src/Bytex.Cli -- catalog fetch-instruments --path ./catalog --venue KUCOIN
-          dotnet run --project ../../../src/Bytex.Cli -- catalog list --path ./catalog | grep -i btc | head -20 || true
           dotnet run --project ../../../src/Bytex.Cli -- catalog import-csv --path ./catalog --file /tmp/btcusdt-15m.csv --kind bars --instrument bx-market:v2/KUCOIN/BTC-USDT --candle-series bx-candle:v2/KUCOIN/BTC-USDT/minute/15/last/provider
           dotnet run --project ../../../src/Bytex.Cli -- backtest --config backtest.json | tee /tmp/backtest.txt
           find reports -type f -exec ls -l {} \;
-          for f in $(find reports -type f | head -20); do echo "=== $f"; head -c 4000 "$f"; echo; done
           cd ../../..
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          s=pathlib.Path('examples/community/lyantran-trend-pullback-reclaim')
+          files=sorted((s/'reports').rglob('*'))
+          print([str(f) for f in files if f.is_file()])
+          summary={}
+          for f in files:
+              if f.is_file() and f.suffix=='.json':
+                  try: d=json.loads(f.read_text())
+                  except Exception: continue
+                  print(f, list(d)[:30] if isinstance(d,dict) else type(d))
+                  if isinstance(d,dict):
+                      for k,v in d.items():
+                          if isinstance(v,(str,int,float,bool)) or v is None: summary[k]=v
+          result={'strategy':'lyantran-trend-pullback-reclaim','market':'KUCOIN BTC-USDT','timeframe':'15m','dataRange':'2026-01-01 to 2026-12-25 UTC','dataSource':'KuCoin public candles API','startingBalance':'100000 USDT','validateOutput':pathlib.Path('/tmp/validate.txt').read_text(),'backtestOutputTail':pathlib.Path('/tmp/backtest.txt').read_text()[-4000:],'reportFiles':[str(f.relative_to(s)) for f in files if f.is_file()],'summary':summary}
+          (s/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+          readme=f"""# Trend pullback reclaim (lyantran)
+
+          Long-only 15-minute BTC-USDT strategy. It waits for a pullback inside an established uptrend (21-period EMA above 89-period EMA), then enters only when the 8-period EMA reclaims the 21-period EMA from below, so entries follow resumed momentum rather than chasing the first dip. It exits when the 8-period EMA crosses back below the 21-period EMA, with a 2.5% stop-loss and 6% take-profit as independent risk guards (`risk.exit`, ATR input wired).
+
+          ## Files
+
+          - `strategy.json` - strategy document (schema 2.0)
+          - `backtest.json` - backtest config (KUCOIN, 100000 USDT starting balance)
+          - `result.json` - validation output, backtest output tail, and scalar summary fields extracted from the generated reports
+
+          ## Reproduce
+
+          ```bash
+          # 1. Fetch KuCoin BTC-USDT 15m candles for 2026-01-01 to 2026-12-25 UTC
+          #    from https://api.kucoin.com/api/v1/market/candles?type=15min&symbol=BTC-USDT
+          #    and write timestamp,open,high,low,close,volume CSV.
+          dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/lyantran-trend-pullback-reclaim/strategy.json
+          cd examples/community/lyantran-trend-pullback-reclaim
+          dotnet run --project ../../../src/Bytex.Cli -- catalog fetch-instruments --path ./catalog --venue KUCOIN
+          dotnet run --project ../../../src/Bytex.Cli -- catalog import-csv --path ./catalog --file /tmp/btcusdt-15m.csv --kind bars --instrument bx-market:v2/KUCOIN/BTC-USDT --candle-series bx-candle:v2/KUCOIN/BTC-USDT/minute/15/last/provider
+          dotnet run --project ../../../src/Bytex.Cli -- backtest --config backtest.json
+          ```
+
+          ## Result
+
+          See `result.json` for the exact validation and backtest output from the run that produced this submission. Past backtest performance does not guarantee future results; this is not financial advice.
+          """
+          (s/'README.md').write_text(readme)
+          print(json.dumps(summary,indent=2)[:4000])
+          PY
+          rm -rf $S/catalog $S/reports .github/workflows/hackathon-run.yml
           git config user.name lyantran; git config user.email lyantran@users.noreply.github.com
-          git add $S/strategy.json $S/backtest.json
-          git commit -m 'feat(community): trend pullback reclaim strategy with backtest config' || true
+          git add -A $S .github/workflows/hackathon-run.yml
+          git commit -m 'feat(community): add backtest result and README for trend pullback reclaim'
           git push origin HEAD:hackathon-run
