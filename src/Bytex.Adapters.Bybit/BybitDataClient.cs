@@ -610,24 +610,32 @@ public sealed class BybitDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
+        if (request.Limit is <= 0 || (request.Start is { } lower && request.End is { } upper
+            && (long)decimal.Ceiling(lower.Value / (decimal)UnixNanos.NanosPerMillisecond) > upper.ToMilliseconds())) { return []; }
+
         int page = _config.ProductType == BybitProductType.Spot ? 60 : BybitVenue.TradePage;
+        // Recent trades do not accept time bounds. Read their full page before trimming, or newer
+        // trades crowd out the limit before the window is applied.
+        bool windowed = request.Start.HasValue || request.End.HasValue;
         Dictionary<string, string> query = new()
         {
             ["category"] = _http.Category,
             ["symbol"] = BybitVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(page, request.Limit ?? page).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = Math.Min(page, windowed ? page : request.Limit ?? page).ToString(CultureInfo.InvariantCulture),
         };
         JsonElement result = await _http.GetPublicAsync("/v5/market/recent-trade", query, ct).ConfigureAwait(false);
         List<IData> trades = new();
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
             UnixNanos ts = t.Ms("time");
+            if ((request.Start.HasValue && ts < request.Start.Value) || (request.End.HasValue && ts > request.End.Value)) { continue; }
             trades.Add(new TradeTick(instrument.Id, instrument.MakePrice(t.Dec("price")), instrument.MakeQuantity(t.Dec("size")),
                 t.Str("side") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("execId")), ts, ts));
         }
 
         trades.Reverse();
-        return trades;
+        if (request.Limit is not { } cap) { return trades; }
+        return request.Start is null ? [.. trades.TakeLast(cap)] : [.. trades.Take(cap)];
     }
 }
 

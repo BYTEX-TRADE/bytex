@@ -504,6 +504,33 @@ public sealed class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Windowed_recent_trades_return_only_trades_inside_the_window()
+    {
+        await using Rig rig = new();
+        UnixNanos bound = UnixNanos.FromMilliseconds(1_672_052_955_000);
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestTrades(_perp, start: bound, end: bound, limit: 2));
+
+        // e-newest is after End, so it must not leak into the windowed answer. The venue has no
+        // time bounds, so the full page must be read before trimming or newer trades crowd out
+        // the limit before the window is applied.
+        Assert.Equal(["e-oldest"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
+        RecordedRequest request = Assert.Single(rig.Server.RequestsTo("/v5/market/recent-trade"));
+        Assert.Equal("1000", request.Query("limit"));
+    }
+
+    [Fact]
+    public async Task Recent_trades_with_a_non_positive_limit_ask_the_venue_nothing()
+    {
+        await using Rig rig = new();
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestTrades(_perp, limit: 0));
+
+        Assert.Empty(response.Data);
+        Assert.Empty(rig.Server.RequestsTo("/v5/market/recent-trade"));
+    }
+
+    [Fact]
     public async Task A_venue_error_envelope_becomes_an_error_response_with_the_venue_message()
     {
         await using Rig rig = new();
