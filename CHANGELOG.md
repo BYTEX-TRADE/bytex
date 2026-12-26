@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- `VortexIndicator(period)`, factory name `VORTEX`: the positive and negative vortex lines as `Plus` and `Minus`. It
+  needs bars and refuses single prices, quotes and trades.
+
 ## [1.0.1]
 
 ### Engine and SDK

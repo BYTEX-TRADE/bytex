@@ -362,6 +362,29 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>Vortex: summed |H - previous L| and |L - previous H| over the last <paramref name="period"/> transitions, each divided by the summed true range.</summary>
+    public static (decimal Plus, decimal Minus)?[] Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        (decimal, decimal)?[] result = new (decimal, decimal)?[bars.Count];
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal up = 0m;
+            decimal down = 0m;
+            decimal range = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                (Ohlcv now, Ohlcv before) = (bars[j], bars[j - 1]);
+                up += Math.Abs(now.High - before.Low);
+                down += Math.Abs(now.Low - before.High);
+                range += Math.Max(now.High, before.Close) - Math.Min(now.Low, before.Close);
+            }
+
+            result[i] = (up / range, down / range);
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
