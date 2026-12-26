@@ -261,6 +261,12 @@ public sealed class RollingWindow
 
 public static class DecimalMath
 {
+    // 28-digit constants (OEIS A002162, A002392, A002193, A010503) for pure-decimal logarithms.
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+    private const decimal Ln10 = 2.3025850929940456840179914547m;
+    private const decimal Sqrt2 = 1.4142135623730950488016887242m;
+    private const decimal InvSqrt2 = 0.7071067811865475244008443621m;
+
     // Each side is non-negative. When both fit separately, scale before adding
     // only if their sum is too large to represent.
     internal static decimal Share(decimal positive, decimal negative, bool difference)
@@ -295,5 +301,98 @@ public static class DecimalMath
         }
 
         return x;
+    }
+
+    /// <summary>
+    /// Natural logarithm computed in decimal arithmetic via decade/dyadic range reduction
+    /// and the area-hyperbolic-tangent series, preserving precision well beyond IEEE-754 double.
+    /// </summary>
+    public static decimal Ln(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "Logarithm requires a strictly positive value.");
+        }
+
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int pow10 = 0;
+        while (value >= 10m)
+        {
+            value /= 10m;
+            pow10++;
+        }
+
+        while (value < 0.1m)
+        {
+            value *= 10m;
+            pow10--;
+        }
+
+        int pow2 = 0;
+        while (value > Sqrt2)
+        {
+            value /= 2m;
+            pow2++;
+        }
+
+        while (value < InvSqrt2)
+        {
+            value *= 2m;
+            pow2--;
+        }
+
+        // Now value is in [1/sqrt(2), sqrt(2)], so |t| <= 0.1716 and t^2 <= 0.02944.
+        decimal t = (value - 1m) / (value + 1m);
+        decimal t2 = t * t;
+        decimal term = t;
+        decimal sum = t;
+        for (int k = 3; k <= 59; k += 2)
+        {
+            term *= t2;
+            decimal delta = term / k;
+            if (delta == 0m)
+            {
+                break;
+            }
+
+            sum += delta;
+        }
+
+        return 2m * sum + pow10 * Ln10 + pow2 * Ln2;
+    }
+
+    /// <summary>
+    /// Base-10 logarithm computed in decimal arithmetic. Exact integer powers of ten return exact integers.
+    /// </summary>
+    public static decimal Log10(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "Logarithm requires a strictly positive value.");
+        }
+
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int pow10 = 0;
+        while (value >= 10m)
+        {
+            value /= 10m;
+            pow10++;
+        }
+
+        while (value < 1m)
+        {
+            value *= 10m;
+            pow10--;
+        }
+
+        return value == 1m ? pow10 : pow10 + Ln(value) / Ln10;
     }
 }

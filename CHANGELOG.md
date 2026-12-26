@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators and Documents
+
+- Add `ChoppinessIndex` (`CHOP` in `BuiltinIndicatorFactory`, `ind.chop` in `Bytex.Documents`) measuring trendiness vs. sideways choppiness over a rolling bar window (`period >= 2`).
+- Add pure-decimal `DecimalMath.Ln` and `DecimalMath.Log10` for high-precision logarithmic calculations without floating-point drift.
+
 ## [1.0.1]
 
 ### Engine and SDK

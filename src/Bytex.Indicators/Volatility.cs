@@ -424,3 +424,105 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index (Dreiss): measures whether a market is consolidating or trending over a rolling window
+/// of at least two bars via <c>100 * log10(sum(TR) / (highestHigh - lowestLow)) / log10(period)</c>.
+///
+/// <para>
+/// Values near 0 indicate a strong directional trend where the cumulative true range matches the net window span;
+/// values near 100 indicate sideways choppiness where bars overlap repeatedly inside the same range. On the first
+/// bar true range is <c>high - low</c>; on subsequent bars it includes the previous close. When the entire window
+/// has zero price range (<c>highestHigh == lowestLow</c>), there is no span to form a ratio against, so
+/// <see cref="Value"/> is reported as <c>0</c>. On gapless OHLC bars the result lies in <c>[0, 100]</c>; an
+/// inter-bar gap entering the window can make <c>sum(TR) / range</c> exceed <c>period</c>, in which case the exact
+/// formula value above 100 is returned without clamping.
+/// </para>
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly decimal _log10Period;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"CHOP({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _log10Period = DecimalMath.Log10(period);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    /// <summary>Choppiness Index value, typically between 0 (strongly trending) and 100 (maximally choppy).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        decimal sumTr = _trueRanges.Sum;
+        if (range <= 0m || sumTr <= 0m)
+        {
+            Value = 0m;
+        }
+        else
+        {
+            decimal ratio = sumTr / range;
+            if (ratio == 1m)
+            {
+                Value = 0m;
+            }
+            else if (ratio == _period)
+            {
+                Value = Scales.Percent;
+            }
+            else
+            {
+                Value = Scales.Percent * DecimalMath.Log10(ratio) / _log10Period;
+            }
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}

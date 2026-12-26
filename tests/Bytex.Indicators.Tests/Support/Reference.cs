@@ -382,4 +382,105 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Exponential via scaling and squaring with a plain Taylor series, independent of <see cref="DecimalMath"/>.
+    /// </summary>
+    public static decimal ExpBySeries(decimal exponent)
+    {
+        if (exponent == 0m)
+        {
+            return 1m;
+        }
+
+        int halvings = 0;
+        decimal scaled = exponent;
+        while (Math.Abs(scaled) > 0.25m)
+        {
+            scaled /= 2m;
+            halvings++;
+        }
+
+        decimal sum = 1m;
+        decimal term = 1m;
+        for (int k = 1; k <= 40; k++)
+        {
+            term = term * scaled / k;
+            if (term == 0m)
+            {
+                break;
+            }
+
+            sum += term;
+        }
+
+        for (int i = 0; i < halvings; i++)
+        {
+            sum *= sum;
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Natural logarithm by bisecting <see cref="ExpBySeries"/>; slow, but completely independent of the engine's
+    /// range-reduced atanh series.
+    /// </summary>
+    public static decimal LnByBisection(decimal value)
+    {
+        decimal low = -20m;
+        decimal high = 20m;
+        for (int i = 0; i < 120; i++)
+        {
+            decimal mid = (low + high) / 2m;
+            if (ExpBySeries(mid) > value)
+            {
+                high = mid;
+            }
+            else
+            {
+                low = mid;
+            }
+        }
+
+        return (low + high) / 2m;
+    }
+
+    /// <summary>
+    /// Naive textbook Choppiness Index recomputed from scratch over each <paramref name="period"/>-bar window:
+    /// <c>100 * ln(sum(TR) / (highestHigh - lowestLow)) / ln(period)</c>.
+    /// </summary>
+    public static decimal?[] ChoppinessIndex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = new decimal[bars.Count];
+        for (int i = 0; i < bars.Count; i++)
+        {
+            decimal hl = bars[i].High - bars[i].Low;
+            tr[i] = i == 0
+                ? hl
+                : Math.Max(hl, Math.Max(Math.Abs(bars[i].High - bars[i - 1].Close), Math.Abs(bars[i].Low - bars[i - 1].Close)));
+        }
+
+        decimal lnPeriod = LnByBisection(period);
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal sumTr = 0m;
+            decimal high = decimal.MinValue;
+            decimal low = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                sumTr += tr[j];
+                high = Math.Max(high, bars[j].High);
+                low = Math.Min(low, bars[j].Low);
+            }
+
+            decimal range = high - low;
+            result[i] = range <= 0m || sumTr <= 0m
+                ? 0m
+                : 100m * LnByBisection(sumTr / range) / lnPeriod;
+        }
+
+        return result;
+    }
 }

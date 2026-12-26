@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value` (0–100) |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,21 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness Index (`CHOP`)
+
+`ChoppinessIndex(period)` (default `14`, minimum `2`, factory key `CHOP`,
+document node `ind.chop`) computes
+`100 × log10(sum(TR) / (highestHigh − lowestLow)) / log10(period)` using
+pure-decimal logarithms (`DecimalMath.Log10`) over a rolling window of `period`
+bars. On the first bar, true range is `high − low`; on subsequent bars it
+includes the previous close. `IsInitialized` becomes `true` once `period` bars
+have been received, with `Value` staying `0` during warm-up. When the entire
+window has zero price range (`highestHigh == lowestLow`), there is no span to
+measure against and `Value` is reported as `0`. On gapless bars `Value` lies in
+`[0, 100]` (near `0` for a sustained trend, near `100` for sideways overlap);
+an inter-bar gap entering the window can make `sum(TR) / range` exceed `period`,
+producing the exact un-clamped formula value above `100`.
 
 ### Ichimoku: which cloud
 
