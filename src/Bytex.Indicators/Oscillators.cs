@@ -70,6 +70,173 @@ public sealed class RelativeStrengthIndex : Indicator
 }
 
 /// <summary>
+/// Unsmoothed Stochastic RSI (Chande &amp; Kroll, 1994): applies the stochastic range formula to initialized
+/// Wilder RSI readings on a 0–100 scale, using separate RSI and rolling-range lookbacks.
+///
+/// <para>
+/// Only initialized Wilder RSI readings enter the rolling range window, so the indicator initializes on input
+/// <c>rsiPeriod + stochasticPeriod</c>. A flat RSI range (<c>highest == lowest</c>) reports the neutral midpoint
+/// of 50 rather than dividing by zero. Sliding-window extrema are maintained in O(1) amortized time using bounded
+/// monotonic ring deques with zero per-update allocations.
+/// </para>
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The RSI lookback this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The rolling-range lookback this indicator is conventionally used with.</summary>
+    public const int DefaultStochasticPeriod = 14;
+
+    /// <summary>Reported value when the rolling RSI range is flat (highest == lowest).</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly int _stochasticPeriod;
+    private readonly (long Index, decimal Value)[] _minDeque;
+    private readonly (long Index, decimal Value)[] _maxDeque;
+    private long _rsiCount;
+    private int _minHead;
+    private int _minCount;
+    private int _maxHead;
+    private int _maxCount;
+
+    public StochasticRelativeStrengthIndex(
+        int rsiPeriod = DefaultRsiPeriod,
+        int stochasticPeriod = DefaultStochasticPeriod,
+        PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{stochasticPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stochasticPeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _stochasticPeriod = stochasticPeriod;
+        _minDeque = new (long Index, decimal Value)[stochasticPeriod];
+        _maxDeque = new (long Index, decimal Value)[stochasticPeriod];
+    }
+
+    public int RsiPeriod => _rsi.Period;
+
+    public int StochasticPeriod => _stochasticPeriod;
+
+    /// <summary>Unsmoothed Stochastic RSI value in the range 0–100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        decimal rsi = _rsi.Value;
+        long index = _rsiCount++;
+        long minValidIndex = index - _stochasticPeriod + 1;
+        int capacity = _stochasticPeriod;
+
+        while (_minCount > 0 && _minDeque[_minHead].Index < minValidIndex)
+        {
+            if (++_minHead == capacity)
+            {
+                _minHead = 0;
+            }
+
+            _minCount--;
+        }
+
+        while (_minCount > 0)
+        {
+            int back = _minHead + _minCount - 1;
+            if (back >= capacity)
+            {
+                back -= capacity;
+            }
+
+            if (_minDeque[back].Value < rsi)
+            {
+                break;
+            }
+
+            _minCount--;
+        }
+
+        int minInsert = _minHead + _minCount;
+        if (minInsert >= capacity)
+        {
+            minInsert -= capacity;
+        }
+
+        _minDeque[minInsert] = (index, rsi);
+        _minCount++;
+
+        while (_maxCount > 0 && _maxDeque[_maxHead].Index < minValidIndex)
+        {
+            if (++_maxHead == capacity)
+            {
+                _maxHead = 0;
+            }
+
+            _maxCount--;
+        }
+
+        while (_maxCount > 0)
+        {
+            int back = _maxHead + _maxCount - 1;
+            if (back >= capacity)
+            {
+                back -= capacity;
+            }
+
+            if (_maxDeque[back].Value > rsi)
+            {
+                break;
+            }
+
+            _maxCount--;
+        }
+
+        int maxInsert = _maxHead + _maxCount;
+        if (maxInsert >= capacity)
+        {
+            maxInsert -= capacity;
+        }
+
+        _maxDeque[maxInsert] = (index, rsi);
+        _maxCount++;
+
+        if (_rsiCount < _stochasticPeriod)
+        {
+            return;
+        }
+
+        decimal lowest = _minDeque[_minHead].Value;
+        decimal highest = _maxDeque[_maxHead].Value;
+        decimal range = highest - lowest;
+        // Scale before dividing so the single division keeps full 28-digit decimal precision without overflow (0 <= rsi - lowest <= 100).
+        Value = range == 0m
+            ? NeutralValue
+            : Math.Clamp((rsi - lowest) * Scales.Percent / range, 0m, Scales.Percent);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiCount = 0;
+        _minHead = 0;
+        _minCount = 0;
+        _maxHead = 0;
+        _maxCount = 0;
+        Array.Clear(_minDeque);
+        Array.Clear(_maxDeque);
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Moving average convergence/divergence.
 /// </summary>
 public sealed class MovingAverageConvergenceDivergence : Indicator
