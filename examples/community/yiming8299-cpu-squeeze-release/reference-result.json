@@ -1,0 +1,3473 @@
+{
+  "params": {
+    "bbPeriod": 20,
+    "bbK": 2,
+    "kcPeriod": 20,
+    "kcK": 1.5,
+    "kcAtrPeriod": 10,
+    "atrPeriod": 14,
+    "adxPeriod": 14,
+    "trendPeriod": 50,
+    "squeezeBars": 3,
+    "stopAtrOffset": 0.5,
+    "targetR": 2,
+    "trailAfterR": 1,
+    "timeStopBars": 240,
+    "cooldownBars": 30,
+    "riskPct": 1,
+    "maxPercentOfBalance": 25
+  },
+  "startingEquity": 100000,
+  "feeRate": 0.001,
+  "bars": 20000,
+  "squeezeBars": 3943,
+  "signals": 151,
+  "trades": [
+    {
+      "entryIndex": 89,
+      "exitIndex": 109,
+      "entryTs": 1767230940000,
+      "exitTs": 1767232140000,
+      "entryPrice": 99.76302,
+      "exitPrice": 100.074374,
+      "qty": 250.593857,
+      "stop": 99.607343,
+      "target": 100.074374,
+      "reason": "target",
+      "barsHeld": 20,
+      "pnl": 27.945361,
+      "fees": 50.078023,
+      "rMultiple": 0.716333
+    },
+    {
+      "entryIndex": 113,
+      "exitIndex": 243,
+      "entryTs": 1767232380000,
+      "exitTs": 1767240180000,
+      "entryPrice": 100.179984,
+      "exitPrice": 100.179984,
+      "qty": 249.620586,
+      "stop": 99.646626,
+      "target": 101.246701,
+      "reason": "breakeven-stop",
+      "barsHeld": 130,
+      "pnl": -50.013973,
+      "fees": 50.013973,
+      "rMultiple": -0.375657
+    },
+    {
+      "entryIndex": 345,
+      "exitIndex": 364,
+      "entryTs": 1767246300000,
+      "exitTs": 1767247440000,
+      "entryPrice": 99.672226,
+      "exitPrice": 99.374755,
+      "qty": 250.766777,
+      "stop": 99.374755,
+      "target": 100.267169,
+      "reason": "stop",
+      "barsHeld": 19,
+      "pnl": -124.510327,
+      "fees": 49.91437,
+      "rMultiple": -1.66913
+    },
+    {
+      "entryIndex": 418,
+      "exitIndex": 419,
+      "entryTs": 1767250680000,
+      "exitTs": 1767250740000,
+      "entryPrice": 99.795218,
+      "exitPrice": 99.30621,
+      "qty": 250.145806,
+      "stop": 99.30621,
+      "target": 100.773234,
+      "reason": "stop",
+      "barsHeld": 1,
+      "pnl": -172.127645,
+      "fees": 49.804387,
+      "rMultiple": -1.407154
+    },
+    {
+      "entryIndex": 464,
+      "exitIndex": 484,
+      "entryTs": 1767253440000,
+      "exitTs": 1767254640000,
+      "entryPrice": 102.102794,
+      "exitPrice": 101.206626,
+      "qty": 244.070925,
+      "stop": 101.206626,
+      "target": 103.895131,
+      "reason": "stop",
+      "barsHeld": 20,
+      "pnl": -268.350575,
+      "fees": 49.621918,
+      "rMultiple": -1.226865
+    },
+    {
+      "entryIndex": 520,
+      "exitIndex": 600,
+      "entryTs": 1767256800000,
+      "exitTs": 1767261600000,
+      "entryPrice": 102.70842,
+      "exitPrice": 104.911862,
+      "qty": 241.978561,
+      "stop": 101.606699,
+      "target": 104.911862,
+      "reason": "target",
+      "barsHeld": 80,
+      "pnl": 482.946077,
+      "fees": 50.239657,
+      "rMultiple": 1.811549
+    },
+    {
+      "entryIndex": 603,
+      "exitIndex": 632,
+      "entryTs": 1767261780000,
+      "exitTs": 1767263520000,
+      "entryPrice": 105.007748,
+      "exitPrice": 107.224824,
+      "qty": 237.829805,
+      "stop": 103.89921,
+      "target": 107.224824,
+      "reason": "target",
+      "barsHeld": 29,
+      "pnl": 476.811562,
+      "fees": 50.475231,
+      "rMultiple": 1.808547
+    },
+    {
+      "entryIndex": 875,
+      "exitIndex": 891,
+      "entryTs": 1767278100000,
+      "exitTs": 1767279060000,
+      "entryPrice": 110.746052,
+      "exitPrice": 110.746052,
+      "qty": 226.583022,
+      "stop": 110.521344,
+      "target": 111.195468,
+      "reason": "breakeven-stop",
+      "barsHeld": 16,
+      "pnl": -50.18635,
+      "fees": 50.18635,
+      "rMultiple": -0.985688
+    },
+    {
+      "entryIndex": 934,
+      "exitIndex": 1003,
+      "entryTs": 1767281640000,
+      "exitTs": 1767285780000,
+      "entryPrice": 110.808772,
+      "exitPrice": 110.808772,
+      "qty": 226.341544,
+      "stop": 110.485355,
+      "target": 111.455605,
+      "reason": "breakeven-stop",
+      "barsHeld": 69,
+      "pnl": -50.161257,
+      "fees": 50.161257,
+      "rMultiple": -0.685239
+    },
+    {
+      "entryIndex": 1308,
+      "exitIndex": 1345,
+      "entryTs": 1767304080000,
+      "exitTs": 1767306300000,
+      "entryPrice": 92.332973,
+      "exitPrice": 93.785422,
+      "qty": 271.4966,
+      "stop": 91.606748,
+      "target": 93.785422,
+      "reason": "target",
+      "barsHeld": 37,
+      "pnl": 343.8045,
+      "fees": 50.530511,
+      "rMultiple": 1.743718
+    },
+    {
+      "entryIndex": 1360,
+      "exitIndex": 1391,
+      "entryTs": 1767307200000,
+      "exitTs": 1767309060000,
+      "entryPrice": 93.974577,
+      "exitPrice": 95.513388,
+      "qty": 267.668556,
+      "stop": 93.205172,
+      "target": 95.513388,
+      "reason": "target",
+      "barsHeld": 31,
+      "pnl": 361.171269,
+      "fees": 50.71997,
+      "rMultiple": 1.753722
+    },
+    {
+      "entryIndex": 1448,
+      "exitIndex": 1483,
+      "entryTs": 1767312480000,
+      "exitTs": 1767314580000,
+      "entryPrice": 96.587645,
+      "exitPrice": 97.682882,
+      "qty": 261.361918,
+      "stop": 96.040027,
+      "target": 97.682882,
+      "reason": "target",
+      "barsHeld": 35,
+      "pnl": 235.478293,
+      "fees": 50.774918,
+      "rMultiple": 1.645245
+    },
+    {
+      "entryIndex": 1486,
+      "exitIndex": 1531,
+      "entryTs": 1767314760000,
+      "exitTs": 1767317460000,
+      "entryPrice": 98.027627,
+      "exitPrice": 100.639895,
+      "qty": 258.123169,
+      "stop": 96.721493,
+      "target": 100.639895,
+      "reason": "target",
+      "barsHeld": 45,
+      "pnl": 623.006177,
+      "fees": 51.28069,
+      "rMultiple": 1.847897
+    },
+    {
+      "entryIndex": 1635,
+      "exitIndex": 1648,
+      "entryTs": 1767323700000,
+      "exitTs": 1767324480000,
+      "entryPrice": 100.817028,
+      "exitPrice": 100.232848,
+      "qty": 252.526322,
+      "stop": 100.232848,
+      "target": 101.985387,
+      "reason": "stop",
+      "barsHeld": 13,
+      "pnl": -198.29113,
+      "fees": 50.770386,
+      "rMultiple": -1.344158
+    },
+    {
+      "entryIndex": 1685,
+      "exitIndex": 1781,
+      "entryTs": 1767326700000,
+      "exitTs": 1767332460000,
+      "entryPrice": 100.779203,
+      "exitPrice": 99.791221,
+      "qty": 252.129207,
+      "stop": 99.791221,
+      "target": 102.755167,
+      "reason": "stop",
+      "barsHeld": 96,
+      "pnl": -299.668765,
+      "fees": 50.569662,
+      "rMultiple": -1.20301
+    },
+    {
+      "entryIndex": 1916,
+      "exitIndex": 1929,
+      "entryTs": 1767340560000,
+      "exitTs": 1767341340000,
+      "entryPrice": 98.90967,
+      "exitPrice": 98.617752,
+      "qty": 256.137376,
+      "stop": 98.617752,
+      "target": 99.493507,
+      "reason": "stop",
+      "barsHeld": 13,
+      "pnl": -125.365346,
+      "fees": 50.594155,
+      "rMultiple": -1.676653
+    },
+    {
+      "entryIndex": 1971,
+      "exitIndex": 1977,
+      "entryTs": 1767343860000,
+      "exitTs": 1767344220000,
+      "entryPrice": 98.560478,
+      "exitPrice": 98.408882,
+      "qty": 256.726859,
+      "stop": 98.408882,
+      "target": 98.86367,
+      "reason": "stop",
+      "barsHeld": 6,
+      "pnl": -89.486037,
+      "fees": 50.567325,
+      "rMultiple": -2.299306
+    },
+    {
+      "entryIndex": 2017,
+      "exitIndex": 2031,
+      "entryTs": 1767346620000,
+      "exitTs": 1767347460000,
+      "entryPrice": 98.652027,
+      "exitPrice": 99.112611,
+      "qty": 256.261845,
+      "stop": 98.421735,
+      "target": 99.112611,
+      "reason": "target",
+      "barsHeld": 14,
+      "pnl": 67.350647,
+      "fees": 50.679531,
+      "rMultiple": 1.141245
+    },
+    {
+      "entryIndex": 2163,
+      "exitIndex": 2403,
+      "entryTs": 1767355380000,
+      "exitTs": 1767369780000,
+      "entryPrice": 107.537094,
+      "exitPrice": 109.431549,
+      "qty": 235.245227,
+      "stop": 105.81981,
+      "target": 110.971662,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 394.620659,
+      "fees": 51.040838,
+      "rMultiple": 0.976825
+    },
+    {
+      "entryIndex": 2413,
+      "exitIndex": 2415,
+      "entryTs": 1767370380000,
+      "exitTs": 1767370500000,
+      "entryPrice": 109.463061,
+      "exitPrice": 109.261156,
+      "qty": 232.007428,
+      "stop": 109.261156,
+      "target": 109.866872,
+      "reason": "stop",
+      "barsHeld": 2,
+      "pnl": -97.589188,
+      "fees": 50.745643,
+      "rMultiple": -2.083301
+    },
+    {
+      "entryIndex": 2468,
+      "exitIndex": 2482,
+      "entryTs": 1767373680000,
+      "exitTs": 1767374520000,
+      "entryPrice": 109.516691,
+      "exitPrice": 109.253391,
+      "qty": 231.671043,
+      "stop": 109.253391,
+      "target": 110.043291,
+      "reason": "stop",
+      "barsHeld": 14,
+      "pnl": -111.681719,
+      "fees": 50.682693,
+      "rMultiple": -1.830877
+    },
+    {
+      "entryIndex": 2771,
+      "exitIndex": 2790,
+      "entryTs": 1767391860000,
+      "exitTs": 1767393000000,
+      "entryPrice": 89.826318,
+      "exitPrice": 91.52726,
+      "qty": 282.143654,
+      "stop": 88.975847,
+      "target": 91.52726,
+      "reason": "target",
+      "barsHeld": 19,
+      "pnl": 428.742284,
+      "fees": 51.167761,
+      "rMultiple": 1.786761
+    },
+    {
+      "entryIndex": 3064,
+      "exitIndex": 3304,
+      "entryTs": 1767409440000,
+      "exitTs": 1767423840000,
+      "entryPrice": 105.10034,
+      "exitPrice": 106.489199,
+      "qty": 242.160122,
+      "stop": 104.235237,
+      "target": 106.830545,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 285.087716,
+      "fees": 51.238549,
+      "rMultiple": 1.360844
+    },
+    {
+      "entryIndex": 3382,
+      "exitIndex": 3413,
+      "entryTs": 1767428520000,
+      "exitTs": 1767430380000,
+      "entryPrice": 105.980275,
+      "exitPrice": 106.645971,
+      "qty": 240.822012,
+      "stop": 105.647427,
+      "target": 106.645971,
+      "reason": "target",
+      "barsHeld": 31,
+      "pnl": 109.109187,
+      "fees": 51.20508,
+      "rMultiple": 1.361191
+    },
+    {
+      "entryIndex": 3420,
+      "exitIndex": 3492,
+      "entryTs": 1767430800000,
+      "exitTs": 1767435120000,
+      "entryPrice": 107.069365,
+      "exitPrice": 110.605975,
+      "qty": 238.627177,
+      "stop": 105.30106,
+      "target": 110.605975,
+      "reason": "target",
+      "barsHeld": 72,
+      "pnl": 791.988043,
+      "fees": 51.943252,
+      "rMultiple": 1.876902
+    },
+    {
+      "entryIndex": 3494,
+      "exitIndex": 3554,
+      "entryTs": 1767435240000,
+      "exitTs": 1767438840000,
+      "entryPrice": 110.911074,
+      "exitPrice": 115.74077,
+      "qty": 232.146858,
+      "stop": 108.496226,
+      "target": 115.74077,
+      "reason": "target",
+      "barsHeld": 60,
+      "pnl": 1068.582125,
+      "fees": 52.616513,
+      "rMultiple": 1.906142
+    },
+    {
+      "entryIndex": 3629,
+      "exitIndex": 3664,
+      "entryTs": 1767443340000,
+      "exitTs": 1767445440000,
+      "entryPrice": 116.149122,
+      "exitPrice": 115.879873,
+      "qty": 223.977611,
+      "stop": 115.879873,
+      "target": 116.687621,
+      "reason": "stop",
+      "barsHeld": 35,
+      "pnl": -112.275134,
+      "fees": 51.9693,
+      "rMultiple": -1.861762
+    },
+    {
+      "entryIndex": 3713,
+      "exitIndex": 3774,
+      "entryTs": 1767448380000,
+      "exitTs": 1767452040000,
+      "entryPrice": 115.962445,
+      "exitPrice": 115.962445,
+      "qty": 224.096121,
+      "stop": 115.561898,
+      "target": 116.763538,
+      "reason": "breakeven-stop",
+      "barsHeld": 61,
+      "pnl": -51.973468,
+      "fees": 51.973468,
+      "rMultiple": -0.579021
+    },
+    {
+      "entryIndex": 3926,
+      "exitIndex": 3983,
+      "entryTs": 1767461160000,
+      "exitTs": 1767464580000,
+      "entryPrice": 105.266474,
+      "exitPrice": 108.04452,
+      "qty": 246.742764,
+      "stop": 103.877451,
+      "target": 108.04452,
+      "reason": "target",
+      "barsHeld": 57,
+      "pnl": 632.829898,
+      "fees": 52.632944,
+      "rMultiple": 1.846431
+    },
+    {
+      "entryIndex": 4004,
+      "exitIndex": 4067,
+      "entryTs": 1767465840000,
+      "exitTs": 1767469620000,
+      "entryPrice": 108.639297,
+      "exitPrice": 110.979119,
+      "qty": 240.538635,
+      "stop": 107.469386,
+      "target": 110.979119,
+      "reason": "target",
+      "barsHeld": 63,
+      "pnl": 509.990897,
+      "fees": 52.826714,
+      "rMultiple": 1.812278
+    },
+    {
+      "entryIndex": 4068,
+      "exitIndex": 4122,
+      "entryTs": 1767469680000,
+      "exitTs": 1767472920000,
+      "entryPrice": 110.930619,
+      "exitPrice": 113.097913,
+      "qty": 236.719548,
+      "stop": 109.846972,
+      "target": 113.097913,
+      "reason": "target",
+      "barsHeld": 54,
+      "pnl": 460.009006,
+      "fees": 53.031933,
+      "rMultiple": 1.793264
+    },
+    {
+      "entryIndex": 4123,
+      "exitIndex": 4147,
+      "entryTs": 1767472980000,
+      "exitTs": 1767474420000,
+      "entryPrice": 113.1519,
+      "exitPrice": 114.713219,
+      "qty": 233.088867,
+      "stop": 112.371241,
+      "target": 114.713219,
+      "reason": "target",
+      "barsHeld": 24,
+      "pnl": 310.813166,
+      "fees": 53.112822,
+      "rMultiple": 1.708112
+    },
+    {
+      "entryIndex": 4148,
+      "exitIndex": 4318,
+      "entryTs": 1767474480000,
+      "exitTs": 1767484680000,
+      "entryPrice": 114.746453,
+      "exitPrice": 112.995365,
+      "qty": 230.526964,
+      "stop": 112.995365,
+      "target": 118.24863,
+      "reason": "stop",
+      "barsHeld": 170,
+      "pnl": -456.173697,
+      "fees": 52.50063,
+      "rMultiple": -1.130057
+    },
+    {
+      "entryIndex": 4471,
+      "exitIndex": 4529,
+      "entryTs": 1767493860000,
+      "exitTs": 1767497340000,
+      "entryPrice": 111.714201,
+      "exitPrice": 112.346095,
+      "qty": 235.763294,
+      "stop": 111.398254,
+      "target": 112.346095,
+      "reason": "target",
+      "barsHeld": 58,
+      "pnl": 96.152268,
+      "fees": 52.825194,
+      "rMultiple": 1.29083
+    },
+    {
+      "entryIndex": 4537,
+      "exitIndex": 4551,
+      "entryTs": 1767497820000,
+      "exitTs": 1767498660000,
+      "entryPrice": 112.360052,
+      "exitPrice": 111.977938,
+      "qty": 234.622053,
+      "stop": 111.977938,
+      "target": 113.124279,
+      "reason": "stop",
+      "barsHeld": 14,
+      "pnl": -142.286942,
+      "fees": 52.63464,
+      "rMultiple": -1.587097
+    },
+    {
+      "entryIndex": 4586,
+      "exitIndex": 4689,
+      "entryTs": 1767500760000,
+      "exitTs": 1767506940000,
+      "entryPrice": 114.160994,
+      "exitPrice": 120.066837,
+      "qty": 230.60919,
+      "stop": 111.208072,
+      "target": 120.066837,
+      "reason": "target",
+      "barsHeld": 103,
+      "pnl": 1307.926639,
+      "fees": 54.015091,
+      "rMultiple": 1.920679
+    },
+    {
+      "entryIndex": 4809,
+      "exitIndex": 4817,
+      "entryTs": 1767514140000,
+      "exitTs": 1767514620000,
+      "entryPrice": 128.3704,
+      "exitPrice": 130.487578,
+      "qty": 207.630077,
+      "stop": 127.311811,
+      "target": 130.487578,
+      "reason": "target",
+      "barsHeld": 8,
+      "pnl": 385.843177,
+      "fees": 53.746702,
+      "rMultiple": 1.755469
+    },
+    {
+      "entryIndex": 4865,
+      "exitIndex": 5090,
+      "entryTs": 1767517500000,
+      "exitTs": 1767531000000,
+      "entryPrice": 131.810945,
+      "exitPrice": 131.810945,
+      "qty": 202.942304,
+      "stop": 131.387956,
+      "target": 132.656923,
+      "reason": "breakeven-stop",
+      "barsHeld": 225,
+      "pnl": -53.500034,
+      "fees": 53.500034,
+      "rMultiple": -0.623236
+    },
+    {
+      "entryIndex": 5137,
+      "exitIndex": 5142,
+      "entryTs": 1767533820000,
+      "exitTs": 1767534120000,
+      "entryPrice": 132.035721,
+      "exitPrice": 131.605378,
+      "qty": 202.495519,
+      "stop": 131.605378,
+      "target": 132.896408,
+      "reason": "stop",
+      "barsHeld": 5,
+      "pnl": -140.528771,
+      "fees": 53.386141,
+      "rMultiple": -1.612629
+    },
+    {
+      "entryIndex": 5353,
+      "exitIndex": 5446,
+      "entryTs": 1767546780000,
+      "exitTs": 1767552360000,
+      "entryPrice": 119.154821,
+      "exitPrice": 121.556258,
+      "qty": 224.090888,
+      "stop": 117.954103,
+      "target": 121.556258,
+      "reason": "target",
+      "barsHeld": 93,
+      "pnl": 484.198924,
+      "fees": 53.941159,
+      "rMultiple": 1.799527
+    },
+    {
+      "entryIndex": 5461,
+      "exitIndex": 5501,
+      "entryTs": 1767553260000,
+      "exitTs": 1767555660000,
+      "entryPrice": 121.790277,
+      "exitPrice": 123.397525,
+      "qty": 220.235638,
+      "stop": 120.986653,
+      "target": 123.397525,
+      "reason": "target",
+      "barsHeld": 40,
+      "pnl": 299.974138,
+      "fees": 53.999092,
+      "rMultiple": 1.694897
+    },
+    {
+      "entryIndex": 5507,
+      "exitIndex": 5597,
+      "entryTs": 1767556020000,
+      "exitTs": 1767561420000,
+      "entryPrice": 123.678104,
+      "exitPrice": 126.492015,
+      "qty": 217.480314,
+      "stop": 122.271148,
+      "target": 126.492015,
+      "reason": "target",
+      "barsHeld": 90,
+      "pnl": 557.563281,
+      "fees": 54.407076,
+      "rMultiple": 1.82219
+    },
+    {
+      "entryIndex": 5612,
+      "exitIndex": 5628,
+      "entryTs": 1767562320000,
+      "exitTs": 1767563280000,
+      "entryPrice": 126.504564,
+      "exitPrice": 128.532318,
+      "qty": 213.72307,
+      "stop": 125.490687,
+      "target": 128.532318,
+      "reason": "target",
+      "barsHeld": 16,
+      "pnl": 378.870515,
+      "fees": 54.507265,
+      "rMultiple": 1.748454
+    },
+    {
+      "entryIndex": 5685,
+      "exitIndex": 5693,
+      "entryTs": 1767566700000,
+      "exitTs": 1767567180000,
+      "entryPrice": 128.537448,
+      "exitPrice": 127.836828,
+      "qty": 211.07982,
+      "stop": 127.836828,
+      "target": 129.938688,
+      "reason": "stop",
+      "barsHeld": 8,
+      "pnl": -202.002185,
+      "fees": 54.115436,
+      "rMultiple": -1.365925
+    },
+    {
+      "entryIndex": 5741,
+      "exitIndex": 5755,
+      "entryTs": 1767570060000,
+      "exitTs": 1767570900000,
+      "entryPrice": 128.29109,
+      "exitPrice": 129.800015,
+      "qty": 211.091517,
+      "stop": 127.536628,
+      "target": 129.800015,
+      "reason": "target",
+      "barsHeld": 14,
+      "pnl": 264.040375,
+      "fees": 54.480843,
+      "rMultiple": 1.657914
+    },
+    {
+      "entryIndex": 5876,
+      "exitIndex": 5910,
+      "entryTs": 1767578160000,
+      "exitTs": 1767580200000,
+      "entryPrice": 128.056638,
+      "exitPrice": 129.445325,
+      "qty": 211.993469,
+      "stop": 127.362295,
+      "target": 129.445325,
+      "reason": "target",
+      "barsHeld": 34,
+      "pnl": 239.803744,
+      "fees": 54.588734,
+      "rMultiple": 1.629143
+    },
+    {
+      "entryIndex": 5917,
+      "exitIndex": 5983,
+      "entryTs": 1767580620000,
+      "exitTs": 1767584580000,
+      "entryPrice": 129.400565,
+      "exitPrice": 128.828876,
+      "qty": 210.255047,
+      "stop": 128.828876,
+      "target": 130.543942,
+      "reason": "stop",
+      "barsHeld": 66,
+      "pnl": -174.494458,
+      "fees": 54.294043,
+      "rMultiple": -1.451696
+    },
+    {
+      "entryIndex": 6015,
+      "exitIndex": 6035,
+      "entryTs": 1767586500000,
+      "exitTs": 1767587700000,
+      "entryPrice": 128.836819,
+      "exitPrice": 128.560435,
+      "qty": 210.836455,
+      "stop": 128.560435,
+      "target": 129.389588,
+      "reason": "stop",
+      "barsHeld": 20,
+      "pnl": -112.540627,
+      "fees": 54.268725,
+      "rMultiple": -1.931302
+    },
+    {
+      "entryIndex": 6069,
+      "exitIndex": 6084,
+      "entryTs": 1767589740000,
+      "exitTs": 1767590640000,
+      "entryPrice": 128.896157,
+      "exitPrice": 129.400847,
+      "qty": 210.521118,
+      "stop": 128.643812,
+      "target": 129.400847,
+      "reason": "target",
+      "barsHeld": 15,
+      "pnl": 51.870841,
+      "fees": 54.376974,
+      "rMultiple": 0.976412
+    },
+    {
+      "entryIndex": 6165,
+      "exitIndex": 6194,
+      "entryTs": 1767595500000,
+      "exitTs": 1767597240000,
+      "entryPrice": 129.01067,
+      "exitPrice": 129.419751,
+      "qty": 210.434771,
+      "stop": 128.80613,
+      "target": 129.419751,
+      "reason": "target",
+      "barsHeld": 29,
+      "pnl": 31.702047,
+      "fees": 54.382746,
+      "rMultiple": 0.736531
+    },
+    {
+      "entryIndex": 6215,
+      "exitIndex": 6245,
+      "entryTs": 1767598500000,
+      "exitTs": 1767600300000,
+      "entryPrice": 129.373745,
+      "exitPrice": 129.959453,
+      "qty": 209.905466,
+      "stop": 129.080891,
+      "target": 129.959453,
+      "reason": "target",
+      "barsHeld": 30,
+      "pnl": 68.507806,
+      "fees": 54.435456,
+      "rMultiple": 1.114462
+    },
+    {
+      "entryIndex": 6260,
+      "exitIndex": 6322,
+      "entryTs": 1767601200000,
+      "exitTs": 1767604920000,
+      "entryPrice": 130.048292,
+      "exitPrice": 130.048292,
+      "qty": 208.948405,
+      "stop": 129.742162,
+      "target": 130.660552,
+      "reason": "breakeven-stop",
+      "barsHeld": 62,
+      "pnl": -54.346766,
+      "fees": 54.346766,
+      "rMultiple": -0.849627
+    },
+    {
+      "entryIndex": 6382,
+      "exitIndex": 6450,
+      "entryTs": 1767608520000,
+      "exitTs": 1767612600000,
+      "entryPrice": 134.457553,
+      "exitPrice": 137.923564,
+      "qty": 201.995321,
+      "stop": 132.724548,
+      "target": 137.923564,
+      "reason": "target",
+      "barsHeld": 68,
+      "pnl": 645.098284,
+      "fees": 55.019711,
+      "rMultiple": 1.842827
+    },
+    {
+      "entryIndex": 6465,
+      "exitIndex": 6705,
+      "entryTs": 1767613500000,
+      "exitTs": 1767627900000,
+      "entryPrice": 138.55852,
+      "exitPrice": 138.320524,
+      "qty": 197.180737,
+      "stop": 136.901795,
+      "target": 141.87197,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": -101.523441,
+      "fees": 54.595214,
+      "rMultiple": -0.310779
+    },
+    {
+      "entryIndex": 6766,
+      "exitIndex": 6792,
+      "entryTs": 1767631560000,
+      "exitTs": 1767633120000,
+      "entryPrice": 138.234497,
+      "exitPrice": 137.927384,
+      "qty": 197.459324,
+      "stop": 137.927384,
+      "target": 138.848723,
+      "reason": "stop",
+      "barsHeld": 26,
+      "pnl": -115.173044,
+      "fees": 54.530738,
+      "rMultiple": -1.899219
+    },
+    {
+      "entryIndex": 7027,
+      "exitIndex": 7054,
+      "entryTs": 1767647220000,
+      "exitTs": 1767648840000,
+      "entryPrice": 117.761626,
+      "exitPrice": 120.041962,
+      "qty": 231.543143,
+      "stop": 116.621458,
+      "target": 120.041962,
+      "reason": "target",
+      "barsHeld": 27,
+      "pnl": 472.934402,
+      "fees": 55.06179,
+      "rMultiple": 1.791431
+    },
+    {
+      "entryIndex": 7185,
+      "exitIndex": 7197,
+      "entryTs": 1767656700000,
+      "exitTs": 1767657420000,
+      "entryPrice": 122.385263,
+      "exitPrice": 121.772091,
+      "qty": 223.761668,
+      "stop": 121.772091,
+      "target": 123.611607,
+      "reason": "stop",
+      "barsHeld": 12,
+      "pnl": -191.837463,
+      "fees": 54.633057,
+      "rMultiple": -1.398187
+    },
+    {
+      "entryIndex": 7229,
+      "exitIndex": 7469,
+      "entryTs": 1767659340000,
+      "exitTs": 1767673740000,
+      "entryPrice": 124.327772,
+      "exitPrice": 124.474306,
+      "qty": 219.879845,
+      "stop": 122.430615,
+      "target": 128.122086,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": -22.486689,
+      "fees": 54.706562,
+      "rMultiple": -0.053906
+    },
+    {
+      "entryIndex": 7517,
+      "exitIndex": 7540,
+      "entryTs": 1767676620000,
+      "exitTs": 1767678000000,
+      "entryPrice": 124.87732,
+      "exitPrice": 124.566009,
+      "qty": 218.867202,
+      "stop": 124.566009,
+      "target": 125.499943,
+      "reason": "stop",
+      "barsHeld": 23,
+      "pnl": -122.730791,
+      "fees": 54.594963,
+      "rMultiple": -1.801267
+    },
+    {
+      "entryIndex": 7609,
+      "exitIndex": 7689,
+      "entryTs": 1767682140000,
+      "exitTs": 1767686940000,
+      "entryPrice": 124.757796,
+      "exitPrice": 125.48606,
+      "qty": 218.830949,
+      "stop": 124.393664,
+      "target": 125.48606,
+      "reason": "target",
+      "barsHeld": 80,
+      "pnl": 104.605537,
+      "fees": 54.7611,
+      "rMultiple": 1.312766
+    },
+    {
+      "entryIndex": 7700,
+      "exitIndex": 7814,
+      "entryTs": 1767687600000,
+      "exitTs": 1767694440000,
+      "entryPrice": 125.665604,
+      "exitPrice": 126.870043,
+      "qty": 217.458218,
+      "stop": 125.063384,
+      "target": 126.870043,
+      "reason": "target",
+      "barsHeld": 114,
+      "pnl": 206.999291,
+      "fees": 54.915952,
+      "rMultiple": 1.580659
+    },
+    {
+      "entryIndex": 7881,
+      "exitIndex": 7902,
+      "entryTs": 1767698460000,
+      "exitTs": 1767699720000,
+      "entryPrice": 130.757663,
+      "exitPrice": 130.757663,
+      "qty": 209.385572,
+      "stop": 129.790263,
+      "target": 132.692462,
+      "reason": "breakeven-stop",
+      "barsHeld": 21,
+      "pnl": -54.757536,
+      "fees": 54.757536,
+      "rMultiple": -0.270328
+    },
+    {
+      "entryIndex": 8034,
+      "exitIndex": 8112,
+      "entryTs": 1767707640000,
+      "exitTs": 1767712320000,
+      "entryPrice": 133.14356,
+      "exitPrice": 133.14356,
+      "qty": 205.530622,
+      "stop": 132.612769,
+      "target": 134.205141,
+      "reason": "breakeven-stop",
+      "barsHeld": 78,
+      "pnl": -54.730157,
+      "fees": 54.730157,
+      "rMultiple": -0.50168
+    },
+    {
+      "entryIndex": 8159,
+      "exitIndex": 8167,
+      "entryTs": 1767715140000,
+      "exitTs": 1767715620000,
+      "entryPrice": 133.030282,
+      "exitPrice": 132.81548,
+      "qty": 205.602783,
+      "stop": 132.81548,
+      "target": 133.459885,
+      "reason": "stop",
+      "barsHeld": 8,
+      "pnl": -98.822431,
+      "fees": 54.658629,
+      "rMultiple": -2.237634
+    },
+    {
+      "entryIndex": 8216,
+      "exitIndex": 8242,
+      "entryTs": 1767718560000,
+      "exitTs": 1767720120000,
+      "entryPrice": 133.038444,
+      "exitPrice": 132.731845,
+      "qty": 205.404466,
+      "stop": 132.731845,
+      "target": 133.651642,
+      "reason": "stop",
+      "barsHeld": 26,
+      "pnl": -117.567232,
+      "fees": 54.590404,
+      "rMultiple": -1.866833
+    },
+    {
+      "entryIndex": 8513,
+      "exitIndex": 8544,
+      "entryTs": 1767736380000,
+      "exitTs": 1767738240000,
+      "entryPrice": 119.683978,
+      "exitPrice": 122.51728,
+      "qty": 228.078137,
+      "stop": 118.267327,
+      "target": 122.51728,
+      "reason": "target",
+      "barsHeld": 31,
+      "pnl": 590.973404,
+      "fees": 55.240812,
+      "rMultiple": 1.829033
+    },
+    {
+      "entryIndex": 8622,
+      "exitIndex": 8649,
+      "entryTs": 1767742920000,
+      "exitTs": 1767744540000,
+      "entryPrice": 125.949628,
+      "exitPrice": 127.449565,
+      "qty": 217.904908,
+      "stop": 125.199659,
+      "target": 127.449565,
+      "reason": "target",
+      "barsHeld": 27,
+      "pnl": 271.626709,
+      "fees": 55.216928,
+      "rMultiple": 1.66212
+    },
+    {
+      "entryIndex": 8661,
+      "exitIndex": 8901,
+      "entryTs": 1767745260000,
+      "exitTs": 1767759660000,
+      "entryPrice": 127.902972,
+      "exitPrice": 130.114577,
+      "qty": 215.107971,
+      "stop": 126.4525,
+      "target": 130.803915,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 420.232232,
+      "fees": 55.501631,
+      "rMultiple": 1.346864
+    },
+    {
+      "entryIndex": 8926,
+      "exitIndex": 8930,
+      "entryTs": 1767761160000,
+      "exitTs": 1767761400000,
+      "entryPrice": 130.356408,
+      "exitPrice": 129.840274,
+      "qty": 211.865356,
+      "stop": 129.840274,
+      "target": 131.388676,
+      "reason": "stop",
+      "barsHeld": 4,
+      "pnl": -164.477535,
+      "fees": 55.126663,
+      "rMultiple": -1.504126
+    },
+    {
+      "entryIndex": 9013,
+      "exitIndex": 9040,
+      "entryTs": 1767766380000,
+      "exitTs": 1767768000000,
+      "entryPrice": 128.961748,
+      "exitPrice": 128.572051,
+      "qty": 213.83773,
+      "stop": 128.572051,
+      "target": 129.741142,
+      "reason": "stop",
+      "barsHeld": 27,
+      "pnl": -138.402388,
+      "fees": 55.070443,
+      "rMultiple": -1.660856
+    },
+    {
+      "entryIndex": 9081,
+      "exitIndex": 9103,
+      "entryTs": 1767770460000,
+      "exitTs": 1767771780000,
+      "entryPrice": 128.947962,
+      "exitPrice": 128.549025,
+      "qty": 213.592262,
+      "stop": 128.549025,
+      "target": 129.745836,
+      "reason": "stop",
+      "barsHeld": 22,
+      "pnl": -140.209205,
+      "fees": 54.999364,
+      "rMultiple": -1.645458
+    },
+    {
+      "entryIndex": 9185,
+      "exitIndex": 9279,
+      "entryTs": 1767776700000,
+      "exitTs": 1767782340000,
+      "entryPrice": 128.25521,
+      "exitPrice": 128.25521,
+      "qty": 214.472648,
+      "stop": 127.827253,
+      "target": 129.111124,
+      "reason": "breakeven-stop",
+      "barsHeld": 94,
+      "pnl": -55.014469,
+      "fees": 55.014469,
+      "rMultiple": -0.599384
+    },
+    {
+      "entryIndex": 9318,
+      "exitIndex": 9334,
+      "entryTs": 1767784680000,
+      "exitTs": 1767785640000,
+      "entryPrice": 128.405312,
+      "exitPrice": 128.141701,
+      "qty": 214.114825,
+      "stop": 128.141701,
+      "target": 128.932535,
+      "reason": "stop",
+      "barsHeld": 16,
+      "pnl": -111.373637,
+      "fees": 54.930519,
+      "rMultiple": -1.973201
+    },
+    {
+      "entryIndex": 9367,
+      "exitIndex": 9431,
+      "entryTs": 1767787620000,
+      "exitTs": 1767791460000,
+      "entryPrice": 130.446007,
+      "exitPrice": 137.060191,
+      "qty": 210.551769,
+      "stop": 127.138915,
+      "target": 137.060191,
+      "reason": "target",
+      "barsHeld": 64,
+      "pnl": 1336.304225,
+      "fees": 56.323903,
+      "rMultiple": 1.919111
+    },
+    {
+      "entryIndex": 9499,
+      "exitIndex": 9504,
+      "entryTs": 1767795540000,
+      "exitTs": 1767795840000,
+      "entryPrice": 140.2655,
+      "exitPrice": 141.98689,
+      "qty": 198.193523,
+      "stop": 139.404805,
+      "target": 141.98689,
+      "reason": "target",
+      "barsHeld": 5,
+      "pnl": 285.227844,
+      "fees": 55.940596,
+      "rMultiple": 1.672065
+    },
+    {
+      "entryIndex": 9636,
+      "exitIndex": 9647,
+      "entryTs": 1767803760000,
+      "exitTs": 1767804420000,
+      "entryPrice": 158.001841,
+      "exitPrice": 160.107443,
+      "qty": 176.396809,
+      "stop": 156.94904,
+      "target": 160.107443,
+      "reason": "target",
+      "barsHeld": 11,
+      "pnl": 315.307931,
+      "fees": 56.113462,
+      "rMultiple": 1.697845
+    },
+    {
+      "entryIndex": 9768,
+      "exitIndex": 9773,
+      "entryTs": 1767811680000,
+      "exitTs": 1767811980000,
+      "entryPrice": 161.822542,
+      "exitPrice": 161.551008,
+      "qty": 172.719123,
+      "stop": 161.551008,
+      "target": 162.36561,
+      "reason": "stop",
+      "barsHeld": 5,
+      "pnl": -102.751922,
+      "fees": 55.852796,
+      "rMultiple": -2.190913
+    },
+    {
+      "entryIndex": 9817,
+      "exitIndex": 9850,
+      "entryTs": 1767814620000,
+      "exitTs": 1767816600000,
+      "entryPrice": 161.75116,
+      "exitPrice": 161.121723,
+      "qty": 172.636533,
+      "stop": 161.121723,
+      "target": 163.010033,
+      "reason": "stop",
+      "barsHeld": 33,
+      "pnl": -164.403417,
+      "fees": 55.739655,
+      "rMultiple": -1.512955
+    },
+    {
+      "entryIndex": 9927,
+      "exitIndex": 9982,
+      "entryTs": 1767821220000,
+      "exitTs": 1767824520000,
+      "entryPrice": 161.498135,
+      "exitPrice": 160.664044,
+      "qty": 172.652512,
+      "stop": 160.664044,
+      "target": 163.166318,
+      "reason": "stop",
+      "barsHeld": 55,
+      "pnl": -199.630087,
+      "fees": 55.622109,
+      "rMultiple": -1.386243
+    },
+    {
+      "entryIndex": 10052,
+      "exitIndex": 10061,
+      "entryTs": 1767828720000,
+      "exitTs": 1767829260000,
+      "entryPrice": 160.717944,
+      "exitPrice": 159.665065,
+      "qty": 173.18011,
+      "stop": 159.665065,
+      "target": 162.823703,
+      "reason": "stop",
+      "barsHeld": 9,
+      "pnl": -237.821731,
+      "fees": 55.483965,
+      "rMultiple": -1.304292
+    },
+    {
+      "entryIndex": 10201,
+      "exitIndex": 10268,
+      "entryTs": 1767837660000,
+      "exitTs": 1767841680000,
+      "entryPrice": 149.776465,
+      "exitPrice": 156.58457,
+      "qty": 185.434312,
+      "stop": 146.372412,
+      "target": 156.58457,
+      "reason": "target",
+      "barsHeld": 67,
+      "pnl": 1205.646471,
+      "fees": 56.809848,
+      "rMultiple": 1.910001
+    },
+    {
+      "entryIndex": 10316,
+      "exitIndex": 10397,
+      "entryTs": 1767844560000,
+      "exitTs": 1767849420000,
+      "entryPrice": 160.048109,
+      "exitPrice": 158.647127,
+      "qty": 175.416676,
+      "stop": 158.647127,
+      "target": 162.850073,
+      "reason": "stop",
+      "barsHeld": 81,
+      "pnl": -301.660108,
+      "fees": 55.904459,
+      "rMultiple": -1.22748
+    },
+    {
+      "entryIndex": 10429,
+      "exitIndex": 10454,
+      "entryTs": 1767851340000,
+      "exitTs": 1767852840000,
+      "entryPrice": 159.673245,
+      "exitPrice": 159.673245,
+      "qty": 175.356193,
+      "stop": 158.796983,
+      "target": 161.42577,
+      "reason": "breakeven-stop",
+      "barsHeld": 25,
+      "pnl": -55.999385,
+      "fees": 55.999385,
+      "rMultiple": -0.364442
+    },
+    {
+      "entryIndex": 10544,
+      "exitIndex": 10668,
+      "entryTs": 1767858240000,
+      "exitTs": 1767865680000,
+      "entryPrice": 159.416375,
+      "exitPrice": 159.416375,
+      "qty": 175.550927,
+      "stop": 158.17877,
+      "target": 161.891585,
+      "reason": "breakeven-stop",
+      "barsHeld": 124,
+      "pnl": -55.971385,
+      "fees": 55.971385,
+      "rMultiple": -0.257621
+    },
+    {
+      "entryIndex": 10718,
+      "exitIndex": 10732,
+      "entryTs": 1767868680000,
+      "exitTs": 1767869520000,
+      "entryPrice": 159.449601,
+      "exitPrice": 158.999459,
+      "qty": 175.426589,
+      "stop": 158.999459,
+      "target": 160.349885,
+      "reason": "stop",
+      "barsHeld": 14,
+      "pnl": -134.831272,
+      "fees": 55.864432,
+      "rMultiple": -1.707442
+    },
+    {
+      "entryIndex": 10766,
+      "exitIndex": 10771,
+      "entryTs": 1767871560000,
+      "exitTs": 1767871860000,
+      "entryPrice": 159.699365,
+      "exitPrice": 159.482608,
+      "qty": 174.941158,
+      "stop": 159.482608,
+      "target": 160.132879,
+      "reason": "stop",
+      "barsHeld": 5,
+      "pnl": -93.75777,
+      "fees": 55.838064,
+      "rMultiple": -2.472534
+    },
+    {
+      "entryIndex": 10831,
+      "exitIndex": 10863,
+      "entryTs": 1767875460000,
+      "exitTs": 1767877380000,
+      "entryPrice": 159.288214,
+      "exitPrice": 158.720564,
+      "qty": 175.245561,
+      "stop": 158.720564,
+      "target": 160.423514,
+      "reason": "stop",
+      "barsHeld": 32,
+      "pnl": -155.207748,
+      "fees": 55.729627,
+      "rMultiple": -1.56022
+    },
+    {
+      "entryIndex": 10898,
+      "exitIndex": 10917,
+      "entryTs": 1767879480000,
+      "exitTs": 1767880620000,
+      "entryPrice": 159.077357,
+      "exitPrice": 159.077357,
+      "qty": 175.23393,
+      "stop": 158.653346,
+      "target": 159.925379,
+      "reason": "breakeven-stop",
+      "barsHeld": 19,
+      "pnl": -55.751501,
+      "fees": 55.751501,
+      "rMultiple": -0.750346
+    },
+    {
+      "entryIndex": 11072,
+      "exitIndex": 11072,
+      "entryTs": 1767889920000,
+      "exitTs": 1767889920000,
+      "entryPrice": 157.296006,
+      "exitPrice": 156.980903,
+      "qty": 177.129816,
+      "stop": 156.980903,
+      "target": 157.926212,
+      "reason": "stop",
+      "barsHeld": 0,
+      "pnl": -111.481958,
+      "fees": 55.667811,
+      "rMultiple": -1.997378
+    },
+    {
+      "entryIndex": 11106,
+      "exitIndex": 11247,
+      "entryTs": 1767891960000,
+      "exitTs": 1767900420000,
+      "entryPrice": 162.267478,
+      "exitPrice": 169.699498,
+      "qty": 171.531242,
+      "stop": 158.551468,
+      "target": 169.699498,
+      "reason": "target",
+      "barsHeld": 141,
+      "pnl": 1217.880985,
+      "fees": 56.942708,
+      "rMultiple": 1.910666
+    },
+    {
+      "entryIndex": 11250,
+      "exitIndex": 11490,
+      "entryTs": 1767900600000,
+      "exitTs": 1767915000000,
+      "entryPrice": 169.733125,
+      "exitPrice": 175.852297,
+      "qty": 165.780323,
+      "stop": 166.350686,
+      "target": 176.498002,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 957.147049,
+      "fees": 57.291263,
+      "rMultiple": 1.70693
+    },
+    {
+      "entryIndex": 11716,
+      "exitIndex": 11818,
+      "entryTs": 1767928560000,
+      "exitTs": 1767934680000,
+      "entryPrice": 159.033552,
+      "exitPrice": 161.293982,
+      "qty": 178.438441,
+      "stop": 157.903337,
+      "target": 161.293982,
+      "reason": "target",
+      "barsHeld": 102,
+      "pnl": 346.18889,
+      "fees": 57.158746,
+      "rMultiple": 1.716578
+    },
+    {
+      "entryIndex": 11819,
+      "exitIndex": 11851,
+      "entryTs": 1767934740000,
+      "exitTs": 1767936660000,
+      "entryPrice": 161.253677,
+      "exitPrice": 164.093826,
+      "qty": 176.518432,
+      "stop": 159.833603,
+      "target": 164.093826,
+      "reason": "target",
+      "barsHeld": 32,
+      "pnl": 443.90875,
+      "fees": 57.429831,
+      "rMultiple": 1.770894
+    },
+    {
+      "entryIndex": 11854,
+      "exitIndex": 12094,
+      "entryTs": 1767936840000,
+      "exitTs": 1767951240000,
+      "entryPrice": 164.552138,
+      "exitPrice": 163.833724,
+      "qty": 173.654526,
+      "stop": 161.654201,
+      "target": 170.348012,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": -181.781534,
+      "fees": 57.025691,
+      "rMultiple": -0.361222
+    },
+    {
+      "entryIndex": 12147,
+      "exitIndex": 12179,
+      "entryTs": 1767954420000,
+      "exitTs": 1767956340000,
+      "entryPrice": 164.604998,
+      "exitPrice": 163.351508,
+      "qty": 173.322672,
+      "stop": 163.351508,
+      "target": 167.111978,
+      "reason": "stop",
+      "barsHeld": 32,
+      "pnl": -274.100545,
+      "fees": 56.842298,
+      "rMultiple": -1.261635
+    },
+    {
+      "entryIndex": 12292,
+      "exitIndex": 12347,
+      "entryTs": 1767963120000,
+      "exitTs": 1767966420000,
+      "entryPrice": 164.227204,
+      "exitPrice": 163.386557,
+      "qty": 173.304132,
+      "stop": 163.386557,
+      "target": 165.908499,
+      "reason": "stop",
+      "barsHeld": 55,
+      "pnl": -202.464502,
+      "fees": 56.776818,
+      "rMultiple": -1.389716
+    },
+    {
+      "entryIndex": 12453,
+      "exitIndex": 12503,
+      "entryTs": 1767972780000,
+      "exitTs": 1767975780000,
+      "entryPrice": 162.826813,
+      "exitPrice": 162.477044,
+      "qty": 174.483774,
+      "stop": 162.477044,
+      "target": 163.52635,
+      "reason": "stop",
+      "barsHeld": 50,
+      "pnl": -117.789189,
+      "fees": 56.760245,
+      "rMultiple": -1.930055
+    },
+    {
+      "entryIndex": 12574,
+      "exitIndex": 12581,
+      "entryTs": 1767980040000,
+      "exitTs": 1767980460000,
+      "entryPrice": 162.571331,
+      "exitPrice": 162.212007,
+      "qty": 174.576842,
+      "stop": 162.212007,
+      "target": 163.289979,
+      "reason": "stop",
+      "barsHeld": 7,
+      "pnl": -119.429328,
+      "fees": 56.699649,
+      "rMultiple": -1.903873
+    },
+    {
+      "entryIndex": 12627,
+      "exitIndex": 12633,
+      "entryTs": 1767983220000,
+      "exitTs": 1767983580000,
+      "entryPrice": 163.105565,
+      "exitPrice": 165.051972,
+      "qty": 173.82198,
+      "stop": 162.132361,
+      "target": 165.051972,
+      "reason": "target",
+      "barsHeld": 6,
+      "pnl": 281.287352,
+      "fees": 57.040993,
+      "rMultiple": 1.662807
+    },
+    {
+      "entryIndex": 12740,
+      "exitIndex": 12762,
+      "entryTs": 1767990000000,
+      "exitTs": 1767991320000,
+      "entryPrice": 173.557939,
+      "exitPrice": 176.413758,
+      "qty": 163.758882,
+      "stop": 172.13003,
+      "target": 176.413758,
+      "reason": "target",
+      "barsHeld": 22,
+      "pnl": 410.354685,
+      "fees": 57.310974,
+      "rMultiple": 1.754906
+    },
+    {
+      "entryIndex": 13158,
+      "exitIndex": 13209,
+      "entryTs": 1768015080000,
+      "exitTs": 1768018140000,
+      "entryPrice": 170.510762,
+      "exitPrice": 173.997581,
+      "qty": 167.287052,
+      "stop": 168.767352,
+      "target": 173.997581,
+      "reason": "target",
+      "barsHeld": 51,
+      "pnl": 525.66796,
+      "fees": 57.631785,
+      "rMultiple": 1.802394
+    },
+    {
+      "entryIndex": 13210,
+      "exitIndex": 13280,
+      "entryTs": 1768018200000,
+      "exitTs": 1768022400000,
+      "entryPrice": 174.071496,
+      "exitPrice": 181.712068,
+      "qty": 164.620058,
+      "stop": 170.25121,
+      "target": 181.712068,
+      "reason": "target",
+      "barsHeld": 70,
+      "pnl": 1199.222339,
+      "fees": 58.569111,
+      "rMultiple": 1.90687
+    },
+    {
+      "entryIndex": 13306,
+      "exitIndex": 13351,
+      "entryTs": 1768023960000,
+      "exitTs": 1768026660000,
+      "entryPrice": 183.51337,
+      "exitPrice": 187.233064,
+      "qty": 157.783955,
+      "stop": 181.653523,
+      "target": 187.233064,
+      "reason": "target",
+      "barsHeld": 45,
+      "pnl": 528.410261,
+      "fees": 58.497839,
+      "rMultiple": 1.800658
+    },
+    {
+      "entryIndex": 13429,
+      "exitIndex": 13436,
+      "entryTs": 1768031340000,
+      "exitTs": 1768031760000,
+      "entryPrice": 186.490689,
+      "exitPrice": 185.701453,
+      "qty": 155.973298,
+      "stop": 185.701453,
+      "target": 188.069162,
+      "reason": "stop",
+      "barsHeld": 7,
+      "pnl": -181.151827,
+      "fees": 58.052036,
+      "rMultiple": -1.471585
+    },
+    {
+      "entryIndex": 13481,
+      "exitIndex": 13721,
+      "entryTs": 1768034460000,
+      "exitTs": 1768048860000,
+      "entryPrice": 186.900736,
+      "exitPrice": 185.938753,
+      "qty": 155.388794,
+      "stop": 185.597843,
+      "target": 189.506522,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": -207.416456,
+      "fees": 57.935078,
+      "rMultiple": -1.024507
+    },
+    {
+      "entryIndex": 13793,
+      "exitIndex": 13817,
+      "entryTs": 1768053180000,
+      "exitTs": 1768054620000,
+      "entryPrice": 185.723622,
+      "exitPrice": 185.06914,
+      "qty": 156.094445,
+      "stop": 185.06914,
+      "target": 187.032586,
+      "reason": "stop",
+      "barsHeld": 24,
+      "pnl": -160.039659,
+      "fees": 57.878691,
+      "rMultiple": -1.566544
+    },
+    {
+      "entryIndex": 13863,
+      "exitIndex": 13867,
+      "entryTs": 1768057380000,
+      "exitTs": 1768057620000,
+      "entryPrice": 185.897363,
+      "exitPrice": 187.22479,
+      "qty": 155.733333,
+      "stop": 185.23365,
+      "target": 187.22479,
+      "reason": "target",
+      "barsHeld": 4,
+      "pnl": 148.617026,
+      "fees": 58.107556,
+      "rMultiple": 1.437826
+    },
+    {
+      "entryIndex": 14129,
+      "exitIndex": 14176,
+      "entryTs": 1768073340000,
+      "exitTs": 1768076160000,
+      "entryPrice": 204.352199,
+      "exitPrice": 205.455643,
+      "qty": 141.851031,
+      "stop": 203.800477,
+      "target": 205.455643,
+      "reason": "target",
+      "barsHeld": 47,
+      "pnl": 98.392989,
+      "fees": 58.131665,
+      "rMultiple": 1.25722
+    },
+    {
+      "entryIndex": 14266,
+      "exitIndex": 14281,
+      "entryTs": 1768081560000,
+      "exitTs": 1768082460000,
+      "entryPrice": 204.40718,
+      "exitPrice": 204.023218,
+      "qty": 141.933216,
+      "stop": 204.023218,
+      "target": 205.175105,
+      "reason": "stop",
+      "barsHeld": 15,
+      "pnl": -112.46687,
+      "fees": 57.96984,
+      "rMultiple": -2.063725
+    },
+    {
+      "entryIndex": 14338,
+      "exitIndex": 14439,
+      "entryTs": 1768085880000,
+      "exitTs": 1768091940000,
+      "entryPrice": 204.147526,
+      "exitPrice": 205.482476,
+      "qty": 141.976012,
+      "stop": 203.480051,
+      "target": 205.482476,
+      "reason": "target",
+      "barsHeld": 101,
+      "pnl": 131.373174,
+      "fees": 58.157634,
+      "rMultiple": 1.386299
+    },
+    {
+      "entryIndex": 14446,
+      "exitIndex": 14453,
+      "entryTs": 1768092360000,
+      "exitTs": 1768092780000,
+      "entryPrice": 205.305193,
+      "exitPrice": 205.305193,
+      "qty": 141.335416,
+      "stop": 204.194718,
+      "target": 207.526142,
+      "reason": "breakeven-stop",
+      "barsHeld": 7,
+      "pnl": -58.03379,
+      "fees": 58.03379,
+      "rMultiple": -0.369761
+    },
+    {
+      "entryIndex": 14662,
+      "exitIndex": 14706,
+      "entryTs": 1768105320000,
+      "exitTs": 1768107960000,
+      "entryPrice": 185.015653,
+      "exitPrice": 188.549651,
+      "qty": 156.756393,
+      "stop": 183.248654,
+      "target": 188.549651,
+      "reason": "target",
+      "barsHeld": 44,
+      "pnl": 495.418021,
+      "fees": 58.55875,
+      "rMultiple": 1.788588
+    },
+    {
+      "entryIndex": 14741,
+      "exitIndex": 14793,
+      "entryTs": 1768110060000,
+      "exitTs": 1768113180000,
+      "entryPrice": 191.522517,
+      "exitPrice": 198.150136,
+      "qty": 152.077372,
+      "stop": 188.208708,
+      "target": 198.150136,
+      "reason": "target",
+      "barsHeld": 52,
+      "pnl": 948.650458,
+      "fees": 59.260393,
+      "rMultiple": 1.882409
+    },
+    {
+      "entryIndex": 14828,
+      "exitIndex": 14851,
+      "entryTs": 1768115280000,
+      "exitTs": 1768116660000,
+      "entryPrice": 201.021059,
+      "exitPrice": 202.87043,
+      "qty": 146.071281,
+      "stop": 200.096374,
+      "target": 202.87043,
+      "reason": "target",
+      "barsHeld": 23,
+      "pnl": 211.142974,
+      "fees": 58.996947,
+      "rMultiple": 1.563212
+    },
+    {
+      "entryIndex": 14852,
+      "exitIndex": 14887,
+      "entryTs": 1768116720000,
+      "exitTs": 1768118820000,
+      "entryPrice": 202.94941,
+      "exitPrice": 208.430012,
+      "qty": 144.943458,
+      "stop": 200.209109,
+      "target": 208.430012,
+      "reason": "target",
+      "barsHeld": 35,
+      "pnl": 734.750668,
+      "fees": 59.626756,
+      "rMultiple": 1.849878
+    },
+    {
+      "entryIndex": 14916,
+      "exitIndex": 14930,
+      "entryTs": 1768120560000,
+      "exitTs": 1768121400000,
+      "entryPrice": 207.400857,
+      "exitPrice": 206.150897,
+      "qty": 142.7182,
+      "stop": 206.150897,
+      "target": 209.900778,
+      "reason": "stop",
+      "barsHeld": 14,
+      "pnl": -237.413451,
+      "fees": 59.021362,
+      "rMultiple": -1.330852
+    },
+    {
+      "entryIndex": 15017,
+      "exitIndex": 15100,
+      "entryTs": 1768126620000,
+      "exitTs": 1768131600000,
+      "entryPrice": 205.327123,
+      "exitPrice": 205.327123,
+      "qty": 143.870538,
+      "stop": 203.304044,
+      "target": 209.373281,
+      "reason": "breakeven-stop",
+      "barsHeld": 83,
+      "pnl": -59.081047,
+      "fees": 59.081047,
+      "rMultiple": -0.202985
+    },
+    {
+      "entryIndex": 15148,
+      "exitIndex": 15160,
+      "entryTs": 1768134480000,
+      "exitTs": 1768135200000,
+      "entryPrice": 205.469613,
+      "exitPrice": 204.258432,
+      "qty": 143.698881,
+      "stop": 204.258432,
+      "target": 207.891975,
+      "reason": "stop",
+      "barsHeld": 12,
+      "pnl": -232.922834,
+      "fees": 58.877461,
+      "rMultiple": -1.338288
+    },
+    {
+      "entryIndex": 15206,
+      "exitIndex": 15446,
+      "entryTs": 1768137960000,
+      "exitTs": 1768152360000,
+      "entryPrice": 205.057225,
+      "exitPrice": 204.931907,
+      "qty": 143.703899,
+      "stop": 203.636381,
+      "target": 207.898913,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": -76.925722,
+      "fees": 58.917037,
+      "rMultiple": -0.376753
+    },
+    {
+      "entryIndex": 15506,
+      "exitIndex": 15608,
+      "entryTs": 1768155960000,
+      "exitTs": 1768162080000,
+      "entryPrice": 203.896475,
+      "exitPrice": 203.896475,
+      "qty": 144.427662,
+      "stop": 203.159596,
+      "target": 205.370232,
+      "reason": "breakeven-stop",
+      "barsHeld": 102,
+      "pnl": -58.896583,
+      "fees": 58.896583,
+      "rMultiple": -0.553406
+    },
+    {
+      "entryIndex": 15643,
+      "exitIndex": 15672,
+      "entryTs": 1768164180000,
+      "exitTs": 1768165920000,
+      "entryPrice": 205.328875,
+      "exitPrice": 209.667792,
+      "qty": 143.348407,
+      "stop": 203.159416,
+      "target": 209.667792,
+      "reason": "target",
+      "barsHeld": 29,
+      "pnl": 562.487754,
+      "fees": 59.489111,
+      "rMultiple": 1.80871
+    },
+    {
+      "entryIndex": 15752,
+      "exitIndex": 15781,
+      "entryTs": 1768170720000,
+      "exitTs": 1768172460000,
+      "entryPrice": 218.778971,
+      "exitPrice": 218.778971,
+      "qty": 135.17839,
+      "stop": 216.973338,
+      "target": 222.390238,
+      "reason": "breakeven-stop",
+      "barsHeld": 29,
+      "pnl": -59.148378,
+      "fees": 59.148378,
+      "rMultiple": -0.242329
+    },
+    {
+      "entryIndex": 15820,
+      "exitIndex": 15890,
+      "entryTs": 1768174800000,
+      "exitTs": 1768179000000,
+      "entryPrice": 222.690425,
+      "exitPrice": 230.000206,
+      "qty": 132.737642,
+      "stop": 219.035535,
+      "target": 230.000206,
+      "reason": "target",
+      "barsHeld": 70,
+      "pnl": 910.193972,
+      "fees": 60.089087,
+      "rMultiple": 1.876141
+    },
+    {
+      "entryIndex": 15896,
+      "exitIndex": 16136,
+      "entryTs": 1768179360000,
+      "exitTs": 1768193760000,
+      "entryPrice": 232.458293,
+      "exitPrice": 233.109733,
+      "qty": 128.138902,
+      "stop": 225.112379,
+      "target": 247.150121,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 23.817431,
+      "fees": 59.657376,
+      "rMultiple": 0.025303
+    },
+    {
+      "entryIndex": 16158,
+      "exitIndex": 16273,
+      "entryTs": 1768195080000,
+      "exitTs": 1768201980000,
+      "entryPrice": 233.35676,
+      "exitPrice": 233.35676,
+      "qty": 127.67106,
+      "stop": 232.80023,
+      "target": 234.469821,
+      "reason": "breakeven-stop",
+      "barsHeld": 115,
+      "pnl": -59.58581,
+      "fees": 59.58581,
+      "rMultiple": -0.838613
+    },
+    {
+      "entryIndex": 16502,
+      "exitIndex": 16519,
+      "entryTs": 1768215720000,
+      "exitTs": 1768216740000,
+      "entryPrice": 216.56529,
+      "exitPrice": 220.230859,
+      "qty": 137.501297,
+      "stop": 214.732505,
+      "target": 220.230859,
+      "reason": "target",
+      "barsHeld": 17,
+      "pnl": 443.960509,
+      "fees": 60.060037,
+      "rMultiple": 1.761676
+    },
+    {
+      "entryIndex": 16663,
+      "exitIndex": 16691,
+      "entryTs": 1768225380000,
+      "exitTs": 1768227060000,
+      "entryPrice": 237.99251,
+      "exitPrice": 242.122633,
+      "qty": 125.58798,
+      "stop": 235.927449,
+      "target": 242.122633,
+      "reason": "target",
+      "barsHeld": 28,
+      "pnl": 458.397081,
+      "fees": 60.296691,
+      "rMultiple": 1.767506
+    },
+    {
+      "entryIndex": 16792,
+      "exitIndex": 16819,
+      "entryTs": 1768233120000,
+      "exitTs": 1768234740000,
+      "entryPrice": 248.611241,
+      "exitPrice": 247.118709,
+      "qty": 120.684799,
+      "stop": 247.118709,
+      "target": 251.596305,
+      "reason": "stop",
+      "barsHeld": 27,
+      "pnl": -239.953015,
+      "fees": 59.82707,
+      "rMultiple": -1.33214
+    },
+    {
+      "entryIndex": 16939,
+      "exitIndex": 16954,
+      "entryTs": 1768241940000,
+      "exitTs": 1768242840000,
+      "entryPrice": 249.061887,
+      "exitPrice": 247.781844,
+      "qty": 120.225579,
+      "stop": 247.781844,
+      "target": 251.621973,
+      "reason": "stop",
+      "barsHeld": 15,
+      "pnl": -213.627207,
+      "fees": 59.733325,
+      "rMultiple": -1.388146
+    },
+    {
+      "entryIndex": 16992,
+      "exitIndex": 17126,
+      "entryTs": 1768245120000,
+      "exitTs": 1768253160000,
+      "entryPrice": 249.134046,
+      "exitPrice": 249.134046,
+      "qty": 119.976387,
+      "stop": 248.09475,
+      "target": 251.212638,
+      "reason": "breakeven-stop",
+      "barsHeld": 134,
+      "pnl": -59.780405,
+      "fees": 59.780405,
+      "rMultiple": -0.479429
+    },
+    {
+      "entryIndex": 17185,
+      "exitIndex": 17200,
+      "entryTs": 1768256700000,
+      "exitTs": 1768257600000,
+      "entryPrice": 249.41683,
+      "exitPrice": 252.152215,
+      "qty": 119.78044,
+      "stop": 248.049137,
+      "target": 252.152215,
+      "reason": "target",
+      "barsHeld": 15,
+      "pnl": 267.567488,
+      "fees": 60.078161,
+      "rMultiple": 1.633274
+    },
+    {
+      "entryIndex": 17440,
+      "exitIndex": 17442,
+      "entryTs": 1768272000000,
+      "exitTs": 1768272120000,
+      "entryPrice": 282.329659,
+      "exitPrice": 280.642637,
+      "qty": 106.053858,
+      "stop": 280.642637,
+      "target": 285.703703,
+      "reason": "stop",
+      "barsHeld": 2,
+      "pnl": -238.620567,
+      "fees": 59.705384,
+      "rMultiple": -1.333708
+    },
+    {
+      "entryIndex": 17475,
+      "exitIndex": 17715,
+      "entryTs": 1768274100000,
+      "exitTs": 1768288500000,
+      "entryPrice": 285.801568,
+      "exitPrice": 289.241438,
+      "qty": 104.556789,
+      "stop": 283.384936,
+      "target": 290.634832,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 299.537112,
+      "fees": 60.12465,
+      "rMultiple": 1.185463
+    },
+    {
+      "entryIndex": 17940,
+      "exitIndex": 18027,
+      "entryTs": 1768302000000,
+      "exitTs": 1768307220000,
+      "entryPrice": 275.089218,
+      "exitPrice": 282.565029,
+      "qty": 108.900592,
+      "stop": 271.351312,
+      "target": 282.565029,
+      "reason": "target",
+      "barsHeld": 87,
+      "pnl": 753.391418,
+      "fees": 60.728878,
+      "rMultiple": 1.850811
+    },
+    {
+      "entryIndex": 18028,
+      "exitIndex": 18051,
+      "entryTs": 1768307280000,
+      "exitTs": 1768308660000,
+      "entryPrice": 282.707801,
+      "exitPrice": 279.891679,
+      "qty": 106.6321,
+      "stop": 279.891679,
+      "target": 288.340044,
+      "reason": "stop",
+      "barsHeld": 23,
+      "pnl": -360.280132,
+      "fees": 59.991164,
+      "rMultiple": -1.199778
+    },
+    {
+      "entryIndex": 18109,
+      "exitIndex": 18149,
+      "entryTs": 1768312140000,
+      "exitTs": 1768314540000,
+      "entryPrice": 279.217235,
+      "exitPrice": 277.715464,
+      "qty": 107.642555,
+      "stop": 277.715464,
+      "target": 282.220777,
+      "reason": "stop",
+      "barsHeld": 40,
+      "pnl": -221.604131,
+      "fees": 59.949658,
+      "rMultiple": -1.370851
+    },
+    {
+      "entryIndex": 18199,
+      "exitIndex": 18372,
+      "entryTs": 1768317540000,
+      "exitTs": 1768327920000,
+      "entryPrice": 276.196151,
+      "exitPrice": 274.275382,
+      "qty": 108.619383,
+      "stop": 274.275382,
+      "target": 280.037689,
+      "reason": "stop",
+      "barsHeld": 173,
+      "pnl": -268.4246,
+      "fees": 59.791878,
+      "rMultiple": -1.286589
+    },
+    {
+      "entryIndex": 18431,
+      "exitIndex": 18438,
+      "entryTs": 1768331460000,
+      "exitTs": 1768331880000,
+      "entryPrice": 275.335191,
+      "exitPrice": 274.64289,
+      "qty": 108.715305,
+      "stop": 274.64289,
+      "target": 276.719793,
+      "reason": "stop",
+      "barsHeld": 7,
+      "pnl": -135.054776,
+      "fees": 59.791035,
+      "rMultiple": -1.79442
+    },
+    {
+      "entryIndex": 18488,
+      "exitIndex": 18549,
+      "entryTs": 1768334880000,
+      "exitTs": 1768338540000,
+      "entryPrice": 284.947039,
+      "exitPrice": 291.976024,
+      "qty": 104.929624,
+      "stop": 281.432547,
+      "target": 291.976024,
+      "reason": "target",
+      "barsHeld": 61,
+      "pnl": 677.012395,
+      "fees": 60.53632,
+      "rMultiple": 1.835845
+    },
+    {
+      "entryIndex": 18647,
+      "exitIndex": 18693,
+      "entryTs": 1768344420000,
+      "exitTs": 1768347180000,
+      "entryPrice": 303.005835,
+      "exitPrice": 302.388528,
+      "qty": 99.23452,
+      "stop": 302.388528,
+      "target": 304.240449,
+      "reason": "stop",
+      "barsHeld": 46,
+      "pnl": -121.334163,
+      "fees": 60.076019,
+      "rMultiple": -1.980703
+    },
+    {
+      "entryIndex": 18728,
+      "exitIndex": 18778,
+      "entryTs": 1768349280000,
+      "exitTs": 1768352280000,
+      "entryPrice": 303.257641,
+      "exitPrice": 303.257641,
+      "qty": 99.052096,
+      "stop": 302.256908,
+      "target": 305.259108,
+      "reason": "breakeven-stop",
+      "barsHeld": 50,
+      "pnl": -60.07661,
+      "fees": 60.07661,
+      "rMultiple": -0.606071
+    },
+    {
+      "entryIndex": 18843,
+      "exitIndex": 18877,
+      "entryTs": 1768356180000,
+      "exitTs": 1768358220000,
+      "entryPrice": 305.304201,
+      "exitPrice": 304.634019,
+      "qty": 98.338922,
+      "stop": 304.634019,
+      "target": 306.644564,
+      "reason": "stop",
+      "barsHeld": 34,
+      "pnl": -125.8856,
+      "fees": 59.980667,
+      "rMultiple": -1.910109
+    },
+    {
+      "entryIndex": 18969,
+      "exitIndex": 18972,
+      "entryTs": 1768363740000,
+      "exitTs": 1768363920000,
+      "entryPrice": 304.132833,
+      "exitPrice": 303.019893,
+      "qty": 98.614195,
+      "stop": 303.019893,
+      "target": 306.358713,
+      "reason": "stop",
+      "barsHeld": 3,
+      "pnl": -169.62556,
+      "fees": 59.873877,
+      "rMultiple": -1.545539
+    },
+    {
+      "entryIndex": 19132,
+      "exitIndex": 19163,
+      "entryTs": 1768373520000,
+      "exitTs": 1768375380000,
+      "entryPrice": 269.529001,
+      "exitPrice": 269.529001,
+      "qty": 111.117572,
+      "stop": 266.778909,
+      "target": 275.029184,
+      "reason": "breakeven-stop",
+      "barsHeld": 31,
+      "pnl": -59.898816,
+      "fees": 59.898816,
+      "rMultiple": -0.196015
+    },
+    {
+      "entryIndex": 19217,
+      "exitIndex": 19228,
+      "entryTs": 1768378620000,
+      "exitTs": 1768379280000,
+      "entryPrice": 273.602507,
+      "exitPrice": 276.122686,
+      "qty": 109.408477,
+      "stop": 272.342418,
+      "target": 276.122686,
+      "reason": "target",
+      "barsHeld": 11,
+      "pnl": 215.584335,
+      "fees": 60.144596,
+      "rMultiple": 1.563741
+    },
+    {
+      "entryIndex": 19229,
+      "exitIndex": 19353,
+      "entryTs": 1768379340000,
+      "exitTs": 1768386780000,
+      "entryPrice": 276.120035,
+      "exitPrice": 271.877959,
+      "qty": 108.606134,
+      "stop": 271.877959,
+      "target": 284.604187,
+      "reason": "stop",
+      "barsHeld": 124,
+      "pnl": -520.231412,
+      "fees": 59.515944,
+      "rMultiple": -1.129182
+    },
+    {
+      "entryIndex": 19425,
+      "exitIndex": 19477,
+      "entryTs": 1768391100000,
+      "exitTs": 1768394220000,
+      "entryPrice": 271.979099,
+      "exitPrice": 274.442229,
+      "qty": 109.781494,
+      "stop": 270.747534,
+      "target": 274.442229,
+      "reason": "target",
+      "barsHeld": 52,
+      "pnl": 210.419192,
+      "fees": 59.98695,
+      "rMultiple": 1.55632
+    },
+    {
+      "entryIndex": 19478,
+      "exitIndex": 19499,
+      "entryTs": 1768394280000,
+      "exitTs": 1768395540000,
+      "entryPrice": 274.441238,
+      "exitPrice": 272.362271,
+      "qty": 108.988273,
+      "stop": 272.362271,
+      "target": 278.599172,
+      "reason": "stop",
+      "barsHeld": 21,
+      "pnl": -286.178199,
+      "fees": 59.59517,
+      "rMultiple": -1.263017
+    },
+    {
+      "entryIndex": 19537,
+      "exitIndex": 19777,
+      "entryTs": 1768397820000,
+      "exitTs": 1768412220000,
+      "entryPrice": 274.993331,
+      "exitPrice": 276.961995,
+      "qty": 108.509293,
+      "stop": 272.754373,
+      "target": 279.471247,
+      "reason": "time-stop",
+      "barsHeld": 240,
+      "pnl": 153.726057,
+      "fees": 59.892282,
+      "rMultiple": 0.632754
+    },
+    {
+      "entryIndex": 19782,
+      "exitIndex": 19829,
+      "entryTs": 1768412520000,
+      "exitTs": 1768415340000,
+      "entryPrice": 278.387301,
+      "exitPrice": 284.349725,
+      "qty": 107.324448,
+      "stop": 275.406089,
+      "target": 284.349725,
+      "reason": "target",
+      "barsHeld": 47,
+      "pnl": 579.518442,
+      "fees": 60.395441,
+      "rMultiple": 1.811239
+    },
+    {
+      "entryIndex": 19971,
+      "exitIndex": 19999,
+      "entryTs": 1768423860000,
+      "exitTs": 1768425540000,
+      "entryPrice": 302.926058,
+      "exitPrice": 306.15153,
+      "qty": 99.108816,
+      "stop": 299.732685,
+      "target": 309.312804,
+      "reason": "end-of-data",
+      "barsHeld": 28,
+      "pnl": 259.307753,
+      "fees": 60.364959,
+      "rMultiple": 0.81932
+    }
+  ],
+  "metrics": {
+    "startingEquity": 100000,
+    "finalEquity": 120349.880056,
+    "netPnl": 20349.880056,
+    "netPnlPct": 20.34988,
+    "trades": 151,
+    "wins": 71,
+    "losses": 80,
+    "winRatePct": 47.019868,
+    "profitFactor": 2.728205,
+    "maxDrawdown": 1429.563648,
+    "maxDrawdownPct": 1.429564,
+    "totalFees": 8414.838537,
+    "avgBarsHeld": 58.94702,
+    "exitsByReason": {
+      "target": 63,
+      "breakeven-stop": 20,
+      "stop": 55,
+      "time-stop": 12,
+      "end-of-data": 1
+    }
+  },
+  "note": "Reference-implementation result on seeded synthetic data (src/data.mjs). The Bytex Engine result is produced by the commands in README.md and will differ in fills and fees.",
+  "dataset": {
+    "bars": 20000,
+    "seed": 20261226,
+    "generator": "src/data.mjs generateBars"
+  },
+  "equityCurveSample": [
+    {
+      "index": 0,
+      "ts": 1767225600000,
+      "equity": 100000
+    },
+    {
+      "index": 100,
+      "ts": 1767231600000,
+      "equity": 100028.138177
+    },
+    {
+      "index": 200,
+      "ts": 1767237600000,
+      "equity": 100130.422853
+    },
+    {
+      "index": 300,
+      "ts": 1767243600000,
+      "equity": 99977.931388
+    },
+    {
+      "index": 400,
+      "ts": 1767249600000,
+      "equity": 99853.421061
+    },
+    {
+      "index": 500,
+      "ts": 1767255600000,
+      "equity": 99412.942842
+    },
+    {
+      "index": 600,
+      "ts": 1767261600000,
+      "equity": 99895.888918
+    },
+    {
+      "index": 700,
+      "ts": 1767267600000,
+      "equity": 100372.70048
+    },
+    {
+      "index": 800,
+      "ts": 1767273600000,
+      "equity": 100372.70048
+    },
+    {
+      "index": 900,
+      "ts": 1767279600000,
+      "equity": 100322.51413
+    },
+    {
+      "index": 1000,
+      "ts": 1767285600000,
+      "equity": 100330.106129
+    },
+    {
+      "index": 1100,
+      "ts": 1767291600000,
+      "equity": 100272.352872
+    },
+    {
+      "index": 1200,
+      "ts": 1767297600000,
+      "equity": 100272.352872
+    },
+    {
+      "index": 1300,
+      "ts": 1767303600000,
+      "equity": 100272.352872
+    },
+    {
+      "index": 1400,
+      "ts": 1767309600000,
+      "equity": 100977.328641
+    },
+    {
+      "index": 1500,
+      "ts": 1767315600000,
+      "equity": 101415.043694
+    },
+    {
+      "index": 1600,
+      "ts": 1767321600000,
+      "equity": 101835.813111
+    },
+    {
+      "index": 1700,
+      "ts": 1767327600000,
+      "equity": 101755.331067
+    },
+    {
+      "index": 1800,
+      "ts": 1767333600000,
+      "equity": 101337.853216
+    },
+    {
+      "index": 1900,
+      "ts": 1767339600000,
+      "equity": 101337.853216
+    },
+    {
+      "index": 2000,
+      "ts": 1767345600000,
+      "equity": 101123.001833
+    },
+    {
+      "index": 2100,
+      "ts": 1767351600000,
+      "equity": 101190.35248
+    },
+    {
+      "index": 2200,
+      "ts": 1767357600000,
+      "equity": 101595.799724
+    },
+    {
+      "index": 2300,
+      "ts": 1767363600000,
+      "equity": 101570.74352
+    },
+    {
+      "index": 2400,
+      "ts": 1767369600000,
+      "equity": 101584.558766
+    },
+    {
+      "index": 2500,
+      "ts": 1767375600000,
+      "equity": 101375.702233
+    },
+    {
+      "index": 2600,
+      "ts": 1767381600000,
+      "equity": 101375.702233
+    },
+    {
+      "index": 2700,
+      "ts": 1767387600000,
+      "equity": 101375.702233
+    },
+    {
+      "index": 2800,
+      "ts": 1767393600000,
+      "equity": 101804.444517
+    },
+    {
+      "index": 2900,
+      "ts": 1767399600000,
+      "equity": 101804.444517
+    },
+    {
+      "index": 3000,
+      "ts": 1767405600000,
+      "equity": 101804.444517
+    },
+    {
+      "index": 3100,
+      "ts": 1767411600000,
+      "equity": 101921.059547
+    },
+    {
+      "index": 3200,
+      "ts": 1767417600000,
+      "equity": 101929.437076
+    },
+    {
+      "index": 3300,
+      "ts": 1767423600000,
+      "equity": 102096.683754
+    },
+    {
+      "index": 3400,
+      "ts": 1767429600000,
+      "equity": 102023.124533
+    },
+    {
+      "index": 3500,
+      "ts": 1767435600000,
+      "equity": 103058.086448
+    },
+    {
+      "index": 3600,
+      "ts": 1767441600000,
+      "equity": 104059.211588
+    },
+    {
+      "index": 3700,
+      "ts": 1767447600000,
+      "equity": 103946.936454
+    },
+    {
+      "index": 3800,
+      "ts": 1767453600000,
+      "equity": 103894.962986
+    },
+    {
+      "index": 3900,
+      "ts": 1767459600000,
+      "equity": 103894.962986
+    },
+    {
+      "index": 4000,
+      "ts": 1767465600000,
+      "equity": 104527.792884
+    },
+    {
+      "index": 4100,
+      "ts": 1767471600000,
+      "equity": 105382.083221
+    },
+    {
+      "index": 4200,
+      "ts": 1767477600000,
+      "equity": 105707.827989
+    },
+    {
+      "index": 4300,
+      "ts": 1767483600000,
+      "equity": 105710.948863
+    },
+    {
+      "index": 4400,
+      "ts": 1767489600000,
+      "equity": 105352.432256
+    },
+    {
+      "index": 4500,
+      "ts": 1767495600000,
+      "equity": 105399.124422
+    },
+    {
+      "index": 4600,
+      "ts": 1767501600000,
+      "equity": 105414.570213
+    },
+    {
+      "index": 4700,
+      "ts": 1767507600000,
+      "equity": 106614.224222
+    },
+    {
+      "index": 4800,
+      "ts": 1767513600000,
+      "equity": 106614.224222
+    },
+    {
+      "index": 4900,
+      "ts": 1767519600000,
+      "equity": 107082.747525
+    },
+    {
+      "index": 5000,
+      "ts": 1767525600000,
+      "equity": 107109.576497
+    },
+    {
+      "index": 5100,
+      "ts": 1767531600000,
+      "equity": 106946.567365
+    },
+    {
+      "index": 5200,
+      "ts": 1767537600000,
+      "equity": 106806.038593
+    },
+    {
+      "index": 5300,
+      "ts": 1767543600000,
+      "equity": 106806.038593
+    },
+    {
+      "index": 5400,
+      "ts": 1767549600000,
+      "equity": 106903.255311
+    },
+    {
+      "index": 5500,
+      "ts": 1767555600000,
+      "equity": 107593.388729
+    },
+    {
+      "index": 5600,
+      "ts": 1767561600000,
+      "equity": 108147.774936
+    },
+    {
+      "index": 5700,
+      "ts": 1767567600000,
+      "equity": 108324.643265
+    },
+    {
+      "index": 5800,
+      "ts": 1767573600000,
+      "equity": 108588.68364
+    },
+    {
+      "index": 5900,
+      "ts": 1767579600000,
+      "equity": 108798.514428
+    },
+    {
+      "index": 6000,
+      "ts": 1767585600000,
+      "equity": 108653.992925
+    },
+    {
+      "index": 6100,
+      "ts": 1767591600000,
+      "equity": 108593.323139
+    },
+    {
+      "index": 6200,
+      "ts": 1767597600000,
+      "equity": 108625.025186
+    },
+    {
+      "index": 6300,
+      "ts": 1767603600000,
+      "equity": 108708.502622
+    },
+    {
+      "index": 6400,
+      "ts": 1767609600000,
+      "equity": 108801.914959
+    },
+    {
+      "index": 6500,
+      "ts": 1767615600000,
+      "equity": 109470.712091
+    },
+    {
+      "index": 6600,
+      "ts": 1767621600000,
+      "equity": 109265.278945
+    },
+    {
+      "index": 6700,
+      "ts": 1767627600000,
+      "equity": 109219.675773
+    },
+    {
+      "index": 6800,
+      "ts": 1767633600000,
+      "equity": 109067.588026
+    },
+    {
+      "index": 6900,
+      "ts": 1767639600000,
+      "equity": 109067.588026
+    },
+    {
+      "index": 7000,
+      "ts": 1767645600000,
+      "equity": 109067.588026
+    },
+    {
+      "index": 7100,
+      "ts": 1767651600000,
+      "equity": 109540.522427
+    },
+    {
+      "index": 7200,
+      "ts": 1767657600000,
+      "equity": 109348.684964
+    },
+    {
+      "index": 7300,
+      "ts": 1767663600000,
+      "equity": 109854.031784
+    },
+    {
+      "index": 7400,
+      "ts": 1767669600000,
+      "equity": 109680.271076
+    },
+    {
+      "index": 7500,
+      "ts": 1767675600000,
+      "equity": 109326.198275
+    },
+    {
+      "index": 7600,
+      "ts": 1767681600000,
+      "equity": 109203.467483
+    },
+    {
+      "index": 7700,
+      "ts": 1767687600000,
+      "equity": 109285.288705
+    },
+    {
+      "index": 7800,
+      "ts": 1767693600000,
+      "equity": 109435.394893
+    },
+    {
+      "index": 7900,
+      "ts": 1767699600000,
+      "equity": 109592.82918
+    },
+    {
+      "index": 8000,
+      "ts": 1767705600000,
+      "equity": 109460.314775
+    },
+    {
+      "index": 8100,
+      "ts": 1767711600000,
+      "equity": 109472.305728
+    },
+    {
+      "index": 8200,
+      "ts": 1767717600000,
+      "equity": 109306.762187
+    },
+    {
+      "index": 8300,
+      "ts": 1767723600000,
+      "equity": 109189.194955
+    },
+    {
+      "index": 8400,
+      "ts": 1767729600000,
+      "equity": 109189.194955
+    },
+    {
+      "index": 8500,
+      "ts": 1767735600000,
+      "equity": 109189.194955
+    },
+    {
+      "index": 8600,
+      "ts": 1767741600000,
+      "equity": 109780.168359
+    },
+    {
+      "index": 8700,
+      "ts": 1767747600000,
+      "equity": 110272.313656
+    },
+    {
+      "index": 8800,
+      "ts": 1767753600000,
+      "equity": 110393.332755
+    },
+    {
+      "index": 8900,
+      "ts": 1767759600000,
+      "equity": 110513.074113
+    },
+    {
+      "index": 9000,
+      "ts": 1767765600000,
+      "equity": 110307.549766
+    },
+    {
+      "index": 9100,
+      "ts": 1767771600000,
+      "equity": 110078.062889
+    },
+    {
+      "index": 9200,
+      "ts": 1767777600000,
+      "equity": 109967.663507
+    },
+    {
+      "index": 9300,
+      "ts": 1767783600000,
+      "equity": 109973.923704
+    },
+    {
+      "index": 9400,
+      "ts": 1767789600000,
+      "equity": 110442.766312
+    },
+    {
+      "index": 9500,
+      "ts": 1767795600000,
+      "equity": 111244.246654
+    },
+    {
+      "index": 9600,
+      "ts": 1767801600000,
+      "equity": 111484.082136
+    },
+    {
+      "index": 9700,
+      "ts": 1767807600000,
+      "equity": 111799.390067
+    },
+    {
+      "index": 9800,
+      "ts": 1767813600000,
+      "equity": 111696.638145
+    },
+    {
+      "index": 9900,
+      "ts": 1767819600000,
+      "equity": 111532.234728
+    },
+    {
+      "index": 10000,
+      "ts": 1767825600000,
+      "equity": 111332.604641
+    },
+    {
+      "index": 10100,
+      "ts": 1767831600000,
+      "equity": 111094.78291
+    },
+    {
+      "index": 10200,
+      "ts": 1767837600000,
+      "equity": 111094.78291
+    },
+    {
+      "index": 10300,
+      "ts": 1767843600000,
+      "equity": 112300.429381
+    },
+    {
+      "index": 10400,
+      "ts": 1767849600000,
+      "equity": 111998.769273
+    },
+    {
+      "index": 10500,
+      "ts": 1767855600000,
+      "equity": 111942.769888
+    },
+    {
+      "index": 10600,
+      "ts": 1767861600000,
+      "equity": 112096.849818
+    },
+    {
+      "index": 10700,
+      "ts": 1767867600000,
+      "equity": 111886.798503
+    },
+    {
+      "index": 10800,
+      "ts": 1767873600000,
+      "equity": 111658.209461
+    },
+    {
+      "index": 10900,
+      "ts": 1767879600000,
+      "equity": 111479.909674
+    },
+    {
+      "index": 11000,
+      "ts": 1767885600000,
+      "equity": 111447.250213
+    },
+    {
+      "index": 11100,
+      "ts": 1767891600000,
+      "equity": 111335.768255
+    },
+    {
+      "index": 11200,
+      "ts": 1767897600000,
+      "equity": 112067.199345
+    },
+    {
+      "index": 11300,
+      "ts": 1767903600000,
+      "equity": 112659.385898
+    },
+    {
+      "index": 11400,
+      "ts": 1767909600000,
+      "equity": 113392.615358
+    },
+    {
+      "index": 11500,
+      "ts": 1767915600000,
+      "equity": 113510.796288
+    },
+    {
+      "index": 11600,
+      "ts": 1767921600000,
+      "equity": 113510.796288
+    },
+    {
+      "index": 11700,
+      "ts": 1767927600000,
+      "equity": 113510.796288
+    },
+    {
+      "index": 11800,
+      "ts": 1767933600000,
+      "equity": 113707.515649
+    },
+    {
+      "index": 11900,
+      "ts": 1767939600000,
+      "equity": 114611.447585
+    },
+    {
+      "index": 12000,
+      "ts": 1767945600000,
+      "equity": 114049.131656
+    },
+    {
+      "index": 12100,
+      "ts": 1767951600000,
+      "equity": 114119.112394
+    },
+    {
+      "index": 12200,
+      "ts": 1767957600000,
+      "equity": 113845.011849
+    },
+    {
+      "index": 12300,
+      "ts": 1767963600000,
+      "equity": 113797.808621
+    },
+    {
+      "index": 12400,
+      "ts": 1767969600000,
+      "equity": 113642.547347
+    },
+    {
+      "index": 12500,
+      "ts": 1767975600000,
+      "equity": 113598.549202
+    },
+    {
+      "index": 12600,
+      "ts": 1767981600000,
+      "equity": 113405.32883
+    },
+    {
+      "index": 12700,
+      "ts": 1767987600000,
+      "equity": 113686.616182
+    },
+    {
+      "index": 12800,
+      "ts": 1767993600000,
+      "equity": 114096.970868
+    },
+    {
+      "index": 12900,
+      "ts": 1767999600000,
+      "equity": 114096.970868
+    },
+    {
+      "index": 13000,
+      "ts": 1768005600000,
+      "equity": 114096.970868
+    },
+    {
+      "index": 13100,
+      "ts": 1768011600000,
+      "equity": 114096.970868
+    },
+    {
+      "index": 13200,
+      "ts": 1768017600000,
+      "equity": 114349.674227
+    },
+    {
+      "index": 13300,
+      "ts": 1768023600000,
+      "equity": 115821.861167
+    },
+    {
+      "index": 13400,
+      "ts": 1768029600000,
+      "equity": 116350.271429
+    },
+    {
+      "index": 13500,
+      "ts": 1768035600000,
+      "equity": 116216.09383
+    },
+    {
+      "index": 13600,
+      "ts": 1768041600000,
+      "equity": 116173.242418
+    },
+    {
+      "index": 13700,
+      "ts": 1768047600000,
+      "equity": 116117.788508
+    },
+    {
+      "index": 13800,
+      "ts": 1768053600000,
+      "equity": 115845.285625
+    },
+    {
+      "index": 13900,
+      "ts": 1768059600000,
+      "equity": 115950.280512
+    },
+    {
+      "index": 14000,
+      "ts": 1768065600000,
+      "equity": 115950.280512
+    },
+    {
+      "index": 14100,
+      "ts": 1768071600000,
+      "equity": 115950.280512
+    },
+    {
+      "index": 14200,
+      "ts": 1768077600000,
+      "equity": 116048.6735
+    },
+    {
+      "index": 14300,
+      "ts": 1768083600000,
+      "equity": 115936.20663
+    },
+    {
+      "index": 14400,
+      "ts": 1768089600000,
+      "equity": 115966.927467
+    },
+    {
+      "index": 14500,
+      "ts": 1768095600000,
+      "equity": 116009.546014
+    },
+    {
+      "index": 14600,
+      "ts": 1768101600000,
+      "equity": 116009.546014
+    },
+    {
+      "index": 14700,
+      "ts": 1768107600000,
+      "equity": 116458.106526
+    },
+    {
+      "index": 14800,
+      "ts": 1768113600000,
+      "equity": 117453.614493
+    },
+    {
+      "index": 14900,
+      "ts": 1768119600000,
+      "equity": 118399.508134
+    },
+    {
+      "index": 15000,
+      "ts": 1768125600000,
+      "equity": 118162.094684
+    },
+    {
+      "index": 15100,
+      "ts": 1768131600000,
+      "equity": 118103.013637
+    },
+    {
+      "index": 15200,
+      "ts": 1768137600000,
+      "equity": 117870.090803
+    },
+    {
+      "index": 15300,
+      "ts": 1768143600000,
+      "equity": 117710.791981
+    },
+    {
+      "index": 15400,
+      "ts": 1768149600000,
+      "equity": 117755.79803
+    },
+    {
+      "index": 15500,
+      "ts": 1768155600000,
+      "equity": 117793.165081
+    },
+    {
+      "index": 15600,
+      "ts": 1768161600000,
+      "equity": 117884.629896
+    },
+    {
+      "index": 15700,
+      "ts": 1768167600000,
+      "equity": 118296.756252
+    },
+    {
+      "index": 15800,
+      "ts": 1768173600000,
+      "equity": 118237.607874
+    },
+    {
+      "index": 15900,
+      "ts": 1768179600000,
+      "equity": 119245.10293
+    },
+    {
+      "index": 16000,
+      "ts": 1768185600000,
+      "equity": 119227.876065
+    },
+    {
+      "index": 16100,
+      "ts": 1768191600000,
+      "equity": 119294.695377
+    },
+    {
+      "index": 16200,
+      "ts": 1768197600000,
+      "equity": 119145.138287
+    },
+    {
+      "index": 16300,
+      "ts": 1768203600000,
+      "equity": 119112.033467
+    },
+    {
+      "index": 16400,
+      "ts": 1768209600000,
+      "equity": 119112.033467
+    },
+    {
+      "index": 16500,
+      "ts": 1768215600000,
+      "equity": 119112.033467
+    },
+    {
+      "index": 16600,
+      "ts": 1768221600000,
+      "equity": 119555.993976
+    },
+    {
+      "index": 16700,
+      "ts": 1768227600000,
+      "equity": 120014.391057
+    },
+    {
+      "index": 16800,
+      "ts": 1768233600000,
+      "equity": 119992.04491
+    },
+    {
+      "index": 16900,
+      "ts": 1768239600000,
+      "equity": 119774.438042
+    },
+    {
+      "index": 17000,
+      "ts": 1768245600000,
+      "equity": 119550.918177
+    },
+    {
+      "index": 17100,
+      "ts": 1768251600000,
+      "equity": 119617.093913
+    },
+    {
+      "index": 17200,
+      "ts": 1768257600000,
+      "equity": 119768.597918
+    },
+    {
+      "index": 17300,
+      "ts": 1768263600000,
+      "equity": 119768.597918
+    },
+    {
+      "index": 17400,
+      "ts": 1768269600000,
+      "equity": 119768.597918
+    },
+    {
+      "index": 17500,
+      "ts": 1768275600000,
+      "equity": 119613.106421
+    },
+    {
+      "index": 17600,
+      "ts": 1768281600000,
+      "equity": 119711.722398
+    },
+    {
+      "index": 17700,
+      "ts": 1768287600000,
+      "equity": 119840.104125
+    },
+    {
+      "index": 17800,
+      "ts": 1768293600000,
+      "equity": 119829.514463
+    },
+    {
+      "index": 17900,
+      "ts": 1768299600000,
+      "equity": 119829.514463
+    },
+    {
+      "index": 18000,
+      "ts": 1768305600000,
+      "equity": 120525.354699
+    },
+    {
+      "index": 18100,
+      "ts": 1768311600000,
+      "equity": 120222.62575
+    },
+    {
+      "index": 18200,
+      "ts": 1768317600000,
+      "equity": 119997.669608
+    },
+    {
+      "index": 18300,
+      "ts": 1768323600000,
+      "equity": 119991.362841
+    },
+    {
+      "index": 18400,
+      "ts": 1768329600000,
+      "equity": 119732.597019
+    },
+    {
+      "index": 18500,
+      "ts": 1768335600000,
+      "equity": 119716.529074
+    },
+    {
+      "index": 18600,
+      "ts": 1768341600000,
+      "equity": 120274.554638
+    },
+    {
+      "index": 18700,
+      "ts": 1768347600000,
+      "equity": 120153.220475
+    },
+    {
+      "index": 18800,
+      "ts": 1768353600000,
+      "equity": 120093.143865
+    },
+    {
+      "index": 18900,
+      "ts": 1768359600000,
+      "equity": 119967.258264
+    },
+    {
+      "index": 19000,
+      "ts": 1768365600000,
+      "equity": 119797.632705
+    },
+    {
+      "index": 19100,
+      "ts": 1768371600000,
+      "equity": 119797.632705
+    },
+    {
+      "index": 19200,
+      "ts": 1768377600000,
+      "equity": 119737.733888
+    },
+    {
+      "index": 19300,
+      "ts": 1768383600000,
+      "equity": 119936.921408
+    },
+    {
+      "index": 19400,
+      "ts": 1768389600000,
+      "equity": 119433.086811
+    },
+    {
+      "index": 19500,
+      "ts": 1768395600000,
+      "equity": 119357.327804
+    },
+    {
+      "index": 19600,
+      "ts": 1768401600000,
+      "equity": 119363.511278
+    },
+    {
+      "index": 19700,
+      "ts": 1768407600000,
+      "equity": 119293.01941
+    },
+    {
+      "index": 19800,
+      "ts": 1768413600000,
+      "equity": 119781.178517
+    },
+    {
+      "index": 19900,
+      "ts": 1768419600000,
+      "equity": 120090.572302
+    }
+  ]
+}
