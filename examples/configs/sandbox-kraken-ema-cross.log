@@ -1,0 +1,19 @@
+# Run: 2026-12-26T03:28:54Z Ubuntu 24.04 x86_64, .NET SDK 10.0.100, engine commit 0cc833d
+# Command: dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-kraken-ema-cross.json
+03:29:02.617 info: Bytex.Core.Engines.MarketDataService[0] Registered data client KRAKEN
+03:29:02.810 info: Bytex.Core.Engines.OrderCoordinator[0] Registered execution client KRAKEN-SANDBOX for KRAKEN
+03:29:03.190 info: Bytex.Core.Trading.ModuleHost[0] Registered strategy EmaCross-001
+03:29:03.192 info: Bytex.Live.TradingNode[0] Starting trading node SANDBOX-001 (Sandbox)
+03:29:04.734 info: Bytex.Adapters.Kraken.KrakenDataClient[0] WebSocket connected to wss://ws.kraken.com/v2
+03:29:04.739 info: Bytex.Core.Engines.MarketDataService[0] Data client KRAKEN connected
+03:29:04.796 info: Bytex.Live.Sandbox.SandboxExecutionClient[0] Asked KRAKEN for the book of bx-market:v2/KRAKEN/BTC-USD: this node's paper venue matches against it
+03:29:04.809 info: Bytex.Core.Portfolios.Portfolio[0] Initialized account CashAccount(id=KRAKEN-SANDBOX, type=Cash, base=None, balances=[100000.00 USD, 1.00000000 BTC])
+03:29:04.817 info: Bytex.Core.Engines.OrderCoordinator[0] Execution client KRAKEN-SANDBOX connected
+03:29:04.818 info: Bytex.Core.TradingRuntime.TradingRuntime[0] Starting tradingRuntime SANDBOX-001 (Sandbox, instance faf46b97fcfe489780bc31fa81083238)
+03:29:04.841 info: Bytex.Core.TradingRuntime.TradingRuntime[0] TradingRuntime SANDBOX-001 running
+03:29:04.842 info: Bytex.Live.TradingNode[0] Trading node SANDBOX-001 running with 1 strategies
+03:30:04.843 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 5181 processed, orders open 0, positions open 0, data 5173, events 1
+03:31:04.842 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 12531 processed, orders open 0, positions open 0, data 12522, events 1
+03:32:04.842 info: Bytex.Live.TradingNode[0] Heartbeat: queue 0 pending / 18327 processed, orders open 0, positions open 0, data 18317, events 1
+03:32:29.443 info: Bytex.Live.TradingNode[0] Stopping trading node SANDBOX-001
+# exit=124 (124 = stopped by timeout SIGINT after the capture window)
