@@ -141,6 +141,25 @@ internal static class Reference
         return (macd, EmaSeededWithFirstValue(macd, signal));
     }
 
+    /// <summary>
+    /// TRIX: one-bar percentage change of EMA(EMA(EMA(x))), every stage seeded with its first
+    /// observation. Undefined until input 3 * period - 1, when the third stage has a previous
+    /// textbook value to change against.
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = 3 * period - 2; i < x.Count; i++)
+        {
+            result[i] = third[i - 1] == 0m ? null : (third[i] - third[i - 1]) / third[i - 1] * 100m;
+        }
+
+        return result;
+    }
+
     /// <summary>Percentage change against the value <paramref name="period"/> inputs ago.</summary>
     public static decimal?[] Roc(IReadOnlyList<decimal> x, int period)
     {
