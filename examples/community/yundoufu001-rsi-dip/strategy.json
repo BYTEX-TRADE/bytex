@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "2.0",
+  "id": "yundoufu001-rsi-dip",
+  "name": "RSI dip buyer",
+  "description": "Mean-reversion dip buyer: when 14-period RSI on 1-minute bars falls below 30, buy a fixed 0.01 BTC at market while flat, protected by a 1% stop and 2% target.",
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "rsiPeriod", "type": "int", "value": "14", "min": "2", "max": "100" },
+    { "name": "oversold", "type": "decimal", "value": "30", "min": "1", "max": "99" },
+    { "name": "size", "type": "decimal", "value": "0.01", "min": "0.001", "max": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "dip", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "oversold" } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": 1 } }, "target": { "unit": "percent", "value": 2 }, "trail": { "enabled": false }, "timeStopBars": 0 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "rsi:value", "to": "dip:a" },
+    { "from": "dip:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true }
+}
