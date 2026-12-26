@@ -1,0 +1,10 @@
+{
+  "catalogPath": "./catalog",
+  "documentPath": "./strategy.json",
+  "outputDirectory": "./reports",
+  "startingBalances": { "USDT": 100000 },
+  "venue": "SIM",
+  "accountType": "spot",
+  "settlementCurrency": "USDT",
+  "execution": { "feeBps": 10, "slippageBps": 5 }
+}
