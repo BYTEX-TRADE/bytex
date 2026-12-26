@@ -139,6 +139,7 @@ public class IndicatorBoundaryTests
     [InlineData("DC", "excludeCurrent", "sometimes")]
     [InlineData("ICHIMOKU", "displacement", "none")]
     [InlineData("SUPERTREND", "multiplier", "auto")]
+    [InlineData("CHOP", "period", "none")]
     public void Invalid_explicit_fields_do_not_become_defaults(string name, string key, string value)
     {
         Assert.Throws<ArgumentException>(() => new BuiltinIndicatorFactory().Create(name,

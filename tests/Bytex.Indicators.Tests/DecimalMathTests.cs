@@ -55,4 +55,43 @@ public class DecimalMathTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Sqrt(-0.0001m));
     }
+
+    [Fact]
+    public void Natural_log_of_one_is_exact_zero()
+    {
+        Assert.Equal(0m, DecimalMath.Ln(1m));
+    }
+
+    [Fact]
+    public void Natural_log_of_two_and_ten_are_accurate_beyond_double_precision()
+    {
+        // ln(2)  = 0.693147180559945309417232121458176568...
+        // ln(10) = 2.302585092994045684017991454684364207...
+        Check.Close(0.6931471805599453094172321215m, DecimalMath.Ln(2m), 0.0000000000000000000000001m);
+        Check.Close(2.3025850929940456840179914547m, DecimalMath.Ln(10m), 0.0000000000000000000000001m);
+    }
+
+    [Theory]
+    [InlineData("0.0000000000000000000000000001", "10000000000000000000000000000")]
+    [InlineData("0.25", "4")]
+    [InlineData("1.5", "3.2")]
+    [InlineData("7", "19")]
+    [InlineData("123456.789", "0.000987654")]
+    public void Natural_log_satisfies_product_identity_across_extreme_scales(string leftText, string rightText)
+    {
+        decimal left = Series.Parse(leftText)[0];
+        decimal right = Series.Parse(rightText)[0];
+
+        Check.Close(DecimalMath.Ln(left * right), DecimalMath.Ln(left) + DecimalMath.Ln(right), 0.000000000000000000000001m);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-0.0001")]
+    [InlineData("-100")]
+    public void Natural_log_rejects_non_positive_values(string text)
+    {
+        decimal value = Series.Parse(text)[0];
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Ln(value));
+    }
 }

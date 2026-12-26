@@ -424,3 +424,116 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness index (CHOP): measures whether a market is trending (near 0) or consolidating sideways (near 100)
+/// over a rolling window of at least two bars.
+///
+/// <para>
+/// Defined as <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>, using
+/// <c>high - low</c> for the first bar's true range and the previous close thereafter. When the entire
+/// window range is zero (<c>highestHigh == lowestLow</c>), <see cref="Value"/> is reported as <c>100</c>
+/// (maximum choppiness / no directional trend) rather than dividing by zero, matching the limit of repeating
+/// range-bound bars and preventing a flat market from reading as a strong trend.
+/// </para>
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"CHOP({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _logPeriod = DecimalMath.Ln(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    /// <summary>Value on the 0–100 choppiness scale; lower values indicate a directional trend and higher values indicate sideways consolidation.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        _lastClose = close;
+        HasInputs = true;
+
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        decimal sumTr = _trueRanges.Sum;
+        if (range <= 0m)
+        {
+            // Zero window range means no directional movement; report 100 (maximum choppiness) rather than 0 (strong trend).
+            Value = Scales.Percent;
+        }
+        else if (sumTr <= 0m || sumTr == range)
+        {
+            Value = 0m;
+        }
+        else
+        {
+            // Prefer direct ratio when representable without overflow/underflow so exact integer ratios (ratio == Period)
+            // hit 100 identically; fall back to ln(sumTr) - ln(range) for extreme gap scales beyond decimal.MaxValue.
+            decimal logRatio;
+            if (range >= 1m || sumTr <= decimal.MaxValue * range)
+            {
+                decimal ratio = sumTr / range;
+                if (ratio == Period)
+                {
+                    Value = Scales.Percent;
+                    IsInitialized = true;
+                    return;
+                }
+
+                logRatio = ratio > 0m
+                    ? DecimalMath.Ln(ratio)
+                    : DecimalMath.Ln(sumTr) - DecimalMath.Ln(range);
+            }
+            else
+            {
+                logRatio = DecimalMath.Ln(sumTr) - DecimalMath.Ln(range);
+            }
+
+            Value = Scales.Percent * logRatio / _logPeriod;
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
