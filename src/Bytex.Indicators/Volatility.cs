@@ -424,3 +424,79 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: the positive line is the summed positive vortex movement
+/// over the period divided by the summed true range over the same period, and
+/// the negative line is the same ratio for negative movement. Positive movement
+/// is the distance from the current high to the previous low, negative movement
+/// the distance from the current low to the previous high, and true range
+/// includes the previous close. The first bar only seeds the previous values,
+/// so the lines are initialized after <c>period</c> bar-to-bar transitions.
+/// When the summed true range is zero (every bar flat at one price) both lines
+/// read zero rather than dividing by zero.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _positiveMovement;
+    private readonly RollingWindow _negativeMovement;
+    private readonly RollingWindow _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _positiveMovement = new RollingWindow(period);
+        _negativeMovement = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public decimal Positive { get; private set; }
+
+    public decimal Negative { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        _positiveMovement.Add(Math.Abs(high - _lastLow));
+        _negativeMovement.Add(Math.Abs(low - _lastHigh));
+        _trueRange.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        decimal range = _trueRange.Sum;
+        Positive = range == 0m ? 0m : _positiveMovement.Sum / range;
+        Negative = range == 0m ? 0m : _negativeMovement.Sum / range;
+        IsInitialized = _trueRange.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positiveMovement.Clear();
+        _negativeMovement.Clear();
+        _trueRange.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Positive = Negative = 0m;
+    }
+}
