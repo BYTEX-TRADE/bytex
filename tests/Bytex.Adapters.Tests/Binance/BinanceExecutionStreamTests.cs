@@ -225,6 +225,28 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(1_568_879_465_650_000_000L, fill.EventTime.Value);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"N\":null")]
+    [InlineData(",\"N\":\"\"")]
+    public async Task A_coin_margined_ORDER_TRADE_UPDATE_without_commission_asset_falls_back_to_settlement_currency(string commissionAssetField)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        WsSession session = await rig.ConnectAsync("""
+            [{"accountAlias":"SgsR","asset":"BTC","balance":"1.00000000","crossWalletBalance":"1.00000000","crossUnPnl":"0.00000000","availableBalance":"1.00000000","updateTime":1617939110373}]
+            """);
+        rig.Placed("O-CM-1");
+
+        await session.SendTextAsync($$"""
+            {"e":"ORDER_TRADE_UPDATE","E":1568879465651,"T":1568879465650,"o":{"s":"BTCUSD_PERP","c":"O-CM-1","S":"SELL","o":"MARKET","f":"GTC","q":"1","p":"0","ap":"50000.0","sp":"0","x":"TRADE","X":"FILLED","i":8886780,"l":"1","z":"1","L":"50000.0"{{commissionAssetField}},"n":"0.0000125","T":1568879465650,"t":5549,"b":"0","a":"0","m":false,"R":false,"wt":"CONTRACT_PRICE","ot":"MARKET","ps":"BOTH","cp":false,"rp":"0"} }
+            """);
+
+        OrderFilled fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSD_PERP"), fill.MarketKey);
+        Assert.Equal(Currencies.USD, fill.Currency);
+        Assert.Equal(new Money(0.0000125m, Currencies.BTC), fill.Commission);
+    }
+
     [Fact]
     public async Task A_futures_TAKE_PROFIT_fill_is_reported_as_LimitIfTouched()
     {

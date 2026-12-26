@@ -441,8 +441,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     }
 
                     decimal commissionAmount = o.Has("n") ? o.Dec("n") : 0m;
-                    string commissionAsset = o.StrOpt("N") ?? instrument.QuoteCurrency.Code;
-                    Money commission = new(commissionAmount, Currency.FromCode(commissionAsset));
+                    string? commissionAsset = o.StrOpt("N");
+                    Currency commissionCurrency = string.IsNullOrWhiteSpace(commissionAsset) ? instrument.SettlementCurrency : Currency.FromCode(commissionAsset);
+                    Money commission = new(commissionAmount, commissionCurrency);
                     bool maker = o.Bool("m");
                     OrderSide side = o.Str("S") == "BUY" ? OrderSide.Buy : OrderSide.Sell;
                     OrderType type = MapOrderType(o.Str("o"), _futures);
@@ -1102,7 +1103,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             if (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value) { continue; }
             bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
             bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
-            Currency commissionCurrency = Currency.FromCode(t.StrOpt("commissionAsset") ?? instrument.QuoteCurrency.Code);
+            string? commissionAsset = t.StrOpt("commissionAsset");
+            Currency commissionCurrency = string.IsNullOrWhiteSpace(commissionAsset) ? instrument.SettlementCurrency : Currency.FromCode(commissionAsset);
             fills.Add(new FillReport(AccountId, marketKey.Value, new VenueOrderId(t.Long("orderId").ToString(CultureInfo.InvariantCulture)), new TradeId(t.Long("id").ToString(CultureInfo.InvariantCulture)),
                 isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
                 isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, t.Ms("time"), Clock.Timestamp, Guid.NewGuid()));

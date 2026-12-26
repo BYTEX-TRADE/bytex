@@ -238,6 +238,24 @@ public sealed class BinanceExecutionReportTests
         BinanceExecRig.AssertParameters(Assert.Single(rig.Server.Requests), "symbol=BTCUSDT;orderId=25851813", "startTime;endTime");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"commissionAsset\":null")]
+    [InlineData(",\"commissionAsset\":\"\"")]
+    public async Task Coin_margined_fills_without_commissionAsset_fall_back_to_settlement_currency(string commissionAssetField)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.CoinMFutures);
+        rig.Routes.On("GET", "/dapi/v1/userTrades", $$"""
+            [{"buyer":false,"commission":"0.00001250"{{commissionAssetField}},"id":698760,"maker":false,"orderId":25851814,"pair":"BTCUSD","price":"50000.0","qty":"1","baseQty":"0.00200000","realizedPnl":"0","marginAsset":"BTC","side":"SELL","positionSide":"BOTH","symbol":"BTCUSD_PERP","time":1569514978020}]
+            """);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, new VenueOrderId("25851814"), null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        FillReport fill = Assert.Single(fills);
+        Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSD_PERP"), fill.MarketKey);
+        Assert.Equal(new Money(0.0000125m, Currencies.BTC), fill.Commission);
+    }
+
     [Fact]
     public async Task Futures_positions_report_side_from_the_sign_of_positionAmt_and_skip_flat_rows()
     {
