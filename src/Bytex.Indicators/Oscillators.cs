@@ -234,6 +234,70 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Williams %R: where the latest close sits in the high-low range of the last
+/// <c>period</c> bars, current bar included. The reading runs from -100 (close at
+/// the period low) to 0 (close at the period high); -20 and above is the
+/// conventional overbought zone, -80 and below oversold.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    /// <summary>%R when the window is flat: the close is neither at a high nor at a low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = -50m;
+
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Value in the range -100 to 0 once <see cref="Indicator.IsInitialized"/>.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+        IsInitialized = _highs.IsFull;
+        if (!IsInitialized)
+        {
+            // A %R measured over a window that has not filled yet is not the
+            // textbook reading; report nothing rather than a settling value.
+            Value = 0m;
+            return;
+        }
+
+        decimal highest = _highs.Max();
+        decimal lowest = _lows.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? NeutralValue : -Scales.Percent * (highest - close) / range;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
