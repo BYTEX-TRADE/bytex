@@ -171,6 +171,8 @@ public class DocumentInputTests
     [Theory]
     [InlineData("ind.ema", "{}", 21)]
     [InlineData("ind.ichimoku", "{}", 79)]
+    [InlineData("ind.vortex", "{}", 15)]
+    [InlineData("ind.vortex", "{\"period\": 6}", 7)]
     [InlineData("level.range", "{}", 21)]
     [InlineData("level.swing", "{\"strength\": 4}", 10)]
     [InlineData("level.prevBar", "{\"back\": 4}", 5)]
