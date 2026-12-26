@@ -1,0 +1,81 @@
+{
+  "engine": {
+    "runId": "lxp4-volband-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001,
+        "note": "10 bps per side on every fill (market auction orders are taker)"
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Lxp4.VolbandPullback.VolbandPullbackStrategy",
+      "payload": {
+        "strategyId": "VolbandPullback-001",
+        "venue": "SIM",
+        "quoteCurrency": "USDT",
+        "instruments": [
+          {
+            "marketKey": "bx-market:v2/SIM/BTCUSDT",
+            "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+          },
+          {
+            "marketKey": "bx-market:v2/SIM/ETHUSDT",
+            "candleSeries": "bx-candle:v2/SIM/ETHUSDT/hour/1/last/provider"
+          }
+        ],
+        "atrPeriod": 14,
+        "lookbackBars": 20,
+        "gateLowerPct": 0.004,
+        "gateUpperPct": 0.025,
+        "pullbackBars": 5,
+        "invalidationAtrMult": 1.0,
+        "trailAtrMult": 3.0,
+        "timeStopBars": 24,
+        "minMoveAtrMult": 1.0,
+        "riskPct": 0.01,
+        "maxPosPct": 0.50,
+        "maxConcurrentPositions": 2,
+        "lossStreakLimit": 3,
+        "cooldownTrades": 4,
+        "cooldownRiskMultiplier": 0.5,
+        "auctionCollarPct": 0.05,
+        "feeBpsPerSide": 10,
+        "slippageBpsPerSide": 2,
+        "maxRoundTripCostBps": 30
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
