@@ -1,0 +1,328 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Mean reversion that only trades when the market is NOT trending: ADX below the regime cap, close reclaims the lower Bollinger band from below, RSI still washed out. Target is the band middle (the mean), stop sits below the lower band by an ATR offset, 60-bar time stop, cooldown after a loss.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bb:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "ranging:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "washedOut:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "ranging:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "washedOut:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bb:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "bb:middle",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "amber-robin-dev-range-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "tags": [
+      "mean-reversion",
+      "bollinger",
+      "adx-regime",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Range-regime Bollinger reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": {
+          "$param": "bbK"
+        },
+        "period": {
+          "$param": "bbPeriod"
+        }
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "ranging",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "washedOut",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 12
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "timeStopBars": 60,
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bollinger period (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "bbPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Bollinger width (sigma)",
+      "max": "4",
+      "min": "0.5",
+      "name": "bbK",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "ADX regime cap (trade only below)",
+      "max": "40",
+      "min": "10",
+      "name": "adxCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "22"
+    },
+    {
+      "label": "RSI cap at entry",
+      "max": "60",
+      "min": "20",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "Stop offset below lower band (ATR)",
+      "max": "3",
+      "min": "0",
+      "name": "atrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "2",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "ranging",
+        "washedOut",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
