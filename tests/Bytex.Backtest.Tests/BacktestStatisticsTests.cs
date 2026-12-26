@@ -431,10 +431,13 @@ public sealed class BacktestStatisticsTests
         CurrencyStatistics packed = Usdt(dense.Engine.GetResult());
         CurrencyStatistics idle = Usdt(withGap.Engine.GetResult());
 
-        // The same four trades, spread over five calendar days instead of four. The returns are the same four
-        // numbers either way, because a day without data has no point on the curve - so neither ratio moves.
-        Assert.Equal(packed.SharpeRatio, idle.SharpeRatio, 6);
-        Assert.Equal(packed.SortinoRatio, idle.SortinoRatio, 6);
+        // The same four trades, spread over five calendar days instead of four. The idle day (day 1, no equity
+        // sample) is carried into the return series as a 0% day instead of being skipped, so it joins the
+        // sqrt(252) annualisation and drags both ratios down rather than leaving them untouched.
+        Assert.True(idle.SharpeRatio < packed.SharpeRatio,
+            $"the idle day should lower Sharpe: idle {idle.SharpeRatio} vs packed {packed.SharpeRatio}");
+        Assert.True(idle.SortinoRatio < packed.SortinoRatio,
+            $"the idle day should lower Sortino: idle {idle.SortinoRatio} vs packed {packed.SortinoRatio}");
     }
 
     [Fact]
@@ -475,5 +478,37 @@ public sealed class BacktestStatisticsTests
         Assert.Equal(99_950m, usdt.EndingBalance);
         Assert.Equal(50m, usdt.MaxDrawdown);
         Assert.Equal(0.05m, usdt.MaxDrawdownPercent);
+    }
+
+    [Fact]
+    public void Idle_calendar_days_between_sampled_days_must_not_be_dropped_from_sharpe()
+    {
+        // A mark to 11,000 on day 0 (+1.00%), 28 idle days with no equity sample, then a mark to 13,000 on day 29
+        // (+1.98% on 101,000). The sqrt(252) annualisation says every element is one day, so the 28 idle days are
+        // carried as 0% rather than skipped; skipping them annualises two returns as consecutive days.
+        using SimHarness sim = SimHarness.Perp(new SimOptions
+        {
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+
+        sim.Quote(1_000, 10_000m, 10_000m)
+            .At(1_500, s => s.Submit(s.Orders.Market(sim.Id, Core.Model.OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2_000, 11_000m, 11_000m)
+            .Quote(29 * StatisticsScenario.Day + 2_000, 13_000m, 13_000m)
+            .Run();
+
+        CurrencyStatistics stats = Usdt(sim.Engine.GetResult());
+
+        // 30 calendar days: day 0 = +1%, days 1..28 = 0%, day 29 = +1.980198%. Computed here so the ratio is checked
+        // against arithmetic rather than against itself.
+        double[] expectedDaily = new double[30];
+        expectedDaily[0] = 1_000d / 100_000d;
+        expectedDaily[29] = 2_000d / 101_000d;
+        double mean = expectedDaily.Average();
+        double std = Math.Sqrt(expectedDaily.Sum(r => (r - mean) * (r - mean)) / (expectedDaily.Length - 1));
+        double expectedSharpe = mean / std * Math.Sqrt(Scales.TradingDaysPerYear);
+
+        Assert.InRange(stats.SharpeRatio, expectedSharpe - 0.5, expectedSharpe + 0.5);
     }
 }
