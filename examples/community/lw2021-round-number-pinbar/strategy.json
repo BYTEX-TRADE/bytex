@@ -1,0 +1,287 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only reversal: buys a bullish pin bar whose close sits within a tolerance of the nearest round-number level below price (the level was probed and rejected), with an ATR-offset stop anchored at that round level, a 2R target, breakeven trail after 1R, and a cooldown after losing closes.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "round:price"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pin:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "nearLevel:a"
+    },
+    {
+      "from": "round:below",
+      "to": "nearLevel:b"
+    },
+    {
+      "from": "pin:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "nearLevel:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cool:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "round:below",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "round:below",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "lw2021-round-number-pinbar",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "reversal",
+      "pin-bar",
+      "round-number",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Round-number pin-bar rejection",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "round",
+      "params": {
+        "step": {
+          "$param": "roundStep"
+        }
+      },
+      "type": "level.round"
+    },
+    {
+      "id": "pin",
+      "params": {
+        "bodyMax": 0.3,
+        "direction": "bullish",
+        "wickRatio": {
+          "$param": "wickRatio"
+        }
+      },
+      "type": "cond.pattern.pinBar"
+    },
+    {
+      "id": "nearLevel",
+      "params": {
+        "op": "eq",
+        "tolerance": {
+          "$param": "levelTolerance"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cool",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 0,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Round-number step (quote)",
+      "max": "10000",
+      "min": "10",
+      "name": "roundStep",
+      "step": "10",
+      "type": "decimal",
+      "value": "1000"
+    },
+    {
+      "label": "Max distance close-to-level (quote)",
+      "max": "2000",
+      "min": "10",
+      "name": "levelTolerance",
+      "step": "10",
+      "type": "decimal",
+      "value": "250"
+    },
+    {
+      "label": "Min wick / range",
+      "max": "0.95",
+      "min": "0.3",
+      "name": "wickRatio",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.6"
+    },
+    {
+      "label": "Stop offset below level (ATR)",
+      "max": "5",
+      "min": "0.1",
+      "name": "atrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "Cooldown bars after a loss",
+      "max": "500",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "30"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "pin",
+        "nearLevel",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
