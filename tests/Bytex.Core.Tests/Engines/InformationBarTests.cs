@@ -336,6 +336,32 @@ public class InformationBarTests
         Assert.Throws<InvalidOperationException>(() => SamplingMethod.Minute.FlowUnit());
     }
 
+    [Fact]
+    public void ResetState_forgets_the_partial_bar_as_well_as_the_flow()
+    {
+        // ResetState is for a series restarted after a gap: the flow and the tick-rule memory are
+        // forgotten, so the half-built bar from before the gap has to go too. Otherwise the first
+        // bar after the restart opens at a pre-gap price and carries pre-gap volume, even though
+        // those ticks no longer count toward the threshold that closed it.
+        (BarAggregator aggregator, List<Bar> bars) = Build(SamplingMethod.TickImbalance, 2);
+
+        aggregator.HandleTradeTick(Trade(100m, 7m, AggressorSide.Buyer, 1));
+        Assert.Empty(bars);
+
+        ((InformationBarAggregator)aggregator).ResetState();
+
+        aggregator.HandleTradeTick(Trade(200m, 1m, AggressorSide.Buyer, 2));
+        Assert.Empty(bars);
+        aggregator.HandleTradeTick(Trade(200m, 1m, AggressorSide.Buyer, 3));
+
+        Bar bar = Assert.Single(bars);
+        Assert.Equal(200m, bar.Open.Value);
+        Assert.Equal(200m, bar.High.Value);
+        Assert.Equal(200m, bar.Low.Value);
+        Assert.Equal(200m, bar.Close.Value);
+        Assert.Equal(2m, bar.Volume.Value);
+    }
+
     private static QuoteTick Quote(decimal price, decimal size, long seconds) => new(
         _instrument.Id,
         _instrument.MakePrice(price),
