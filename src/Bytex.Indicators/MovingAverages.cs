@@ -247,3 +247,118 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Kaufman's Adaptive Moving Average (KAMA): a moving average whose smoothing constant is how much of the lookback
+/// window's travel was progress rather than noise.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The efficiency ratio divides the net change over the lookback by the sum of the absolute bar-to-bar changes over the
+/// same window: 1 when price travelled one way the whole time, 0 when it ended where it began or never moved at all.
+/// It interpolates between the fast and the slow EMA constant, the interpolation is squared into the smoothing
+/// constant, and the average steps that share of the gap between its previous value and the new price.
+/// </para>
+/// <para>
+/// The first value, at the <see cref="Period"/>-th input, is the mean of that first window (the seed), and the
+/// indicator becomes initialized there. Every input after the seed is one adaptive step: at the
+/// (<see cref="Period"/> + 1)-th input the window holds <see cref="Period"/> prices and <see cref="Period"/> changes,
+/// which is what the ratio needs. A zero-length price path - a window that never moved - has efficiency 0 and so
+/// takes the slow constant squared.
+/// </para>
+/// </remarks>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The efficiency-ratio lookback this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The EMA period the smoothing constant interpolates towards when efficiency is 1.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The EMA period the smoothing constant interpolates towards when efficiency is 0.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
+    private readonly RollingWindow _prices;
+    private readonly RollingWindow _changes;
+    private decimal _last;
+    private int _count;
+
+    public KaufmanAdaptiveMovingAverage(int period = DefaultPeriod, int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod, PriceType priceType = PriceType.Last)
+        : base($"KAMA({period},{fastPeriod},{slowPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastConstant = 2m / (fastPeriod + 1m);
+        _slowConstant = 2m / (slowPeriod + 1m);
+        _prices = new RollingWindow(period + 1);
+        _changes = new RollingWindow(period);
+    }
+
+    /// <summary>The efficiency-ratio lookback.</summary>
+    public int Period { get; }
+
+    /// <summary>The fast EMA period of the smoothing constant.</summary>
+    public int FastPeriod { get; }
+
+    /// <summary>The slow EMA period of the smoothing constant.</summary>
+    public int SlowPeriod { get; }
+
+    /// <summary>The adaptive average.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>
+    /// The efficiency ratio behind the latest value, from 0 to 1. It stays 0 until the first adaptive step after the
+    /// seed, because the ratio needs <see cref="Period"/> changes and the seed's window only holds
+    /// <see cref="Period"/> prices.
+    /// </summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (HasInputs)
+        {
+            _changes.Add(Math.Abs(value - _last));
+        }
+
+        _last = value;
+        _prices.Add(value);
+        HasInputs = true;
+        _count++;
+
+        if (_count < Period)
+        {
+            return;
+        }
+
+        if (_count == Period)
+        {
+            // The seed is the mean of the first window; the first adaptive step needs one more price.
+            Value = _prices.Sum / Period;
+            IsInitialized = true;
+            return;
+        }
+
+        decimal path = _changes.Sum;
+        decimal efficiency = path == 0m ? 0m : Math.Abs(value - _prices[0]) / path;
+        decimal smoothing = efficiency * (_fastConstant - _slowConstant) + _slowConstant;
+        Value += smoothing * smoothing * (value - Value);
+        EfficiencyRatio = efficiency;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _changes.Clear();
+        _last = 0m;
+        _count = 0;
+        Value = 0m;
+        EfficiencyRatio = 0m;
+    }
+}

@@ -362,6 +362,45 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Kaufman's adaptive moving average: the first value (index period - 1) is the mean of the first window; every later
+    /// one steps (ER * (fastC - slowC) + slowC) squared of the gap to the new value, where ER is the net change over
+    /// the lookback divided by the sum of the absolute changes over the same lookback. A zero-length path has ER 0.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period, int fastPeriod, int slowPeriod)
+    {
+        decimal fastC = 2m / (fastPeriod + 1m);
+        decimal slowC = 2m / (slowPeriod + 1m);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = period - 1; i < x.Count; i++)
+        {
+            if (i == period - 1)
+            {
+                decimal seed = 0m;
+                for (int j = 0; j < period; j++)
+                {
+                    seed += x[j];
+                }
+
+                result[i] = seed / period;
+                continue;
+            }
+
+            decimal path = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                path += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal efficiency = path == 0m ? 0m : Math.Abs(x[i] - x[i - period]) / path;
+            decimal smoothing = efficiency * (fastC - slowC) + slowC;
+            decimal previous = result[i - 1]!.Value;
+            result[i] = previous + smoothing * smoothing * (x[i] - previous);
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
