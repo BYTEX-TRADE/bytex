@@ -546,6 +546,45 @@ public sealed class KrakenExecutionClientTests
         Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderFilled>());
     }
 
+    [Fact]
+    public async Task A_fill_made_while_the_private_socket_was_down_arrives_with_the_reconnection_snapshot()
+    {
+        // Nothing replays an update the socket was not there to receive. What a reconnection gets back is the
+        // channel's snapshot, and on this venue that snapshot carries the account's latest fills only when the
+        // subscription sets snap_trades (default false); snap_orders brings the OPEN orders, and an order that
+        // filled during the drop is no longer one of them.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(order.ClientOrderId.Value, "new"));
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        // The order fills while the socket is down.
+        rig.Session.Drop();
+        WsSession again = await rig.Server.NextSessionAsync();
+
+        // The venue answers the new subscription the way it is asked to: the last fills when snap_trades is set,
+        // and in either case no open order, because the only one has filled.
+        using JsonDocument subscription = JsonDocument.Parse(await again.ReceiveTextAsync(Wait.Timeout));
+        JsonElement parameters = subscription.RootElement.GetProperty("params");
+        Assert.Equal("executions", parameters.GetProperty("channel").GetString());
+        bool fillsAsked = parameters.TryGetProperty("snap_trades", out JsonElement snapTrades) && snapTrades.GetBoolean();
+        string snapshot = fillsAsked
+            ? KrakenPayloads.Fill(order.ClientOrderId.Value, "0.5", "50000", "80.0").Replace("\"update\"", "\"snapshot\"", StringComparison.Ordinal)
+            : """{"channel":"executions","type":"snapshot","data":[]}""";
+        await again.SendTextAsync(snapshot);
+
+        // Sent last on the same socket, so its arrival proves the snapshot has been handled.
+        await again.SendTextAsync("""{"channel":"balances","type":"update","data":[{"asset":"USD","balance":75000}]}""");
+        await rig.Sink.NextAccountStateAsync();
+
+        OrderFilled fill = Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderFilled>());
+        Assert.Equal(0.5m, fill.LastQty.Value);
+    }
+
     /// <summary>
     /// An execution for an order this node never placed produces nothing: there is nothing to report it against, and
     /// reporting it under a made-up strategy attaches the venue's activity to an order that does not exist.

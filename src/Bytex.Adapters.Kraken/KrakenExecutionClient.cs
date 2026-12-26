@@ -235,7 +235,10 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             return;
         }
 
-        _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.ExecutionsChannel, token, snap_orders = true }));
+        // snap_trades as well as snap_orders: the snapshot is all a reconnection gets back, and without the latest
+        // fills in it an order that filled while the socket was down is never reported - it is no longer open, so
+        // the open-order half of the snapshot leaves it out too. A fill already seen is dropped by its exec_id.
+        _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.ExecutionsChannel, token, snap_orders = true, snap_trades = true }));
         _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.BalancesChannel, token }));
     }
 
