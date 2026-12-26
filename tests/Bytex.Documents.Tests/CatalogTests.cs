@@ -20,19 +20,32 @@ public class CatalogTests
     }
 
     [Fact]
+    public void True_strength_index_node_exposes_its_periods_and_price_type()
+    {
+        NodeTypeDescriptor tsi = Present(Catalog.Find("ind.tsi"), "ind.tsi is missing from the catalog");
+
+        Assert.Equal(["long", "short", "priceType"], tsi.Params.Select(p => p.Name));
+        Assert.Equal("25", Present(tsi.Param("long"), "TSI has no long period").Default);
+        Assert.Equal("13", Present(tsi.Param("short"), "TSI has no short period").Default);
+        Assert.Equal("last", Present(tsi.Param("priceType"), "TSI has no price type").Default);
+        Assert.Equal(ValueKind.Bars, Present(tsi.Input("bars"), "TSI reads no bars").Kind);
+        Assert.Equal(ValueKind.Series, Present(tsi.Output("value"), "TSI publishes no value").Kind);
+    }
+
+    [Fact]
     public void The_builtin_catalog_describes_every_family_a_document_can_draw_from()
     {
         Dictionary<NodeKind, int> byKind = Catalog.Types.GroupBy(t => t.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(8, byKind[NodeKind.Data]);
-        Assert.Equal(28, byKind[NodeKind.Indicator]);
+        Assert.Equal(29, byKind[NodeKind.Indicator]);
         Assert.Equal(9, byKind[NodeKind.Level]);
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
         Assert.Equal(6, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));

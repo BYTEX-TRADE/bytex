@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -295,6 +296,162 @@ public sealed class OnBalanceVolume : Indicator
     {
         base.Reset();
         _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// True strength index: double-smoothed momentum divided by double-smoothed absolute momentum, expressed as a
+/// percentage between -100 and 100.
+/// </summary>
+public sealed class TrueStrengthIndex : Indicator
+{
+    /// <summary>The longer smoothing period conventionally used for TSI.</summary>
+    public const int DefaultLongPeriod = 25;
+
+    /// <summary>The shorter smoothing period conventionally used for TSI.</summary>
+    public const int DefaultShortPeriod = 13;
+
+    private const decimal ScaleStep = 1e28m;
+    private const decimal ScaleThreshold = 1e-4m;
+
+    private readonly decimal _longAlpha;
+    private readonly decimal _shortAlpha;
+    private readonly int _warmupChanges;
+    private int _changes;
+    private int _scaleSteps;
+    private decimal _longMomentum;
+    private decimal _longAbsoluteMomentum;
+    private decimal _shortMomentum;
+    private decimal _shortAbsoluteMomentum;
+    private decimal _previous;
+
+    public TrueStrengthIndex(int longPeriod = DefaultLongPeriod, int shortPeriod = DefaultShortPeriod, PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"TSI({longPeriod},{shortPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(longPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(shortPeriod, 1);
+        LongPeriod = longPeriod;
+        ShortPeriod = shortPeriod;
+        _longAlpha = 2m / (longPeriod + 1m);
+        _shortAlpha = 2m / (shortPeriod + 1m);
+        _warmupChanges = Math.Max(longPeriod, shortPeriod);
+    }
+
+    public int LongPeriod { get; }
+
+    public int ShortPeriod { get; }
+
+    /// <summary>Value between -100 and 100.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (!HasInputs)
+        {
+            _previous = value;
+            HasInputs = true;
+            return;
+        }
+
+        decimal momentum;
+        try
+        {
+            momentum = value - _previous;
+        }
+        catch (OverflowException)
+        {
+            // Decimal has symmetric limits, so the absolute value of either bound is representable.
+            momentum = value > _previous ? decimal.MaxValue : decimal.MinValue;
+        }
+
+        // Keep all four averages and the incoming change in the same units.
+        // A nonzero decimal needs at most one scale step to reach unit magnitude.
+        int scaleSteps = _scaleSteps;
+        decimal peak = Math.Max(_longAbsoluteMomentum, _shortAbsoluteMomentum);
+
+        if (momentum == 0m)
+        {
+            if (peak is > 0m and < ScaleThreshold)
+            {
+                scaleSteps++;
+            }
+        }
+        else
+        {
+            scaleSteps = Math.Abs(momentum) < ScaleThreshold &&
+                (_scaleSteps > 0 || peak < ScaleThreshold) ? 1 : 0;
+
+            if (scaleSteps == 1)
+            {
+                momentum *= ScaleStep;
+            }
+        }
+
+        // Both stages seed on the first change. Compute the entire step before advancing any state.
+        decimal longMomentum = Smooth(Rescale(_longMomentum, scaleSteps), momentum, _longAlpha);
+        decimal longAbsolute = Smooth(Rescale(_longAbsoluteMomentum, scaleSteps), Math.Abs(momentum), _longAlpha);
+        decimal shortMomentum = Smooth(Rescale(_shortMomentum, scaleSteps), longMomentum, _shortAlpha);
+        decimal shortAbsolute = Smooth(Rescale(_shortAbsoluteMomentum, scaleSteps), longAbsolute, _shortAlpha);
+        int changes = _changes < _warmupChanges ? _changes + 1 : _changes;
+        decimal nextValue = 0m;
+        if (changes == _warmupChanges && shortAbsolute > 0m)
+        {
+            // Roundoff can put the signed average just outside its mathematical bounds.
+            decimal ratio = Math.Clamp(shortMomentum, -shortAbsolute, shortAbsolute) / shortAbsolute;
+            nextValue = Scales.Percent * ratio;
+        }
+
+        _scaleSteps = scaleSteps;
+        _previous = value;
+        _longMomentum = longMomentum;
+        _longAbsoluteMomentum = longAbsolute;
+        _shortMomentum = shortMomentum;
+        _shortAbsoluteMomentum = shortAbsolute;
+        _changes = changes;
+        Value = nextValue;
+        IsInitialized = changes == _warmupChanges;
+    }
+
+    private decimal Rescale(decimal value, int scaleSteps)
+    {
+        if (scaleSteps > _scaleSteps)
+        {
+            return value * ScaleStep;
+        }
+
+        for (int i = _scaleSteps; i > scaleSteps && value != 0m; i--)
+        {
+            value /= ScaleStep;
+        }
+
+        return value;
+    }
+
+    private decimal Smooth(decimal previous, decimal value, decimal alpha)
+    {
+        if (_changes == 0 || alpha == 1m)
+        {
+            return value;
+        }
+
+        // Near a decimal limit, two rounded products of the same sign can overflow
+        // when added. For opposite signs it is the difference that can overflow.
+        return Math.Sign(previous) == Math.Sign(value)
+            ? previous + alpha * (value - previous)
+            : alpha * value + (1m - alpha) * previous;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _changes = 0;
+        _scaleSteps = 0;
+        _longMomentum = 0m;
+        _longAbsoluteMomentum = 0m;
+        _shortMomentum = 0m;
+        _shortAbsoluteMomentum = 0m;
+        _previous = 0m;
         Value = 0m;
     }
 }

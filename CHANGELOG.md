@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- True Strength Index (TSI), with configurable double-EMA momentum smoothing,
+  built-in factory and strategy-document node support.
+
 ## [1.0.1]
 
 ### Engine and SDK
