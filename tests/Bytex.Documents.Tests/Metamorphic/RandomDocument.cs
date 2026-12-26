@@ -16,9 +16,34 @@ internal enum Unit
 
 internal sealed record Scaled(decimal Value, Unit Unit);
 
-internal sealed record DrawnNode(string Id, string Type, Dictionary<string, object?> Params, Dictionary<string, string> Wires)
+// Phase is the one it belongs to, 1 or 2. Zero is active in both.
+internal sealed record DrawnNode(string Id, string Type, Dictionary<string, object?> Params, Dictionary<string, string> Wires, int Phase = 0, bool Disabled = false)
 {
     public DrawnNode Copy() => this with { Params = new(Params), Wires = new(Wires) };
+}
+
+/// <summary>
+/// The conditions a strategy is run under. Each is there or not by a draw of its own, so that they also meet each other,
+/// and a failure is reported with as few of them as still show it.
+/// </summary>
+/// <param name="Spot">A cash account that holds the coin instead of a margin account with a perpetual.</param>
+/// <param name="Ticks">Three trades and quotes inside every minute.</param>
+/// <param name="Evaluation">When the document is evaluated. Only a world with ticks has more than the close of a candle.</param>
+/// <param name="Delay">Seconds until an order reaches the venue.</param>
+/// <param name="Other">A second market the document reads.</param>
+/// <param name="ToSecond">The port that ends the first phase, or null without phases.</param>
+/// <param name="ToFirst">The port that ends the second phase.</param>
+internal sealed record World(bool Spot, bool Ticks, string Evaluation, decimal Delay, bool Other, string? ToSecond, string? ToFirst)
+{
+    public IEnumerable<World> Simpler()
+    {
+        World[] simpler =
+        [
+            this with { Spot = false }, this with { Ticks = false, Evaluation = EvaluationModes.BarClose }, this with { Evaluation = EvaluationModes.BarClose },
+            this with { Delay = 0 }, this with { Other = false }, this with { ToSecond = null, ToFirst = null },
+        ];
+        return simpler.Where(w => w != this);
+    }
 }
 
 /// <summary>
@@ -37,31 +62,54 @@ internal sealed class RandomDocument
     private static readonly HashSet<string> _sizes = ["ind.obv:value"];
 
     private readonly Random _random;
+    private readonly Random _worlds;
     private readonly bool _slow;
+    private readonly string? _other;
     private readonly List<DrawnNode> _nodes = [];
     private readonly Dictionary<string, (ValueKind Kind, Unit Unit)> _ports = new(StringComparer.Ordinal);
 
     public RandomDocument(int seed)
     {
         _random = new Random(seed);
+        _worlds = new Random(-seed);
         _slow = seed % 3 == 0;
+        _other = _worlds.Next(3) == 0 ? (_slow ? "n2" : "n1") : null;
+        bool ticks = _worlds.Next(3) == 0;
+        World = new World(
+            Spot: _worlds.Next(4) == 0,
+            ticks,
+            ticks ? EvaluationModes.All[_worlds.Next(4)] : EvaluationModes.BarClose,
+            Delay: _worlds.Next(3) == 0 ? (_worlds.Next(2) == 0 ? 0.5m : 90m) : 0m,
+            Other: _other is not null,
+            ToSecond: null,
+            ToFirst: null);
         Draw();
+        if (_worlds.Next(3) == 0)
+        {
+            DrawPhases();
+        }
     }
 
     public IReadOnlyList<DrawnNode> Nodes => _nodes;
 
+    public World World { get; private set; }
+
     /// <summary>The document, for a market whose prices are <paramref name="scale"/> times as high and sizes as much smaller.</summary>
-    public static StrategyDocument Build(IReadOnlyList<DrawnNode> nodes, decimal scale = 1m) => new()
+    public static StrategyDocument Build(IReadOnlyList<DrawnNode> nodes, World world, decimal scale = 1m) => new()
     {
         Id = "drawn",
         Name = "Drawn at random",
-        Instruments = [new InstrumentRef { Ref = "primary", MarketKey = DocumentRun.Market }],
+        Evaluation = world.Evaluation,
+        Instruments = [new InstrumentRef { Ref = "primary", MarketKey = DocumentRun.Market(world) }, .. world.Other ? [new InstrumentRef { Ref = "other", MarketKey = DocumentRun.OtherMarket }] : Array.Empty<InstrumentRef>()],
         CandleSeriesDefinitions =
         [
             new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute" },
             new CandleSeriesRef { Ref = "slow", Instrument = "primary", Step = DocumentRun.SlowStep, Aggregation = "minute" },
+            .. world.Other ? [new CandleSeriesRef { Ref = "other", Instrument = "other", Step = 1, Aggregation = "minute" }] : Array.Empty<CandleSeriesRef>(),
         ],
-        Nodes = [.. nodes.Select(n => new NodeDef { Id = n.Id, Type = n.Type, Params = n.Params.Count == 0 ? null : JsonSerializer.SerializeToElement(Written(n.Params, scale), DocumentJson.Options) })],
+        Phases = world.ToSecond is null ? [] : [.. new[] { 1, 2 }.Select(p => new PhaseDef { Id = $"p{p}", Initial = p == 1, Nodes = [.. nodes.Where(n => n.Phase == p).Select(n => n.Id)] })],
+        Transitions = world.ToSecond is null ? [] : [new TransitionDef { From = "p1", To = "p2", On = world.ToSecond }, new TransitionDef { From = "p2", To = "p1", On = world.ToFirst! }],
+        Nodes = [.. nodes.Select(n => new NodeDef { Id = n.Id, Type = n.Type, Disabled = n.Disabled, Params = n.Params.Count == 0 ? null : JsonSerializer.SerializeToElement(Written(n.Params, scale), DocumentJson.Options) })],
         Edges = [.. nodes.SelectMany(n => n.Wires.Select(w => new EdgeDef { From = w.Value, To = $"{n.Id}:{w.Key}" }))],
         Account = new AccountSettings { Leverage = 1 },
     };
@@ -96,6 +144,11 @@ internal sealed class RandomDocument
             Add("data.bars");
         }
 
+        if (_other is not null)
+        {
+            Add("data.bars");
+        }
+
         Add("ind.atr");
         AddSometimes(0.6, "data.position");
         AddSometimes(0.3, "data.funding");
@@ -111,6 +164,20 @@ internal sealed class RandomDocument
         {
             AddSometimes(0.3, Pick(conditions));
             Add(Pick(actions));
+        }
+    }
+
+    /// <summary>Puts some conditions and actions into one of two phases, and picks what moves between them.</summary>
+    private void DrawPhases()
+    {
+        string[] signals = [.. _ports.Where(p => p.Value.Kind is ValueKind.Pulse or ValueKind.Bool).Select(p => p.Key)];
+        World = World with { ToSecond = signals[_worlds.Next(signals.Length)], ToFirst = signals[_worlds.Next(signals.Length)] };
+        for (int i = 0; i < _nodes.Count; i++)
+        {
+            if (!_nodes[i].Type.StartsWith("data.", StringComparison.Ordinal) && _worlds.Next(3) == 0)
+            {
+                _nodes[i] = _nodes[i] with { Phase = 1 + _worlds.Next(2) };
+            }
         }
     }
 
@@ -161,6 +228,11 @@ internal sealed class RandomDocument
             }
         }
 
+        if (node.Params.GetValueOrDefault("work") is not null)
+        {
+            node.Params["cancelAfterBars"] = 0;
+        }
+
         _nodes.Add(node);
         foreach (PortSpec output in descriptor.Outputs)
         {
@@ -174,7 +246,8 @@ internal sealed class RandomDocument
     {
         if (input.Kind == ValueKind.Bars)
         {
-            return _slow && Chance(0.4) ? "n1:bars" : "n0:bars";
+            string bars = _slow && Chance(0.4) ? "n1:bars" : "n0:bars";
+            return _other is not null && _worlds.Next(4) == 0 ? $"{_other}:bars" : bars;
         }
 
         if (input.Name is "atr" or "quantity")
@@ -228,7 +301,7 @@ internal sealed class RandomDocument
         switch ($"{node.Type}.{spec.Name}")
         {
             case "data.bars.candleSeries":
-                return node.Id == "n0" ? "main" : "slow";
+                return node.Id == "n0" ? "main" : node.Id == _other ? "other" : "slow";
             case "cond.compare.value":
                 return UnitOf(node, "a") switch
                 {
@@ -272,6 +345,13 @@ internal sealed class RandomDocument
                     ["to"] = Pick(["breakeven", "atr", "percent"]),
                     ["value"] = new Scaled(Between(0, 2, 2), Unit.None),
                 };
+            case "act.order.work" when node.Params["orderType"] is "market" or "limit" && _worlds.Next(2) == 0:
+                return new Dictionary<string, object?>
+                {
+                    ["algorithm"] = "twap",
+                    ["horizonMinutes"] = new Scaled(_worlds.Next(2, 12), Unit.None),
+                    ["intervalMinutes"] = new Scaled(Pick2([0.5m, 1m, 2m]), Unit.None),
+                };
             case "act.order.work" or "act.order.tag" or "act.modify.tag":
                 return null;
         }
@@ -280,6 +360,7 @@ internal sealed class RandomDocument
         {
             _ when spec.Name == "sizing" => Sizing(),
             _ when spec.Name == "priceType" => null,
+            _ when spec.Name == "instrument" => _other is not null && _worlds.Next(3) == 0 ? "other" : null,
             ParamType.Enum => spec.Name == "tif" && Chance(0.7) ? "gtc" : Pick(spec.ChoiceValues),
             ParamType.Bool => Chance(spec.Name == "onlyWhenFlat" ? 0.75 : 0.5),
             ParamType.Time => $"{_random.Next(24):00}:{_random.Next(60):00}",
@@ -338,6 +419,8 @@ internal sealed class RandomDocument
     private bool Chance(double probability) => _random.NextDouble() < probability;
 
     private TItem Pick<TItem>(IReadOnlyList<TItem> items) => items[_random.Next(items.Count)];
+
+    private decimal Pick2(decimal[] items) => items[_worlds.Next(items.Length)];
 
     private decimal Between(double low, double high, int decimals) => Math.Round((decimal)(low + ((high - low) * _random.NextDouble())), decimals);
 }
