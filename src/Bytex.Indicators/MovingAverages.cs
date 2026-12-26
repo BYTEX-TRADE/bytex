@@ -146,6 +146,58 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// Triple exponential moving average (Mulloy, 1994): 3 * EMA1 - 3 * EMA2 + EMA3, where each stage smooths the
+/// preceding stage with the same period. The second difference term cancels the lag a plain EMA keeps on a
+/// steady trend, at the cost of overshooting sharp turns.
+/// </summary>
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        // Work out every stage's next value before mutating any of them, so an overflow in the combination
+        // leaves the indicator exactly as it was instead of half-updated. The combination is written as
+        // EMA1 + 2 * (EMA1 - EMA2) - (EMA2 - EMA3), which is 3 * EMA1 - 3 * EMA2 + EMA3 rearranged so that a
+        // constant series at the edge of decimal range does not overflow on the 3 * EMA1 term alone.
+        decimal next1 = Next(_ema1, value);
+        decimal next2 = Next(_ema2, next1);
+        decimal next3 = Next(_ema3, next2);
+        decimal next = next1 + 2m * (next1 - next2) - (next2 - next3);
+
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        Value = next;
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+    }
+
+    // The engine EMA step, evaluated without applying it: first-value seed, then alpha smoothing.
+    private static decimal Next(ExponentialMovingAverage ema, decimal value) =>
+        !ema.HasInputs || value == ema.Value ? value : ema.Alpha * value + (1m - ema.Alpha) * ema.Value;
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
