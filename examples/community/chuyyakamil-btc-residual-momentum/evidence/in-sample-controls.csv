@@ -1,0 +1,11 @@
+run,return_pct,max_drawdown_pct,engine_sharpe,sharpe365,vol365_pct,daily_drawdown_pct,orders,positions,costs,funding,end_balance
+residual-momentum-in-sample-base,45.696,30.142,0.628,0.751,19.14,29.86,636,137,4869.21,-2671.00,145696.18
+residual-momentum-in-sample-raw-momentum,-11.646,60.123,-0.064,-0.066,22.81,59.68,444,157,1999.14,-19404.03,88354.35
+residual-momentum-in-sample-gate-off,48.236,28.636,0.630,0.754,20.08,28.39,744,162,5777.69,-2784.70,148236.41
+residual-momentum-in-sample-no-stop,57.788,23.349,0.720,0.865,19.85,23.07,621,121,4803.22,-2447.82,157787.72
+residual-momentum-in-sample-no-brake,43.414,29.437,0.582,0.701,19.98,29.28,655,124,4710.02,-2533.08,143414.18
+residual-momentum-in-sample-fill-at-close,15.809,33.987,0.291,0.349,19.43,33.99,650,144,4382.53,-2966.08,115809.42
+residual-momentum-in-sample-cost-0.00pct,55.580,28.348,0.725,0.869,19.04,27.95,643,141,0.00,-2481.00,155580.28
+residual-momentum-in-sample-cost-0.05pct,50.694,28.739,0.677,0.812,19.08,28.4,645,141,2528.22,-2579.62,150694.19
+residual-momentum-in-sample-cost-0.20pct,46.239,28.090,0.630,0.755,19.21,27.88,640,140,9954.73,-2918.95,146238.55
+residual-momentum-in-sample-cost-0.30pct,39.680,28.559,0.561,0.673,19.33,28.44,650,140,14734.71,-3008.37,139680.50

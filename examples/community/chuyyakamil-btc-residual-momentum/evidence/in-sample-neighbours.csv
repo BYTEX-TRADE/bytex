@@ -1,0 +1,13 @@
+run,return_pct,max_drawdown_pct,engine_sharpe,sharpe365,vol365_pct,daily_drawdown_pct,orders,positions,costs,funding,end_balance
+residual-momentum-in-sample-lookback-67,13.962,33.511,0.271,0.324,19.0,33.39,794,191,5609.64,-2420.42,113962.25
+residual-momentum-in-sample-lookback-112,34.013,26.850,0.497,0.603,19.26,26.85,589,125,4028.15,-3502.64,134012.93
+residual-momentum-in-sample-entry-0.75,40.096,28.297,0.540,0.644,20.85,28.24,781,180,6202.23,-2969.73,140095.98
+residual-momentum-in-sample-entry-1.25,27.602,24.886,0.468,0.559,17.16,24.61,524,114,3783.41,-1654.35,127601.71
+residual-momentum-in-sample-gate-0.55,42.266,28.421,0.619,0.738,18.16,28.25,559,119,4387.75,-2903.23,142266.06
+residual-momentum-in-sample-gate-0.65,54.241,28.318,0.695,0.833,19.67,28.23,714,153,5577.34,-2702.94,154241.14
+residual-momentum-in-sample-stopSigmas-3,34.149,28.959,0.520,0.621,18.55,28.86,659,152,5046.69,-3013.27,134148.99
+residual-momentum-in-sample-stopSigmas-5,57.729,25.633,0.734,0.879,19.44,25.47,634,130,4936.49,-2587.08,157729.26
+residual-momentum-in-sample-rebalanceBand-0.15,47.527,29.929,0.631,0.749,19.96,29.64,1055,137,5306.15,-2671.65,147527.22
+residual-momentum-in-sample-rebalanceBand-0.45,26.734,32.619,0.433,0.52,18.48,32.62,546,145,4622.41,-3273.21,126734.03
+residual-momentum-in-sample-targetVol-0.1,25.949,22.077,0.524,0.625,13.85,22.08,577,129,2937.39,-2032.93,125949.20
+residual-momentum-in-sample-targetVol-0.2,45.778,41.095,0.569,0.678,22.17,40.58,652,150,6001.40,-4019.52,145777.90
