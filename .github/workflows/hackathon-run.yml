@@ -1,0 +1,23 @@
+name: hackathon-run
+on:
+  push:
+    branches: [hackathon-run]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Explore CLI
+        run: |
+          dotnet --info | head -30
+          ls examples/configs examples/community
+          dotnet run --project src/Bytex.Cli -- --help || true
+          dotnet run --project src/Bytex.Cli -- documents --help || true
+          dotnet run --project src/Bytex.Cli -- documents catalog || true
+          dotnet run --project src/Bytex.Cli -- data --help || true
+          dotnet run --project src/Bytex.Cli -- backtest --help || true
