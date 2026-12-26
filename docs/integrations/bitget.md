@@ -77,6 +77,9 @@ The mechanism is an **`S` prefix on the product type, on the same hosts**:
 `SUSDT-FUTURES`, `SCOIN-FUTURES`, `SUSDC-FUTURES`, with S-prefixed symbols
 (`SBTCSUSDT`, `SBTCSPERP`). Confirmed by fetching contracts and by subscribing.
 
+Every REST request of a demo client also carries the header `paptrading: 1`, which
+the venue's demo trading guide requires alongside a demo API key.
+
 `wspap.bitget.com`, the host widely documented for demo trading, **connects and then
 refuses every demo subscription** with `30001 ... doesn't exist`. It is not used.
 

@@ -465,6 +465,34 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal("en-US", signed.Header("locale"));
     }
 
+    [Theory]
+    [InlineData(BitgetTradingMode.Demo, "1")]
+    [InlineData(BitgetTradingMode.Live, null)]
+    public async Task Demo_requests_carry_the_paptrading_header_and_live_requests_do_not(BitgetTradingMode mode, string? expected)
+    {
+        // Bitget's demo trading guide for REST: use a demo API key and "add paptrading in the request header, with the
+        // value set to 1". The S-prefixed product type names the demo market; the header says which account the key
+        // is for, and a demo key without it is answered as a request for the real account.
+        await using LoopbackServer server = new(r => StubResponse.Json(r.Path == BitgetVenue.TimePath
+            ? BitgetPayloads.Envelope("""{"serverTime":"1790358274804"}""")
+            : BitgetPayloads.Envelope("[]")));
+        using BitgetHttp http = new(
+            new BitgetExecutionClientConfig
+            {
+                ProductType = BitgetProductType.UsdtFutures,
+                TradingMode = mode,
+                ApiKey = Key,
+                ApiSecret = Secret,
+                ApiPassphrase = Passphrase,
+                BaseUrlHttp = server.HttpBase,
+            },
+            requireCredentials: true);
+
+        await http.GetSignedAsync(FuturesAccounts, http.Query());
+
+        Assert.Equal(expected, server.RequestsTo(FuturesAccounts).Single().Header("paptrading"));
+    }
+
     [Fact]
     public void A_client_without_a_passphrase_fails_naming_the_variable_to_set()
     {
