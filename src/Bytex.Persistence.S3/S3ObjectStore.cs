@@ -258,6 +258,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(prefix);
         string full = Qualify(prefix);
+        string directory = full.Length == 0 ? string.Empty : full.TrimEnd('/') + "/";
         List<StoredObject> found = new();
         string? token = null;
         HashSet<string> seen = new(StringComparer.Ordinal);
@@ -265,9 +266,9 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         do
         {
             StringBuilder query = new("?list-type=2&max-keys=" + Math.Clamp(_config.PageSize, 1, 1_000).ToString(CultureInfo.InvariantCulture));
-            if (full.Length > 0)
+            if (directory.Length > 0)
             {
-                query.Append("&prefix=").Append(SigV4.Encode(full.TrimEnd('/') + "/"));
+                query.Append("&prefix=").Append(SigV4.Encode(directory));
             }
 
             if (token is not null)
@@ -296,6 +297,11 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 {
                     throw new InvalidDataException("A listed object requires one key and one nonnegative size.");
                 }
+                if (!key.StartsWith(directory, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException("A listed object is outside the requested directory.");
+                }
+
                 found.Add(new StoredObject(Relative(key), size));
             }
 
