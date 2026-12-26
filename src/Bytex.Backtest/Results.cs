@@ -493,13 +493,27 @@ public sealed class BacktestResult
             return [];
         }
 
+        // The series is annualised with sqrt(252), which says every element is one day. Carry the last known
+        // equity across the calendar days with no sample as a 0% day, the same way DailyReturnsFromPositions
+        // already carries missing closed days, instead of skipping them and flattering Sharpe and Sortino.
+        Dictionary<DateOnly, decimal> closeByDay = new();
+        foreach (IGrouping<DateOnly, EquityPoint> day in curve.GroupBy(p => DateOnly.FromDateTime(p.Timestamp.ToDateTimeUtc())))
+        {
+            closeByDay[day.Key] = day.Last().Equity;
+        }
+
         List<double> returns = new();
         decimal previous = starting;
-        foreach (IGrouping<DateOnly, EquityPoint> day in curve
-            .GroupBy(p => DateOnly.FromDateTime(p.Timestamp.ToDateTimeUtc()))
-            .OrderBy(g => g.Key))
+        DateOnly first = closeByDay.Keys.Min();
+        DateOnly last = closeByDay.Keys.Max();
+        for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
-            decimal close = day.Last().Equity;
+            if (!closeByDay.TryGetValue(day, out decimal close))
+            {
+                returns.Add(0d);
+                continue;
+            }
+
             if (previous != 0m)
             {
                 returns.Add((double)((close - previous) / Math.Abs(previous)));
