@@ -487,8 +487,10 @@ Still to be confirmed with a real key, on spot:
 - Whether the request signature is right. Four `cl_ord_id` shapes - absent, the
   engine's own, a UUID and a two-character string - all produced the same session
   error over the socket, so **even the shape of a client order id this platform
-  accepts is unverified**; there may be a length or character limit that has to
-  be enforced before an order is sent.
+  accepts is unverified**. The published AddOrder contract allows a long UUID, a
+  short UUID (32 hex) or free text of at most 18 characters, so an engine id
+  longer than 18 is sent as a short UUID made from a hash of it and read back
+  from that hash.
 - The field names and the `exec_type` values of the `executions` channel, and
   which field carries a fill's fee (`fees` is read, with `fee_usd_equiv`
   preferred when present).
