@@ -36,7 +36,8 @@ internal static class World
     };
 
     /// <summary>Runs the swinging days that size a ticket, then the closes given, the first of them at 01:00 on Monday.</summary>
-    public static BacktestResult Run(HomemadeCallConfig config, IEnumerable<(decimal Close, decimal Volume)> after, FeeModel? fees = null)
+    public static BacktestResult Run(HomemadeCallConfig config, IEnumerable<(decimal Close, decimal Volume)> after, FeeModel? fees = null,
+        TimeSpan latency = default)
     {
         int before = (config.Days * 24) + 1;
         List<(decimal Close, decimal Volume)> closes = [];
@@ -78,6 +79,7 @@ internal static class World
             AccountType = AccountType.Cash,
             StartingBalances = [new Money(100_000m, Currencies.USDT)],
             FeeModel = fees ?? new PercentFeeModel(0m),
+            LatencyModel = latency == default ? null : LatencyModel.Uniform(latency),
         });
         engine.AddData(bars);
         engine.AddStrategy(new HomemadeCall(config));

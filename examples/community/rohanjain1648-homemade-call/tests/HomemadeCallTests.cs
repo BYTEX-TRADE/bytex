@@ -41,6 +41,15 @@ public class HomemadeCallTests
     }
 
     [Fact]
+    public void After_a_fall_the_step_is_measured_from_the_lower_price()
+    {
+        // 105 is only 5 above the strike, but it is 25 above 80, where the ticket was last put right.
+        BacktestResult result = World.Run(World.Config(), 80m, 105m, 105m);
+
+        Assert.Equal(["Buy 0.2 @ 105", "Sell 0.2 @ 105"], result.Tape());
+    }
+
+    [Fact]
     public void It_never_holds_more_than_its_most_value()
     {
         // 100 USDT at a strike of 100 is one coin, although a price of 150 calls for two.
@@ -67,6 +76,17 @@ public class HomemadeCallTests
 
         Assert.Equal(["Buy 2 @ 150", "Sell 2 @ 100", "Buy 2 @ 150", "Sell 2 @ 40"], result.Tape());
         Assert.Equal(-320m, result.Currencies.Single(c => c.Currency == Currencies.USDT).TotalPnl);
+    }
+
+    [Fact]
+    public void A_ticket_that_has_run_out_goes_on_selling_until_it_is_sold()
+    {
+        // 100 lost on the first trip. At 76 the 2 coins bought at 150 make it 248, past 246, but nobody buys them. An hour
+        // later the premium is back at 150 and the ticket is still over.
+        BacktestResult result = World.Run(World.Config(),
+            [(150m, 1_000m), (100m, 1_000m), (150m, 1_000m), (76m, 0m), (150m, 1_000m), (155m, 1_000m)]);
+
+        Assert.Equal(["Buy 2 @ 150", "Sell 2 @ 100", "Buy 2 @ 150", "Sell 2 @ 150"], result.Tape());
     }
 
     [Fact]
@@ -141,12 +161,39 @@ public class HomemadeCallTests
     }
 
     [Fact]
+    public void It_waits_for_an_order_that_is_still_on_its_way()
+    {
+        // An order takes an hour and a half to arrive, so the next close comes before its answer.
+        BacktestResult result = World.Run(World.Config(), Enumerable.Repeat((120m, 1_000m), 5), latency: TimeSpan.FromMinutes(90));
+
+        Assert.Equal(["Buy 0.8 @ 120"], result.Tape().Where(trade => trade.StartsWith("Buy", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void Orders_below_the_smallest_size_wait()
     {
         // 0.8 coins at 120 are worth 96 USDT; 1 coin at 125 is worth 125.
         BacktestResult result = World.Run(World.Config() with { SmallestOrder = 100m }, 120m, 125m);
 
         Assert.Equal("Buy 1 @ 125", result.Tape()[0]);
+    }
+
+    [Fact]
+    public void A_change_too_small_to_trade_waits_until_it_is_large_enough()
+    {
+        // 1 coin at 125. At 137 the 0.48 it lacks are worth 66 USDT, at 141 the 0.64 it lacks are worth 90.24.
+        BacktestResult result = World.Run(World.Config() with { SmallestOrder = 90m }, 125m, 137m, 141m, 141m);
+
+        Assert.Equal(["Buy 1 @ 125", "Buy 0.64 @ 141", "Sell 1.64 @ 141"], result.Tape());
+    }
+
+    [Fact]
+    public void A_holding_worth_less_than_the_smallest_order_is_sold_altogether()
+    {
+        // 105 calls for 0.2 coins, worth 21 USDT.
+        BacktestResult result = World.Run(World.Config() with { SmallestOrder = 30m }, 120m, 105m, 105m);
+
+        Assert.Equal(["Buy 0.8 @ 120", "Sell 0.8 @ 105"], result.Tape());
     }
 
     [Fact]

@@ -68,6 +68,10 @@ public class TicketTests
         ticket.Bought(20m, 110m, fee: 2.2m); // 2.2 on 2,200 is a tenth of a percent
 
         Assert.Equal(2m, ticket.CostOfLeaving(100m)); // a tenth of a percent of 2,000
+
+        ticket.Sold(10m, 100m, fee: 3m); // 3 on 1,000 is three tenths
+
+        Assert.Equal(3m, ticket.CostOfLeaving(100m)); // three tenths of a percent of the 1,000 left
     }
 
     [Fact]
