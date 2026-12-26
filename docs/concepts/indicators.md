@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| STOCHRSI | `StochasticRsi(rsiPeriod, rangePeriod)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
@@ -40,6 +41,25 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Stochastic RSI
+
+`StochasticRsi` asks where the RSI stands inside its own last `rangePeriod`
+readings: `100 × (RSI − lowest) / (highest − lowest)`, with the current reading
+in the range. The factory calls it `STOCHRSI` and takes `period` for the RSI and
+`range` for the lookback, both 14 when left out. A strategy document has it as
+`ind.stochrsi` with the same two parameters.
+
+- **Warm-up.** Only an RSI that has its Wilder seed enters the range, so the
+  first value arrives after `rsiPeriod + rangePeriod` prices: 28 at the defaults.
+  `Value` reads 0 until then, which is also a real reading, so check
+  `IsInitialized` first.
+- **Flat range.** When every RSI in the range is the same the value is 50. That
+  covers a market that has not moved, and also a rise with no losing bar in it,
+  where the RSI is pinned at 100. A `range` of 1 therefore always reads 50.
+- **Scale and smoothing.** Some platforms show this as 0–1, or show %K and %D,
+  which are moving averages of it. This is the raw line. Feed `Value` to a
+  `SimpleMovingAverage` for %K, and only once `IsInitialized` is true.
 
 ### Ichimoku: which cloud
 

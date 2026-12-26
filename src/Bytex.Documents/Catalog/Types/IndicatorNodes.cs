@@ -25,6 +25,8 @@ internal static class IndicatorNodes
         yield return Single("ind.hma", "HMA", "Hull moving average", "HMA {period}", p => new HullMovingAverage(p.Int("period", 20), PriceTypeOf(p)), i => ((HullMovingAverage)i).Value, P.Int("period", 20));
         yield return Single("ind.vwap", "VWAP", "Volume-weighted average price, resetting daily", "VWAP (daily)", _ => new VolumeWeightedAveragePrice(), i => ((VolumeWeightedAveragePrice)i).Value);
         yield return Single("ind.rsi", "RSI", "Relative strength index, 0 to 100", "RSI {period}", p => new RelativeStrengthIndex(p.Int("period", 14), PriceTypeOf(p)), i => ((RelativeStrengthIndex)i).Value, P.Int("period", 14));
+        yield return Single("ind.stochrsi", "Stochastic RSI", "Where the RSI stands in its own recent range, 0 to 100, unsmoothed", "Stochastic RSI {period}/{range}",
+            p => new StochasticRsi(p.Int("period", 14), p.Int("range", 14), PriceTypeOf(p)), i => ((StochasticRsi)i).Value, P.Int("period", 14), P.Int("range", 14));
         yield return Single("ind.roc", "ROC", "Rate of change, percent", "ROC {period}", p => new RateOfChange(p.Int("period", 10), PriceTypeOf(p)), i => ((RateOfChange)i).Value, P.Int("period", 10));
         yield return Single("ind.obv", "OBV", "On-balance volume", "OBV", _ => new OnBalanceVolume(), i => ((OnBalanceVolume)i).Value);
         yield return Single("ind.atr", "ATR", "Average true range", "ATR {period}", p => new AverageTrueRange(p.Int("period", 14)), i => ((AverageTrueRange)i).Value, P.Int("period", 14));
@@ -199,6 +201,7 @@ internal static class IndicatorNodes
         ["ind.hma:value"] = (PortUnit.Price, null, null),
         ["ind.vwap:value"] = (PortUnit.Price, null, null),
         ["ind.rsi:value"] = (PortUnit.Percent, 0m, 100m),
+        ["ind.stochrsi:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.roc:value"] = (PortUnit.Percent, null, null),
         ["ind.obv:value"] = (PortUnit.Unbounded, null, null),
         ["ind.atr:value"] = (PortUnit.Unbounded, null, null),

@@ -30,6 +30,7 @@ public class IndicatorContractTests
         ["spanB"] = "4",
         ["displacement"] = "2",
         ["levels"] = "1",
+        ["range"] = "4",
     };
 
     /// <summary>
@@ -144,6 +145,8 @@ public class IndicatorContractTests
     // One extra bar, because the first one only provides the reference price.
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
+    // The RSI needs its extra bar, and the range then needs that many readings of it.
+    [InlineData("STOCHRSI", "period=5;range=3", 8)]
     [InlineData("AROON", "period=5", 6)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
