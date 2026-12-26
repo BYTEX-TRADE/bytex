@@ -13,7 +13,7 @@ remaining ETH then gets a cost-adjusted floor and a tighter trailing stop.
 | --- | --- |
 | Scan | Require EMA(8) > EMA(21) > EMA(55). Arm when the low reaches or crosses the middle EMA and the close is above the slow EMA but no higher than the fast EMA. |
 | Armed | Within six more bars require a close above both EMA(8) and the preceding high, with the ribbon still ordered. Cancel if order is lost or time expires. |
-| Full | Protect the filled long with a stop two ATRs below entry. On a close at or above 1.5R, sell 50% by market order. |
+| Full | Keep the initial stop two ATRs below entry. A close at or above 1.5R schedules a sale of half the position at the next close. |
 | Runner | After the partial fill, protect the residual with an entry-based floor. On subsequent closes ratchet it up to the close less 1.5 prior ATRs when that improves protection. |
 | Reset | Wait for the post-loss cooldown to clear before returning to Scan. |
 
@@ -32,16 +32,24 @@ precedence over expiry.
   obtain the preceding ATR. `risk.exit` places a reduce-only stop two such
   ATRs below actual entry. R is the distance to the tick-rounded stop.
   The stop can execute inside the next bar.
-- `act.scaleOut` uses the first close that reaches 1.5R. Quantity rounds down.
-  A high alone cannot trigger the sale. The fill resizes the protective order
-  and drives `act.moveStop` to 1.0022 × the entry fill, rounded to the tick.
+- A high alone cannot trigger a sale. A 1.5R close in Full passes through
+  a one-bar `flow.delay`. At the next 4h close, price may have retreated.
+  The graph checks that it is still in Full, the position is still managed,
+  its size is unchanged and fewer than 30 bars have elapsed since entry.
+  Even a partial stop fill blocks the sale. The delay runs in every phase
+  so a signal cannot carry over to a later trade.
+- A reduce-only market `act.order` sells half the ETH, rounded down.
+  Immediate-or-cancel keeps any unfilled amount from trading on a later bar.
+  Only an actual fill resizes the protective order and drives
+  `act.moveStop` to 1.0022 × the entry fill, rounded to the tick.
   This 22 bp buffer allows for two 10 bp taker fees and a small cushion.
   The same fill moves the document into Runner. Only then can `act.trail`
   tighten that stop. Neither action may lower it.
 - If still open after 30 bars, close the balance at market. This five-day
-  clock starts with the initial fill and survives the reduction. A time exit
-  takes priority over a new partial sale. After a loss, `risk.cooldown`
-  blocks six bars. After a winner the graph still goes through Reset.
+  clock starts with the initial fill and survives the reduction. The time
+  stop and the sale check share `holdBars` so expiry takes priority.
+  After a loss, `risk.cooldown` blocks six bars. After a winner the graph
+  still goes through Reset.
 - Bar 4,350 is the entry cutoff. That leaves six days for the position to
   close. Update `lastEntryBar` when using a different replay length.
 
@@ -58,13 +66,13 @@ precedence over expiry.
 | Open positions / faulted strategies | 0 / 0 |
 | Winners / losers / breakeven | 14 / 21 / 0 |
 | Initial balance (USDT) | 100,000 |
-| Final balance (USDT) | 99,360.93379634 |
-| Gross P&L before commissions (USDT) | 212.06909223 |
-| Commissions (USDT) | 851.13529589 |
-| Net P&L (USDT) | -639.06620366 |
-| Return | -0.63906620% |
-| Maximum drawdown (USDT) | 4,847.12081567 |
-| Maximum drawdown (%) | 4.6789808296190397290368549600 |
+| Final balance (USDT) | 99,808.75852725 |
+| Gross P&L before commissions (USDT) | 661.53671851 |
+| Commissions (USDT) | 852.77819126 |
+| Net P&L (USDT) | -191.24147275 |
+| Return | -0.1912414727500% |
+| Maximum drawdown (USDT) | 4,739.23121715 |
+| Maximum drawdown (%) | 4.5720466030660303439016262500 |
 
 The USDT row includes commissions in net P&L. Gross adds them back once. Drawdown
 uses the Engine's marked equity at bar closes. Intrabar losses can be deeper.
@@ -75,21 +83,27 @@ The run disables forced end-of-test liquidation. All orders finished filled or c
 
 An independent replay identified 57 setups. Six expired, 16 lost alignment
 and 35 bought ETH. Eight reached the partial sale. The full trade P&L of
-those eight was +7,962.15698012 USDT. The other 27 lost 8,601.22318378 USDT
+those eight was +8,427.78683641 USDT. The other 27 lost 8,619.02830916 USDT
 together. This grouping uses realized outcomes and cannot be used to decide
 which entries to take.
 
-To inspect the first reduction, rerun a copy of the config with
-`end = 1707912000000000000` (2024-02-14 12:00 UTC). This diagnostic
-intentionally stops mid-trade. The entry fill was 2,610.88, the sale
-2.331231 ETH, and the remaining 2.331232 ETH had a stop at 2,616.62.
-In the complete run the stop ultimately reached 2,774.48. Repeating this
-check at all eight partial-fill timestamps confirmed the residual size and
-cost floor before any later trailing update.
+All eight reductions filled one bar after confirmation. To inspect the
+first, rerun copies of the config ending at these two closes on 2024-02-14.
+Both diagnostics intentionally stop mid-trade.
+
+| UTC | Config `end` | Observation |
+| --- | --- | --- |
+| 12:00 | `1707912000000000000` | The 2,755.97 close cleared 1.5R at 2,707.375. All 4.662463 ETH remained protected at 2,546.55. |
+| 16:00 | `1707926400000000000` | Fill `T-4` sold 2.331231 ETH at 2,749.52. The stop on 2.331232 ETH rose to 2,616.62, based on the 2,610.88 entry. |
+
+In the full replay that stop eventually reached 2,774.48. Repeating the
+two checks for each reduction confirmed that the initial stop stayed in
+place until the sale filled. One of the eight sales filled after the close
+had fallen back below 1.5R.
 
 The complete run has 35 buys, 35 protective orders, eight partial sales and
 ten time exits. Twenty-five protective orders filled and ten were canceled.
-Closed-position P&L was +1,171.98946566 USDT in 2024 and −1,811.05566932
+Closed-position P&L was +1,347.23224609 USDT in 2024 and −1,538.47371884
 USDT in 2025. The two calendar slices use the same settings.
 
 ## What can go wrong
@@ -97,8 +111,9 @@ USDT in 2025. The two calendar slices use the same settings.
 - The three EMAs share one price series and lag a reversal together. A low
   through the middle line can be the start of a larger decline. Waiting
   for confirmation adds another four hours.
-- A gap through the cost floor can still lose money. Rounding, spread,
-  partial fills and delayed stop amendments can consume the buffer.
+- If the next close is already below the cost floor, moving the stop after
+  the sale can immediately exit the remainder at a loss. Rounding, spread,
+  partial fills and delayed stop amendments can also consume the buffer.
 - The 1.5R rule reduces participation in a long trend. Most positions never
   reached it. Even a positive gross result did not cover commissions.
 - There are only 35 trades from one venue. The fixed thresholds were not
@@ -126,9 +141,9 @@ USDT in 2025. The two calendar slices use the same settings.
   USDT equity observations strictly before that boundary. This checks for dependence on later data.
 - Reconstructing cash and signed inventory from the fills and marking at each close matched
   all 4,386 reported USDT equity points to the last reported decimal.
-- Forcing the high first gave -639.06620366 USDT net. Forcing the low first gave
-  -639.06620366 USDT net. Other intrabar paths remain possible.
-- Doubling both venue fee rates gave -1,472.96002524 USDT net across 78 fills.
+- The high-first and low-first runs each gave -191.24147275 USDT net.
+  Other intrabar paths remain possible.
+- Doubling both venue fee rates gave -1,029.22516924 USDT net across 78 fills.
   This is a separate cost sensitivity run with all strategy settings fixed.
 
 For each check, change just one field group in a separate copy of the config and rerun the backtest.
@@ -281,8 +296,8 @@ for key in ("endingBalance", "totalPnl", "totalCommissions", "maxDrawdown", "max
 
 The two local reports must match byte for byte after removing only `runStarted`,
 `runFinished` and `elapsedSeconds`. The Windows replay produced SHA-256
-`c0f4f1fb6455f597b4308a8ba2b814639d863c59d09343b5b7245c334cd159d7` after that removal.
+`c519e51e3ed01d38c9132e3ec7bdef70cb017dd96d70c8f7fd8f61df6d22ac8f` after that removal.
 The same bytes with LF line endings hash to
-`06afd2afb0e48670b7969386c5a85c154d96b620e9e94eec43af26d98c5727b2`. The comparison with the submission
+`b80df472a6c9a897679de0a037f473a0c88624940b123d888d2cf6d8778ee63f`. The comparison with the submission
 allows for the host line ending. A failed CSV hash can signal a revised exchange archive.
 Stop there and compare inputs before interpreting any difference in results.
