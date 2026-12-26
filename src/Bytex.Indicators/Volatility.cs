@@ -56,6 +56,90 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness index: how far price travelled over the period against how far it got, on a logarithmic scale where a
+/// one-way market reads 0 and a market that crosses its whole range on every bar reads 100.
+/// </summary>
+/// <remarks>
+/// A gap from the close before the window counts towards the distance but not towards the range, so the value can
+/// exceed 100. It is reported as the formula gives it.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+
+    /// <param name="period">How many bars are measured; at least two, because the logarithm of one is zero.</param>
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _logPeriod = DecimalMath.LogFromOne(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    /// <summary>
+    /// Zero until the period is full. A window in which price never moved reads 100: nothing in it went anywhere.
+    /// </summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+        if (IsInitialized)
+        {
+            Value = Measure(_trueRanges.Sum, _highs.Max() - _lows.Min());
+        }
+    }
+
+    private decimal Measure(decimal travelled, decimal range)
+    {
+        if (range == 0m)
+        {
+            return Scales.Percent;
+        }
+
+        // Each true range reaches back to the close before it, so together they cover the whole range: the ratio is
+        // never below one while a close lies within its own bar.
+        return travelled <= range ? 0m : DecimalMath.LogFromOne(travelled / range) / _logPeriod * Scales.Percent;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;

@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value` 0 (one way) to 100 (sideways), higher after a gap |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -40,6 +41,25 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness: what the ends mean
+
+`ChoppinessIndex` (`CHOP` in the factory, `period` 14 unless given) is
+`100 × log10(sum of true ranges / (highest high − lowest low)) / log10(period)`
+over the last `period` bars. It says how much of the movement went nowhere, not
+which way price went.
+
+- **Warm-up.** `Value` is zero and `IsInitialized` is false until `period` bars
+  have been seen, so check the flag before reading a low value as a trend. The
+  first bar has no previous close and its true range is its high minus its low.
+- **Above 100.** The true range of the oldest bar reaches back to the close
+  before the window, and a gap there adds distance without adding range. With a
+  period of 2, a close of 13 followed by two bars between 10 and 11 gives 200.
+  The value is not capped. Without such a gap it stays between 0 and 100.
+- **No range at all.** When every high and low in the window is the same price
+  the formula divides by zero, and the value is 100. A market that did not move
+  is not trending, and a filter that waits for a low value stays out of it.
+- **The period is at least 2**, because the logarithm of one is zero.
 
 ### Ichimoku: which cloud
 
