@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "2.0",
+  "id": "lyantran-trend-pullback-reclaim",
+  "name": "Trend pullback reclaim (lyantran)",
+  "description": "Long-only 15-minute BTC strategy. It waits for a pullback inside an established uptrend (21-period EMA above 89-period EMA), then enters only when the 8-period EMA reclaims the 21-period EMA from below, so entries follow resumed momentum rather than chasing the first dip. It exits when the 8-period EMA crosses back below the 21-period EMA, with a fixed percentage stop-loss and take-profit as independent risk guards.",
+  "metadata": { "tags": ["trend", "pullback", "ema", "community"], "createdWith": "bytex/0.1.0", "difficulty": "intermediate", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE:SPOT/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 15, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "fast", "type": "int", "label": "Reclaim EMA", "value": "8", "min": "2", "max": "50", "step": "1" },
+    { "name": "pullback", "type": "int", "label": "Pullback EMA", "value": "21", "min": "5", "max": "100", "step": "1" },
+    { "name": "trend", "type": "int", "label": "Trend EMA", "value": "89", "min": "20", "max": "400", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.1", "min": "0.001", "max": "10", "step": "0.01" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fast", "type": "ind.ema", "params": { "period": { "$param": "fast" } } },
+    { "id": "pullback", "type": "ind.ema", "params": { "period": { "$param": "pullback" } } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trend" } } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "losePullback", "type": "cond.cross", "params": { "direction": "below" } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "exit", "type": "act.close" },
+    { "id": "riskExit", "type": "risk.exit", "params": { "stopLossPercent": 2.5, "takeProfitPercent": 6.0 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fast:bars" },
+    { "from": "bars:bars", "to": "pullback:bars" },
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "fast:value", "to": "reclaim:value" },
+    { "from": "pullback:value", "to": "reclaim:reference" },
+    { "from": "pullback:value", "to": "trendUp:a" },
+    { "from": "trend:value", "to": "trendUp:b" },
+    { "from": "reclaim:out", "to": "entry:a" },
+    { "from": "trendUp:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "fast:value", "to": "losePullback:value" },
+    { "from": "pullback:value", "to": "losePullback:reference" },
+    { "from": "losePullback:out", "to": "exit:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
