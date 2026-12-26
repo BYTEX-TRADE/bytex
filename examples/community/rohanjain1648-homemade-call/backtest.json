@@ -1,0 +1,66 @@
+{
+  "engine": {
+    "runId": "homemade-call",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "feeModel": { "kind": "percent", "rate": 0.0015 }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/homemade-call/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/homemade-call/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "HomemadeCalls.HomemadeCall",
+      "payload": {
+        "strategyId": "HomemadeCall-BTC",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+        "budget": 250,
+        "mostValue": 6250,
+        "days": 56,
+        "step": 2,
+        "collar": 0.001,
+        "smallestOrder": 10
+      }
+    },
+    {
+      "providerId": "bytex.importable",
+      "name": "HomemadeCalls.HomemadeCall",
+      "payload": {
+        "strategyId": "HomemadeCall-ETH",
+        "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+        "budget": 250,
+        "mostValue": 6250,
+        "days": 56,
+        "step": 2,
+        "collar": 0.001,
+        "smallestOrder": 10
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
