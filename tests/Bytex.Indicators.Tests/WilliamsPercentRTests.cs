@@ -67,7 +67,7 @@ public sealed class WilliamsPercentRTests
     [Fact]
     public void Factory_creates_willr_by_name()
     {
-        Indicator indicator = IndicatorFactory.Create("WILLR", 14);
+        var indicator = new BuiltinIndicatorFactory().Create("WILLR", new Dictionary<string, string> { ["period"] = "14" });
         Assert.IsType<WilliamsPercentR>(indicator);
     }
 }
