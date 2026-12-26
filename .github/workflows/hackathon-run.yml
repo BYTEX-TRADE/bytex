@@ -14,10 +14,20 @@ jobs:
           global-json-file: global.json
       - name: Explore CLI
         run: |
-          dotnet --info | head -30
-          ls examples/configs examples/community
-          dotnet run --project src/Bytex.Cli -- --help || true
-          dotnet run --project src/Bytex.Cli -- documents --help || true
-          dotnet run --project src/Bytex.Cli -- documents catalog || true
+          dotnet --version
+          ls -R .github/hackathon examples/community | head -100
+          cat examples/configs/backtest-document.json
+          dotnet run --project src/Bytex.Cli -- documents catalog > /tmp/catalog.json 2>/tmp/catalog.err || cat /tmp/catalog.err
+          python3 - <<'PY'
+          import json
+          d=json.load(open('/tmp/catalog.json'))
+          print(type(d), list(d)[:10] if isinstance(d,dict) else len(d))
+          nodes=d.get('nodes') or d.get('nodeTypes') or d.get('catalog') or []
+          print('NODES', len(nodes))
+          for n in nodes:
+              t=n.get('type') or n.get('id') or n.get('name')
+              print(t, '| params:', [p.get('name') for p in n.get('parameters',[])], '| in:', [(p.get('name'),p.get('type')) for p in n.get('inputs',[])], '| out:', [(p.get('name'),p.get('type')) for p in n.get('outputs',[])])
+          PY
           dotnet run --project src/Bytex.Cli -- data --help || true
           dotnet run --project src/Bytex.Cli -- backtest --help || true
+          dotnet run --project src/Bytex.Cli -- documents validate --help || true
