@@ -55,6 +55,30 @@ internal static class KrakenSpot
     /// </summary>
     public const string BrokerField = "broker";
 
+    /// <summary>
+    /// The longest free-text <c>cl_ord_id</c> the venue accepts. Its AddOrder contract takes three shapes: a long
+    /// UUID, a short UUID (32 hex characters) or free ASCII text of at most this many characters.
+    /// </summary>
+    public const int MaxFreeTextClientOrderIdLength = 18;
+
+    /// <summary>
+    /// The <c>cl_ord_id</c> an engine order goes out under. An id that already fits the free-text shape is sent as
+    /// it is; anything longer - which includes every id the engine generates, <c>O-20231114-221320-001-001-1</c> -
+    /// is sent as a short UUID made from a hash of it. A hash rather than a counter, so the same id comes out after
+    /// a restart and an order placed before it can still be found from the cache.
+    /// </summary>
+    public static string ClOrdId(ClientOrderId id)
+    {
+        string value = id.Value;
+        if (value.Length <= MaxFreeTextClientOrderIdLength && value.All(c => c is > ' ' and <= '~'))
+        {
+            return value;
+        }
+
+        byte[] hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value));
+        return Convert.ToHexStringLower(hash.AsSpan(0, 16));
+    }
+
     /// <summary>The order types this adapter sends, in the venue's spelling.</summary>
     public static string OrderType(Core.Model.OrderType type, bool buy) => type switch
     {
@@ -128,6 +152,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private readonly Dictionary<string, ClientOrderId> _byClOrdId = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, string> _assetCodes = new Dictionary<string, string>(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private string? _token;
@@ -274,6 +299,54 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => KrakenVenue.ToRawSymbol(id);
 
+    /// <summary>The <c>cl_ord_id</c> an order is sent under, remembered so the venue's echo of it can be read back.</summary>
+    private string SentId(ClientOrderId id)
+    {
+        string sent = KrakenSpot.ClOrdId(id);
+        lock (_gate)
+        {
+            _byClOrdId[sent] = id;
+        }
+
+        return sent;
+    }
+
+    /// <summary>
+    /// The engine's id behind a <c>cl_ord_id</c> the venue reported. What this process sent is remembered; an order
+    /// placed before a restart is found by recomputing the id for the orders the cache holds. Anything else is
+    /// returned as it came.
+    /// </summary>
+    private string EngineId(string clOrdId)
+    {
+        if (clOrdId.Length == 0)
+        {
+            return clOrdId;
+        }
+
+        lock (_gate)
+        {
+            if (_byClOrdId.TryGetValue(clOrdId, out ClientOrderId known))
+            {
+                return known.Value;
+            }
+        }
+
+        foreach (Order order in Services.Cache.Orders(Venue))
+        {
+            if (KrakenSpot.ClOrdId(order.ClientOrderId).Equals(clOrdId, StringComparison.OrdinalIgnoreCase))
+            {
+                lock (_gate)
+                {
+                    _byClOrdId[clOrdId] = order.ClientOrderId;
+                }
+
+                return order.ClientOrderId.Value;
+            }
+        }
+
+        return clOrdId;
+    }
+
     private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
 
     private Instrument? FindByRaw(string rawSymbol) =>
@@ -341,7 +414,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         // and a message carrying somebody else's - and this used to keep the second, reporting it under a made-up
         // "EXTERNAL" strategy that the engine then dropped with a warning. Both ids are tried, because a venue may
         // echo an id it was not sent and the engine keeps an index by venue order id for exactly that.
-        if (OrderPlacedHere(e.Str("cl_ord_id"), e.Str("order_id")) is not { } order)
+        if (OrderPlacedHere(EngineId(e.Str("cl_ord_id")), e.Str("order_id")) is not { } order)
         {
             return;
         }
@@ -598,7 +671,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             ["type"] = order.IsBuy ? "buy" : "sell",
             ["ordertype"] = KrakenSpot.OrderType(order.Type, order.IsBuy),
             ["volume"] = Json.Fmt(order.Quantity.Value),
-            ["cl_ord_id"] = order.ClientOrderId.Value,
+            ["cl_ord_id"] = SentId(order.ClientOrderId),
         };
 
         if (order.Type == Core.Model.OrderType.Limit && order.DisplayQuantity is { } display)
@@ -681,7 +754,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         }
         else
         {
-            form["cl_ord_id"] = command.ClientOrderId.Value;
+            form["cl_ord_id"] = SentId(command.ClientOrderId);
         }
 
         if (command.Quantity is { } quantity)
@@ -723,7 +796,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         {
             // The venue takes either identity here, and the client order id is the one this node always has: a
             // cancel that needed the venue's id would be unable to reach an order whose acceptance was missed.
-            [command.VenueOrderId is null ? "cl_ord_id" : "txid"] = command.VenueOrderId?.Value ?? command.ClientOrderId.Value,
+            [command.VenueOrderId is null ? "cl_ord_id" : "txid"] = command.VenueOrderId?.Value ?? SentId(command.ClientOrderId),
         };
 
         ct.ThrowIfCancellationRequested();
@@ -935,7 +1008,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
-            o.Str("cl_ord_id") is { Length: > 0 } clientOid ? new ClientOrderId(clientOid) : null,
+            o.Str("cl_ord_id") is { Length: > 0 } clientOid ? new ClientOrderId(EngineId(clientOid)) : null,
             new VenueOrderId(venueOrderId),
             descr.Str("type") == "buy" ? OrderSide.Buy : OrderSide.Sell,
             kind switch

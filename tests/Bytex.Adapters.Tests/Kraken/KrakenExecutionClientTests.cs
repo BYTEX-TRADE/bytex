@@ -281,7 +281,7 @@ public sealed class KrakenExecutionClientTests
         Assert.Equal("limit", form["ordertype"]);
         Assert.Equal("0.50000000", form["volume"]);
         Assert.Equal("50000.0", form["price"]);
-        Assert.Equal(order.ClientOrderId.Value, form["cl_ord_id"]);
+        Assert.Equal(KrakenSpot.ClOrdId(order.ClientOrderId), form["cl_ord_id"]);
 
         // A plain limit order has no trigger, so price2 must not appear: the venue reads it as the limit of a
         // trigger order and would refuse an order that has no trigger to go with it.
@@ -397,7 +397,7 @@ public sealed class KrakenExecutionClientTests
 
         IReadOnlyDictionary<string, string> form = Form(rig.LastOrder());
         Assert.Equal(Broker, form["broker"]);
-        Assert.Equal(order.ClientOrderId.Value, form["cl_ord_id"]);
+        Assert.Equal(KrakenSpot.ClOrdId(order.ClientOrderId), form["cl_ord_id"]);
         Assert.DoesNotContain(Broker, form["cl_ord_id"], StringComparison.Ordinal);
     }
 
@@ -454,7 +454,7 @@ public sealed class KrakenExecutionClientTests
                 rig.Instrument.MakeQuantity(0.75m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        Assert.Equal(order.ClientOrderId.Value, Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single())["cl_ord_id"]);
+        Assert.Equal(KrakenSpot.ClOrdId(order.ClientOrderId), Form(rig.Server.RequestsTo("/0/private/AmendOrder").Single())["cl_ord_id"]);
     }
 
     [Fact]
@@ -1119,6 +1119,53 @@ public sealed class KrakenExecutionClientTests
         MarketKey id = MarketKey.Parse("bx-market:v2/KRAKEN/" + symbol);
         Assert.Equal(id, Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, true, CancellationToken.None)).MarketKey);
         Assert.Equal(id, Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None)).MarketKey);
+    }
+
+    /// <summary>
+    /// The venue's published AddOrder contract takes three shapes of <c>cl_ord_id</c>: a long UUID, a short UUID
+    /// (32 hex characters) or free ASCII text of at most 18 characters. The engine's own ids
+    /// (<c>O-20231114-221320-001-001-1</c>) are longer than 18 and are not UUIDs, so sent as they are every spot
+    /// order is refused.
+    /// </summary>
+    [Fact]
+    public async Task A_spot_order_with_an_engine_id_longer_than_18_characters_sends_a_cl_ord_id_the_venue_accepts()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        Assert.True(order.ClientOrderId.Value.Length > 18);
+        await rig.SubmitAsync(order);
+
+        string sent = Form(rig.LastOrder())["cl_ord_id"];
+        bool shortUuid = sent.Length == 32 && sent.All(Uri.IsHexDigit);
+        bool longUuid = Guid.TryParseExact(sent, "D", out _);
+        bool freeText = sent.Length <= 18 && sent.All(c => c is >= ' ' and <= '~');
+        Assert.True(shortUuid || longUuid || freeText, $"cl_ord_id '{sent}' ({sent.Length} characters) is none of the venue's three formats");
+    }
+
+    [Fact]
+    public async Task An_execution_naming_the_sent_cl_ord_id_is_reported_against_the_engine_order()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        LimitOrder order = rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+
+        // The stub's AddOrder answer carries a txid, which the stream message below does not repeat, so only the
+        // client order id can tie the execution to the order.
+        string sent = Form(rig.LastOrder())["cl_ord_id"];
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(sent, "canceled"));
+
+        OrderEvent next;
+        do
+        {
+            next = await rig.Sink.NextOrderEventAsync();
+        }
+        while (next is OrderAccepted);
+
+        OrderCanceled canceled = Assert.IsType<OrderCanceled>(next);
+        Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
     }
 
     [Fact]
