@@ -41,7 +41,7 @@ submitted configuration.
 
 - Market buy sized by `riskPercent`: risk 1% of balance to the stop, capped at
   25% of free balance per order (`maxPercentOfBalance`).
-- Stop anchored below the round level with a 3 x ATR(14) buffer
+- Stop anchored below the round level with a 5 x ATR(14) buffer
   (`risk.exit`, level anchor) — wide enough that the 0.2% round-trip fee does
   not dominate the risk unit on 1-minute bars.
 - Profit target 2.5R; stop moves to breakeven after 1.5R.
@@ -79,17 +79,24 @@ starting balances 1,000,000 USDT and 10 BTC:
 
 | Figure | Value |
 | --- | --- |
-| Orders | 248 |
-| Positions | 73 (72 closed, 1 open at end) |
-| Win rate | 54.2% (39 winners / 33 losers) |
-| USDT total PnL | +52,497.59 USDT (+5.25%) |
-| USDT realized / unrealized | +49,925.78 / +2,571.81 USDT |
-| USDT ending balance | 787,202.94 USDT (rest held as 12.802584 BTC) |
-| Fees paid | 37,066.72 USDT |
-| Max drawdown (USDT) | 9,162.03 USDT (0.90%) |
-| Profit factor | 2.04 |
-| Expectancy | 697.06 USDT per closed position |
-| Average position duration | 2h 36m |
+| Orders | 225 |
+| Positions | 61 (60 closed, 1 open at end) |
+| Win rate | 66.7% (40 winners / 20 losers) |
+| USDT total PnL | +78,540.28 USDT (+7.85%) |
+| USDT realized / unrealized | +77,966.81 / +573.47 USDT |
+| USDT ending balance | 808,622.97 USDT (rest held as 12.851418 BTC) |
+| Fees paid | 31,452.88 USDT |
+| Max drawdown (USDT) | 5,475.37 USDT (0.51%) |
+| Profit factor | 3.27 |
+| Expectancy | 1,303.94 USDT per closed position |
+| Average position duration | 3h 34m |
+
+Parameter note: `stopAtr=5` was selected with AI assistance from a local
+sweep and checked on 20 held-out synthetic seeds (mean PnL +10.91% vs
++8.41% for `stopAtr=3`, 20/20 paths ahead). With the generator's positive
+drift removed, all tested variants lost money on synthetic paths
+(`stopAtr=5` mean -3.21%), so this does not establish live-market
+expectancy.
 
 Currency/units: PnL, balances, fees and drawdown are in USDT unless marked
 BTC; win rate and return are percentages.
