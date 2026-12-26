@@ -1,10 +1,36 @@
 {
-  "catalogPath": "./catalog",
-  "documentPath": "./strategy.json",
-  "outputDirectory": "./reports",
-  "startingBalances": { "USDT": 100000 },
-  "venue": "SIM",
-  "accountType": "spot",
-  "settlementCurrency": "USDT",
-  "execution": { "feeBps": 10, "slippageBps": 5 }
+  "engine": {
+    "runId": "lyantran-trend-pullback-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "KUCOIN",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend pullback reclaim (lyantran)",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "TrendPullbackReclaim-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
 }
