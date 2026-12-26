@@ -234,6 +234,54 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Williams %R measures the close relative to the rolling high and low, including the current bar.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private const decimal NeutralValue = -50m;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"WILLR({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _highs.Capacity;
+
+    /// <summary>Zero at the high, −100 at the low and −50 for a flat range. Provisional until the window fills.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _highs.Add(high);
+        _lows.Add(low);
+        decimal highest = _highs.Max();
+        decimal range = highest - _lows.Min();
+        Value = range == 0m ? NeutralValue : (close - highest) / range * Scales.Percent;
+        HasInputs = true;
+        IsInitialized = _highs.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
