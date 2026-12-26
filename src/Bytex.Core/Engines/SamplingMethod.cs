@@ -492,9 +492,11 @@ public sealed class TimeBarAggregator : BarAggregator
 
     private void Finish(UnixNanos closeTime, UnixNanos createdTime)
     {
+        // A finer provider bar covers its whole interval, so one that closed after the start was watched in full.
+        long covered = _sourceInterval ?? 0L;
         _sourceInterval = null;
         UnixNanos openTime = closeTime.AddNanos(-_intervalNanos);
-        if (openTime < _watchingFrom)
+        if (openTime.AddNanos(covered) < _watchingFrom)
         {
             Incomplete++;
             Builder.DiscardWindow(retainClose: true);
