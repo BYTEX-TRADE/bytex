@@ -1,0 +1,634 @@
+[
+  {
+    "engine": {
+      "runId": "base-oos",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 0,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2024-01-01T01:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "shadow-first-is",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 3,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "base-is",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 0,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "is-n1",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 1,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "is-n2",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 2,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "is-n4",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 4,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "is-n5",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        },
+        "orderPolicy": {
+          "limits": {
+            "maxDrawdown": "25%",
+            "drawdownBaseline": "sinceHigh",
+            "onLossLimit": "stopTrading"
+          }
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 5,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "nohalt-shadow-first-oos",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 3,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2024-01-01T01:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "nohalt-base-oos",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 0,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2024-01-01T01:00:00Z",
+    "end": "2026-12-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "nohalt-shadow-first-is",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 3,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  },
+  {
+    "engine": {
+      "runId": "nohalt-base-is",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false,
+        "orderCoordinator": {
+          "logEvents": false
+        }
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/shadow-first/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.importable",
+        "name": "Community.ShadowFirst.ShadowFirst",
+        "payload": {
+          "strategyId": "ShadowFirst-001",
+          "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+          "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "entryPeriod": 24,
+          "exitPeriod": 12,
+          "atrPeriod": 14,
+          "stopAtrMultiple": 2,
+          "shadowLosses": 0,
+          "riskFraction": 0.01,
+          "maxBalanceFraction": 0.95
+        }
+      }
+    ],
+    "start": "2020-01-01T00:00:00Z",
+    "end": "2024-01-01T00:00:00Z",
+    "outputDirectory": "data/shadow-first/reports"
+  }
+]
