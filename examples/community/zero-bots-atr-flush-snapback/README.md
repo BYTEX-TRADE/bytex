@@ -101,6 +101,12 @@ Figures to check in `result.json` (USDT):
 | Ending balance | 150,787.80935031 |
 | Maximum drawdown | 17,986.66330679 |
 
+`check_result.py` compares a run with this table and lists any difference:
+
+```sh
+python3 $d/check_result.py path/to/your/result.json
+```
+
 Two runs gave a byte-identical `fills.csv`, SHA-256
 `eb52b733db5c8442033e13331361109708f0cd4eac8dffbebe46b29a41f41a73`.
 
