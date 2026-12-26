@@ -1,0 +1,66 @@
+{
+  "run": {
+    "engine": {
+      "runId": "dollar-clock-tuning",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "start": "2024-06-01T00:00:00Z",
+    "end": "2026-06-01T00:00:00Z",
+    "closePositionsAtEnd": true,
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "data/dollar-clock/catalog",
+        "dataKind": "trades",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "dollar-clock-tuning",
+        "payload": {
+          "documentPath": "examples/community/arasakaxx-dollar-clock-breakout/strategy.json",
+          "strategyId": "DollarClock-001"
+        }
+      }
+    ],
+    "outputDirectory": "data/dollar-clock/reports"
+  },
+  "instruments": [],
+  "sweeps": [
+    {
+      "path": "documentPath",
+      "values": [
+        "examples/community/arasakaxx-dollar-clock-breakout/strategy.json",
+        "examples/community/arasakaxx-dollar-clock-breakout/strategy-hourly-control.json"
+      ]
+    },
+    {
+      "path": "parameterOverrides.entryLookback",
+      "values": [
+        "20",
+        "40",
+        "55"
+      ]
+    },
+    {
+      "path": "parameterOverrides.exitLookback",
+      "values": [
+        "10",
+        "20"
+      ]
+    }
+  ],
+  "reportName": "dollar-clock-tuning"
+}
