@@ -346,4 +346,95 @@ public sealed class WarmupAndSnapshotTests
         Assert.True(Condition(entering, "anywhere").Output);
         Assert.Equal("0", Condition(entering, "anywhere").Params["value"]);
     }
+
+    private sealed class RecordingDataClient : Bytex.Core.Adapters.DataClientBase
+    {
+        public List<Bytex.Core.Model.Commands.RequestBars> BarRequests { get; } = [];
+
+        public RecordingDataClient(ClientId clientId, Bytex.Core.Adapters.TradingRuntimeServices services)
+            : base(clientId, Fixtures.Sim, services)
+        {
+        }
+
+        public override Task RequestAsync(Bytex.Core.Model.Commands.RequestCommand command, CancellationToken ct)
+        {
+            if (command is Bytex.Core.Model.Commands.RequestBars rb)
+            {
+                BarRequests.Add(rb);
+                SendResponse(rb, typeof(Bar), []);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private static UnixNanos CaptureWarmupRequestEnd(string aggregation, DateTimeOffset now, Bar? firstLive = null)
+    {
+        Bytex.Core.Timing.TestClock clock = new();
+        clock.SetTime(UnixNanos.FromDateTimeOffset(now));
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = new(
+            new Bytex.Core.TradingRuntime.TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox },
+            clock);
+        runtime.Cache.AddInstrument(_instrument);
+        RecordingDataClient client = new(new ClientId("REC"), runtime.Services);
+        runtime.MarketDataService.RegisterClient(client);
+
+        string document = AlwaysOnDocument.Replace("minute", aggregation, StringComparison.Ordinal);
+        StrategyDocument doc = DocumentJson.Deserialize(document);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = doc,
+            StrategyId = new StrategyId("Doc-001"),
+            Environment = TradingEnvironment.Sandbox,
+        });
+        runtime.ModuleHost.AddStrategy(strategy);
+        runtime.Start();
+
+        if (firstLive is not null)
+        {
+            runtime.MarketDataService.Process(firstLive);
+        }
+        else
+        {
+            foreach (Bytex.Core.Timing.TimeEventHandler timer in clock.AdvanceTime(UnixNanos.FromDateTimeOffset(now).AddNanos(UnixNanos.NanosPerSecond)))
+            {
+                timer.Handle();
+            }
+        }
+
+        Bytex.Core.Model.Commands.RequestBars request = Assert.Single(client.BarRequests);
+        Assert.NotNull(request.End);
+        return request.End!.Value;
+    }
+
+    [Theory]
+    [InlineData("week", "2026-12-23T12:00:00Z", "2026-12-20T23:59:59.999Z")]
+    [InlineData("week", "2026-12-25T12:00:00Z", "2026-12-20T23:59:59.999Z")]
+    [InlineData("week", "2026-12-21T00:00:00Z", "2026-12-20T23:59:59.999Z")]
+    [InlineData("month", "2026-12-25T12:00:00Z", "2026-11-30T23:59:59.999Z")]
+    [InlineData("month", "2026-03-15T12:00:00Z", "2026-02-28T23:59:59.999Z")]
+    public void Warmup_request_end_aligns_week_to_monday_and_month_to_first_of_utc_month(string aggregation, string nowIso, string expectedEndIso)
+    {
+        DateTimeOffset now = DateTimeOffset.Parse(nowIso, System.Globalization.CultureInfo.InvariantCulture);
+        UnixNanos expected = UnixNanos.FromDateTimeOffset(DateTimeOffset.Parse(expectedEndIso, System.Globalization.CultureInfo.InvariantCulture));
+
+        UnixNanos actual = CaptureWarmupRequestEnd(aggregation, now);
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void Monthly_warmup_request_end_uses_calendar_month_for_first_live_bar()
+    {
+        CandleSeries series = new(_instrument.Id, new SamplingRule(1, SamplingMethod.Month, PriceType.Last));
+        UnixNanos marchFirst = UnixNanos.FromDateTimeOffset(DateTimeOffset.Parse("2026-03-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        Bar firstLive = new(series, _instrument.MakePrice(100m), _instrument.MakePrice(100m), _instrument.MakePrice(100m), _instrument.MakePrice(100m), _instrument.MakeQuantity(1m), marchFirst, marchFirst);
+        DateTimeOffset now = DateTimeOffset.Parse("2026-03-01T00:00:01Z", System.Globalization.CultureInfo.InvariantCulture);
+        UnixNanos expected = UnixNanos.FromDateTimeOffset(DateTimeOffset.Parse("2026-01-31T23:59:59.999Z", System.Globalization.CultureInfo.InvariantCulture));
+
+        UnixNanos actual = CaptureWarmupRequestEnd("month", now, firstLive);
+
+        Assert.Equal(expected, actual);
+    }
 }

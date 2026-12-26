@@ -134,10 +134,27 @@ internal static class WarmupPlan
             return now;
         }
 
-        long lastClose = now.Value / interval * interval;
-        if (firstLive is { } live && live.CandleSeries == candleSeries)
+        long lastClose;
+        if (candleSeries.Spec.Aggregation == SamplingMethod.Month)
         {
-            lastClose = Math.Min(lastClose, live.EventTime.Value - interval);
+            DateTimeOffset utc = now.ToDateTimeOffset();
+            lastClose = UnixNanos.FromDateTimeOffset(new DateTimeOffset(utc.Year, utc.Month, 1, 0, 0, 0, TimeSpan.Zero)).Value;
+            if (firstLive is { } live && live.CandleSeries == candleSeries)
+            {
+                DateTimeOffset liveUtc = live.EventTime.ToDateTimeOffset();
+                long liveOpen = UnixNanos.FromDateTimeOffset(liveUtc.AddMonths(-candleSeries.Spec.Step)).Value;
+                lastClose = Math.Min(lastClose, liveOpen);
+            }
+        }
+        else
+        {
+            // The Unix epoch is Thursday; anchor weeks to Monday 00:00 UTC to match TimeBarAggregator and venues.
+            long shift = candleSeries.Spec.Aggregation == SamplingMethod.Week ? 3L * UnixNanos.NanosPerDay : 0L;
+            lastClose = now.AddNanos(shift).FloorTo(interval).AddNanos(-shift).Value;
+            if (firstLive is { } live && live.CandleSeries == candleSeries)
+            {
+                lastClose = Math.Min(lastClose, live.EventTime.Value - interval);
+            }
         }
 
         return new UnixNanos(Math.Max(0, lastClose - 1_000_000L));
