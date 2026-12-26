@@ -1,13 +1,46 @@
-"""Downloads the BTCUSDT hourly candles used by this entry and writes one CSV.
+"""Downloads the BTCUSDT hourly candles used by this entry, and writes one CSV and the instrument definition.
 
 Source: https://data.binance.vision (public, no key). Every monthly archive is checked against the
-SHA-256 file Binance publishes next to it. Usage: python prepare.py <download-dir> <output.csv>
+SHA-256 file Binance publishes next to it. 
+Usage: python prepare.py <download-dir> <output.csv> <instrument.json>
 """
-import csv, hashlib, io, sys, time, urllib.request, zipfile
+import csv, hashlib, io, json, sys, time, urllib.request, zipfile
 from pathlib import Path
 
 BASE = "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1h/"
 FIRST, LAST = (2020, 1), (2026, 11)
+
+# Binance's spot definition, read on 2026-12-26 with "bytex catalog fetch-instruments".
+INSTRUMENT = {
+    "kind": "CurrencyPair",
+    "id": "bx-market:v2/BINANCE/BTCUSDT",
+    "rawSymbol": "BTCUSDT",
+    "assetClass": "crypto",
+    "instrumentClass": "spot",
+    "quoteCurrency": "USDT",
+    "baseCurrency": "BTC",
+    "settlementCurrency": "USDT",
+    "isInverse": False,
+    "pricePrecision": 2,
+    "sizePrecision": 5,
+    "priceIncrement": "0.01",
+    "sizeIncrement": "0.00001",
+    "multiplier": "1",
+    "lotSize": "0.00001",
+    "maxQuantity": "9000.00000",
+    "minQuantity": "0.00001",
+    "maxNotional": "9000000.00000000 USDT",
+    "minNotional": "5.00000000 USDT",
+    "maxPrice": "1000000.00",
+    "minPrice": "0.01",
+    "marginInit": 0,
+    "marginMaint": 0,
+    "marginSource": "notMargined",
+    "makerFee": 0.001,
+    "takerFee": 0.001,
+    "eventTime": 1577836800000000000,
+    "createdTime": 1577836800000000000
+}
 
 
 def get(url):
@@ -21,9 +54,10 @@ def get(url):
             time.sleep(1 + attempt)
 
 
-def main(folder, output):
+def main(folder, output, instrument):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    Path(instrument).write_text(json.dumps(INSTRUMENT, indent=2) + "\n")
     rows, (year, month) = [], FIRST
     while (year, month) <= LAST:
         name = f"BTCUSDT-1h-{year}-{month:02d}.zip"
@@ -52,4 +86,4 @@ def main(folder, output):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
