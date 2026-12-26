@@ -231,6 +231,59 @@ public sealed class TrueStrengthIndexTests
         }
     }
 
+    [Fact]
+    public void Preserves_the_momentum_ratio_through_a_long_flat_run()
+    {
+        TrueStrengthIndex tsi = new(4, 1);
+        tsi.UpdateRaw(50m);
+        tsi.UpdateRaw(53m);
+
+        // After +3 and -6 the signed and absolute EMAs are -0.6 and 4.2.
+        // Every further flat change multiplies both by 0.6.
+        for (int i = 0; i < 150; i++)
+        {
+            tsi.UpdateRaw(47m);
+            if (i >= 2)
+            {
+                Assert.True(tsi.IsInitialized);
+                Check.Close(-100m / 7m, tsi.Value);
+            }
+        }
+
+        // A full-range change must return the averages to native units.
+        tsi.UpdateRaw(decimal.MaxValue);
+        Assert.Equal(100m, tsi.Value);
+    }
+
+    [Fact]
+    public void Both_stages_keep_decaying_and_accept_a_tiny_move_after_rescaling()
+    {
+        TrueStrengthIndex tsi = new(3, 3);
+        tsi.UpdateRaw(1m);
+        tsi.UpdateRaw(2m);
+        tsi.UpdateRaw(0m);
+
+        const decimal tick = 1e-28m;
+        decimal scaledTick = 2m * tick;
+
+        // After +1, -2 and n flat changes, the short averages are
+        // (1 - n) / (4 * 2^n) and (5 + 3n) / (4 * 2^n).
+        for (int n = 1; n <= 120; n++)
+        {
+            tsi.UpdateRaw(0m);
+            Assert.True(tsi.IsInitialized);
+            Check.Close(100m * (1m - n) / (5m + 3m * n), tsi.Value);
+            scaledTick *= 2m;
+        }
+
+        // The next change contributes tick / 4 to both short averages.
+        // Multiply numerator and denominator by 4 * 2^121.
+        tsi.UpdateRaw(tick);
+        Check.Close(
+            100m * (scaledTick - 120m) / (scaledTick + 368m),
+            tsi.Value);
+    }
+
     private static decimal Reference(IReadOnlyList<decimal> prices, int longPeriod, int shortPeriod)
     {
         decimal longMomentum = 0m;
