@@ -12,19 +12,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Run strategy
+      - name: Inspect risk node and catalog commands
         run: |
-          set -x
-          dotnet --version; uname -a
-          S=examples/community/lyantran-trend-pullback-reclaim
+          dotnet run --project src/Bytex.Cli -- documents catalog > /tmp/catalog.json
           python3 - <<'PY'
-          import pathlib
-          p=pathlib.Path('examples/community/lyantran-trend-pullback-reclaim/strategy.json')
-          t=p.read_text().replace('BINANCE:SPOT/BTCUSDT','SIM/BTCUSDT')
-          p.write_text(t)
+          import json
+          d=json.load(open('/tmp/catalog.json'))
+          for n in d['types']:
+              s=json.dumps(n)
+              if 'risk.exit' in s or 'act.order' in s:
+                  print(s[:3000])
           PY
-          dotnet run --project src/Bytex.Cli -- --help || true
-          dotnet run --project src/Bytex.Cli -- catalog --help || true
-          dotnet run --project src/Bytex.Cli -- documents --help || true
-          dotnet run --project src/Bytex.Cli -- documents validate --document $S/strategy.json || true
-          dotnet run --project src/Bytex.Cli -- documents validate $S/strategy.json || true
+          for c in import-csv add-instrument fetch-instruments inspect download; do echo "=== catalog $c"; dotnet run --project src/Bytex.Cli -- catalog $c --help || true; done
+          dotnet run --project src/Bytex.Cli -- backtest --help || true
