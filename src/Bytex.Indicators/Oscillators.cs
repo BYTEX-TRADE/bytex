@@ -312,10 +312,14 @@ public sealed class TrueStrengthIndex : Indicator
     /// <summary>The shorter smoothing period conventionally used for TSI.</summary>
     public const int DefaultShortPeriod = 13;
 
+    private const decimal ScaleStep = 1e28m;
+    private const decimal ScaleThreshold = 1e-4m;
+
     private readonly decimal _longAlpha;
     private readonly decimal _shortAlpha;
     private readonly int _warmupChanges;
     private int _changes;
+    private int _scaleSteps;
     private decimal _longMomentum;
     private decimal _longAbsoluteMomentum;
     private decimal _shortMomentum;
@@ -361,11 +365,34 @@ public sealed class TrueStrengthIndex : Indicator
             momentum = value > _previous ? decimal.MaxValue : decimal.MinValue;
         }
 
+        // Keep all four averages and the incoming change in the same units.
+        // A nonzero decimal needs at most one scale step to reach unit magnitude.
+        int scaleSteps = _scaleSteps;
+        decimal peak = Math.Max(_longAbsoluteMomentum, _shortAbsoluteMomentum);
+
+        if (momentum == 0m)
+        {
+            if (peak is > 0m and < ScaleThreshold)
+            {
+                scaleSteps++;
+            }
+        }
+        else
+        {
+            scaleSteps = Math.Abs(momentum) < ScaleThreshold &&
+                (_scaleSteps > 0 || peak < ScaleThreshold) ? 1 : 0;
+
+            if (scaleSteps == 1)
+            {
+                momentum *= ScaleStep;
+            }
+        }
+
         // Both stages seed on the first change. Compute the entire step before advancing any state.
-        decimal longMomentum = Smooth(_longMomentum, momentum, _longAlpha);
-        decimal longAbsolute = Smooth(_longAbsoluteMomentum, Math.Abs(momentum), _longAlpha);
-        decimal shortMomentum = Smooth(_shortMomentum, longMomentum, _shortAlpha);
-        decimal shortAbsolute = Smooth(_shortAbsoluteMomentum, longAbsolute, _shortAlpha);
+        decimal longMomentum = Smooth(Rescale(_longMomentum, scaleSteps), momentum, _longAlpha);
+        decimal longAbsolute = Smooth(Rescale(_longAbsoluteMomentum, scaleSteps), Math.Abs(momentum), _longAlpha);
+        decimal shortMomentum = Smooth(Rescale(_shortMomentum, scaleSteps), longMomentum, _shortAlpha);
+        decimal shortAbsolute = Smooth(Rescale(_shortAbsoluteMomentum, scaleSteps), longAbsolute, _shortAlpha);
         int changes = _changes < _warmupChanges ? _changes + 1 : _changes;
         decimal nextValue = 0m;
         if (changes == _warmupChanges && shortAbsolute > 0m)
@@ -375,6 +402,7 @@ public sealed class TrueStrengthIndex : Indicator
             nextValue = Scales.Percent * ratio;
         }
 
+        _scaleSteps = scaleSteps;
         _previous = value;
         _longMomentum = longMomentum;
         _longAbsoluteMomentum = longAbsolute;
@@ -383,6 +411,21 @@ public sealed class TrueStrengthIndex : Indicator
         _changes = changes;
         Value = nextValue;
         IsInitialized = changes == _warmupChanges;
+    }
+
+    private decimal Rescale(decimal value, int scaleSteps)
+    {
+        if (scaleSteps > _scaleSteps)
+        {
+            return value * ScaleStep;
+        }
+
+        for (int i = _scaleSteps; i > scaleSteps && value != 0m; i--)
+        {
+            value /= ScaleStep;
+        }
+
+        return value;
     }
 
     private decimal Smooth(decimal previous, decimal value, decimal alpha)
@@ -403,6 +446,7 @@ public sealed class TrueStrengthIndex : Indicator
     {
         base.Reset();
         _changes = 0;
+        _scaleSteps = 0;
         _longMomentum = 0m;
         _longAbsoluteMomentum = 0m;
         _shortMomentum = 0m;
