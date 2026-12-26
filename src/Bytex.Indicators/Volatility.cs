@@ -56,6 +56,104 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness index: how much of the distance travelled over a window was spent going back and forth,
+/// <c>100 * log(sum of true ranges / (highest high - lowest low)) / log(period)</c>. The base of the logarithm
+/// cancels. Low readings are a directional market, high readings a sideways one.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The first input's true range is its high less its low. Every later one also reaches back to the previous close,
+/// including a close that belongs to a bar which has already left the window.
+/// </para>
+/// <para>
+/// <see cref="Value"/> stays 0 until <c>period</c> inputs have arrived: the scale is the logarithm of the period, and
+/// a part-filled window measured on it would read as a trend that is not there.
+/// </para>
+/// <para>
+/// A window without any range reads 100. Identical bars read 100 however narrow they are, so this is the value the
+/// formula approaches as they narrow to nothing, and a rule waiting for a trend does not mistake a halted market for one.
+/// </para>
+/// <para>
+/// The reading is not clamped. It can pass 100 when the oldest bar in the window opened on a gap: the gap counts as
+/// distance travelled, while the close it started from is outside the window's range.
+/// </para>
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly decimal[] _highs;
+    private readonly decimal[] _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+    private int _next;
+
+    /// <param name="period">How many bars the window covers. At least two: the logarithm of one is zero.</param>
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new RollingWindow(period);
+        _highs = new decimal[period];
+        _lows = new decimal[period];
+        _logPeriod = DecimalMath.Ln(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(high, low);
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        // The only step that can still overflow goes first, so a refused bar changes nothing. The highs and lows are
+        // plain arrays because a RollingWindow also keeps a sum, which prices can overflow and nothing here needs.
+        _trueRanges.Add(trueRange);
+        _highs[_next] = high;
+        _lows[_next] = low;
+        _next = (_next + 1) % _highs.Length;
+        _lastClose = close;
+        HasInputs = true;
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        IsInitialized = true;
+        decimal range = _highs.Max() - _lows.Min();
+        Value = range == 0m ? 100m : 100m * (LogRatio(_trueRanges.Sum, range) / _logPeriod);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _next = 0;
+        _lastClose = 0m;
+        Value = 0m;
+    }
+
+    // One logarithm of the quotient keeps the ends of the scale exact. The quotient itself does not fit
+    // when a very long distance is divided by a very small range, and the difference of two logarithms does.
+    private static decimal LogRatio(decimal distance, decimal range) =>
+        range >= 1m || distance <= decimal.MaxValue * range
+            ? DecimalMath.Ln(distance / range)
+            : DecimalMath.Ln(distance) - DecimalMath.Ln(range);
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;

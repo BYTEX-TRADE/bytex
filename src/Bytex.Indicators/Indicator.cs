@@ -296,4 +296,37 @@ public static class DecimalMath
 
         return x;
     }
+
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    /// <summary>
+    /// Natural logarithm in decimal arithmetic, so that every machine computes the same digits. Powers of two are
+    /// taken out until the argument is near one, and the rest is 2 * atanh((x - 1) / (x + 1)) as a power series.
+    /// </summary>
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
+        int twos = 0;
+        for (; value > 1.42m; twos++)
+        {
+            value /= 2m;
+        }
+
+        for (; value < 0.71m; twos--)
+        {
+            value *= 2m;
+        }
+
+        decimal z = (value - 1m) / (value + 1m);
+        decimal square = z * z;
+        decimal sum = 0m;
+        decimal power = z;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            sum += power / n;
+            power *= square;
+        }
+
+        return twos * Ln2 + 2m * sum;
+    }
 }
