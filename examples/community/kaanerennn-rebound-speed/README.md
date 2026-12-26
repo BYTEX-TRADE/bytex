@@ -52,8 +52,8 @@ S=bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider
 dotnet build $P/ReboundSpeed.csproj -c Release
 mkdir -p plugins && cp $P/bin/Release/net10.0/ReboundSpeed.dll plugins/
 
-python $P/tools/prepare.py ./rebound-data ./btc-1h.csv
-dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./rebound-catalog --file $P/instrument.json
+python $P/tools/prepare.py ./rebound-data ./btc-1h.csv ./btcusdt.json
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./rebound-catalog --file ./btcusdt.json
 dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./rebound-catalog --file ./btc-1h.csv --kind bars \
   --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series $S --timestamp-format unix_ms
 
@@ -64,7 +64,7 @@ dotnet run --project src/Bytex.Cli -- --log-level Warning --plugins ./plugins ba
 
 **Data:** 83 monthly archives from [data.binance.vision](https://data.binance.vision), January 2020 to November 2026, public and without a key. `prepare.py` checks each one against the SHA-256 Binance publishes. The CSV must have 60,593 candles and SHA-256 `776f9780c8ab31dbf7c8eb7f7a545406ca0e48d23e7e089eb1fbd402a7ebe86a`. Binance has 31 hours missing in 15 places, which are left as they are.
 
-`instrument.json` is Binance's BTCUSDT definition with today's tick and lot sizes. No random numbers are used.
+`prepare.py` also writes the instrument definition, with Binance's tick and lot sizes of 26 December 2026. No random numbers are used.
 
 ## Check it without the engine
 
