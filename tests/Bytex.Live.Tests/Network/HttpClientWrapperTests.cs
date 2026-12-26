@@ -194,6 +194,46 @@ public sealed class HttpClientWrapperTests
         Assert.Single(server.Requests);
     }
 
+    [Theory]
+    [InlineData(418, "120")]
+    [InlineData(429, "60")]
+    public async Task A_request_made_inside_the_venues_Retry_After_window_is_not_sent(int status, string retryAfter)
+    {
+        // Binance: "Repeatedly violating rate limits and/or failing to back off after receiving 429s will result in an
+        // automated IP ban (HTTP status 418)", and bans "scale in duration for repeat offenders, from 2 minutes to 3
+        // days". Retry-After is the wait the venue asked for, so the next order must not go out before it ends.
+        int calls = 0;
+        await using LoopbackServer server = new(_ => Interlocked.Increment(ref calls) == 1
+            ? new StubResponse(status, "{\"code\":-1003,\"msg\":\"Way too many requests\"}", RetryAfter: retryAfter)
+            : StubResponse.Json("{\"orderId\":1}"));
+        using HttpClientWrapper http = new(new Uri(server.HttpBase), retry: _fastRetry);
+
+        await Assert.ThrowsAsync<VenueHttpException>(() => http.GetAsync("/api/v3/openOrders"));
+        VenueHttpException refused = await Assert.ThrowsAsync<VenueHttpException>(() => http.PostAsync("/api/v3/order"));
+
+        Assert.Equal(status, (int)refused.StatusCode);
+        Assert.True(refused.IsRateLimited);
+        Assert.Single(server.Requests);
+    }
+
+    [Fact]
+    public async Task Wrappers_sharing_one_rate_limiter_share_the_venues_Retry_After_window()
+    {
+        // One venue budget, two transports - as Binance keeps a separate, non-retrying one for placements.
+        int calls = 0;
+        await using LoopbackServer server = new(_ => Interlocked.Increment(ref calls) == 1
+            ? new StubResponse(418, "{\"code\":-1003}", RetryAfter: "120")
+            : StubResponse.Json("{}"));
+        RateLimiter limiter = new(1000, TimeSpan.FromMinutes(1));
+        using HttpClientWrapper reads = new(new Uri(server.HttpBase), limiter, _fastRetry);
+        using HttpClientWrapper placements = new(new Uri(server.HttpBase), limiter, RetryPolicy.None);
+
+        await Assert.ThrowsAsync<VenueHttpException>(() => reads.GetAsync("/api/v3/account"));
+        await Assert.ThrowsAsync<VenueHttpException>(() => placements.PostAsync("/api/v3/order"));
+
+        Assert.Single(server.Requests);
+    }
+
     [Fact]
     public async Task GetJsonAsync_parses_the_response_body()
     {
