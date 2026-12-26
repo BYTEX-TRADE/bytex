@@ -1,0 +1,4 @@
+bucket        return    78.57 %  max drawdown   7.78 %  return / drawdown 10.10
+buy and hold  return   140.82 %  max drawdown  83.82 %  return / drawdown 1.68
+FAIL mark 5: net return above zero with a maximum drawdown of at most 4 %
+PASS mark 6: return / drawdown above buying and holding the same coins at the same size

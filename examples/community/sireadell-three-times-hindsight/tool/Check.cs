@@ -27,12 +27,12 @@ internal static class Check
         [
             Say(compared == run.Points.Count && gap <= 0.01m, $"equity curve: {compared} of {run.Points.Count} candle times compared, largest gap {gap:0.########} USDT"),
             Say(run.FillsInside == run.Fills.Count, $"fills inside their candle: {run.FillsInside} of {run.Fills.Count}"),
-            Say(run.WrongFees == 0 || options.ContainsKey("fee"), $"fees at 0.10 % on spot and 0.05 % on perpetuals: {run.Fills.Count - run.WrongFees} of {run.Fills.Count}"),
+            Say(run.WrongFees == 0, $"fees at the stated rates: {run.Fills.Count - run.WrongFees} of {run.Fills.Count}"),
             Say(run.WrongFunding == 0, $"funding booked as short x rate x last price: {run.Payments} payments, {run.WrongFunding} wrong"),
             Say(run.Liquidations == 0, $"liquidations: {run.Liquidations}"),
         ];
-        Print($"orders not filled in full: {run.Unfilled}; payments that met unequal legs: {run.Unequal}; payments that met another state than the rule's: {run.OutOfStep} of {run.Payments}");
-        Print($"largest short side {100m * run.MostShort:0.0} % of equity, largest net position {100m * run.MostNet:0.00} % of equity");
+        Print($"orders not filled in full: {run.Unfilled}; payments that met unequal legs: {run.Unequal}, by at most {100m * run.MostUnmatched:0.000} % of equity; payments that met another state than the rule's: {run.OutOfStep} of {run.Payments}");
+        Print($"largest short side {100m * run.MostShort:0.0} % of equity, above 100 % at {run.AboveEquity} of {run.Points.Count} candle times; largest net position {100m * run.MostNet:0.00} % of equity");
         Performance whole = Whole(run);
         Print($"return {whole.ReturnPercent:0.00} %, max drawdown {whole.DrawdownPercent:0.00} %, return / drawdown {whole.Ratio:0.00}, a year {100 * (Math.Pow((double)(1m + (whole.ReturnPercent / 100m)), 1 / Years(run)) - 1):0.00} %");
 

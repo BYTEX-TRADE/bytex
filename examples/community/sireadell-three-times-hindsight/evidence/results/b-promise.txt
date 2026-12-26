@@ -1,0 +1,17 @@
+Cost of deciding, in % of the position over the whole period. Fee of one switch 0.15 %.
+coin   payments  best possible  bucket  times best  switches  spill  forecast  always on    sign
+SOL        6831          12.06   19.57        1.62        21   1.21     25.74      72.91  206.82
+LTC        6756           5.75    8.09        1.41         7   0.24     10.07       6.66  167.85
+DOGE       6756          10.16   16.99        1.67        19   1.12     16.10      13.74  194.87
+LINK       6756           5.94    8.25        1.39         7   0.21      8.16       6.37  152.28
+DOT        6756          10.83   15.18        1.40        14   0.15     17.71      35.61  195.69
+all       33855          44.74   68.07        1.52        68   2.93     77.78     135.29  917.51
+worst coin, times best: bucket 1.67, forecast 2.13, always on 6.05, sign 29.19
+bucket of 0.5 round trips, for information only: cost 67.38 %, worst coin 1.66 times best
+bucket of 2.0 round trips, for information only: cost 66.64 %, worst coin 1.80 times best
+placebo: 1000 random shifts cost 178.33 % on average and 60.23 % at best; the rule is cheaper than 998 of them
+PASS mark 1: cost at most 3 times the best schedule plus the spill, after every payment of every coin (0 failures)
+PASS mark 2: cost of all coins together at most 2 times the best schedule
+PASS mark 3: worst coin closer to the best schedule than the worst coin of each control
+PASS mark 4: cheaper than at least 950 of 1000 random shifts of its own schedule
+PASS mark 7: extra, not needed: cheaper than every control on all coins together

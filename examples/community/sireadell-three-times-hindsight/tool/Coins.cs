@@ -35,7 +35,7 @@ public static class Coins
         "LTC" => (Currencies.LTC, 2, 3, 3),
         "DOGE" => (Currencies.DOGE, 7, 0, 0),
         "LINK" => (Currencies.LINK, 4, 2, 2),
-        "DOT" => (Currencies.DOT, 4, 2, 1),
+        "DOT" => (Currencies.DOT, 6, 2, 1),
         _ => throw new ArgumentException($"This importer does not know {code}.", nameof(code)),
     };
 

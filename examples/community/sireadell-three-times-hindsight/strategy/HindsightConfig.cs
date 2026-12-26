@@ -26,6 +26,12 @@ public sealed record HindsightConfig : StrategyConfig
     /// <summary>At the start of a month, a pair whose value is further than this from its slot is resized.</summary>
     public decimal ResizeBand { get; init; } = 0.25m;
 
+    /// <summary>
+    /// A pair whose coins grow past this share of equity is cut back to <see cref="Slot"/> at the next hourly close. 0, the
+    /// default, is off. Added after the first results were seen, so it is not part of the judged run.
+    /// </summary>
+    public decimal MaxSlot { get; init; }
+
     /// <summary>Fall of equity from its highest daily close that closes every pair.</summary>
     public decimal Brake { get; init; } = 0.05m;
 

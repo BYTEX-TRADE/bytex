@@ -52,10 +52,16 @@ public sealed class Replay
 
     public required int Unequal { get; init; }
 
+    /// <summary>The most value without a counterpart that any payment met, as a share of equity.</summary>
+    public required decimal MostUnmatched { get; init; }
+
     /// <summary>Largest value of all perpetuals together, and the largest net value of all legs, as shares of equity.</summary>
     public required decimal MostShort { get; init; }
 
     public required decimal MostNet { get; init; }
+
+    /// <summary>Candle times at which the perpetuals together were worth more than the account.</summary>
+    public required int AboveEquity { get; init; }
 
     public required IReadOnlyDictionary<(int Coin, int Year), CoinSum> Sums { get; init; }
 
@@ -99,10 +105,10 @@ public sealed class Replay
             (long[] times, decimal[] rates) = Ledger.Read(catalog, c);
             return Ledger.Of(c, times, rates, rule, fee);
         })];
-        return Walk(codes, cash, fills, booked, curve, candles, ledgers, rule, liquidations, unfilled);
+        return Walk(codes, cash, fills, booked, curve, candles, ledgers, rule, (fee - Coins.SwitchFee) / 2m, liquidations, unfilled);
     }
 
-    private static Replay Walk(string[] codes, decimal cash, SavedFill[] fills, Dictionary<(long, int), SavedFunding> booked, Dictionary<long, decimal> curve, Dictionary<long, Bar>[] candles, Ledger[] ledgers, SwitchRule rule, int liquidations, int unfilled)
+    private static Replay Walk(string[] codes, decimal cash, SavedFill[] fills, Dictionary<(long, int), SavedFunding> booked, Dictionary<long, decimal> curve, Dictionary<long, Bar>[] candles, Ledger[] ledgers, SwitchRule rule, decimal extra, int liquidations, int unfilled)
     {
         // The candles of a moment, then its payments: the order in which the Engine reads the lists of the run file.
         List<(long At, int Coin, int Index)> steps = [.. ledgers.SelectMany((l, coin) => l.Times.Select((at, i) => (at, coin, i)))];
@@ -120,8 +126,8 @@ public sealed class Replay
         }
 
         List<Point> points = [];
-        int next = 0, inside = 0, wrongFees = 0, wrongFunding = 0, payments = 0, outOfStep = 0, unequal = 0, found = 0;
-        decimal mostShort = 0m, mostNet = 0m;
+        int next = 0, inside = 0, wrongFees = 0, wrongFunding = 0, payments = 0, outOfStep = 0, unequal = 0, found = 0, above = 0;
+        decimal mostShort = 0m, mostNet = 0m, unmatched = 0m;
         foreach ((long at, int coin, int index) in steps)
         {
             if (coin >= 0)
@@ -131,6 +137,7 @@ public sealed class Replay
                 payments++;
                 outOfStep += ledgers[coin].On[index] == (held[2 * coin] != 0m) ? 0 : 1;
                 unequal += rule == SwitchRule.CoinOnly || held[2 * coin] == -held[leg] ? 0 : 1;
+                unmatched = rule == SwitchRule.CoinOnly || points.Count == 0 ? 0m : Math.Max(unmatched, Math.Abs(held[2 * coin] + held[leg]) * close[leg] / points[^1].Equity);
                 if (booked.TryGetValue((at, leg), out SavedFunding? row))
                 {
                     found++;
@@ -156,7 +163,7 @@ public sealed class Replay
                 SavedFill fill = fills[next];
                 Bar? candle = candles[fill.Leg].TryGetValue(fill.At, out Bar bar) ? bar : null;
                 inside += candle is { } c && fill.Price >= c.Low.Value && fill.Price <= c.High.Value ? 1 : 0;
-                decimal rate = fill.Leg % 2 == 0 ? Coins.Spot(codes[fill.Leg / 2]).TakerFee : Coins.Perp(codes[fill.Leg / 2]).TakerFee;
+                decimal rate = fill.Leg % 2 == 0 ? Coins.Spot(codes[fill.Leg / 2], extra).TakerFee : Coins.Perp(codes[fill.Leg / 2], extra).TakerFee;
                 decimal charge = Math.Abs(fill.Change) * fill.Price * rate;
                 wrongFees += Math.Abs(charge - fill.Fee) <= 0.00000002m ? 0 : 1;
                 CoinSum sum = Sum(fill.Leg / 2, at);
@@ -191,6 +198,7 @@ public sealed class Replay
 
             points.Add(new Point(at, cash + net));
             mostShort = Math.Max(mostShort, shorts / (cash + net));
+            above += shorts > cash + net ? 1 : 0;
             mostNet = Math.Max(mostNet, Math.Abs(net) / (cash + net));
         }
 
@@ -206,8 +214,10 @@ public sealed class Replay
             Payments = payments,
             OutOfStep = outOfStep,
             Unequal = unequal,
+            MostUnmatched = unmatched,
             MostShort = mostShort,
             MostNet = mostNet,
+            AboveEquity = above,
             Sums = sums,
             EngineCurve = curve,
             Liquidations = liquidations,

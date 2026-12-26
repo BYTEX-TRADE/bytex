@@ -75,6 +75,18 @@ public sealed class StrategyBacktestTests
     }
 
     [Fact]
+    public void A_coin_that_doubles_is_cut_back_only_when_the_limit_is_on()
+    {
+        List<IData> data = Market.Hours(Market.Rates((3, 0.0010m), (4, 0m)), hour => hour < 30 ? 50_000m : 100_000m);
+        Assert.Equal(0.28m, Market.Held(Market.Run(data), Spot));
+
+        // 14 % of an equity of 99,979 at 100,000 is 0.13997, so 0.14003 is too much, and the cut keeps to steps of 0.001.
+        BacktestResult limited = Market.Run(data, Market.Config() with { MaxSlot = 0.21m });
+        Assert.Equal(0.140m, Market.Held(limited, Spot));
+        Assert.Equal(-0.140m, Market.Held(limited, Perp));
+    }
+
+    [Fact]
     public void Buy_and_hold_buys_the_coin_once_and_never_shorts()
     {
         BacktestResult result = Market.Run(Market.Hours(Market.Rates((200, -0.0010m))), Market.Config() with { Rule = SwitchRule.CoinOnly });

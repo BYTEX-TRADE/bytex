@@ -47,6 +47,7 @@ public sealed class HindsightStrategy : Strategy<HindsightConfig>
         Require(config.BucketScale > 0m, nameof(config.BucketScale), "above 0");
         Require(config.Slot > 0m && config.Slot * config.Coins.Count < 1m, nameof(config.Slot), "above 0, and below 1 over all coins");
         Require(config.ResizeBand > 0m, nameof(config.ResizeBand), "above 0");
+        Require(config.MaxSlot == 0m || config.MaxSlot > config.Slot, nameof(config.MaxSlot), "0, or above Slot");
         Require(config.Brake is > 0m and < 1m, nameof(config.Brake), "between 0 and 1");
         Require(config.BrakeDays > 0, nameof(config.BrakeDays), "above 0");
         _venue = new Venue(config.Venue);
@@ -204,6 +205,13 @@ public sealed class HindsightStrategy : Strategy<HindsightConfig>
             // One leg filled less than the other. Never add to the small one: cut the large one.
             decimal both = Math.Min(spot, perp);
             Trade(coin, both - spot, both - perp);
+            return;
+        }
+
+        if (Config.MaxSlot > 0m && hedged && Equity() is { } worth && spot * coin.Spot.Close > Config.MaxSlot * worth)
+        {
+            decimal cut = Round(coin, spot - Math.Max(0m, Config.Slot * worth / coin.Spot.Close));
+            Trade(coin, -cut, -cut);
             return;
         }
 
