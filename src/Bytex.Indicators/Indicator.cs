@@ -276,6 +276,54 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    /// <summary>
+    /// Base-10 logarithm at decimal precision, for the indicators defined with one. A double result would
+    /// show up in the 16th digit of everything built on it, the same reason <see cref="Sqrt"/> is not one.
+    /// </summary>
+    public static decimal Log10(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        // Split off the power of ten, which is exact, and take the logarithm of what is left in [1, 10).
+        int exponent = 0;
+        decimal mantissa = value;
+        while (mantissa >= 10m)
+        {
+            mantissa /= 10m;
+            exponent++;
+        }
+
+        while (mantissa < 1m)
+        {
+            mantissa *= 10m;
+            exponent--;
+        }
+
+        // Five square roots bring the mantissa below 1.075, where the atanh series for its logarithm
+        // converges in a handful of terms; the roots are paid back as a factor of 32.
+        decimal root = mantissa;
+        for (int i = 0; i < 5; i++)
+        {
+            root = Sqrt(root);
+        }
+
+        decimal z = (root - 1m) / (root + 1m);
+        decimal zSquared = z * z;
+        decimal term = z;
+        decimal sum = 0m;
+        for (int k = 1; k <= 21; k += 2)
+        {
+            sum += term / k;
+            term *= zSquared;
+        }
+
+        const decimal Ln10 = 2.3025850929940456840179914547m;
+        return exponent + 64m * sum / Ln10;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)

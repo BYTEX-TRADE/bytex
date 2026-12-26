@@ -424,3 +424,88 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness index: whether the period's movement went anywhere, from 0 to 100.
+///
+/// <para>
+/// Dreiss's index compares the distance travelled with the distance covered:
+/// <c>100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period)</c> over the period.
+/// A market that trends without retracing travels exactly the range it covers and reads 0; one that
+/// crosses the same range on every bar travels <c>period</c> ranges and reads 100. The conventional
+/// readings are above 61.8 for a range-bound market and below 38.2 for a trending one. It says nothing
+/// about direction, which is the point of it: it is the filter other indicators are gated on.
+/// </para>
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // A period of one divides by log10(1), which is zero: a single bar is neither trending nor choppy.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _logPeriod = DecimalMath.Log10(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    /// <summary>Value from 0 (trending) to 100 (range-bound).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        if (!_trueRanges.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        decimal travelled = _trueRanges.Sum;
+
+        // The ends of the scale are settled without the logarithm, so they read exactly. A window with
+        // no range at all is the limit of an oscillation of vanishing amplitude, which reads 100 at every
+        // amplitude, rather than a trend; and the oldest true range in the window is measured from a close
+        // before the window, so a gap into it can carry the ratio past the period, where the scale ends.
+        Value = range == 0m || travelled / Period >= range ? Scales.Percent
+            : travelled <= range ? 0m
+            : Scales.Percent * DecimalMath.Log10(travelled / range) / _logPeriod;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
