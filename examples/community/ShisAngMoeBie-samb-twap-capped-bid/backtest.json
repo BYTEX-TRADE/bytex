@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "samb-twap-capped-bid",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Samb TWAP capped-bid",
+      "payload": {
+        "documentPath": "./examples/community/ShisAngMoeBie-samb-twap-capped-bid/strategy.json",
+        "strategyId": "SambTwapBid-001",
+        "parameterOverrides": {
+          "fast": 8,
+          "slow": 34
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
