@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period, fastPeriod, slowPeriod)` | `Value`, `EfficiencyRatio`, `SmoothingConstant` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -58,6 +59,26 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### KAMA: warm-up and a price path of zero length
+
+`KaufmanAdaptiveMovingAverage` (factory key `KAMA`, defaults `KAMA(10,2,30)`) measures
+the efficiency ratio of the lookback - the net move `|close[i] - close[i - period]|`
+divided by the sum of absolute moves over the same steps - and squares the
+interpolation it makes between the slow and fast EMA constants `2 / (period + 1)`.
+Two conventions decide what it reads while it is still settling and when price stands
+still:
+
+- **Warm-up.** The first `period` prices seed `Value` with their mean, which is also what
+  `Value` reports on that bar. `IsInitialized` turns on with the next price, the first
+  one that has a full lookback of moves to measure; before that `EfficiencyRatio` and
+  `SmoothingConstant` read zero.
+- **A zero-length path.** When the summed absolute moves are zero the efficiency ratio is
+  zero (rather than undefined), so `SmoothingConstant` is the squared slow constant and
+  `Value` holds. Efficiency is capped at 1, so with `fastPeriod < slowPeriod` the
+  smoothing constant lies between the squared slow and squared fast constants.
+
+`EfficiencyRatio` and `SmoothingConstant` report the inputs of the latest update.
 
 ### Indicators that refuse what they cannot measure
 
