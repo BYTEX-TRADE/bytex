@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "seraphimchyk-linreg-keltner-trail-2024-2025",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-btcusdt-4h",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "LinReg-Keltner Breakout Trail",
+      "payload": {
+        "documentPath": "examples/community/seraphimchyk-linreg-keltner-trail/strategy.json",
+        "strategyId": "LinRegKeltnerTrail-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
