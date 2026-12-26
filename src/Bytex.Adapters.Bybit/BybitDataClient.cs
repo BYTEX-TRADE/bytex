@@ -187,17 +187,39 @@ public sealed class BybitDataClient : DataClientBase
     }
 
     /// <summary>
-    /// Which of the venue's published book depths serves a requested one. The option socket publishes a different
-    /// pair from the other three families and silently ignores theirs, so the pair is chosen per family rather
-    /// than shared.
+    /// The deepest book the venue publishes on linear, inverse and spot: its orderbook topics come in 1, 50, 200 and
+    /// 1000 levels on those three families.
+    /// </summary>
+    private const int DeepestBookDepth = 1000;
+
+    /// <summary>The book depths the linear, inverse and spot sockets publish, shallowest first (top of book apart).</summary>
+    private static readonly int[] BookDepths = [BybitVenue.SmallBookDepth, BybitVenue.LargeBookDepth, DeepestBookDepth];
+
+    /// <summary>The book depths the option socket publishes, shallowest first.</summary>
+    private static readonly int[] OptionBookDepths = [BybitVenue.SmallOptionBookDepth, BybitVenue.LargeOptionBookDepth];
+
+    /// <summary>
+    /// The book depths this client's family publishes. The option socket publishes a different pair from the other
+    /// three families and silently ignores theirs, so the set is chosen per family rather than shared.
+    /// </summary>
+    private int[] PublishedBookDepths => _config.ProductType == BybitProductType.Option ? OptionBookDepths : BookDepths;
+
+    /// <summary>
+    /// Which of the venue's published book depths serves a requested one: the shallowest that covers it, or the
+    /// deepest when none does. A depth of zero asks for as much as the venue will give, so it is the deepest too.
     /// </summary>
     private int BookDepth(int requested)
     {
-        (int small, int large) = _config.ProductType == BybitProductType.Option
-            ? (BybitVenue.SmallOptionBookDepth, BybitVenue.LargeOptionBookDepth)
-            : (BybitVenue.SmallBookDepth, BybitVenue.LargeBookDepth);
+        int[] depths = PublishedBookDepths;
+        if (requested > 0)
+        {
+            foreach (int depth in depths)
+            {
+                if (depth >= requested) { return depth; }
+            }
+        }
 
-        return requested <= 0 || requested <= small ? small : large;
+        return depths[^1];
     }
 
     /// <summary>
@@ -239,8 +261,11 @@ public sealed class BybitDataClient : DataClientBase
     {
         if (command is UnsubscribeOrderBookDeltas book)
         {
-            RemoveTopic($"orderbook.{BookDepth(0)}.{Raw(book.MarketKey)}");
-            RemoveTopic($"orderbook.{BookDepth(int.MaxValue)}.{Raw(book.MarketKey)}");
+            foreach (int depth in PublishedBookDepths)
+            {
+                RemoveTopic($"orderbook.{depth}.{Raw(book.MarketKey)}");
+            }
+
             return Task.CompletedTask;
         }
 
