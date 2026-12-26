@@ -35,8 +35,10 @@ public sealed partial class ReadmeTests
             }
         }
 
+        // The table of one treasury for every year has a test of its own.
+        string others = string.Join('\n', text.Split('\n').Where(line => !line.StartsWith("| 1 October", StringComparison.Ordinal)));
         Assert.NotEmpty(amounts);
-        Assert.All(Thousands().Matches(text), shown => Assert.Contains(amounts, value => Like(shown.Value, value) == shown.Value));
+        Assert.All(Thousands().Matches(others), shown => Assert.Contains(amounts, value => Like(shown.Value, value) == shown.Value));
     }
 
     [Theory]
