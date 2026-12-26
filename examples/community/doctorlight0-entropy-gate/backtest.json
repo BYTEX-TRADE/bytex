@@ -1,0 +1,152 @@
+[
+  {
+    "engine": {
+      "runId": "entropy-gate-momentum-baseline-synthetic",
+      "tradingRuntime": {
+        "moduleHostId": "ENTROPY-GATE-BACKTEST",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "SIM",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": ["100000 USDT", "10 BTC"],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./examples/community/doctorlight0-entropy-gate/catalog-synthetic",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "entropy-gate",
+        "name": "entropy-gate",
+        "payload": {
+          "strategyId": "EntropyGate-Momentum-Baseline",
+          "marketKey": "bx-market:v2/SIM/BTCUSDT",
+          "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+          "variant": "MomentumBaseline",
+          "atrPeriod": 14,
+          "entropyLookback": 48,
+          "embeddingDimension": 3,
+          "delay": 1,
+          "entropyThreshold": 0.65,
+          "momentumLookback": 24,
+          "riskFraction": 0.005,
+          "stopAtrMultiple": 2,
+          "dailyLossFraction": 0.01,
+          "persistenceBars": 3
+        }
+      }
+    ],
+    "outputDirectory": "./examples/community/doctorlight0-entropy-gate/reports"
+  },
+  {
+    "engine": {
+      "runId": "entropy-gate-filter-synthetic",
+      "tradingRuntime": {
+        "moduleHostId": "ENTROPY-GATE-BACKTEST",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "SIM",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": ["100000 USDT", "10 BTC"],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./examples/community/doctorlight0-entropy-gate/catalog-synthetic",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "entropy-gate",
+        "name": "entropy-gate",
+        "payload": {
+          "strategyId": "EntropyGate-Filter",
+          "marketKey": "bx-market:v2/SIM/BTCUSDT",
+          "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+          "variant": "EntropyFilter",
+          "atrPeriod": 14,
+          "entropyLookback": 48,
+          "embeddingDimension": 3,
+          "delay": 1,
+          "entropyThreshold": 0.65,
+          "momentumLookback": 24,
+          "riskFraction": 0.005,
+          "stopAtrMultiple": 2,
+          "dailyLossFraction": 0.01,
+          "persistenceBars": 3
+        }
+      }
+    ],
+    "outputDirectory": "./examples/community/doctorlight0-entropy-gate/reports"
+  },
+  {
+    "engine": {
+      "runId": "entropy-gate-persistent-synthetic",
+      "tradingRuntime": {
+        "moduleHostId": "ENTROPY-GATE-BACKTEST",
+        "environment": "backtest",
+        "loadState": false,
+        "saveState": false
+      }
+    },
+    "venues": [
+      {
+        "venue": "SIM",
+        "omsType": "netting",
+        "accountType": "cash",
+        "startingBalances": ["100000 USDT", "10 BTC"],
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./examples/community/doctorlight0-entropy-gate/catalog-synthetic",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "entropy-gate",
+        "name": "entropy-gate",
+        "payload": {
+          "strategyId": "EntropyGate-Persistent",
+          "marketKey": "bx-market:v2/SIM/BTCUSDT",
+          "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+          "variant": "PersistentRegime",
+          "atrPeriod": 14,
+          "entropyLookback": 48,
+          "embeddingDimension": 3,
+          "delay": 1,
+          "entropyThreshold": 0.65,
+          "momentumLookback": 24,
+          "riskFraction": 0.005,
+          "stopAtrMultiple": 2,
+          "dailyLossFraction": 0.01,
+          "persistenceBars": 3
+        }
+      }
+    ],
+    "outputDirectory": "./examples/community/doctorlight0-entropy-gate/reports"
+  }
+]

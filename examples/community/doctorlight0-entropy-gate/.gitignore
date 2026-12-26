@@ -1,0 +1,16 @@
+# Build output
+**/bin/
+**/obj/
+
+# Local plugin assemblies
+plugins/entropy-gate/*.dll
+plugins/entropy-gate/*.pdb
+
+# Generated audit and backtest output
+/audit-*/
+/reports/
+/result.json
+
+# Python cache
+__pycache__/
+*.py[cod]
