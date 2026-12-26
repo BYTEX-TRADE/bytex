@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "jamorantgoat-volatility-trend",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "orderCoordinator": {
+        "logEvents": false
+      },
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Volatility-adaptive trend (document)",
+      "payload": {
+        "documentPath": "examples/community/jamorantgoat-volatility-trend/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "VolatilityTrend-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
