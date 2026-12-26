@@ -1,0 +1,45 @@
+{
+    "closePositionsAtEnd": true,
+    "data": [
+        {
+            "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+            "catalogPath": "./catalog",
+            "dataKind": "bars"
+        }
+    ],
+    "engine": {
+        "runId": "quiet-tape-mean-reversion",
+        "tradingRuntime": {
+            "environment": "backtest",
+            "loadState": false,
+            "moduleHostId": "BACKTESTER-001",
+            "saveState": false
+        }
+    },
+    "outputDirectory": "./reports",
+    "strategies": [
+        {
+            "name": "Quiet-Tape Mean Reversion",
+            "payload": {
+                "documentPath": "examples/community/adyk-code-quiet-tape-mean-reversion/strategy.json",
+                "strategyId": "QuietTape-001"
+            },
+            "providerId": "bytex.document"
+        }
+    ],
+    "venues": [
+        {
+            "accountType": "cash",
+            "barExecution": "ohlcPath",
+            "feeModel": {
+                "kind": "percent",
+                "rate": 0.001
+            },
+            "omsType": "netting",
+            "startingBalances": [
+                "100000 USDT"
+            ],
+            "venue": "BINANCE"
+        }
+    ]
+}
