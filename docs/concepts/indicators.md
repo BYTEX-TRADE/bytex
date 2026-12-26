@@ -27,6 +27,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
+| Vortex (factory key `VORTEX`) | `VortexIndicator(period)`, default 14 | `PlusVi`, `MinusVi`: ratios from 0 up, first value on bar N+1, both 0 when the true range sums to 0 |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
@@ -40,6 +41,25 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Vortex
+
+`PlusVi` is the sum of `abs(high - previous low)` and `MinusVi` the sum of
+`abs(low - previous high)`, each divided by the summed true range of the same
+`period` moves. True range counts a gap from the previous close.
+
+- **Reading.** `PlusVi` above `MinusVi` means bars are reaching up further than
+  down. The lines are ratios, not percentages, and have no upper bound: with
+  period 2, bars (high, low, close) of (10, 8, 9), (12, 9, 11), (13, 10, 12)
+  give 8/6 and 3/6.
+- **Warm-up.** A move needs a previous bar, so `IsInitialized` turns true on bar
+  `period + 1`. Both lines read 0 until then.
+- **Zero true range.** Both lines read 0 and `IsInitialized` stays true. This
+  can happen outside a flat market: a bar pinned to the previous close has no
+  true range, yet it can still be away from the previous high and low.
+
+In a strategy document it is the `ind.vortex` node, with outputs `plusVi`,
+`minusVi` and `ready`.
 
 ### Ichimoku: which cloud
 
@@ -61,11 +81,11 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. These do not, and say so
 rather than measuring nothing:
 
-- **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
-  single value, a quote or a trade is refused.
+- **Ichimoku, Supertrend, the parabolic SAR and the vortex indicator** need a
+  bar's high and low, so a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
@@ -96,9 +116,9 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
+bars, and a document has no book input; the other eight are all available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+`ind.psar`, `ind.ichimoku`, `ind.vortex`).
 
 ## Using them in a strategy
 

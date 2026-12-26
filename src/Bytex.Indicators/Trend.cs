@@ -499,3 +499,108 @@ public sealed class LinearRegression : Indicator
         RSquared = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: how far each bar reaches up from the previous low and down from the previous high, both summed
+/// over the period and divided by the summed true range. The first bar only supplies the previous high, low and close,
+/// so the first value is on bar N+1.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly (decimal Plus, decimal Minus, decimal TrueRange)[] _moves;
+    private WindowTotal _plus;
+    private WindowTotal _minus;
+    private WindowTotal _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+    private int _next;
+    private int _count;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _moves = new (decimal, decimal, decimal)[period];
+    }
+
+    public int Period => _moves.Length;
+
+    /// <summary>Summed |high - previous low| over summed true range. Zero until initialized and while the true range sums to zero.</summary>
+    public decimal PlusVi { get; private set; }
+
+    /// <summary>Summed |low - previous high| over summed true range. Zero until initialized and while the true range sums to zero.</summary>
+    public decimal MinusVi { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    // With one price per input both movements equal the true range, so both lines would read 1 whenever the price moved in the window.
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("The vortex indicator measures a bar's high and low, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("The vortex indicator needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("The vortex indicator needs bars.");
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (HasInputs)
+        {
+            AddMove(
+                Math.Abs(high - _lastLow),
+                Math.Abs(low - _lastHigh),
+                Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+        }
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        HasInputs = true;
+    }
+
+    // Anything that can overflow runs before the first assignment: a bar that throws leaves all three sums as they were.
+    private void AddMove(decimal plus, decimal minus, decimal trueRange)
+    {
+        (decimal Plus, decimal Minus, decimal TrueRange) oldest = _moves[_next];
+        WindowTotal nextPlus = _plus.Replace(new WindowTotal(oldest.Plus), plus);
+        WindowTotal nextMinus = _minus.Replace(new WindowTotal(oldest.Minus), minus);
+        WindowTotal nextTrueRange = _trueRange.Replace(new WindowTotal(oldest.TrueRange), trueRange);
+        decimal plusSum = nextPlus.Divide(1);
+        decimal minusSum = nextMinus.Divide(1);
+        decimal trueRangeSum = nextTrueRange.Divide(1);
+
+        int count = Math.Min(_count + 1, Period);
+        bool measurable = count == Period && trueRangeSum != 0m;
+        decimal plusVi = measurable ? plusSum / trueRangeSum : 0m;
+        decimal minusVi = measurable ? minusSum / trueRangeSum : 0m;
+
+        _moves[_next] = (plus, minus, trueRange);
+        _next = (_next + 1) % Period;
+        _count = count;
+        _plus = nextPlus.Compact(plusSum);
+        _minus = nextMinus.Compact(minusSum);
+        _trueRange = nextTrueRange.Compact(trueRangeSum);
+        PlusVi = plusVi;
+        MinusVi = minusVi;
+        IsInitialized = count == Period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_moves);
+        _plus = default;
+        _minus = default;
+        _trueRange = default;
+        _lastHigh = 0m;
+        _lastLow = 0m;
+        _lastClose = 0m;
+        _next = 0;
+        _count = 0;
+        PlusVi = 0m;
+        MinusVi = 0m;
+    }
+}

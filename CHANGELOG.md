@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `VortexIndicator` (factory key `VORTEX`, document node `ind.vortex`) with the
+  `PlusVi` and `MinusVi` lines.
+
 ## [1.0.1]
 
 ### Engine and SDK
