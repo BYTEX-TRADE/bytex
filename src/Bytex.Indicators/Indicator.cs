@@ -261,6 +261,9 @@ public sealed class RollingWindow
 
 public static class DecimalMath
 {
+    private static readonly decimal Ln2 = 3m * LnSeries(1.25m) + LnSeries(1.024m);
+    private static readonly decimal Ln10 = 3m * Ln2 + LnSeries(1.25m);
+
     // Each side is non-negative. When both fit separately, scale before adding
     // only if their sum is too large to represent.
     internal static decimal Share(decimal positive, decimal negative, bool difference)
@@ -274,6 +277,66 @@ public static class DecimalMath
         decimal total = positive + negative;
         return total == 0m ? (difference ? 0m : 0.5m)
             : (difference ? positive - negative : positive) / total;
+    }
+
+    public static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int pow10 = 0;
+        while (value >= 10m)
+        {
+            value /= 10m;
+            pow10++;
+        }
+
+        while (value < 0.75m)
+        {
+            value *= 10m;
+            pow10--;
+        }
+
+        int pow2 = 0;
+        while (value >= 1.5m)
+        {
+            value /= 2m;
+            pow2++;
+        }
+
+        while (value < 0.75m)
+        {
+            value *= 2m;
+            pow2--;
+        }
+
+        return pow10 * Ln10 + pow2 * Ln2 + LnSeries(value);
+    }
+
+    private static decimal LnSeries(decimal value)
+    {
+        // ln(x) = 2 * sum_{k=0..inf} t^(2k+1) / (2k+1), where t = (x - 1) / (x + 1).
+        // For x in [0.75, 1.5), |t| <= 0.2 and t^2 <= 0.04, converging to full decimal precision within ~20 terms.
+        decimal t = (value - 1m) / (value + 1m);
+        decimal t2 = t * t;
+        decimal power = t;
+        decimal sum = t;
+        for (int k = 3; k < 100; k += 2)
+        {
+            power *= t2;
+            decimal term = power / k;
+            if (term == 0m)
+            {
+                break;
+            }
+
+            sum += term;
+        }
+
+        return 2m * sum;
     }
 
     public static decimal Sqrt(decimal value)
