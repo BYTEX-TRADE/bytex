@@ -1,141 +1,162 @@
 # ATR flush snapback
 
-A long-only reversal that waits for two things in a row: a fall that is large
-*for this market right now*, and a bar that takes back the whole of the bar
-before it. The fall is measured in ATR multiples, not in percent, so the same
-rule asks for a bigger drop when the market is noisy and a smaller one when it
-is quiet. The confirmation is plain price action: the close of the current bar
-is above the high of the previous one.
+Buys Bitcoin when a fall ends: the first 4-hour bar that closes back above the
+previous bar's high, after a drop measured in ATR, while price is still above
+its 200-bar average. Long only, no leverage, one position at a time.
 
-## The idea
+| BTCUSDT, 4-hour bars, January 2020 to November 2026 | |
+| --- | --- |
+| Return after fees | **+50.79 %** (100,000 to 150,787.81 USDT) |
+| Maximum drawdown | **10.84 %** |
+| Closed positions | 89 (34 winners, 55 losers) |
+| Profit factor | 1.75 |
+| Held-out years only (2024 on) | **+2.79 %** |
 
-- **Flush.** The close `lookback` bars ago minus the previous bar's close,
-  divided by the current ATR(`atrPeriod`), is at least `flushAtr`. The
-  previous close is used rather than the current one, so the fall is measured
-  up to the bar before the snapback and is not shrunk by the snapback itself.
-- **Snapback.** The current bar closes above the previous bar's high.
-- **Entry.** Both of the above, the daily loss limit not reached, and no open
-  position (`onlyWhenFlat`). A market buy at the close of the snapback bar.
-- **Exit.** `risk.exit` places, at the venue, the moment the position opens:
-  - a stop `stopAtr` ATR below the low of the snapback bar (the bar that
-    triggered the entry);
-  - a target `targetR` times the entry-to-stop distance above the entry;
-  - a time stop after `timeStopBars` bars that closes whatever is left.
-- **Sizing.** A fixed `size` in BTC (0.1 by default). Because the stop sits
-  under a bar low, the risk per trade varies with that bar; swap the sizing
-  block for `riskPercent` with `maxPercentOfBalance` to make it constant.
-- **Risk rules.** `risk.dailyLoss` blocks new entries once the UTC day's
-  realised loss on the instrument reaches `dailyLossPct` percent of the
-  balance. One position at a time.
+![Account value in USDT, held-out years shaded](equity.svg)
 
-Market: `SIM/BTCUSDT` spot, one-minute bars, evaluated at the bar close.
+The edge in the held-out years is small, and one of the three rules did not
+earn its place. Both are shown below.
 
-## The document
+## Changes since the first version of this pull request
+
+The first version ran on 5,000 synthetic one-minute bars and lost 169.57 USDT
+to fees. This one keeps the flush and the snapback, and:
+
+- runs on real Binance prices, on 4-hour bars, where the move is large against the fee;
+- adds the 200-bar average as a trend gate;
+- risks 1 % of the balance per trade in place of a fixed 0.1 BTC;
+- replaces the 2R target with a 6 ATR trailing stop.
+
+## Rules
+
+Evaluated at each bar close.
+
+- **Trend.** Close above SMA(`trendPeriod`).
+- **Flush.** The close `lookback` bars ago minus the previous close is at least `flushAtr` × ATR(`atrPeriod`).
+- **Snapback.** This bar closes above the previous bar's high.
+- **Entry.** Market buy when all three hold and there is no open position.
+- **Exit.** A stop `stopAtr` ATR under the snapback bar's low, trailed `trailAtr` ATR behind each close and never loosened. A time stop closes the position after `timeStopBars` bars.
+- **Size.** `riskPct` percent of the balance is lost if the first stop fills at its price. The position is capped at `maxPct` percent of the free balance.
 
 | Node | Type | Role |
-| ---- | ---- | ---- |
-| `bars` | `data.bars` | the primary minute series |
-| `atr` | `ind.atr` (`atrPeriod`) | the market's current noise |
-| `prev` | `level.prevBar` (back 1) | previous bar's close and high |
-| `start` | `level.prevBar` (back `lookback`) | the close the fall is measured from |
-| `fall` | `ind.math` (subtract) | `start.close - prev.close` |
-| `fallAtr` | `ind.math` (divide) | the fall in ATR multiples |
-| `flushed` | `cond.compare` (>= `flushAtr`) | the fall is large enough |
-| `reclaim` | `cond.compare` (close > `prev.high`) | the snapback bar |
-| `dayOk` | `risk.dailyLoss` (% of balance) | daily loss limit not reached |
-| `entry` | `cond.all` | flushed and snapback and day OK |
-| `buy` | `act.order` (market buy, only when flat) | the entry |
-| `protect` | `risk.exit` | stop under the bar low, R target, time stop |
+| --- | --- | --- |
+| `bars` | `data.bars` | 4-hour bars |
+| `trend`, `above` | `ind.sma`, `cond.compare` | trend gate |
+| `atr` | `ind.atr` | the market's current noise |
+| `prev`, `start` | `level.prevBar` | previous bar, and the bar the fall starts from |
+| `fall`, `fallAtr`, `flushed` | `ind.math` ×2, `cond.compare` | size of the fall in ATR |
+| `reclaim` | `cond.compare` | close above the previous high |
+| `entry` | `cond.all` | all three rules |
+| `stopDist`, `stopPx` | `ind.math` | stop price used for sizing |
+| `buy` | `act.order` | market buy, `riskPercent` sizing |
+| `protect` | `risk.exit` | stop, trail, time stop |
 
-## Parameters
-
-| Name | Default | Unit | Meaning |
-| ---- | ------- | ---- | ------- |
-| `atrPeriod` | 14 | bars | ATR window |
-| `lookback` | 10 | bars | how far back the fall is measured from |
-| `flushAtr` | 2 | ATR multiples | minimum fall over the window |
-| `stopAtr` | 0.5 | ATR multiples | stop distance below the snapback bar's low |
-| `targetR` | 2 | R | target as a multiple of entry-to-stop distance |
-| `timeStopBars` | 60 | bars | close the position after this many bars |
-| `dailyLossPct` | 0.05 | % of balance | daily realised loss limit (UTC day) |
-| `size` | 0.1 | BTC | fixed trade size |
+| Parameter | Value | Unit |
+| --- | --- | --- |
+| `atrPeriod` | 14 | bars |
+| `lookback` | 10 | bars |
+| `flushAtr` | 1 | ATR |
+| `stopAtr` | 2 | ATR |
+| `timeStopBars` | 150 | bars |
+| `trendPeriod` | 200 | bars |
+| `trailAtr` | 6 | ATR |
+| `riskPct` | 1 | % of balance |
+| `maxPct` | 50 | % of balance |
 
 ## Reproduce
 
-Engine commit `a0e400c` (main on 2026-12-15), .NET SDK 10.0.405. From the
+BYTEX Engine 1.0.1, .NET SDK 10 and Python 3 (standard library only). From the
 repository root:
 
 ```sh
-# 1. the sample catalog: SIM/BTCUSDT, 5000 one-minute random-walk bars, seed 7 (the generator's default)
-dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000
+d=examples/community/zero-bots-atr-flush-snapback
 
-# 2. validate the document (same check as CI)
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/zero-bots-atr-flush-snapback/strategy.json
+# 1. prices: monthly 1-hour files, each checked against Binance's SHA-256, joined into 4-hour bars
+python3 $d/fetch_data.py --out btcusdt-4h.csv
 
-# 3. run the backtest
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/zero-bots-atr-flush-snapback/backtest.json --output ./reports
+# 2. catalog
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog-flush --file $d/btcusdt-instrument.json
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog-flush --file btcusdt-4h.csv --kind bars \
+  --instrument bx-market:v2/BINANCE/BTCUSDT \
+  --candle-series bx-candle:v2/BINANCE/BTCUSDT/minute/240/last/provider --timestamp-format unix_ms
+
+# 3. validate and run
+dotnet run --project src/Bytex.Cli -- documents validate --document $d/strategy.json --catalog ./catalog-flush
+dotnet run --project src/Bytex.Cli -- backtest --config $d/backtest.json --output ./reports
 ```
 
-`backtest.json` uses the default parameters (no overrides): a cash account on
-`SIM` with 1,000,000 USDT and 10 BTC, netting, `barExecution: ohlcPath`, and
-the instrument's own fees (0.1 % maker and taker). The data window is the
-whole catalog, 2025-01-01T00:01Z to 2025-01-04T11:20Z.
+The CSV has 15,155 bars, SHA-256
+`0ba365364c949c4aa32fcb6aec98b8da138c74d5b23cabc65277bd7237ee4c89`. Bars are
+stamped at their close. The account is cash, 100,000 USDT, `barExecution:
+ohlcPath`, 0.1 % maker and taker fee.
 
-## Results
+Figures to check in `result.json` (USDT):
 
-`result.json` is the engine's output of step 3 on BYTEX Engine 1.0.1 (commit 0cc833d), copied unchanged. Figures
-to check (USDT unless stated):
+| Figure | Value |
+| --- | --- |
+| Orders | 193 |
+| Closed positions | 89 |
+| Commissions | 5,754.57262179 |
+| Total PnL | 50,787.80935031 |
+| Ending balance | 150,787.80935031 |
+| Maximum drawdown | 17,986.66330679 |
 
-| Figure | Value | Where in `result.json` |
-| ------ | ----- | ---------------------- |
-| Orders | 52 | `totalOrders` |
-| Positions | 17, all closed | `totalPositions` |
-| Fills | 34 | `fills` |
-| Exits | 5 targets, 11 stops, 1 time stop | `orders` (limit / stop-market / market sells) |
-| Win rate | 29.4 % (5 winners, 12 losers) | `positions` |
-| Commissions | 178.76131 | `currencies[USDT].totalCommissions` |
-| Net PnL | -169.56531 (-0.0170 %) | `currencies[USDT].totalPnl` |
-| Ending balance | 999,830.43469 | `currencies[USDT].endingBalance` |
-| Max drawdown | 183.296958 (0.0183 %) | `currencies[USDT].maxDrawdown` |
-| Profit factor | 0.28 | `currencies[USDT].profitFactor` |
+Two runs gave a byte-identical `fills.csv`, SHA-256
+`eb52b733db5c8442033e13331361109708f0cd4eac8dffbebe46b29a41f41a73`.
 
-The BTC balance is unchanged at 10 BTC: every position is opened and closed
-inside the run.
+## How the parameters were chosen
 
-Running step 3 twice gives byte-identical `orders.csv`, `fills.csv`,
-`positions.csv` and `equity_USDT.csv` (checked with SHA-256).
+A separate Python copy of the rules tried 432 combinations on BTCUSDT from 2020
+to 2023, at 0.15 % cost per side. Each was scored by return over drawdown, using
+the median of the combination and its one-step neighbours, so that a plateau
+beats a lucky peak. The best score was frozen before looking at 2024 onward or
+at any other coin.
 
-### Reading the result honestly
+Only 29 % of the 432 combinations made money on BTCUSDT after 2024, with a
+median of −7 %. The submitted one is among the survivors, so treat its small
+gain there as weak evidence.
 
-The sample is a seeded random walk, so there is no edge to find and the sign
-of the result is not a claim about real markets. Before commissions the 17
-trades made +9.20 USDT; the 0.1 % taker/maker fee on both legs turned that
-into a loss. On a venue with lower fees, or on bars long enough for the
-target to be large against the fee, that balance shifts; on this sample it
-does not.
+## Tests on the Engine
 
-How the default `flushAtr` was chosen, one parameter at a time, same data:
+Same parameters on other coins, each with its own 100,000 USDT:
 
-| `flushAtr` | Positions | Win rate | Net PnL |
-| ---------- | --------- | -------- | ------- |
-| 2 (default) | 17 | 29.4 % | -169.57 |
-| 2.5 | 5 | 60.0 % | -2.29 |
-| 3 | 2 | 50.0 % | -17.41 |
-| 4 | 0 | - | 0.00 |
+| Coin | 2020 on | 2020 to 2023 | 2024 on | Max drawdown | Positions |
+| --- | --- | --- | --- | --- | --- |
+| BTC | +50.8 % | +46.7 % | +2.8 % | 10.8 % | 89 |
+| ETH | +41.7 % | +28.9 % | +10.0 % | 8.9 % | 89 |
+| SOL (from August 2020) | +45.9 % | +49.4 % | −2.3 % | 17.3 % | 80 |
+| BNB | +57.4 % | +23.8 % | +27.2 % | 12.1 % | 92 |
 
-A deeper flush trades far less; 2 is the default so that the run has enough
-trades for a reviewer to check the mechanics (stop placement, target,
-time stop) and not because it scored best.
+BTCUSDT by year: 2020 +26.9 %, 2021 +3.5 %, 2022 −2.2 %, 2023 +14.1 %,
+2024 +6.0 %, 2025 −1.0 %, 2026 −1.9 %. Holding BTC from January 2024 to
+November 2026 returned about +41 %, far more than this strategy.
 
-## Risks
+Higher fees, BTCUSDT:
 
-- **Catching a falling knife.** A flush can be the start of a trend, not the
-  end of one. The stop under the snapback bar's low is what limits that, and
-  it sits at the venue, so it fills inside the bar rather than at the next
-  close.
-- **Fees.** Targets are a couple of ATR on one-minute bars; at 0.1 % per leg
-  that is close to the expected move. Use it on longer bars or cheaper fees.
-- **Variable risk per trade.** Fixed size with a bar-low stop means a wide
-  snapback bar risks more. See "Sizing" above for the risk-based variant.
-- **Spot, long only.** It never shorts a rip; a mirror image would need a
-  margin or perpetual account.
+| Fee per fill | Return | 2024 on | Max drawdown |
+| --- | --- | --- | --- |
+| 0.1 % (submitted) | +50.8 % | +2.8 % | 10.8 % |
+| 0.2 % | +44.7 % | +0.6 % | 11.6 % |
+| 0.3 % | +38.9 % | −1.6 % | 12.4 % |
+| 0.5 % | +27.9 % | −5.8 % | 14.2 % |
+
+One rule removed at a time, BTCUSDT:
+
+| Version | Return | 2024 on | Max drawdown | Positions |
+| --- | --- | --- | --- | --- |
+| Submitted | +50.8 % | +2.8 % | 10.8 % | 89 |
+| Without the trend gate | +49.4 % | −0.6 % | 20.3 % | 189 |
+| Without the snapback | +36.0 % | +0.6 % | 15.5 % | 103 |
+| Without the flush | +79.0 % | +14.5 % | 12.2 % | 127 |
+
+The trend gate halves the drawdown and the snapback adds return. The flush does
+not: dropping it would have earned more. This was measured after the parameters
+were frozen, so the submitted document is unchanged. Switching now would mean
+choosing rules on the held-out years.
+
+## Limits
+
+- 89 trades is a small sample, and most of the BTC gain came in 2020 and 2023.
+- A 4-hour bar hides the order of prices inside it. The Engine assumes a path.
+- No slippage model beyond the Engine's bar fills. The strategy has not run in a sandbox or live.
+- Spot, long only. In a long fall it stays out or takes small losses.

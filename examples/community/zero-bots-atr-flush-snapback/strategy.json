@@ -2,29 +2,29 @@
   "schemaVersion": "2.0",
   "id": "atr-flush-snapback",
   "name": "ATR flush snapback",
-  "description": "Buys the first bar that snaps back after a measured flush. A flush is a fall from the close lookback bars ago to the previous close of at least flushAtr times the current ATR, so the drop is judged against the market's own noise rather than in percent. The snapback is a close above the previous bar's high: the bar took back the whole of the bar before it. The stop sits a fraction of an ATR under the snapback bar's low, the target is a multiple of that risk, and a time stop and a daily loss limit cap what one bad day can cost.",
+  "description": "Buys the first 4-hour bar that closes back above the previous high after a fall of at least flushAtr ATRs, and only while price is above its trendPeriod average. The stop sits stopAtr ATRs under the snapback low and trails trailAtr ATRs behind price. Position size risks riskPct of the balance.",
   "metadata": {
     "tags": [
       "reversal",
-      "mean-reversion",
+      "trend-filter",
       "price-action",
-      "intraday"
+      "swing"
     ],
     "difficulty": "moderate",
     "runMode": "constant",
-    "marketRegime": "ranging"
+    "marketRegime": "trending"
   },
   "instruments": [
     {
       "ref": "primary",
-      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
     }
   ],
   "candleSeriesDefinitions": [
     {
       "ref": "main",
       "instrument": "primary",
-      "step": 1,
+      "step": 240,
       "aggregation": "minute",
       "priceType": "last",
       "source": "provider"
@@ -53,7 +53,7 @@
       "name": "flushAtr",
       "type": "decimal",
       "label": "Minimum fall over the window (ATR multiples)",
-      "value": "2",
+      "value": "1",
       "min": "0.5",
       "max": "20",
       "step": "0.5"
@@ -62,46 +62,55 @@
       "name": "stopAtr",
       "type": "decimal",
       "label": "Stop below the snapback bar's low (ATR multiples)",
-      "value": "0.5",
+      "value": "2",
       "min": "0",
       "max": "5",
       "step": "0.1"
     },
     {
-      "name": "targetR",
-      "type": "decimal",
-      "label": "Target (R)",
-      "value": "2",
-      "min": "0.5",
-      "max": "10",
-      "step": "0.25"
-    },
-    {
       "name": "timeStopBars",
       "type": "int",
       "label": "Time stop (bars)",
-      "value": "60",
+      "value": "150",
       "min": "0",
       "max": "5000",
       "step": "10"
     },
     {
-      "name": "dailyLossPct",
-      "type": "decimal",
-      "label": "Daily realised loss limit (percent of balance)",
-      "value": "0.05",
-      "min": "0",
-      "max": "100",
-      "step": "0.01"
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend average (bars)",
+      "value": "200",
+      "min": "2",
+      "max": "1000",
+      "step": "10"
     },
     {
-      "name": "size",
+      "name": "trailAtr",
       "type": "decimal",
-      "label": "Trade size (BTC)",
-      "value": "0.1",
-      "min": "0.001",
+      "label": "Trailing stop distance (ATR multiples)",
+      "value": "6",
+      "min": "0.5",
+      "max": "20",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (percent of balance)",
+      "value": "1",
+      "min": "0.1",
       "max": "5",
-      "step": "0.05"
+      "step": "0.1"
+    },
+    {
+      "name": "maxPct",
+      "type": "decimal",
+      "label": "Largest position (percent of balance)",
+      "value": "50",
+      "min": "1",
+      "max": "100",
+      "step": "1"
     }
   ],
   "nodes": [
@@ -110,6 +119,15 @@
       "type": "data.bars",
       "params": {
         "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
       }
     },
     {
@@ -169,16 +187,6 @@
       }
     },
     {
-      "id": "dayOk",
-      "type": "risk.dailyLoss",
-      "params": {
-        "limit": {
-          "$param": "dailyLossPct"
-        },
-        "unit": "percentOfBalance"
-      }
-    },
-    {
       "id": "entry",
       "type": "cond.all"
     },
@@ -189,9 +197,12 @@
         "side": "buy",
         "orderType": "market",
         "sizing": {
-          "mode": "fixed",
+          "mode": "riskPercent",
           "value": {
-            "$param": "size"
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxPct"
           }
         },
         "onlyWhenFlat": true
@@ -211,17 +222,43 @@
           }
         },
         "target": {
-          "unit": "r",
-          "value": {
-            "$param": "targetR"
-          }
+          "unit": "none"
         },
         "trail": {
-          "enabled": false
+          "enabled": true,
+          "afterR": "0",
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
         },
         "timeStopBars": {
           "$param": "timeStopBars"
         }
+      }
+    },
+    {
+      "id": "above",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
       }
     }
   ],
@@ -275,10 +312,6 @@
       "to": "entry:b"
     },
     {
-      "from": "dayOk:ok",
-      "to": "entry:c"
-    },
-    {
       "from": "entry:out",
       "to": "buy:trigger"
     },
@@ -297,6 +330,38 @@
     {
       "from": "atr:value",
       "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "above:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "above:b"
+    },
+    {
+      "from": "above:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
     }
   ],
   "repeat": {
