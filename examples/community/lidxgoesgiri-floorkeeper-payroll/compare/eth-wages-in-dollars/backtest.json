@@ -1,0 +1,30 @@
+{
+  "engine": {
+    "runId": "floorkeeper-payroll-eth-wages-in-dollars",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001", "environment": "backtest", "loadState": false, "saveState": false, "orderCoordinator": { "logEvents": false } }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE", "omsType": "netting", "accountType": "cash",
+      "startingBalances": ["150000 USDT"], "barExecution": "ohlcPath", "barVolumeShare": 0.10,
+      "modules": [ { "name": "floorkeeper.monthlyCharge", "parameters": { "amount": "10000", "currency": "USDT", "months": "12", "onlyWhileOpen": "false", "label": "wage" } } ]
+    }
+  ],
+  "data": [
+    { "catalogPath": "./data/floorkeeper/payroll/ETHUSDT-2025-10", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable", "name": "Floorkeeper.Strategies.Payroll.PayrollGuard",
+      "payload": {
+        "strategyId": "PayrollGuard-001",
+        "bars": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+        "wage": 10000, "months": 12,
+        "guard": true, "openingShare": 0.99, "worstDrop": 1, "safetyLine": 1, "checkEveryHours": 24, "sellBand": 0.01, "rebuyBand": 0.10, "feeReserve": 0.002
+      }
+    }
+  ],
+  "start": "2025-10-01T01:00:00Z",
+  "end": "2026-10-01T00:00:00Z",
+  "closePositionsAtEnd": true
+}
