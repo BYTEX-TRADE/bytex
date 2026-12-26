@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "h05meigames-inside-bar-obv", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Inside-bar breakout with OBV slope filter",
+      "payload": { "documentPath": "examples/community/h05meigames-inside-bar-obv/strategy.json", "strategyId": "InsideBarObv-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
