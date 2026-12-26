@@ -360,6 +360,40 @@ public sealed class DataCommandTests : IDisposable
         Assert.Equal(14, (await new MarketArchive($"{Entry}/table-BTCUSDT").BarsAsync(CandleSeries.Parse(SyntheticMarket.SpotBars))).Count);
     }
 
+    [Fact]
+    public async Task The_archive_of_a_coin_that_has_left_ends_with_its_last_price()
+    {
+        // November is its last month and has one hour. Nothing is asked for after it, although the table goes on to January.
+        WriteRun("2025-10-01T01:00:00Z", "2026-10-01T00:00:00Z");
+        await File.WriteAllTextAsync($"{Entry}/instruments.csv", """
+            symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee,to
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001,2025-11
+            BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005,2025-11
+            """);
+        foreach (string file in _binance.Paths.ToArray())
+        {
+            _binance.Add(file.Replace("2025-10", "2025-11", StringComparison.Ordinal), file == _fundingFile ? $"{Epoch("2025-11-01T00")},8,0.0001" : Hour("2025-11-01T00"));
+        }
+
+        Assert.Equal((0, ""), await DataAsync(arguments: ["--table", "--to", "2026-01", "--record"]));
+
+        Assert.Equal(1 + 6, (await File.ReadAllLinesAsync($"{Entry}/tables/checksums.csv")).Length);
+        IReadOnlyList<Bar> bars = await new MarketArchive($"{Entry}/table-BTCUSDT").BarsAsync(CandleSeries.Parse(SyntheticMarket.SpotBars));
+        Assert.Equal((4, UnixNanos.Parse("2025-11-01T01:00:00Z")), (bars.Count, bars[^1].EventTime));
+    }
+
+    [Fact]
+    public async Task The_archive_can_be_of_a_coin_from_another_sheet()
+    {
+        string sheet = await File.ReadAllTextAsync($"{Entry}/instruments.csv");
+        await File.WriteAllTextAsync($"{Entry}/others.csv", sheet);
+        await File.WriteAllTextAsync($"{Entry}/instruments.csv", sheet.Replace("BTC", "ETH", StringComparison.Ordinal));
+
+        Assert.Equal((0, ""), await DataAsync(arguments: ["--coins", $"{Entry}/others.csv"]));
+
+        Assert.Equal(3, (await BarsAsync(SyntheticMarket.SpotBars)).Count);
+    }
+
     [Theory]
     [InlineData("--table")]
     [InlineData("--table", "--to", "December")]

@@ -101,7 +101,7 @@ internal sealed class CatalogBuilder
 
     private InstrumentRow TermsOf(Feed feed) =>
         _instruments.FirstOrDefault(row => row.Symbol == feed.Symbol && row.IsPerp == feed.IsPerp)
-        ?? throw new UsageException($"{InstrumentSheet.FileName} has no line for {feed.Market}.");
+        ?? throw new UsageException($"The sheet of coins has no line for {feed.Market}.");
 
     private async Task<IEnumerable<IData>> ReadBarsAsync(ArchiveFile[] files, Feed feed, CandleSeries series, RunFile run)
     {
@@ -120,8 +120,9 @@ internal sealed class CatalogBuilder
             }
         }
 
-        // The Engine starts a run at the first price it finds and says nothing when that is late.
-        foreach (UnixNanos edge in (UnixNanos[])[run.Start, run.End])
+        // The Engine starts a run at the first price it finds and says nothing when that is late. A coin that has left the venue stops
+        // at some hour of its last month.
+        foreach (UnixNanos edge in TermsOf(feed).To == run.Months.Last() ? (UnixNanos[])[run.Start] : [run.Start, run.End])
         {
             if (!bars.Exists(bar => bar.EventTime == edge))
             {

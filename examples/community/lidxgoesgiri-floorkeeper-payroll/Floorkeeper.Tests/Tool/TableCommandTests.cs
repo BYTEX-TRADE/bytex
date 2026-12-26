@@ -237,6 +237,20 @@ public sealed class TableCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Another_sheet_can_name_the_coins()
+    {
+        // The sheet of the entry stays as it is and has another coin.
+        string sheet = await File.ReadAllTextAsync($"{_market.Root}/instruments.csv");
+        await File.WriteAllTextAsync($"{_market.Root}/others.csv", sheet);
+        await File.WriteAllTextAsync($"{_market.Root}/instruments.csv", sheet.Replace("BTC", "ETH", StringComparison.Ordinal));
+
+        Assert.Equal((0, ""), await TableAsync("--to", "2025-10", "--coins", $"{_market.Root}/others.csv"));
+
+        Assert.StartsWith("BTC,2025-10,guard,,,985.90,", (await File.ReadAllLinesAsync(Out))[1], StringComparison.Ordinal);
+        Assert.Contains("others.csv has no ETHUSDT", (await TableAsync("--to", "2025-10", "--coins", $"{_market.Root}/others.csv", "--symbols", "ETHUSDT")).Errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_missing_archive_is_named_and_not_made()
     {
         Directory.Move(_market.Archive, $"{_market.Root}/elsewhere");

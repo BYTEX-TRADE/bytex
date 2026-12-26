@@ -13,11 +13,11 @@ public sealed class TableTests
     {
         string summary = $"{EntryFiles.Root}/{path}";
         string[] table = File.ReadAllLines(summary.Replace("-summary.csv", ".csv", StringComparison.Ordinal));
-        decimal startingBalance = RunFile.Read(Path.GetFullPath($"{summary}/../../backtest.json")).StartingBalance;
+        RunFile run = RunFile.Read(Path.GetFullPath($"{summary}/../../backtest.json"));
 
-        Assert.Equal(RunTable.Header, table[0]);
+        Assert.Equal(RunTable.Header(run.IsCash), table[0]);
         Assert.DoesNotContain(table[1..], RunTable.IsWrong);
-        Assert.Equal([TableSummary.Header, .. TableSummary.Rows(table[1..], startingBalance)], File.ReadAllLines(summary));
+        Assert.Equal([TableSummary.Header, .. TableSummary.Rows(table[1..], run.StartingBalance)], File.ReadAllLines(summary));
     }
 
     /// <summary>The examples were run with the command line of the Engine, the tables inside our own process.</summary>

@@ -88,6 +88,18 @@ dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/compare
 - **One check a day.** A check once a week, and one that acts a day late, were tried on bitcoin only. They paid every wage as well.
 - **The bands** of 1% and 10% were not compared with others.
 
+## A test on 20 other coins
+
+The settings were chosen on the prices they are shown on. This test takes coins that no run and no model of this strategy has used. These rules are published before the hourly prices of the coins are downloaded, and the result will be added here whatever it is. Looked up so far are the turnover in January 2020, the last month with prices, and the price and size steps of today.
+
+- **The coins** are the 20 USDT pairs with the largest turnover on Binance's spot market in January 2020, the month before the first treasury. The 14 coins of the first model are left out, and so are pairs of dollars or euros and leveraged tokens. `tables/volume-2020-01.csv` ranks all 96 pairs of that month. The 20 are BCH, ETC, EOS, DASH, TRX, ZEC, XLM, BTT, ATOM, VET, XMR, NEO, ONT, XTZ, WIN, QTUM, IOST, IOTA, FET and BAT.
+- **Coins that Binance has removed since stay in:** BTT (last prices in January 2022), XMR (February 2024) and EOS (May 2025). Such a treasury sells its coin at the last price, and the money must cover the wages still to come.
+- **Nothing is changed.** The strategy and `backtest.json` are the ones of the tables above: 150,000 USDT, twelve wages of 10,000 USDT, and a treasury for every month from February 2020 to December 2025 on whose first day the coin was traded.
+- **What counts** is how many treasuries cannot pay a wage in full: without the guard, with it, and with all wages in dollars on the first day. The test runs once. A run that fails is reported as well.
+- **What is expected:** with the guard a wage is missed only where the coin loses more than half of its value from one check to the next, or where its market is too thin to sell in time. If one is missed for any other reason, the rules have a fault.
+
+The years are the same as above, and so are the crashes of the whole market. This is a test on other coins, not on another time.
+
 ## On live prices
 
 A node of the Engine can run the strategy on live prices with simulated fills. It needs no account and no key. Save this as `node.json`:
@@ -150,7 +162,7 @@ Nobody has done this yet. The list comes from the source of the Engine, release 
 - The purchase that opens a treasury can fill above the close, and so take a little more than the 150,000 USDT. With a thin coin it also takes longer than an hour, more than six days with DOGE in April 2020. The first check comes after it and sells coin for what is missing.
 - A backtest that starts with coin needs `"closePositionsAtEnd": false`. Otherwise the Engine ends it with `Stop and close could not finish with the available prices and liquidity`.
 - The Engine cuts a sale of coin from before the start to the size of what has been sold so far. The strategy sends the rest as soon as the first part has filled, so one check can have more than one order.
-- Price and size steps are those of today for all years.
+- Every coin has one price step and one size step for all years. The price step is the finest that its hourly candles show in these years, the size step the coarsest. BNB is the exception: its size step is 0.001, and was 0.01 until August 2020.
 - After a change of the coin, `start` or `end`, run the `data` command again with `--record`, which adds the checksums of the new files. A longer run without that step goes on after the last price, and does not say so.
 - After a backtest that stopped, `verify` reads the report of an earlier run, if there is one.
 - `--plugins` wants the folder of one entry. With two of them in `./plugins`, the Engine finds the module twice and stops.

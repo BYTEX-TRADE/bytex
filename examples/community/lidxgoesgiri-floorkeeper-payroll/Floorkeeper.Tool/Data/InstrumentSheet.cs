@@ -6,19 +6,21 @@ using Bytex.Core.Model.Primitives;
 
 namespace Floorkeeper.Tool.Data;
 
-/// <summary>The terms every market trades under, from the <c>instruments.csv</c> of an entry.</summary>
+/// <summary>The terms every market trades under, from the <c>instruments.csv</c> of an entry or another sheet like it.</summary>
 internal static class InstrumentSheet
 {
     public const string FileName = "instruments.csv";
 
     private const string _header = "symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee";
+    private const string _toColumn = ",to";
 
-    public static IReadOnlyList<InstrumentRow> Read(string folder)
+    public static IReadOnlyList<InstrumentRow> Read(string path)
     {
-        string path = $"{folder}/{FileName}";
+        // A sheet with a coin that has left the venue has one more column.
+        string to = File.ReadLines(path).FirstOrDefault() == _header + _toColumn ? _toColumn : "";
         try
         {
-            return [.. CsvFile.Read(path, _header).Select(Parse)];
+            return [.. CsvFile.Read(path, _header + to).Select(Parse)];
         }
         catch (FormatException error)
         {
@@ -37,7 +39,8 @@ internal static class InstrumentSheet
                 "spot" => false,
                 _ => throw new FormatException($"the market is spot or perp, not '{row[1]}'."),
             },
-            From = DateOnly.ParseExact(row[2], "yyyy-MM", CultureInfo.InvariantCulture),
+            From = Month(row[2]),
+            To = row.Length > 9 && row[9].Length > 0 ? Month(row[9]) : null,
             PriceStep = Number(row[3]),
             SizeStep = Number(row[4]),
             MarginInit = Number(row[5]),
@@ -49,6 +52,8 @@ internal static class InstrumentSheet
             ? parsed
             : throw new FormatException($"{parsed.Symbol} must be quoted in USDT and have steps above 0.");
     }
+
+    private static DateOnly Month(string text) => DateOnly.ParseExact(text, "yyyy-MM", CultureInfo.InvariantCulture);
 
     private static decimal Number(string text) => decimal.Parse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
 }
@@ -62,6 +67,9 @@ internal sealed record InstrumentRow
 
     /// <summary>The first month the tables use: the first whole month in which every market the entry needs has prices.</summary>
     public required DateOnly From { get; init; }
+
+    /// <summary>The last month with prices, if the coin has left the venue.</summary>
+    public DateOnly? To { get; init; }
 
     public required decimal PriceStep { get; init; }
 

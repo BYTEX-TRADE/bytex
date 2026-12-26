@@ -244,12 +244,27 @@ public sealed class PayrollGuardTests
     [Fact]
     public async Task A_table_counts_the_dollars_of_the_account_and_not_the_coin()
     {
-        // Two months at one price: 25,000 less the wages of 20,000, and less 0.1% of the 24,750 that were bought and then sold.
+        // Two months at one price: 25,000 less the wages of 20,000, and less 0.1% of the 24,750 that were bought and then sold. With the
+        // wages the drawdown is 80.20%, without them it is what the fees took: 49.50 of 25,000.
         using SyntheticMarket market = new() { ArchiveName = "table-BTCUSDT" };
 
         Assert.Equal(
-            ["BTC,2025-10,guard,,,4950.50,4,0,2,0,0.00,-20000.00,80.20,,", "BTC,2025-10,none,,,4950.50,4,0,2,0,0.00,-20000.00,80.20,,"],
+            ["BTC,2025-10,guard,,,4950.50,4,0,2,0,0.00,-20000.00,80.20,0.20,,", "BTC,2025-10,none,,,4950.50,4,0,2,0,0.00,-20000.00,80.20,0.20,,"],
             await TableAsync(market));
+    }
+
+    [Fact]
+    public async Task A_table_measures_the_drawdown_from_the_highest_peak_with_the_paid_wages_in_it()
+    {
+        // Without the guard 0.2475 BTC are bought and 0.09995 sold for the first wage. A week after that payday the price doubles for a day.
+        // Then the other 0.14755 BTC are worth 29,510, 210.255 dollars are left and 10,000 have been paid: 39,720.255. After that the price
+        // is 100,000 again, and all that is missing of the 25,000 in the end is 49.50 for fees.
+        using SyntheticMarket market = new() { ArchiveName = "table-BTCUSDT" };
+
+        string[] without = (await TableAsync(market, [.. Hours(38 * 24, 100_000m), .. Hours(24, 200_000m), .. Hours(22 * 24, 100_000m)]))[1].Split(',');
+
+        // 14,769.755 of 39,720.255.
+        Assert.Equal(("none", "37.18"), (without[2], without[13]));
     }
 
     [Fact]
@@ -264,13 +279,42 @@ public sealed class PayrollGuardTests
         Assert.Equal([["guard", ""], ["none", "2025-11-01T00:00:00Z"]], rows.Select(row => new[] { row[2], row[4] }));
     }
 
-    /// <summary>The rows for October and November 2025, at a price of 100,000.</summary>
-    private static async Task<string[]> TableAsync(SyntheticMarket market)
+    [Fact]
+    public async Task A_coin_that_leaves_the_venue_is_sold_at_its_last_price_and_has_to_cover_the_wages_still_due()
     {
-        await market.WriteAsync("2025-10-01T01:00:00Z", Hours(61 * 24, 100_000m));
-        await File.WriteAllTextAsync($"{market.Root}/instruments.csv", """
-            symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001
+        // The price falls to 55,000 on 10 November, and from the 15th on there is none. Without the guard the treasury of October has 0.14755
+        // BTC and 210.255 dollars then. They bring 8,317.39 for the last wage. A treasury can also be opened in the month in which its coin
+        // leaves, and in none after it.
+        using SyntheticMarket market = new() { ArchiveName = "table-BTCUSDT" };
+        decimal[] prices = [.. Hours(40 * 24, 100_000m), .. Hours(5 * 24, 55_000m)];
+
+        string[][] rows = [.. (await TableAsync(market, prices, lastMonth: "2025-11", to: "2025-12")).Select(row => row.Split(','))];
+
+        Assert.Equal(["2025-10 guard", "2025-10 none", "2025-11 guard", "2025-11 none"], rows.Select(row => $"{row[1]} {row[2]}"));
+        Assert.All(rows, row => Assert.Equal(("-20000.00", ""), (row[11], row[^1])));
+        Assert.Equal(("2025-12-01T00:00:00Z", "-1682.61"), (rows[1][4], rows[1][5]));
+        Assert.Equal("", rows[0][4]);
+    }
+
+    [Fact]
+    public async Task A_table_does_not_take_the_end_of_a_short_archive_for_the_last_price_of_a_coin()
+    {
+        // The coin leaves in December, and the archive was made for a table that did not need that month.
+        using SyntheticMarket market = new() { ArchiveName = "table-BTCUSDT" };
+
+        string[] rows = await TableAsync(market, Hours(45 * 24, 100_000m), lastMonth: "2025-12", to: "2025-11", code: 2);
+
+        Assert.Equal(4, rows.Length);
+        Assert.All(rows, row => Assert.EndsWith(",data", row, StringComparison.Ordinal));
+    }
+
+    /// <summary>The rows from October 2025 on, at a price of 100,000 unless there are others.</summary>
+    private static async Task<string[]> TableAsync(SyntheticMarket market, decimal[]? prices = null, string? lastMonth = null, string to = "2025-10", int code = 0)
+    {
+        await market.WriteAsync("2025-10-01T01:00:00Z", prices ?? Hours(61 * 24, 100_000m));
+        await File.WriteAllTextAsync($"{market.Root}/instruments.csv", $"""
+            symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee{(lastMonth is null ? "" : ",to")}
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001{(lastMonth is null ? "" : $",{lastMonth}")}
             """);
         await File.WriteAllTextAsync($"{market.Root}/backtest.json", Config(market).Replace(
             "\"closePositionsAtEnd\"",
@@ -279,9 +323,8 @@ public sealed class PayrollGuardTests
         using StringWriter errors = new();
         CommandLine tool = new() { Out = TextWriter.Null, Errors = errors };
 
-        int code = await tool.RunAsync(["table", "--config", $"{market.Root}/backtest.json", "--to", "2025-10", "--out", $"{market.Root}/payrolls.csv"]);
-
-        Assert.Equal((0, ""), (code, errors.ToString()));
+        Assert.Equal(code, await tool.RunAsync(["table", "--config", $"{market.Root}/backtest.json", "--to", to, "--out", $"{market.Root}/payrolls.csv"]));
+        Assert.Equal(code == 0, errors.ToString().Length == 0);
         return (await File.ReadAllLinesAsync($"{market.Root}/payrolls.csv"))[1..];
     }
 

@@ -6,11 +6,15 @@ namespace Floorkeeper.Tests.Entry;
 /// <summary>What a page shows of the rows of a table.</summary>
 internal static class RunRows
 {
-    private static readonly string[] _header = RunTable.Header.Split(',');
+    private static readonly string[] _header = RunTable.Header(isCash: true).Split(',');
 
     public static decimal Money(string[] row) => Number(row[Array.IndexOf(_header, "ending_balance")]);
 
+    /// <summary>As the Engine reports it, with every charge as a loss.</summary>
     public static decimal Drawdown(string[] row) => Number(row[Array.IndexOf(_header, "max_drawdown_percent")]);
+
+    /// <summary>Without the wages, which only the table of a cash account has.</summary>
+    public static decimal DrawdownWithoutWages(string[] row) => Number(row[Array.IndexOf(_header, "drawdown_without_charges_percent")]);
 
     /// <summary>The value in the middle, or halfway between the two in the middle.</summary>
     public static decimal Middle(IEnumerable<decimal> values)
