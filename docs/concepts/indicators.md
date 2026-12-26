@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period = 10, fastPeriod = 2, slowPeriod = 30)` | `Value`, `EfficiencyRatio` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -58,6 +59,26 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### KAMA: the seed and the efficiency ratio
+
+`KaufmanAdaptiveMovingAverage` (factory key `KAMA`, parameters `period` = 10, `fast` = 2,
+`slow` = 30 and the optional `priceType`) adapts its smoothing to how much of the
+lookback window's travel was progress. The **efficiency ratio** is the absolute net change
+over `period` bars divided by the sum of the absolute bar-to-bar changes over the same
+`period` changes: 1 when price travelled one way the whole time, 0 when it ended where it
+began or never moved at all (a zero-length price path has efficiency 0). It interpolates
+between the two EMA constants, `fastConstant = 2 / (fast + 1)` and
+`slowConstant = 2 / (slow + 1)`, the interpolation is **squared** into the smoothing
+constant, and each step moves that share of the gap between the previous value and the new
+price: `KAMA = previous + smoothing * (price - previous)`.
+
+The first value is the **mean of the first `period` inputs** (the seed) and the indicator
+becomes initialized on that input; `EfficiencyRatio` reads 0 there because the ratio needs
+`period` changes, so it has its first real reading on the next input - the first adaptive
+step. With `period = 2`, `fast = 2`, `slow = 3`, prices `10, 10, 14` seed at 10 and step
+with efficiency 1 to `10 + 16/9`; a fresh instance given `10, 12, 10` seeds at 11 and, with
+efficiency 0, goes to 10.75.
 
 ### Indicators that refuse what they cannot measure
 
