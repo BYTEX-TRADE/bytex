@@ -298,3 +298,69 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Williams %R over <c>period</c> bars (default 14):
+/// -100 * (highest high - close) / (highest high - lowest low), in [-100, 0].
+/// A close at the highest high reads 0; a close at the lowest low reads -100.
+/// A flat window (highest high == lowest low) reads -50. Ready after
+/// <c>period</c> bars; before that the value stays at the neutral -50.
+/// Fed from bars, because it needs the high and low as well as the close.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    /// <summary>The neutral value, and the value of a flat window.</summary>
+    private const decimal NeutralValue = -50m;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    public WilliamsPercentR(int period = 14)
+        : base("WILLR")
+    {
+        Period = period;
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        Value = NeutralValue;
+    }
+
+    public int Period { get; }
+
+    /// <summary>The Williams %R value, in [-100, 0].</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        _highs.Add(bar.High.Value);
+        _lows.Add(bar.Low.Value);
+        HasInputs = true;
+        if (!_highs.IsFull)
+        {
+            return;
+        }
+
+        var range = _highs.Max - _lows.Min;
+        Value = range == 0m
+            ? NeutralValue
+            : -Scales.Percent * (_highs.Max - bar.Close.Value) / range;
+        IsInitialized = true;
+    }
+
+    public override void Update(TradeTick tick)
+    {
+        // Bars only, as with Stochastics: a tick carries no bar high or low.
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        // Bars only, as with Stochastics: a raw value carries no high or low.
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = NeutralValue;
+    }
+}
