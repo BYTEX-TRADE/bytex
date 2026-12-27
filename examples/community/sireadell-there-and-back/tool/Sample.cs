@@ -17,7 +17,7 @@ public static class Sample
     public static int Run(Dictionary<string, string> options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        MarketArchive catalog = new(Program.Need(options, "catalog"));
+        MarketArchive catalog = Binance.NewCatalog(Program.Need(options, "catalog"));
         int days = Program.Number(options, "days", 800);
         DayCandle[][] all = Data(days, Program.Number(options, "seed", 1));
         for (int i = 0; i < all.Length; i++)

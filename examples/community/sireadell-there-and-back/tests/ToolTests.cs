@@ -102,6 +102,22 @@ public sealed class ToolTests
     public void Some_names_are_not_coins(string code, bool excluded) => Assert.Equal(excluded, Ranking.Excluded(code) is not null);
 
     [Fact]
+    public void A_catalog_is_never_written_twice()
+    {
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            Dictionary<string, string> options = new() { ["catalog"] = Path.Combine(folder, "catalog"), ["days"] = "5" };
+            Assert.Equal(0, Sample.Run(options));
+            Assert.Throws<InvalidOperationException>(() => Sample.Run(options));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Shuffled_days_end_at_the_same_prices()
     {
         Market market = Run.Table([.. Sample.Data(300, 4).Select(c => c.ToArray())]);

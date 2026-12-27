@@ -1,0 +1,5 @@
+PASS fills: 84 by the Engine, 84 by the replay, all the same day, coin, amount and price
+PASS account value: 1066 of 1066 days compared, largest gap 0.00000000 USDT
+orders not filled in full: 0; cut to a tenth of the day's volume: 0
+final value 100167.51 USDT, return 0.17 %, a year 0.06 %, max drawdown 38.80 %, ln return / drawdown 0.00
+rebalances 8, fills 84, costs 190.07 USDT, coins 50.7 % of the account on average, largest coin 15.7 %

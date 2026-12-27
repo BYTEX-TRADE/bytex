@@ -34,7 +34,7 @@ public static class Binance
         }
 
         string[] follow = options.GetValueOrDefault("follow", "").Split('=');
-        MarketArchive catalog = new(Program.Need(options, "catalog"));
+        MarketArchive catalog = NewCatalog(Program.Need(options, "catalog"));
         using Archive archive = new(Program.Need(options, "out"), options.GetValueOrDefault("base"));
         SortedDictionary<int, (DayCandle[] Candles, string Note, List<MonthFile> Files)> read = [];
         Lock guard = new();
@@ -80,6 +80,11 @@ public static class Binance
         Program.Print($"{manifest.Count} monthly files match Binance's SHA-256, list fingerprint {Print(manifest)}; catalog written to {catalog.RootPath}");
         return 0;
     }
+
+    /// <summary>A catalog that is not there yet. Writing into an old one would add every candle a second time.</summary>
+    public static MarketArchive NewCatalog(string path) => Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any()
+        ? throw new InvalidOperationException($"{path} already holds a catalog. Delete it first, or name another folder.")
+        : new MarketArchive(path);
 
     private static async Task<List<MonthFile>> Files(Archive archive, string code, DateOnly from, DateOnly to)
     {

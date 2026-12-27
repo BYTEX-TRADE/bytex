@@ -1,0 +1,26 @@
+PASS fills: 124 by the Engine, 124 by the replay, all the same day, coin, amount and price
+PASS account value: 800 of 800 days compared, largest gap 0.00000003 USDT
+orders not filled in full: 0; cut to a tenth of the day's volume: 0
+PASS harvest at every close: never below zero (smallest 0.0000 %)
+PASS account >= opening balance x average root x 1.01 ^ rebalances, less the opening cost: on every day (closest 0.0096 % above)
+smallest amount banked by a rebalance, after its cost: 1.003 %
+PASS floor = value of liquidity pools without fees, one for each of the coins (10): on every day (largest gap 0.0000000000 USDT)
+the pools end at 85854.32 USDT; traders who bring them to the market once a day would have earned 12251.65 USDT from them
+final value 98369.42 USDT, return -1.63 %, a year -0.75 %, max drawdown 28.72 %, ln return / drawdown -0.06
+rebalances 12, fills 124, costs 189.87 USDT, coins 50.1 % of the account on average, largest coin 9.2 %
+logarithms: account -0.0164 = floor -0.1525 (x 0.859) + harvest 0.1380 - costs 0.0019, off by 8.2E-16
+coin     first price    last price  times   root
+AAA         2.831933      2.181155  0.770  0.878
+BBB         5.848415      5.598325  0.957  0.978
+CCC         9.016436      4.236843  0.470  0.685
+DDD        11.899109      6.079913  0.511  0.715
+EEE        14.576065      8.535932  0.586  0.765  market ended
+FFF        17.367827     10.218664  0.588  0.767
+GGG        21.367054     21.908461  1.025  1.013
+HHH        22.636145     23.868599  1.054  1.027
+III        26.736724     15.905275  0.595  0.771
+JJJ        28.110829     27.334002  0.972  0.986
+year  return %  max drawdown %  rebalances  floor %
+2020     11.83           21.77           7     3.63
+2021    -13.42           18.81           5   -18.28
+2022      1.60            4.07           0     1.39

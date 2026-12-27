@@ -1,14 +1,19 @@
 # There and back
 
-**Status: rules, code and pass marks. Nothing dated 2024 or later has been downloaded for this strategy yet. The results of
-2024 to November 2026 will be added below in a later commit, whatever they are.**
+**Result: from January 2024 to November 2026 the account made +1.9 % after costs, with a maximum drawdown of 37.5 %. The same
+basket, bought once and left alone, lost 9.7 % and fell 45.3 %. Seven of eight pass marks were met. Bitcoin alone made +40.8 %.**
 
 Hold half in dollars and half in ten coins. When prices travel and come back, the account comes back with more money, and
 this page proves how much: at least 1 % after costs for every time it rebalanced. Nothing is forecast.
 
 **What it is not.** The proved floor moves with prices. It is not a floor in dollars: when all coins fall, the floor falls
-too, and a steady fall loses money. When coins only rise, holding them earns more. And the moments at which it trades have
-no edge: in 2020 to 2023, trading on random days did as well.
+too, and a steady fall loses money. In these three years the floor lost 16.3 % and 16 rebalances made up for it, no more.
+That is about what idle dollars would have given, with a deep fall on the way. When coins only rise, holding them earns more.
+And the moments at which it trades have no edge: trading on random days did as well.
+
+**The small gain hangs on one coin.** MATIC's market ended in September 2024. The main run keeps it at its last price. Followed
+into its successor POL, as a holder would have had it, the account ends at **-1.3 %**, and with MATIC worth nothing at **-1.8 %**. In
+both cases the untouched basket is still about ten points behind (-11.2 % and -11.6 %).
 
 `10 coins against USDT` on Binance spot, daily candles, no loan, no short.
 
@@ -95,12 +100,14 @@ version follows it into POL.
 
 ## How it is judged
 
-**2020 to 2023 was used to design the rule.** Eighteen groups of variants were tried on it. The three numbers of the rule
+**2020 to 2023 was used to design the rule.** Every variant tried on it is in `evidence/trials.md`. The three numbers of the rule
 (half, square root, 1 %) were the first ones tried, but the form of the rule was chosen after seeing others, mainly for
 its smaller drawdown.
 
-**2024 to November 2026 is the test.** The rules, the code, the run files and these marks were pushed before any file of that
-period was downloaded for this strategy.
+**2024 to November 2026 was run once, after the rules were pushed.** The rules, the code, the run files and these marks are in
+[commit 2528592](https://github.com/Sireadell/bytex/tree/25285927dba44725cb5b888bfb1a8df3f3bf2cf5/examples/community/sireadell-there-and-back),
+pushed before any file of that period was downloaded for this strategy. Nothing in them was changed afterwards. One fault in
+the tool was repaired later, see `CHANGES.md`.
 
 Known beforehand: I have used prices of several of these coins up to 2026 in earlier entries, with other rules. And I had
 read #3385 by duongnq2798. It reports that rebalancing its 12 coins earned less than holding them in both of its periods, and
@@ -113,19 +120,20 @@ that from 2024 to November 2026 the coins it held lost 41.8 % while BTC gained 4
 
 "Untouched" is the same first purchase, never traded again.
 
-| Mark | Passes when | 2020 to 2023 |
-| --- | --- | ---: |
-| 1 | maximum drawdown at most 60 % | 49.9 % |
-| 2 | maximum drawdown below the untouched basket's | 49.9 against 78.2 % |
-| 3 | ln return / drawdown above the untouched basket's. If both lost money, a higher final value | 3.66 against 2.62 |
-| 4 | random baskets: higher final value than untouched in at least 55 % | 62.0 % |
-| 5 | random baskets: lower drawdown than untouched in at least 70 % | 100 % |
-| 6 | without the coin that rose most, a higher final value than untouched | +370 against +364 % |
-| 7 | costs at most 3 % of the harvest | 0.9 % |
-| 8 | ends above its start | yes |
+| Mark | Passes when | 2020 to 2023 | **2024 to November 2026** |
+| --- | --- | ---: | --- |
+| 1 | maximum drawdown at most 60 % | 49.9 % | met: 37.5 % |
+| 2 | maximum drawdown below the untouched basket's | 49.9 against 78.2 % | met: 37.5 against 45.3 % |
+| 3 | ln return / drawdown above the untouched basket's. If both lost money, a higher final value | 3.66 against 2.62 | met: 0.05 against -0.22 |
+| 4 | random baskets: higher final value than untouched in at least 55 % | 62.0 % | met: 73.2 % |
+| 5 | random baskets: lower drawdown than untouched in at least 70 % | 100 % | **not met: 63.0 %** |
+| 6 | without the coin that rose most, a higher final value than untouched | +370 against +364 % | met: -4.6 against -15.1 %, without BNB |
+| 7 | costs at most 3 % of the harvest | 0.9 % | met: 1.2 % |
+| 8 | ends above its start | yes | met: +1.9 %. **Not with MATIC followed into POL (-1.3 %) or worth nothing (-1.8 %)** |
 
-Marks 2, 4 and 8 are the most likely to fail: every development window contained the boom of 2021. The proof is checked
-too, but it is no evidence for the strategy, since it cannot fail unless the code is wrong.
+Before the run I named marks 2, 4 and 8 as the most likely to fail. It was 5: in a long fall the rule keeps buying back to
+half, and so it often falls as far as the untouched basket. The proof is checked too, but it is no evidence for the
+strategy, since it cannot fail unless the code is wrong.
 
 Controls: untouched, only dollars against coins (`drift`), equal shares (`equal`), every 30 days (`monthly`), Bitcoin alone under
 the same rule (`btc`) and held, 100 runs on random days, 200 with the days in random order, the untouched basket at the same average part
@@ -133,18 +141,86 @@ in coins, costs of 2 and 5 times, 5 and 20 coins, and each coin left out once.
 
 ## Results
 
-Not run yet.
+### The test, 1 January 2024 to 30 November 2026
 
-### 2020 to 2023, the years of the design
+BTC ETH SOL XRP BNB AVAX DOGE LINK MATIC ARB, 100,000 USDT, after costs.
 
-By the Engine, list of 1 January 2020 (BTC ETH BNB XRP EOS LTC TRX LINK MATIC VET):
-
-| | Return | Maximum drawdown |
+| Run | Return | Maximum drawdown |
 | --- | ---: | ---: |
-| **There and back** | **+520.5 %** | **49.9 %** |
-| Untouched | +674.6 % | 78.2 % |
-| BTC, bought and held | +486.8 % | 76.6 % |
-| The same number of rebalances on random days, median of 100 | +530.5 % | |
+| **There and back** | **+1.91 %** | **37.50 %** |
+| Untouched | -9.68 % | 45.32 % |
+| Untouched, with the same average part in coins (known only at the end) | -8.58 % | 42.03 % |
+| Only dollars against coins | +0.17 % | 38.80 % |
+| Equal shares | +0.79 % | 38.86 % |
+| Every 30 days | +2.11 % | 37.75 % |
+| The same number of rebalances on random days, median of 100 | +2.69 % | |
+| Bitcoin and dollars under the same rule | +24.57 % | 30.53 % |
+| Bitcoin, bought and held | +40.77 % | 52.97 % |
+
+The rule beat 45 of the 100 runs on random days. **When it trades does not matter. That it goes back to half does.** Any of
+the ways to rebalance ended 10 to 12 points above not doing it. The better result with Bitcoin alone comes from Bitcoin.
+
+Where the money came from, in logarithms: floor -0.178 + harvest 0.200 - costs 0.002 = account 0.019. 16 rebalances, 155 fills,
+267 USDT of costs. The least that a rebalance banked was 1.038 %.
+
+| Year | There and back | Drawdown | Untouched | Drawdown | Floor | Rebalances |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2024 | +39.4 % | 25.2 % | +39.0 % | 26.6 % | +27.1 % | 7 |
+| 2025 | -10.7 % | 26.3 % | -16.2 % | 33.1 % | -16.0 % | 5 |
+| 2026 | -18.2 % | 25.1 % | -22.5 % | 29.5 % | -21.6 % | 4 |
+
+The ten liquidity pools without fees would have ended at 83,667 USDT, the floor. Traders who bring them to the market once a day
+would have earned 21,572 USDT from them.
+
+### 500 random baskets, same days
+
+| | There and back | Untouched |
+| --- | ---: | ---: |
+| Median return | -17.1 % | -22.2 % |
+| Median maximum drawdown | 48.7 % | 50.2 % |
+| Ended above its start | 13.2 % | 1.8 % |
+
+The rule ended higher in 73.2 % of them, and **lost money in 86.8 %**. Five of the forty
+markets ended on the way (MATIC, RNDR, BAKE, LOOM, FTM). With those coins worth nothing it ended higher in 59.0 % and fell less in only 49.0 %, so mark 5 would have failed by more. The baskets share
+coins and days, so they are nearly one bet and not 500.
+
+### Other versions
+
+| Run | There and back | Drawdown | Untouched | Drawdown |
+| --- | ---: | ---: | ---: | ---: |
+| MATIC followed into POL | -1.26 % | 39.56 % | -11.24 % | 46.82 % |
+| MATIC worth nothing | -1.80 % | 39.13 % | -11.63 % | 45.87 % |
+| Costs of 2 times | +1.67 % | 37.53 % | | |
+| Costs of 5 times | +0.97 % | 37.61 % | | |
+| 5 coins | +29.52 % | 35.70 % | +11.56 % | 47.79 % |
+| 20 coins | -20.55 % | 45.73 % | -24.83 % | 46.65 % |
+
+Without one coin, each in turn, it returns between -4.6 % (no BNB) and +11.5 % (no AVAX). The untouched basket
+returns 9 to 18 points less each time.
+
+With the days in random order and the same last prices, 200 times, the median is +1.0 %. The real order is above 123 of them.
+Most of the harvest comes from how much prices move, and not from a pattern in when.
+
+### From 2020, with the years of the design in it
+
+List of 1 January 2020: BTC ETH BNB XRP EOS LTC TRX LINK MATIC VET.
+
+| | 2020 to 2023 | Drawdown | 2020 to November 2026 | Drawdown |
+| --- | ---: | ---: | ---: | ---: |
+| **There and back** | **+520.5 %** | **49.9 %** | **+576.5 %** | **49.9 %** |
+| Untouched | +674.6 % | 78.2 % | +567.1 % | 78.2 % |
+| BTC, bought and held | +486.8 % | 76.6 % | +727.3 % | 76.6 % |
+| With EOS and MATIC worth nothing after their end | | | +524.2 % | 49.9 % |
+| Untouched, the same | | | +428.1 % | 78.2 % |
+
+In the boom of 2021 it made +234 %, the untouched basket +651 %.
+
+## Checked apart from the Engine
+
+`check` works each run out again from the candles and the settings, without the strategy's code or the Engine's accounts. In
+the submitted run all 155 fills are the same and the account is the same on all 1,066 days, with no gap in eight decimals. The
+same holds for the 20 other real-data runs in `evidence/results/`. The random baskets run in that replay, and it equals the Engine on the first
+ten of them. The floor equals the value of the ten pools on every day.
 
 ## Reproduce
 
@@ -161,6 +237,9 @@ dotnet run --project examples/community/sireadell-there-and-back/tool -c Release
 # the submitted run and the untouched basket
 dotnet run --project src/Bytex.Cli -c Release -- --plugins ./data/there-and-back/plugins backtest --config examples/community/sireadell-there-and-back/backtest.json --output ./reports
 dotnet run --project src/Bytex.Cli -c Release -- --plugins ./data/there-and-back/plugins backtest --config examples/community/sireadell-there-and-back/evidence/untouched.json --output ./reports
+
+# the result: fills, and the account's profit in USDT (totalPnl). endingBalance counts only the dollars, not the coins
+# expected: 155 fills, totalPnl 1907.99846666, maxDrawdownPercent 37.50
 
 # the replay, the random baskets, the marks, the controls
 dotnet run --project examples/community/sireadell-there-and-back/tool -c Release -- check --config examples/community/sireadell-there-and-back/backtest.json --result reports/sireadell-there-and-back/result.json --catalog ./data/there-and-back/catalog-2024
@@ -193,6 +272,20 @@ dotnet run --project src/Bytex.Cli -c Release -- --plugins ./data/there-and-back
 dotnet run --project examples/community/sireadell-there-and-back/tool -c Release -- check --config examples/community/sireadell-there-and-back/evidence/offline.json --result reports/sireadell-there-and-back-offline/result.json --catalog ./data/there-and-back/offline
 ```
 
+## Limits
+
+- One market and less than three years of test, 16 rebalances. A few points in either direction are luck: moving the
+  same trades to random days gives between -2.7 % and +11.8 % in nine cases of ten.
+- The list holds what was large on the first day. Nothing was left out for what happened later, but the list never
+  changes, so a coin that fades stays to the end.
+- No announcement of a market's end is in the data. The main runs value such a coin at its last price, which is kind. The
+  versions above show what that is worth.
+- Slippage is a flat 0.05 %. For 100,000 USDT in these coins no order came near a tenth of a day's volume. For a much
+  larger account it would.
+- Lot sizes are the finest that each coin's own files show, since the archive keeps no list of past ones.
+- USDT is taken to be a dollar, and the half that is idle earns nothing. An exchange can fail with all of it.
+- A 37 % drawdown is large for an account that is half dollars.
+
 ## Where it comes from
 
 That rebalancing earns from swings is old: Claude Shannon showed it with half cash and half a stock, a story told by William
@@ -201,3 +294,22 @@ Soumik Pal and Ting-Kam Leonard Wong gave the version in steps in *The geometry 
 pools is from Jason Milionis, Ciamac Moallemi, Tim Roughgarden and Anthony Lee Zhang, *Automated Market Making and
 Loss-Versus-Rebalancing* (2022). What is added here is the rule that trades only when a stated harvest is in hand, the
 statement that follows for the whole run, and a check of both on every day.
+
+Nearest here is #3385, which asks whether rebalancing earns a premium on coins sized by volatility, and finds none. This entry
+uses no volatility and no trend, keeps one list, and starts from the proof. In its test period rebalancing did better
+than holding, and on the list of 2020 it did worse in the design years, so the two do not contradict each other.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `strategy/Basket.cs` | the rule and the floor, in decimal, without an exchange |
+| `strategy/BasketStrategy.cs` | candles in, orders out, save and restart |
+| `tool/` | importer, ranking, replay, pools, random baskets, controls, marks, made-up data |
+| `tests/` | 47 tests: the example above by hand, the proof on extreme prices, the pools, runs through the Engine, markets that end, restarts |
+| `backtest.json`, `result.json` | the submitted run |
+| `evidence/*.json` | the run files of all other versions |
+| `evidence/ranking-*.csv`, `symbols.txt` | the coin lists, with the SHA-256 of the files behind them |
+| `evidence/trials.md` | every variant tried while designing the rule |
+| `evidence/results/` | the output of every run, the marks, the baskets, and a fingerprint of every data series |
+| `CHANGES.md` | what changed, and when |

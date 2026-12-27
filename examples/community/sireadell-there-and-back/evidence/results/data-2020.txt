@@ -1,0 +1,11 @@
+BTC    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint 5d845e34565e83da
+ETH    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint 03ac1fbfae306c65
+BNB    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint f1476490869a1bd1
+XRP    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint 6859617f9e513264
+EOS    1974 daily candles, 2019-12-31 to 2025-05-26 (market ended), fingerprint c24a1f1be38f3ef7
+LTC    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint fd8a55bb3978d977
+TRX    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint 86a31f1d859b6b12
+LINK   2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint 33a2deec01fa85e3
+MATIC  1716 daily candles, 2019-12-31 to 2024-09-10 (market ended), fingerprint 3723eb8df181f268
+VET    2527 daily candles, 2019-12-31 to 2026-11-30, fingerprint 78647d9f214fd518
+796 monthly files match Binance's SHA-256, list fingerprint f7b607d626fad0f1; catalog written to ./data/there-and-back/catalog-2020

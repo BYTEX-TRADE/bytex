@@ -1,0 +1,17 @@
+the rule                           return   576.54 %  max drawdown  49.91 %  ln return / drawdown   3.83
+untouched                          return   567.09 %  max drawdown  78.21 %  ln return / drawdown   2.43
+BTC, bought and held               return   727.26 %  max drawdown  76.63 %  ln return / drawdown   2.76
+held, same average part in coins   return    94.44 %  max drawdown  60.57 %  ln return / drawdown   1.10
+60 rebalances on random days: 100 runs, return 466.73 % / 558.99 % / 860.50 % at the 5th, 50th and 95th percentile; the rule is above 55 of them
+days in random order, same last prices: 200 runs, return 451.92 % / 502.91 % / 563.40 % at the 5th, 50th and 95th percentile; the rule is above 195 of them
+without one coin          rule %  drawdown %  untouched %  drawdown %
+  BTC                     592.04       50.18       589.67       78.77
+  ETH                     575.49       49.71       564.08       78.75
+  BNB                     512.59       51.09       411.15       80.34
+  XRP                     587.38       49.98       608.53       78.61
+  EOS                     640.25       49.78       633.99       78.46
+  LTC                     627.21       49.82       629.76       78.54
+  TRX                     508.72       51.64       513.37       79.41
+  LINK                    578.85       49.28       606.73       78.60
+  MATIC                   488.32       48.35       482.93       75.83
+  VET                     615.89       48.07       630.73       78.52
