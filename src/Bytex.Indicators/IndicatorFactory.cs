@@ -36,6 +36,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["CMO"] = p => new ChandeMomentumOscillator(Int(p, "period", ChandeMomentumOscillator.DefaultPeriod), PriceTypeOf(p)),
         ["LINREG"] = p => new LinearRegression(Int(p, "period", LinearRegression.DefaultPeriod), PriceTypeOf(p)),
         ["BOOKIMB"] = p => new BookImbalance(Int(p, "levels", BookImbalance.DefaultLevels)),
+        ["KAMA"] = p => new KaufmanAdaptiveMovingAverage(Int(p, "period", KaufmanAdaptiveMovingAverage.DefaultLookback), Int(p, "fast", KaufmanAdaptiveMovingAverage.DefaultFastPeriod), Int(p, "slow", KaufmanAdaptiveMovingAverage.DefaultSlowPeriod), PriceTypeOf(p)),
     };
 
     public IReadOnlyList<string> Names => Builders.Keys.ToList();
