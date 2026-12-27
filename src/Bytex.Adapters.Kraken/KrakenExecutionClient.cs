@@ -699,12 +699,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             form["trigger_price"] = Json.Fmt(trigger.Value);
         }
 
+        ct.ThrowIfCancellationRequested();
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             await _http.PostSignedAsync(KrakenSpot.AmendOrderPath, form, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is KrakenApiException or VenueHttpException or HttpRequestException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             GenerateOrderModifyRejected(
                 strategyId,
