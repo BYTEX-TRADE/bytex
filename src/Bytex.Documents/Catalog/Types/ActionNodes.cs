@@ -700,6 +700,8 @@ internal static class ActionNodes
         private PositionId? _managed;
         private int _filled;
         private bool _pendingPlaced;
+        private bool _resumed;
+        private UnixNanos _resumedAt;
         private readonly Dictionary<ClientOrderId, decimal> _prices = new();
 
         public DcaNode(NodeBuildContext ctx)
@@ -717,7 +719,8 @@ internal static class ActionNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (_managed is { } id && e is PositionClosed closed && closed.PositionId == id)
+            if (_managed is { } id && e is PositionClosed closed
+                && (closed.PositionId == id || (_resumed && closed.MarketKey == Ctx.MarketKey && closed.TsOpened <= _resumedAt)))
             {
                 // A stop can close the position before another rung trades on the same price update.
                 Cancel("the position closed");
@@ -774,6 +777,30 @@ internal static class ActionNodes
                     _rungs.Add(tracked);
                 }
             }
+
+            _resumed = _managed is not null;
+            _resumedAt = Services.Clock.Timestamp;
+        }
+
+        /// <summary>
+        /// The node was managing a position when the process stopped. Venue reconciliation may rebuild that same open
+        /// position under a new id; adopt it when it predates the restart so resting safety rungs survive recovery.
+        /// </summary>
+        private void Resume(Instrument instrument)
+        {
+            _resumed = false;
+            if (_managed is null)
+            {
+                return;
+            }
+
+            IReadOnlyList<Position> open = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId);
+            Position? reconciled = open.FirstOrDefault(p => p.Id == _managed)
+                ?? open.FirstOrDefault(p => p.TsOpened <= _resumedAt);
+            if (reconciled is not null)
+            {
+                _managed = reconciled.Id;
+            }
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -786,6 +813,11 @@ internal static class ActionNodes
                 {
                     _filled++;
                 }
+            }
+
+            if (_resumed)
+            {
+                Resume(instrument);
             }
 
             Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId).FirstOrDefault();
@@ -920,6 +952,7 @@ internal static class ActionNodes
 
             _rungs.Clear();
             _managed = null;
+            _resumed = false;
             _prices.Clear();
             if (cancelled > 0)
             {
