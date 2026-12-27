@@ -10,7 +10,7 @@
       "factory": "OKX",
       "clientId": "OKX",
       "config": {
-        "instrumentType": "Spot",
+        "instrumentType": "spot",
         "instrumentProvider": {
           "loadIds": [
             "bx-market:v2/OKX/BTC-USDT"
