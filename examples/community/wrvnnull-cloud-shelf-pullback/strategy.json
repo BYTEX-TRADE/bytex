@@ -1,0 +1,285 @@
+{
+  "schemaVersion": "2.0",
+  "id": "wrvnnull-cloud-shelf-pullback",
+  "name": "Cloud Shelf Pullback",
+  "description": "Long-only BTCUSDT 4h spot: price above the Ichimoku cloud shelf with conversion above base, Aroon Up trend maturity above 80, RSI in the 45-62 reclaim zone after a pullback, and ADX trend-strength filter. Exit on conversion/base cross down or close back below the cloud top. 50 percent of balance, only when flat.",
+  "metadata": {
+    "tags": [
+      "ichimoku",
+      "aroon",
+      "rsi",
+      "adx",
+      "trend",
+      "pullback"
+    ],
+    "createdWith": "hand-written JSON",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending",
+    "author": "wrvnnull"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "aggregation": "hour",
+      "step": 4,
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "price",
+      "type": "data.price",
+      "params": {}
+    },
+    {
+      "id": "ich",
+      "type": "ind.ichimoku",
+      "params": {
+        "conversion": 9,
+        "base": 26,
+        "spanB": 52
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "ind.aroon",
+      "params": {
+        "period": 25
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "aboveCloud",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "convAboveBase",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "aroonStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "80"
+      }
+    },
+    {
+      "id": "rsiReclaim",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "50"
+      }
+    },
+    {
+      "id": "rsiNotChasing",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "60"
+      }
+    },
+    {
+      "id": "trendStrength",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "25"
+      }
+    },
+    {
+      "id": "entry1",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "entry",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "50"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "convCrossDown",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "belowCloud",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "exit",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "close",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ich:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "aroon:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "price:value",
+      "to": "aboveCloud:a"
+    },
+    {
+      "from": "ich:cloudTop",
+      "to": "aboveCloud:b"
+    },
+    {
+      "from": "ich:conversion",
+      "to": "convAboveBase:a"
+    },
+    {
+      "from": "ich:base",
+      "to": "convAboveBase:b"
+    },
+    {
+      "from": "aroon:up",
+      "to": "aroonStrong:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiReclaim:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotChasing:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrength:a"
+    },
+    {
+      "from": "aboveCloud:out",
+      "to": "entry1:a"
+    },
+    {
+      "from": "convAboveBase:out",
+      "to": "entry1:b"
+    },
+    {
+      "from": "aroonStrong:out",
+      "to": "entry1:c"
+    },
+    {
+      "from": "rsiReclaim:out",
+      "to": "entry1:d"
+    },
+    {
+      "from": "entry1:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiNotChasing:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendStrength:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "ich:conversion",
+      "to": "convCrossDown:value"
+    },
+    {
+      "from": "ich:base",
+      "to": "convCrossDown:reference"
+    },
+    {
+      "from": "price:value",
+      "to": "belowCloud:a"
+    },
+    {
+      "from": "ich:cloudTop",
+      "to": "belowCloud:b"
+    },
+    {
+      "from": "convCrossDown:out",
+      "to": "exit:a"
+    },
+    {
+      "from": "belowCloud:out",
+      "to": "exit:b"
+    },
+    {
+      "from": "exit:out",
+      "to": "close:trigger"
+    }
+  ]
+}
