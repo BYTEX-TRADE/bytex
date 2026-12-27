@@ -906,10 +906,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cancelOnArrival.Add(order.ClientOrderId);
         }
 
-        bool retry = e is OrderAccepted && _cancelOnArrival.Contains(order.ClientOrderId);
+        // Any answer that shows the order reached the venue settles the debt, not only an acceptance: a trade or a
+        // trigger can come first (an order that takes liquidity on arrival), and the acceptance after it is refused.
+        bool retry = (e is OrderAccepted or OrderTriggered or OrderFilled) && _cancelOnArrival.Contains(order.ClientOrderId);
         if (e is OrderFilled fill)
         {
             HandleFill(order, fill);
+            if (retry)
+            {
+                CancelOwedOnArrival(order);
+            }
+
             return;
         }
 
@@ -933,7 +940,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             CancelHeldExits(order, e.EventTime);
         }
 
-        if (retry && _cancelOnArrival.Remove(order.ClientOrderId) && order.IsOpen)
+        if (retry)
+        {
+            CancelOwedOnArrival(order);
+        }
+    }
+
+    private void CancelOwedOnArrival(Order order)
+    {
+        if (order.IsOpen && _cancelOnArrival.Remove(order.ClientOrderId))
         {
             HandleCancelOrder(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
                 order.VenueOrderId, null, Guid.NewGuid(), Clock.Timestamp));
