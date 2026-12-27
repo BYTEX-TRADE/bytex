@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "held-firm-main-eth",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/held-firm/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/held-firm/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "held-firm",
+      "payload": {
+        "documentPath": "./examples/community/sireadell-held-firm/evidence/main-eth.strategy.json",
+        "strategyId": "held-firm-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports",
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z"
+}
