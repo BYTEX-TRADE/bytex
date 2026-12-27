@@ -146,6 +146,47 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
     }
 }
 
+/// <summary>
+/// Triple exponential moving average (Mulloy, 1994): 3 * EMA(x) - 3 * EMA(EMA(x)) + EMA(EMA(EMA(x))).
+/// Like DEMA it cancels the lag of a plain EMA on a steady trend, one order further; the price is
+/// more overshoot when the trend breaks. All three EMAs follow the engine's first-value seed
+/// convention, so there is no undefined prefix, and <see cref="Indicator.IsInitialized"/> is
+/// raised once <see cref="MovingAverage.Period"/> inputs have been seen.
+/// </summary>
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        Value = 3m * _ema1.Value - 3m * _ema2.Value + _ema3.Value;
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+    }
+}
+
 public sealed class HullMovingAverage : MovingAverage
 {
     private readonly WeightedMovingAverage _half;
