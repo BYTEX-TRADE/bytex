@@ -98,9 +98,10 @@ public sealed class BacktestResult
     public int TotalPositions { get; init; }
 
     /// <summary>
-    /// The strategies that faulted during the run, by id. Empty is the ordinary case. A run with a name in here did
-    /// not trade because that strategy stopped, which is a different thing from a strategy whose conditions never
-    /// came true, and the two are indistinguishable from the numbers alone.
+    /// The strategies that faulted during the run, by id, and any other runtime module or execution algorithm that
+    /// faulted. Empty is the ordinary case. A run with a name in here did not trade because that component stopped,
+    /// which is a different thing from a strategy whose conditions never came true, and the two are
+    /// indistinguishable from the numbers alone.
     /// </summary>
     public IReadOnlyList<string> FaultedStrategies { get; init; } = [];
 
@@ -346,7 +347,8 @@ public sealed class BacktestResult
             TotalEvents = (int)engine.TradingRuntime.OrderCoordinator.EventCount,
             TotalOrders = orders.Count,
             TotalPositions = positions.Count,
-            FaultedStrategies = engine.TradingRuntime.ModuleHost.Strategies.Where(s => s.IsFaulted).Select(s => s.StrategyId.Value).ToList(),
+            // StopOnRuntimeModuleFault ends a run on any faulted module, so the result has to name every one of them.
+            FaultedStrategies = engine.TradingRuntime.ModuleHost.AllComponents.Where(m => m.IsFaulted).Select(m => m.RuntimeModuleId.Value).ToList(),
             Currencies = currencyStats,
             Trades = trades,
             EquityCurves = curves,
