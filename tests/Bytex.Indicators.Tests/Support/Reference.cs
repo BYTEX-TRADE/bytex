@@ -382,4 +382,31 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Chaikin money flow over the last <paramref name="period"/> bars, recomputed from scratch for every bar:
+    /// each bar's money flow multiplier is <c>((close - low) - (high - close)) / (high - low)</c> times its volume,
+    /// a zero-range bar contributes zero signed volume (its volume still counts), and the window's signed volume is
+    /// divided by its total volume. A window whose volume totals zero reads 0.
+    /// </summary>
+    public static decimal?[] ChaikinMoneyFlow(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal signedVolume = 0m;
+            decimal volume = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                decimal range = bars[j].High - bars[j].Low;
+                decimal multiplier = range == 0m ? 0m : ((bars[j].Close - bars[j].Low) - (bars[j].High - bars[j].Close)) / range;
+                signedVolume += multiplier * bars[j].Volume;
+                volume += bars[j].Volume;
+            }
+
+            result[i] = volume == 0m ? 0m : signedVolume / volume;
+        }
+
+        return result;
+    }
 }
