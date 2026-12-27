@@ -424,3 +424,93 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index (E.W. Dreiss): measures whether a market is trading sideways (values near 100)
+/// or trending strongly (values near 0) over a rolling window of <see cref="Period"/> bars.
+/// Formula: <c>100 * log10(sum(TR, period) / (highestHigh - lowestLow)) / log10(period)</c>,
+/// where the first input's true range is <c>high - low</c> and subsequent inputs incorporate the
+/// previous close. <see cref="Value"/> remains <c>0</c> during warm-up (<see cref="Indicator.IsInitialized"/>
+/// is <c>false</c>) and when the rolling price range <c>highestHigh - lowestLow</c> is zero.
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly double _log10Period;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _log10Period = Math.Log10(period);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+        IsInitialized = _trueRanges.IsFull;
+
+        if (!IsInitialized)
+        {
+            Value = 0m;
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        decimal trSum = _trueRanges.Sum;
+        if (range <= 0m || trSum <= 0m)
+        {
+            Value = 0m;
+            return;
+        }
+
+        if (trSum == range)
+        {
+            Value = 0m;
+            return;
+        }
+
+        double ratio = (double)(trSum / range);
+        double chop = 100.0 * Math.Log10(ratio) / _log10Period;
+        Value = (decimal)chop;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
