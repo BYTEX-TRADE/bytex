@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
 
@@ -255,6 +256,33 @@ public sealed class LatencyModelTests
         Assert.Equal(OrderStatus.Canceled, order!.Status);
         Assert.Empty(sim.Fills(order));
         Assert.Single(sim.Events.OfType<OrderCancelRejected>()); // the first cancel, for an order the venue did not hold
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+    [Fact]
+    public void A_cancel_sent_after_a_modify_overtook_the_order_still_reaches_the_venue()
+    {
+        // Submissions take half a second, amendments no time at all. The amendment reaches the venue before the order and
+        // is refused: there is no such order there yet. The order is still on its way, so a cancel sent after that has to
+        // go to the venue too. Cancelled only here, the order goes on resting at the venue, holding the cash it reserved.
+        LatencyModel modifyFirst = new(Base: TimeSpan.Zero, Insert: TimeSpan.FromMilliseconds(500), Update: TimeSpan.Zero, Cancel: TimeSpan.FromMilliseconds(100));
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = modifyFirst, StartingBalances = [new Money(150m, Currencies.USDT)] });
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        sim.Quote(900, 100.00m, 100.10m)
+            .At(1000, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m))))
+            .At(1010, s => s.Modify(first!, price: sim.Px(98.90m)))
+            .At(1020, s => s.Cancel(first!))
+            .Quote(2000, 100.00m, 100.10m)
+            .At(2500, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m))))
+            .Quote(3500, 98.80m, 98.85m)
+            .Quote(4000, 98.80m, 98.85m)
+            .Run();
+
+        Assert.Equal("order not open at venue", Assert.Single(sim.Events.OfType<OrderModifyRejected>()).Reason);
+        Assert.Equal(OrderStatus.Canceled, first!.Status);
+        Assert.Empty(sim.Fills(first));
+        Assert.True(second!.Status == OrderStatus.Filled,
+            $"second order {second.Status} ({second.Events.OfType<OrderDenied>().FirstOrDefault()?.Reason}); the venue holds {sim.Exchange.OpenOrderCount} order(s)");
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
     }
 }
