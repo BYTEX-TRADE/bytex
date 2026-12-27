@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX (`TRIX`) | `Trix(period, priceType)` | `Value` (%) — 1-bar % change of triple-smoothed EMA; initializes on bar `period + 1`, reports `0` when previous EMA3 is `0` |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -96,9 +97,18 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
+bars, and a document has no book input; the other indicators are available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+`ind.psar`, `ind.ichimoku`, `ind.trix`).
+
+### TRIX warm-up and zero-previous convention
+
+`Trix` cascades three equal-period `ExponentialMovingAverage` stages using the
+engine's first-value EMA seed (`alpha = 2 / (period + 1)`). `IsInitialized`
+flips on input `period + 1`, which is the first bar comparing two consecutive
+initialized third-stage EMA values (`100 * (EMA3[t] - EMA3[t-1]) / EMA3[t-1]`).
+If `EMA3[t-1]` is `0`, division by zero is avoided by reporting `Value = 0`
+while keeping `IsInitialized` true.
 
 ## Using them in a strategy
 

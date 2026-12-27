@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -163,6 +164,77 @@ public sealed class RateOfChange : Indicator
     {
         base.Reset();
         _window.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// Triple exponential average oscillator (TRIX): the one-period percentage rate of change of a triple-smoothed
+/// exponential moving average.
+///
+/// <para>
+/// Each of the three EMA stages uses the engine's first-value seed with equal <see cref="Period"/>, so
+/// <see cref="Indicator.IsInitialized"/> becomes <see langword="true"/> on input <c>Period + 1</c> (the first bar with
+/// two consecutive initialized third-stage EMA values). When the previous third-stage EMA is zero, the percentage
+/// change is undefined and <see cref="Value"/> reports <c>0m</c> while preserving initialization monotonicity.
+/// </para>
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly int _period;
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousEma3;
+    private int _count;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"TRIX({period})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _period = period;
+        _ema1 = new ExponentialMovingAverage(period, priceType);
+        _ema2 = new ExponentialMovingAverage(period, priceType);
+        _ema3 = new ExponentialMovingAverage(period, priceType);
+    }
+
+    public int Period => _period;
+
+    /// <summary>One-period percentage change of the triple-smoothed EMA.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+
+        decimal currentEma3 = _ema3.Value;
+        HasInputs = true;
+        _count++;
+
+        if (_count > _period)
+        {
+            Value = _previousEma3 == 0m || currentEma3 == _previousEma3
+                ? 0m
+                : (currentEma3 - _previousEma3) / _previousEma3 * Scales.Percent;
+            IsInitialized = true;
+        }
+
+        _previousEma3 = currentEma3;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousEma3 = 0m;
+        _count = 0;
         Value = 0m;
     }
 }
