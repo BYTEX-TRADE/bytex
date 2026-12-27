@@ -774,7 +774,8 @@ public class OrderCoordinatorReconciliationTests
         var trade = Fill("V-A", "T", "1.000", "50000.00", 2) with { Commission = new Money(.01m, Currencies.BTC) };
         ExecutionMassStatus status = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
             omitted ? [] : [Report("V-A", OrderStatus.Filled, "1.000", "1.000", "A")], [trade],
-            [PositionReport(PositionSide.Long, "1.000")], At(10), Guid.NewGuid());
+            // The 0.01 BTC fee came out of the coins the buy delivered, so 0.99 BTC is held.
+            [PositionReport(PositionSide.Long, "0.990")], At(10), Guid.NewGuid());
         h.Engine.ReconcileMassStatus(status);
         h.Engine.ReconcileMassStatus(status);
 

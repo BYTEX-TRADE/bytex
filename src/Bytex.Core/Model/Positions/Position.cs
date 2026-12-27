@@ -169,6 +169,13 @@ public sealed class Position
         decimal lastPx = fill.LastPx.Value;
 
         byte precision = Math.Max(Quantity.Precision, fill.LastQty.Precision);
+        if (fill.IsBuy && Instrument is CurrencyPair && !Instrument.IsInverse && Instrument.BaseCurrency is { } baseCurrency
+            && fill.Commission.Currency.Equals(baseCurrency) && fill.Commission.Amount > 0m)
+        {
+            // A spot buy whose fee is taken out of the coins it delivers holds only the coins that arrived.
+            lastQty = Math.Max(0m, lastQty - (fill.Commission.Amount / Instrument.Multiplier.Value));
+        }
+
         decimal previous = _signedQuantity;
         decimal change = fill.IsBuy ? lastQty : -lastQty;
         if (previous == 0m || Math.Sign(previous) == Math.Sign(change))
