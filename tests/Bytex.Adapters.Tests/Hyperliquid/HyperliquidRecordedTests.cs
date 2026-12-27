@@ -383,4 +383,78 @@ public sealed class HyperliquidRecordedTests
                 else { Assert.IsType<OrderModifyRejected>(e); }
             });
     }
+
+    [Theory]
+    [InlineData("filled")]
+    [InlineData("canceled")]
+    public async Task Modify_whose_order_closes_in_flight_does_not_emit_OrderUpdated(string terminal)
+    {
+        using Fixture f = new();
+        var o = await f.OrderAsync(accepted: true);
+        var now = TestTradingRuntime.Now;
+        f.Write = _ =>
+        {
+            if (terminal == "filled")
+            {
+                o.Apply(new OrderFilled(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId, f.Exec.AccountId,
+                    new TradeId("fill-1"), null, o.Side, o.Type, o.Quantity, o.Price!.Value, Currencies.USDC,
+                    new Money(0m, Currencies.USDC), LiquiditySide.Taker, Guid.NewGuid(), now, now));
+            }
+            else
+            {
+                o.Apply(new OrderCanceled(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId, f.Exec.AccountId,
+                    Guid.NewGuid(), now, now));
+            }
+            return HyperliquidPayloads.ExchangeOrderAccepted;
+        };
+
+        await f.Exec.ModifyOrderAsync(new ModifyOrder(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId,
+            null, new Price(82500m, 1), null, null, Guid.NewGuid(), now), CancellationToken.None);
+
+        Assert.IsType<OrderPendingUpdate>(Assert.Single(f.Events.AllOrderEvents));
+        Assert.DoesNotContain(f.Events.AllOrderEvents, e => e is OrderUpdated or OrderModifyRejected);
+    }
+
+    [Fact]
+    public async Task Modify_after_concurrent_partial_fill_exceeding_requested_total_stays_applicable()
+    {
+        using Fixture f = new();
+        var o = await f.OrderAsync(accepted: true);
+        var now = TestTradingRuntime.Now;
+        o.Apply(new OrderFilled(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId, f.Exec.AccountId,
+            new TradeId("fill-1"), null, o.Side, o.Type, new Quantity(0.02m, 5), o.Price!.Value, Currencies.USDC,
+            new Money(0m, Currencies.USDC), LiquiditySide.Maker, Guid.NewGuid(), now, now));
+        f.Write = _ =>
+        {
+            o.Apply(new OrderFilled(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId, f.Exec.AccountId,
+                new TradeId("fill-2"), null, o.Side, o.Type, new Quantity(0.05m, 5), o.Price!.Value, Currencies.USDC,
+                new Money(0m, Currencies.USDC), LiquiditySide.Maker, Guid.NewGuid(), now, now));
+            return HyperliquidPayloads.ExchangeOrderAccepted;
+        };
+
+        await f.Exec.ModifyOrderAsync(new ModifyOrder(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId,
+            new Quantity(0.06m, 5), new Price(82500m, 1), null, null, Guid.NewGuid(), now), CancellationToken.None);
+
+        OrderUpdated updated = Assert.IsType<OrderUpdated>(f.Events.AllOrderEvents.Last());
+        o.Apply(updated);
+        Assert.Equal(0.1m, o.Quantity.Value);
+        Assert.Equal(82500m, o.Price!.Value.Value);
+    }
+
+    [Fact]
+    public async Task Pre_canceled_modify_throws_before_emitting_OrderPendingUpdate()
+    {
+        using Fixture f = new();
+        var o = await f.OrderAsync(accepted: true);
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => f.Exec.ModifyOrderAsync(
+            new ModifyOrder(o.ModuleHostId, _strategy, _btc, o.ClientOrderId, o.VenueOrderId,
+                null, new Price(82500m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            cts.Token));
+
+        Assert.Empty(f.Events.AllOrderEvents);
+        Assert.Empty(f.Writes);
+    }
 }
