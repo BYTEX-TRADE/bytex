@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "supertrend-flip-in-an-uptrend",
   "name": "Supertrend flip in an uptrend",
-  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BITGET/BTCUSDT" } ],
   "candleSeriesDefinitions": [
     { "ref": "main", "instrument": "primary", "step": 15, "aggregation": "minute", "priceType": "last", "source": "computed" }
   ],
