@@ -1033,8 +1033,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(old) && !n.IsActive(phaseId)))
             {
-                node.Sample?.Clear();
-                (node.Evaluator as IPhaseAware)?.OnPhaseExited();
+                // Only clear cached bar samples for nodes whose state resets on phase exit (e.g. cond.holdFor).
+                // Non-phase-aware rolling nodes (ind.slope, ind.zscore, cond.pattern.divergence) retain their
+                // history across phase transitions and must keep publishing their latest closed-bar outputs
+                // if the phase is re-entered before the next close of their source candle series.
+                if (node.Evaluator is IPhaseAware aware)
+                {
+                    node.Sample?.Clear();
+                    aware.OnPhaseExited();
+                }
             }
         }
 
