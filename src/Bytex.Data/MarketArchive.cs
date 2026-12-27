@@ -404,7 +404,16 @@ public sealed class MarketArchive
         return _journal.Active($"{kind}/{SafeName(key)}");
     }
 
-    /// <summary>Retained superseded and uncommitted objects, without deleting recovery evidence.</summary>
+    /// <summary>
+    /// Retained superseded and uncommitted objects, without deleting recovery evidence.
+    /// <para>
+    /// A stream whose manifests cannot be read - a corrupt commit, a legacy layout - does not stop the listing:
+    /// its objects are reported as <c>unknown</c>, because which of them were committed is exactly what the
+    /// unreadable manifest would have said, and the retained objects of every other stream are still evidence
+    /// somebody recovering a catalog needs to see. <see cref="Check"/> is the command that says what is wrong
+    /// with the manifest itself.
+    /// </para>
+    /// </summary>
     public IReadOnlyList<ArchiveRecoveryObject> RecoveryObjects()
     {
         List<ArchiveRecoveryObject> result = [];
@@ -413,9 +422,21 @@ public sealed class MarketArchive
             foreach (string stream in _store.List(kind).Select(o => Segment(o.Key, kind)).OfType<string>().Distinct(StringComparer.Ordinal))
             {
                 string prefix = kind + "/" + stream;
-                HashSet<string> committed = new(_journal.Commits(prefix).SelectMany(c => c.Commit.Segments).Select(s => s.ObjectKey), StringComparer.Ordinal);
-                HashSet<string> active = new(_journal.Active(prefix).Select(s => s.ObjectKey), StringComparer.Ordinal);
-                foreach (StoredObject file in _store.List(prefix).Where(o => o.Key.EndsWith(".parquet", StringComparison.Ordinal)))
+                List<StoredObject> parquet = [.. _store.List(prefix).Where(o => o.Key.EndsWith(".parquet", StringComparison.Ordinal))];
+                HashSet<string> committed;
+                HashSet<string> active;
+                try
+                {
+                    committed = new(_journal.Commits(prefix).SelectMany(c => c.Commit.Segments).Select(s => s.ObjectKey), StringComparer.Ordinal);
+                    active = new(_journal.Active(prefix).Select(s => s.ObjectKey), StringComparer.Ordinal);
+                }
+                catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException)
+                {
+                    result.AddRange(parquet.Select(file => new ArchiveRecoveryObject(file.Key, "unknown", file.Size)));
+                    continue;
+                }
+
+                foreach (StoredObject file in parquet)
                 {
                     if (!active.Contains(file.Key))
                     {
