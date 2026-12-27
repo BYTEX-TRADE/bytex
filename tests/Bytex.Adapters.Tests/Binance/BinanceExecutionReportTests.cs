@@ -299,4 +299,25 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTD" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Theory]
+    [InlineData("FILLED", "0.01000000", "250.00000000", 0.01, 25000)]
+    [InlineData("EXPIRED", "0.00400000", "100.00000000", 0.004, 25000)]
+    [InlineData("EXPIRED_IN_MATCH", "0.00400000", "100.00000000", 0.004, 25000)]
+    [InlineData("CANCELED", "0.00400000", "100.00000000", 0.004, 25000)]
+    [InlineData("EXPIRED", "0.00000000", "0.00000000", 0, 0)]
+    public async Task Spot_quote_market_order_report_uses_executed_base_quantity_when_origQty_is_zero(
+        string status, string executedQty, string cumQuoteQty, decimal expectedQty, decimal expectedAvgPx)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        string row = $$"""
+            {"symbol":"BTCUSDT","orderId":4293154,"orderListId":-1,"clientOrderId":"O-20231114-001","price":"0.00000000","origQty":"0.00000000","executedQty":"{{executedQty}}","cummulativeQuoteQty":"{{cumQuoteQty}}","status":"{{status}}","timeInForce":"GTC","type":"MARKET","side":"BUY","stopPrice":"0.00000000","icebergQty":"0.00000000","time":1499827319559,"updateTime":1499827319999,"isWorking":false,"origQuoteOrderQty":"250.00000000"}
+            """;
+
+        OrderStatusReport report = await SingleReportAsync(rig, row);
+
+        Assert.Equal(expectedQty, report.Quantity.Value);
+        Assert.Equal(expectedQty, report.FilledQuantity.Value);
+        Assert.Equal(expectedAvgPx > 0m ? expectedAvgPx : (decimal?)null, report.AvgPx);
+    }
 }

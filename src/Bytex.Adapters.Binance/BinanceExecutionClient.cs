@@ -1040,6 +1040,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         decimal stopPrice = o.Has("stopPrice") ? o.Dec("stopPrice") : 0m;
         decimal avgPx = o.Has("avgPrice") ? o.Dec("avgPrice") : 0m;
         decimal executed = o.Dec("executedQty");
+        decimal origQty = o.Dec("origQty");
+        string venueType = o.Str("type");
+        OrderStatus status = MapStatus(o.Str("status"));
+        if (!_futures && origQty == 0m && executed > 0m && venueType == "MARKET"
+            && o.TryGetProperty("origQuoteOrderQty", out JsonElement origQuote)
+            && origQuote.ValueKind is JsonValueKind.String or JsonValueKind.Number
+            && origQuote.DecValue() > 0m
+            && status is OrderStatus.Filled or OrderStatus.Expired or OrderStatus.Canceled)
+        {
+            // A spot market order sized in quote reports origQty=0; once terminated, executedQty is its base size.
+            origQty = executed;
+        }
+
         decimal cumQuote = o.Has("cummulativeQuoteQty") ? o.Dec("cummulativeQuoteQty") : 0m;
         if (avgPx == 0m && executed > 0m && cumQuote > 0m)
         {
@@ -1048,7 +1061,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         long time = o.Has("time") ? o.Long("time") : o.Has("transactTime") ? o.Long("transactTime") : 0;
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
-        bool trailing = _futures && o.Str("type") == "TRAILING_STOP_MARKET" && o.Has("priceRate") && o.DecAny("priceRate") > 0m;
+        bool trailing = _futures && venueType == "TRAILING_STOP_MARKET" && o.Has("priceRate") && o.DecAny("priceRate") > 0m;
         TimeInForce tif = MapTif(o.StrOpt("timeInForce"));
         UnixNanos? expiry = _futures && tif == TimeInForce.Gtd && o.TryGetProperty("goodTillDate", out JsonElement date)
             && long.TryParse(date.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out long ms)
@@ -1057,8 +1070,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             : null;
         return new OrderStatusReport(
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
-            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, MapStatus(o.Str("status")),
-            instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
+            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(venueType, _futures), tif, status,
+            instrument.MakeQuantity(origQty), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
             trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
             trailing ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
