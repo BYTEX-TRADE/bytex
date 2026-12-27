@@ -2,6 +2,9 @@ using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
+using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Tests;
@@ -130,5 +133,169 @@ public class OrderBoundaryTests
         Assert.Null(order.FillPrice);
         Assert.Null(order.LastReason);
         Assert.False(order.PendingSubmitted || order.PendingFilled || order.PendingRejected);
+    }
+
+    [Fact]
+    public void Bracket_restart_adopts_reconciled_pre_restart_position_id_and_emits_closed_pulse()
+    {
+        JsonElement saved;
+        using (NodeHarness before = new())
+        {
+            ((TestClock)before.Clock).SetTime(UnixNanos.FromSeconds(60));
+            INodeEvaluator node = before.Create("act.bracket");
+            before.OnSubmit = order =>
+            {
+                if (order.ParentOrderId is null)
+                {
+                    before.Execute(node, order, 1m, 100m);
+                }
+            };
+
+            IReadOnlyDictionary<string, object?> entered = before.Eval(node, 1,
+                new() { ["trigger"] = true, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m },
+                before.Candle(1, 100m));
+            Assert.Equal(true, entered["filled"]);
+            Assert.Equal(new PositionId("filled"), entered["position"]);
+            using CommaDecimalCulture culture = new();
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness after = new();
+        ((TestClock)after.Clock).SetTime(UnixNanos.FromSeconds(300));
+        Position reconciled = new(after.Market, after.Fill(1m, 100m, new PositionId("RECONCILED-1"), minute: 1));
+        after.Store.AddPosition(reconciled);
+
+        INodeEvaluator resumed = after.Create("act.bracket");
+        using (new CommaDecimalCulture())
+        {
+            ((IStatefulNode)resumed).LoadState(saved);
+        }
+
+        IReadOnlyDictionary<string, object?> first = after.Eval(resumed, 5,
+            new() { ["trigger"] = false, ["stop"] = 90m, ["target"] = 110m },
+            after.Candle(5, 102m));
+        Assert.Equal(new PositionId("RECONCILED-1"), first["position"]);
+        Assert.Equal(false, first["closed"]);
+
+        // Closing the reconciled position must fire act.bracket's closed pulse.
+        after.Change(reconciled, -1m, 110m, observer: resumed, minute: 6);
+        IReadOnlyDictionary<string, object?> closed = after.Eval(resumed, 6,
+            new() { ["trigger"] = false, ["stop"] = 90m, ["target"] = 110m },
+            after.Candle(6, 110m));
+        Assert.Equal(true, closed["closed"]);
+    }
+
+    [Fact]
+    public void Bracket_restart_emits_closed_pulse_and_does_not_adopt_position_opened_after_restart()
+    {
+        JsonElement saved;
+        using (NodeHarness before = new())
+        {
+            ((TestClock)before.Clock).SetTime(UnixNanos.FromSeconds(60));
+            INodeEvaluator node = before.Create("act.bracket");
+            before.OnSubmit = order =>
+            {
+                if (order.ParentOrderId is null)
+                {
+                    before.Execute(node, order, 1m, 100m);
+                }
+            };
+
+            before.Eval(node, 1, new() { ["trigger"] = true, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m }, before.Candle(1, 100m));
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness after = new();
+        ((TestClock)after.Clock).SetTime(UnixNanos.FromSeconds(300));
+        INodeEvaluator resumed = after.Create("act.bracket");
+        ((IStatefulNode)resumed).LoadState(saved);
+
+        // Pre-restart position closed offline; a brand-new position opened after the restart timestamp.
+        Position postRestart = new(after.Market, after.Fill(1m, 101m, new PositionId("POST-RESTART-1"), minute: 6));
+        after.Store.AddPosition(postRestart);
+
+        IReadOnlyDictionary<string, object?> frame = after.Eval(resumed, 6,
+            new() { ["trigger"] = false, ["stop"] = 90m, ["target"] = 110m },
+            after.Candle(6, 101m));
+        Assert.Equal(true, frame["closed"]);
+        Assert.False(frame.ContainsKey("position"));
+    }
+
+    [Fact]
+    public void Bracket_restart_handles_reconciled_position_close_arriving_before_first_bar()
+    {
+        JsonElement saved;
+        using (NodeHarness before = new())
+        {
+            ((TestClock)before.Clock).SetTime(UnixNanos.FromSeconds(60));
+            INodeEvaluator node = before.Create("act.bracket");
+            before.OnSubmit = order =>
+            {
+                if (order.ParentOrderId is null)
+                {
+                    before.Execute(node, order, 1m, 100m);
+                }
+            };
+
+            before.Eval(node, 1, new() { ["trigger"] = true, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m }, before.Candle(1, 100m));
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness after = new();
+        ((TestClock)after.Clock).SetTime(UnixNanos.FromSeconds(300));
+        Position reconciled = new(after.Market, after.Fill(1m, 100m, new PositionId("RECONCILED-EARLY"), minute: 1));
+        after.Store.AddPosition(reconciled);
+
+        INodeEvaluator resumed = after.Create("act.bracket");
+        ((IStatefulNode)resumed).LoadState(saved);
+
+        // Position closes on a venue fill before Evaluate has run its first post-restart bar.
+        after.Change(reconciled, -1m, 90m, observer: resumed, minute: 5);
+        IReadOnlyDictionary<string, object?> frame = after.Eval(resumed, 5,
+            new() { ["trigger"] = false, ["stop"] = 90m, ["target"] = 110m },
+            after.Candle(5, 90m));
+        Assert.Equal(true, frame["closed"]);
+        Assert.False(frame.ContainsKey("position"));
+    }
+
+    [Fact]
+    public void Bracket_restart_while_flat_after_normal_close_does_not_emit_duplicate_closed_pulse()
+    {
+        JsonElement saved;
+        using (NodeHarness before = new())
+        {
+            ((TestClock)before.Clock).SetTime(UnixNanos.FromSeconds(60));
+            INodeEvaluator node = before.Create("act.bracket");
+            Position? opened = null;
+            before.OnSubmit = order =>
+            {
+                if (order.ParentOrderId is null)
+                {
+                    opened = new Position(before.Market, before.Fill(1m, 100m, new PositionId("filled"), minute: 1, order: order));
+                    before.Store.AddPosition(opened);
+                    before.Execute(node, order, 1m, 100m);
+                }
+            };
+
+            before.Eval(node, 1, new() { ["trigger"] = true, ["stop"] = 90m, ["target"] = 110m, ["quantity"] = 1m }, before.Candle(1, 100m));
+            before.Change(opened!, -1m, 110m, observer: node, minute: 2);
+            IReadOnlyDictionary<string, object?> closedFrame = before.Eval(node, 2,
+                new() { ["trigger"] = false, ["stop"] = 90m, ["target"] = 110m },
+                before.Candle(2, 110m));
+            Assert.Equal(true, closedFrame["closed"]);
+            Assert.False(closedFrame.ContainsKey("position"));
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness after = new();
+        ((TestClock)after.Clock).SetTime(UnixNanos.FromSeconds(300));
+        INodeEvaluator resumed = after.Create("act.bracket");
+        ((IStatefulNode)resumed).LoadState(saved);
+
+        IReadOnlyDictionary<string, object?> afterRestart = after.Eval(resumed, 5,
+            new() { ["trigger"] = false, ["stop"] = 90m, ["target"] = 110m },
+            after.Candle(5, 110m));
+        Assert.Equal(false, afterRestart["closed"]);
+        Assert.False(afterRestart.ContainsKey("position"));
     }
 }

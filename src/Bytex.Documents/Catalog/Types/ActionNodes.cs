@@ -568,6 +568,8 @@ internal static class ActionNodes
     {
         private readonly TrackedOrder _entry = new();
         private bool _pendingClosed;
+        private bool _resumed;
+        private UnixNanos _resumedAt;
 
         public BracketNode(NodeBuildContext ctx)
             : base(ctx)
@@ -578,20 +580,69 @@ internal static class ActionNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (e is PositionClosed closed && _entry.PositionId is { } pid && closed.PositionId == pid)
+            if (e is not PositionClosed closed || _entry.PositionId is not { } pid)
             {
+                return;
+            }
+
+            if (closed.PositionId == pid
+                || (_resumed && closed.MarketKey == Ctx.MarketKey && closed.StrategyId == Services.StrategyId && closed.TsOpened <= _resumedAt))
+            {
+                ClearClosedPosition();
                 _pendingClosed = true;
+            }
+        }
+
+        private void ClearClosedPosition()
+        {
+            _resumed = false;
+            _entry.PositionId = null;
+            if (_entry.Id is { } oid && Services.Cache.Order(oid) is not { IsOpen: true })
+            {
+                _entry.Id = null;
+                _entry.IsWorking = false;
             }
         }
 
         public JsonElement SaveState() => _entry.Save();
 
-        public void LoadState(JsonElement state) => _entry.Load(state);
+        public void LoadState(JsonElement state)
+        {
+            _pendingClosed = false;
+            _entry.Load(state);
+            _resumed = _entry.PositionId is not null;
+            _resumedAt = Services.Clock.Timestamp;
+        }
+
+        private void Resume(Instrument instrument)
+        {
+            _resumed = false;
+            if (_entry.PositionId is null)
+            {
+                return;
+            }
+
+            IReadOnlyList<Position> open = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId);
+            Position? reconciled = open.FirstOrDefault(p => p.Id == _entry.PositionId)
+                ?? open.FirstOrDefault(p => p.TsOpened <= _resumedAt);
+            if (reconciled is not null)
+            {
+                _entry.PositionId = reconciled.Id;
+                return;
+            }
+
+            ClearClosedPosition();
+            _pendingClosed = true;
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
             Instrument instrument = RequireInstrument();
             _entry.Refresh(Services);
+            if (_resumed)
+            {
+                Resume(instrument);
+            }
             bool fire = Triggered(ctx);
             if (fire && P.Bool("onlyWhenFlat", true) && Services.Cache.PositionsOpenCount(marketKey: instrument.Id, strategyId: Services.StrategyId) != 0)
             {
@@ -665,6 +716,7 @@ internal static class ActionNodes
                         list.First.SetSizingReferencePrice(sizingReference);
                     }
 
+                    _resumed = false;
                     _entry.Track(list.First, ctx.Index);
                     ctx.Emit("order", $"{side} bracket {quantity.Value}: stop {F(stopValue)}, target {F(targetValue)}",
                         new Dictionary<string, string>(StringComparer.Ordinal) { ["listId"] = list.Id.Value, ["quantity"] = F(quantity.Value.Value) });
