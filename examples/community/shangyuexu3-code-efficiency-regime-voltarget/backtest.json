@@ -1,0 +1,75 @@
+{
+  "engine": {
+    "runId": "efficiency-regime-voltarget",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Shangyuexu3.EfficiencyRegime.EfficiencyRegimeStrategy",
+      "payload": {
+        "strategyId": "EfficiencyRegime-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "efficiencyPeriod": 12,
+        "trendErThreshold": 0.18,
+        "chopErThreshold": 0.35,
+        "adxPeriod": 14,
+        "minAdx": 14,
+        "trendHmaPeriod": 34,
+        "keltnerPeriod": 20,
+        "keltnerBandWidth": 1.5,
+        "keltnerAtrPeriod": 10,
+        "bollingerPeriod": 20,
+        "bollingerBandWidth": 1.8,
+        "mfiPeriod": 14,
+        "oversoldMfi": 52,
+        "linRegPeriod": 25,
+        "maxFallingKnifeRSquared": 0.60,
+        "atrPeriod": 14,
+        "minStopPct": 0.65,
+        "minTrailDistancePct": 0.45,
+        "trendStopAtrMult": 3.5,
+        "trendTargetR": 2.4,
+        "trendTrailAfterR": 1.1,
+        "trendTrailAtrMult": 2.2,
+        "trendTimeStopBars": 240,
+        "meanRevStopAtrMult": 3.0,
+        "meanRevTargetR": 2.2,
+        "meanRevTrailAfterR": 1.0,
+        "meanRevTrailAtrMult": 1.8,
+        "meanRevTimeStopBars": 180,
+        "riskPct": 0.75,
+        "maxBalancePct": 15,
+        "cooldownBarsAfterLoss": 8,
+        "throttleStartDrawdownPct": 1.5,
+        "hardStopDrawdownPct": 5.0,
+        "minDrawdownScale": 0.35,
+        "dailyLossLimitPct": 2.5
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
