@@ -1,6 +1,6 @@
 # TwinTape · Fault-Tolerant Algorithmic Trading
 
-Can a second BTC/USDT spot tape keep an erroneous impulse out of an execution account without disabling exits? This backtest-only C# plugin compares the same entry rule with and without confirmation. The fixtures model two venues. They do not establish independence of real exchange infrastructure.
+Can a second BTC/USDT spot tape keep an erroneous impulse out of an execution account without disabling exits? This backtest-only C# plugin compares the same entry rule with and without confirmation. The fixtures model two venues. They do not establish independence of real exchange infrastructure. The separate historical study below replays archived Binance and Bybit prices.
 
 ## Reproduce
 
@@ -43,7 +43,7 @@ Lab/Program.cs generates six deterministic one-minute candles per primary path f
 
 The primary candidate is a completed green body of at least 50 bp measured from open. Require the same REF impulse and absolute close spread at most 20 bp of REF. Reject revisions, invalid price ranges, non-minute times and ages outside 0–1 s. A fresh primary is required in both arms. The spike harness changes only the observed SIM close at minute three to 51,000. The exchange still fills the baseline at 50,050. Other fixtures exercise actual synthetic bar delivery. Reverse insertion tests preserve arrival timestamps.
 
-One long at a time, 0.01 BTC market buy when flat. Close on a red SIM candle even during REF failure. Two netting cash accounts start with 5,000 USDT each. Only SIM trades. Returns use combined capital. Bytex example spot fees are 10 bp per fill, OHLC path, observed same-close market fills, no extra friction. The exit requires working SIM data and execution. It is neither a hard price stop nor a bound on gap losses. No live deployment, partial fill handling or primary outage protection is claimed.
+One long at a time, 0.01 BTC market buy when flat. Close on a red SIM candle, a 1% close loss from the entry observation, five elapsed minutes, or a gap or invalid new primary bar. All exit checks operate during REF failure. Two netting cash accounts start with 5,000 USDT each. Only SIM trades. Returns use combined capital. Bytex example spot fees are 10 bp per fill, OHLC path, observed same-close market fills, no extra friction. The exit requires working SIM data and execution. It is neither a hard price stop nor a bound on gap losses. No live deployment, partial fill handling or primary outage protection is claimed.
 
 ## Findings
 
@@ -56,6 +56,61 @@ Across 14 deliberately selected paths each arm saw 42 candidates. Both ignore on
 | Recovery | 6 | 4 | -18.015 | -12.01 |
 | Legitimate basis | 6 | 4 | -9.024 | -12.01 |
 
-In recovery the first sell fills at 00:02:01 without REF. The 00:03 entry is blocked and the 00:05 entry proceeds. Final value 9,987.99 USDT, fees 2.01 USDT, maximum drawdown 12.01 USDT (0.1201%). See comparison.csv for every pair and runs.json for shared candidates, decisions, fills and equity. The basis veto forfeits 2.986 USDT. These short scripted paths test behavior only. Most moves reverse by construction. Lower activity alone can reduce losses. No historical inference, calibrated thresholds or profitability claim follows. Common-mode errors can pass both checks.
+In recovery the first sell fills at 00:02:01 without REF. The 00:03 entry is blocked and the 00:05 entry proceeds. Final value 9,987.99 USDT, fees 2.01 USDT, maximum drawdown 12.01 USDT (0.1201%). See comparison.csv for every pair and runs.json for shared candidates, decisions, fills and equity. The basis veto forfeits 2.986 USDT. These short scripted paths test behavior only. Most moves reverse by construction. Lower activity alone can reduce losses. No profitability claim follows. Common-mode errors can pass both checks.
 
 Developed with OpenAI Codex assistance for implementation, fixtures, validation and documentation. Author review and independent reproduction remain part of submission preparation.
+
+## Historical study and random controls
+
+From the repository root run
+
+```bash
+bash examples/community/bobbyxor-twintape/reproduce.sh --history
+```
+
+This includes the synthetic checks. Allow about 50 MB for source downloads. Set TT_HISTORY_DIR to an absolute writable cache directory to reuse the original Binance.csv and Bybit.csv. No keys are needed. To check the saved accounting without downloading prices, run `python3 check_study.py` and `sha256sum -c STUDY.sha256` in this directory.
+
+### Provenance and assumptions
+
+FIIT STU, [public research replication repository](https://github.com/fiit-ba/ML-for-arbitrage-in-cryptoexchanges/tree/777978d4810a38afe4bc457aeece1486e5c93d10/article_dataset), MIT repository license, copyright 2024 FIIT STU. Cite K. Okasová and K. Košťál, “Using Machine Learning for Predicting Arbitrage Occurrences in Cryptocurrency Exchanges,” IEEE ICBC, Dublin, 2024, pp. 1–7. This uses the refreshed article dataset. See the repository README for updated paper information. Raw files are fetched on demand for research. No third-party implementation is included.
+
+- Binance_data_BTCUSDT_1m.csv SHA-256 `bdfc3c530f565ef7b520ea970d3d25803ef2ea97c195e26979acf5aca5039123`
+- Bybit_data_BTCUSDT_1m.csv SHA-256 `d535abdff2a58a7b5d747466f68c9e7bb652aadaf36b19135fdd66409a2f7a44`
+
+history.py requires 10,080 consecutive bars per venue with positive volume and consistent OHLC. Use the first full week of March 2024, from March 1 inclusive to March 8 exclusive UTC. Interpret dateTime as open milliseconds, add 60 seconds for the completed candle and ignore local date strings. Simulate arrival at close for Bybit and one second later for Binance. Use example instrument precision (two price and six size decimals). No interpolation or resampling.
+
+The archive's connectors document Binance futures and Bybit linear markets. The archive alone cannot independently establish the exact product for every row. The experiment maps these historical prices to cash simulation with the same fees, size and risk checks as above. It omits funding, margin, depth, slippage and measured arrival times. A same-close fill may be optimistic. Treat this as a two-exchange signal replay, with no claim of spot provenance, production performance or real exchange faults.
+
+### Matched control
+
+```mermaid
+flowchart TD
+    Bars[Common observations] --> Candidates[Candidate timestamps before position checks]
+    Candidates --> Base[Baseline]
+    Candidates --> Gate[Reference gate]
+    Candidates --> Shuffle[Seeded shuffle without replacement]
+    Gate --> Budget[Count vetoes, realized blocks and orders]
+    Budget --> Shuffle
+    Shuffle --> Match[Retain first 16 matching activity]
+    Base --> Ledger[Independent decimal reconciliation]
+    Gate --> Ledger
+    Match --> Ledger
+```
+
+study.json includes 14 synthetic paths and one historical window. Seed -1 denotes baseline, 0 denotes TwinTape. For each scenario shuffle candidate times with System.Random seeds 1 through 500 in order and veto exactly the guard's signal-level veto count. Retain the first 16 draws matching actual blocked entries and order count. An occupied position can make a veto irrelevant. No selection uses P&L. All trades execute through Bytex. The guard and baseline are causal. The matched control uses full-window counts for retrospective comparison only. Repeated masks are possible, especially on short fixtures. See Lab/Study.cs and check_study.py. A wait on a candidate indicates an existing position.
+
+| March 1–7 BTCUSDT | Baseline | TwinTape |
+|---|---:|---:|
+| Candidates | 19 | 19 |
+| Blocked | 0 | 5 |
+| Orders / fills | 32 / 32 | 26 / 26 |
+| Fees USDT | 20.53234150 | 16.65281540 |
+| Net USDT | -23.05644150 | -24.96081540 |
+| Net percent | -0.230564415 | -0.249608154 |
+| Maximum drawdown USDT | 26.71900490 | 24.96081540 |
+
+Four reference moves fell below the threshold and one spread exceeded tolerance. None is labeled an exchange malfunction. The guard reduced drawdown and fees but lost 1.90437390 USDT more than baseline. Median random net was -24.86416305 USDT. Seven controls did worse than the guard and nine did better. One week, 19 candidates and 16 controls provide weak evidence. The experiment does not establish superior selection or profitability.
+
+### Verification
+
+Run the script on the stated pin before comparing results. The 23 xUnit checks include tied arrival order, stale delivery, revisions, repeated events, primary gaps, timer and close-loss exits and sampling. The Python checks reconcile all 270 retained study ledgers and recompute historical candidates from both normalized inputs. The source and output pins are intentionally separate. Review any engine change before refreshing either.

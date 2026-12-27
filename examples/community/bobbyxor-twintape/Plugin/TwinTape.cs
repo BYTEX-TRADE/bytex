@@ -25,6 +25,10 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
 {
     private Bar? reference;
     private long last;
+    private long entry;
+    private decimal entryClose;
+
+    protected virtual bool Veto(long second, string health) => Config.Guard && health != "confirmed";
     private string? anomaly;
     public List<Decision> Decisions { get; } = [];
     public int DuplicatePrimaries { get; private set; }
@@ -45,7 +49,7 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
     // Test harness overrides only the observation, never the exchange's bar.
     protected virtual decimal Observe(Bar bar) => bar.Close.Value;
 
-    private static bool Valid(Bar bar) => !bar.IsRevision && bar.Open.Value > 0 && bar.Low.Value > 0 &&
+    private static bool Valid(Bar bar) => !bar.IsRevision && bar.Volume.Value > 0 && bar.Open.Value > 0 && bar.Low.Value > 0 &&
         bar.High.Value >= Math.Max(bar.Open.Value, bar.Close.Value) &&
         bar.Low.Value <= Math.Min(bar.Open.Value, bar.Close.Value) &&
         bar.EventTime.Value % 60_000_000_000L == 0 &&
@@ -81,26 +85,31 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
             return;
         }
 
+        bool gap = last != 0 && bar.EventTime.Value - last != 60_000_000_000L;
         last = bar.EventTime.Value;
         var key = Config.Primary.MarketKey;
         decimal close = Observe(bar);
-        string health = Valid(bar) ? Health(bar, close) : "bad-primary";
+        string health = !Valid(bar) ? "bad-primary" : gap ? "primary-gap" : Health(bar, close);
         bool candidate = close >= bar.Open.Value * 1.005m;
         string action = "wait";
-        if (bar.Close.Value < bar.Open.Value && Portfolio.IsNetLong(key))
+        // Close-only risk checks deliberately ignore corroboration and intrabar extremes.
+        if (Portfolio.IsNetLong(key) && (gap || !Valid(bar) || bar.Close.Value < bar.Open.Value ||
+            bar.Close.Value <= entryClose * 0.99m || last - entry >= 300_000_000_000L))
         {
             action = "exit";
             CloseAllPositions(key);
         }
         else if (candidate && Portfolio.IsFlat(key))
         {
-            if (!Valid(bar) || (Config.Guard && health != "confirmed"))
+            if (!Valid(bar) || gap || Veto(bar.EventTime.ToSeconds(), health))
             {
                 action = "block";
             }
             else
             {
                 action = "enter";
+                entry = last;
+                entryClose = bar.Close.Value;
                 SubmitOrder(OrderFactory.Market(key, OrderSide.Buy, Cache.Instrument(key)!.MakeQuantity(0.01m)));
             }
         }

@@ -10,6 +10,12 @@ using TwinTape;
 
 using System.Text.Json;
 
+if (args.Length > 0 && args[0] == "--study")
+{
+    Study.Write(args[1]);
+    return;
+}
+
 var rows = from scenario in Experiment.Scenarios
            from guard in new[] { false, true }
            select Experiment.Run(scenario, guard);
@@ -32,9 +38,11 @@ public static class MarketArchiveWriter
     }
 }
 
-public sealed class Spike(TapeConfig config) : Tape(config)
+public sealed class TrialTape(TapeConfig config, bool spike, HashSet<long>? mask) : Tape(config)
 {
-    protected override decimal Observe(Bar bar) => bar.EventTime.ToSeconds() == Experiment.Start + 180
+    protected override bool Veto(long second, string health) => mask?.Contains(second) ?? base.Veto(second, health);
+
+    protected override decimal Observe(Bar bar) => spike && bar.EventTime.ToSeconds() == Experiment.Start + 180
         ? bar.Open.Value * 1.02m : base.Observe(bar);
 }
 
@@ -105,6 +113,24 @@ public static class Experiment
 
     public static object Run(string scenario, bool guard, bool reverse = false)
     {
+        var (strategy, result) = Execute(scenario, guard, Data(scenario), 6, reverse);
+        var stats = result.Currencies.Single(c => c.Currency == Currencies.USDT);
+        return new
+        {
+            input = Data(scenario).OrderBy(b => b.CreatedTime).Select(b => new { venue = b.CandleSeries.MarketKey.Venue.ToString(),
+                end = b.EventTime.ToSeconds(), arrivalMs = b.CreatedTime.ToMilliseconds(), open = b.Open.Value, close = b.Close.Value }),
+            scenario, guard, strategy.Decisions, strategy.DuplicatePrimaries, result.TotalOrders,
+            fills = result.Fills.Select(f => new { side = f.Side.ToString(), price = f.LastPx.Value,
+                quantity = f.LastQty.Value, fee = f.Commission.Amount, second = f.EventTime.ToSeconds() }),
+            stats.StartingBalance, stats.EndingBalance, stats.TotalCommissions, stats.ReturnPercent,
+            stats.MaxDrawdown, stats.MaxDrawdownPercent,
+            equity = result.EquityCurves[Currencies.USDT].Select(p => new { second = p.Timestamp.ToSeconds(), p.Equity })
+        };
+    }
+
+    public static (Tape Strategy, BacktestResult Result) Execute(string scenario, bool guard, IEnumerable<Bar> bars,
+        int expected, bool reverse = false, HashSet<long>? mask = null)
+    {
         using var logs = LoggerFactory.Create(_ => { });
         using var engine = new BacktestEngine(new BacktestEngineConfig(), logs);
         foreach (var instrument in new[] { Primary, Reference })
@@ -122,28 +148,16 @@ public static class Experiment
         {
             StrategyId = new StrategyId("TwinTape-001"), Primary = Series(Primary), Reference = Series(Reference), Guard = guard
         };
-        Tape strategy = scenario == "spike" ? new Spike(config) : new Tape(config);
+        Tape strategy = mask != null || scenario == "spike" ? new TrialTape(config, scenario == "spike", mask) : new Tape(config);
         engine.AddStrategy(strategy);
-        var bars = Data(scenario);
         engine.AddData((reverse ? bars.Reverse() : bars).Cast<IData>());
         engine.Run();
         var result = engine.GetResult();
-        if (result.FaultedStrategies.Count != 0 || strategy.Decisions.Count != 6)
+        if (result.FaultedStrategies.Count != 0 || strategy.Decisions.Count != expected)
         {
             throw new InvalidOperationException(scenario);
         }
 
-        var stats = result.Currencies.Single(c => c.Currency == Currencies.USDT);
-        return new
-        {
-            input = Data(scenario).OrderBy(b => b.CreatedTime).Select(b => new { venue = b.CandleSeries.MarketKey.Venue.ToString(),
-                end = b.EventTime.ToSeconds(), arrivalMs = b.CreatedTime.ToMilliseconds(), open = b.Open.Value, close = b.Close.Value }),
-            scenario, guard, strategy.Decisions, strategy.DuplicatePrimaries, result.TotalOrders,
-            fills = result.Fills.Select(f => new { side = f.Side.ToString(), price = f.LastPx.Value,
-                quantity = f.LastQty.Value, fee = f.Commission.Amount, second = f.EventTime.ToSeconds() }),
-            stats.StartingBalance, stats.EndingBalance, stats.TotalCommissions, stats.ReturnPercent,
-            stats.MaxDrawdown, stats.MaxDrawdownPercent,
-            equity = result.EquityCurves[Currencies.USDT].Select(p => new { second = p.Timestamp.ToSeconds(), p.Equity })
-        };
+        return (strategy, result);
     }
 }

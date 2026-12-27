@@ -21,3 +21,11 @@ if test -f "$root/SHA256SUMS"; then
     sha256sum -c "$root/SHA256SUMS"
     python3 "$root/verify.py" "$root/result.json"
 fi
+if [[ ${1:-} == --history ]]; then
+    cache=${TT_HISTORY_DIR:-"$work/history"}
+    python3 "$root/history.py" "$cache"
+    dotnet "$root/Lab/bin/Release/net10.0/Lab.dll" --study "$cache" > study.json
+    python3 "$root/check_study.py" "$cache"
+    cmp study.json "$root/study.json"
+    sha256sum -c "$root/STUDY.sha256"
+fi
