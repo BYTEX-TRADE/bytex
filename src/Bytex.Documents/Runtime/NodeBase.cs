@@ -23,7 +23,10 @@ internal abstract class NodeBase : INodeEvaluator
 
     protected string NodeId => Ctx.Node.Id;
 
-    protected Instrument? Instrument => Ctx.Instrument ?? Services.Cache.Instrument(Ctx.MarketKey);
+    // The cache holds the definition the venue published last, and it is the one the order policy checks against: a
+    // tick, lot or minimum changed after start must reach the node too. The definition the plan was built with is the
+    // fallback for a node whose instrument is not cached.
+    protected Instrument? Instrument => Services.Cache.Instrument(Ctx.MarketKey) ?? Ctx.Instrument;
 
     protected Instrument RequireInstrument() => Instrument ?? throw new InvalidOperationException($"Node {NodeId}: instrument {Ctx.MarketKey} is not in the cache.");
 
