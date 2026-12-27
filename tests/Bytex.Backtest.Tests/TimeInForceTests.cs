@@ -94,6 +94,23 @@ public sealed class TimeInForceTests
     }
 
     [Fact]
+    public void Gtc_order_given_an_expire_time_keeps_working_past_it()
+    {
+        // Only GTD has an expiry: a live venue and the strategy's own GTD timers ignore an expire time on a GTC order,
+        // so the backtest venue must not expire it either.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.50m), TimeInForce.Gtc, Scripted.Ms(2500))))
+            .Quote(2000, 100.00m, 100.10m)
+            .Quote(3000, 99.30m, 99.40m)
+            .Run();
+
+        Assert.Equal("Initialized,Submitted,Accepted,Filled", SimHarness.EventNames(order!));
+        Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
+    }
+
+    [Fact]
     public void Gtd_stop_order_expires_like_any_other_resting_order()
     {
         using SimHarness sim = SimHarness.Spot();
