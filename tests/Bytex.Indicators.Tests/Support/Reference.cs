@@ -273,6 +273,25 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Dreiss's choppiness index: 100 * log(sum of the true ranges / (highest high - lowest low)) / log(N) over the
+    /// last N bars. The base of the logarithm cancels out, so the natural one gives what log10 would.
+    /// </summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = TrueRange(bars);
+        (decimal?[] upper, decimal?[] lower) = Donchian(bars, period);
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal path = tr.Skip(i - period + 1).Take(period).Sum();
+            decimal range = upper[i]!.Value - lower[i]!.Value;
+            result[i] = LogByBisection(path / range) / LogByBisection(period) * 100m;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder's directional movement system ("New Concepts in Technical Trading Systems", 1978):
     /// TR, +DM and -DM are summed over the first N bar-to-bar moves and then smoothed as S - S / N + current;
     /// DI = 100 * DM_N / TR_N; DX = 100 * |+DI - -DI| / (+DI + -DI); the first ADX is the simple mean of the
@@ -381,5 +400,43 @@ internal static class Reference
         }
 
         return (low + high) / 2m;
+    }
+
+    /// <summary>
+    /// Natural logarithm of a value of at least one, by interval halving on the exponential; slow, but obviously correct
+    /// and independent of the series the engine sums.
+    /// </summary>
+    public static decimal LogByBisection(decimal value)
+    {
+        decimal low = 0m;
+        decimal high = value - 1m;
+        for (int i = 0; i < 100; i++)
+        {
+            decimal mid = (low + high) / 2m;
+            if (Exp(mid) > value)
+            {
+                high = mid;
+            }
+            else
+            {
+                low = mid;
+            }
+        }
+
+        return (low + high) / 2m;
+    }
+
+    /// <summary>The exponential as its Taylor series, 1 + x + x^2/2! + ..., until a term no longer fits a decimal.</summary>
+    private static decimal Exp(decimal x)
+    {
+        decimal sum = 1m;
+        decimal term = 1m;
+        for (int n = 1; term != 0m; n++)
+        {
+            term = term * x / n;
+            sum += term;
+        }
+
+        return sum;
     }
 }
