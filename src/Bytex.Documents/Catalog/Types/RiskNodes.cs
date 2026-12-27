@@ -252,6 +252,13 @@ internal static class RiskNodes
         /// </summary>
         public void OnOrderEvent(OrderEvent e)
         {
+            if (e is OrderRejected or OrderDenied && e.ClientOrderId == _stopOrder && _managed is { } id &&
+                Services.Cache.Position(id) is { IsOpen: true } position)
+            {
+                ReplaceRefusedStop(RequireInstrument(), position, Services.Cache.Price(Ctx.MarketKey, PriceType.Last)?.Value, barClose: false);
+                return;
+            }
+
             if (e is not OrderModifyRejected rejected)
             {
                 return;
@@ -341,6 +348,36 @@ internal static class RiskNodes
                 F(wanted.Value),
                 reason,
                 replacement.ClientOrderId.Value);
+        }
+
+        /// <summary>
+        /// A venue refuses a stop whose trigger the price has already passed, which is what happens when the market
+        /// moves between the entry's fill and the stop's arrival. The stop would have closed the position there, so the
+        /// position is closed. A stop refused for any other reason is placed again on every closed bar until it rests.
+        /// </summary>
+        private void ReplaceRefusedStop(Instrument instrument, Position position, decimal? price, bool barClose)
+        {
+            if (_stopOrder is not { } id || _stop is not { } level ||
+                Services.Cache.Order(id) is not { Status: OrderStatus.Rejected or OrderStatus.Denied } refused || IsClosing(instrument))
+            {
+                return;
+            }
+
+            bool closing = refused.Type == OrderType.Market;
+            bool passed = price is { } p && (position.IsLong ? p <= level : p >= level);
+            if (!barClose && (closing || !passed))
+            {
+                return;
+            }
+
+            OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            string[] tags = ["exit:stop", "node:" + NodeId];
+            Order replacement = closing || passed
+                ? Services.OrderFactory.Market(instrument.Id, side, position.Quantity, reduceOnly: true, tags: tags)
+                : Services.OrderFactory.StopMarket(instrument.Id, side, position.Quantity, instrument.MakePrice(level), reduceOnly: true, tags: tags);
+            _stopOrder = replacement.ClientOrderId;
+            Services.Emit(NodeId, "exit", $"the stop at {F(level)} was refused; {(closing || passed ? "the price is past it, so the position is closed" : "placed again")}");
+            Services.SubmitOrder(replacement);
         }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
@@ -678,8 +715,19 @@ internal static class RiskNodes
             }
         }
 
+        private bool IsClosing(Instrument instrument) =>
+            Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
+                .Concat(Services.Cache.OrdersInflight(marketKey: instrument.Id, strategyId: Services.StrategyId))
+                .Any(o => o.IsReduceOnly && o.Type == OrderType.Market);
+
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
+            ReplaceRefusedStop(instrument, position, MarketPrice(ctx), ctx.IsBarClose);
+            if (_pendingClosed || !position.IsOpen)
+            {
+                return;
+            }
+
             AdjustProtection(instrument, position);
             int timeStop = P.Int("timeStopBars", 0);
             if (timeStop > 0 && ctx.Index - _openedAt >= timeStop)

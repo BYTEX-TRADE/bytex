@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Tests;
@@ -50,6 +51,94 @@ public sealed class ExitBoundaryTests
         h.Eval(exit, 4);
         Assert.Equal(1, h.CloseRequests);
         Assert.Empty(h.Canceled);
+    }
+
+    private static void Refuse(NodeHarness h, Order order)
+    {
+        UnixNanos time = UnixNanos.FromSeconds(60);
+        AccountId account = new("SIM-001");
+        order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, Guid.NewGuid(), time, time));
+        order.Apply(new OrderRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, account, "refused", Guid.NewGuid(), time, time));
+        h.Store.UpdateOrder(order);
+    }
+
+    // The default stop is 1% from the entry: 99 for a long, 101 for a short. The price is past it when the stop arrives.
+    [Theory]
+    [InlineData(1, 98)]
+    [InlineData(-1, 102)]
+    public void A_stop_refused_because_the_price_is_past_it_closes_the_position(int size, int price)
+    {
+        using NodeHarness h = new();
+        h.OnSubmit = order =>
+        {
+            if (order.Type == OrderType.StopMarket)
+            {
+                Refuse(h, order);
+            }
+            else
+            {
+                Accept(h, order);
+            }
+        };
+        var position = h.Open(size, 100m);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 1, new() { ["position"] = position.Id }, bar: h.Candle(1, price));
+        Order close = Assert.Single(h.Orders, o => o.Type == OrderType.Market);
+        Assert.True(close.IsReduceOnly);
+        Assert.Equal((size > 0 ? OrderSide.Sell : OrderSide.Buy, 1m), (close.Side, close.Quantity.Value));
+
+        h.Eval(exit, 2, bar: h.Candle(2, price));
+        Assert.Single(h.Orders, o => o.Type == OrderType.Market);
+    }
+
+    // A rate limit, say. The price has not reached the stop, so nothing may be closed; the stop is asked for again.
+    [Fact]
+    public void A_stop_refused_for_another_reason_is_placed_again()
+    {
+        using NodeHarness h = new();
+        int refusals = 2;
+        h.OnSubmit = order =>
+        {
+            if (order.Type == OrderType.StopMarket && refusals-- > 0)
+            {
+                Refuse(h, order);
+            }
+            else
+            {
+                Accept(h, order);
+            }
+        };
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        h.Eval(exit, 2);
+        h.Eval(exit, 3);
+        Order[] stops = [.. h.Orders.Where(o => o.Type == OrderType.StopMarket)];
+        Assert.Equal([99m, 99m, 99m], stops.Select(o => o.TriggerPrice!.Value.Value));
+        Assert.True(stops[^1].IsOpen);
+        Assert.DoesNotContain(h.Orders, o => o.Type == OrderType.Market);
+    }
+
+    // Live, the refusal arrives later, between two bars. Nothing waits for the next close.
+    [Fact]
+    public void A_refusal_between_bars_is_acted_on_at_once()
+    {
+        using NodeHarness h = new();
+        h.OnSubmit = order =>
+        {
+            if (order.Type != OrderType.StopMarket)
+            {
+                Accept(h, order);
+            }
+        };
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Order stop = h.Orders.Single(o => o.Type == OrderType.StopMarket);
+        Refuse(h, stop);
+        h.Store.AddBar(h.Candle(2, 98m));
+        ((IOrderEventObserver)exit).OnOrderEvent((OrderEvent)stop.LastEvent);
+        Assert.Single(h.Orders, o => o.Type == OrderType.Market && o.IsReduceOnly);
     }
 
     [Fact]
