@@ -11,7 +11,7 @@
   },
   "venues": [
     {
-      "venue": "SIM",
+      "venue": "BINANCE",
       "omsType": "netting",
       "accountType": "cash",
       "startingBalances": ["100000 USDT", "0 BTC"],
@@ -22,7 +22,7 @@
     {
       "catalogPath": "./catalog",
       "dataKind": "bars",
-      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
     }
   ],
   "strategies": [

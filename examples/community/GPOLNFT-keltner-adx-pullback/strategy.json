@@ -6,14 +6,14 @@
   "instruments": [
     {
       "ref": "primary",
-      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
     }
   ],
   "candleSeriesDefinitions": [
     {
       "ref": "main",
       "instrument": "primary",
-      "step": 1,
+      "step": 15,
       "aggregation": "minute",
       "priceType": "last",
       "source": "provider"
