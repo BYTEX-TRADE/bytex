@@ -935,8 +935,8 @@ public sealed class OrderPolicy : Component
         }
 
         // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
-        // take the total past its cap.
-        int positions = _cache.PositionsOpenCount() + (pending?.NewMarkets.Count ?? 0);
+        // take the total past its cap. Several strategies holding the same instrument are one instrument held.
+        int positions = _cache.PositionsOpen().Select(p => p.MarketKey).Distinct().Count() + (pending?.NewMarkets.Count ?? 0);
         if (_limits.MaxOpenPositions is { } total && here == 0 && pending?.NewMarkets.Contains(instrument.Id) != true && positions >= total)
         {
             CapDeniedCount++;
