@@ -65,6 +65,45 @@ public sealed class StopAndTouchOrderTests
         Assert.Contains("already through the market", Assert.IsType<OrderRejected>(order.LastEvent).Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, 100.10)] // trigger equal to the ask
+    [InlineData(OrderSide.Buy, 99.00)]
+    [InlineData(OrderSide.Sell, 100.00)] // trigger equal to the bid
+    [InlineData(OrderSide.Sell, 101.00)]
+    public void Trailing_stop_whose_explicit_trigger_is_already_through_the_market_is_rejected_on_arrival(OrderSide side, decimal trigger)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? market = null;
+        TrailingStopLimitOrder? limit = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => market = s.Submit(s.Orders.TrailingStopMarket(sim.Id, side, sim.Qty(1m), 1.00m, triggerPrice: sim.Px(trigger))))
+            .At(1500, s => limit = s.Submit(s.Orders.TrailingStopLimit(sim.Id, side, sim.Qty(1m), 1.00m, 0.20m, triggerPrice: sim.Px(trigger))))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        foreach (Order order in new Order[] { market!, limit! })
+        {
+            Assert.Equal(OrderStatus.Rejected, order.Status);
+            Assert.Contains("already through the market", Assert.IsType<OrderRejected>(order.LastEvent).Reason, StringComparison.Ordinal);
+            Assert.Empty(sim.Fills(order));
+        }
+    }
+
+    [Fact]
+    public void Trailing_stop_still_waiting_for_its_activation_price_is_not_judged_against_the_market_on_arrival()
+    {
+        // The explicit trigger 101.00 only counts once the bid reaches 105.00, so it is not a stop through the market yet.
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), 1.00m, triggerPrice: sim.Px(101.00m), activationPrice: sim.Px(105.00m))))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+        Assert.Empty(sim.Fills(order));
+    }
+
     [Fact]
     public void Stop_order_through_the_market_is_accepted_and_triggers_at_once_when_the_venue_does_not_reject_such_orders()
     {

@@ -663,7 +663,12 @@ internal sealed class OrderMatchingEngine
 
         // A held bracket leg has already passed admission. Crossing its trigger during the entry
         // move should execute the stop, using the gap/continuous pricing rules below.
-        if (announcedAs is null && _rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && order.Type is OrderType.StopMarket or OrderType.StopLimit && IsStopTriggered(order.Side, trigger.Value, order.TriggerType))
+        // A trailing stop given its first trigger is a stop at that trigger from the moment it is live: one still waiting
+        // for its activation price is not judged yet.
+        if (announcedAs is null && _rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && IsStopTriggered(order.Side, trigger.Value, order.TriggerType) &&
+            (order.Type is OrderType.StopMarket or OrderType.StopLimit ||
+             (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit &&
+              (ActivationPriceOf(order) is not { } activation || IsTouched(order.Side, activation, order.TriggerType)))))
         {
             // The trigger is a Price and formats itself; the two sides of the market are bare decimals.
             _host.OnRejected(
