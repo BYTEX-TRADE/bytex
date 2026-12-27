@@ -416,6 +416,29 @@ public sealed class CashAccountTests
     }
 
     [Fact]
+    public void An_exit_sent_from_the_fill_callback_sees_the_coins_the_fill_bought()
+    {
+        // Spot account with no BTC: the take-profit placed when the entry fills can only be paid for by that fill.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(1000m, Currencies.USDT)] });
+        LimitOrder? exit = null;
+        sim.Strategy.OrderEventHandler = (s, e) =>
+        {
+            if (e is OrderFilled && exit is null)
+            {
+                exit = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(5m), sim.Px(110.00m)));
+            }
+        };
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(5m))))
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(5m, sim.Balance(Currencies.BTC));
+        Assert.NotNull(exit);
+        Assert.True(exit!.Status == OrderStatus.Accepted, $"{exit.Status}: {(exit.LastEvent as OrderDenied)?.Reason}");
+    }
+
+    [Fact]
     public void A_sell_holds_the_base_currency_it_has_to_deliver()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions { BypassRisk = true, StartingBalances = [new Money(4m, Currencies.BTC)] });
