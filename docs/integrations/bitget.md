@@ -84,6 +84,21 @@ refuses every demo subscription** with `30001 ... doesn't exist`. It is not used
 `40034`. The clients refuse that combination at construction rather than connecting to
 something that cannot work.
 
+## Sandbox
+
+`examples/configs/sandbox-bitget-ema-cross.json` is a paper-trading node on Bitget spot:
+the Bitget data client supplies the instrument list and the book for
+`bx-market:v2/BITGET/BTCUSDT`, and the sandbox execution client fills against them.
+Public market data needs no key, so the node runs as it is:
+
+```bash
+bytex --plugins <plugin directory> run --config examples/configs/sandbox-bitget-ema-cross.json
+```
+
+`productType` defaults to `Spot`, so a spot node names no family. A cash account cannot
+be restored with positions: put the base currency in `startingBalances` (`"1 BTC"`), not
+in `restore`.
+
 ## Candles
 
 The recent and historical endpoints are genuinely different, and only one is usable:
