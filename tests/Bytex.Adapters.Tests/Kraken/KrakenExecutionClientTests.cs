@@ -635,7 +635,9 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Equal(_btc, report.MarketKey);
         Assert.Equal("O-TEST-1", report.ClientOrderId!.Value.Value);
-        Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+        // An open row with fills is partially filled: the status follows the vol_exec beside it, not the word
+        // "open" alone - the private REST endpoints never say "partially_filled".
+        Assert.Equal(OrderStatus.PartiallyFilled, report.OrderStatus);
         Assert.Equal(0.5m, report.Quantity.Value);
         Assert.Equal(0.2m, report.FilledQuantity.Value);
     }
@@ -1140,5 +1142,38 @@ public sealed class KrakenExecutionClientTests
     public void The_private_socket_respects_the_configured_origin(string url, string expected)
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
+    }
+
+    [Fact]
+    public async Task The_private_rest_status_follows_the_fills_not_only_the_status_string()
+    {
+        // The private REST endpoints never say "partially_filled": an open order with fills comes back "open" with
+        // vol_exec above zero, and one closed without finishing comes back "closed" short of vol. Reading the status
+        // string alone reports the first as Accepted and the second as Filled - lifecycle states contradicting the
+        // filled quantities recorded beside them, which is what reconciliation compares against. The other venues'
+        // clients let the fills decide; this one has to as well.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+            {"open":{
+              "O-PARTIAL":{"status":"open","opentm":1790359841.1,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.2","price":"50000.0"},
+              "O-RESTING":{"status":"open","opentm":1790359842.1,"descr":{"pair":"XXBTZUSD","type":"sell","ordertype":"limit","price":"51000.0"},"vol":"0.5","vol_exec":"0","price":"51000.0"}
+            }}
+            """));
+        rig.Routes.On("POST", "/0/private/ClosedOrders", KrakenPayloads.Envelope("""
+            {"closed":{
+              "C-UNDERFILLED":{"status":"closed","opentm":1790359843.1,"closetm":1790359844.1,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.2","timeinforce":"ioc","price":"50000.0"},
+              "C-FULL":{"status":"closed","opentm":1790359845.1,"closetm":1790359846.1,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.5","price":"50000.0"}
+            },"count":2}
+            """));
+
+        IReadOnlyList<OrderStatusReport> reports = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, false, CancellationToken.None);
+
+        Assert.Equal(OrderStatus.PartiallyFilled, StatusOf(reports, "O-PARTIAL"));
+        Assert.Equal(OrderStatus.Accepted, StatusOf(reports, "O-RESTING"));
+        Assert.Equal(OrderStatus.Canceled, StatusOf(reports, "C-UNDERFILLED"));
+        Assert.Equal(OrderStatus.Filled, StatusOf(reports, "C-FULL"));
+
+        OrderStatus StatusOf(IReadOnlyList<OrderStatusReport> all, string venueOrderId) =>
+            Assert.Single(all, r => r.VenueOrderId.Value == venueOrderId).OrderStatus;
     }
 }
