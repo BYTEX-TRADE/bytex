@@ -1,0 +1,616 @@
+{
+  "schemaVersion": "2.0",
+  "id": "yingnya-vwap-zscore-reclaim",
+  "name": "VWAP Z-Score Exhaustion Reclaim",
+  "description": "Three-phase statistical mean-reversion strategy: arms when price stretches below the lower VWAP band with extreme negative Z-score and oversold volume-weighted MFI, enters only on a confirmed close reclaim above the lower VWAP band under a non-collapsing linear regression slope, and governs every position with ATR stops, 2R targets, 1R breakeven trail, time stop, daily loss circuit breaker, post-loss cooldown, and notional exposure cap.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "mean-reversion",
+      "vwap",
+      "zscore",
+      "mfi",
+      "linreg",
+      "risk-governed",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "mean-reverting"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "vwapBandK",
+      "type": "decimal",
+      "label": "VWAP band width (sigma)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4.0",
+      "step": "0.1"
+    },
+    {
+      "name": "vwapPeriod",
+      "type": "int",
+      "label": "VWAP deviation window (bars)",
+      "value": "50",
+      "min": "10",
+      "max": "500",
+      "step": "5"
+    },
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score lookback (bars)",
+      "value": "30",
+      "min": "10",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "zArmThreshold",
+      "type": "decimal",
+      "label": "Z-score arm threshold",
+      "value": "-1.5",
+      "min": "-4.0",
+      "max": "-0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "zReclaimThreshold",
+      "type": "decimal",
+      "label": "Z-score reclaim floor",
+      "value": "-0.8",
+      "min": "-2.0",
+      "max": "0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "MFI period (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "mfiOversold",
+      "type": "decimal",
+      "label": "MFI oversold cap",
+      "value": "40",
+      "min": "10",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "regimePeriod",
+      "type": "int",
+      "label": "Linear regression window (bars)",
+      "value": "60",
+      "min": "20",
+      "max": "300",
+      "step": "5"
+    },
+    {
+      "name": "minSlope",
+      "type": "decimal",
+      "label": "Min regression slope (quote/bar)",
+      "value": "-2.0",
+      "min": "-20.0",
+      "max": "10.0",
+      "step": "0.5"
+    },
+    {
+      "name": "reclaimTimeoutBars",
+      "type": "int",
+      "label": "Reclaim window timeout (bars)",
+      "value": "20",
+      "min": "3",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Stop buffer below range low (ATR)",
+      "value": "0.75",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Breakeven trail trigger (R)",
+      "value": "1.0",
+      "min": "0.5",
+      "max": "3.0",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Max holding duration (bars)",
+      "value": "90",
+      "min": "10",
+      "max": "1440",
+      "step": "5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.25",
+      "min": "0.1",
+      "max": "2.0",
+      "step": "0.1"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss circuit breaker (%)",
+      "value": "2.0",
+      "min": "0.5",
+      "max": "10.0",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Post-loss cooldown (bars)",
+      "value": "15",
+      "min": "1",
+      "max": "240",
+      "step": "1"
+    },
+    {
+      "name": "maxNotional",
+      "type": "decimal",
+      "label": "Max position notional (USDT)",
+      "value": "250000",
+      "min": "10000",
+      "max": "1000000",
+      "step": "10000"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "vwapBands",
+      "type": "level.vwapBands",
+      "params": {
+        "k": {
+          "$param": "vwapBandK"
+        },
+        "period": {
+          "$param": "vwapPeriod"
+        }
+      }
+    },
+    {
+      "id": "zscore",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      }
+    },
+    {
+      "id": "linreg",
+      "type": "ind.linreg",
+      "params": {
+        "period": {
+          "$param": "regimePeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "exhaustionRange",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "zPeriod"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "unit": "percentOfBalance",
+        "limit": {
+          "$param": "dailyLossPct"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "exposure",
+      "type": "risk.exposure",
+      "params": {
+        "maxNotional": {
+          "$param": "maxNotional"
+        }
+      }
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "zOversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zArmThreshold"
+        }
+      }
+    },
+    {
+      "id": "mfiLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "mfiOversold"
+        }
+      }
+    },
+    {
+      "id": "belowLowerVwap",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "armSetup",
+      "type": "cond.all"
+    },
+    {
+      "id": "reclaimCross",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "zReclaimed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "zReclaimThreshold"
+        }
+      }
+    },
+    {
+      "id": "slopeOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minSlope"
+        }
+      }
+    },
+    {
+      "id": "entrySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "reclaimTimeout",
+      "type": "flow.timer",
+      "params": {
+        "everyBars": {
+          "$param": "reclaimTimeoutBars"
+        },
+        "fireImmediately": false
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vwapBands:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "linreg:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "riskGate:b"
+    },
+    {
+      "from": "exposure:ok",
+      "to": "riskGate:c"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zOversold:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiLow:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowLowerVwap:a"
+    },
+    {
+      "from": "vwapBands:lower",
+      "to": "belowLowerVwap:b"
+    },
+    {
+      "from": "zOversold:out",
+      "to": "armSetup:a"
+    },
+    {
+      "from": "mfiLow:out",
+      "to": "armSetup:b"
+    },
+    {
+      "from": "belowLowerVwap:out",
+      "to": "armSetup:c"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "armSetup:d"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimCross:value"
+    },
+    {
+      "from": "vwapBands:lower",
+      "to": "reclaimCross:reference"
+    },
+    {
+      "from": "zscore:value",
+      "to": "zReclaimed:a"
+    },
+    {
+      "from": "linreg:slope",
+      "to": "slopeOk:a"
+    },
+    {
+      "from": "reclaimCross:out",
+      "to": "entrySignal:a"
+    },
+    {
+      "from": "zReclaimed:out",
+      "to": "entrySignal:b"
+    },
+    {
+      "from": "slopeOk:out",
+      "to": "entrySignal:c"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "entrySignal:d"
+    },
+    {
+      "from": "entrySignal:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "exhaustionRange:bars"
+    },
+    {
+      "from": "exhaustionRange:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "exhaustionRange:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan Exhaustion",
+      "nodes": [
+        "zOversold",
+        "mfiLow",
+        "belowLowerVwap",
+        "armSetup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "reclaim",
+      "name": "Await Reclaim",
+      "nodes": [
+        "reclaimCross",
+        "zReclaimed",
+        "slopeOk",
+        "entrySignal",
+        "reclaimTimeout"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "Manage Position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "reclaim",
+      "on": "armSetup:out"
+    },
+    {
+      "from": "reclaim",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "reclaim",
+      "to": "scan",
+      "on": "reclaimTimeout:tick"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
