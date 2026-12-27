@@ -1,0 +1,6 @@
+PASS the replay equals the Engine on the first 10 baskets, rule and untouched, on each of 1462 days (largest gap 0.00000000 USDT)
+PASS the promise holds in all 500 baskets (closest 0.0000 %)
+500 baskets, 493 markets ended inside them
+rule       middle return   361.2 %, middle max drawdown 51.5 %, ended above its start in 100.0 %
+untouched  middle return   293.1 %, middle max drawdown 79.1 %, ended above its start in 100.0 %
+the rule ends higher in 62.0 %, falls less in 100.0 %, is better for its drawdown in 100.0 %

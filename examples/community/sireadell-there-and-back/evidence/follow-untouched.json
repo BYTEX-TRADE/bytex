@@ -1,0 +1,103 @@
+{
+  "engine": {
+    "runId": "sireadell-there-and-back-follow-untouched",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.0015
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOGEUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/MATICUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/there-and-back/catalog-2024-follow",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ARBUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.ThereAndBack.BasketStrategy",
+      "payload": {
+        "strategyId": "ThereAndBack-001",
+        "venue": "BINANCE",
+        "coins": [
+          "BTC",
+          "ETH",
+          "SOL",
+          "XRP",
+          "BNB",
+          "AVAX",
+          "DOGE",
+          "LINK",
+          "MATIC",
+          "ARB"
+        ],
+        "split": "squareRoot",
+        "trigger": "never",
+        "minHarvest": 0.01,
+        "everyDays": 30,
+        "cost": 0.0015,
+        "minOrder": 10
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
