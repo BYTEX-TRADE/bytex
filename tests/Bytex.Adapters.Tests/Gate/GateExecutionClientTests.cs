@@ -11,6 +11,7 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
+using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Gate;
 
@@ -884,5 +885,172 @@ public sealed class GateExecutionClientTests
         await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
+    }
+
+    [Fact]
+    public async Task A_futures_amendment_with_a_canceled_token_throws_before_marking_the_order_pending_update()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        LimitOrder order = rig.Orders.Limit(
+            rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85_000m), clientOrderId: new ClientOrderId("O-1"));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "900000001");
+        rig.Track(order);
+
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        ModifyOrder command = new(
+            rig.TradingRuntime.Services.ModuleHostId,
+            Rig.Strategy,
+            rig.Traded.Id,
+            order.ClientOrderId,
+            order.VenueOrderId,
+            rig.Qty(0.03m),
+            rig.Px(84_000m),
+            null,
+            null,
+            Guid.NewGuid(),
+            TestTradingRuntime.Now);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rig.Client.ModifyOrderAsync(command, cts.Token));
+
+        Assert.Empty(rig.Sink.AllOrderEvents);
+        Assert.Empty(rig.Server.RequestsTo("/api/v4/futures/usdt/orders/900000001"));
+    }
+
+    [Fact]
+    public async Task A_futures_amendment_whose_request_times_out_emits_modify_rejected_instead_of_stranding_pending_update()
+    {
+        using TestTradingRuntime runtime = new();
+        GateExecutionClientConfig config = new()
+        {
+            ProductType = GateProductType.Futures,
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            BaseUrlHttp = OfflineVenue.Origin,
+        };
+        GateFuturesExecutionClient client = new(new ClientId("GATE"), config, runtime.Services);
+        try
+        {
+            RecordingExecutionSink sink = new();
+            client.AttachSink(sink);
+
+            GateHttp http = OfflineVenue.Read<GateHttp>(client, "_http");
+            OfflineVenue venue = OfflineVenue.Attach(OfflineVenue.Read<HttpClientWrapper>(http, "_http"));
+            venue.Reply = request => request.RequestUri!.AbsolutePath switch
+            {
+                "/api/v4/spot/time" => JsonSerializer.Serialize(new { server_time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }),
+                "/api/v4/futures/usdt/contracts" => GatePayloads.FuturesContracts,
+                "/api/v4/futures/usdt/orders/900000001" => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout."),
+                _ => throw new InvalidOperationException($"Unexpected request to {request.RequestUri.AbsolutePath}."),
+            };
+
+            await client.Instruments.LoadAllAsync(CancellationToken.None);
+            Instrument btc = client.Instruments.Find(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"))!;
+            OrderFactory orders = new(runtime.Services.ModuleHostId, Rig.Strategy, runtime.Clock);
+            LimitOrder order = orders.Limit(btc.Id, OrderSide.Sell, btc.MakeQuantity(0.05m), btc.MakePrice(85_000m), clientOrderId: new ClientOrderId("O-1"));
+            TrackedOrders.Accept(order, client.AccountId, "900000001");
+            runtime.TradingRuntime.Cache.AddOrder(order);
+
+            ModifyOrder command = new(
+                runtime.Services.ModuleHostId,
+                Rig.Strategy,
+                btc.Id,
+                order.ClientOrderId,
+                order.VenueOrderId,
+                btc.MakeQuantity(0.03m),
+                btc.MakePrice(84_000m),
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now);
+
+            await client.ModifyOrderAsync(command, CancellationToken.None);
+
+            Assert.Equal(2, sink.AllOrderEvents.Count);
+            OrderPendingUpdate pending = Assert.IsType<OrderPendingUpdate>(sink.AllOrderEvents[0]);
+            OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(sink.AllOrderEvents[1]);
+            Assert.Equal(Rig.Strategy, rejected.StrategyId);
+            Assert.Equal(btc.Id, rejected.MarketKey);
+            Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+            Assert.Equal(order.VenueOrderId, rejected.VenueOrderId);
+            Assert.Contains("Timeout", rejected.Reason, StringComparison.Ordinal);
+
+            order.Apply(pending);
+            Assert.Equal(OrderStatus.PendingUpdate, order.Status);
+            order.Apply(rejected);
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task A_futures_amendment_canceled_by_caller_in_flight_propagates_cancellation()
+    {
+        using TestTradingRuntime runtime = new();
+        GateExecutionClientConfig config = new()
+        {
+            ProductType = GateProductType.Futures,
+            ApiKey = ApiKey,
+            ApiSecret = ApiSecret,
+            BaseUrlHttp = OfflineVenue.Origin,
+        };
+        GateFuturesExecutionClient client = new(new ClientId("GATE"), config, runtime.Services);
+        try
+        {
+            RecordingExecutionSink sink = new();
+            client.AttachSink(sink);
+
+            using CancellationTokenSource cts = new();
+            GateHttp http = OfflineVenue.Read<GateHttp>(client, "_http");
+            OfflineVenue venue = OfflineVenue.Attach(OfflineVenue.Read<HttpClientWrapper>(http, "_http"));
+            venue.Reply = request => request.RequestUri!.AbsolutePath switch
+            {
+                "/api/v4/spot/time" => JsonSerializer.Serialize(new { server_time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }),
+                "/api/v4/futures/usdt/contracts" => GatePayloads.FuturesContracts,
+                "/api/v4/futures/usdt/orders/900000001" => CancelAndThrow(cts),
+                _ => throw new InvalidOperationException($"Unexpected request to {request.RequestUri.AbsolutePath}."),
+            };
+
+            await client.Instruments.LoadAllAsync(CancellationToken.None);
+            Instrument btc = client.Instruments.Find(MarketKey.Parse("bx-market:v2/GATE/BTC_USDT"))!;
+            OrderFactory orders = new(runtime.Services.ModuleHostId, Rig.Strategy, runtime.Clock);
+            LimitOrder order = orders.Limit(btc.Id, OrderSide.Sell, btc.MakeQuantity(0.05m), btc.MakePrice(85_000m), clientOrderId: new ClientOrderId("O-1"));
+            TrackedOrders.Accept(order, client.AccountId, "900000001");
+            runtime.TradingRuntime.Cache.AddOrder(order);
+
+            ModifyOrder command = new(
+                runtime.Services.ModuleHostId,
+                Rig.Strategy,
+                btc.Id,
+                order.ClientOrderId,
+                order.VenueOrderId,
+                btc.MakeQuantity(0.03m),
+                btc.MakePrice(84_000m),
+                null,
+                null,
+                Guid.NewGuid(),
+                TestTradingRuntime.Now);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.ModifyOrderAsync(command, cts.Token));
+
+            OrderPendingUpdate pending = Assert.IsType<OrderPendingUpdate>(Assert.Single(sink.AllOrderEvents));
+            Assert.Equal(order.ClientOrderId, pending.ClientOrderId);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+
+        return;
+
+        static string CancelAndThrow(CancellationTokenSource source)
+        {
+            source.Cancel();
+            throw new OperationCanceledException(source.Token);
+        }
     }
 }
