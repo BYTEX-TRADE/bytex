@@ -211,9 +211,26 @@ public class IndicatorArithmeticTests
     }
 
     [Fact]
+    public void Triple_ema_handles_large_inputs_of_both_signs()
+    {
+        foreach (decimal sign in new[] { -1m, 1m })
+        {
+            TripleExponentialMovingAverage tema = new(3);
+            tema.UpdateRaw(sign * 4e28m);
+            Assert.Equal(sign * 4e28m, tema.Value);
+            tema.UpdateRaw(sign * 6e28m);
+            Assert.Equal(sign * 5.75e28m, tema.Value);
+            tema.UpdateRaw(sign * 4e28m);
+            Assert.Equal(sign * 4.375e28m, tema.Value);
+        }
+    }
+}
+
+    [Fact]
     public void Double_ema_handles_large_inputs_of_both_signs()
     {
         foreach (decimal sign in new[] { -1m, 1m })
+        
         {
             DoubleExponentialMovingAverage dema = new(3);
             dema.UpdateRaw(sign * 4e28m);
