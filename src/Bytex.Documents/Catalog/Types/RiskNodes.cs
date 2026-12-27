@@ -678,8 +678,37 @@ internal static class RiskNodes
             }
         }
 
+        /// <summary>
+        /// A stop or target the order policy denied never reached the venue: a halted node, or a rate limit, turns it
+        /// away the moment it is sent. The node would go on managing the position as though it were guarded, so the
+        /// denied exit is sent again on the next frame. A stop the market has already passed is a close at market,
+        /// because a stop placed through the price is refused or fills at once anyway.
+        /// </summary>
+        private void RearmDeniedExits(EvalContext ctx, Instrument instrument, Position position)
+        {
+            OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            if (_stopOrder is { } stopId && Services.Cache.Order(stopId) is { Status: OrderStatus.Denied } && _stop is { } stopPrice)
+            {
+                string[] tags = ["exit:stop", "node:" + NodeId];
+                bool through = MarketPrice(ctx) is { } close && (position.IsLong ? close <= stopPrice : close >= stopPrice);
+                Order stop = through
+                    ? Services.OrderFactory.Market(instrument.Id, exitSide, position.Quantity, reduceOnly: true, tags: tags)
+                    : Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(stopPrice), reduceOnly: true, tags: tags);
+                _stopOrder = stop.ClientOrderId;
+                Services.SubmitOrder(stop);
+            }
+
+            if (_targetOrder is { } targetId && Services.Cache.Order(targetId) is { Status: OrderStatus.Denied } && _target is { } targetPrice)
+            {
+                LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(targetPrice), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
+                _targetOrder = target.ClientOrderId;
+                Services.SubmitOrder(target);
+            }
+        }
+
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
+            RearmDeniedExits(ctx, instrument, position);
             AdjustProtection(instrument, position);
             int timeStop = P.Int("timeStopBars", 0);
             if (timeStop > 0 && ctx.Index - _openedAt >= timeStop)
