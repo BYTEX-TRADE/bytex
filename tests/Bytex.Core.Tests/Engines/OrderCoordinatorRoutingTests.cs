@@ -442,6 +442,38 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(2, h.Client.Received<CancelOrder>().Count());
     }
 
+    [Fact]
+    public void Early_cancel_is_sent_when_the_venue_answers_with_a_fill_before_its_acceptance()
+    {
+        ExecHarness h = new();
+        Order order = TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "10.000", "50000.00");
+        TooEarly(h, order);
+
+        // The order reached the venue after the cancel and took part of the book at once; its trade report
+        // overtook the acknowledgement, which then arrives for an order that is already partly filled.
+        OrderFilled partial = TestEvents.Filled(order, "T-1", "4.000", "50000.00");
+        h.Engine.Process(partial with { VenueOrderId = new VenueOrderId("V") });
+        h.Engine.Process(TestEvents.Accepted(order, "V"));
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(2, h.Client.Received<CancelOrder>().Count());
+    }
+
+    [Fact]
+    public void Early_cancel_is_sent_when_the_venue_answers_with_a_trigger_before_its_acceptance()
+    {
+        ExecHarness h = new();
+        Order order = TestOrders.StopLimit("A", TestIds.BtcUsdt, OrderSide.Buy, "10.000", "50100.00", "50000.00");
+        TooEarly(h, order);
+
+        // The stop arrived with the market already through its trigger, so the venue's first word on it is the trigger.
+        h.Engine.Process(new OrderTriggered(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId("V"),
+            TestEvents.AccountFor(order), Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Triggered, order.Status);
+        Assert.Equal(2, h.Client.Received<CancelOrder>().Count());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
