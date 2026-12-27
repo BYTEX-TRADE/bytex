@@ -372,24 +372,33 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         string state = o.Str("state");
 
         // The trade first, where there is one, so that a fill is reported before the terminal state that follows it.
-        if (o.Filled("tradeId") && o.Dec("fillSz") > 0m)
+        bool hasTrade = o.Filled("tradeId") && o.Dec("fillSz") > 0m;
+        if (hasTrade)
         {
             HandleFill(o, order, strategyId, marketKey, clientOrderId, venueOrderId, instrument, o.Filled("fillTime") ? o.Ms("fillTime") : ts);
         }
 
         switch (state)
         {
-            case "live" when !o.Filled("amendResult"):
+            case "live" when !o.Filled("amendResult") && order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered or OrderStatus.Released:
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
 
             case "canceled":
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
 
             case "mmp_canceled":
                 // A market-maker protection cancel. A cancel from the engine's side, whatever the venue's reason.
-                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (!order.IsClosed)
+                {
+                    GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
 
             case "filled":
@@ -398,13 +407,20 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 break;
         }
 
+        // OKX keeps the last amendResult on later execution and terminal snapshots; only report an amendment on a live,
+        // non-trade update of an open order.
+        if (hasTrade || order.IsClosed || state is "filled" or "canceled" or "mmp_canceled")
+        {
+            return;
+        }
+
         // An amendment the venue applied, which it reports on the order rather than as an event of its own.
         if (o.Str("amendResult") == "-1")
         {
             GenerateOrderModifyRejected(strategyId, marketKey, clientOrderId, venueOrderId,
                 o.Filled("msg") ? o.Str("msg") : "OKX amendment failed " + o.Str("code"), ts);
         }
-        else if (o.Str("amendResult") == "0")
+        else if (o.Str("amendResult") == "0" && order.Status != OrderStatus.Initialized)
         {
             GenerateOrderUpdated(
                 strategyId,
@@ -412,7 +428,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 clientOrderId,
                 venueOrderId,
                 OkxVenue.FromVenueSize(instrument, o.Dec("sz")),
-                o.Dec("px") > 0m ? instrument.MakePrice(o.Dec("px")) : null,
+                o.Dec("px") > 0m ? instrument.MakePrice(o.Dec("px")) : order.Price,
                 null,
                 ts);
         }
