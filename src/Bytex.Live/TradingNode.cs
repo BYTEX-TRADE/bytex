@@ -1034,6 +1034,14 @@ public sealed class TradingNode : IAsyncDisposable
         {
             await _loop.InvokeAsync(() =>
             {
+                // The strategies run on until the runtime stops, after the pause below. Reducing keeps them from
+                // putting back what was just cancelled or opening again what was just closed, as Halt does; their
+                // own closes, OnStop's included, still go through.
+                if (_tradingRuntime.OrderPolicy.TradingState == TradingState.Active)
+                {
+                    _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+                }
+
                 foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
                 {
                     ShutdownHelper.Flatten(strategy, _tradingRuntime, _config.CancelOrdersOnStop, _config.ClosePositionsOnStop);

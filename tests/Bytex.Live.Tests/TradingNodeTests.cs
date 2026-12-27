@@ -536,6 +536,47 @@ public sealed class TradingNodeTests
         Assert.Equal(OrderStatus.Accepted, order.Status);
     }
 
+    /// <summary>Quotes one bid and puts it back whenever it is cancelled, as a market maker does.</summary>
+    private sealed class Requoter(CurrencyPair instrument) : Strategy(new StrategyConfig { StrategyId = new StrategyId("Requoter-001") })
+    {
+        public List<Order> Quotes { get; } = new();
+
+        public void Quote()
+        {
+            LimitOrder order = OrderFactory.Limit(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(0.1m), instrument.MakePrice(20_000m));
+            Quotes.Add(order);
+            SubmitOrder(order);
+        }
+
+        protected override void OnOrderEvent(Bytex.Core.Model.Events.OrderEvent e)
+        {
+            if (e is Bytex.Core.Model.Events.OrderCanceled && Quotes.Count < 5)
+            {
+                Quote();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Cancel_orders_on_stop_leaves_no_order_a_strategy_places_while_the_node_is_stopping()
+    {
+        // The strategy is still running while StopAsync waits for the venues to acknowledge the cancels. An order it
+        // places in that pause is not cancelled by anyone, and the venue keeps it after the node has gone.
+        Rig rig = new();
+        await using TradingNode node = rig.Node(Rig.Config() with { CancelOrdersOnStop = true });
+        Requoter strategy = new(rig.Instrument);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.Loop.InvokeAsync(strategy.Quote).WaitAsync(_timeout);
+
+        await node.StopAsync().WaitAsync(_timeout);
+
+        Assert.Equal(OrderStatus.Canceled, strategy.Quotes[0].Status);
+        Assert.Empty(node.TradingRuntime.Cache.OrdersOpen(strategyId: strategy.StrategyId)
+            .Select(o => $"{o.ClientOrderId} {o.Status}"));
+        Assert.Single(rig.Exec.Submitted);
+    }
+
     [Fact]
     public async Task Stop_with_both_shutdown_options_cancels_open_orders_and_flattens_positions_before_stopping_strategies()
     {
