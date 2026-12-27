@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
 using Bytex.Live.Persistence;
 using Bytex.Live.Tests.Support;
@@ -238,5 +239,24 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Equal(2, records.Count(r => r.Source == "OrderFilled"));
         Assert.Single(records, r => r.Source == "PositionClosed");
         Assert.True(File.Exists(Path.Combine(rig.Node.Store.StateDirectory, "Counter-001.json")));
+    }
+
+    [Fact]
+    public async Task A_journal_record_is_read_back_under_the_UTC_day_of_its_own_timestamp()
+    {
+        // Two records either side of midnight UTC. Which day the writer happens to reach them on must not decide
+        // which day Read files them under.
+        UnixNanos lateEvening = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2021, 3, 4, 23, 59, 59, 999, TimeSpan.Zero));
+        UnixNanos afterMidnight = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2021, 3, 5, 0, 0, 0, 1, TimeSpan.Zero));
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory, JournalDays = 0 });
+        store.Append(new JournalRecord(lateEvening, "log", Message: "before midnight"));
+        store.Append(new JournalRecord(afterMidnight, "log", Message: "after midnight"));
+        await store.FlushAsync();
+
+        DateOnly fourth = new(2021, 3, 4);
+        DateOnly fifth = new(2021, 3, 5);
+        Assert.Equal(["before midnight"], store.Read(fourth, fourth).Select(r => r.Message));
+        Assert.Equal(["after midnight"], store.Read(fifth, fifth).Select(r => r.Message));
+        Assert.Equal(["before midnight", "after midnight"], store.Read(fourth, fifth).Select(r => r.Message));
     }
 }
