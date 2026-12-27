@@ -1,0 +1,51 @@
+{
+  "engine": {
+    "runId": "jesky1-second-wind-rsi-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.SecondWind.SecondWindRsiReclaim",
+      "payload": {
+        "strategyId": "SecondWind-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider",
+        "emaFastPeriod": 50,
+        "emaSlowPeriod": 200,
+        "rsiEntry": 40,
+        "rsiExit": 75,
+        "rangeLookback": 24,
+        "atrStopBuffer": 1.0,
+        "targetR": 3,
+        "riskPercent": 1,
+        "timeStopBars": 168,
+        "startingEquity": 100000
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
