@@ -194,4 +194,25 @@ public sealed class ExitBoundaryTests
         Assert.Equal(99m, amend.Trigger?.Value);
         Assert.Equal(97m, amend.Price?.Value);
     }
+    [Fact]
+    public void Average_entry_keeps_a_level_target_when_the_wired_level_has_no_value_on_the_last_frame()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var settings = new { anchor = "averageEntry", stop = new { anchor = "percent", offset = new { value = 5m } }, target = new { unit = "level" } };
+        var exit = h.Create("risk.exit", settings, ["position", "targetLevel"]);
+        h.Eval(exit, 1, new() { ["position"] = position.Id, ["targetLevel"] = 130m });
+        Order target = Assert.Single(h.Orders, o => o.Tags.Contains("exit:target"));
+        Assert.Equal(130m, target.Price?.Value);
+
+        // The level node has no value on this bar (warming up again, a new session), so the input is wired but empty.
+        h.Eval(exit, 2, new() { ["position"] = position.Id, ["targetLevel"] = null });
+        h.Change(position, 1m, 110m, exit);
+
+        // The add moved the average to 105; the target at 130 is still beyond it and must stay, resized to the position.
+        Assert.DoesNotContain(target, h.Canceled);
+        var amend = Assert.Single(h.Modified, item => item.Order == target);
+        Assert.Equal(2m, amend.Quantity?.Value);
+        Assert.Equal(130m, amend.Price?.Value);
+    }
 }

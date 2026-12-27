@@ -579,7 +579,8 @@ internal static class RiskNodes
             {
                 "none" => null,
                 "percent" => _entry * (1m - away * value / 100m),
-                "level" => _targetLevel,
+                // A wired level with no value on the last frame says nothing new: a target already placed stays where it is.
+                "level" => _targetLevel ?? _target,
                 _ => _entry - away * _risk * value,
             };
             _target = targetValue is { } tv ? instrument.MakePrice(tv).Value : null;
