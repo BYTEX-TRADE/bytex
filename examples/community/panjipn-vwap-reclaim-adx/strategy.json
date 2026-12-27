@@ -1,0 +1,26 @@
+{
+  "name": "panjipn-vwap-reclaim-adx",
+  "author": "panjipn",
+  "description": "Session VWAP reclaim entries filtered by ADX trend strength.",
+  "timeframe": "15m",
+  "symbols": ["BTCUSDT"],
+  "indicators": {
+    "vwap": { "anchor": "utc-day" },
+    "adx": { "period": 14, "min": 20 },
+    "atr": { "period": 14 }
+  },
+  "entry": {
+    "long": "close crosses above session VWAP with +DI > -DI",
+    "short": "close crosses below session VWAP with -DI > +DI"
+  },
+  "exit": {
+    "stopAtrMultiple": 1.0,
+    "targetR": 2.0,
+    "breakEvenAtR": 1.0,
+    "invalidateOnVwapCrossBack": true
+  },
+  "risk": {
+    "riskPerTradePct": 0.5,
+    "maxPositionsPerSymbol": 1
+  }
+}
