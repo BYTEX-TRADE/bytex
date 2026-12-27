@@ -1,0 +1,84 @@
+{
+  "run": {
+    "engine": {
+      "runId": "aftershock-btc",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ]
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./data/aftershock-clock/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "aftershock-clock",
+        "payload": {
+          "documentPath": "./examples/community/sireadell-aftershock-clock/strategy.json",
+          "strategyId": "aftershock-clock-001"
+        }
+      }
+    ],
+    "outputDirectory": "./data/aftershock-clock/reports"
+  },
+  "periods": [
+    {
+      "start": "2018-01-01T00:00:00Z",
+      "end": "2026-12-01T00:00:00Z",
+      "label": "all"
+    }
+  ],
+  "parameterSets": [
+    {
+      "values": {
+        "parameterOverrides.step1": "3"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.step1": "12",
+        "parameterOverrides.step2": "24",
+        "parameterOverrides.step3": "36",
+        "parameterOverrides.step4": "48"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.shockSize": "4"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.shockSize": "6"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.step2": "6",
+        "parameterOverrides.step3": "12",
+        "parameterOverrides.step4": "24"
+      }
+    },
+    {
+      "values": {
+        "parameterOverrides.step2": "12",
+        "parameterOverrides.step3": "48",
+        "parameterOverrides.step4": "192"
+      }
+    }
+  ],
+  "maxParallel": 1
+}

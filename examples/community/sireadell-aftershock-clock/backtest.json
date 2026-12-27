@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "sireadell-aftershock-clock",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/aftershock-clock/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "aftershock-clock",
+      "payload": {
+        "documentPath": "./examples/community/sireadell-aftershock-clock/strategy.json",
+        "strategyId": "aftershock-clock-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports",
+  "start": "2018-01-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z"
+}

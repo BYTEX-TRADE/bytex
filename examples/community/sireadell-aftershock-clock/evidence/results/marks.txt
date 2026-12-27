@@ -1,0 +1,25 @@
+BTC: 78024 candles, 330 shocks, 0.424 % of hours; rate 3 to 9 hours after a shock is 6.55 times average
+BTC: later shocks per shock in 3-9, 9-27, 27-81 h: 0.167, 0.352, 0.297; above the background: 0.141, 0.275, 0.068; allowed 0.081 to 0.323
+BTC steps 3 9 27 81 (submitted)  return    -2.21 %  drawdown 73.79 %  closed trades 304  fees 34469 USDT
+BTC even steps 12 24 36 48       return     2.15 %  drawdown 77.41 %  closed trades 265  fees 37125 USDT
+BTC shock size 4                 return   -17.60 %  drawdown 69.41 %  closed trades 563  fees 68534 USDT
+BTC shock size 6                 return   160.65 %  drawdown 69.57 %  closed trades 170  fees 47255 USDT
+BTC step ratio 2                 return    27.24 %  drawdown 72.86 %  closed trades 302  fees 45229 USDT
+BTC step ratio 4                 return    14.50 %  drawdown 71.82 %  closed trades 300  fees 34101 USDT
+BTC market orders (stress)       return   -94.98 %  drawdown 95.26 %  closed trades 306  fees 7638 USDT
+BTC constant holding of 72.3 % (control B, no fees): return 332.32 %, drawdown 67.68 %
+ETH: 78024 candles, 311 shocks, 0.399 % of hours; rate 3 to 9 hours after a shock is 4.83 times average
+ETH: later shocks per shock in 3-9, 9-27, 27-81 h: 0.116, 0.334, 0.318; above the background: 0.092, 0.263, 0.103; allowed 0.076 to 0.305
+ETH steps 3 9 27 81 (submitted)  return   -46.42 %  drawdown 89.17 %  closed trades 304  fees 27413 USDT
+ETH even steps 12 24 36 48       return   -35.36 %  drawdown 89.97 %  closed trades 273  fees 32400 USDT
+ETH shock size 4                 return   -48.41 %  drawdown 85.62 %  closed trades 553  fees 44680 USDT
+ETH shock size 6                 return    14.08 %  drawdown 89.99 %  closed trades 205  fees 28436 USDT
+ETH step ratio 2                 return   -42.26 %  drawdown 90.50 %  closed trades 301  fees 31330 USDT
+ETH step ratio 4                 return   -26.28 %  drawdown 89.27 %  closed trades 298  fees 28373 USDT
+ETH market orders (stress)       return   -97.92 %  drawdown 98.21 %  closed trades 308  fees 5523 USDT
+ETH constant holding of 72.6 % (control B, no fees): return 243.92 %, drawdown 85.70 %
+
+PASS mark 1: shocks 3 to 9 hours after a shock at least 3 times the average rate, both coins
+FAIL mark 2: excess shocks in each of the three windows between half and twice their mean, both coins
+FAIL mark 3: maximum drawdown at least 15 % below the constant holding, both coins
+FAIL mark 4: return over drawdown above even steps, both coins: BTC return/drawdown -0.030 against 0.028; ETH return/drawdown -0.521 against -0.393

@@ -1,0 +1,544 @@
+{
+  "schemaVersion": "2.0",
+  "id": "aftershock-clock",
+  "name": "Aftershock clock",
+  "description": "Sells on a volatility shock and buys back in four equal parts 3, 9, 27 and 81 hours after the last shock, the spacing given by the Omori law for earthquake aftershocks. Every new shock restarts the clock.",
+  "metadata": {
+    "tags": [
+      "volatility",
+      "risk",
+      "spot",
+      "long-only"
+    ],
+    "runMode": "constant",
+    "marketRegime": "any"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "noiseBars",
+      "type": "int",
+      "label": "Bars that define normal noise",
+      "value": "168",
+      "min": "24",
+      "max": "1000",
+      "step": "1"
+    },
+    {
+      "name": "shockSize",
+      "type": "decimal",
+      "label": "Shock size (ATR)",
+      "value": "5",
+      "min": "2",
+      "max": "12",
+      "step": "0.5"
+    },
+    {
+      "name": "step1",
+      "type": "int",
+      "label": "First part, bars after the last shock",
+      "value": "3",
+      "min": "1",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "step2",
+      "type": "int",
+      "label": "Second part",
+      "value": "9",
+      "min": "1",
+      "max": "1000",
+      "step": "1"
+    },
+    {
+      "name": "step3",
+      "type": "int",
+      "label": "Third part",
+      "value": "27",
+      "min": "1",
+      "max": "2000",
+      "step": "1"
+    },
+    {
+      "name": "step4",
+      "type": "int",
+      "label": "Fourth part",
+      "value": "81",
+      "min": "1",
+      "max": "5000",
+      "step": "1"
+    },
+    {
+      "name": "stopPct",
+      "type": "decimal",
+      "label": "Stop below the average entry (%)",
+      "value": "15",
+      "min": "3",
+      "max": "40",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "noiseBars"
+        }
+      }
+    },
+    {
+      "id": "range",
+      "type": "ind.math",
+      "label": "High minus low",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "size",
+      "type": "ind.math",
+      "label": "Range in units of normal noise",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "shock",
+      "type": "cond.compare",
+      "label": "Shock",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "shockSize"
+        }
+      }
+    },
+    {
+      "id": "held",
+      "type": "data.position"
+    },
+    {
+      "id": "exitAge",
+      "type": "ind.math",
+      "label": "Bars since the last exit",
+      "params": {
+        "op": "add",
+        "value": "1"
+      }
+    },
+    {
+      "id": "wait1",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "step1"
+        }
+      }
+    },
+    {
+      "id": "recentExit1",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "step1"
+        }
+      }
+    },
+    {
+      "id": "clearOfExit1",
+      "type": "cond.not"
+    },
+    {
+      "id": "stage1",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy1",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "20"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-0.5"
+        },
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1,
+        "tag": "stage-1"
+      }
+    },
+    {
+      "id": "wait2",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "step2"
+        }
+      }
+    },
+    {
+      "id": "recentExit2",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "step2"
+        }
+      }
+    },
+    {
+      "id": "clearOfExit2",
+      "type": "cond.not"
+    },
+    {
+      "id": "stage2",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy2",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "25"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-0.5"
+        },
+        "onlyWhenFlat": false,
+        "cancelAfterBars": 1,
+        "tag": "stage-2"
+      }
+    },
+    {
+      "id": "wait3",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "step3"
+        }
+      }
+    },
+    {
+      "id": "recentExit3",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "step3"
+        }
+      }
+    },
+    {
+      "id": "clearOfExit3",
+      "type": "cond.not"
+    },
+    {
+      "id": "stage3",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy3",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "33.3"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-0.5"
+        },
+        "onlyWhenFlat": false,
+        "cancelAfterBars": 1,
+        "tag": "stage-3"
+      }
+    },
+    {
+      "id": "wait4",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": {
+          "$param": "step4"
+        }
+      }
+    },
+    {
+      "id": "recentExit4",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "step4"
+        }
+      }
+    },
+    {
+      "id": "clearOfExit4",
+      "type": "cond.not"
+    },
+    {
+      "id": "stage4",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy4",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "50"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-0.5"
+        },
+        "onlyWhenFlat": false,
+        "cancelAfterBars": 1,
+        "tag": "stage-4"
+      }
+    },
+    {
+      "id": "cut",
+      "type": "act.order",
+      "label": "Sell everything on a shock",
+      "params": {
+        "side": "sell",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "100"
+        },
+        "offset": {
+          "unit": "percent",
+          "value": "-1"
+        },
+        "reduceOnly": true,
+        "onlyWhenFlat": false,
+        "tag": "shock-exit"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "anchor": "averageEntry",
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:high",
+      "to": "range:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "range:b"
+    },
+    {
+      "from": "range:value",
+      "to": "size:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "size:b"
+    },
+    {
+      "from": "size:value",
+      "to": "shock:a"
+    },
+    {
+      "from": "held:lastExitBarsAgo",
+      "to": "exitAge:a"
+    },
+    {
+      "from": "shock:out",
+      "to": "wait1:since"
+    },
+    {
+      "from": "exitAge:value",
+      "to": "recentExit1:a"
+    },
+    {
+      "from": "recentExit1:out",
+      "to": "clearOfExit1:in"
+    },
+    {
+      "from": "wait1:out",
+      "to": "stage1:a"
+    },
+    {
+      "from": "clearOfExit1:out",
+      "to": "stage1:b"
+    },
+    {
+      "from": "stage1:out",
+      "to": "buy1:trigger"
+    },
+    {
+      "from": "shock:out",
+      "to": "wait2:since"
+    },
+    {
+      "from": "exitAge:value",
+      "to": "recentExit2:a"
+    },
+    {
+      "from": "recentExit2:out",
+      "to": "clearOfExit2:in"
+    },
+    {
+      "from": "wait2:out",
+      "to": "stage2:a"
+    },
+    {
+      "from": "clearOfExit2:out",
+      "to": "stage2:b"
+    },
+    {
+      "from": "held:open",
+      "to": "stage2:c"
+    },
+    {
+      "from": "stage2:out",
+      "to": "buy2:trigger"
+    },
+    {
+      "from": "shock:out",
+      "to": "wait3:since"
+    },
+    {
+      "from": "exitAge:value",
+      "to": "recentExit3:a"
+    },
+    {
+      "from": "recentExit3:out",
+      "to": "clearOfExit3:in"
+    },
+    {
+      "from": "wait3:out",
+      "to": "stage3:a"
+    },
+    {
+      "from": "clearOfExit3:out",
+      "to": "stage3:b"
+    },
+    {
+      "from": "held:open",
+      "to": "stage3:c"
+    },
+    {
+      "from": "stage3:out",
+      "to": "buy3:trigger"
+    },
+    {
+      "from": "shock:out",
+      "to": "wait4:since"
+    },
+    {
+      "from": "exitAge:value",
+      "to": "recentExit4:a"
+    },
+    {
+      "from": "recentExit4:out",
+      "to": "clearOfExit4:in"
+    },
+    {
+      "from": "wait4:out",
+      "to": "stage4:a"
+    },
+    {
+      "from": "clearOfExit4:out",
+      "to": "stage4:b"
+    },
+    {
+      "from": "held:open",
+      "to": "stage4:c"
+    },
+    {
+      "from": "stage4:out",
+      "to": "buy4:trigger"
+    },
+    {
+      "from": "shock:out",
+      "to": "cut:trigger"
+    },
+    {
+      "from": "held:quantity",
+      "to": "cut:quantity"
+    },
+    {
+      "from": "buy1:position",
+      "to": "protect:position"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
