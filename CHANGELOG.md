@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Bytex.Indicators.ChoppinessIndex` measures trend versus choppy trading over
+  a rolling window. Create it with the factory key `CHOP` and an optional
+  `period` (default 14, minimum 2).
+
 ## [1.0.1]
 
 ### Engine and SDK

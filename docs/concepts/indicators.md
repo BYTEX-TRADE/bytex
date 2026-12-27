@@ -22,6 +22,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
+| CHOP | `ChoppinessIndex(period)` (default 14, minimum 2) | `Value` after `period` bars. Lower values indicate a trend and higher values indicate choppy trading. A zero price span or zero sum of true ranges gives 0 and the full window stays initialized. |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
@@ -35,6 +36,15 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+CHOP compares the sum of true ranges with the high–low span of the same bars
+using `100 × log10(sum(TR) / (highestHigh − lowestLow)) / log10(period)`.
+The first true range is the bar's high minus its low. Each later one includes
+the previous close, even when that close has left the window. For example,
+with period 2 and single prices 10, 13, 12, the last two true ranges sum to 4
+over a span of 1. The gap into the window makes CHOP **200**. Ratios at or
+below 1 give 0, and readings within `1e-24` points of 100 round to 100.
+During warm-up `Value` is 0 and `IsInitialized` is false.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
