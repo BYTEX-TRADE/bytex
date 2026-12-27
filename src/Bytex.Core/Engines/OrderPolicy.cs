@@ -801,7 +801,8 @@ public sealed class OrderPolicy : Component
             var (held, basis) = pending?.MarginBasis.GetValueOrDefault(key) ?? default;
             if (held == 0m)
             {
-                foreach (Position position in _cache.PositionsOpen(marketKey: instrument.Id, strategyId: order.StrategyId)
+                // The venue tiers the account's position, whichever strategy holds it.
+                foreach (Position position in _cache.PositionsOpen(marketKey: instrument.Id)
                     .Where(p => p.AccountId == account.Id && !p.IsOppositeSide(order.Side)))
                 {
                     held += position.Quantity.Value;

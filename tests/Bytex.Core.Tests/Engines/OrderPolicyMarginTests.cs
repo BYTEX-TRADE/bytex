@@ -256,6 +256,30 @@ public class OrderPolicyMarginTests
     }
 
     [Theory]
+    // The venue tiers the account's whole position, whichever strategy holds it. Another strategy holds 1 BTC at
+    // 50,000 with 2,500 posted (5%). Buying 1 more at 50,000 makes 100,000 of notional, the 10% tier: 10,000 in all,
+    // so this order needs another 7,500. Priced on its own it would need only 2,500.
+    [InlineData(7499, false)]
+    [InlineData(7500, true)]
+    public void Tier_crossing_counts_the_position_another_strategy_holds_on_the_account(decimal free, bool approved)
+    {
+        RiskHarness h = Harness(2500m + free, 2500m, 20m);
+        var account = Assert.IsType<MarginAccount>(h.Cache.AccountForVenue(TestIds.Binance));
+        account.MarginModel = new TieredMarginModel([new MarginTier(0, .05m, .02m), new MarginTier(100000m, .10m, .03m)]);
+        MarketOrder opening = TestOrders.Market("O-OTHER", Perp().Id, OrderSide.Buy, "1.000", new StrategyId("OTHER-001"));
+        h.Cache.AddPosition(new Bytex.Core.Model.Positions.Position(Perp(),
+            TestEvents.Filled(opening, "T-OTHER", "1.000", "50000.00", positionId: new PositionId("P-OTHER"))));
+
+        h.Submit(Buy("A", "1.000"));
+
+        Assert.Equal(approved, h.Forwarded.Count == 1);
+        if (!approved)
+        {
+            Assert.StartsWith("INSUFFICIENT_MARGIN", Assert.Single(h.Denied).Reason, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData("0.030", true)]
     [InlineData("0.037", false)]
     public void Exposure_after_a_flip_is_the_remaining_position_at_order_price(string amount, bool approved)
