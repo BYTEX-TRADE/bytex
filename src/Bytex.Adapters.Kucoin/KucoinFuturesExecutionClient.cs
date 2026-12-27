@@ -580,9 +580,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
         // The venue has no amend on this market at all - not for plain orders, which spot can amend, and not for
         // stops. Saying so is the honest answer; a cancel-and-replace here would leave a perpetual position
-        // unprotected for the length of two requests without the caller having asked for that.
+        // unprotected for the length of two requests without the caller having asked for that. The refusal belongs
+        // to whoever asked: an order the cache does not know still carries the requester on the command, and
+        // routing it to "EXTERNAL" instead leaves that strategy waiting for an answer that never arrives.
         GenerateOrderModifyRejected(
-            Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? new StrategyId("EXTERNAL"),
+            Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? command.StrategyId,
             command.MarketKey,
             command.ClientOrderId,
             null,

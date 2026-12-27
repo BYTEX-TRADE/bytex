@@ -519,6 +519,24 @@ public sealed class KucoinFuturesExecutionClientTests
         Assert.Contains("cancel it and submit a new one", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_uncached_order_is_still_refused_to_the_strategy_that_asked()
+    {
+        // The refusal has to reach the strategy that asked for the amend. An order the cache does not know -
+        // adopted, restored, or a command dispatched straight at the client - still carries the requester on the
+        // command; stamping the rejection "EXTERNAL" instead leaves that strategy waiting for an answer that
+        // never arrives, because the engine routes strategy lifecycle events by StrategyId.
+        await using Rig rig = await new Rig().ConnectAsync();
+
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Contract.Id, new ClientOrderId("O-UNCACHED"), null, rig.Qty(0.06m), rig.Px(81_000m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        OrderModifyRejected rejected = Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(Rig.Strategy, rejected.StrategyId);
+        Assert.Contains("cancel it and submit a new one", rejected.Reason, StringComparison.Ordinal);
+    }
+
     // ----- what comes back -----
 
     [Fact]
