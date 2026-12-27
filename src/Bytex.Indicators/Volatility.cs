@@ -426,9 +426,31 @@ public sealed class AroonOscillator : Indicator
 }
 
 /// <summary>
-/// Vortex indicator: compares upward and downward directional reach (<c>VI+</c> and <c>VI-</c>) against summed true
+/// Vortex Indicator (<c>VI+</c> and <c>VI-</c>): compares upward and downward directional reach against summed true
 /// range over <see cref="Period"/> bar-to-bar transitions.
 /// </summary>
+/// <remarks>
+/// Introduced by Etienne Botes and Douglas Siepman (2010). After the initial reference bar seeds the previous high,
+/// low, and close, each transition computes <c>+VM = |high - previousLow|</c>, <c>-VM = |low - previousHigh|</c>,
+/// and <c>TR = max(high - low, |high - previousClose|, |low - previousClose|)</c>. Over the rolling window of
+/// <see cref="Period"/> transitions, <see cref="ViPlus"/> is <c>sum(+VM) / sum(TR)</c>, <see cref="ViMinus"/> is
+/// <c>sum(-VM) / sum(TR)</c>, and <see cref="Value"/> is <c>ViPlus - ViMinus</c> (dimensionless ratios, not
+/// percentages).
+/// <para>
+/// <b>Warm-up:</b> Bar 1 sets <see cref="Indicator.HasInputs"/> to <see langword="true"/> while leaving
+/// <see cref="Indicator.IsInitialized"/> <see langword="false"/> and all outputs <c>0</c>. Initialization completes on
+/// bar <c>period + 1</c> after <see cref="Period"/> bar-to-bar transitions.
+/// </para>
+/// <para>
+/// <b>Zero-range windows:</b> When summed true range over the active window is <c>0</c>, both <see cref="ViPlus"/>
+/// and <see cref="ViMinus"/> (and therefore <see cref="Value"/>) report <c>0</c> rather than dividing by zero, and
+/// recover as soon as a non-zero true-range transition enters the window.
+/// </para>
+/// <para>
+/// <b>Bar-only input:</b> Single-value, quote, and trade updates throw <see cref="NotSupportedException"/> because
+/// collapsing a bar to <c>high = low = close</c> would make <c>+VM = -VM = TR</c> and force both lines identically.
+/// </para>
+/// </remarks>
 public sealed class VortexIndicator : Indicator
 {
     /// <summary>The period this indicator is conventionally used with.</summary>
@@ -442,7 +464,7 @@ public sealed class VortexIndicator : Indicator
     private decimal _previousClose;
 
     public VortexIndicator(int period = DefaultPeriod)
-        : base($"VORTEX({period})")
+        : base(FormattableString.Invariant($"VORTEX({period})"))
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         _trueRange = new RollingWindow(period);
@@ -452,15 +474,23 @@ public sealed class VortexIndicator : Indicator
 
     public int Period => _trueRange.Capacity;
 
-    /// <summary>Positive vortex movement ratio: sum(|high - prevLow|) / sum(trueRange).</summary>
+    /// <summary>Positive vortex movement ratio: <c>sum(|high - prevLow|) / sum(trueRange)</c>.</summary>
     public decimal ViPlus { get; private set; }
 
-    /// <summary>Negative vortex movement ratio: sum(|low - prevHigh|) / sum(trueRange).</summary>
+    /// <summary>Negative vortex movement ratio: <c>sum(|low - prevHigh|) / sum(trueRange)</c>.</summary>
     public decimal ViMinus { get; private set; }
+
+    /// <summary>Net Vortex spread (<see cref="ViPlus"/> minus <see cref="ViMinus"/>): positive when upward movement dominates.</summary>
+    public decimal Value => ViPlus - ViMinus;
 
     public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
 
-    public override void UpdateRaw(decimal value) => Update(value, value, value);
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Vortex is built from the high, low and close of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("Vortex needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("Vortex needs bars.");
 
     public void Update(decimal high, decimal low, decimal close)
     {
@@ -477,13 +507,15 @@ public sealed class VortexIndicator : Indicator
         decimal vmPlus = Math.Abs(high - _previousLow);
         decimal vmMinus = Math.Abs(low - _previousHigh);
 
-        _previousHigh = high;
-        _previousLow = low;
-        _previousClose = close;
-
+        // Push into the rolling windows before advancing the previous-bar snapshot so state stays consistent if an
+        // arithmetic overflow is ever thrown while adding extreme magnitudes.
         _trueRange.Add(trueRange);
         _plus.Add(vmPlus);
         _minus.Add(vmMinus);
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
 
         if (!_trueRange.IsFull)
         {
@@ -491,8 +523,17 @@ public sealed class VortexIndicator : Indicator
         }
 
         decimal sumTr = _trueRange.Sum;
-        ViPlus = sumTr == 0m ? 0m : _plus.Sum / sumTr;
-        ViMinus = sumTr == 0m ? 0m : _minus.Sum / sumTr;
+        if (sumTr == 0m)
+        {
+            ViPlus = 0m;
+            ViMinus = 0m;
+        }
+        else
+        {
+            ViPlus = _plus.Sum / sumTr;
+            ViMinus = _minus.Sum / sumTr;
+        }
+
         IsInitialized = true;
     }
 

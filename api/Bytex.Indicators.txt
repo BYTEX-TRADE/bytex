@@ -265,8 +265,11 @@ class Bytex.Indicators.VortexIndicator : Bytex.Indicators.Indicator, Bytex.Core.
     Period : System.Int32 { get; }
     Reset() -> System.Void
     Update(Bytex.Core.Model.Data.Bar bar) -> System.Void
+    Update(Bytex.Core.Model.Data.QuoteTick tick) -> System.Void
+    Update(Bytex.Core.Model.Data.TradeTick tick) -> System.Void
     Update(System.Decimal high, System.Decimal low, System.Decimal close) -> System.Void
     UpdateRaw(System.Decimal value) -> System.Void
+    Value : System.Decimal { get; }
     ViMinus : System.Decimal { get; }
     ViPlus : System.Decimal { get; }
 class Bytex.Indicators.WeightedMovingAverage : Bytex.Indicators.MovingAverage, Bytex.Core.Indicators.IIndicator
