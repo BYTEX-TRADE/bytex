@@ -78,7 +78,12 @@ public sealed class BinanceDataClient : DataClientBase
         NotifyConnected();
     }
 
-    private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url) }, Log)
+    // Binance closes a connection that sends more than five messages a second on spot and ten on futures
+    // ("PolicyViolation Too many requests"), and an IP that keeps getting disconnected can be banned. A data client
+    // writes one SUBSCRIBE per stream, so subscribing to a handful of instruments is a dozen messages at once;
+    // 250 ms between writes keeps every family inside its cap. The cost is time - a hundred streams take twenty-five
+    // seconds to request - and the alternative, batching streams into one message, changes the wire format.
+    private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url), MinSendInterval = TimeSpan.FromMilliseconds(250) }, Log)
     {
         OnText = HandleMessageAsync,
         OnConnected = async isReconnect =>
