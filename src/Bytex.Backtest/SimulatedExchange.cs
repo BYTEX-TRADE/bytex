@@ -1799,9 +1799,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// notionals, and it can move money. There is no way from here to fill an order, cancel one or change a
     /// position, because a behaviour that needed to do those is the matching engine and belongs in it.
     /// </summary>
-    private sealed class ModuleState(SimulatedExchange exchange) : ISimulatedVenueState
+    internal sealed class ModuleState(SimulatedExchange exchange) : ISimulatedVenueState
     {
         public Venue Venue => exchange.Venue;
+
+        /// <summary>A cash account pays for what it holds in full and cannot go short, so it borrows nothing.</summary>
+        internal bool BorrowsNothing => exchange._config.AccountType == AccountType.Cash;
 
         public ILogger Log => exchange._log;
 
