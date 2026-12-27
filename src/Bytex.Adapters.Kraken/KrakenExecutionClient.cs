@@ -955,7 +955,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 "GTD" => Core.Model.TimeInForce.Gtd,
                 _ => expiry > 0m ? Core.Model.TimeInForce.Gtd : Core.Model.TimeInForce.Gtc,
             },
-            KrakenSpot.Status(o.Str("status")),
+            RestStatus(o.Str("status"), volume, executed),
             instrument.MakeQuantity(volume),
             instrument.MakeQuantity(executed),
             opened,
@@ -968,4 +968,21 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             ExpireTime: expiry > 0m ? new UnixNanos((long)(expiry * UnixNanos.NanosPerSecond)) : null,
             AvgPx: o.Dec("price") > 0m ? o.Dec("price") : null);
     }
+
+    /// <summary>
+    /// The status a private REST row means. Kraken's REST endpoints never say "partially_filled": an open order with
+    /// fills comes back "open" with vol_exec above zero, and one that was closed without finishing comes back
+    /// "closed" with vol_exec short of vol. Reading the status string alone reported the first as Accepted and the
+    /// second as Filled - lifecycle states contradicting the filled quantities recorded beside them, which is what
+    /// reconciliation compares against - so the fills decide, the way the other venues' clients do. The WebSocket
+    /// feed says "partially_filled" itself and keeps its own mapping.
+    /// </summary>
+    private static OrderStatus RestStatus(string status, decimal volume, decimal executed) => status switch
+    {
+        "new" or "open" when executed > 0m => volume > 0m && executed >= volume ? OrderStatus.Filled : OrderStatus.PartiallyFilled,
+        "new" or "open" => OrderStatus.Accepted,
+        "closed" when volume > 0m && executed < volume => OrderStatus.Canceled,
+        "closed" => OrderStatus.Filled,
+        _ => KrakenSpot.Status(status),
+    };
 }
