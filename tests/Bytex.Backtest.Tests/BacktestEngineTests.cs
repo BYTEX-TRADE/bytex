@@ -352,6 +352,23 @@ public sealed class BacktestEngineTests
         Assert.Equal(Scripted.Ms(1000), engine.BacktestEnd);
     }
 
+    [Fact]
+    public void A_run_stopped_by_a_faulted_runtime_module_names_it_in_the_result()
+    {
+        using BacktestEngine engine = new(new BacktestEngineConfig { StopOnRuntimeModuleFault = true });
+        CurrencyPair instrument = TestInstruments.Spot();
+        engine.AddInstrument(instrument);
+        engine.AddVenue(new SimulatedVenueConfig { Venue = instrument.Venue });
+        engine.AddRuntimeModule(new FailingModule(instrument));
+        engine.AddData([Scripted.Quote(instrument, 1000, 100, 101), Scripted.Quote(instrument, 2000, 102, 103)]);
+        engine.Run(end: Scripted.Ms(4000));
+
+        BacktestResult result = engine.GetResult();
+        Assert.Equal(Scripted.Ms(1000), result.BacktestEnd);
+        Assert.Equal(["Failing-001"], result.FaultedStrategies);
+        Assert.Contains("STOPPED:", result.Summary(), StringComparison.Ordinal);
+    }
+
     private sealed class FailingModule(CurrencyPair instrument) : Core.Trading.RuntimeModule(new Core.Trading.RuntimeModuleConfig
     {
         RuntimeModuleId = new Core.Model.Identifiers.RuntimeModuleId("Failing-001"),
