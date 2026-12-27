@@ -78,15 +78,24 @@ public sealed record HyperliquidAsset
     public decimal RoundPrice(decimal price)
     {
         // Find the tighter limit with decimal arithmetic, then round the original value once.
+        int maxDecimals = Math.Max(0, PriceDecimals);
         decimal magnitude = Math.Abs(price);
         int places = HyperliquidVenue.MaxPriceSignificantFigures;
         while (magnitude >= 1m && places > 0) { magnitude /= 10m; places--; }
-        while (magnitude is > 0m and < .1m && places < PriceDecimals) { magnitude *= 10m; places++; }
-        return Math.Round(price, Math.Min(places, PriceDecimals), MidpointRounding.ToEven);
+        while (magnitude is > 0m and < .1m && places < maxDecimals) { magnitude *= 10m; places++; }
+        return Math.Round(price, Math.Min(places, maxDecimals), MidpointRounding.ToEven);
     }
 
-    private static decimal Step(int decimals) =>
-        decimals <= 0 ? 1m : 1m / (decimal)Math.Pow(10, decimals);
+    private static decimal Step(int decimals)
+    {
+        decimal step = 1m;
+        for (int i = 0; i < decimals; i++)
+        {
+            step /= 10m;
+        }
+
+        return step;
+    }
 
     /// <summary>
     /// What this venue says about an asset, read back off an instrument the provider built. Everything an order
@@ -159,11 +168,16 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
         JsonElement meta = await _http.InfoAsync(HyperliquidReads.Meta, null, ct).ConfigureAwait(false);
         int loaded = 0;
         int delisted = 0;
-        foreach ((HyperliquidAsset asset, Instrument instrument) in Parse(meta))
+        foreach ((HyperliquidAsset asset, Instrument? instrument) in Parse(meta))
         {
             if (asset.IsDelisted)
             {
                 delisted++;
+                continue;
+            }
+
+            if (instrument is null)
+            {
                 continue;
             }
 
@@ -193,9 +207,9 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
     public override async Task LoadAsync(MarketKey id, CancellationToken ct)
     {
         JsonElement meta = await _http.InfoAsync(HyperliquidReads.Meta, null, ct).ConfigureAwait(false);
-        foreach ((HyperliquidAsset asset, Instrument instrument) in Parse(meta))
+        foreach ((HyperliquidAsset asset, Instrument? instrument) in Parse(meta))
         {
-            if (instrument.Id == id && !asset.IsDelisted)
+            if (instrument is not null && instrument.Id == id && !asset.IsDelisted)
             {
                 Add(instrument);
                 return;
@@ -212,7 +226,7 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
     /// Every asset of a <c>meta</c> answer, paired with the instrument it becomes. The pair is what the caller needs:
     /// the index lives on the instrument but the delisted flag decides whether to publish it at all.
     /// </summary>
-    internal static IEnumerable<(HyperliquidAsset Asset, Instrument Instrument)> Parse(JsonElement meta)
+    internal static IEnumerable<(HyperliquidAsset Asset, Instrument? Instrument)> Parse(JsonElement meta)
     {
         if (!meta.TryGetProperty(HyperliquidReads.Universe, out JsonElement universe) || universe.ValueKind != JsonValueKind.Array)
         {
@@ -223,19 +237,31 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
         foreach (JsonElement item in universe.EnumerateArray())
         {
             // The index is the POSITION, counted here as the array is walked. It has to be counted even for the
-            // delisted assets that are then skipped, because the venue leaves them in the array and the entries
-            // after them are numbered past them.
+            // delisted or malformed assets that are then skipped, because the venue leaves them in the array and the
+            // entries after them are numbered past them.
+            int position = index++;
+            bool isDelisted = item.Bool(HyperliquidReads.IsDelisted);
+            long rawSizeDecimals = item.Long(HyperliquidReads.SizeDecimals);
+            long rawMaxLeverage = item.Long(HyperliquidReads.MaxLeverage);
+            int sizeDecimals = (int)Math.Clamp(rawSizeDecimals, int.MinValue, int.MaxValue);
+            int maxLeverage = (int)Math.Clamp(rawMaxLeverage, int.MinValue, int.MaxValue);
             HyperliquidAsset asset = new()
             {
-                Index = index++,
+                Index = position,
                 Coin = item.Str(HyperliquidReads.Name),
-                SizeDecimals = (int)item.Long(HyperliquidReads.SizeDecimals),
-                MaxLeverage = (int)item.Long(HyperliquidReads.MaxLeverage),
-                IsDelisted = item.Bool(HyperliquidReads.IsDelisted),
+                SizeDecimals = sizeDecimals,
+                MaxLeverage = maxLeverage,
+                IsDelisted = isDelisted,
                 IsolatedOnly = item.Bool(HyperliquidReads.OnlyIsolated),
             };
 
-            if (asset.Coin.Length == 0 || asset.MaxLeverage <= 0)
+            if (asset.IsDelisted)
+            {
+                yield return (asset, null);
+                continue;
+            }
+
+            if (asset.Coin.Length == 0 || rawMaxLeverage is <= 0 or > int.MaxValue || rawSizeDecimals is < 0 or > Quantity.MaxPrecision)
             {
                 continue;
             }
@@ -246,7 +272,7 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
 
     private static Instrument ToInstrument(HyperliquidAsset asset)
     {
-        byte pricePrecision = (byte)Math.Max(0, asset.PriceDecimals);
+        byte pricePrecision = (byte)Math.Clamp(asset.PriceDecimals, 0, Price.MaxPrecision);
         byte sizePrecision = (byte)asset.SizeDecimals;
         Currency quote = Currency.FromCode(HyperliquidVenue.QuoteCurrency, HyperliquidVenue.QuoteCurrencyPrecision);
         Currency baseCurrency = Currency.FromCode(asset.Coin, HyperliquidVenue.QuoteCurrencyPrecision);
