@@ -536,6 +536,47 @@ public class RuntimeModuleTests
     }
 
     [Fact]
+    public void History_answered_after_a_live_bar_does_not_feed_bar_indicators_older_bars()
+    {
+        // Live warm-up: OnStart requests the last bars and subscribes to the live series. The venue closes
+        // the 00:03 bar while the request is still in flight, then answers with 00:01, 00:02 and 00:03.
+        Fixture f = new();
+        var module = f.Running();
+        TimeRecordingIndicator indicator = new();
+        module.DoRegisterForBars(MinuteBars, indicator);
+        Guid request = module.DoRequestBars(MinuteBars, limit: 3);
+        Bar Close(int minute) => MinuteBar() with { EventTime = TestOrders.T0.AddNanos(minute * 60_000_000_000L), CreatedTime = TestOrders.T0.AddNanos(minute * 60_000_000_000L) };
+
+        module.HandleBar(Close(3));
+        module.HandleDataResponse(new DataResponse(request, new ClientId("BINANCE"), TestIds.Binance, typeof(Bar),
+            [Close(1), Close(2), Close(3)], Close(3).CreatedTime, module.RuntimeModuleId));
+
+        // The indicator already holds 00:03. Applying 00:01, 00:02 and 00:03 again after it would run the
+        // series backwards and count 00:03 twice; the history still reaches OnHistoricalData.
+        Assert.Equal([Close(3).EventTime], indicator.Times);
+        Assert.Equal(3, module.Calls.Count(call => call == "OnHistoricalData"));
+    }
+
+    private sealed class TimeRecordingIndicator : Bytex.Core.Indicators.IIndicator
+    {
+        public List<UnixNanos> Times { get; } = new();
+
+        public string Name => "TIMES";
+
+        public bool HasInputs => Times.Count > 0;
+
+        public bool IsInitialized => HasInputs;
+
+        public void Update(Bar bar) => Times.Add(bar.EventTime);
+
+        public void Update(QuoteTick tick) => Times.Add(tick.EventTime);
+
+        public void Update(TradeTick tick) => Times.Add(tick.EventTime);
+
+        public void Reset() => Times.Clear();
+    }
+
+    [Fact]
     public void A_module_cannot_release_another_modules_market_data()
     {
         Fixture f = new();

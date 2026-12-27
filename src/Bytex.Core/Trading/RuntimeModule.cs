@@ -33,6 +33,8 @@ public abstract class RuntimeModule : Component
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
+    // The newest live bar each series' indicators took, so a history reply cannot run them backwards.
+    private readonly Dictionary<CandleSeries, UnixNanos> _lastIndicatorBars = new();
     private readonly Dictionary<MarketKey, List<IOrderBookIndicator>> _bookIndicators = new();
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
@@ -117,6 +119,7 @@ public abstract class RuntimeModule : Component
         ReleaseStreams();
         _pendingRequests.Clear();
         _startupResponses.Clear();
+        _lastIndicatorBars.Clear();
 
         foreach (IIndicator indicator in _indicators)
         {
@@ -338,6 +341,8 @@ public abstract class RuntimeModule : Component
             {
                 indicator.Update(bar);
             }
+
+            _lastIndicatorBars[bar.CandleSeries] = bar.EventTime;
         }
 
         OnBar(bar);
@@ -417,6 +422,13 @@ public abstract class RuntimeModule : Component
             switch (item)
             {
                 case Bar bar when !bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? bi):
+                    // A live bar may have closed while the request was in flight. An indicator cannot be
+                    // rewound, so history at or before the newest live bar it already took is not applied.
+                    if (_lastIndicatorBars.TryGetValue(bar.CandleSeries, out UnixNanos last) && bar.EventTime <= last)
+                    {
+                        break;
+                    }
+
                     foreach (IIndicator indicator in bi)
                     {
                         indicator.Update(bar);
