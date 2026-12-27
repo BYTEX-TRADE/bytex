@@ -226,6 +226,36 @@ public class DocumentFrameTests
     }
 
     [Fact]
+    public void Warm_up_fills_windows_sampled_from_a_slower_series()
+    {
+        // The windows on the five-minute series sample once per primary frame on which that series has closed, so the
+        // warm-up has to replay enough primary bars to span the five-minute bars they need, not only a handful.
+        using NodeHarness h = new();
+        StrategyDocument d = Rolling();
+        d = d with
+        {
+            CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0], Sample.CandleSeriesDefinitions[0] with { Ref = "slow", Step = 5 }],
+            Nodes = d.Nodes.Select(n => n.Id == "bars" ? Node("bars", "data.bars", new { candleSeries = "slow" }) : n).ToList(),
+        };
+        var series = DocumentValidator.ToCandleSeries(d.CandleSeriesDefinitions[1], h.Market.Id);
+        List<Bar> history = [];
+        for (int i = 1; i <= 20; i++)
+        {
+            if (i % 5 == 0)
+            {
+                history.Add(h.Candle(i, 90m + 2m * i) with { CandleSeries = series });
+            }
+
+            history.Add(h.Candle(i, 200m));
+        }
+
+        DocumentStrategy strategy = Run(d, [h.Candle(21, 200m)], history).Strategy;
+        Assert.Equal(true, strategy.LastValues["slope:ready"]);
+        Assert.Equal(10m, strategy.LastValues["slope:value"]);
+        Assert.Equal(true, strategy.LastValues["z:ready"]);
+    }
+
+    [Fact]
     public void Restored_history_provides_the_last_close_for_the_first_trade()
     {
         using NodeHarness h = new();

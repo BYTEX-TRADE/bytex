@@ -107,7 +107,23 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), Lookback(node.Descriptor, p));
+            int lookback = Lookback(node.Descriptor, p);
+            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), lookback);
+
+            // A sampled window moves only on a primary frame on which its slower source has closed, so the warm-up's
+            // primary bars must span as many source closes as the window needs.
+            if (node.SamplesBars && candleSeries != plan.PrimaryCandleSeries && lookback > 0
+                && candleSeries.Spec.IsTimeAggregated && plan.PrimaryCandleSeries.Spec.IsTimeAggregated)
+            {
+                long primary = plan.PrimaryCandleSeries.Spec.IntervalNanos;
+                long source = candleSeries.Spec.IntervalNanos;
+                if (primary > 0 && source > primary)
+                {
+                    long span = (long)lookback * ((source + primary - 1) / primary);
+                    int frames = (int)Math.Min(MaxRequest, span);
+                    needed[plan.PrimaryCandleSeries] = Math.Max(needed.GetValueOrDefault(plan.PrimaryCandleSeries), frames);
+                }
+            }
         }
 
         foreach (CandleSeries candleSeries in needed.Keys.ToList())
