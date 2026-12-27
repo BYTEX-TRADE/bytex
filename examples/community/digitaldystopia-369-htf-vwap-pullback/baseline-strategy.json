@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "2.0",
+  "id": "buy-and-hold-baseline",
+  "name": "Buy and hold baseline",
+  "description": "Baseline: invest 99.5% of starting USDT into the asset at the first bar and hold until closePositionsAtEnd liquidation on the final bar.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "timer",
+      "type": "flow.timer",
+      "params": {
+        "everyBars": 100000,
+        "fireImmediately": true
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "99.5",
+          "maxPercentOfBalance": "99.5"
+        },
+        "onlyWhenFlat": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "timer:tick",
+      "to": "buy:trigger"
+    }
+  ]
+}

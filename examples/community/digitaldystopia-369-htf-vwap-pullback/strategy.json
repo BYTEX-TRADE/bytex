@@ -1,0 +1,505 @@
+{
+  "schemaVersion": "2.0",
+  "id": "digitaldystopia-369-htf-vwap-pullback",
+  "name": "HTF Trend VWAP Band Pullback",
+  "description": "Multi-timeframe trend-pullback strategy on 1h BTCUSDT with a 4h regime filter: buy a pullback that stretches below the daily VWAP lower band with RSI oversold, enter one bar later on a bullish confirmation close while the 4h EMA slope stays positive and price remains below VWAP mean, and ride the trend with an ATR stop and 4R target.",
+  "metadata": {
+    "tags": [
+      "multi-timeframe",
+      "vwap",
+      "mean-reversion",
+      "rsi",
+      "htf-trend",
+      "atr",
+      "risk-managed"
+    ],
+    "difficulty": "advanced",
+    "runMode": "constant",
+    "marketRegime": "multi-regime"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "htf",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "htfEmaPeriod",
+      "type": "int",
+      "label": "htfEmaPeriod",
+      "value": "50",
+      "min": "20",
+      "max": "400",
+      "step": "10"
+    },
+    {
+      "name": "htfSlopeBars",
+      "type": "int",
+      "label": "htfSlopeBars",
+      "value": "6",
+      "min": "1",
+      "max": "48",
+      "step": "1"
+    },
+    {
+      "name": "vwapPeriod",
+      "type": "int",
+      "label": "vwapPeriod",
+      "value": "48",
+      "min": "12",
+      "max": "200",
+      "step": "6"
+    },
+    {
+      "name": "vwapK",
+      "type": "decimal",
+      "label": "vwapK",
+      "value": "1.8",
+      "min": "1.0",
+      "max": "3.5",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "rsiPeriod",
+      "value": "7",
+      "min": "3",
+      "max": "30",
+      "step": "1"
+    },
+    {
+      "name": "rsiMax",
+      "type": "decimal",
+      "label": "rsiMax",
+      "value": "38",
+      "min": "15",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "atrPeriod",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "stopAtr",
+      "value": "3.5",
+      "min": "1.0",
+      "max": "8.0",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "trailAfterR",
+      "value": "1.2",
+      "min": "0.5",
+      "max": "5.0",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "timeStopBars",
+      "value": "96",
+      "min": "6",
+      "max": "500",
+      "step": "6"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "cooldownBars",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "6"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "riskPct",
+      "value": "1.5",
+      "min": "0.1",
+      "max": "5.0",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalPct",
+      "type": "decimal",
+      "label": "maxBalPct",
+      "value": "50",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R)",
+      "value": "4.0",
+      "min": "1.0",
+      "max": "10.0",
+      "step": "0.5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "htfBars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "htf"
+      }
+    },
+    {
+      "id": "htfEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "htfEmaPeriod"
+        }
+      }
+    },
+    {
+      "id": "htfSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "htfSlopeBars"
+        },
+        "percent": true
+      }
+    },
+    {
+      "id": "htfUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "vwapBands",
+      "type": "level.vwapBands",
+      "params": {
+        "period": {
+          "$param": "vwapPeriod"
+        },
+        "k": {
+          "$param": "vwapK"
+        }
+      }
+    },
+    {
+      "id": "belowVwapLower",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "rsiLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "rsiMax"
+        }
+      }
+    },
+    {
+      "id": "greenBar",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": 2.5,
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "entryStopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "entryStopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalPct"
+          }
+        },
+        "tag": "vwap-reversion-entry"
+      }
+    },
+    {
+      "id": "exitRisk",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "breakeven",
+          "value": "0.1"
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "setupAll",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "setupDelay",
+      "type": "flow.delay",
+      "params": {
+        "bars": 1
+      }
+    },
+    {
+      "id": "finalTrigA",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "finalTrigB",
+      "type": "cond.all",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "htfBars:bars",
+      "to": "htfEma:bars"
+    },
+    {
+      "from": "htfEma:value",
+      "to": "htfSlope:value"
+    },
+    {
+      "from": "htfSlope:value",
+      "to": "htfUp:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwapBands:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowVwapLower:a"
+    },
+    {
+      "from": "vwapBands:lower",
+      "to": "belowVwapLower:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiLow:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "greenBar:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "greenBar:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "entryStopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "entryStopPrice:a"
+    },
+    {
+      "from": "entryStopDist:value",
+      "to": "entryStopPrice:b"
+    },
+    {
+      "from": "entryStopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "exitRisk:position"
+    },
+    {
+      "from": "vwapBands:vwap",
+      "to": "exitRisk:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "exitRisk:atr"
+    },
+    {
+      "from": "belowVwapLower:out",
+      "to": "setupAll:a"
+    },
+    {
+      "from": "rsiLow:out",
+      "to": "setupAll:b"
+    },
+    {
+      "from": "setupAll:out",
+      "to": "setupDelay:in"
+    },
+    {
+      "from": "setupDelay:out",
+      "to": "finalTrigA:a"
+    },
+    {
+      "from": "htfUp:out",
+      "to": "finalTrigA:b"
+    },
+    {
+      "from": "greenBar:out",
+      "to": "finalTrigA:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "finalTrigA:d"
+    },
+    {
+      "from": "finalTrigA:out",
+      "to": "finalTrigB:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "finalTrigB:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "finalTrigB:c"
+    },
+    {
+      "from": "finalTrigB:out",
+      "to": "buy:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

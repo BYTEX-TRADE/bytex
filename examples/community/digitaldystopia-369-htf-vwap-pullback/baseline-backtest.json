@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "digitaldystopia-369-htf-vwap-pullback-bh",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1.0,
+      "probSlippage": 1.0,
+      "fillModelSeed": 42,
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.001
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/digitaldystopia-369-htf-vwap-pullback/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Buy and hold baseline",
+      "payload": {
+        "documentPath": "./examples/community/digitaldystopia-369-htf-vwap-pullback/baseline-strategy.json",
+        "strategyId": "Strat-001"
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports-bh"
+}
