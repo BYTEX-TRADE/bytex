@@ -509,4 +509,71 @@ public sealed class KrakenRecordedTests
         Assert.Equal(["B", "C"], rows.Select(x => x.TradeId.Value));
         Assert.Contains("end=102", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false, "timeout")]
+    [InlineData(false, "io")]
+    [InlineData(false, "json")]
+    [InlineData(true, "timeout")]
+    [InlineData(true, "io")]
+    [InlineData(true, "json")]
+    public async Task Amend_timeout_io_and_parse_failures_emit_OrderModifyRejected_instead_of_stranding_PendingUpdate(bool futures, string failure)
+    {
+        using Fixture f = new(futures: futures);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("901");
+        f.Reply = (_, _) => failure switch
+        {
+            "timeout" => throw new TaskCanceledException("synthetic request timeout"),
+            "io" => throw new IOException("synthetic stream reset"),
+            _ => "not-json",
+        };
+
+        await f.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId,
+            order.VenueOrderId, null, new Price(49500m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.NotEmpty(Assert.IsType<OrderModifyRejected>(e).Reason));
+    }
+
+    [Theory]
+    [InlineData("""{"result":"success"}""")]
+    [InlineData("""{"result":"success","editStatus":{}}""")]
+    public async Task Futures_amend_without_editStatus_acknowledgement_emits_OrderModifyRejected(string payload)
+    {
+        using Fixture f = new(futures: true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("901");
+        f.Reply = (_, _) => payload;
+
+        await f.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId,
+            order.VenueOrderId, null, new Price(49500m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.Contains("No amendment acknowledgement", Assert.IsType<OrderModifyRejected>(e).Reason, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pre_canceled_amend_throws_before_emitting_OrderPendingUpdate(bool futures)
+    {
+        using Fixture f = new(futures: futures);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("901");
+        using CancellationTokenSource cts = new();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => f.Client.ModifyOrderAsync(
+            new ModifyOrder(order.ModuleHostId, _strategy, f.Key, order.ClientOrderId, order.VenueOrderId,
+                null, new Price(49500m, 1), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            cts.Token));
+
+        Assert.Empty(f.Sink.AllOrderEvents);
+        Assert.Empty(f.Calls);
+    }
 }

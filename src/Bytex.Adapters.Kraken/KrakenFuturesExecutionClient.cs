@@ -699,19 +699,25 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             form["stopPrice"] = Json.Fmt(trigger.Value);
         }
 
+        ct.ThrowIfCancellationRequested();
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
             JsonElement data = await _http.PostSignedAsync(KrakenFuturesVenue.EditOrderPath, form, ct).ConfigureAwait(false);
-            if (data.TryGetProperty("editStatus", out JsonElement status)
-                && status.Str("status") is { Length: > 0 } outcome
-                && outcome != "edited")
+            string outcome = data.TryGetProperty("editStatus", out JsonElement status) ? status.Str("status") : string.Empty;
+            if (outcome != "edited")
             {
                 // As with an order: the request succeeded and the amend did not, so the refusal is in the body.
-                GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, outcome, Clock.Timestamp);
+                GenerateOrderModifyRejected(
+                    strategyId,
+                    command.MarketKey,
+                    command.ClientOrderId,
+                    command.VenueOrderId,
+                    outcome.Length > 0 ? outcome : "No amendment acknowledgement.",
+                    Clock.Timestamp);
             }
         }
-        catch (Exception e) when (e is KrakenApiException or VenueHttpException or HttpRequestException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             GenerateOrderModifyRejected(
                 strategyId,
