@@ -1,0 +1,60 @@
+{
+  "note": "Independent Python simulation of the strategy rules on seeded synthetic data. NOT a Bytex engine result; the engine result.json for the PR still has to be produced with the commands in README.md.",
+  "seed": 20261227,
+  "bars": 20000,
+  "starting_balance_usdt": 100000.0,
+  "ending_balance_usdt": 100013.47,
+  "net_pnl_usdt": 13.47,
+  "trades": 30,
+  "wins": 10,
+  "win_rate_pct": 33.3,
+  "max_drawdown_usdt": 1071.72,
+  "exit_reasons": {
+    "stop": 20,
+    "target": 10,
+    "time": 0
+  },
+  "open_position_at_end": false,
+  "first_trades": [
+    {
+      "entry_bar": 423,
+      "exit_bar": 429,
+      "reason": "stop",
+      "entry": 53210.89,
+      "exit": 52969.05,
+      "pnl_usdt": -126.07
+    },
+    {
+      "entry_bar": 437,
+      "exit_bar": 474,
+      "reason": "target",
+      "entry": 53182.87,
+      "exit": 53944.19,
+      "pnl_usdt": 344.72
+    },
+    {
+      "entry_bar": 1333,
+      "exit_bar": 1340,
+      "reason": "target",
+      "entry": 58627.4,
+      "exit": 59083.92,
+      "pnl_usdt": 182.43
+    },
+    {
+      "entry_bar": 1421,
+      "exit_bar": 1426,
+      "reason": "stop",
+      "entry": 59017.83,
+      "exit": 58671.75,
+      "pnl_usdt": -159.61
+    },
+    {
+      "entry_bar": 1807,
+      "exit_bar": 1816,
+      "reason": "target",
+      "entry": 60685.05,
+      "exit": 61218.72,
+      "pnl_usdt": 207.64
+    }
+  ]
+}
