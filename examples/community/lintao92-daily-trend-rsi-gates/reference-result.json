@@ -1,0 +1,279 @@
+{
+  "kind": "independent reference simulation - NOT a Bytex engine result",
+  "generated_at": "2026-12-24T12:53:15.904296+00:00",
+  "data": {
+    "source": "data-api.binance.vision public klines, BTCUSDT 1d",
+    "from": "2021-01-01",
+    "to": "2026-12-23",
+    "bars": 2183
+  },
+  "assumptions": {
+    "start_usdt": 100000,
+    "size_pct_of_cash": 40,
+    "cost_per_side_pct": 0.15,
+    "execution": "signal close t -> close t+1",
+    "stop": "entry - 2.5*ATR14, fills at stop if low touches it",
+    "cooldown_bars_after_losing_close": 5,
+    "daily_loss_gate_modelled": false
+  },
+  "result": {
+    "final_equity_usdt": 106663.09,
+    "total_return_pct": 6.66,
+    "max_drawdown_pct": -31.59,
+    "sharpe_daily_annualised": 0.15,
+    "closed_trades": 29,
+    "win_rate_pct": 37.9,
+    "profit_factor": 1.12,
+    "open_position_at_end": false,
+    "exit_reasons": {
+      "trend_or_rsi": 16,
+      "atr_stop": 13
+    }
+  },
+  "benchmark_buy_hold_btc": {
+    "total_return_pct": 60.47
+  },
+  "out_of_sample_last_30pct": {
+    "from": "2025-03-09",
+    "strategy_return_pct": 6.38,
+    "buy_hold_return_pct": -41.7
+  },
+  "trades": [
+    {
+      "entry_date": "2021-02-25",
+      "exit_date": "2021-04-29",
+      "entry": 47073.73,
+      "exit": 53555.0,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 5370.92
+    },
+    {
+      "entry_date": "2021-08-04",
+      "exit_date": "2021-09-24",
+      "entry": 39723.18,
+      "exit": 42810.57,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 3139.71
+    },
+    {
+      "entry_date": "2021-10-15",
+      "exit_date": "2021-11-26",
+      "entry": 61672.42,
+      "exit": 54183.85,
+      "reason": "atr_stop",
+      "pnl_usdt": -5384.67
+    },
+    {
+      "entry_date": "2022-03-03",
+      "exit_date": "2022-03-08",
+      "entry": 42454.0,
+      "exit": 38730.63,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": -3730.62
+    },
+    {
+      "entry_date": "2022-04-02",
+      "exit_date": "2022-04-11",
+      "entry": 45811.0,
+      "exit": 41158.67,
+      "reason": "atr_stop",
+      "pnl_usdt": -4144.72
+    },
+    {
+      "entry_date": "2022-07-31",
+      "exit_date": "2022-08-26",
+      "entry": 23293.32,
+      "exit": 20148.42,
+      "reason": "atr_stop",
+      "pnl_usdt": -5242.83
+    },
+    {
+      "entry_date": "2022-11-03",
+      "exit_date": "2022-11-08",
+      "entry": 20207.82,
+      "exit": 18688.23,
+      "reason": "atr_stop",
+      "pnl_usdt": -2807.19
+    },
+    {
+      "entry_date": "2023-02-06",
+      "exit_date": "2023-03-09",
+      "entry": 22762.52,
+      "exit": 20935.37,
+      "reason": "atr_stop",
+      "pnl_usdt": -2896.01
+    },
+    {
+      "entry_date": "2023-03-25",
+      "exit_date": "2023-05-09",
+      "entry": 27462.95,
+      "exit": 27628.27,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 101.3
+    },
+    {
+      "entry_date": "2023-07-01",
+      "exit_date": "2023-08-04",
+      "entry": 30585.9,
+      "exit": 29113.99,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": -1721.11
+    },
+    {
+      "entry_date": "2023-10-04",
+      "exit_date": "2023-10-24",
+      "entry": 27778.57,
+      "exit": 33922.73,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 7194.32
+    },
+    {
+      "entry_date": "2023-11-19",
+      "exit_date": "2023-12-06",
+      "entry": 37359.86,
+      "exit": 43762.69,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 6035.24
+    },
+    {
+      "entry_date": "2023-12-14",
+      "exit_date": "2024-01-23",
+      "entry": 43022.26,
+      "exit": 39133.45,
+      "reason": "atr_stop",
+      "pnl_usdt": -3572.52
+    },
+    {
+      "entry_date": "2024-02-25",
+      "exit_date": "2024-02-28",
+      "entry": 51728.85,
+      "exit": 62432.1,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 7508.97
+    },
+    {
+      "entry_date": "2024-03-18",
+      "exit_date": "2024-04-20",
+      "entry": 67609.99,
+      "exit": 64940.59,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": -1691.94
+    },
+    {
+      "entry_date": "2024-05-28",
+      "exit_date": "2024-06-24",
+      "entry": 68398.39,
+      "exit": 62060.73,
+      "reason": "atr_stop",
+      "pnl_usdt": -3744.88
+    },
+    {
+      "entry_date": "2024-07-31",
+      "exit_date": "2024-08-04",
+      "entry": 64628.0,
+      "exit": 58630.51,
+      "reason": "atr_stop",
+      "pnl_usdt": -3607.36
+    },
+    {
+      "entry_date": "2024-09-28",
+      "exit_date": "2024-10-01",
+      "entry": 65858.0,
+      "exit": 60623.2,
+      "reason": "atr_stop",
+      "pnl_usdt": -2987.38
+    },
+    {
+      "entry_date": "2024-10-08",
+      "exit_date": "2024-11-12",
+      "entry": 62160.49,
+      "exit": 87952.01,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 14426.12
+    },
+    {
+      "entry_date": "2024-11-28",
+      "exit_date": "2025-01-06",
+      "entry": 95643.98,
+      "exit": 102235.6,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 2687.58
+    },
+    {
+      "entry_date": "2025-01-24",
+      "exit_date": "2025-02-03",
+      "entry": 104870.5,
+      "exit": 93485.08,
+      "reason": "atr_stop",
+      "pnl_usdt": -4669.04
+    },
+    {
+      "entry_date": "2025-04-27",
+      "exit_date": "2025-06-30",
+      "entry": 93749.3,
+      "exit": 107146.5,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 5593.86
+    },
+    {
+      "entry_date": "2025-07-21",
+      "exit_date": "2025-08-25",
+      "entry": 117380.36,
+      "exit": 110140.28,
+      "reason": "atr_stop",
+      "pnl_usdt": -2730.85
+    },
+    {
+      "entry_date": "2025-10-02",
+      "exit_date": "2025-10-10",
+      "entry": 120529.35,
+      "exit": 114176.2,
+      "reason": "atr_stop",
+      "pnl_usdt": -2291.48
+    },
+    {
+      "entry_date": "2026-01-11",
+      "exit_date": "2026-01-29",
+      "entry": 91013.65,
+      "exit": 85252.1,
+      "reason": "atr_stop",
+      "pnl_usdt": -2666.58
+    },
+    {
+      "entry_date": "2026-03-26",
+      "exit_date": "2026-04-07",
+      "entry": 68820.31,
+      "exit": 71924.22,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 1648.01
+    },
+    {
+      "entry_date": "2026-04-14",
+      "exit_date": "2026-05-31",
+      "entry": 74131.55,
+      "exit": 73674.39,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": -365.18
+    },
+    {
+      "entry_date": "2026-07-23",
+      "exit_date": "2026-08-21",
+      "entry": 65098.97,
+      "exit": 78338.03,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": 7946.62
+    },
+    {
+      "entry_date": "2026-09-07",
+      "exit_date": "2026-10-29",
+      "entry": 79112.01,
+      "exit": 77991.89,
+      "reason": "trend_or_rsi",
+      "pnl_usdt": -735.2
+    }
+  ],
+  "warnings": [
+    "Reference simulation only; the Bytex engine result.json is the submission evidence and will differ (fill model, fees, bar path).",
+    "Parameters were fixed from a paper ETF bot before this run, but the strategy family was chosen with hindsight. Backtest != future."
+  ]
+}
