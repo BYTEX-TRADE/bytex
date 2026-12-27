@@ -646,13 +646,14 @@ internal sealed class OrderMatchingEngine
     /// <summary>
     /// Works an order. <c>announcedAs</c> is the venue order id an order was already announced under, for one that was
     /// accepted while it waited for something else - an OTO child holding for its parent. Such an order keeps that id
-    /// and is not announced as accepted a second time.
+    /// and is not announced as accepted a second time. <c>releasedAt</c> is the price its parent last filled at, where
+    /// such a child went to work.
     /// </summary>
-    public void ProcessOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs = null)
+    public void ProcessOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs = null, decimal? releasedAt = null)
     {
         try
         {
-            SubmitOrder(order, ts, announcedAs);
+            SubmitOrder(order, ts, announcedAs, releasedAt);
         }
         finally
         {
@@ -660,7 +661,7 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    private void SubmitOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs)
+    private void SubmitOrder(Order order, UnixNanos ts, VenueOrderId? announcedAs, decimal? releasedAt)
     {
         _now = ts;
         if (_venueIds.ContainsKey(order.ClientOrderId))
@@ -741,7 +742,15 @@ internal sealed class OrderMatchingEngine
 
         if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
         {
-            InitializeTrailing(order);
+            // A held leg released while a bar's path is moving went to work where its parent filled, and the move has
+            // carried on from there to this anchor: it trails from that price, then follows the move only if it gained.
+            bool releasedInMove = announcedAs is not null && _continuousMove && releasedAt is not null &&
+                order.TriggerType is TriggerType.Default or TriggerType.BidAsk or TriggerType.LastPrice;
+            InitializeTrailing(order, releasedInMove ? releasedAt : null);
+            if (releasedInMove)
+            {
+                UpdateTrailing(order);
+            }
         }
 
         if (AwaitingActivation(order))
@@ -1827,7 +1836,7 @@ internal sealed class OrderMatchingEngine
 
     // ----- Trailing stops -----
 
-    private void InitializeTrailing(Order order)
+    private void InitializeTrailing(Order order, decimal? basisOverride = null)
     {
         if (ActivationPriceOf(order) is { } activation && !_pendingActivation.ContainsKey(order.ClientOrderId) && !IsTouched(order.Side, activation, order.TriggerType))
         {
@@ -1835,7 +1844,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        decimal? reference = TriggerReference(order.Side, order.TriggerType);
+        decimal? reference = basisOverride ?? TriggerReference(order.Side, order.TriggerType);
         decimal trigger;
         if (order.TriggerPrice is { } supplied)
         {
