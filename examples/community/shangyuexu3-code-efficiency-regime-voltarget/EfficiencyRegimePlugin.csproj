@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Shangyuexu3.EfficiencyRegime</AssemblyName>
+    <RootNamespace>Shangyuexu3.EfficiencyRegime</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Bytex.Indicators\Bytex.Indicators.csproj" />
+  </ItemGroup>
+
+</Project>
