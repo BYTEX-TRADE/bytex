@@ -616,6 +616,37 @@ public sealed class BybitInverseAndOptionTests
     }
 
     [Fact]
+    public async Task An_option_ticker_publishes_the_mark_and_index_the_venue_sent_not_rounded_to_the_premium_tick()
+    {
+        await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();
+
+        // A BTC option's premium tick is 5 USDT, but its mark and the underlying's index are not on that grid: the
+        // venue's own publicTrade rows for this call (OptionPublicTrades) carry mP 238.7827077 and iP 83885.18491835.
+        // No bid or ask here, so no quote comes out - only the mark and the index.
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTC-25JUN27-106000-C-USDT","ts":1790373961392,"type":"snapshot","data":{"symbol":"BTC-25JUN27-106000-C-USDT","bidPrice":"0","bidSize":"0","askPrice":"0","askSize":"0","markPrice":"238.7827077","indexPrice":"83885.18491835"}}
+            """);
+
+        // A far out-of-the-money put whose mark is below half a tick.
+        await rig.Session.SendTextAsync("""
+            {"topic":"tickers.BTC-25JUN27-106000-P-USDT","ts":1790373962392,"type":"snapshot","data":{"symbol":"BTC-25JUN27-106000-P-USDT","bidPrice":"0","bidSize":"0","askPrice":"0","askSize":"0","markPrice":"2.4","indexPrice":"83885.18491835"}}
+            """);
+
+        MarkPriceUpdate callMark = Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        IndexPriceUpdate callIndex = Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        MarkPriceUpdate putMark = Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+
+        Assert.Equal(_call, callMark.MarketKey);
+        Assert.Equal(_put, putMark.MarketKey);
+
+        // Rounded to the tick, the call's mark reads 240, the index 83885 and the put's mark 0 - a zero mark on a
+        // contract the venue values at 2.4.
+        Assert.Equal(
+            (CallMark: 238.7827077m, Index: 83_885.18491835m, PutMark: 2.4m),
+            (CallMark: callMark.Value.Value, Index: callIndex.Value.Value, PutMark: putMark.Value.Value));
+    }
+
+    [Fact]
     public async Task An_options_trades_are_subscribed_by_underlying_and_arrive_named_by_contract()
     {
         await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();
