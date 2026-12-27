@@ -300,4 +300,83 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Theory]
+    [InlineData(ContingencyType.Oco)]
+    [InlineData(ContingencyType.Ouo)]
+    public void Rejecting_the_second_leg_of_a_contingent_pair_cancels_the_accepted_first_leg(ContingencyType contingency)
+    {
+        // Market bid is 100.00. Limit sell at 105.00 rests, while the sell stop at 102.00 is already through the market
+        // and rejected on admission. The venue must cancel the accepted limit leg rather than leave it orphaned.
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? pair = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(105.00m), sim.Px(102.00m), contingency)))
+            .Quote(2000, 106.00m, 106.10m) // would fill an orphaned limit leg
+            .Run();
+
+        Assert.Equal(OrderStatus.Canceled, pair!.Orders[0].Status);
+        Assert.Equal(OrderStatus.Rejected, pair.Orders[1].Status);
+        Assert.Empty(sim.Fills(pair.Orders[0]));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Theory]
+    [InlineData(ContingencyType.Oco)]
+    [InlineData(ContingencyType.Ouo)]
+    public void Rejecting_the_first_leg_of_a_contingent_pair_cancels_the_second_leg_before_admission(ContingencyType contingency)
+    {
+        // First leg is a sell stop at 102.00 (rejected immediately against 100.00 bid). The linked limit sell at 99.00
+        // would cross and fill immediately if SubmitList admitted it despite the first leg's rejection.
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? pair = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                OrderList raw = Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(99.00m), sim.Px(102.00m), contingency);
+                pair = s.SubmitList(new OrderList(raw.Id, [raw.Orders[1], raw.Orders[0]]));
+            })
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Rejected, pair!.Orders[0].Status);
+        Assert.Equal(OrderStatus.Canceled, pair.Orders[1].Status);
+        Assert.Empty(sim.Fills(pair.Orders[1]));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Fact]
+    public void Rejecting_one_leg_leaves_the_sibling_working_when_venue_does_not_support_contingent_orders()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { SupportContingentOrders = false });
+        OrderList? pair = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(105.00m), sim.Px(102.00m), ContingencyType.Oco)))
+            .Quote(2000, 106.00m, 106.10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Rejected, pair!.Orders[1].Status);
+        Assert.Equal(OrderStatus.Filled, pair.Orders[0].Status);
+    }
+
+    [Fact]
+    public void Rejecting_an_oto_entry_still_rejects_every_linked_bracket_child()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s =>
+            {
+                // Post-only buy limit at 101.00 crosses the 100.10 ask and is rejected by the matching engine.
+                // Both linked OCO exits must still receive OrderRejected ("entry order rejected"), not OrderCanceled.
+                OrderList list = s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(110.00m),
+                    entryPrice: sim.Px(101.00m), entryType: OrderType.Limit, entryPostOnly: true);
+                bracket = s.SubmitList(list);
+            })
+            .Quote(2000, 100.00m, 100.10m)
+            .Run();
+
+        Assert.All(bracket!.Orders, o => Assert.Equal(OrderStatus.Rejected, o.Status));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
 }

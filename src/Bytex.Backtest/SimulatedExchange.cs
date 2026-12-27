@@ -849,7 +849,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 {
                     foreach (Order order in command.OrderList.Orders)
                     {
-                        OnRejected(order, $"instrument {leg.MarketKey} not registered with simulated venue {Venue}", ts);
+                        RejectSingle(order, $"instrument {leg.MarketKey} not registered with simulated venue {Venue}", ts);
                     }
 
                     return;
@@ -864,8 +864,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 _instruments[firstExit.MarketKey] is { BaseCurrency: { } asset } instrument &&
                 (firstExit.Quantity.Value + secondExit.Quantity.Value) * instrument.Multiplier.Value > Free(asset))
             {
-                OnRejected(firstExit, "insufficient balance for independently managed exits", ts);
-                OnRejected(secondExit, "insufficient balance for independently managed exits", ts);
+                RejectSingle(firstExit, "insufficient balance for independently managed exits", ts);
+                RejectSingle(secondExit, "insufficient balance for independently managed exits", ts);
                 return;
             }
 
@@ -877,7 +877,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     // Without the entry the children have nothing to exit, so the whole list is refused.
                     foreach (Order order in command.OrderList.Orders)
                     {
-                        OnRejected(order, why, ts);
+                        RejectSingle(order, why, ts);
                     }
 
                     return;
@@ -901,7 +901,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     {
                         if (first.Status == OrderStatus.Rejected)
                         {
-                            OnRejected(child, "entry order rejected", ts);
+                            RejectSingle(child, "entry order rejected", ts);
                         }
                         else
                         {
@@ -1079,12 +1079,19 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         PublishHolds(changed, ts);
     }
 
-    public void OnRejected(Order order, string reason, UnixNanos ts)
+    private void RejectSingle(Order order, string reason, UnixNanos ts)
     {
         bool released = Release(order);
         _orders.Remove(order.ClientOrderId);
+        _announcedChildren.Remove(order.ClientOrderId);
         Client.RaiseRejected(order, reason, ts);
         PublishHolds(released, ts);
+    }
+
+    public void OnRejected(Order order, string reason, UnixNanos ts)
+    {
+        RejectSingle(order, reason, ts);
+        HandleContingencyOnClose(order, ts);
     }
 
     public void OnCanceled(Order order, UnixNanos ts)
