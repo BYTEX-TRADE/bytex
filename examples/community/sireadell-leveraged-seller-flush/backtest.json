@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "sireadell-leveraged-seller-flush",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "startingBalances": [
+        "10000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/leveraged-seller-flush/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/leveraged-seller-flush/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "leveraged-seller-flush",
+      "payload": {
+        "documentPath": "./examples/community/sireadell-leveraged-seller-flush/strategy.json",
+        "strategyId": "leveraged-seller-flush-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports",
+  "start": "2020-02-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z"
+}

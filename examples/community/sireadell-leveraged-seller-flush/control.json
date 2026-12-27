@@ -1,0 +1,343 @@
+{
+  "schemaVersion": "2.0",
+  "id": "flush-control-owner-selling",
+  "name": "Control: sharp fall without a perpetual discount",
+  "description": "Matched control. Buys spot BTC after the same sharp fall, but only when the perpetual is NOT at an unusual discount to spot.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "spot-vs-perpetual",
+      "forced-selling",
+      "mean-reversion"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "volatile"
+  },
+  "instruments": [
+    {
+      "ref": "spot",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    },
+    {
+      "ref": "perp",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "spotH",
+      "instrument": "spot",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "perpH",
+      "instrument": "perp",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fallZ",
+      "type": "decimal",
+      "label": "Fall threshold (z)",
+      "description": "How unusual the 6-hour spot return must be against the last 720 hours.",
+      "value": "-2",
+      "min": "-4",
+      "max": "-1",
+      "step": "0.25"
+    },
+    {
+      "name": "discZ",
+      "type": "decimal",
+      "label": "Discount threshold (z)",
+      "description": "How unusual the perpetual to spot gap must be against the last 720 hours.",
+      "value": "-2.5",
+      "min": "-5",
+      "max": "-1",
+      "step": "0.25"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "description": "Distance of the protective stop below the fill, in 24-hour ATRs.",
+      "value": "3",
+      "min": "1",
+      "max": "8",
+      "step": "0.5"
+    },
+    {
+      "name": "holdBars",
+      "type": "int",
+      "label": "Longest hold (hours)",
+      "description": "The position is closed after this many hourly bars.",
+      "value": "24",
+      "min": "4",
+      "max": "120",
+      "step": "4"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "description": "Share of the balance lost if the stop fills at its price.",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "spot",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "spotH"
+      }
+    },
+    {
+      "id": "perp",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "perpH"
+      }
+    },
+    {
+      "id": "ret",
+      "type": "ind.roc",
+      "params": {
+        "period": 6
+      }
+    },
+    {
+      "id": "retZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 720
+      }
+    },
+    {
+      "id": "fell",
+      "type": "cond.compare",
+      "label": "Sharp spot fall",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "fallZ"
+        }
+      }
+    },
+    {
+      "id": "gap",
+      "type": "ind.distance",
+      "label": "Perpetual minus spot, percent",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "gapZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 720
+      }
+    },
+    {
+      "id": "deep",
+      "type": "cond.compare",
+      "label": "No unusual discount",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "discZ"
+        }
+      }
+    },
+    {
+      "id": "gate",
+      "type": "cond.all"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 24
+      }
+    },
+    {
+      "id": "stopGap",
+      "type": "ind.math",
+      "label": "Stop distance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopAt",
+      "type": "ind.math",
+      "label": "Stop price used for sizing",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "cool",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "dayLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1.5",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "50"
+        },
+        "tif": "gtc",
+        "onlyWhenFlat": true,
+        "cancelAfterBars": 1
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "holdBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "spot:bars",
+      "to": "ret:bars"
+    },
+    {
+      "from": "ret:value",
+      "to": "retZ:value"
+    },
+    {
+      "from": "retZ:value",
+      "to": "fell:a"
+    },
+    {
+      "from": "perp:close",
+      "to": "gap:value"
+    },
+    {
+      "from": "spot:close",
+      "to": "gap:reference"
+    },
+    {
+      "from": "gap:value",
+      "to": "gapZ:value"
+    },
+    {
+      "from": "gapZ:value",
+      "to": "deep:a"
+    },
+    {
+      "from": "fell:out",
+      "to": "gate:a"
+    },
+    {
+      "from": "deep:out",
+      "to": "gate:b"
+    },
+    {
+      "from": "cool:ok",
+      "to": "gate:c"
+    },
+    {
+      "from": "dayLoss:ok",
+      "to": "gate:d"
+    },
+    {
+      "from": "spot:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopGap:a"
+    },
+    {
+      "from": "spot:close",
+      "to": "stopAt:a"
+    },
+    {
+      "from": "stopGap:value",
+      "to": "stopAt:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "spot:close",
+      "to": "buy:price"
+    },
+    {
+      "from": "stopAt:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}

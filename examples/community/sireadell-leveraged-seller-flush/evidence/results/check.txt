@@ -1,0 +1,4 @@
+bars 59850, fills 52, start equity 10000.00, replayed end equity 9837.38 USDT, average exposure 0.1 %
+PASS equity curve: 59850 points compared, largest gap 0 USDT
+PASS fills inside their candle: 52 of 52
+PASS no borrowing: lowest cash 7713.85 USDT, lowest coin 0 BTC
