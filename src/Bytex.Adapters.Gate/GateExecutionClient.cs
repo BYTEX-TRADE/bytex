@@ -203,19 +203,24 @@ public sealed class GateExecutionClient : ExecutionClientBase
         switch (o.Str("event"))
         {
             case "put":
-                GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered or OrderStatus.Released)
+                {
+                    GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
+
                 break;
 
             case "update":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    clientOrderId,
-                    venueOrderId,
-                    instrument.MakeQuantity(o.Dec("amount")),
-                    o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : null,
-                    null,
-                    ts);
+                if (!order.IsClosed && order.Status != OrderStatus.Initialized && o.Dec("amount") > 0m)
+                {
+                    Quantity quantity = instrument.MakeQuantity(o.Dec("amount"));
+                    Price? price = o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : order.Price;
+                    if (order.Status == OrderStatus.PendingUpdate || order.Quantity != quantity || order.Price != price)
+                    {
+                        GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, null, ts);
+                    }
+                }
+
                 break;
 
             case "finish":

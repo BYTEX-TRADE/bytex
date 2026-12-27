@@ -91,6 +91,69 @@ public sealed class GateRecordedExecutionTests
         Assert.Equal(82000m, amended.Price!.Value.Value);
     }
 
+    private static string SpotStreamOrder(string text, string @event, string amount, string price = "83000", string left = "0.05") =>
+        JsonSerializer.Serialize(new
+        {
+            id = "170000001",
+            text,
+            currency_pair = "BTC_USDT",
+            side = "buy",
+            amount,
+            price,
+            left,
+            @event,
+            update_time_ms = 1790350100456L,
+        });
+
+    [Fact]
+    public async Task Spot_put_and_partial_fill_updates_do_not_duplicate_acceptances_or_emit_spurious_amendments()
+    {
+        using Fixture f = new(GateProductType.Spot);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("O-1");
+        var now = TestTradingRuntime.Now;
+        order.Apply(new OrderSubmitted(f.Runtime.Services.ModuleHostId, _strategy, _btc, order.ClientOrderId,
+            f.Client.AccountId, Guid.NewGuid(), now, now));
+
+        f.Push("HandleOrderChange", SpotStreamOrder("t-O-1", "put", "0.05"));
+        order.Apply(Assert.IsType<OrderAccepted>(Assert.Single(f.Sink.AllOrderEvents)));
+
+        // Duplicate put (e.g. reconnect) and unchanged partial-fill update must not emit invalid or spurious events.
+        f.Push("HandleOrderChange", SpotStreamOrder("t-O-1", "put", "0.05"));
+        f.Push("HandleOrderChange", SpotStreamOrder("t-O-1", "update", "0.05", left: "0.02"));
+        Assert.Single(f.Sink.AllOrderEvents);
+
+        // Genuine amendment updates size and price; zero/absent price preserves the order's resting price.
+        f.Push("HandleOrderChange", SpotStreamOrder("t-O-1", "update", "0.03", "82000", left: "0.03"));
+        var amended = Assert.IsType<OrderUpdated>(f.Sink.AllOrderEvents.Last());
+        order.Apply(amended);
+        Assert.Equal(.03m, amended.Quantity.Value);
+        Assert.Equal(82000m, amended.Price!.Value.Value);
+
+        f.Push("HandleOrderChange", SpotStreamOrder("t-O-1", "update", "0.04", "0", left: "0.04"));
+        var resized = Assert.IsType<OrderUpdated>(f.Sink.AllOrderEvents.Last());
+        order.Apply(resized);
+        Assert.Equal(.04m, resized.Quantity.Value);
+        Assert.Equal(82000m, resized.Price!.Value.Value);
+    }
+
+    [Fact]
+    public async Task Spot_update_arriving_after_a_closing_fill_is_ignored()
+    {
+        using Fixture f = new(GateProductType.Spot);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        var order = f.Add("O-1");
+        var now = TestTradingRuntime.Now;
+        TrackedOrders.Accept(order, f.Client.AccountId, "170000001");
+        order.Apply(new OrderFilled(f.Runtime.Services.ModuleHostId, _strategy, _btc, order.ClientOrderId,
+            order.VenueOrderId, f.Client.AccountId, new TradeId("t-1"), null, OrderSide.Buy, OrderType.Limit,
+            order.Quantity, order.Price!.Value, Currencies.USDT, Money.Zero(Currencies.USDT), LiquiditySide.Maker,
+            Guid.NewGuid(), now, now));
+
+        f.Push("HandleOrderChange", SpotStreamOrder("t-O-1", "update", "0.04", "82000", left: "0"));
+        Assert.Empty(f.Sink.AllOrderEvents);
+    }
+
     [Fact]
     public async Task A_zero_completion_time_preserves_the_creation_time_and_an_open_order_survives_the_lookback()
     {
