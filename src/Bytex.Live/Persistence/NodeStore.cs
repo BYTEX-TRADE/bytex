@@ -76,7 +76,7 @@ public sealed class NodeStore : IAsyncDisposable
 
     private readonly NodeStoreConfig _config;
     private readonly ILogger _log;
-    private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>(), QueueCapacity);
+    private readonly BlockingCollection<(string Day, string Line)> _queue = new(new ConcurrentQueue<(string Day, string Line)>(), QueueCapacity);
     private readonly Task _writer;
     private long _dropped;
     private long _enqueued;
@@ -115,7 +115,10 @@ public sealed class NodeStore : IAsyncDisposable
         try
         {
             // The tradingRuntime thread must never wait on a disk write, so a journal that cannot keep up loses lines and says so.
-            if (_queue.TryAdd(JsonSerializer.Serialize(record, Lines)))
+            // Filed under the UTC day of the record's own timestamp, which is the day Read selects by. The day the writer
+            // reaches a line on is a different one whenever the queue is behind across midnight.
+            string day = record.Ts.ToDateTimeUtc().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (_queue.TryAdd((day, JsonSerializer.Serialize(record, Lines))))
             {
                 Interlocked.Increment(ref _enqueued);
             }
@@ -132,29 +135,41 @@ public sealed class NodeStore : IAsyncDisposable
 
     private void WriteLoop()
     {
-        foreach (string line in _queue.GetConsumingEnumerable())
+        foreach ((string Day, string Line) first in _queue.GetConsumingEnumerable())
         {
-            try
+            (string Day, string Line)? pending = first;
+            while (pending is { } head)
             {
-                string path = Path.Combine(JournalDirectory, DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jsonl");
-                long count = 1;
-                using (StreamWriter writer = new(path, append: true, Encoding.UTF8))
+                pending = null;
+                try
                 {
-                    writer.WriteLine(line);
-                    while (_queue.TryTake(out string? next))
+                    string path = Path.Combine(JournalDirectory, head.Day + ".jsonl");
+                    long count = 1;
+                    using (StreamWriter writer = new(path, append: true, Encoding.UTF8))
                     {
-                        writer.WriteLine(next);
-                        count++;
-                    }
-                }
+                        writer.WriteLine(head.Line);
+                        while (_queue.TryTake(out (string Day, string Line) next))
+                        {
+                            if (!string.Equals(next.Day, head.Day, StringComparison.Ordinal))
+                            {
+                                // The next day's file takes it, in order.
+                                pending = next;
+                                break;
+                            }
 
-                // Counted only once the file is closed, so a flush that returns means the lines are on disk.
-                Interlocked.Add(ref _written, count);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Interlocked.Increment(ref _dropped);
-                _log.LogWarning(e, "Journal line could not be written to {Directory}", JournalDirectory);
+                            writer.WriteLine(next.Line);
+                            count++;
+                        }
+                    }
+
+                    // Counted only once the file is closed, so a flush that returns means the lines are on disk.
+                    Interlocked.Add(ref _written, count);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Interlocked.Increment(ref _dropped);
+                    _log.LogWarning(e, "Journal line could not be written to {Directory}", JournalDirectory);
+                }
             }
         }
     }
