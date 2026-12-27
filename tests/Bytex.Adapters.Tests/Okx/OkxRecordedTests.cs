@@ -276,6 +276,106 @@ public sealed class OkxRecordedTests
     }
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task Persistent_amendResult_on_fills_and_cancellations_does_not_emit_spurious_amendment_events(string amendResult)
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+
+        // Partial fill followed by full fill on an order whose earlier amendResult persists on subsequent pushes.
+        var filledOrder = f.Add();
+        string partial = OkxPayloads.OrderFilled(filledOrder.ClientOrderId.Value)
+            .Replace("\"state\":\"filled\"", "\"state\":\"partially_filled\"", StringComparison.Ordinal)
+            .Replace("\"tradeId\":\"90957997\"", "\"tradeId\":\"90957996\"", StringComparison.Ordinal)
+            .Replace("\"fillSz\":\"1\"", "\"fillSz\":\"0.4\"", StringComparison.Ordinal)
+            .Replace("\"accFillSz\":\"1\"", "\"accFillSz\":\"0.4\"", StringComparison.Ordinal)
+            .Replace("\"amendResult\":\"\"", $"\"amendResult\":\"{amendResult}\"", StringComparison.Ordinal);
+        string closing = OkxPayloads.OrderFilled(filledOrder.ClientOrderId.Value)
+            .Replace("\"fillSz\":\"1\"", "\"fillSz\":\"0.6\"", StringComparison.Ordinal)
+            .Replace("\"amendResult\":\"\"", $"\"amendResult\":\"{amendResult}\"", StringComparison.Ordinal);
+
+        await f.Account(partial);
+        var partialFill = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        filledOrder.Apply(partialFill);
+        Assert.Equal(OrderStatus.PartiallyFilled, filledOrder.Status);
+
+        await f.Account(closing);
+        Assert.Equal(2, f.Sink.AllOrderEvents.Count);
+        var finalFill = Assert.IsType<OrderFilled>(f.Sink.AllOrderEvents.Last());
+        filledOrder.Apply(finalFill);
+        Assert.Equal(OrderStatus.Filled, filledOrder.Status);
+
+        // Cancellation (canceled and mmp_canceled) carrying persistent amendResult emits only OrderCanceled.
+        var canceledOrder = f.Add("312269865356374018");
+        string canceled = OkxPayloads.OrderCanceled(canceledOrder.ClientOrderId.Value)
+            .Replace(Ord, "312269865356374018", StringComparison.Ordinal)
+            .Replace("\"amendResult\":\"\"", $"\"amendResult\":\"{amendResult}\"", StringComparison.Ordinal);
+        await f.Account(canceled);
+        Assert.Equal(3, f.Sink.AllOrderEvents.Count);
+        canceledOrder.Apply(Assert.IsType<OrderCanceled>(f.Sink.AllOrderEvents.Last()));
+        Assert.Equal(OrderStatus.Canceled, canceledOrder.Status);
+
+        var mmpOrder = f.Add("312269865356374019");
+        string mmp = OkxPayloads.OrderCanceled(mmpOrder.ClientOrderId.Value)
+            .Replace(Ord, "312269865356374019", StringComparison.Ordinal)
+            .Replace("\"state\":\"canceled\"", "\"state\":\"mmp_canceled\"", StringComparison.Ordinal)
+            .Replace("\"amendResult\":\"\"", $"\"amendResult\":\"{amendResult}\"", StringComparison.Ordinal);
+        await f.Account(mmp);
+        Assert.Equal(4, f.Sink.AllOrderEvents.Count);
+        mmpOrder.Apply(Assert.IsType<OrderCanceled>(f.Sink.AllOrderEvents.Last()));
+        Assert.Equal(OrderStatus.Canceled, mmpOrder.Status);
+    }
+
+    [Fact]
+    public async Task Duplicate_live_and_closed_order_stream_pushes_do_not_emit_invalid_transitions()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        var order = f.Add();
+
+        // Already Accepted: replayed live push must not emit a duplicate OrderAccepted.
+        await f.Account(OkxPayloads.OrderLive(order.ClientOrderId.Value));
+        Assert.Empty(f.Sink.AllOrderEvents);
+
+        // Close via cancel, then replay cancel, mmp_canceled, live, and stale amendResult=0 frames.
+        await f.Account(OkxPayloads.OrderCanceled(order.ClientOrderId.Value));
+        order.Apply(Assert.IsType<OrderCanceled>(Assert.Single(f.Sink.AllOrderEvents)));
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+
+        await f.Account(OkxPayloads.OrderCanceled(order.ClientOrderId.Value));
+        await f.Account(OkxPayloads.OrderCanceled(order.ClientOrderId.Value).Replace("\"canceled\"", "\"mmp_canceled\"", StringComparison.Ordinal));
+        await f.Account(OkxPayloads.OrderLive(order.ClientOrderId.Value));
+        await f.Account(OkxPayloads.OrderLive(order.ClientOrderId.Value).Replace("\"amendResult\":\"\"", "\"amendResult\":\"0\"", StringComparison.Ordinal));
+        Assert.Single(f.Sink.AllOrderEvents);
+    }
+
+    [Fact]
+    public async Task Amending_a_partially_filled_order_still_emits_OrderUpdated_and_preserves_resting_price()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        var order = f.Add();
+        order.Apply(new OrderFilled(f.Runtime.Services.ModuleHostId, _strategy, _btc, order.ClientOrderId,
+            order.VenueOrderId, f.Client.AccountId, new TradeId("t-pre"), null, OrderSide.Buy, OrderType.Limit,
+            new Quantity(0.4m, 4), new Price(100m, 1), Currencies.USDT, Money.Zero(Currencies.USDT), LiquiditySide.Maker,
+            Guid.NewGuid(), _now, _now));
+
+        string amend = OkxPayloads.OrderLive(order.ClientOrderId.Value)
+            .Replace("\"state\":\"live\"", "\"state\":\"partially_filled\"", StringComparison.Ordinal)
+            .Replace("\"sz\":\"1\"", "\"sz\":\"0.8\"", StringComparison.Ordinal)
+            .Replace("\"px\":\"100\"", "\"px\":\"0\"", StringComparison.Ordinal)
+            .Replace("\"amendResult\":\"\"", "\"amendResult\":\"0\"", StringComparison.Ordinal);
+
+        await f.Account(amend);
+
+        var updated = Assert.IsType<OrderUpdated>(Assert.Single(f.Sink.AllOrderEvents));
+        order.Apply(updated);
+        Assert.Equal(0.8m, updated.Quantity.Value);
+        Assert.Equal(100m, updated.Price!.Value.Value);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Amend_failure_clears_pending_with_the_venue_reason_or_transport_error(bool transport)
