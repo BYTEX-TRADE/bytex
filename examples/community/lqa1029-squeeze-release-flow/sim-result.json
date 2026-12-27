@@ -1,0 +1,63 @@
+{
+  "seed": 20261227,
+  "base": {
+    "bars": 30000,
+    "trades": 66,
+    "wins": 25,
+    "win_rate_pct": 37.9,
+    "final_equity": 101743.11,
+    "pnl_pct": 1.743,
+    "profit_factor": 1.226,
+    "max_drawdown": 2739.31,
+    "exits": {
+      "stop": 39,
+      "target": 22,
+      "time": 5
+    },
+    "open_at_end": false
+  },
+  "variants": {
+    "band15": {
+      "trades": 108,
+      "win_rate_pct": 49.1,
+      "pnl_pct": 13.046,
+      "profit_factor": 2.115,
+      "max_drawdown": 4077.23
+    },
+    "band25": {
+      "trades": 41,
+      "win_rate_pct": 26.8,
+      "pnl_pct": -1.743,
+      "profit_factor": 0.649,
+      "max_drawdown": 2045.17
+    },
+    "squeeze3": {
+      "trades": 100,
+      "win_rate_pct": 39.0,
+      "pnl_pct": 3.832,
+      "profit_factor": 1.326,
+      "max_drawdown": 3436.54
+    },
+    "squeeze10": {
+      "trades": 40,
+      "win_rate_pct": 32.5,
+      "pnl_pct": 1.395,
+      "profit_factor": 1.297,
+      "max_drawdown": 1983.77
+    },
+    "mfi50": {
+      "trades": 72,
+      "win_rate_pct": 37.5,
+      "pnl_pct": 1.743,
+      "profit_factor": 1.196,
+      "max_drawdown": 3165.79
+    },
+    "mfi60": {
+      "trades": 65,
+      "win_rate_pct": 35.4,
+      "pnl_pct": 1.087,
+      "profit_factor": 1.133,
+      "max_drawdown": 3304.6
+    }
+  }
+}
