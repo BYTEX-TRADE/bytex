@@ -1375,6 +1375,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         decimal leverage = Leverage(order.MarketKey);
         Money Initial(Quantity size, Price entry) => _config.MarginModel.Initial(new MarginRequest(instrument, size, entry, leverage));
+        Money TierIncrease(VenuePosition current)
+        {
+            // The whole resulting position may move into a higher tier, including the contracts already held.
+            decimal held = Math.Abs(current.SignedQuantity);
+            VenuePosition projected = new(current.SignedQuantity, current.AvgPx);
+            projected.Apply(order.Side, quantity.Value, price.Value, instrument);
+            Money after = Initial(new Quantity(held + quantity.Value, quantity.Precision), instrument.MakePrice(projected.AvgPx));
+            Money before = Initial(new Quantity(held, quantity.Precision), instrument.MakePrice(current.AvgPx));
+            return new Money(after.Amount - before.Amount, after.Currency);
+        }
+
         Money margin;
         if (_config.OmsType != OmsType.Hedging && _positions.TryGetValue(order.MarketKey, out VenuePosition? current)
             && current.SignedQuantity != 0m)
@@ -1392,17 +1403,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
             else if (_config.MarginModel is TieredMarginModel)
             {
-                // The whole resulting position may move into a higher tier, including the contracts already held.
-                VenuePosition projected = new(current.SignedQuantity, current.AvgPx);
-                projected.Apply(order.Side, quantity.Value, price.Value, instrument);
-                Money after = Initial(new Quantity(held + quantity.Value, quantity.Precision), instrument.MakePrice(projected.AvgPx));
-                Money before = Initial(new Quantity(held, quantity.Precision), instrument.MakePrice(current.AvgPx));
-                margin = new Money(after.Amount - before.Amount, after.Currency);
+                margin = TierIncrease(current);
             }
             else
             {
                 margin = Initial(quantity, price);
             }
+        }
+        else if (_config.OmsType == OmsType.Hedging && _config.MarginModel is TieredMarginModel &&
+                 NamedLeg(order) is { } leg && leg.SignedQuantity != 0m && (leg.SignedQuantity > 0m) == order.IsBuy)
+        {
+            // Each hedging leg is margined on its own (BuildMargins), so an addition lifts the leg it names.
+            margin = TierIncrease(leg);
         }
         else
         {
@@ -1547,15 +1559,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 _hedges.Add(instrument.Id, legs);
             }
 
-            PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
-            if (assigned is null && order.ParentOrderId is { } parent &&
-                _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
-                entry.MarketKey == instrument.Id && entry.Contingency == ContingencyType.Oto)
-            {
-                assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
-            }
-
-            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
+            PositionId? assigned = AssignedPosition(order);
+            VenuePosition? leg = FindLeg(legs, order, assigned);
             if (leg is null && (order.IsReduceOnly || assigned is not null))
             {
                 leg = legs.Find(p => p.Origin is null && (p.SignedQuantity > 0m) != order.IsBuy);
@@ -1597,6 +1602,27 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             AdjustOutsidePosition(commission.Currency, -commission.Amount);
         }
     }
+
+    /// <summary>The position an order was sent against: its own, the one it was submitted with, or its OTO entry's.</summary>
+    private PositionId? AssignedPosition(Order order)
+    {
+        PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
+        if (assigned is null && order.ParentOrderId is { } parent &&
+            _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
+            entry.MarketKey == order.MarketKey && entry.Contingency == ContingencyType.Oto)
+        {
+            assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
+        }
+
+        return assigned;
+    }
+
+    private static VenuePosition? FindLeg(List<VenuePosition> legs, Order order, PositionId? assigned) =>
+        legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
+
+    /// <summary>The open hedging leg a fill of this order would be applied to, or null when it would open a new one.</summary>
+    private VenuePosition? NamedLeg(Order order) =>
+        _hedges.TryGetValue(order.MarketKey, out List<VenuePosition>? legs) ? FindLeg(legs, order, AssignedPosition(order)) : null;
 
     private IEnumerable<(MarketKey Key, VenuePosition Position)> Exposure()
     {

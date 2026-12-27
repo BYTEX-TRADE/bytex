@@ -54,6 +54,21 @@ public sealed class MarginModelAgreementTests
         Assert.Equal(1.5m, sim.Exchange.NetPosition(sim.Id));
     }
 
+    // A hedging venue margins each leg on its own, so an order that adds to a leg it names lifts that leg into the
+    // tier of its final size, as an addition does on a netting venue.
+    [Fact]
+    public void Adding_to_a_hedging_leg_requires_the_tier_of_the_legs_final_size()
+    {
+        SimOptions options = Options(Tiers(), bypassRisk: true) with { OmsType = OmsType.Hedging };
+        using SimHarness sim = SimHarness.Perp(options);
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m))))
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1.5m)), s.Store.PositionsOpen().Single().Id))
+            .Quote(2000, 50_000m, 50_000m).Run();
+        Assert.Single(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(1.5m, sim.Exchange.NetPosition(sim.Id));
+    }
+
     [Fact]
     public void The_flat_rate_lets_an_order_through_that_a_tier_would_not()
     {
