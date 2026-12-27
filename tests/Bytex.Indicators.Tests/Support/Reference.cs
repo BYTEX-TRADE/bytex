@@ -382,4 +382,28 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Williams %R from the published formula: (highest high - close) / (highest high - lowest low) * -100 over the
+    /// trailing window, recomputed for every index. A flat window reads as the -50 midpoint.
+    /// </summary>
+    public static decimal?[] WilliamsPercentR(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal highest = bars[i - period + 1].High;
+            decimal lowest = bars[i - period + 1].Low;
+            for (int j = i - period + 2; j <= i; j++)
+            {
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            decimal range = highest - lowest;
+            result[i] = range == 0m ? -50m : (highest - bars[i].Close) / range * -100m;
+        }
+
+        return result;
+    }
 }
