@@ -557,10 +557,16 @@ public sealed class GateExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
         // The venue needs a pair to list orders for, and lists every pair with resting orders when none is given -
-        // at a different endpoint. Only the per-pair one is used here, so a mass status with no instrument asks
-        // about the pairs this node holds orders on rather than about the whole account.
+        // at a different endpoint, which a cold start with nothing in the cache now asks instead. A mass status
+        // with no instrument asks about the pairs this node holds orders on: resting and in-flight for an open
+        // query, every pair it has held one on for a bounded historical query.
         List<OrderStatusReport> reports = new();
-        foreach (MarketKey id in marketKey is { } one ? [one] : OpenPairs())
+        List<MarketKey> pairs = marketKey is { } one ? [one] : [.. openOnly ? WorkingPairs() : KnownPairs()];
+        if (marketKey is null && openOnly && pairs.Count == 0)
+        {
+            pairs.AddRange(await RestingPairsAsync(ct));
+        }
+        foreach (MarketKey id in pairs)
         {
             Dictionary<string, string> query = new(StringComparer.Ordinal)
             {
@@ -592,7 +598,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
     {
         List<FillReport> fills = new();
         HashSet<(MarketKey, string, string)> seen = [];
-        foreach (MarketKey id in marketKey is { } one ? [one] : OpenPairs())
+        foreach (MarketKey id in marketKey is { } one ? [one] : KnownPairs())
         {
             if (Find(id) is not { } instrument) { continue; }
             Dictionary<string, string> query = new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };
@@ -662,9 +668,58 @@ public sealed class GateExecutionClient : ExecutionClientBase
     private static Dictionary<string, string> PairQuery(MarketKey id) =>
         new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };
 
-    /// <summary>The pairs this node has orders on, which is what a report with no instrument can ask about.</summary>
-    private IReadOnlyList<MarketKey> OpenPairs() =>
-        [.. Services.Cache.OrdersOpen(Venue).Select(o => o.MarketKey).Distinct()];
+    /// <summary>
+    /// The pairs this node has resting or in-flight orders on - what an open-only report can ask about. An order
+    /// the venue has not answered yet is still an order this node holds: asking only about pairs with resting
+    /// orders made a mass status taken while an order was in flight ask about nothing at all.
+    /// </summary>
+    private IReadOnlyList<MarketKey> WorkingPairs() =>
+        [.. Services.Cache.OrdersOpen(Venue).Concat(Services.Cache.OrdersInflight(Venue)).Select(o => o.MarketKey).Distinct()];
+
+    /// <summary>
+    /// Every pair this node has held an order on, the closed ones included - what a bounded historical or fill
+    /// report can ask about. A report that asked only about pairs with resting orders returned nothing once the
+    /// orders it was asked about had filled and closed.
+    /// </summary>
+    private IReadOnlyList<MarketKey> KnownPairs() =>
+        [.. Services.Cache.Orders(Venue).Select(o => o.MarketKey).Distinct()];
+
+    /// <summary>
+    /// The pairs the venue says have resting spot orders, for a cold start whose cache knows nothing yet. Gate
+    /// lists them account-wide at an endpoint the per-pair report cannot reach; the rows are the shape the
+    /// per-pair query returns, so only the pair names are taken from here.
+    /// </summary>
+    private async Task<List<MarketKey>> RestingPairsAsync(CancellationToken ct)
+    {
+        try
+        {
+            JsonElement data = await _http.GetSignedAsync("/spot/open_orders", null, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            List<MarketKey> pairs = [];
+            foreach (JsonElement o in data.EnumerateArray())
+            {
+                if (o.Str("currency_pair") is { Length: > 0 } raw)
+                {
+                    MarketKey id = GateVenue.ToMarketKey(raw);
+                    if (Find(id) is not null && !pairs.Contains(id))
+                    {
+                        pairs.Add(id);
+                    }
+                }
+            }
+
+            return pairs;
+        }
+        catch (GateApiException e)
+        {
+            Log.LogWarning("Gate spot refused the account-wide open-order listing: {Reason}", e.Msg);
+            return [];
+        }
+    }
 
     /// <summary>
     /// What goes in the order's path. The venue takes either its own id or the user's <c>text</c> id there, and the
