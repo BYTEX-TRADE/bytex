@@ -1183,6 +1183,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             assigned = entry.PositionId ?? _cache.PositionIdFor(parent);
         }
 
+        // The slices of a worked order are one order: where the venue names no position, they build the one the first
+        // slice opened rather than a position each.
+        Order? primary = oms == OmsType.Hedging && assigned is null && fill.PositionId is null &&
+            order.ExecSpawnId is { } spawn && _cache.Order(spawn) is { } p &&
+            p.StrategyId == order.StrategyId && p.MarketKey == order.MarketKey ? p : null;
+        if (primary is not null)
+        {
+            assigned = primary.PositionId ?? _cache.PositionIdFor(primary.ClientOrderId);
+        }
+
         if (assigned is { } existing && (oms == OmsType.Hedging || _cache.Position(existing) is { IsOpen: true }))
         {
             return existing;
@@ -1195,7 +1205,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 return venuePositionId;
             }
 
-            return new PositionId($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
+            PositionId opened = new($"P-{Clock.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}-{++_positionSequence:000}");
+            if (primary is not null)
+            {
+                _cache.BindPosition(primary, opened);
+            }
+
+            return opened;
         }
 
         // Netting: the open position for this instrument and strategy, if any.
