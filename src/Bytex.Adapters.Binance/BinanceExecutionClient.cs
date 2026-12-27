@@ -851,13 +851,25 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     var root = response.RootElement;
                     if (root.StrOpt("newOrderResult") is { } status && status != "SUCCESS")
                     {
-                        throw new InvalidOperationException("Binance did not place the replacement order.");
+                        string reason = CancelReplaceFailureReason(root, "Binance did not place the replacement order.");
+                        if (root.StrOpt("cancelResult") == "SUCCESS")
+                        {
+                            EmitPartialCancelReplaceFailure(command, order, previous ?? CancelResponseOrderId(root), reason);
+                            return;
+                        }
+
+                        throw new InvalidOperationException(reason);
                     }
                     if (root.TryGetProperty("newOrderResponse", out var placed) && placed.ValueKind == JsonValueKind.Object
                         && placed.Has("orderId") && placed.Long("orderId") > 0)
                     {
                         active = new VenueOrderId(placed.Long("orderId").ToString(CultureInfo.InvariantCulture));
                     }
+                }
+                catch (VenueHttpException e) when (TryReadPartialCancelReplaceFailure(e, out VenueOrderId? canceledOrderId, out string reason))
+                {
+                    EmitPartialCancelReplaceFailure(command, order, previous ?? canceledOrderId, reason);
+                    return;
                 }
                 catch
                 {
@@ -1219,6 +1231,59 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         "NEW_INSURANCE" or "NEW_ADL" => OrderStatus.Accepted,
         _ => OrderStatus.Accepted,
     };
+
+    private void EmitPartialCancelReplaceFailure(ModifyOrder command, Order order, VenueOrderId? canceledOrderId, string reason)
+    {
+        if (canceledOrderId is { } canceled)
+        {
+            lock (_replaceGate) { _superseded.Add((order.ClientOrderId, canceled)); }
+        }
+
+        UnixNanos now = Clock.Timestamp;
+        GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, canceledOrderId, reason, now);
+        if (!order.IsClosed)
+        {
+            GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, canceledOrderId, now);
+        }
+    }
+
+    private static string CancelReplaceFailureReason(JsonElement payload, string fallback) =>
+        payload.TryGetProperty("newOrderResponse", out JsonElement failedOrder)
+            && failedOrder.ValueKind == JsonValueKind.Object
+            && failedOrder.StrOpt("msg") is { Length: > 0 } msg
+            ? msg
+            : fallback;
+
+    private static VenueOrderId? CancelResponseOrderId(JsonElement payload) =>
+        payload.TryGetProperty("cancelResponse", out JsonElement canceled)
+            && canceled.ValueKind == JsonValueKind.Object
+            && canceled.Has("orderId") && canceled.Long("orderId") > 0
+            ? new VenueOrderId(canceled.Long("orderId").ToString(CultureInfo.InvariantCulture))
+            : null;
+
+    private static bool TryReadPartialCancelReplaceFailure(VenueHttpException e, out VenueOrderId? canceledOrderId, out string reason)
+    {
+        canceledOrderId = null;
+        reason = string.Empty;
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(e.Body);
+            JsonElement root = doc.RootElement;
+            JsonElement payload = root.TryGetProperty("data", out JsonElement data) && data.ValueKind == JsonValueKind.Object ? data : root;
+            if (payload.StrOpt("cancelResult") != "SUCCESS" || payload.StrOpt("newOrderResult") == "SUCCESS")
+            {
+                return false;
+            }
+
+            canceledOrderId = CancelResponseOrderId(payload);
+            reason = CancelReplaceFailureReason(payload, root.StrOpt("msg") ?? e.Message);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     private static string ErrorMessage(VenueHttpException e)
     {
