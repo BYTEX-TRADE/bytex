@@ -47,11 +47,6 @@ every account read, so the account is netting and there is no position id.
 Credentials: `HYPERLIQUID_PRIVATE_KEY`, and optionally
 `HYPERLIQUID_ACCOUNT_ADDRESS`.
 
-Use the sandbox execution client with the Hyperliquid public perpetual data
-client for paper trading with no credentials:
-`examples/configs/sandbox-hyperliquid-ema-cross.json` is that node, ready to run
-with `bytex --plugins ./plugins run --config`.
-
 The address matters when the two differ. An **API wallet** the account has
 approved signs on the account's behalf and has an address of its own; every
 read on this venue is keyed by the **account**, not by whoever signed. With
@@ -75,6 +70,28 @@ connection.
 The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
+
+## Sandbox paper trading
+
+Use the [sandbox execution client](sandbox.md) with the Hyperliquid public
+perpetual data client for paper trading with no credentials:
+`examples/configs/sandbox-hyperliquid-ema-cross.json` runs
+`Bytex.Examples.Strategies.EmaCross` against
+`bx-market:v2/HYPERLIQUID/BTC-PERP` with a simulated `100000 USDC` margin
+account (`HYPERLIQUID-SANDBOX`), one-minute candles computed from public trades
+(`bx-candle:v2/HYPERLIQUID/BTC-PERP/minute/1/last/computed`), and local matching
+against the live `l2Book` feed.
+
+Build `examples/Bytex.Examples`, copy `Bytex.Examples.dll` into `./plugins/`,
+and run:
+
+```sh
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-hyperliquid-ema-cross.json
+```
+
+The default `EmaCross(5, 13)` strategy warms up over 13 completed one-minute
+candles before evaluating entries; during warm-up, rising `data` counts in the
+minute heartbeat confirm live public market data ingestion.
 
 ## Test network
 
