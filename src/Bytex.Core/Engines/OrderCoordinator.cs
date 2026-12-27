@@ -270,6 +270,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         LastReconciliationFailure = null;
         _emulated.Clear();
         _cancelOnArrival.Clear();
+        _cancelAllBeforeAnswer.Clear();
         _scheduledEntries.Clear();
         _routed.Clear();
         _reconciledPositions = 0;
@@ -342,6 +343,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// the venue accepts the order, so an order its owner has given up on does not go on working.
     /// </summary>
     private readonly HashSet<ClientOrderId> _cancelOnArrival = new();
+
+    /// <summary>
+    /// Orders a cancel-all was sent for before the venue had answered for them. A refusal for one of them is a cancel
+    /// that overtook its order, owed to it on arrival like any other.
+    /// </summary>
+    private readonly HashSet<ClientOrderId> _cancelAllBeforeAnswer = new();
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
 
@@ -539,6 +546,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
             {
                 Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            }
+            else if (!order.IsOpen && !order.IsClosed && (_routed.Contains(order.ClientOrderId) || order.Status == OrderStatus.Submitted))
+            {
+                _cancelAllBeforeAnswer.Add(order.ClientOrderId);
             }
         }
 
@@ -899,7 +910,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         // The venue has answered for this order, so it is no longer the engine's to cancel on its own.
         _routed.Remove(order.ClientOrderId);
-        if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
+        bool cancelAllPending = _cancelAllBeforeAnswer.Contains(order.ClientOrderId);
+        if (e is not OrderSubmitted)
+        {
+            _cancelAllBeforeAnswer.Remove(order.ClientOrderId);
+        }
+
+        if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && (cancelAllPending || _cache.IsOrderPendingCancelLocal(order.ClientOrderId)))
         {
             // The cancel overtook the order it belongs to: the venue refused it because it had nothing under that id
             // yet. The order is still coming, so the cancel is owed to it.

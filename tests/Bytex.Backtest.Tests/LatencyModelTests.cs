@@ -257,4 +257,24 @@ public sealed class LatencyModelTests
         Assert.Single(sim.Events.OfType<OrderCancelRejected>()); // the first cancel, for an order the venue did not hold
         Assert.Equal(0, sim.Exchange.OpenOrderCount);
     }
+
+    [Fact]
+    public void A_cancel_all_that_overtakes_a_submission_still_cancels_the_order_when_it_arrives()
+    {
+        // The same race as above, through CancelAllOrders: the cancel-all reaches the venue before the order does, so
+        // the venue has nothing to cancel yet. The order must not be left working once it arrives.
+        LatencyModel cancelFirst = new(Base: TimeSpan.Zero, Insert: TimeSpan.FromMilliseconds(500), Update: TimeSpan.Zero, Cancel: TimeSpan.Zero);
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LatencyModel = cancelFirst });
+        LimitOrder? order = null;
+        sim.Quote(900, 100.00m, 100.10m)
+            .At(1000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99.00m))))
+            .At(1050, s => s.CancelAll(sim.Id))
+            .Quote(2000, 100.00m, 100.10m)
+            .Quote(3000, 98.90m, 99.00m) // would have filled the limit
+            .Run();
+
+        Assert.Empty(sim.Fills(order!));
+        Assert.Equal(OrderStatus.Canceled, order!.Status);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
 }
