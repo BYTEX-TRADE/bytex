@@ -300,4 +300,21 @@ public sealed class ContingentOrderTests
         Assert.Equal(stopLoss.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == stopLoss.ClientOrderId).VenueOrderId);
         Assert.Equal(takeProfit.VenueOrderId, Assert.Single(atVenue, r => r.ClientOrderId == takeProfit.ClientOrderId).VenueOrderId);
     }
+
+    [Fact]
+    public void A_limit_if_touched_take_profit_fills_when_its_price_is_reached()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        OrderList? bracket = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m),
+                sim.Px(95m), sim.Px(110m), takeProfitType: OrderType.LimitIfTouched)))
+            .Quote(2000, 100m, 100.1m)
+            .Quote(2500, 110.5m, 110.6m)
+            .Quote(3000, 110.5m, 110.6m)
+            .Run();
+        Assert.Equal(OrderStatus.Filled, bracket!.First.Status);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[2].Status);
+        Assert.True(Assert.Single(sim.Positions).IsClosed);
+    }
 }
