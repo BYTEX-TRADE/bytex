@@ -944,17 +944,20 @@ public sealed class OrderPolicy : Component
         }
 
         // Pending update/cancel orders are also indexed as open. Only count
-        // submitted orders in addition to the open set.
+        // submitted orders in addition to the open set. An order held here for its trigger is released to the venue
+        // without coming back through the caps, so it already takes a working slot.
         var inflight = _cache.OrdersInflight();
+        var held = _cache.OrdersEmulated();
         int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + (pending?.Orders(instrument.Id) ?? 0)
-            + inflight.Count(o => o.Status == OrderStatus.Submitted && o.MarketKey == instrument.Id);
+            + inflight.Count(o => o.Status == OrderStatus.Submitted && o.MarketKey == instrument.Id)
+            + held.Count(o => o.MarketKey == instrument.Id);
         if (_limits.MaxWorkingOrdersPerInstrument is { } ordersHere && working >= ordersHere)
         {
             CapDeniedCount++;
             return $"ORDER_CAP: {working} working on {instrument.Id} reaches the cap of {ordersHere}";
         }
 
-        int workingAll = _cache.OrdersOpenCount() + (pending?.Count ?? 0) + inflight.Count(o => o.Status == OrderStatus.Submitted);
+        int workingAll = _cache.OrdersOpenCount() + (pending?.Count ?? 0) + inflight.Count(o => o.Status == OrderStatus.Submitted) + held.Count;
         if (_limits.MaxWorkingOrders is { } ordersAll && workingAll >= ordersAll)
         {
             CapDeniedCount++;
