@@ -1,0 +1,21 @@
+{
+  "name": "RSI Trend-Gated Mean Reversion (Paper)",
+  "description": "Conservative paper-only mean reversion: long only above EMA200 when RSI14 is oversold and MACD histogram is not deeply negative; exit on RSI recovery to 55 or trend break. Single position, 5% equity sizing, 2% stop, 3.5% take profit. No performance claim; thresholds require venue-data validation.",
+  "instruments": [{"venue": "binance", "symbol": "BTC/USDT"}],
+  "timeframe": "1h",
+  "execution": {"type": "paper", "venue": "binance"},
+  "data": {"timeframes": ["1h"], "candles": {"source": "venue", "venue": "binance"}},
+  "parameters": {"rsi_period": 14, "trend_ema": 200, "oversold": 30, "exit_rsi": 55, "hist_floor": -0.5},
+  "signals": [
+    {"id": "entry", "when": {"type": "all", "conditions": [
+      {"op": "gt", "left": {"type": "price", "field": "close"}, "right": {"type": "indicator", "name": "ema", "period": 200}},
+      {"op": "lt", "left": {"type": "indicator", "name": "rsi", "period": 14}, "right": {"type": "number", "value": 30}},
+      {"op": "gt", "left": {"type": "indicator", "name": "macd_histogram"}, "right": {"type": "number", "value": -0.5}}
+    ]}, "action": {"type": "open_long"}},
+    {"id": "exit", "when": {"type": "any", "conditions": [
+      {"op": "crosses_above", "left": {"type": "indicator", "name": "rsi", "period": 14}, "right": {"type": "number", "value": 55}},
+      {"op": "crosses_below", "left": {"type": "price", "field": "close"}, "right": {"type": "indicator", "name": "ema", "period": 200}}
+    ]}, "action": {"type": "close"}}
+  ],
+  "risk": {"position_sizing": {"type": "percent_equity", "percent": 5}, "max_positions": 1, "stop_loss": {"type": "percent", "value": 2.0}, "take_profit": {"type": "percent", "value": 3.5}}
+}
