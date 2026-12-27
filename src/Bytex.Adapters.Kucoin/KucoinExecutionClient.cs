@@ -169,7 +169,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(EngineId(clientOid).Value, o.Str("orderId")) is not { } order)
+        string venueId = o.Str("orderId");
+        if (OrderPlacedHere(ResolveEngineId(clientOid, venueId).Value, venueId) is not { } order)
         {
             return;
         }
@@ -177,10 +178,15 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
         StrategyId strategyId = order.StrategyId;
-        VenueOrderId venueOrderId = new(o.Str("orderId"));
+        VenueOrderId venueOrderId = new(venueId);
         UnixNanos ts = o.Has("ts") ? o.Ns("ts") : Clock.Timestamp;
+        string changeType = o.Str("type");
+        if (changeType is "received" or "open" or "update" or "match")
+        {
+            RememberReplacement(clientOrderId, clientOid, venueId, isStop: false, isActive: true);
+        }
 
-        switch (o.Str("type"))
+        switch (changeType)
         {
             case "received":
             case "open":
@@ -261,7 +267,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
 
         UnixNanos ts = o.Has("ts") ? o.Ns("ts") : Clock.Timestamp;
-        switch (o.Str("type"))
+        string eventType = o.Str("type");
+        if (eventType is "open" or "triggered")
+        {
+            RememberReplacement(order.ClientOrderId, o.Str("clientOid"), venueOrderId.Value, isStop: eventType == "open", isActive: true);
+        }
+
+        switch (eventType)
         {
             case "open" when order.Status is OrderStatus.Submitted or OrderStatus.Initialized:
                 GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
@@ -469,12 +481,91 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
     }
 
-    private ClientOrderId EngineId(string clientOid)
+    private ClientOrderId ResolveEngineId(string clientOid, string venueOrderId)
     {
+        if (clientOid.Length > 0)
+        {
+            lock (_gate)
+            {
+                if (_engineIds.TryGetValue(clientOid, out ClientOrderId known))
+                {
+                    return known;
+                }
+            }
+
+            if (Services.Cache.Order(new ClientOrderId(clientOid)) is { } direct)
+            {
+                return direct.ClientOrderId;
+            }
+        }
+
+        if (venueOrderId.Length > 0 && Services.Cache.OrderForVenueId(new VenueOrderId(venueOrderId)) is { } byVenue
+            && byVenue.MarketKey.Venue == Venue)
+        {
+            return byVenue.ClientOrderId;
+        }
+
+        if (clientOid.Length > 0 && TryParseReplacementSuffix(clientOid, out string stem, out _)
+            && Services.Cache.Order(new ClientOrderId(stem)) is { } byStem)
+        {
+            return byStem.ClientOrderId;
+        }
+
+        return new ClientOrderId(clientOid);
+    }
+
+    private void RememberReplacement(ClientOrderId engineId, string clientOid, string venueOrderId, bool isStop, bool isActive)
+    {
+        bool renamed = clientOid.Length > 0 && !string.Equals(clientOid, engineId.Value, StringComparison.Ordinal);
+        if (!renamed && !isStop)
+        {
+            return;
+        }
+
         lock (_gate)
         {
-            return _engineIds.TryGetValue(clientOid, out ClientOrderId id) ? id : new ClientOrderId(clientOid);
+            if (renamed)
+            {
+                _engineIds[clientOid] = engineId;
+            }
+
+            if (!isActive || (venueOrderId.Length > 0 && _retiredStops.Contains(venueOrderId)))
+            {
+                return;
+            }
+
+            if (renamed)
+            {
+                int generation = TryParseReplacementSuffix(clientOid, out _, out int parsed) ? parsed : 1;
+                int existing = _replacements.GetValueOrDefault(engineId);
+                if (!_venueOids.ContainsKey(engineId) || generation >= existing)
+                {
+                    _venueOids[engineId] = clientOid;
+                    _replacements[engineId] = Math.Max(existing, generation);
+                }
+            }
+
+            if (isStop && venueOrderId.Length > 0)
+            {
+                _stopVenueIds[venueOrderId] = engineId;
+            }
         }
+    }
+
+    private static bool TryParseReplacementSuffix(string clientOid, out string stem, out int generation)
+    {
+        int marker = clientOid.LastIndexOf("-r", StringComparison.Ordinal);
+        if (marker > 0 && marker + 2 < clientOid.Length
+            && int.TryParse(clientOid.AsSpan(marker + 2), NumberStyles.None, CultureInfo.InvariantCulture, out generation)
+            && generation > 0)
+        {
+            stem = clientOid[..marker];
+            return true;
+        }
+
+        stem = string.Empty;
+        generation = 0;
+        return false;
     }
 
     /// <summary>"-r1", "-r2", ... after the engine's id, shortened where needed to stay within the venue's 40 characters.</summary>
@@ -847,7 +938,15 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             && seconds > 0 && seconds <= (long.MaxValue - placed.Value) / UnixNanos.NanosPerSecond
             ? placed.AddNanos(seconds * UnixNanos.NanosPerSecond)
             : null;
-        return new OrderStatusReport(AccountId, marketKey, clientOid.Length == 0 ? null : EngineId(clientOid), new VenueOrderId(o.Str("id")),
+        string venueOrderId = o.Str("id");
+        ClientOrderId? engineOrderId = clientOid.Length == 0 ? null : ResolveEngineId(clientOid, venueOrderId);
+        if (engineOrderId is { } knownEngine)
+        {
+            bool active = status is OrderStatus.Accepted or OrderStatus.PartiallyFilled or OrderStatus.Triggered;
+            RememberReplacement(knownEngine, clientOid, venueOrderId, isStop: stopOrder, isActive: active);
+        }
+
+        return new OrderStatusReport(AccountId, marketKey, engineOrderId, new VenueOrderId(venueOrderId),
             o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell, type, tif, status,
             instrument.MakeQuantity(size), instrument.MakeQuantity(filled), created, updated, Clock.Timestamp, Guid.NewGuid(),
             limit && price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,

@@ -871,4 +871,115 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTT" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+
+    [Fact]
+    public async Task Reconciled_replaced_spot_stop_restores_engine_id_and_next_replacement_generation()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopLimitOrder stop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(90m), rig.Px(95m));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "stop-2");
+        rig.Track(stop);
+
+        string replacedOid = stop.ClientOrderId.Value + "-r2";
+        string nextOid = stop.ClientOrderId.Value + "-r3";
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/active/symbols", KucoinPayloads.Envelope("""{"symbols":[]}"""));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope($$"""
+            {"items":[{"symbol":"BTC-USDT","id":"stop-2","clientOid":"{{replacedOid}}","type":"limit","side":"sell",
+              "price":"90","size":"1","stop":"loss","stopPrice":"95","status":"NEW","orderTime":1700000000000000000}]}
+            """));
+
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None));
+        Assert.Equal(stop.ClientOrderId, report.ClientOrderId);
+
+        const string queryPath = "/api/v1/stop-order/queryOrderByClientOid";
+        rig.Routes.On("GET", queryPath, KucoinPayloads.Envelope($$"""
+            [{"symbol":"BTC-USDT","id":"stop-2","clientOid":"{{replacedOid}}","type":"limit","side":"sell",
+              "price":"90","size":"1","stop":"loss","stopPrice":"95","status":"NEW","orderTime":1700000000000000000}]
+            """));
+        OrderStatusReport? queried = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, stop.ClientOrderId, null, CancellationToken.None);
+        Assert.NotNull(queried);
+        Assert.Equal(stop.ClientOrderId, queried!.ClientOrderId);
+        Assert.Equal(replacedOid, Assert.Single(rig.Server.RequestsTo(queryPath)).Query("clientOid"));
+
+        const string cancelStopPath = "/api/v1/stop-order/cancelOrderByClientOid";
+        rig.Routes.On("DELETE", cancelStopPath, KucoinPayloads.Envelope("""{"cancelledOrderIds":["stop-2"]}"""));
+        rig.Routes.On("POST", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"orderId":"stop-3"}"""));
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey,
+            stop.ClientOrderId, stop.VenueOrderId, null, rig.Px(91m), rig.Px(96m), null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        OrderPendingUpdate pending = await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        stop.Apply(pending);
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        stop.Apply(updated);
+
+        Assert.Equal(replacedOid, Assert.Single(rig.Server.RequestsTo(cancelStopPath)).Query("clientOid"));
+        Assert.Equal(nextOid, rig.Body("/api/v1/stop-order").GetProperty("clientOid").GetString());
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey,
+            stop.ClientOrderId, stop.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal(nextOid, rig.Server.RequestsTo(cancelStopPath).Last().Query("clientOid"));
+    }
+
+    [Fact]
+    public async Task Reconciled_triggered_replaced_stop_with_truncated_stem_restores_venue_oid_for_hf_cancel()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        ClientOrderId longEngineId = new("O-20261227-123456-LONGSTOPORDERID-00001");
+        StopLimitOrder stop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(90m), rig.Px(95m), clientOrderId: longEngineId);
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "hf-2");
+        stop.Apply(new OrderTriggered(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Instrument.Id,
+            longEngineId, new VenueOrderId("hf-2"), rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        rig.Track(stop);
+
+        string truncatedReplacement = longEngineId.Value[..(KucoinVenue.MaxClientOrderIdLength - 3)] + "-r1";
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope($$"""
+            [{"id":"hf-2","clientOid":"{{truncatedReplacement}}","symbol":"BTC-USDT","type":"limit","side":"sell",
+              "price":"90","size":"1","dealSize":"0","dealFunds":"0","active":true,"createdAt":1700000000000}]
+            """));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"items":[]}"""));
+
+        OrderStatusReport report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id, null, null, openOnly: true, CancellationToken.None));
+        Assert.Equal(longEngineId, report.ClientOrderId);
+
+        string cancelPath = "/api/v1/hf/orders/client-order/" + truncatedReplacement;
+        rig.Routes.On("DELETE", cancelPath, KucoinPayloads.Envelope("{}"));
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey,
+            longEngineId, stop.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Single(rig.Server.RequestsTo(cancelPath));
+    }
+
+    [Fact]
+    public async Task Canceled_replacement_report_cannot_regress_active_stop_replacement_generation()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopLimitOrder stop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(90m), rig.Px(95m));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "stop-2");
+        rig.Track(stop);
+
+        string gen1 = stop.ClientOrderId.Value + "-r1";
+        string gen2 = stop.ClientOrderId.Value + "-r2";
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/active/symbols", KucoinPayloads.Envelope("""{"symbols":[]}"""));
+        rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope($$"""
+            {"items":[{"symbol":"BTC-USDT","id":"stop-2","clientOid":"{{gen2}}","type":"limit","side":"sell",
+              "price":"90","size":"1","stop":"loss","stopPrice":"95","status":"NEW","orderTime":1700000000000000000}]}
+            """));
+        await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, CancellationToken.None);
+
+        rig.Routes.On("GET", "/api/v1/hf/orders/stop-1", KucoinPayloads.Envelope($$"""
+            {"id":"stop-1","clientOid":"{{gen1}}","symbol":"BTC-USDT","type":"limit","side":"sell",
+             "price":"91","size":"1","dealSize":"0","dealFunds":"0","active":false,"cancelExist":true,"createdAt":1700000000000}
+            """));
+        OrderStatusReport? stale = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, null, new VenueOrderId("stop-1"), CancellationToken.None);
+        Assert.NotNull(stale);
+        Assert.Equal(OrderStatus.Canceled, stale!.OrderStatus);
+
+        const string cancelStopPath = "/api/v1/stop-order/cancelOrderByClientOid";
+        rig.Routes.On("DELETE", cancelStopPath, KucoinPayloads.Envelope("""{"cancelledOrderIds":["stop-2"]}"""));
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey,
+            stop.ClientOrderId, stop.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal(gen2, Assert.Single(rig.Server.RequestsTo(cancelStopPath)).Query("clientOid"));
+    }
 }
