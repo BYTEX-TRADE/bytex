@@ -88,6 +88,59 @@ public sealed class BookMatchingTests
     }
 
     [Fact]
+    public void A_resting_bid_the_book_crosses_by_several_levels_fills_from_all_of_them()
+    {
+        // The bid rests at 100.02 while the ask is 101. The next book offers one unit at each of 100.00, 100.01 and
+        // 100.02: three units inside its price, the same three a buy limit at 100.02 arriving now would take. Every
+        // one of them would have traded with the resting bid, at the bid's price.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 100m, 101m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(100.02m))))
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.All(sim.Fills(order), f => Assert.Equal(100.02m, f.LastPx.Value));
+    }
+
+    [Fact]
+    public void A_resting_offer_the_book_crosses_by_several_levels_fills_from_all_of_them()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(1000, 99m, 100m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3m))))
+            .Quote(1300, 99m, 100m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(3m), sim.Px(100.00m))))
+            .BookDepth(2000, bid: 100.02m, ask: 100.03m, size: 1m, levels: 3)
+            .Run();
+
+        Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+    }
+
+    [Fact]
+    public void A_crossed_resting_order_leaves_the_depth_it_took_for_the_next_order()
+    {
+        // The resting bid takes two of the three units the book brought inside its price; a market buy sent on the
+        // same book finds one unit left, at 100.02, and not the two the bid already had.
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? resting = null;
+        MarketOrder? taker = null;
+        sim.Quote(1000, 100m, 101m)
+            .At(1500, s => resting = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(2m), sim.Px(100.02m))))
+            .BookDepth(2000, bid: 99.99m, ask: 100.00m, size: 1m, levels: 3)
+            .At(2500, s => taker = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(3m))))
+            .Trade(3000, 100.05m, 1m)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), resting!.FilledQuantity);
+        Assert.Equal([100.02m], sim.Fills(taker!).Select(f => f.LastPx.Value));
+    }
+
+    [Fact]
     public void One_book_cannot_be_eaten_twice()
     {
         // Two orders against three units of depth: the first takes it, the second finds what is left and no more.
