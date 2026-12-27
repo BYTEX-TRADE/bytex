@@ -293,7 +293,9 @@ public abstract class Order
                 break;
         }
 
-        if (e.VenueOrderId is { } venueOrderId && (VenueOrderId is null || VenueOrderId.Value != venueOrderId))
+        // An id the order already moved past is a leg a cancel-replace retired: a late fill on it is still this order's,
+        // but the venue order to cancel or amend stays the replacement.
+        if (e.VenueOrderId is { } venueOrderId && !_venueOrderIds.Contains(venueOrderId))
         {
             VenueOrderId = venueOrderId;
             _venueOrderIds.Add(venueOrderId);
