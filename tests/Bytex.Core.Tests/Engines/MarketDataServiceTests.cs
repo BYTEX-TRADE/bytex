@@ -199,6 +199,26 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void Computed_bars_keep_the_finer_tick_of_an_updated_instrument()
+    {
+        // The venue moves BTC/USDT from a 0.01 tick and 0.001 lot to 0.001 and 0.0001 while a computed series runs.
+        // The three trades below are on the new grid, so the bar is their exact OHLCV:
+        // O 100.125, H 100.130, L 100.115, C 100.115, V 0.0005 + 0.0004 + 0.0006 = 0.0015.
+        Harness h = new();
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(3, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.ProcessInstrument(TestInstruments.Spot(TestIds.BtcUsdt, Currencies.BTC, Currencies.USDT, 3, 4));
+        h.Engine.Process(Trade("100.125", "0.0005", At(0, 1), "T1"));
+        h.Engine.Process(Trade("100.130", "0.0004", At(0, 2), "T2"));
+        h.Engine.Process(Trade("100.115", "0.0006", At(0, 3), "T3"));
+
+        Bar bar = Assert.Single(h.Cache.Bars(series));
+        Assert.Equal(
+            (Price.Parse("100.125"), Price.Parse("100.130"), Price.Parse("100.115"), Price.Parse("100.115"), Quantity.Parse("0.0015")),
+            (bar.Open, bar.High, bar.Low, bar.Close, bar.Volume));
+    }
+
+    [Fact]
     public void Mark_candles_use_only_marks_and_have_zero_traded_volume()
     {
         Harness h = new();
