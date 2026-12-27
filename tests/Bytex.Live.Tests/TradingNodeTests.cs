@@ -388,6 +388,29 @@ public sealed class TradingNodeTests
         await node.StopAsync().WaitAsync(_timeout);
     }
 
+    [Fact]
+    public async Task Reconciliation_honours_the_order_coordinators_lookback_when_the_node_sets_none()
+    {
+        // tradingRuntime.orderCoordinator.reconciliationLookback: "How far back reconciliation looks for fills when no
+        // cached state exists." A node that leaves its own lookback at the default must not ask for one day instead.
+        Rig rig = new();
+        TradingNodeConfig config = Rig.Config();
+        config = config with
+        {
+            TradingRuntime = config.TradingRuntime with { OrderCoordinator = new OrderCoordinatorConfig { ReconciliationLookback = TimeSpan.FromDays(7) } },
+        };
+        await using TradingNode node = rig.Node(config);
+        DateTimeOffset before = DateTimeOffset.UtcNow;
+
+        await node.StartAsync().WaitAsync(_timeout);
+        DateTimeOffset after = DateTimeOffset.UtcNow;
+
+        UnixNanos? since = Assert.Single(rig.Exec.MassStatusSince);
+        Assert.NotNull(since);
+        Assert.InRange(since.Value.ToDateTimeOffset(), before.AddDays(-7).AddHours(-1), after.AddDays(-7).AddHours(1));
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
