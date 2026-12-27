@@ -1564,6 +1564,14 @@ internal static class ActionNodes
                 if (position is not null)
                 {
                     Quantity quantity = instrument.MakeQuantity(position.Quantity.Value * P.Dec("fraction", 50m) / 100m);
+
+                    // A remainder under the minimum size is one no later order can close, so the scale-out takes it too.
+                    decimal left = position.Quantity.Value - quantity.Value;
+                    if (left > 0m && instrument.MinQuantity is { } minimum && left < minimum.Value)
+                    {
+                        quantity = instrument.MakeQuantity(position.Quantity.Value);
+                    }
+
                     if (quantity.Value > 0m)
                     {
                         MarketOrder order = Services.OrderFactory.Market(instrument.Id, position.IsLong ? OrderSide.Sell : OrderSide.Buy, quantity, reduceOnly: true, tags: ["node:" + NodeId]);
