@@ -273,6 +273,45 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(100m, fill.LastPx.Value);
     }
 
+    [Fact]
+    public async Task A_venue_candle_does_not_fill_a_limit_on_a_dip_the_venue_already_traded_before_the_order()
+    {
+        // Paper on a venue streaming quotes, trades and its own one-minute candles. The dip to 98 happens at 5 s and
+        // the venue sees it as a quote and a trade. The buy limit at 99 is placed at 50 s, with the market back at
+        // 100.00 / 100.10, and nothing after that goes below 100. The candle that closes at 60 s summarises the same
+        // minute: walking it again replays the 98 from before the order existed.
+        using Harness h = new();
+        await h.ConnectAsync();
+        CurrencyPair market = h.Instrument;
+        var data = h.TradingRuntime.MarketDataService;
+        void Trade(decimal price, int second)
+        {
+            UnixNanos at = _t0.Add(TimeSpan.FromSeconds(second));
+            h.Clock.SetTime(at);
+            data.OnData(new TradeTick(market.Id, market.MakePrice(price), market.MakeQuantity(1m), AggressorSide.Seller, new TradeId($"X-{second}"), at, at));
+        }
+
+        h.Quote(99.90m, 100.00m, 1);
+        h.Quote(97.90m, 98.00m, 5);
+        Trade(98.00m, 5);
+        h.Quote(100.00m, 100.10m, 10);
+        Trade(100.05m, 10);
+
+        h.Clock.SetTime(_t0.Add(TimeSpan.FromSeconds(50)));
+        LimitOrder order = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(1m), market.MakePrice(99.00m));
+        h.Strategy.Submit(order);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+
+        UnixNanos close = _t0.Add(TimeSpan.FromMinutes(1));
+        h.Clock.SetTime(close);
+        CandleSeries minute = new(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        data.OnData(new Bar(minute, market.MakePrice(100.00m), market.MakePrice(100.10m), market.MakePrice(98.00m),
+            market.MakePrice(100.05m), market.MakeQuantity(3m), close, close));
+
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+    }
+
     // ----- The book (0.6 Depth) -----
 
     [Fact]

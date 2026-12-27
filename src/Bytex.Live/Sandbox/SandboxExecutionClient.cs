@@ -150,6 +150,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
     private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
     private readonly HashSet<MarketKey> _freshBars = new();
+    // Markets this venue has matched on quotes, trades or depth: a candle of theirs covers time already matched.
+    private readonly HashSet<MarketKey> _tickMarkets = new();
     private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
 
     // Indicators retain their history. Only the executable venue loses its previous prices.
@@ -159,6 +161,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _freshBooks.Clear();
         _freshQuotes.Clear();
         _freshBars.Clear();
+        _tickMarkets.Clear();
         _cleanupBars.Clear();
         _cleanupTouches.Clear();
         _recoveryBarTimes.Clear();
@@ -521,6 +524,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         }
         if (RecoveryCloseOnly || _durable != null && !_durableReady) { return; }
         HandOverRestoredOrders();
+        _tickMarkets.Add(id);
         _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
         SaveChangedCheckpoint();
     }
@@ -596,14 +600,20 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _exchange.ProcessFundingRate(funding);
                 break;
             case QuoteTick quote:
+                _tickMarkets.Add(quote.MarketKey);
                 _exchange.ProcessQuoteTick(quote);
                 _cleanupTouches[quote.MarketKey] = ("quote", quote.EventTime.Value);
                 break;
             case TradeTick trade:
+                _tickMarkets.Add(trade.MarketKey);
                 _exchange.ProcessTradeTick(trade);
                 _cleanupTouches[trade.MarketKey] = ("trade", trade.EventTime.Value);
                 break;
             case Bar bar:
+                // A candle summarises an interval whose quotes, trades or depth this venue has already matched as they
+                // came. Walking its open, extremes and close again would replay prices from before orders placed
+                // within it existed, and fill them there.
+                if (_tickMarkets.Contains(bar.CandleSeries.MarketKey)) { break; }
                 _exchange.ProcessBar(bar);
                 _cleanupTouches[bar.CandleSeries.MarketKey] = ("bar", bar.EventTime.Value);
                 break;
