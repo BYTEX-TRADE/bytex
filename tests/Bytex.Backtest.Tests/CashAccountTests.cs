@@ -179,6 +179,27 @@ public sealed class CashAccountTests
     }
 
     [Fact]
+    public void A_post_only_buy_holds_the_maker_fee_it_can_only_be_charged()
+    {
+        // A post-only order never takes: the venue refuses it when it would cross and cancels it when the market comes
+        // through it. Its fill is always the maker's, so 10 at 99.00 can cost 990 and a 0.99 maker fee and no more.
+        // 991 covers that; holding the 1.98 taker fee as well asked for 991.98 and refused an order the account can pay.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(991m, Currencies.USDT)] });
+        LimitOrder? order = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(99.00m), postOnly: true)))
+            .Quote(2000, 98.80m, 98.90m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>().Select(e => e.Reason));
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(LiquiditySide.Maker, Assert.Single(sim.Events.OfType<OrderFilled>()).LiquiditySide);
+        // 991 - 990 - 0.99 = 0.01
+        Assert.Equal(0.01m, sim.Balance(Currencies.USDT));
+        Assert.Equal(10m, sim.Balance(Currencies.BTC));
+    }
+
+    [Fact]
     public void Round_trip_leaves_the_price_difference_minus_both_fees()
     {
         using SimHarness sim = SimHarness.Spot(new SimOptions { StartingBalances = [new Money(10_000m, Currencies.USDT)] });

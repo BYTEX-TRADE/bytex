@@ -1351,8 +1351,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         if (px is { } commissionPx)
         {
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
-            // below zero when the commission was charged.
-            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
+            // below zero when the commission was charged. A post-only order outside an auction never takes - it is
+            // refused or cancelled rather than crossing - so the maker fee is the most it can be charged.
+            LiquiditySide liquidity = order.IsPostOnly && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose)
+                ? LiquiditySide.Maker
+                : LiquiditySide.Taker;
+            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), liquidity);
             decimal proceeds = commission.Currency.Equals(received)
                 ? qty.Value * instrument.Multiplier.Value * (order.IsBuy ? 1m : commissionPx)
                 : 0m;
