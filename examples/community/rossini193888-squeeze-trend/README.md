@@ -40,9 +40,9 @@ Data is the engine's own synthetic catalog (generated, redistributable):
 ```sh
 dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
 dotnet run --project src/Bytex.Cli -- documents validate \
-  --document examples/community/rossini-opus-squeeze-trend/strategy.json --catalog ./catalog
+  --document examples/community/rossini193888-squeeze-trend/strategy.json --catalog ./catalog
 dotnet run --project src/Bytex.Cli -- backtest \
-  --config examples/community/rossini-opus-squeeze-trend/backtest.json --output ./reports
+  --config examples/community/rossini193888-squeeze-trend/backtest.json --output ./reports
 ```
 
 Validation: `valid (0 warnings)`, with and without `--catalog`.
