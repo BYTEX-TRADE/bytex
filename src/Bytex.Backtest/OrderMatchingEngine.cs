@@ -1195,7 +1195,7 @@ internal sealed class OrderMatchingEngine
 
         if (!aggressive && (through || (touch && _fillModel.IsLimitFilled())))
         {
-            Fill(order, limitPrice, LiquiditySide.Maker);
+            FillCrossedResting(order, limitPrice);
             return;
         }
 
@@ -1204,6 +1204,57 @@ internal sealed class OrderMatchingEngine
             _orders.Remove(order);
             Cleanup(order);
             _host.OnCanceled(order, _now);
+        }
+    }
+
+    /// <summary>
+    /// A resting order the book came to meet. Everything the book now offers at or inside its price would have traded
+    /// with it, at its price, so a book that crossed it by several levels fills it from all of them - the same depth
+    /// an order arriving now at that price would take - and not from the best level alone.
+    /// </summary>
+    private void FillCrossedResting(Order order, decimal limitPrice)
+    {
+        if (_book is null || _fromBar || _barBudget is not null || PoolFor(order, LiquiditySide.Maker) is not (Liquidity.Bid or Liquidity.Ask))
+        {
+            Fill(order, limitPrice, LiquiditySide.Maker);
+            return;
+        }
+
+        decimal target = order.LeavesQuantity.Value;
+        decimal planned = 0m;
+        List<(decimal Price, decimal Size)> plan = new();
+        foreach ((decimal price, decimal size) in Reachable(order, limitPrice))
+        {
+            decimal take = Math.Min(size, target - planned);
+            if (take <= 0m)
+            {
+                break;
+            }
+
+            plan.Add((price, take));
+            planned += take;
+        }
+
+        // Reserved before the fill is published, so an order the owner sends on the news finds what this one took gone.
+        foreach ((decimal price, decimal size) in plan)
+        {
+            _takenAtLevel[price] = _takenAtLevel.GetValueOrDefault(price) + size;
+        }
+
+        decimal before = order.FilledQuantity.Value;
+        long revision = _bookRevision;
+        Fill(order, limitPrice, LiquiditySide.Maker, planned);
+        if (revision != _bookRevision)
+        {
+            return;
+        }
+
+        decimal unused = planned - (order.FilledQuantity.Value - before);
+        for (int i = plan.Count - 1; i >= 0 && unused > 0m; i--)
+        {
+            decimal release = Math.Min(unused, plan[i].Size);
+            _takenAtLevel[plan[i].Price] -= release;
+            unused -= release;
         }
     }
 
