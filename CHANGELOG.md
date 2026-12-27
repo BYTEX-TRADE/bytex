@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added  
+
+- Add the triple exponential moving average (`TripleExponentialMovingAverage`, factory name `TEMA`, document node `ind.tema`), computed as 3·EMA − 3·EMA(EMA) + EMA(EMA(EMA)) with the same period, price-type, warm-up and reset behaviour as DEMA.
+
 ## [1.0.1]
 
 ### Engine and SDK
