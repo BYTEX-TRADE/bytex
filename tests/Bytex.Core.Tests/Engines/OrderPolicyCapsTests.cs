@@ -219,4 +219,20 @@ public class OrderPolicyCapsTests
         h.Submit(Buy("B", account ? TestInstruments.EthUsdt() : TestInstruments.BtcUsdt()));
         AssertDenied(h, "ORDER_CAP");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Orders_held_for_emulation_already_use_working_capacity(bool account)
+    {
+        // A held stop is one release away from working at the venue, which never sees it go back through the caps.
+        RiskLimits limits = account ? new() { MaxWorkingOrders = 1 } : new() { MaxWorkingOrdersPerInstrument = 1 };
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = limits });
+        var held = TestOrders.StopMarket("A", TestInstruments.BtcUsdt().Id, OrderSide.Buy, "0.010", "51000.00");
+        h.Cache.AddOrder(held);
+        held.Apply(new OrderEmulated(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, Guid.NewGuid(), TestOrders.T0, TestOrders.T0));
+        h.Cache.UpdateOrder(held);
+        h.Submit(Buy("B", account ? TestInstruments.EthUsdt() : TestInstruments.BtcUsdt()));
+        AssertDenied(h, "ORDER_CAP");
+    }
 }
