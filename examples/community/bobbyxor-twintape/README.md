@@ -4,23 +4,32 @@ Can a second BTC/USDT spot tape keep an erroneous impulse out of an execution ac
 
 ## Reproduce
 
-Use Bytex 1.0.1 at upstream `0cc833dadc17d5e616a2109f1c7f184541184ab8` plus this directory. Tested on Linux x64 with .NET SDK 10.0.405, Python 3.12.14, Bash and GNU coreutils. All .NET package versions come from the pinned repository's Directory.Packages.props (xUnit 2.9.3, runner 3.1.3). No keys or live connections. From the repository root run
+Use Bytex 1.0.1 at upstream `0cc833dadc17d5e616a2109f1c7f184541184ab8` plus this directory. Tested on Linux x64 with .NET SDK 10.0.405, Python 3.12.14, Bash, gzip, curl and GNU coreutils. All .NET package versions come from the pinned repository's Directory.Packages.props (xUnit 2.9.3, runner 3.1.3). No keys or live connections. From the repository root run
 
 ```bash
 bash examples/community/bobbyxor-twintape/reproduce.sh
 ```
 
-This builds and tests the plugin and lab, creates a fresh temporary catalog, runs each pair twice, compares bytes, loads TwinTape.dll via the CLI and checks ledgers independently with decimal Python. It prints the artifact directory. For just the plugin run, from this directory with a fresh catalog path
+This builds and tests the plugin and lab, creates a fresh temporary catalog, runs each pair twice, compares bytes, loads TwinTape.dll via the CLI and checks ledgers independently with decimal Python. It prints the artifact directory. The script stages plugins and data outside the repository because the upstream CLI tests treat examples/**/*.json as runnable configurations or saved engine reports. For just the CLI step, use the artifact directory printed by the script from the repository root.
 
 ```bash
-dotnet build Plugin -c Release
-dotnet run --project Lab -c Release -- --catalog > /tmp/twintape-runs.json
-mkdir -p plugins/TwinTape
-cp Plugin/bin/Release/net10.0/TwinTape.dll plugins/TwinTape/
-dotnet run --project ../../../src/Bytex.Cli -c Release -- --plugins plugins backtest --config backtest.json
+# Set ARTIFACTS to the printed directory before this command
+cli="$PWD/src/Bytex.Cli/bin/Release/net10.0/bytex.dll"
+(cd "$ARTIFACTS" && dotnet "$cli" --plugins plugins backtest --config backtest.json)
 ```
 
-The checked-in result.json is the CLI recovery report. Compare fills, balances, fees and drawdown. Wall times and elapsed time vary. SHA256SUMS covers the deterministic input and output bundle runs.json and comparison.csv. Verify in this directory with `sha256sum -c SHA256SUMS`. The lab passes Guard=false and true to the same TapeConfig. Set payload.guard to false in a separate config to replay the baseline via CLI.
+The auxiliary JSON arrays are stored as runs.json.gz and study.json.gz. All hashes refer to decompressed bytes. To check the archived files without a build, run from the contribution directory
+
+```bash
+root=$PWD
+work=$(mktemp -d)
+gzip -dc runs.json.gz > "$work/runs.json"
+gzip -dc study.json.gz > "$work/study.json"
+cp result.json comparison.csv "$work/"
+(cd "$work" && sha256sum -c "$root/SHA256SUMS" && sha256sum -c "$root/STUDY.sha256" && python3 "$root/verify.py" && python3 "$root/check_study.py")
+```
+
+The checked-in result.json is the CLI recovery report. Compare fills, balances, fees and drawdown. Wall times and elapsed time vary. SHA256SUMS covers the deterministic input and output bundle runs.json and comparison.csv. Use the archive check above. The lab passes Guard=false and true to the same TapeConfig. Set payload.guard to false in a separate config to replay the baseline via CLI.
 
 ## Data and timing
 
@@ -68,7 +77,7 @@ From the repository root run
 bash examples/community/bobbyxor-twintape/reproduce.sh --history
 ```
 
-This includes the synthetic checks. Allow about 50 MB for source downloads. Set TT_HISTORY_DIR to an absolute writable cache directory to reuse the original Binance.csv and Bybit.csv. No keys are needed. To check the saved accounting without downloading prices, run `python3 check_study.py` and `sha256sum -c STUDY.sha256` in this directory.
+This includes the synthetic checks. Allow about 50 MB for source downloads. Set TT_HISTORY_DIR to an absolute writable cache directory to reuse the original Binance.csv and Bybit.csv. No keys are needed. The offline check above verifies the saved accounting without historical downloads.
 
 ### Provenance and assumptions
 

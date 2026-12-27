@@ -18,6 +18,7 @@ cp reports/twintape-recovery/result.json .
 python3 "$root/verify.py"
 echo "Artifacts in $work"
 if test -f "$root/SHA256SUMS"; then
+    gzip -dc "$root/runs.json.gz" | cmp runs.json -
     sha256sum -c "$root/SHA256SUMS"
     python3 "$root/verify.py" "$root/result.json"
 fi
@@ -26,6 +27,6 @@ if [[ ${1:-} == --history ]]; then
     python3 "$root/history.py" "$cache"
     dotnet "$root/Lab/bin/Release/net10.0/Lab.dll" --study "$cache" > study.json
     python3 "$root/check_study.py" "$cache"
-    cmp study.json "$root/study.json"
+    gzip -dc "$root/study.json.gz" | cmp study.json -
     sha256sum -c "$root/STUDY.sha256"
 fi
