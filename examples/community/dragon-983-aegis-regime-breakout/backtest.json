@@ -1,0 +1,57 @@
+{
+  "closePositionsAtEnd": true,
+  "engine": {
+    "runId": "aegis-synthetic-v1",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-AEGIS",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderPolicy": {
+        "bypass": false,
+        "checkCashBalance": true,
+        "limits": {
+          "maxLossPerPeriod": "2000 USDT",
+          "lossPeriod": "1.00:00:00",
+          "onLossLimit": "stopTrading",
+          "maxDrawdown": "5000 USDT",
+          "drawdownBaseline": "sinceStart",
+          "maxExposure": "10000 USDT",
+          "maxOpenPositionsPerInstrument": 1,
+          "maxOpenPositions": 1,
+          "maxWorkingOrdersPerInstrument": 4,
+          "maxWorkingOrders": 4
+        }
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "probSlippage": 1,
+      "fillModelSeed": 7,
+      "feeModel": { "kind": "makerTaker" }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aegis — Regime-Aware Breakout",
+      "payload": {
+        "documentPath": "examples/community/dragon-983-aegis-regime-breakout/strategy.json",
+        "strategyId": "Aegis-001"
+      }
+    }
+  ]
+}
