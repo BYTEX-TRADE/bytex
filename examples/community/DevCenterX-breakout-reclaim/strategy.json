@@ -1,0 +1,425 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "description": "Long-only BTCUSDT spot, daily bars. First entry: close breaks above the prior 55-day range high while above EMA(200). After any exit the base signal is disabled for 5 bars: the only way back in is one reclaim entry, if price first fell below the exact exit price (data.position lastExitPrice) and then closes back above it with the trend gate still on; after 5 bars without a reclaim the strategy seeks a fresh breakout. Every entry risks 0.5% of balance to a 2 ATR(14) stop (notional capped at 25% of balance), has no fixed target, trails the stop 2 ATR behind the close after +1R, and time-stops after 90 bars. A 2% daily realised-loss gate blocks new entries.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "seekEntry:b"
+    },
+    {
+      "from": "dayOk:ok",
+      "to": "seekEntry:c"
+    },
+    {
+      "from": "bars:close",
+      "to": "exitReclaim:value"
+    },
+    {
+      "from": "position:lastExitPrice",
+      "to": "exitReclaim:reference"
+    },
+    {
+      "from": "position:lastExitBarsAgo",
+      "to": "freshExit:a"
+    },
+    {
+      "from": "exitReclaim:out",
+      "to": "watchEntry:a"
+    },
+    {
+      "from": "freshExit:out",
+      "to": "watchEntry:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "watchEntry:c"
+    },
+    {
+      "from": "dayOk:ok",
+      "to": "watchEntry:d"
+    },
+    {
+      "from": "watchEntry:out",
+      "to": "onceWatch:in"
+    },
+    {
+      "from": "position:lastExitBarsAgo",
+      "to": "expired:a"
+    },
+    {
+      "from": "seekEntry:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "onceWatch:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "breakout:out",
+      "to": "seekEntry:a"
+    }
+  ],
+  "id": "devcenterx-breakout-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "trend",
+      "re-entry",
+      "position-aware",
+      "community"
+    ],
+    "difficulty": "medium",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "55-day breakout with exit-price reclaim re-entry",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "position",
+      "type": "data.position"
+    },
+    {
+      "id": "ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrDistance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "trendOk",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "dayOk",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "seekEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "exitReclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "freshExit",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "reclaimBars"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "watchEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "onceWatch",
+      "params": {
+        "resetOnPhaseEntry": true
+      },
+      "type": "cond.once"
+    },
+    {
+      "id": "expired",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "reclaimBars"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.any"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "timeStopBars": 90,
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "2"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Breakout range (bars)",
+      "value": "55",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "200",
+      "min": "20",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "2",
+      "step": "0.1"
+    },
+    {
+      "name": "reclaimBars",
+      "type": "int",
+      "label": "Reclaim window (bars)",
+      "value": "5",
+      "min": "1",
+      "max": "30",
+      "step": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "seek",
+      "initial": true,
+      "name": "Seek a fresh base signal",
+      "nodes": [
+        "breakout",
+        "seekEntry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    },
+    {
+      "id": "watch",
+      "name": "Watch for an exit-price reclaim",
+      "nodes": [
+        "exitReclaim",
+        "freshExit",
+        "watchEntry",
+        "onceWatch",
+        "expired"
+      ]
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "seek",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "watch"
+    },
+    {
+      "from": "watch",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "watch",
+      "on": "expired:out",
+      "to": "seek"
+    }
+  ]
+}
