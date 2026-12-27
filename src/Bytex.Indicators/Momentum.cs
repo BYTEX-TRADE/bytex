@@ -173,6 +173,127 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: volume-weighted closing pressure over a rolling bar window, from -1 to 1.
+///
+/// <para>
+/// Each bar multiplies its volume by <c>((close - low) - (high - close)) / (high - low)</c>. A zero-range bar
+/// (<c>high == low</c>) contributes zero signed volume while still contributing its volume to the window total.
+/// When total window volume is zero, <see cref="Value"/> is <c>0</c>.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly decimal[] _signedVolumes;
+    private readonly decimal[] _volumes;
+    private int _head;
+    private int _count;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"CMF({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signedVolumes = new decimal[period];
+        _volumes = new decimal[period];
+    }
+
+    public int Period => _signedVolumes.Length;
+
+    /// <summary>Value from -1 to 1, or 0 when total window volume is zero.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(high, low);
+        ArgumentOutOfRangeException.ThrowIfNegative(volume);
+
+        decimal signedVolume = 0m;
+        decimal range = high - low;
+        if (range > 0m && volume > 0m)
+        {
+            // Equivalent to (2 * close - high - low), without doubling close near decimal.MaxValue.
+            decimal numerator = (close - low) - (high - close);
+            if (numerator != 0m)
+            {
+                signedVolume = Math.Abs(numerator) <= decimal.MaxValue / volume
+                    ? numerator * volume / range
+                    : numerator / range * volume;
+            }
+        }
+
+        _signedVolumes[_head] = signedVolume;
+        _volumes[_head] = volume;
+        _head = (_head + 1) % _volumes.Length;
+        if (_count < _volumes.Length)
+        {
+            _count++;
+        }
+
+        HasInputs = true;
+        if (_count < _volumes.Length)
+        {
+            return;
+        }
+
+        Value = ComputeRatio();
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow needs high, low, close, and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs bar range and volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose range and volume span the whole period.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_signedVolumes);
+        Array.Clear(_volumes);
+        _head = 0;
+        _count = 0;
+        Value = 0m;
+    }
+
+    private decimal ComputeRatio()
+    {
+        // Recompute from active slots so expired rounded flows never leave residual drift.
+        try
+        {
+            decimal signedSum = 0m;
+            decimal volumeSum = 0m;
+            for (int i = 0; i < _volumes.Length; i++)
+            {
+                signedSum += _signedVolumes[i];
+                volumeSum += _volumes[i];
+            }
+
+            return volumeSum == 0m ? 0m : signedSum / volumeSum;
+        }
+        catch (OverflowException)
+        {
+            decimal divisor = Math.Max(10m, (decimal)_volumes.Length);
+            decimal signedSum = 0m;
+            decimal volumeSum = 0m;
+            for (int i = 0; i < _volumes.Length; i++)
+            {
+                signedSum += _signedVolumes[i] / divisor;
+                volumeSum += _volumes[i] / divisor;
+            }
+
+            return volumeSum == 0m ? 0m : signedSum / volumeSum;
+        }
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
