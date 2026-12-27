@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "yasmeera-ema-trend-guard",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA trend guard",
+      "payload": {
+        "documentPath": "./examples/community/yasmeera-ema-trend-guard/strategy.json",
+        "strategyId": "EmaTrendGuard-001",
+        "parameterOverrides": {
+          "fast": 12,
+          "slow": 48
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
