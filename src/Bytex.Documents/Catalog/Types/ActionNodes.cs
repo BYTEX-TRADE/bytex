@@ -474,13 +474,22 @@ internal static class ActionNodes
                 return;
             }
 
+            NodeParams offset = P.Obj("offset");
+            decimal? atr = ctx.Dec("atr");
+            // A wired atr that has no value yet (still warming up) is a missing input, not an offset of zero.
+            if (orderType != "market" && offset.Str("unit", "ticks") == "atr" && offset.Dec("value", 0m) != 0m && ctx.IsConnected("atr") && atr is null)
+            {
+                ctx.Emit("skip", "trigger ignored: missing connected atr for the offset");
+                return;
+            }
+
             int direction = side == OrderSide.Buy ? -1 : 1;
             if (orderType is "stopMarket" or "stopLimit")
             {
                 direction = -direction;
             }
 
-            decimal priceValue = ApplyOffset(P.Obj("offset"), instrument, basePrice, ctx.Dec("atr"), direction);
+            decimal priceValue = ApplyOffset(offset, instrument, basePrice, atr, direction);
             Price price = instrument.MakePrice(priceValue);
 
             Quantity? quantity = ctx.Dec("quantity") is { } q ? instrument.MakeQuantity(q) : null;
