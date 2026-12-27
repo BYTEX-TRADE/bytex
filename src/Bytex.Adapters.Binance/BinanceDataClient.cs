@@ -27,7 +27,13 @@ public sealed class BinanceDataClient : DataClientBase
         public ulong? Sequence { get; set; }
         public List<OrderBookDeltas> Pending { get; } = [];
         public bool Overflow { get; set; }
+
+        /// <summary>Set when a re-seed failed: the next diff from this time on asks for the snapshot again.</summary>
+        public UnixNanos? RetryAt { get; set; }
     }
+
+    /// <summary>How long a book whose re-seed failed waits before the next diff asks for a snapshot again.</summary>
+    private static readonly TimeSpan _reseedRetryDelay = TimeSpan.FromSeconds(1);
 
     private readonly object _subscriptions = new();
     private readonly Dictionary<MarketKey, DepthStream> _books = new();
@@ -103,15 +109,7 @@ public sealed class BinanceDataClient : DataClientBase
 
                 foreach (var (id, book) in refresh)
                 {
-                    try
-                    {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                        await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.LogWarning(ex, "Binance book {Market} remains paused until a fresh snapshot is available", id);
-                    }
+                    await ReseedAsync(id, book).ConfigureAwait(false);
                 }
             }
 
@@ -423,6 +421,7 @@ public sealed class BinanceDataClient : DataClientBase
         if (deltas.Count > 0)
         {
             var update = new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp);
+            DepthStream? retry = null;
             lock (_subscriptions)
             {
                 if (!_books.TryGetValue(instrument.Id, out var book) || book.Overflow) { return; }
@@ -437,10 +436,33 @@ public sealed class BinanceDataClient : DataClientBase
                         Log.LogWarning("Binance book {Market} exceeded the pending depth limit", instrument.Id);
                     }
                     else { book.Pending.Add(update); }
-                    return;
+
+                    // A failed re-seed is asked for again while the venue is still sending, or the book would
+                    // stay at its pre-drop levels for good.
+                    if (book.RetryAt is { } due && Clock.Timestamp >= due)
+                    {
+                        book.RetryAt = null;
+                        retry = book;
+                    }
                 }
-                ApplyIfNewer(book, update);
+                else { ApplyIfNewer(book, update); }
             }
+
+            if (retry is not null) { _ = ReseedAsync(instrument.Id, retry); }
+        }
+    }
+
+    private async Task ReseedAsync(MarketKey id, DepthStream book)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            lock (_subscriptions) { book.RetryAt = Clock.Timestamp + _reseedRetryDelay; }
+            Log.LogWarning(ex, "Binance book {Market} remains paused until a fresh snapshot is available", id);
         }
     }
 
