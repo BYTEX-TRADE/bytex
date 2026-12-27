@@ -34,12 +34,25 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
+| Choppiness Index (`CHOP`) | `ChoppinessIndex(period)` | `Value`, 0 upwards |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness Index
+
+`CHOP` is `100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)`
+over the last `period` bars, with a default of 14 and a minimum of 2. The first
+bar's true range is its high minus its low, so the first value is on bar
+`period`.
+
+- The value **can exceed 100**: the first true range in a window can include a
+  gap from the bar before the window. It is not clamped.
+- A window with **no price range** (highest high equals lowest low) reads 100,
+  so that a flat market is not mistaken for a strong trend.
 
 ### Ichimoku: which cloud
 

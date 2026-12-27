@@ -362,6 +362,33 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>Choppiness Index, with the logarithm of the quotient taken as a difference of logarithms.</summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal sum = 0m;
+            decimal highest = decimal.MinValue;
+            decimal lowest = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                decimal top = j == 0 ? bars[j].High : Math.Max(bars[j].High, bars[j - 1].Close);
+                decimal bottom = j == 0 ? bars[j].Low : Math.Min(bars[j].Low, bars[j - 1].Close);
+                sum += top - bottom;
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            decimal range = highest - lowest;
+            result[i] = range == 0m
+                ? 100m
+                : (decimal)(100.0 * (Math.Log10((double)sum) - Math.Log10((double)range)) / Math.Log10(period));
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

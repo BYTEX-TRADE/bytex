@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add the Choppiness Index: `ChoppinessIndex`, factory key `CHOP`.
+
 ## [1.0.1]
 
 ### Engine and SDK
