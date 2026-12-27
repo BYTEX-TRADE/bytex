@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "eiekfw-linreg-r2-donchian-breakout-btc4h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "LinReg R-Squared Regime-Filtered Donchian Breakout",
+      "payload": {
+        "documentPath": "./examples/community/eiekfw-linreg-r2-donchian-breakout/strategy.json",
+        "strategyId": "LinRegR2Breakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "2.0",
+  "id": "eiekfw-linreg-r2-donchian-breakout",
+  "name": "LinReg R-Squared Regime-Filtered Donchian Breakout",
+  "description": "Long-only 4h breakout strategy pairing a zero-lookahead 20-bar Donchian breakout (excludeCurrent) with a 200-bar macro EMA regime guard and a 20-bar linear-regression trend-linearity gate (slope > 0 and R-squared >= 0.30), sized by volatility-normalized riskPercent and managed via a two-phase ATR trailing stop with a stagnant-capital time stop.",
+  "metadata": {
+    "tags": ["breakout", "regime-filter", "linear-regression", "atr-trail", "multi-phase"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "breakoutPeriod", "type": "int", "label": "Donchian breakout lookback (bars)", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "macroEmaPeriod", "type": "int", "label": "Macro trend EMA period (bars)", "value": "200", "min": "20", "max": "500", "step": "10" },
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression window (bars)", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum trend linearity R-squared", "value": "0.30", "min": "0", "max": "0.95", "step": "0.05" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR volatility period (bars)", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR multiples)", "value": "2.5", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Activate ATR trail after profit (R)", "value": "1.2", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR multiples)", "value": "3.0", "min": "0.5", "max": "8", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Stagnant trade time stop (bars)", "value": "120", "min": "0", "max": "500", "step": "6" },
+    { "name": "riskPct", "type": "decimal", "label": "Equity risk per trade (%)", "value": "1.5", "min": "0.25", "max": "5", "step": "0.25" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Max balance share per position (%)", "value": "50", "min": "5", "max": "95", "step": "5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donchian", "type": "ind.donchian", "params": { "period": { "$param": "breakoutPeriod" }, "excludeCurrent": true } },
+    { "id": "macroEma", "type": "ind.ema", "params": { "period": { "$param": "macroEmaPeriod" } } },
+    { "id": "linreg", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "stopDist", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "stopRef", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "aboveMacro", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "slopePos", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "r2Strong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": { "unit": "none", "value": "0" },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "macroEma:bars" },
+    { "from": "bars:bars", "to": "linreg:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "stopDist:a" },
+    { "from": "bars:close", "to": "stopRef:a" },
+    { "from": "stopDist:value", "to": "stopRef:b" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "donchian:upper", "to": "breakout:reference" },
+    { "from": "bars:close", "to": "aboveMacro:a" },
+    { "from": "macroEma:value", "to": "aboveMacro:b" },
+    { "from": "linreg:slope", "to": "slopePos:a" },
+    { "from": "linreg:rSquared", "to": "r2Strong:a" },
+    { "from": "breakout:out", "to": "entryGate:a" },
+    { "from": "aboveMacro:out", "to": "entryGate:b" },
+    { "from": "slopePos:out", "to": "entryGate:c" },
+    { "from": "r2Strong:out", "to": "entryGate:d" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "stopRef:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "hunting",
+      "name": "Hunting breakout",
+      "nodes": ["breakout", "aboveMacro", "slopePos", "r2Strong", "entryGate"],
+      "initial": true
+    },
+    {
+      "id": "managing",
+      "name": "Managing position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "hunting", "to": "managing", "on": "buy:filled" },
+    { "from": "managing", "to": "hunting", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
