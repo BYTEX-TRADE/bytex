@@ -277,7 +277,10 @@ public sealed class OrderFactory
                 _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
             };
 
-            OrderParams tpParams = Params(marketKey, exitSide, quantity, exitTime, takeProfitPostOnly, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
+            // A limit-if-touched target rests its limit at its own trigger, so it can be marketable the moment it is
+            // touched: post-only would cancel it at the price it was placed to take. Post-only fits a resting limit target.
+            bool takeProfitMaker = takeProfitPostOnly && takeProfitType != OrderType.LimitIfTouched;
+            OrderParams tpParams = Params(marketKey, exitSide, quantity, exitTime, takeProfitMaker, true, quoteQuantity, emulationTrigger, null, ContingencyType.Ouo, listId, [slId], entryId, null, null, null, takeProfitTags, tpId);
             Order takeProfit = takeProfitType switch
             {
                 OrderType.Limit => LimitOrder.Create(tpParams, takeProfitPrice, expireTime),
