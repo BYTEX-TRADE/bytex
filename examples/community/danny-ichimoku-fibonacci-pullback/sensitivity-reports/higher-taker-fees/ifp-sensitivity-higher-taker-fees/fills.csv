@@ -1,0 +1,5 @@
+TradeId,ClientOrderId,StrategyId,MarketKey,Side,LastQty,LastPx,Commission,LiquiditySide,EventTime
+T-1,O-20240103-180000-SENSITIVITY-fees-1,Ifp-Sensitivity-higher-taker-fees,bx-market:v2/SIM/BTCUSDT-PERP,Buy,12.222,160.0,1.95552000 USDT,Taker,2024-01-03T18:00:00.0000000Z
+T-2,O-20240103-180000-SENSITIVITY-fees-3,Ifp-Sensitivity-higher-taker-fees,bx-market:v2/SIM/BTCUSDT-PERP,Sell,12.222,323.4,0.79051896 USDT,Maker,2024-01-03T20:00:00.0000000Z
+T-3,O-20240107-210000-SENSITIVITY-fees-4,Ifp-Sensitivity-higher-taker-fees,bx-market:v2/SIM/BTCUSDT-PERP,Sell,4.143,550.0,2.27865000 USDT,Taker,2024-01-07T21:00:00.0000000Z
+T-4,O-20240107-210000-SENSITIVITY-fees-5,Ifp-Sensitivity-higher-taker-fees,bx-market:v2/SIM/BTCUSDT-PERP,Buy,4.143,795.5,3.29575650 USDT,Taker,2024-01-07T22:00:00.0000000Z

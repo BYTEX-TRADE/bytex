@@ -749,6 +749,11 @@ public sealed class Cache : ICache
     public void UpdateOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
+        if (order.IsClosed)
+        {
+            ClearOrderPendingCancelLocal(order.ClientOrderId);
+        }
+
         if (order.VenueOrderId is { } venueOrderId)
         {
             _venueOrderIndex[venueOrderId] = order.ClientOrderId;
@@ -771,6 +776,8 @@ public sealed class Cache : ICache
         ArgumentNullException.ThrowIfNull(order);
         _ordersPendingCancel.Add(order.ClientOrderId);
     }
+
+    public void ClearOrderPendingCancelLocal(ClientOrderId id) => _ordersPendingCancel.Remove(id);
 
     private void UpdateOrderIndexes(Order order)
     {
@@ -813,11 +820,6 @@ public sealed class Cache : ICache
         {
             _ordersOpen.Remove(id);
             _ordersClosed.Remove(id);
-        }
-
-        if (!order.IsPending)
-        {
-            _ordersPendingCancel.Remove(id);
         }
 
         TrackQueue(order);
@@ -938,7 +940,7 @@ public sealed class Cache : ICache
 
     public bool IsOrderInflight(ClientOrderId id) => _ordersInflight.Contains(id);
 
-    public bool IsOrderPendingCancelLocal(ClientOrderId id) => _ordersPendingCancel.Contains(id);
+    public bool IsOrderPendingCancelLocal(ClientOrderId id) => _ordersPendingCancel.Contains(id) || (_orders.TryGetValue(id, out Order? order) && order.HasCancelIntent);
 
     public int OrdersOpenCount(Venue? venue = null, MarketKey? marketKey = null, StrategyId? strategyId = null, OrderSide? side = null) =>
         OrdersOpen(venue, marketKey, strategyId, side).Count;

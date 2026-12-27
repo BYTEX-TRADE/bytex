@@ -66,6 +66,7 @@ public sealed class AdapterParityTests
                 // the adapter to do. It had its own copy of those three lines until the count found the other two
                 // venues had never been given them.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportsAsync"] = Parity.Own,
@@ -89,6 +90,7 @@ public sealed class AdapterParityTests
 
                 // As Bybit and KuCoin: answered by the base out of this venue's own order report.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -109,6 +111,7 @@ public sealed class AdapterParityTests
 
                 // Answered by the base out of this venue's own order report, which is implemented below.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -134,6 +137,7 @@ public sealed class AdapterParityTests
 
                 // As Bybit and KuCoin: answered by the base out of this venue's own order report, which is below.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -167,6 +171,7 @@ public sealed class AdapterParityTests
 
                 // As the other three venues: answered by the base out of this venue's own order report.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -187,6 +192,7 @@ public sealed class AdapterParityTests
 
                 // As Bybit: answered by the base out of this venue's own order report.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -214,6 +220,7 @@ public sealed class AdapterParityTests
                 // As Bybit and KuCoin: answered by the base out of this venue's own order report, which is
                 // implemented below.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -244,6 +251,7 @@ public sealed class AdapterParityTests
 
                 // As the other three: answered by the base out of this venue's own order report.
                 ["QueryOrderAsync"] = Parity.Base,
+                ["GenerateOrderQueryResultAsync"] = Parity.Base,
 
                 ["GenerateMassStatusAsync"] = Parity.Own,
                 ["GenerateOrderStatusReportAsync"] = Parity.Own,
@@ -269,6 +277,7 @@ public sealed class AdapterParityTests
                 ["CancelAllOrdersAsync"] = Parity.None,
                 ["BatchCancelOrdersAsync"] = Parity.None,
                 ["QueryOrderAsync"] = Parity.None,
+                ["GenerateOrderQueryResultAsync"] = Parity.None,
                 ["GenerateMassStatusAsync"] = Parity.None,
                 ["GenerateOrderStatusReportAsync"] = Parity.None,
                 ["GenerateOrderStatusReportsAsync"] = Parity.None,
@@ -289,6 +298,7 @@ public sealed class AdapterParityTests
                 ["CancelAllOrdersAsync"] = Parity.None,
                 ["BatchCancelOrdersAsync"] = Parity.None,
                 ["QueryOrderAsync"] = Parity.None,
+                ["GenerateOrderQueryResultAsync"] = Parity.None,
                 ["GenerateMassStatusAsync"] = Parity.None,
                 ["GenerateOrderStatusReportAsync"] = Parity.None,
                 ["GenerateOrderStatusReportsAsync"] = Parity.None,

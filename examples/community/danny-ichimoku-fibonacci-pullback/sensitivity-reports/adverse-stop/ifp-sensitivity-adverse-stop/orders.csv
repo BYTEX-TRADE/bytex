@@ -1,0 +1,7 @@
+ClientOrderId,VenueOrderId,StrategyId,MarketKey,Side,Type,Quantity,FilledQuantity,Price,TriggerPrice,TimeInForce,Status,AvgPx,Slippage,CreatedTime,TsLast
+O-20240103-180000-SENSITIVITY-stop-1,V-1,Ifp-Sensitivity-adverse-stop,bx-market:v2/SIM/BTCUSDT-PERP,Buy,Market,12.222,12.222,,,Gtc,Filled,160.0,0,2024-01-03T18:00:00.0000000Z,2024-01-03T18:00:00.0000000Z
+O-20240103-180000-SENSITIVITY-stop-2,V-2,Ifp-Sensitivity-adverse-stop,bx-market:v2/SIM/BTCUSDT-PERP,Sell,StopMarket,12.222,0.000,,78.3,Gtc,Canceled,,0,2024-01-03T18:00:00.0000000Z,2024-01-03T20:00:00.0000000Z
+O-20240103-180000-SENSITIVITY-stop-3,V-3,Ifp-Sensitivity-adverse-stop,bx-market:v2/SIM/BTCUSDT-PERP,Sell,Limit,12.222,12.222,323.4,,Gtc,Filled,323.4,0.0,2024-01-03T18:00:00.0000000Z,2024-01-03T20:00:00.0000000Z
+O-20240107-210000-SENSITIVITY-stop-4,V-4,Ifp-Sensitivity-adverse-stop,bx-market:v2/SIM/BTCUSDT-PERP,Sell,Market,4.143,4.143,,,Gtc,Filled,550.0,0,2024-01-07T21:00:00.0000000Z,2024-01-07T21:00:00.0000000Z
+O-20240107-210000-SENSITIVITY-stop-5,V-5,Ifp-Sensitivity-adverse-stop,bx-market:v2/SIM/BTCUSDT-PERP,Buy,StopMarket,4.143,4.143,,795.5,Gtc,Filled,795.6,0.1,2024-01-07T21:00:00.0000000Z,2024-01-07T22:00:00.0000000Z
+O-20240107-210000-SENSITIVITY-stop-6,V-6,Ifp-Sensitivity-adverse-stop,bx-market:v2/SIM/BTCUSDT-PERP,Buy,Limit,4.143,0.000,59.0,,Gtc,Canceled,,0,2024-01-07T21:00:00.0000000Z,2024-01-07T22:00:00.0000000Z

@@ -1,0 +1,53 @@
+{
+  "engine": {
+    "runId": "ifp-synthetic-h1-v1",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-IFP",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "margin",
+      "startingBalances": ["100000 USDT"],
+      "defaultLeverage": 5,
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 20260317,
+      "latency": "00:00:00",
+      "rejectStopOrdersAtMarket": true,
+      "supportContingentOrders": true,
+      "liquidate": true,
+      "fillSizing": "wholeFills",
+      "barVolumeShare": 0.1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/danny-ichimoku-fibonacci-pullback/synthetic-catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.IFP.IfpStrategy",
+      "payload": {
+        "strategyId": "Ifp-Synthetic-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT-PERP/hour/1/last/provider",
+        "riskFraction": 0.01,
+        "atrBufferMultiple": 0.5,
+        "rewardRiskMultiple": 2
+      }
+    }
+  ],
+  "outputDirectory": "examples/community/danny-ichimoku-fibonacci-pullback/reports"
+}

@@ -1,3 +1,4 @@
+using Bytex.Core.Model;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
 
@@ -116,6 +117,25 @@ public sealed record OrderPendingCancel(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
     VenueOrderId? VenueOrderId, AccountId? AccountId, Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime, bool Reconciliation = false)
     : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation);
+
+/// <summary>Local intent to cancel; this does not claim that the venue has changed the order's status.</summary>
+public sealed record OrderCancelRequested(
+    ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
+    VenueOrderId? VenueOrderId, AccountId? AccountId, Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime)
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime);
+
+/// <summary>A fresh authoritative query reported the venue's current status while local cancellation intent remains separate.</summary>
+public sealed record OrderStatusReconciled(
+    ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
+    VenueOrderId? VenueOrderId, AccountId? AccountId, OrderStatus ReportedStatus, Guid EventId,
+    UnixNanos EventTime, UnixNanos CreatedTime, bool Reconciliation = true)
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation);
+
+public sealed record OrderReconciliationStateChanged(
+    ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
+    VenueOrderId? VenueOrderId, AccountId? AccountId, OrderReconciliationState State, string? Detail,
+    Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime)
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation: true);
 
 public sealed record OrderModifyRejected(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,

@@ -35,12 +35,33 @@ public sealed record OrderStatusReport(
     ContingencyType Contingency = ContingencyType.None,
     string? CancelReason = null,
     UnixNanos? TsTriggered = null,
-    IReadOnlyList<string>? Tags = null)
+    IReadOnlyList<string>? Tags = null,
+    OrderReportMetadata? Metadata = null)
 {
     public Quantity LeavesQuantity => new(Math.Max(0m, Quantity.Value - FilledQuantity.Value), Quantity.Precision);
 
     public bool IsOpen => OrderStatus is OrderStatus.Accepted or OrderStatus.Triggered or OrderStatus.PendingUpdate or OrderStatus.PendingCancel or OrderStatus.PartiallyFilled;
 }
+
+/// <summary>Evidence quality attached to a venue order snapshot. Unknown is the safe default.</summary>
+public sealed record OrderReportMetadata(
+    OrderReportAuthority Authority = OrderReportAuthority.Unknown,
+    OrderReportFreshness Freshness = OrderReportFreshness.Unknown,
+    FillReportCoverage FillCoverage = FillReportCoverage.Unknown,
+    UnixNanos? ReceivedAt = null,
+    string? VenueRevision = null);
+
+public enum OrderReportAuthority { Unknown, Authoritative }
+public enum OrderReportFreshness { Unknown, Fresh, Stale }
+public enum FillReportCoverage { Unknown, Complete, Incomplete }
+public enum OrderQueryOutcome { Found, AuthoritativelyNotFound, Unsupported, Unavailable }
+
+public sealed record OrderQueryResult(
+    OrderQueryOutcome Outcome,
+    OrderStatusReport? Report,
+    IReadOnlyList<FillReport> Fills,
+    OrderReportMetadata Metadata,
+    string? Detail = null);
 
 /// <summary>
 /// A venue's record of a fill, used for reconciliation.
@@ -84,7 +105,23 @@ public sealed record PositionStatusReport(
 /// quantity and commission rather than arithmetic - a reconciliation that invents a trade cannot be told apart
 /// afterwards from one that happened.
 /// </summary>
-public sealed record QueryOrderAnswer(OrderStatusReport Report, IReadOnlyList<FillReport> Fills);
+public sealed record QueryOrderAnswer(
+    OrderQueryOutcome Outcome,
+    OrderStatusReport? Report,
+    IReadOnlyList<FillReport> Fills,
+    OrderReportMetadata Metadata,
+    string? Detail = null,
+    ClientOrderId? RequestedClientOrderId = null)
+{
+    public QueryOrderAnswer(OrderStatusReport report, IReadOnlyList<FillReport> fills)
+        : this(OrderQueryOutcome.Found, report, fills, report.Metadata ?? new OrderReportMetadata()) { }
+
+    public void Deconstruct(out OrderStatusReport report, out IReadOnlyList<FillReport> fills)
+    {
+        report = Report ?? throw new InvalidOperationException("This query outcome has no order report.");
+        fills = Fills;
+    }
+}
 
 /// <summary>
 /// Everything a venue reports for an account: open orders, fills, and positions.

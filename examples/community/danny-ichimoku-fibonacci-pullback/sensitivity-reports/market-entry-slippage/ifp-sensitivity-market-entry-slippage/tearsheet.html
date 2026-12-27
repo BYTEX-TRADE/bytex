@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Backtest ifp-sensitivity-market-entry-slippage</title>
+<style>
+:root { color-scheme: light dark; }
+body { font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+       margin: 0 auto; max-width: 1100px; padding: 2rem 1.25rem 4rem; line-height: 1.5;
+       color: #1c1f24; background: #fff; }
+h1 { font-size: 1.6rem; margin: 0 0 0.25rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.1rem; margin: 2.5rem 0 0.75rem; padding-bottom: 0.35rem; border-bottom: 1px solid #e3e6ea; }
+h3 { font-size: 0.95rem; margin: 1.5rem 0 0.5rem; color: #4a5260; }
+p { margin: 0.5rem 0; }
+.sub { color: #6b7280; font-size: 0.85rem; margin: 0.15rem 0; }
+.note { padding: 0.6rem 0.8rem; border-radius: 6px; background: #f4f6f8; font-size: 0.88rem; }
+.note.ok { background: #f1f7f2; color: #2c5233; }
+.note.bad { background: #fdf2f2; color: #8a2020; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
+.cards h3 { grid-column: 1 / -1; margin: 1rem 0 0.25rem; }
+.card { padding: 0.6rem 0.7rem; border: 1px solid #e3e6ea; border-radius: 6px; }
+.card .label { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; }
+.card .value { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; margin-top: 0.15rem; }
+.card.up .value { color: #1c6b34; }
+.card.down .value { color: #a32020; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #eef0f3; }
+thead th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; }
+tbody th { font-weight: 500; color: #4a5260; width: 14rem; }
+tr.up td { color: #1c6b34; }
+tr.down td { color: #a32020; }
+tr.bad td { background: #fdf2f2; }
+.chart { display: block; width: 100%; height: 260px; background: #fbfcfd; border: 1px solid #e3e6ea; border-radius: 6px; }
+.chart.underwater, .chart.bars { height: 120px; margin-top: 0.4rem; }
+.chart .line { fill: none; stroke: #2a6ebb; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.chart.underwater .line { stroke: #a32020; }
+.chart .grid { stroke: #e8ebef; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .axis { stroke: #c9ced6; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .up { fill: #2f8a4c; }
+.chart .down { fill: #b83232; }
+.caption { color: #6b7280; font-size: 0.78rem; }
+code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 0.85em; }
+@media (prefers-color-scheme: dark) {
+  body { color: #e6e8ec; background: #15171b; }
+  h2 { border-color: #2a2e35; }
+  h3, .sub, .card .label, thead th, tbody th, .caption { color: #9aa3b2; }
+  .note { background: #1d2025; }
+  .note.ok { background: #16241a; color: #9ad0a8; }
+  .note.bad { background: #2a1717; color: #eda2a2; }
+  .card { border-color: #2a2e35; }
+  .card.up .value { color: #7fd39b; }
+  .card.down .value { color: #ef9a9a; }
+  th, td { border-color: #23262c; }
+  tr.up td { color: #7fd39b; }
+  tr.down td { color: #ef9a9a; }
+  tr.bad td { background: #2a1717; }
+  .chart { background: #1a1d22; border-color: #2a2e35; }
+  .chart .grid { stroke: #262a31; }
+  .chart .axis { stroke: #3a3f48; }
+}</style>
+</head>
+<body>
+<header>
+<h1 data-field="RunId">ifp-sensitivity-market-entry-slippage</h1>
+<p class="sub"><span data-field="ModuleHostId">BACKTESTER-IFP-SENSITIVITY</span> · <span data-field="BacktestStart">2024-01-01 01:00:00Z</span> to <span data-field="BacktestEnd">2024-01-07 22:00:00Z</span></p>
+<p class="sub"><span data-field="Iterations">166 iterations</span> · <span data-field="TotalEvents">26 events</span> · <span data-field="TotalOrders">6 orders</span> · <span data-field="TotalPositions">2 positions</span> · <span data-field="Elapsed">ran in 0.017s</span> · <span data-field="RunStarted">2026-12-21 17:24:49Z</span> to <span data-field="RunFinished">2026-12-21 17:24:49Z</span></p>
+</header>
+<p class="note ok" data-field="FaultedStrategies">No strategy faulted: the run finished as written.</p>
+<section data-field="Currencies">
+<h2>Result</h2>
+<div class="cards">
+<h3>USDT</h3>
+<div class="card up"><span class="label">Total P&amp;L</span><span class="value">+973.78</span></div>
+<div class="card up"><span class="label">Return</span><span class="value">+0.97%</span></div>
+<div class="card"><span class="label">Start</span><span class="value">100,000.00</span></div>
+<div class="card"><span class="label">End</span><span class="value">100,973.78</span></div>
+<div class="card up"><span class="label">Realised</span><span class="value">+973.78</span></div>
+<div class="card"><span class="label">Unrealised</span><span class="value">0.00</span></div>
+<div class="card"><span class="label">Fees</span><span class="value">4.56</span></div>
+<div class="card"><span class="label">Max drawdown</span><span class="value">1,020.31 (1.00%)</span></div>
+<div class="card"><span class="label">Sharpe</span><span class="value">2.51</span></div>
+<div class="card"><span class="label">Sortino</span><span class="value">5.96</span></div>
+<div class="card"><span class="label">Profit factor</span><span class="value">1.95</span></div>
+<div class="card up"><span class="label">Expectancy</span><span class="value">+486.89</span></div>
+</div>
+</section>
+<section data-field="EquityCurves">
+<h2>Equity</h2>
+<h3>USDT</h3>
+<svg class="chart" viewBox="0 0 1000 260" preserveAspectRatio="none" role="img"><title>Equity</title>
+<line class="grid" x1="0" y1="65" x2="1000" y2="65" />
+<line class="grid" x1="0" y1="130" x2="1000" y2="130" />
+<line class="grid" x1="0" y1="195" x2="1000" y2="195" />
+<polyline class="line" points="0,257.72 6.06,257.72 12.12,257.72 18.18,257.72 24.24,257.72 30.3,257.72 36.36,257.72 42.42,257.72 48.48,257.72 54.55,257.72 60.61,257.72 66.67,257.72 72.73,257.72 78.79,257.72 84.85,257.72 90.91,257.72 96.97,257.72 103.03,257.72 109.09,257.72 115.15,257.72 121.21,257.72 127.27,257.72 133.33,257.72 139.39,257.72 145.45,257.72 151.52,257.72 157.58,257.72 163.64,257.72 169.7,257.72 175.76,257.72 181.82,257.72 187.88,257.72 193.94,257.72 200,257.72 206.06,257.72 212.12,257.72 218.18,257.72 224.24,257.72 230.3,257.72 236.36,257.72 242.42,257.72 248.48,257.72 254.55,257.72 260.61,257.72 266.67,257.72 272.73,257.72 278.79,257.72 284.85,257.72 290.91,257.72 296.97,257.72 303.03,257.72 309.09,257.72 315.15,257.72 321.21,257.72 327.27,257.72 333.33,257.72 339.39,257.72 345.45,257.72 351.52,257.72 357.58,257.72 363.64,257.72 369.7,257.72 375.76,257.72 381.82,257.72 387.88,257.72 393.94,258 400,258 406.06,2 412.12,2 418.18,2 424.24,2 430.3,2 436.36,2 442.42,2 448.48,2 454.55,2 460.61,2 466.67,2 472.73,2 478.79,2 484.85,2 490.91,2 496.97,2 503.03,2 509.09,2 515.15,2 521.21,2 527.27,2 533.33,2 539.39,2 545.45,2 551.52,2 557.58,2 563.64,2 569.7,2 575.76,2 581.82,2 587.88,2 593.94,2 600,2 606.06,2 612.12,2 618.18,2 624.24,2 630.3,2 636.36,2 642.42,2 648.48,2 654.55,2 660.61,2 666.67,2 672.73,2 678.79,2 684.85,2 690.91,2 696.97,2 703.03,2 709.09,2 715.15,2 721.21,2 727.27,2 733.33,2 739.39,2 745.45,2 751.52,2 757.58,2 763.64,2 769.7,2 775.76,2 781.82,2 787.88,2 793.94,2 800,2 806.06,2 812.12,2 818.18,2 824.24,2 830.3,2 836.36,2 842.42,2 848.48,2 854.55,2 860.61,2 866.67,2 872.73,2 878.79,2 884.85,2 890.91,2 896.97,2 903.03,2 909.09,2 915.15,2 921.21,2 927.27,2 933.33,2 939.39,2 945.45,2 951.52,2 957.58,2 963.64,2 969.7,2 975.76,2 981.82,2 987.88,2 993.94,2.2 1000,132.84" />
+</svg>
+<p class="caption">Lowest 99,997.80, highest 101,994.08.</p>
+<svg class="chart underwater" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img"><title>Distance below the running peak, in percent</title>
+<polyline class="line" points="0,-0 6.06,-0 12.12,-0 18.18,-0 24.24,-0 30.3,-0 36.36,-0 42.42,-0 48.48,-0 54.55,-0 60.61,-0 66.67,-0 72.73,-0 78.79,-0 84.85,-0 90.91,-0 96.97,-0 103.03,-0 109.09,-0 115.15,-0 121.21,-0 127.27,-0 133.33,-0 139.39,-0 145.45,-0 151.52,-0 157.58,-0 163.64,-0 169.7,-0 175.76,-0 181.82,-0 187.88,-0 193.94,-0 200,-0 206.06,-0 212.12,-0 218.18,-0 224.24,-0 230.3,-0 236.36,-0 242.42,-0 248.48,-0 254.55,-0 260.61,-0 266.67,-0 272.73,-0 278.79,-0 284.85,-0 290.91,-0 296.97,-0 303.03,-0 309.09,-0 315.15,-0 321.21,-0 327.27,-0 333.33,-0 339.39,-0 345.45,-0 351.52,-0 357.58,-0 363.64,-0 369.7,-0 375.76,-0 381.82,-0 387.88,-0 393.94,0.26 400,0.26 406.06,-0 412.12,-0 418.18,-0 424.24,-0 430.3,-0 436.36,-0 442.42,-0 448.48,-0 454.55,-0 460.61,-0 466.67,-0 472.73,-0 478.79,-0 484.85,-0 490.91,-0 496.97,-0 503.03,-0 509.09,-0 515.15,-0 521.21,-0 527.27,-0 533.33,-0 539.39,-0 545.45,-0 551.52,-0 557.58,-0 563.64,-0 569.7,-0 575.76,-0 581.82,-0 587.88,-0 593.94,-0 600,-0 606.06,-0 612.12,-0 618.18,-0 624.24,-0 630.3,-0 636.36,-0 642.42,-0 648.48,-0 654.55,-0 660.61,-0 666.67,-0 672.73,-0 678.79,-0 684.85,-0 690.91,-0 696.97,-0 703.03,-0 709.09,-0 715.15,-0 721.21,-0 727.27,-0 733.33,-0 739.39,-0 745.45,-0 751.52,-0 757.58,-0 763.64,-0 769.7,-0 775.76,-0 781.82,-0 787.88,-0 793.94,-0 800,-0 806.06,-0 812.12,-0 818.18,-0 824.24,-0 830.3,-0 836.36,-0 842.42,-0 848.48,-0 854.55,-0 860.61,-0 866.67,-0 872.73,-0 878.79,-0 884.85,-0 890.91,-0 896.97,-0 903.03,-0 909.09,-0 915.15,-0 921.21,-0 927.27,-0 933.33,-0 939.39,-0 945.45,-0 951.52,-0 957.58,-0 963.64,-0 969.7,-0 975.76,-0 981.82,-0 987.88,-0 993.94,0.18 1000,118" />
+</svg>
+<p class="caption">166 samples. The lower chart is how far below the running peak the account was.</p>
+<svg class="chart bars" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img"><title>Profit and loss of each closed trade in USDT</title>
+<line class="axis" x1="0" y1="60" x2="1000" y2="60" />
+<rect class="up" x="0" y="2" width="499.6" height="58" />
+<rect class="down" x="500" y="60" width="499.6" height="29.68" />
+</svg>
+<p class="caption">Each closed trade in USDT, in the order it closed. The scale is the largest of them, 1,994.08.</p>
+</section>
+<section data-field="Trades">
+<h2>Trades</h2>
+<table>
+<tbody>
+<tr><th>Positions</th><td>2 (2 closed, 0 still open)</td></tr>
+<tr><th>Long / short</th><td>1 / 1</td></tr>
+<tr><th>Win rate</th><td>50.00% (1 won, 1 lost, 0 flat)</td></tr>
+<tr><th>Average winner / loser</th><td>+1,994.08 / -1,020.31</td></tr>
+<tr><th>Largest winner / loser</th><td>+1,994.08 / -1,020.31</td></tr>
+<tr><th>Average return</th><td>+28.56%</td></tr>
+<tr><th>Average duration</th><td>01:30:00</td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>What these numbers account for</h2>
+<p data-field="Applied"><strong>Applied.</strong> Nothing beyond plain matching: no fill was bounded, no funding charged, no position liquidated.</p>
+<p data-field="Simulation"><strong>Modelled.</strong> funding, liquidation</p>
+<p class="note"><strong>Configured and never applied:</strong> funding, liquidation. The run was set up for it and the data gave it nothing to do.</p>
+<p data-field="Participation"><strong>Fills against the size on offer.</strong> One participant was allowed 10.00% of a bar's volume. No fill was held back by what was on offer.</p>
+<p data-field="MarginSources"><strong>Where the margin requirement came from.</strong> Unrecorded. <em>Unrecorded</em> means the catalog entry predates the marker: the requirement behind these numbers is whatever that entry held, which is why a fresh run of the same strategy can disagree with this page.</p>
+<div data-field="Leverages">
+<p><strong>Leverage: asked for, and granted.</strong> A backtest is not refused when it asks for more than the instrument allows - it is clamped, and a strategy written for one figure is then measured at another.</p>
+<table>
+<thead>
+<tr><th>Instrument</th><th>Asked</th><th>Granted</th><th>Initial margin</th><th>Model</th><th>Source</th></tr>
+</thead>
+<tbody>
+<tr><td>bx-market:v2/SIM/BTCUSDT-PERP</td><td>5.00x</td><td>5.00x</td><td>0.05</td><td>rate</td><td>Unrecorded</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<section>
+<h2>What the venue took</h2>
+<p data-field="Funding"><strong>Funding.</strong> No funding payment was made or taken - either nothing perpetual was held, or the run was given no rates.</p>
+<p data-field="ModuleCharges"><strong>Venue behaviours.</strong> The run added none, so nothing was charged by one.</p>
+<p data-field="Liquidations"><strong>Liquidations.</strong> The venue closed nothing itself.</p>
+</section>
+<section>
+<h2>The run in rows</h2>
+<p data-field="Orders"><strong>Orders.</strong> 6: 2 canceled, 4 filled. Slippage against their own reference price came to 0.00. The whole table is in <code>orders.csv</code>.</p>
+<p data-field="Fills"><strong>Fills.</strong> 4: 1 maker, 3 taker. The whole table is in <code>fills.csv</code>.</p>
+<div data-field="Accounts">
+<h3>Balances at the end</h3>
+<table>
+<thead>
+<tr><th>Account</th><th>Currency</th><th>Total</th><th>Locked</th><th>Free</th></tr>
+</thead>
+<tbody>
+<tr><td>SIM-001</td><td>USDT</td><td>100,973.78</td><td>0.00</td><td>100,973.78</td></tr>
+</tbody>
+</table>
+<p class="caption">The last of 7 balance states the run recorded; every one of them is in <code>accounts.csv</code>.</p>
+</div>
+<div data-field="Positions">
+<h3>Positions</h3>
+<table>
+<thead>
+<tr><th>Opened</th><th>Instrument</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Return</th><th>Held</th></tr>
+</thead>
+<tbody>
+<tr class="up"><td>2024-01-03 18:00:00Z</td><td>bx-market:v2/SIM/BTCUSDT-PERP</td><td>Long</td><td>12.222000</td><td>160.10</td><td>323.40</td><td>+1,994.08 USDT</td><td>+101.91%</td><td>02:00:00</td></tr>
+<tr class="down"><td>2024-01-07 21:00:00Z</td><td>bx-market:v2/SIM/BTCUSDT-PERP</td><td>Short</td><td>4.143000</td><td>549.90</td><td>795.50</td><td>-1,020.31 USDT</td><td>-44.78%</td><td>01:00:00</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</body>
+</html>

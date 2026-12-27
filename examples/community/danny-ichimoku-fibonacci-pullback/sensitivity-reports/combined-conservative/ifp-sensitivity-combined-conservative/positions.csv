@@ -1,0 +1,3 @@
+PositionId,StrategyId,MarketKey,EntrySide,Side,Quantity,PeakQuantity,AvgPxOpen,AvgPxClose,RealizedPnl,UnrealizedPnl,RealizedReturn,TsOpened,TsClosed,Duration
+bx-market:v2/SIM/BTCUSDT-PERP-Ifp-Sensitivity-combined-conservative,Ifp-Sensitivity-combined-conservative,bx-market:v2/SIM/BTCUSDT-PERP,Long,Flat,0.000,12.222,160.1,323.4,1993.10533884 USDT,,1.0185835103060587133041848844,2024-01-03T18:00:00.0000000Z,2024-01-03T20:00:00.0000000Z,02:00:00
+bx-market:v2/SIM/BTCUSDT-PERP-Ifp-Sensitivity-combined-conservative-2,Ifp-Sensitivity-combined-conservative,bx-market:v2/SIM/BTCUSDT-PERP,Short,Flat,0.000,4.143,549.9,795.6,-1023.50950650 USDT,,-0.4492553191489361702127659574,2024-01-07T21:00:00.0000000Z,2024-01-07T22:00:00.0000000Z,01:00:00

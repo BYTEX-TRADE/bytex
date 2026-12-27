@@ -1,0 +1,5 @@
+TradeId,ClientOrderId,StrategyId,MarketKey,Side,LastQty,LastPx,Commission,LiquiditySide,EventTime
+T-1,O-20240103-180000-SENSITIVITY-slippage-1,Ifp-Sensitivity-market-entry-slippage,bx-market:v2/SIM/BTCUSDT-PERP,Buy,12.222,160.1,0.97837110 USDT,Taker,2024-01-03T18:00:00.0000000Z
+T-2,O-20240103-180000-SENSITIVITY-slippage-3,Ifp-Sensitivity-market-entry-slippage,bx-market:v2/SIM/BTCUSDT-PERP,Sell,12.222,323.4,0.79051896 USDT,Maker,2024-01-03T20:00:00.0000000Z
+T-3,O-20240107-210000-SENSITIVITY-slippage-4,Ifp-Sensitivity-market-entry-slippage,bx-market:v2/SIM/BTCUSDT-PERP,Sell,4.143,549.9,1.13911785 USDT,Taker,2024-01-07T21:00:00.0000000Z
+T-4,O-20240107-210000-SENSITIVITY-slippage-5,Ifp-Sensitivity-market-entry-slippage,bx-market:v2/SIM/BTCUSDT-PERP,Buy,4.143,795.5,1.64787825 USDT,Taker,2024-01-07T22:00:00.0000000Z

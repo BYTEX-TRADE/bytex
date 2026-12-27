@@ -39,6 +39,10 @@ public sealed class EventSerializerTests
             new OrderTriggered(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, id, _eventTime, _createdTime),
             new OrderPendingUpdate(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, id, _eventTime, _createdTime),
             new OrderPendingCancel(_moduleHost, _strategy, _instrument, _clientOrderId, null, _account, id, _eventTime, _createdTime),
+            new OrderCancelRequested(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, id, _eventTime, _createdTime),
+            new OrderStatusReconciled(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, OrderStatus.Accepted, id, _eventTime, _createdTime),
+            new OrderReconciliationStateChanged(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account,
+                OrderReconciliationState.Unreconciled, "fill history incomplete", id, _eventTime, _createdTime),
             new OrderModifyRejected(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, "price out of range", id, _eventTime, _createdTime),
             new OrderCancelRejected(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, "Unknown order sent.", id, _eventTime, _createdTime),
             new OrderUpdated(_moduleHost, _strategy, _instrument, _clientOrderId, _venueOrderId, _account, new Quantity(0.250m, 3), new Price(29_999.9m, 1), null, id, _eventTime, _createdTime),
@@ -145,5 +149,24 @@ public sealed class EventSerializerTests
         Assert.True(limit.IsPostOnly);
         Assert.Equal(["ENTRY", "BATCH-7"], limit.Tags);
         Assert.Equal(live.EventCount, limit.EventCount);
+    }
+
+    [Fact]
+    public void Local_cancel_intent_survives_order_event_replay_without_becoming_venue_pending_cancel()
+    {
+        TestClock clock = new(_eventTime);
+        OrderFactory factory = new(_moduleHost, _strategy, clock);
+        LimitOrder live = factory.Limit(_instrument, OrderSide.Buy, new Quantity(1m, 0), new Price(30_000m, 0), TimeInForce.Gtc);
+        live.Apply(new OrderSubmitted(_moduleHost, _strategy, _instrument, live.ClientOrderId, _account, Guid.NewGuid(), _eventTime, _createdTime));
+        live.Apply(new OrderAccepted(_moduleHost, _strategy, _instrument, live.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _eventTime, _createdTime));
+        live.Apply(new OrderCancelRequested(_moduleHost, _strategy, _instrument, live.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _eventTime, _createdTime));
+        live.Apply(new OrderReconciliationStateChanged(_moduleHost, _strategy, _instrument, live.ClientOrderId, _venueOrderId, _account,
+            OrderReconciliationState.Unreconciled, "query unavailable", Guid.NewGuid(), _eventTime, _createdTime));
+
+        Order restored = OrderUnpacker.FromEvents(live.Events.Select(e => EventSerializer.DeserializeOrderEvent(EventSerializer.Serialize(e))!).ToList());
+
+        Assert.Equal(OrderStatus.Accepted, restored.Status);
+        Assert.True(restored.HasCancelIntent);
+        Assert.Equal(OrderReconciliationState.Unreconciled, restored.ReconciliationState);
     }
 }

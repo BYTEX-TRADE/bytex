@@ -29,7 +29,8 @@ public class OrderCoordinatorReconciliationTests
         decimal? avgPx = null,
         MarketKey? marketKey = null,
         string? cancelReason = null,
-        UnixNanos? tsTriggered = null) => new(
+        UnixNanos? tsTriggered = null,
+        OrderReportMetadata? metadata = null) => new(
             TestIds.BinanceAccount,
             marketKey ?? TestIds.BtcUsdt,
             clientOrderId is null ? null : new ClientOrderId(clientOrderId),
@@ -48,7 +49,8 @@ public class OrderCoordinatorReconciliationTests
             TriggerPrice: trigger is null ? null : Price.Parse(trigger),
             AvgPx: avgPx,
             CancelReason: cancelReason,
-            TsTriggered: tsTriggered);
+            TsTriggered: tsTriggered,
+            Metadata: metadata ?? new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Complete, At(10)));
 
     private static FillReport Fill(string venueOrderId, string tradeId, string quantity, string price, int atSeconds, OrderSide side = OrderSide.Buy, string commission = "0") => new(
         TestIds.BinanceAccount, TestIds.BtcUsdt, new VenueOrderId(venueOrderId), new TradeId(tradeId), side, Quantity.Parse(quantity), Price.Parse(price),
@@ -86,8 +88,7 @@ public class OrderCoordinatorReconciliationTests
     [Fact]
     public void A_query_about_an_order_the_venue_agrees_about_changes_nothing()
     {
-        // The ordinary case, and the one that would make the command unusable if it were wrong: asking must not be
-        // able to alter anything by itself. A strategy that polls an order would otherwise fill its own position.
+        // The venue agrees about the real execution; only reconciliation evidence state changes.
         ExecHarness h = new();
         MarketOrder order = h.FillMarket("O-1", OrderSide.Buy, "1.000", "50000.00");
         h.OrderEvents.Messages.Clear();
@@ -98,15 +99,15 @@ public class OrderCoordinatorReconciliationTests
             Endpoints.OrderCoordinatorExecute,
             new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp));
 
-        Assert.Empty(h.OrderEvents.TypeNames);
+        Assert.Equal([nameof(OrderReconciliationStateChanged)], h.OrderEvents.TypeNames);
         Assert.Equal(Quantity.Parse("1.000"), h.Cache.Order(order.ClientOrderId)!.FilledQuantity);
+        Assert.Equal(OrderReconciliationState.Reconciled, order.ReconciliationState);
     }
 
     [Fact]
     public void A_query_the_venue_cannot_answer_changes_nothing_either()
     {
-        // A venue that has never heard of the order, or a client that cannot ask after one: nothing comes back, so
-        // nothing is applied. What must not happen is the order being treated as gone.
+        // No row is not proof that the venue canceled the order; report the uncertainty explicitly.
         ExecHarness h = new();
         LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
         h.OrderEvents.Messages.Clear();
@@ -116,8 +117,9 @@ public class OrderCoordinatorReconciliationTests
             Endpoints.OrderCoordinatorExecute,
             new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp));
 
-        Assert.Empty(h.OrderEvents.TypeNames);
+        Assert.Equal([nameof(OrderReconciliationStateChanged)], h.OrderEvents.TypeNames);
         Assert.Equal(OrderStatus.Accepted, h.Cache.Order(order.ClientOrderId)!.Status);
+        Assert.Equal(OrderReconciliationState.Unreconciled, order.ReconciliationState);
     }
 
     [Fact]
@@ -136,6 +138,288 @@ public class OrderCoordinatorReconciliationTests
 
         Assert.Equal(OrderStatus.Canceled, h.Cache.Order(order.ClientOrderId)!.Status);
         Assert.Equal(reconciliations, h.Engine.ReconciliationCount);
+    }
+
+    private static void Query(ExecHarness h, Order order) => h.Bus.Send(
+        Endpoints.OrderCoordinatorExecute,
+        new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+    private static void RequestCancel(ExecHarness h, Order order) => h.Engine.Process(new OrderCancelRequested(order.ModuleHostId, order.StrategyId,
+        order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+    [Fact]
+    public void Authoritative_active_report_resolves_pending_cancel_without_clearing_cancel_intent()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        RequestCancel(h, order);
+        h.Engine.Process(TestEvents.PendingCancel(order));
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Accepted, "1.000", "0.000", clientOrderId: "O-1");
+
+        Query(h, order);
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+        Assert.Equal(OrderReconciliationState.Reconciled, order.ReconciliationState);
+        Assert.DoesNotContain(h.OrderEvents.TypeNames, x => x == nameof(OrderCanceled));
+    }
+
+    [Fact]
+    public void Authoritative_cancellation_after_partial_fill_keeps_real_fill_and_confirms_cancel()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Filled(order, "T-1", "0.400", "50000.00"));
+        RequestCancel(h, order);
+        h.Engine.Process(TestEvents.PendingCancel(order));
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Canceled, "1.000", "0.400", clientOrderId: "O-1");
+        h.Client.Fills = [Fill("V-O-1", "T-1", "0.400", "50000.00", 2)];
+
+        Query(h, order);
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(Quantity.Parse("0.400"), order.FilledQuantity);
+        Assert.Equal(0.4m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
+    public void Cancel_rejection_restores_open_status_and_clears_local_cancel_intent()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        RequestCancel(h, order);
+        h.Engine.Process(TestEvents.PendingCancel(order));
+        h.Engine.Process(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId,
+            order.AccountId, "venue refused", Guid.NewGuid(), At(3), At(3)));
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.False(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void Cancel_rejection_before_order_arrives_preserves_cancel_intent()
+    {
+        ExecHarness h = new();
+        LimitOrder order = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        h.Submit(order);
+        RequestCancel(h, order);
+        h.Engine.Process(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            null, TestIds.BinanceAccount, "unknown order", Guid.NewGuid(), At(2), At(2)));
+
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void Ordinary_order_rejection_clears_local_pending_cancel_entry()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        RequestCancel(h, order);
+        h.Engine.Process(new OrderRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            TestIds.BinanceAccount, "venue rejected", Guid.NewGuid(), At(2), At(2)));
+
+        Assert.False(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void Query_recovers_a_missed_cancellation_event()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1");
+
+        Query(h, order);
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+    }
+
+    [Fact]
+    public void Late_fill_after_cancellation_is_applied_once_and_reopens_accounting_exposure()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Canceled(order));
+        h.Engine.Process(TestEvents.Filled(order, "T-LATE", "0.200", "50000.00"));
+        h.Engine.Process(TestEvents.Filled(order, "T-LATE", "0.200", "50000.00"));
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(Quantity.Parse("0.200"), order.FilledQuantity);
+        Assert.Equal(0.2m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
+    public void Duplicate_trade_reports_are_idempotent()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        FillReport fill = Fill("V-O-1", "T-1", "0.400", "50000.00", 2);
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Canceled, "1.000", "0.400", clientOrderId: "O-1");
+        h.Client.Fills = [fill, fill with { ReportId = Guid.NewGuid() }];
+
+        Query(h, order);
+
+        Assert.Equal(Quantity.Parse("0.400"), order.FilledQuantity);
+        Assert.Single(order.TradeIds);
+        Assert.Equal(0.4m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
+    public void Stale_or_conflicting_report_does_not_change_local_state()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        RequestCancel(h, order);
+        h.Engine.Process(TestEvents.PendingCancel(order));
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1",
+            metadata: new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Stale, FillReportCoverage.Complete));
+
+        Query(h, order);
+
+        Assert.Equal(OrderStatus.PendingCancel, order.Status);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+        Assert.Equal(OrderReconciliationState.Unreconciled, order.ReconciliationState);
+
+        h.Client.OrderReport = Report("V-OTHER", OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1");
+        Query(h, order);
+        Assert.Equal(OrderStatus.PendingCancel, order.Status);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+    }
+
+    [Fact]
+    public void Query_rejects_reported_client_id_that_conflicts_with_requested_id_without_mutating_either_order()
+    {
+        ExecHarness h = new();
+        LimitOrder requested = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        LimitOrder other = h.SubmitAndAccept(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "50000.00"));
+        h.OrderEvents.Messages.Clear();
+        long failures = h.Engine.ReconciliationFailures;
+
+        h.Engine.Process(new QueryOrderAnswer(OrderQueryOutcome.Found,
+            Report("V-O-2", OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-2"), [],
+            new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Complete),
+            RequestedClientOrderId: requested.ClientOrderId));
+
+        Assert.Equal(failures + 1, h.Engine.ReconciliationFailures);
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Equal(OrderStatus.Accepted, requested.Status);
+        Assert.Equal(OrderStatus.Accepted, other.Status);
+    }
+
+    [Fact]
+    public void Query_rejects_venue_id_already_indexed_to_another_order()
+    {
+        ExecHarness h = new();
+        LimitOrder requested = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        LimitOrder other = h.SubmitAndAccept(TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "50000.00"));
+        VenueOrderId otherVenueId = other.VenueOrderId!.Value;
+        h.OrderEvents.Messages.Clear();
+
+        h.Engine.Process(new QueryOrderAnswer(OrderQueryOutcome.Found,
+            Report(otherVenueId.Value, OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1"), [],
+            new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Complete),
+            RequestedClientOrderId: requested.ClientOrderId));
+
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Equal(OrderStatus.Accepted, requested.Status);
+        Assert.Equal(OrderStatus.Accepted, other.Status);
+        Assert.Same(other, h.Cache.OrderForVenueId(otherVenueId));
+    }
+
+    [Fact]
+    public void Query_accepts_matching_client_and_venue_identity_and_duplicate_response_is_idempotent()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderStatusReport report = Report(order.VenueOrderId!.Value.Value, OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1");
+        OrderReportMetadata metadata = new(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Complete);
+        QueryOrderAnswer answer = new(OrderQueryOutcome.Found, report, [], metadata, RequestedClientOrderId: order.ClientOrderId);
+
+        h.Engine.Process(answer);
+        h.Engine.Process(answer);
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Same(order, h.Cache.OrderForVenueId(order.VenueOrderId!.Value));
+        Assert.Single(h.OrderEvents.Of<OrderCanceled>());
+    }
+
+    [Fact]
+    public void Query_with_missing_client_id_uses_matching_venue_mapping_conservatively()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderStatusReport report = Report(order.VenueOrderId!.Value.Value, OrderStatus.Canceled, "1.000", "0.000");
+        h.Engine.Process(new QueryOrderAnswer(OrderQueryOutcome.Found, report, [],
+            new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Complete)));
+
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+    }
+
+    [Fact]
+    public void Unsupported_and_authoritatively_not_found_outcomes_do_not_change_order_state()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        OrderReportMetadata metadata = new(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Complete);
+
+        h.Engine.Process(new QueryOrderAnswer(OrderQueryOutcome.Unsupported, null, [], new OrderReportMetadata(), RequestedClientOrderId: order.ClientOrderId));
+        h.Engine.Process(new QueryOrderAnswer(OrderQueryOutcome.AuthoritativelyNotFound, null, [], metadata, RequestedClientOrderId: order.ClientOrderId));
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(Quantity.Zero(3), order.FilledQuantity);
+        Assert.Equal(OrderReconciliationState.Unreconciled, order.ReconciliationState);
+    }
+
+    [Fact]
+    public void Incomplete_fill_history_withholds_terminal_transition()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Canceled, "1.000", "0.400", clientOrderId: "O-1",
+            metadata: new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Incomplete, At(10)));
+        h.Client.Fills = [Fill("V-O-1", "T-1", "0.400", "50000.00", 2)];
+
+        Query(h, order);
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(Quantity.Parse("0.400"), order.FilledQuantity);
+        Assert.Equal(0.4m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Equal(OrderReconciliationState.Unreconciled, order.ReconciliationState);
+    }
+
+    [Fact]
+    public void Unavailable_query_leaves_state_unchanged_and_later_query_recovers()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Client.OrderReport = null;
+        Query(h, order);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(OrderReconciliationState.Unreconciled, order.ReconciliationState);
+
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.Canceled, "1.000", "0.000", clientOrderId: "O-1");
+        Query(h, order);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(OrderReconciliationState.Reconciled, order.ReconciliationState);
+    }
+
+    [Fact]
+    public void Cumulative_discrepancy_is_not_booked_until_real_execution_arrives()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.400", clientOrderId: "O-1",
+            metadata: new OrderReportMetadata(OrderReportAuthority.Authoritative, OrderReportFreshness.Fresh, FillReportCoverage.Incomplete, At(10)));
+        Query(h, order);
+        Assert.Equal(Quantity.Zero(3), order.FilledQuantity);
+
+        h.Client.OrderReport = Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.400", clientOrderId: "O-1");
+        h.Client.Fills = [Fill("V-O-1", "T-REAL", "0.400", "50000.00", 2)];
+        Query(h, order);
+
+        Assert.Equal(Quantity.Parse("0.400"), order.FilledQuantity);
+        Assert.Equal([new TradeId("T-REAL")], order.TradeIds);
+        Assert.Equal(0.4m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Equal(OrderReconciliationState.Reconciled, order.ReconciliationState);
     }
 
     [Fact]
@@ -263,24 +547,21 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
-    public void Filled_quantity_without_fill_reports_is_synthesised_at_the_reported_average_price()
+    public void Filled_quantity_without_fill_reports_remains_unreconciled()
     {
         ExecHarness h = new();
         LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
 
         h.Engine.ReconcileOrderReport(Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.400", clientOrderId: "O-1", avgPx: 49_990m), []);
 
-        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
-        Assert.Equal(Quantity.Parse("0.400"), order.FilledQuantity);
-        Assert.Equal(49_990m, order.AvgPx);
-        OrderFilled synthetic = Assert.Single(h.OrderEvents.Of<OrderFilled>());
-        Assert.StartsWith("RECON-V-O-1", synthetic.TradeId.Value, StringComparison.Ordinal);
-        Assert.Equal(Money.Parse("0 USDT"), synthetic.Commission);
-        Assert.Equal(0.4m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(Quantity.Zero(3), order.FilledQuantity);
+        Assert.Empty(h.OrderEvents.Of<OrderFilled>());
+        Assert.Empty(h.Cache.PositionsOpen());
     }
 
     [Fact]
-    public void Only_the_quantity_missing_after_the_fill_reports_is_synthesised()
+    public void Fill_quantity_discrepancy_does_not_create_a_synthetic_execution()
     {
         ExecHarness h = new();
         LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
@@ -289,10 +570,10 @@ public class OrderCoordinatorReconciliationTests
             Report("V-O-1", OrderStatus.PartiallyFilled, "1.000", "0.700", clientOrderId: "O-1", avgPx: 50_000m),
             [Fill("V-O-1", "T-1", "0.500", "50000.00", atSeconds: 2)]);
 
-        // 0.700 reported - 0.500 from the fill report = 0.200 synthesised.
+        // Only the venue execution is booked. The missing 0.200 remains explicitly unreconciled.
         IReadOnlyList<OrderFilled> fills = h.OrderEvents.Of<OrderFilled>();
-        Assert.Equal([Quantity.Parse("0.500"), Quantity.Parse("0.200")], fills.Select(f => f.LastQty));
-        Assert.Equal(Quantity.Parse("0.700"), order.FilledQuantity);
+        Assert.Equal([Quantity.Parse("0.500")], fills.Select(f => f.LastQty));
+        Assert.Equal(Quantity.Parse("0.500"), order.FilledQuantity);
     }
 
     private static PositionStatusReport PositionReport(PositionSide side, string quantity, decimal? avgPx = 50_000m, MarketKey? marketKey = null) =>

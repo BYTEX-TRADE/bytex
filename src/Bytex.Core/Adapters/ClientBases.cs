@@ -1,3 +1,4 @@
+using System.Reflection;
 using Bytex.Core.Common;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
@@ -290,31 +291,49 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     public virtual async Task QueryOrderAsync(QueryOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        OrderStatusReport? report = await GenerateOrderStatusReportAsync(command.MarketKey, command.ClientOrderId, command.VenueOrderId, ct).ConfigureAwait(false);
-        if (report is null)
-        {
-            // Either the venue has never heard of this order or this client cannot ask. Both are worth saying out
-            // loud, because the caller asked a question and there is no answer to it.
-            Log.LogWarning(
-                "Order status {ClientOrderId} at {Venue}: nothing came back, so either the venue does not know this order or this client cannot ask after one",
-                command.ClientOrderId, Venue);
-            return;
-        }
-
-        // The order's own fills, so that anything this node missed is applied with the venue's trade ids instead of
-        // being worked out by subtraction. One extra request, and the difference between a real trade and a
-        // synthesised one is the difference between a report that can be audited and one that cannot.
-        IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(command.MarketKey, report.VenueOrderId, null, null, ct).ConfigureAwait(false);
-
-        Log.LogInformation(
-            "Order status {ClientOrderId}: {Status} filled {Filled}/{Quantity}, {Fills} fill(s) reported",
-            report.ClientOrderId, report.OrderStatus, report.FilledQuantity, report.Quantity, fills.Count);
-
-        // Answering only the log would leave the caller exactly where it was: the point of asking is that the order
-        // this node holds catches up with the one the venue holds.
-        Services.MessageBus.Send(Endpoints.OrderCoordinatorProcess, new QueryOrderAnswer(report, fills));
+        OrderQueryResult result = await GenerateOrderQueryResultAsync(command.MarketKey, command.ClientOrderId, command.VenueOrderId, ct).ConfigureAwait(false);
+        Services.MessageBus.Send(Endpoints.OrderCoordinatorProcess,
+            new QueryOrderAnswer(result.Outcome, result.Report, result.Fills, result.Metadata, result.Detail, command.ClientOrderId));
     }
 
+    /// <summary>
+    /// Returns a typed single-order query result. Existing adapters that implement the legacy report method can
+    /// provide a current Found snapshot. A null response remains Unavailable because absence is not proof of cancel.
+    /// Adapters with a documented definitive not-found response should override this method and return
+    /// AuthoritativelyNotFound; adapters without a query capability return Unsupported.
+    /// </summary>
+    public virtual async Task<OrderQueryResult> GenerateOrderQueryResultAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
+    {
+        MethodInfo? implementation = GetType().GetMethod(nameof(GenerateOrderStatusReportAsync));
+        if (implementation?.DeclaringType == typeof(ExecutionClientBase))
+        {
+            return new OrderQueryResult(OrderQueryOutcome.Unsupported, null, [], new OrderReportMetadata(), "Adapter does not implement single-order queries.");
+        }
+
+        try
+        {
+            OrderStatusReport? report = await GenerateOrderStatusReportAsync(marketKey, clientOrderId, venueOrderId, ct).ConfigureAwait(false);
+            if (report is null)
+            {
+                return new OrderQueryResult(OrderQueryOutcome.Unavailable, null, [], new OrderReportMetadata(),
+                    "Adapter returned no order report; absence is not authoritative.");
+            }
+
+            IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(marketKey, report.VenueOrderId, null, null, ct).ConfigureAwait(false);
+            OrderReportMetadata metadata = report.Metadata ?? new OrderReportMetadata(
+                OrderReportAuthority.Unknown, OrderReportFreshness.Unknown, FillReportCoverage.Unknown, Clock.Timestamp);
+            return new OrderQueryResult(OrderQueryOutcome.Found, report with { Metadata = metadata }, fills, metadata);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            Log.LogWarning(e, "Order status query unavailable for {ClientOrderId} at {Venue}", clientOrderId, Venue);
+            return new OrderQueryResult(OrderQueryOutcome.Unavailable, null, [], new OrderReportMetadata(), e.Message);
+        }
+    }
     public virtual Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct) => Task.FromResult<ExecutionMassStatus?>(null);
 
     public virtual Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct) => Task.FromResult<OrderStatusReport?>(null);

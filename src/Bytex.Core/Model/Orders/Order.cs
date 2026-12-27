@@ -197,6 +197,11 @@ public abstract class Order
 
     public bool IsPending => Status is OrderStatus.PendingUpdate or OrderStatus.PendingCancel;
 
+    /// <summary>Local cancellation intent, independent of the venue-confirmed <see cref="Status"/>.</summary>
+    public bool HasCancelIntent { get; private set; }
+
+    public OrderReconciliationState ReconciliationState { get; private set; } = OrderReconciliationState.Unknown;
+
     public bool IsContingency => Contingency != ContingencyType.None;
 
     public bool IsParentOrder => Contingency == ContingencyType.Oto;
@@ -238,18 +243,43 @@ public abstract class Order
             return;
         }
 
+        bool terminalFill = e is OrderFilled && Status == OrderStatus.Canceled;
         switch (e)
         {
+            case OrderCancelRequested:
+                HasCancelIntent = true;
+                break;
+            case OrderReconciliationStateChanged reconciliation:
+                ReconciliationState = reconciliation.State;
+                break;
+            case OrderStatusReconciled reconciled:
+                if (reconciled.ReportedStatus is not (OrderStatus.Accepted or OrderStatus.Triggered or OrderStatus.PendingUpdate or OrderStatus.PendingCancel or OrderStatus.PartiallyFilled))
+                {
+                    throw new ArgumentException($"Cannot reconcile active venue status {reconciled.ReportedStatus}.", nameof(e));
+                }
+
+                Status = reconciled.ReportedStatus;
+                break;
             case OrderUpdated updated:
                 ApplyUpdated(updated);
                 break;
             case OrderModifyRejected:
             case OrderCancelRejected:
+                if (e is OrderCancelRejected)
+                {
+                    HasCancelIntent = false;
+                }
+
                 if (IsPending)
                 {
                     Status = _previousStatus;
                 }
 
+                break;
+            case OrderFilled f when terminalFill:
+                // A missed execution can arrive after the venue already confirmed cancellation. Book the real trade,
+                // but do not reopen the venue order or imply that its canceled leaves are still active.
+                ApplyFilled(f);
                 break;
             default:
                 Status = NextStatus(e);
@@ -275,13 +305,14 @@ public abstract class Order
             case OrderAccepted:
                 TsAccepted ??= e.EventTime;
                 break;
-            case OrderFilled f:
+            case OrderFilled f when !terminalFill:
                 ApplyFilled(f);
                 break;
         }
 
-        if (IsClosed)
+        if (IsClosed && !terminalFill)
         {
+            HasCancelIntent = false;
             TsClosed = e.EventTime;
         }
 

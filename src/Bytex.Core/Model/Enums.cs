@@ -48,6 +48,13 @@ public enum OrderStatus
     Filled = 14,
 }
 
+public enum OrderReconciliationState
+{
+    Unknown = 0,
+    Reconciled = 1,
+    Unreconciled = 2,
+}
+
 public enum TriggerType
 {
     Default = 0,

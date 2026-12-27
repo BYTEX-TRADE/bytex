@@ -1,0 +1,7 @@
+Backtest ifp-sensitivity-adverse-stop (BACKTESTER-IFP-SENSITIVITY)
+  Period:      2024-01-01T01:00:00.0000000Z -> 2024-01-07T22:00:00.0000000Z
+  Iterations:  166 in 0.016s
+  Orders:      6   Positions: 2 (closed 2, open 0)
+  Win rate:    50.0 %   Winners: 1   Losers: 1   Avg duration: 01:30:00
+  [USDT] start 100,000.00  end 100,975.00  pnl 975.00 (0.97%)  realized 975.00  unrealized 0.00  fees 4.56
+           max drawdown 1,020.31 (1.00%)  sharpe 2.51  sortino 5.97  profit factor 1.96  expectancy 487.50

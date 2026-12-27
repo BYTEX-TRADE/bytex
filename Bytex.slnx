@@ -2,6 +2,11 @@
   <Folder Name="/examples/">
     <Project Path="examples/Bytex.Examples/Bytex.Examples.csproj" />
     <Project Path="examples/Bytex.Examples.Nodes/Bytex.Examples.Nodes.csproj" />
+    <Folder Name="/examples/community/">
+      <Project Path="examples/community/danny-ichimoku-fibonacci-pullback/IFP.csproj" />
+      <Project Path="examples/community/danny-ichimoku-fibonacci-pullback/SyntheticData/IfpSyntheticData.csproj" />
+      <Project Path="examples/community/danny-ichimoku-fibonacci-pullback/ExecutionSensitivity/ExecutionSensitivity.csproj" />
+    </Folder>
   </Folder>
   <Folder Name="/bench/">
     <Project Path="bench/Bytex.Benchmarks/Bytex.Benchmarks.csproj" />
@@ -36,6 +41,7 @@
     <Project Path="tests/Bytex.Data.Tests/Bytex.Data.Tests.csproj" />
     <Project Path="tests/Bytex.Documents.Tests/Bytex.Documents.Tests.csproj" />
     <Project Path="tests/Bytex.Indicators.Tests/Bytex.Indicators.Tests.csproj" />
+    <Project Path="tests/Bytex.IFP.Tests/Bytex.IFP.Tests.csproj" />
     <Project Path="tests/Bytex.Live.Tests/Bytex.Live.Tests.csproj" />
   </Folder>
 </Solution>

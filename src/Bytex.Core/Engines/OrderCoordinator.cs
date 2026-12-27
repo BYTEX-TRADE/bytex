@@ -287,6 +287,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 HandleCancelAll(cancelAll);
                 break;
             case BatchCancelOrders batch:
+                foreach (CancelOrder cancel in batch.Cancels)
+                {
+                    if (_cache.Order(cancel.ClientOrderId) is { IsClosed: false } order)
+                    {
+                        RequestCancelIntent(order);
+                    }
+                }
+
                 Route(batch, (c, ct) => c.BatchCancelOrdersAsync(batch, ct));
                 break;
             case QueryOrder query:
@@ -391,7 +399,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        _cache.UpdateOrderPendingCancelLocal(order);
+        RequestCancelIntent(order);
         Route(command, (c, ct) => c.CancelOrderAsync(command, ct));
     }
 
@@ -403,10 +411,17 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
             }
+            else if (!order.IsClosed)
+            {
+                RequestCancelIntent(order);
+            }
         }
 
         Route(command, (c, ct) => c.CancelAllOrdersAsync(command, ct));
     }
+
+    private void RequestCancelIntent(Order order) => Process(new OrderCancelRequested(order.ModuleHostId, order.StrategyId, order.MarketKey,
+        order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
 
     // ----- Order emulation -----
 
@@ -705,15 +720,153 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 _bus.Send(Endpoints.PortfolioUpdateAccount, accountState);
                 break;
             case QueryOrderAnswer answer:
-                // A strategy asked what became of one order. Whatever the venue said is applied the way a start-up
-                // reconciliation applies it, so an order whose events were lost catches up here instead of waiting
-                // for the next restart - which is the only thing asking was ever going to be good for.
-                ReconcileOrderReport(answer.Report, answer.Fills);
+                ReconcileQueryOrderAnswer(answer);
                 break;
             default:
                 Log.LogError("OrderCoordinator cannot process {MessageType}", message.GetType().Name);
                 break;
         }
+    }
+
+    private void ReconcileQueryOrderAnswer(QueryOrderAnswer answer)
+    {
+        Order? order = answer.RequestedClientOrderId is { } requested ? _cache.Order(requested) : null;
+        if (answer.Report is { } identityReport)
+        {
+            Order? reportClientOrder = identityReport.ClientOrderId is { } reportClientId ? _cache.Order(reportClientId) : null;
+            Order? reportVenueOrder = _cache.OrderForVenueId(identityReport.VenueOrderId);
+            string? identityConflict = null;
+
+            if (answer.RequestedClientOrderId is { } requestedId && identityReport.ClientOrderId is { } reportedId && requestedId != reportedId)
+            {
+                identityConflict = $"Query requested client order {requestedId}, but venue reported {reportedId}.";
+            }
+            else if (reportClientOrder is not null && reportVenueOrder is not null && reportClientOrder.ClientOrderId != reportVenueOrder.ClientOrderId)
+            {
+                identityConflict = $"Venue order {identityReport.VenueOrderId} is indexed to {reportVenueOrder.ClientOrderId}, not {reportClientOrder.ClientOrderId}.";
+            }
+            else if (order is not null && reportClientOrder is not null && order.ClientOrderId != reportClientOrder.ClientOrderId)
+            {
+                identityConflict = $"Query response client order {reportClientOrder.ClientOrderId} does not match local order {order.ClientOrderId}.";
+            }
+            else if (order is not null && reportVenueOrder is not null && order.ClientOrderId != reportVenueOrder.ClientOrderId)
+            {
+                identityConflict = $"Venue order {identityReport.VenueOrderId} is already associated with {reportVenueOrder.ClientOrderId}.";
+            }
+            else if (order?.VenueOrderId is { } localVenueId && localVenueId != identityReport.VenueOrderId)
+            {
+                identityConflict = $"Local order {order.ClientOrderId} is associated with venue order {localVenueId}, not {identityReport.VenueOrderId}.";
+            }
+            else if (order is null)
+            {
+                order = reportClientOrder ?? reportVenueOrder;
+            }
+
+            if (identityConflict is not null)
+            {
+                RecordReconciliationFailure(identityConflict);
+                Log.LogError("Rejected conflicting order query identity: {Reason}", identityConflict);
+                return;
+            }
+        }
+
+        if (answer.Outcome != OrderQueryOutcome.Found || answer.Report is not { } report)
+        {
+            if (order is not null)
+            {
+                MarkOrderReconciliation(order, OrderReconciliationState.Unreconciled, answer.Detail ?? answer.Outcome.ToString());
+            }
+
+            Log.LogWarning("Order query ended as {Outcome} for {Detail}; local venue state remains unresolved", answer.Outcome, answer.Detail);
+            return;
+        }
+
+        if (answer.Metadata.Authority != OrderReportAuthority.Authoritative || answer.Metadata.Freshness != OrderReportFreshness.Fresh)
+        {
+            if (order is not null)
+            {
+                MarkOrderReconciliation(order, OrderReconciliationState.Unreconciled, "Order report lacks authority or freshness metadata.");
+            }
+
+            Log.LogWarning("Order query for {VenueOrderId} has insufficient authority or freshness; local state remains unreconciled", report.VenueOrderId);
+            return;
+        }
+
+        order ??= report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
+        order ??= _cache.OrderForVenueId(report.VenueOrderId);
+        bool terminal = report.OrderStatus is OrderStatus.Canceled or OrderStatus.Expired or OrderStatus.Filled or OrderStatus.Rejected;
+        if (order is null)
+        {
+            if (terminal && answer.Metadata.FillCoverage != FillReportCoverage.Complete)
+            {
+                Log.LogWarning("Terminal report for {VenueOrderId} has incomplete or unknown fill coverage; terminal transition withheld", report.VenueOrderId);
+                return;
+            }
+
+            ReconcileOrderReport(report, answer.Fills);
+            return;
+        }
+
+        // Do not compare a venue event timestamp to local order timestamps: their clocks and meanings differ.
+        // Adapters mark snapshots stale when they can establish that from venue metadata; mismatched venue ids are
+        // always conflicting and are rejected here.
+        if (order.VenueOrderId is { } currentVenueId && currentVenueId != report.VenueOrderId)
+        {
+            MarkOrderReconciliation(order, OrderReconciliationState.Unreconciled, "Venue order id conflicts with local order identity.");
+            Log.LogWarning("Stale or conflicting order report ignored for {ClientOrderId}", order.ClientOrderId);
+            return;
+        }
+
+        // A status snapshot's cumulative quantity cannot replace executions. Apply only venue trade ids, and do not
+        // advance the reported state until the real executions account for the snapshot's cumulative quantity.
+        foreach (FillReport fill in answer.Fills.OrderBy(f => f.EventTime))
+        {
+            if (!order.TradeIds.Contains(fill.TradeId))
+            {
+                ReconciledDifferences++;
+                Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, fill.VenueOrderId, fill.AccountId,
+                    fill.TradeId, fill.VenuePositionId, fill.OrderSide, order.Type, fill.LastQty, fill.LastPx, fill.Commission.Currency, fill.Commission,
+                    fill.LiquiditySide, Guid.NewGuid(), fill.EventTime, Clock.Timestamp, true));
+            }
+        }
+
+        if (_cache.Order(order.ClientOrderId) is not { } reconciled || reconciled.FilledQuantity != report.FilledQuantity)
+        {
+            MarkOrderReconciliation(order, OrderReconciliationState.Unreconciled, "Cumulative reported quantity does not match real execution reports.");
+            Log.LogWarning("Order {ClientOrderId} cumulative fill quantity does not match its execution reports; state remains unreconciled", order.ClientOrderId);
+            return;
+        }
+
+        if (terminal && answer.Metadata.FillCoverage != FillReportCoverage.Complete)
+        {
+            MarkOrderReconciliation(order, OrderReconciliationState.Unreconciled, "Terminal order report has incomplete fill coverage.");
+            Log.LogWarning("Terminal report for {VenueOrderId} has incomplete or unknown fill coverage; terminal transition withheld", report.VenueOrderId);
+            return;
+        }
+
+        if (order.Status == OrderStatus.PendingCancel && report.IsOpen)
+        {
+            Process(new OrderStatusReconciled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                report.VenueOrderId, report.AccountId, report.OrderStatus, Guid.NewGuid(), report.TsLast, Clock.Timestamp));
+            MarkOrderReconciliation(order, OrderReconciliationState.Reconciled, null);
+            return;
+        }
+
+        ReconcileOrderReport(report, []);
+        Order? updated = _cache.Order(order.ClientOrderId);
+        MarkOrderReconciliation(updated ?? order, updated?.Status == report.OrderStatus ? OrderReconciliationState.Reconciled : OrderReconciliationState.Unreconciled,
+            updated?.Status == report.OrderStatus ? null : "Local order status did not reach the reported venue status.");
+    }
+
+    private void MarkOrderReconciliation(Order order, OrderReconciliationState state, string? detail)
+    {
+        if (order.ReconciliationState == state)
+        {
+            return;
+        }
+
+        Process(new OrderReconciliationStateChanged(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, order.AccountId, state, detail, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
     }
 
     private void HandleOrderEvent(OrderEvent e)
@@ -741,8 +894,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         // The venue has answered for this order, so it is no longer the engine's to cancel on its own.
-        _routed.Remove(order.ClientOrderId);
-        if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
+        if (e is not OrderCancelRequested)
+        {
+            _routed.Remove(order.ClientOrderId);
+        }
+        bool cancelOnArrival = e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId);
+        if (cancelOnArrival)
         {
             // The cancel overtook the order it belongs to: the venue refused it because it had nothing under that id
             // yet. The order is still coming, so the cancel is owed to it.
@@ -770,6 +927,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (!ApplyEvent(order, e))
         {
             return;
+        }
+
+        if (e is OrderCancelRejected && !cancelOnArrival)
+        {
+            _cache.ClearOrderPendingCancelLocal(order.ClientOrderId);
+        }
+        else if (e is OrderCancelRejected)
+        {
+            // This rejection says the order id has not arrived yet; preserve intent until the accepted event lets
+            // the engine send the owed cancellation.
+            Process(new OrderCancelRequested(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
         }
 
         _cache.UpdateOrder(order);
@@ -1084,21 +1253,20 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 Guid.NewGuid(), fill.EventTime, Clock.Timestamp, true));
         }
 
-        if (report.FilledQuantity > order.FilledQuantity)
+        if (report.FilledQuantity != order.FilledQuantity)
         {
-            // Fills are missing from the report; synthesise one so quantities match.
-            ReconciledDifferences++;
-            Quantity missing = new(report.FilledQuantity.Value - order.FilledQuantity.Value, report.FilledQuantity.Precision);
-            Price fillPx = report.AvgPx is { } avg ? new Price(avg, order.Price?.Precision ?? _cache.Instrument(order.MarketKey)?.PricePrecision ?? 8) : order.Price ?? report.Price ?? Price.Zero(0);
-            Instrument? instrument = _cache.Instrument(order.MarketKey);
-            Currency currency = instrument?.QuoteCurrency ?? Currencies.USD;
-            Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId,
-                new TradeId($"RECON-{report.VenueOrderId}-{order.FilledQuantity}"), null, order.Side, order.Type, missing, fillPx, currency, Money.Zero(currency), LiquiditySide.None,
-                Guid.NewGuid(), report.TsLast, Clock.Timestamp, true, "Synthesised from order status report"));
+            MarkOrderReconciliation(order, OrderReconciliationState.Unreconciled, "Cumulative reported quantity does not match real executions.");
+            Log.LogWarning("Order {ClientOrderId} cumulative fill quantity {Reported} differs from known executions {Known}; state remains unreconciled",
+                order.ClientOrderId, report.FilledQuantity, order.FilledQuantity);
+            return;
         }
 
         switch (report.OrderStatus)
         {
+            case OrderStatus.Rejected when !order.IsClosed:
+                Process(new OrderRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.AccountId,
+                    report.CancelReason ?? "reported rejected", Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+                break;
             case OrderStatus.Canceled when !order.IsClosed:
                 Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;

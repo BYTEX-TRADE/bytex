@@ -10,6 +10,7 @@ artifacts/
 .vs/
 .vscode/
 .idea/
+.dotnet-cli/
 *.user
 *.suo
 *.swp
