@@ -140,6 +140,8 @@ how a host says what a path means. The protocol is in
 ## Shutdown
 
 `StopAsync` optionally cancels all open orders and/or submits reduce-only
-market orders to flatten positions, waits briefly for acknowledgements, stops
+market orders to flatten positions (putting an active node in `Reducing` first, so
+its strategies cannot replace what was cancelled or reopen what was closed while
+it stops), waits briefly for acknowledgements, stops
 the tradingRuntime, disconnects clients, and drains the loop. `RunAsync(ct)` does all
 of this on cancellation (the CLI maps `Ctrl+C` to it).
