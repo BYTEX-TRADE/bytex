@@ -769,6 +769,39 @@ public sealed class NodeControlTests
     }
 
     [Fact]
+    public async Task A_host_that_connects_after_another_left_reads_its_own_answers_and_not_the_one_left_behind()
+    {
+        // A host that sends a command and goes away - a script that halts or asks for a status and exits - leaves the
+        // answer behind. The next host to connect must not read that answer as its own: the status it reads back after
+        // its halt has to be the one from after its halt.
+        await using Rig rig = await StartAsync();
+        using ManualResetEventSlim gate = new(false);
+
+        // Hold the node's loop, so the first host's answer is built only once it has gone.
+        rig.Node.Loop.Post(() => gate.Wait(_timeout));
+        await using (NodeControlClient first = await NodeControlClient.ConnectAsync(rig.Channel, _timeout))
+        {
+            using CancellationTokenSource firstLimit = new(_timeout);
+            await using IAsyncEnumerator<ControlMessage> firstMessages = first.ReadAsync(firstLimit.Token).GetAsyncEnumerator();
+            await NextAsync(firstMessages, ControlProtocol.Hello);
+            await first.RequestStatusAsync();
+        }
+
+        // The channel serves one host at a time, so this hello means the first host's session is over.
+        await using NodeControlClient second = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = second.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await second.HaltAsync();
+        gate.Set();
+
+        JsonElement status = await NextAsync(messages, ControlProtocol.Status);
+
+        Assert.True(status.GetProperty("halted").GetBoolean(), "the status a host reads after its halt is the one from before it, left behind by an earlier host");
+        Assert.Equal("Halted", status.GetProperty("tradingState").GetString());
+    }
+
+    [Fact]
     public async Task Halt_can_take_the_book_off_the_venue_on_its_way_down()
     {
         // A panic button that left the position open would not be one: the close has to reach the venue although the

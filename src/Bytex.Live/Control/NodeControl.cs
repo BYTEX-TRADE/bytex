@@ -247,7 +247,17 @@ public sealed class NodeControlServer : IAsyncDisposable
     private readonly TradingNode _node;
     private readonly TimeSpan _heartbeat;
     private readonly ILogger _log;
-    private readonly Channel<ControlMessage> _outbox = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(OutboxCapacity) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Channel<Outgoing> _outbox = Channel.CreateBounded<Outgoing>(new BoundedChannelOptions(OutboxCapacity) { FullMode = BoundedChannelFullMode.DropOldest });
+
+    /// <summary>
+    /// A message on its way out, with the connection it answers. An answer is built on the loop some time after its
+    /// command, and the host that asked may have gone by then: its answer is for nobody else, because the next host
+    /// to connect would take it for the answer to a command of its own. Zero is for whoever is connected.
+    /// </summary>
+    private readonly record struct Outgoing(ControlMessage Message, long Connection);
+
+    /// <summary>The connection being served; it changes only between sessions, never during one.</summary>
+    private long _connection;
     private readonly CancellationTokenSource _cts = new();
     private readonly ILoggerFactory _loggerFactory;
     private NodeController? _controller;
@@ -308,7 +318,7 @@ public sealed class NodeControlServer : IAsyncDisposable
 
     private void Relay(string kind, object message)
     {
-        _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Event, new { channel = kind, data = EventPayload(message) }, _node.TradingRuntime.Clock.Timestamp.Value));
+        _outbox.Writer.TryWrite(new(ControlMessage.Of(ControlProtocol.Event, new { channel = kind, data = EventPayload(message) }, _node.TradingRuntime.Clock.Timestamp.Value), 0));
     }
 
     internal static object EventPayload(object message) => message switch
@@ -560,6 +570,7 @@ public sealed class NodeControlServer : IAsyncDisposable
         // Stop reading immediately at shutdown but give the single writer a bounded
         // chance to finish the final reply before closing this connection.
         using CancellationTokenSource session = new();
+        long connection = Interlocked.Increment(ref _connection);
         StreamWriter writer = new(stream, new UTF8Encoding(false)) { AutoFlush = true };
         StreamReader reader = new(stream, Encoding.UTF8);
         await writer.WriteLineAsync(ControlMessage.Of(ControlProtocol.Hello, new { version = ControlProtocol.Version, pid = System.Environment.ProcessId, moduleHostId = _node.ModuleHostId.Value, environment = _node.TradingRuntime.Environment.ToString() }, Now()).ToLine()).ConfigureAwait(false);
@@ -581,8 +592,10 @@ public sealed class NodeControlServer : IAsyncDisposable
                 }
 
                 if (!await next.ConfigureAwait(false)) { break; }
-                while (_outbox.Reader.TryRead(out ControlMessage? message))
+                while (_outbox.Reader.TryRead(out Outgoing outgoing))
                 {
+                    if (outgoing.Connection != 0 && outgoing.Connection != connection) { continue; }
+                    ControlMessage message = outgoing.Message;
                     if (sentBye && message.Type == ControlProtocol.Bye) { continue; }
                     await writer.WriteLineAsync(message.ToLine().AsMemory(), session.Token).ConfigureAwait(false);
                     sentBye |= message.Type == ControlProtocol.Bye;
@@ -781,7 +794,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                     bool cancel = Flag(command.Payload, "cancelOrders");
                     bool close = Flag(command.Payload, "closePositions");
                     _log.LogWarning("Control channel: stop requested (cancel={Cancel}, close={Close})", cancel, close);
-                    _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "stop requested" }, Now()));
+                    _outbox.Writer.TryWrite(new(ControlMessage.Of(ControlProtocol.Bye, new { reason = "stop requested" }, Now()), 0));
                     StopRequested?.Invoke(cancel, close);
                     break;
                 }
@@ -801,6 +814,7 @@ public sealed class NodeControlServer : IAsyncDisposable
     /// </summary>
     private void SendFromLoop(string type, Func<object> payload)
     {
+        long connection = Interlocked.Read(ref _connection);
         try
         {
             _node.Loop.Post(() =>
@@ -818,7 +832,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                     body = new { error = e.Message };
                 }
 
-                _outbox.Writer.TryWrite(ControlMessage.Of(type, body, Now()));
+                _outbox.Writer.TryWrite(new(ControlMessage.Of(type, body, Now()), connection));
             });
         }
         catch (ChannelClosedException)
@@ -844,6 +858,7 @@ public sealed class NodeControlServer : IAsyncDisposable
     /// </summary>
     private void Answer(Func<Task<ControllerOutcome>> work, string what)
     {
+        long connection = Interlocked.Read(ref _connection);
         _ = Task.Run(async () =>
         {
             ControllerOutcome outcome;
@@ -859,7 +874,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                 outcome = ControllerOutcome.No(e.Message, []);
             }
 
-            _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(outcome), Now()));
+            _outbox.Writer.TryWrite(new(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(outcome), Now()), connection));
         });
     }
 
@@ -909,7 +924,7 @@ public sealed class NodeControlServer : IAsyncDisposable
         try
         {
             _cts.Cancel();
-            _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "node stopped" }, Now()));
+            _outbox.Writer.TryWrite(new(ControlMessage.Of(ControlProtocol.Bye, new { reason = "node stopped" }, Now()), 0));
             _outbox.Writer.TryComplete();
             if (_loop is not null) { await _loop.ConfigureAwait(false); }
         }
