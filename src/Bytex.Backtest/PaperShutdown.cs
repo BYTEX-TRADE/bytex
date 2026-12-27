@@ -31,8 +31,12 @@ internal static class PaperShutdown
         UnixNanos now = runtime.Clock.Timestamp;
         if (cancelOrders)
         {
+            // An order worked by a schedule never reaches the venue and stays Initialized while its slices go out, so
+            // it is neither open nor emulated: left uncancelled, its next slice reopens what the close just flattened.
             foreach (MarketKey marketKey in runtime.Cache.OrdersOpen(strategyId: owner)
-                .Concat(runtime.Cache.OrdersEmulated(strategyId: owner)).Select(o => o.MarketKey).Distinct().ToList())
+                .Concat(runtime.Cache.OrdersEmulated(strategyId: owner))
+                .Concat(runtime.Cache.Orders(strategyId: owner).Where(o => o.IsActiveLocal))
+                .Select(o => o.MarketKey).Distinct().ToList())
             {
                 runtime.MessageBus.Send(Endpoints.OrderPolicyExecute,
                     new CancelAllOrders(moduleHostId, owner, marketKey, null, null, Guid.NewGuid(), now));
