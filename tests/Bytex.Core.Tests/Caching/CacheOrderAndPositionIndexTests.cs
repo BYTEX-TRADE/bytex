@@ -170,6 +170,31 @@ public class CacheOrderAndPositionIndexTests
     }
 
     [Fact]
+    public void A_late_fill_on_a_replaced_leg_keeps_the_replacement_as_the_venue_order_id()
+    {
+        // An amend-by-replace venue answers a modify with a new venue order. A trade the old leg made just before it was
+        // cancelled can be reported after that amend: the fill is the order's, but the old leg is gone.
+        Cache cache = new();
+        LimitOrder order = Track(cache, TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "2", "100.00"), Submitted, Accepted);
+        foreach (OrderEvent e in new OrderEvent[]
+        {
+            TestEvents.PendingUpdate(order),
+            TestEvents.Updated(order, "2", "99.00") with { VenueOrderId = new VenueOrderId("V-O-1-R") },
+        })
+        {
+            order.Apply(e);
+            cache.UpdateOrder(order);
+        }
+
+        order.Apply(TestEvents.Filled(order, "T-OLD", "1", "100.00") with { VenueOrderId = new VenueOrderId("V-O-1") });
+        cache.UpdateOrder(order);
+
+        Assert.Equal(new VenueOrderId("V-O-1-R"), cache.VenueOrderIdFor(order.ClientOrderId));
+        Assert.Equal([new VenueOrderId("V-O-1"), new VenueOrderId("V-O-1-R")], order.VenueOrderIds);
+        Assert.Same(order, cache.OrderForVenueId(new VenueOrderId("V-O-1")));
+    }
+
+    [Fact]
     public void Adding_the_same_client_order_id_twice_is_an_error()
     {
         Cache cache = new();
