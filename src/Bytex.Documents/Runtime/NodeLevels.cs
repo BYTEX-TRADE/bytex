@@ -127,13 +127,17 @@ public sealed class NodeLevels
         _order.Clear();
     }
 
-    /// <summary>Hands the event to every level; each ignores what is not its own order.</summary>
-    public void OnOrderEvent(OrderEvent e)
+    /// <summary>
+    /// Hands the event to every level; each ignores what is not its own order. The cache is what tells a tracker
+    /// that the venue has finished with an order it filled in full, and which instruction a worked order's pieces
+    /// belong to, so a node that has one passes it on - see <see cref="TrackedOrder.OnOrderEvent(OrderEvent, ICache?)"/>.
+    /// </summary>
+    public void OnOrderEvent(OrderEvent e, ICache? cache = null)
     {
         foreach (NodeLevel level in All)
         {
-            level.Entry.OnOrderEvent(e);
-            level.Exit.OnOrderEvent(e);
+            level.Entry.OnOrderEvent(e, cache);
+            level.Exit.OnOrderEvent(e, cache);
         }
     }
 

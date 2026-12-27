@@ -951,7 +951,7 @@ internal static class ActionNodes
         {
         }
 
-        public void OnOrderEvent(OrderEvent e) => _levels.OnOrderEvent(e);
+        public void OnOrderEvent(OrderEvent e) => _levels.OnOrderEvent(e, Services.Cache);
 
         public void OnPhaseEntered() => _refused = null;
 
