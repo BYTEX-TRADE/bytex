@@ -52,7 +52,19 @@ public sealed record TradingNodeConfig
 
     public bool ReconcileOnStart { get; init; } = true;
 
-    public TimeSpan ReconciliationLookback { get; init; } = TimeSpan.FromDays(1);
+    public TimeSpan ReconciliationLookback { get; init; } = DefaultReconciliationLookback;
+
+    private static readonly TimeSpan DefaultReconciliationLookback = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// How far back the check at start-up looks. The node's own <see cref="ReconciliationLookback"/> wins; left at its
+    /// default, the order coordinator's <see cref="OrderCoordinatorConfig.ReconciliationLookback"/> is the one a
+    /// configuration said, and nothing else reads it.
+    /// </summary>
+    internal TimeSpan EffectiveReconciliationLookback =>
+        ReconciliationLookback == DefaultReconciliationLookback && TradingRuntime?.OrderCoordinator is { } coordinator
+            ? coordinator.ReconciliationLookback
+            : ReconciliationLookback;
 
     /// <summary>
     /// How often the node checks itself against its venues while it runs. Zero, the default, leaves it to the check at
@@ -782,7 +794,7 @@ public sealed class TradingNode : IAsyncDisposable
         UnixNanos now = _clock.Timestamp;
         UnixNanos since = _unverifiedFrom ?? (_reconciledTo is { } last && _config.ReconciliationInterval > TimeSpan.Zero
             ? last - _config.ReconciliationInterval
-            : now - _config.ReconciliationLookback);
+            : now - _config.EffectiveReconciliationLookback);
         _unverifiedFrom = since;
         bool complete = true;
         bool periodic = _running;
