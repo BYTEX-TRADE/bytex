@@ -176,6 +176,7 @@ public class DocumentInputTests
     [InlineData("level.prevBar", "{\"back\": 4}", 5)]
     [InlineData("ind.keltner", "{\"atrPeriod\": 36}", 37)]
     [InlineData("ind.macd", "{\"signal\": 33}", 34)]
+    [InlineData("ind.stochrsi", "{\"rsiPeriod\": 6, \"stochPeriod\": 8}", 14)]
     [InlineData("ind.stoch", "{\"k\": 6, \"d\": 8}", 14)]
     public void Runtime_and_preflight_share_the_actual_lookback(string type, string json, int bars)
     {
