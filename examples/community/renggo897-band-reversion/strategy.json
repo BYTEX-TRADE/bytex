@@ -2,9 +2,9 @@
   "schemaVersion": "2.0",
   "id": "bollinger-band-reversion",
   "name": "Bollinger band reversion",
-  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BITGET/BTCUSDT" } ],
   "candleSeriesDefinitions": [
-    { "ref": "main", "instrument": "primary", "step": 5, "aggregation": "minute", "priceType": "last", "source": "computed" }
+    { "ref": "main", "instrument": "primary", "step": 5, "aggregation": "minute", "priceType": "last", "source": "provider" }
   ],
   "parameters": [
     { "name": "period", "type": "int", "value": "20", "min": "5", "max": "200" },
