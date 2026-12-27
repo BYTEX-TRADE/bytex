@@ -10,7 +10,7 @@
     {
       "providerId": "bytex.document",
       "name": "Squeeze-and-trend release",
-      "payload": { "documentPath": "./examples/community/rossini-opus-squeeze-trend/strategy.json", "strategyId": "SqueezeTrend-001" }
+      "payload": { "documentPath": "./examples/community/rossini193888-squeeze-trend/strategy.json", "strategyId": "SqueezeTrend-001" }
     }
   ],
   "outputDirectory": "./reports"
