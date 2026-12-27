@@ -213,6 +213,12 @@ internal static class RiskNodes
 
         private void CoverResidual(Position position)
         {
+            // The amendment just sent can fill at once and close the position, which leaves nothing to cover.
+            if (!position.IsOpen)
+            {
+                return;
+            }
+
             OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             if (_stopOrder is { } stopId && Services.Cache.Order(stopId)?.Status == OrderStatus.Filled)
             {
@@ -624,7 +630,7 @@ internal static class RiskNodes
                     _targetOrder = null;
                 }
             }
-            else if (_target is { } placed && _targetOrder is null)
+            else if (_target is { } placed && _targetOrder is null && position.IsOpen)
             {
                 OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
                 LimitOrder target = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, instrument.MakePrice(placed), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
