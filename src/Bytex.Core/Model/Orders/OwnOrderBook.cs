@@ -30,6 +30,7 @@ namespace Bytex.Core.Model.Orders;
 public sealed class OwnOrderBook
 {
     private readonly Dictionary<ClientOrderId, Entry> _entries = new();
+    private long _nextSequence;
 
     /// <summary>What was ahead of an order when it joined the queue at its price, and what is left of it.</summary>
     private sealed class Entry
@@ -45,6 +46,9 @@ public sealed class OwnOrderBook
         public decimal Ahead { get; set; }
 
         public required UnixNanos Joined { get; init; }
+
+        /// <summary>Arrival order among joins, for orders that joined at the same instant.</summary>
+        public required long Sequence { get; init; }
     }
 
     /// <summary>How many orders are being tracked.</summary>
@@ -66,6 +70,7 @@ public sealed class OwnOrderBook
             AheadAtJoin = ahead,
             Ahead = ahead,
             Joined = now,
+            Sequence = _nextSequence++,
         };
     }
 
@@ -188,7 +193,11 @@ public sealed class OwnOrderBook
             }
 
             // Whoever was there first is in front: less size ahead, or the same size ahead and an earlier arrival.
-            if (other.Ahead < mine.Ahead || (other.Ahead == mine.Ahead && other.Joined.Value < mine.Joined.Value))
+            // Orders accepted at the same instant - a backtest stamps a whole bar of events with one timestamp -
+            // are told apart by the order they joined in, or every one of them would rank first.
+            if (other.Ahead < mine.Ahead
+                || (other.Ahead == mine.Ahead && other.Joined.Value < mine.Joined.Value)
+                || (other.Ahead == mine.Ahead && other.Joined.Value == mine.Joined.Value && other.Sequence < mine.Sequence))
             {
                 position++;
             }

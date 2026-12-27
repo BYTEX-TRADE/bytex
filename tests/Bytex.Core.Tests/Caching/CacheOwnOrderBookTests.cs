@@ -213,6 +213,26 @@ public class CacheOwnOrderBookTests
         Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
     }
 
+    [Fact]
+    public void Orders_that_joined_at_the_same_instant_are_ranked_in_arrival_order()
+    {
+        // Every event in this fixture carries the same timestamp, as a backtest bar does: the three orders
+        // joined one after another at one price with the same size ahead of each, so arrival order is the
+        // only thing that ranks them - and no two of them stand first.
+        Cache cache = WithBook();
+
+        LimitOrder first = Resting(cache, "O-1", OrderSide.Buy, 49_000m);
+        LimitOrder second = Resting(cache, "O-2", OrderSide.Buy, 49_000m);
+        LimitOrder third = Resting(cache, "O-3", OrderSide.Buy, 49_000m);
+
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(first.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(second.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(third.ClientOrderId));
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(first.ClientOrderId));
+        Assert.Equal(2, cache.OwnOrders.QueuePosition(second.ClientOrderId));
+        Assert.Equal(3, cache.OwnOrders.QueuePosition(third.ClientOrderId));
+    }
+
     private static OrderBook Applied(Cache cache, params (OrderSide Side, decimal Price, decimal Size, ulong Id)[] rows)
     {
         OrderBook book = cache.GetOrCreateOrderBook(Btc.Id, BookType.L2);
