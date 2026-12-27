@@ -1,0 +1,403 @@
+{
+  "schemaVersion": "2.0",
+  "id": "L1AN929-keltner-adx-pullback",
+  "name": "Keltner-ADX Trend Pullback",
+  "description": "Trades structured pullbacks in confirmed uptrends on OKX BTC-USDT 1h bars: requires EMA(21) > EMA(55) and ADX(14) > 22, enters long when close reclaims the Keltner Channel middle band with RSI(14) below 65, sizes by 1% account risk against the Keltner lower band + ATR buffer, targets 2.5R, and trails stop to breakeven after 1R.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend",
+      "pullback",
+      "keltner",
+      "adx",
+      "risk-managed",
+      "community"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/OKX/BTC-USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fastEma",
+      "type": "int",
+      "label": "Fast trend EMA",
+      "value": "21",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "slowEma",
+      "type": "int",
+      "label": "Slow trend EMA",
+      "value": "55",
+      "min": "20",
+      "max": "300",
+      "step": "1"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX trend strength",
+      "value": "22",
+      "min": "10",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "kcPeriod",
+      "type": "int",
+      "label": "Keltner Channel EMA period",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "kcMult",
+      "type": "decimal",
+      "label": "Keltner Channel ATR multiplier",
+      "value": "1.8",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "Maximum RSI at entry",
+      "value": "65",
+      "min": "45",
+      "max": "85",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrBuffer",
+      "type": "decimal",
+      "label": "Stop buffer below Keltner lower (ATR)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Take-profit target (R-multiple)",
+      "value": "2.5",
+      "min": "1",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "kcPeriod"
+        },
+        "k": {
+          "$param": "kcMult"
+        },
+        "atrPeriod": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "uptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "strongTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "reclaimMid",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "rsiOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrBuffer"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 72
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "strongTrend:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimMid:value"
+    },
+    {
+      "from": "kc:middle",
+      "to": "reclaimMid:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "strongTrend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "reclaimMid:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "kc:lower",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "kc:lower",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "uptrend",
+        "strongTrend",
+        "reclaimMid",
+        "rsiOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
