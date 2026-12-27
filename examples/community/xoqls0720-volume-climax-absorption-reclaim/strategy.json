@@ -1,0 +1,513 @@
+{
+  "schemaVersion": "2.0",
+  "id": "xoqls0720-volume-climax-absorption-reclaim",
+  "name": "Volume-climax absorption reclaim",
+  "description": "Buys a capitulation flush only after sellers are absorbed. The flush bar must print a new 20-bar low while the close is at least two standard deviations below its 50-bar mean and the volume-weighted money flow index is at or below 25. That flush arms the setup; the entry waits for a later bar to close back above the previous bar's high. Entries are skipped in strong trends (ADX above 35). The position is protected by a stop half an ATR below the previous bar's low, a profit target at 2R, a breakeven trail after 1R, a 240-bar time stop, a cooldown after losing trades and a 3% daily loss limit.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "volume",
+      "capitulation",
+      "community"
+    ],
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "Money flow index period",
+      "value": "14",
+      "min": "3",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "mfiCap",
+      "type": "decimal",
+      "label": "Maximum MFI on the flush bar",
+      "value": "25",
+      "min": "5",
+      "max": "45",
+      "step": "1"
+    },
+    {
+      "name": "zPeriod",
+      "type": "int",
+      "label": "Z-score period",
+      "value": "50",
+      "min": "10",
+      "max": "300",
+      "step": "1"
+    },
+    {
+      "name": "zStretch",
+      "type": "decimal",
+      "label": "Stretch threshold (std devs, negative)",
+      "value": "-2",
+      "min": "-4",
+      "max": "-1",
+      "step": "0.1"
+    },
+    {
+      "name": "lowLookback",
+      "type": "int",
+      "label": "New-low lookback (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "adxCap",
+      "type": "decimal",
+      "label": "Maximum ADX for entry",
+      "value": "35",
+      "min": "15",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "stopBufferAtr",
+      "type": "decimal",
+      "label": "Stop buffer below flush low (ATR)",
+      "value": "0.5",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "30",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss limit (% of balance)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "240",
+      "min": "10",
+      "max": "2000",
+      "step": "10"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "lows",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lowLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "newLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "z",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "stretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zStretch"
+        }
+      }
+    },
+    {
+      "id": "mean",
+      "type": "ind.sma",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      }
+    },
+    {
+      "id": "absorbed",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "notTrending",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "guarded",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      }
+    },
+    {
+      "id": "washedOut",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "mfiCap"
+        }
+      }
+    },
+    {
+      "id": "flush",
+      "type": "cond.all"
+    },
+    {
+      "id": "armed",
+      "type": "flow.latch",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "lows:bars"
+    },
+    {
+      "from": "bars:low",
+      "to": "newLow:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "z:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mean:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "absorbed:value"
+    },
+    {
+      "from": "prev:high",
+      "to": "absorbed:reference"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "notTrending:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "setup:out",
+      "to": "guarded:a"
+    },
+    {
+      "from": "notTrending:out",
+      "to": "guarded:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "guarded:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "guarded:d"
+    },
+    {
+      "from": "guarded:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "prev:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "prev:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "mean:value",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "mfi:value",
+      "to": "washedOut:a"
+    },
+    {
+      "from": "lows:low",
+      "to": "newLow:b"
+    },
+    {
+      "from": "z:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "washedOut:out",
+      "to": "flush:a"
+    },
+    {
+      "from": "newLow:out",
+      "to": "flush:b"
+    },
+    {
+      "from": "stretched:out",
+      "to": "flush:c"
+    },
+    {
+      "from": "flush:out",
+      "to": "armed:set"
+    },
+    {
+      "from": "armed:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "absorbed:out",
+      "to": "setup:b"
+    }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for flush",
+      "nodes": [
+        "absorbed",
+        "setup",
+        "notTrending",
+        "guarded",
+        "entry",
+        "flush",
+        "armed"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "scan",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "scan",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
