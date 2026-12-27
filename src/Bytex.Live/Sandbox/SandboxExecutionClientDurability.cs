@@ -59,7 +59,9 @@ public sealed partial class SandboxExecutionClient
     }
     private void RestoreCheckpoint()
     {
-        if (_durable == null) { return; }
+        // A start that failed after this venue connected leaves the restored state in the cache and the venue, and a
+        // retry connects again. Reading the checkpoint a second time would take that state for a foreign one.
+        if (_durable == null || _restoredCheckpoint) { return; }
         var instruments = Services.Cache.Instruments(Venue).OrderBy(instrument => instrument.Id.Value, StringComparer.Ordinal).Select(instrument => new
         {
             kind = instrument.GetType().Name, instrument.Id, instrument.RawSymbol, instrument.AssetClass, instrument.InstrumentClass,
