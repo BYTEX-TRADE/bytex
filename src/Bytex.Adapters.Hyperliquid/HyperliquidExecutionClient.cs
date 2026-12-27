@@ -759,10 +759,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        ct.ThrowIfCancellationRequested();
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, vid, Clock.Timestamp);
+        HyperliquidOrderWire? wire;
         try
         {
-            HyperliquidOrderWire? wire = await WireAsync(
+            wire = await WireAsync(
                 order,
                 instrument,
                 new Quantity(remaining, Math.Max(total.Precision, order.FilledQuantity.Precision)),
@@ -778,20 +780,29 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
             JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
             CheckStatus(response);
-            GenerateOrderUpdated(
-                strategyId,
-                command.MarketKey,
-                command.ClientOrderId,
-                vid,
-                total,
-                wire.TriggerIsMarket ? null : instrument.MakePrice(decimal.Parse(wire.Price, CultureInfo.InvariantCulture)),
-                wire.TriggerPrice is { } trigger ? instrument.MakePrice(decimal.Parse(trigger, CultureInfo.InvariantCulture)) : null,
-                Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
+            return;
         }
+
+        Order current = Services.Cache.Order(command.ClientOrderId) ?? order;
+        if (current.IsClosed)
+        {
+            return;
+        }
+
+        Quantity updatedQuantity = total.Value >= current.FilledQuantity.Value ? total : current.Quantity;
+        GenerateOrderUpdated(
+            strategyId,
+            command.MarketKey,
+            command.ClientOrderId,
+            vid,
+            updatedQuantity,
+            wire.TriggerIsMarket ? null : instrument.MakePrice(decimal.Parse(wire.Price, CultureInfo.InvariantCulture)),
+            wire.TriggerPrice is { } trigger ? instrument.MakePrice(decimal.Parse(trigger, CultureInfo.InvariantCulture)) : null,
+            Clock.Timestamp);
     }
 
     /// <summary>The exchange can acknowledge transport while refusing one or more actions.</summary>
