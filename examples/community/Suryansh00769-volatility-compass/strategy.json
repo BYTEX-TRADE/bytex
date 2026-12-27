@@ -121,8 +121,8 @@
       "params": {
         "sizing": {
           "mode": "riskPercent",
-          "value": "0.3",
-          "maxPercentOfBalance": "15"
+          "value": "0.25",
+          "maxPercentOfBalance": "20"
         }
       }
     },

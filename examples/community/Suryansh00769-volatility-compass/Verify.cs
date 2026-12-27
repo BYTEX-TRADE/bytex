@@ -11,8 +11,10 @@ var (suffix, expectedBars, file) = args switch
 {
     [] => ("", 8766, "result.json"),
     ["--holdout"] => ("-holdout", 2004, "holdout-result.json"),
+    ["--check"] => ("-check", 731, "check-result.json"),
+    ["--audit"] => ("-audit", 4365, "audit-result.json"),
     ["--early"] => ("-early", 4026, "early-result.json"),
-    _ => throw new ArgumentException("Expected no arguments, --holdout or --early."),
+    _ => throw new ArgumentException("Expected no arguments, --holdout, --audit, --check or --early."),
 };
 string submitted = "examples/community/Suryansh00769-volatility-compass/" + file;
 var result = ReadReport($"reports/community-volatility-compass{suffix}/result.json");
@@ -22,6 +24,8 @@ var fills = result["fills"]!.AsArray();
 int next = 0, setups = 0, eligible = 0;
 decimal cash = 10000m, fees = 0m, atr = 0m;
 
+// Fixed-fill stress scenario: 20 bps fees plus 5 bps adverse execution per side.
+decimal stressedCash = cash;
 void CheckFill(int index, string side, decimal price, decimal quantity)
 {
     decimal fee = decimal.Round(price * quantity * 0.001m, 8);
@@ -36,6 +40,8 @@ void CheckFill(int index, string side, decimal price, decimal quantity)
     }
 
     cash += (side == "buy" ? -price : price) * quantity - fee;
+    decimal stressedPrice = price * (side == "buy" ? 1.0005m : 0.9995m);
+    stressedCash += (side == "buy" ? -1.002m : 0.998m) * stressedPrice * quantity;
     fees += fee;
     next++;
 }
@@ -84,7 +90,7 @@ for (int i = 0; i < bars.Count; i++)
     else if (signal && i >= eligible)
     {
         floor = stop = priorLow;
-        decimal size = Math.Min(cash * 0.003m / (high - floor), cash * 0.15m / high);
+        decimal size = Math.Min(cash * 0.0025m / (high - floor), cash * 0.20m / high);
         quantity = decimal.Floor(size * 1_000_000m) / 1_000_000m;
         entry = decimal.Round((high + close) / 2m, 2);
         CheckFill(i, "buy", entry, quantity);
@@ -105,6 +111,8 @@ if (!JsonNode.DeepEquals(ReadReport(submitted), result))
 }
 
 Console.WriteLine($"Found {setups} setups and matched {next} fills, {fees} USDT fees and {cash} USDT ending cash. Reports agree.");
+
+Console.WriteLine($"Stressed net P&L at recorded sizes: {stressedCash - 10000m:F2} USDT.");
 
 static JsonObject ReadReport(string path)
 {

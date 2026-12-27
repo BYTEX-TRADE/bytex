@@ -18,8 +18,10 @@ var (suffix, year, monthStart, monthCount, expectedBars, expectedDigest) = args 
 {
     [] => ("", 2022, 1, 48, 8766, "8F0C8D0AAA3C8880DCF60F1ABBC26D9F6E0132F49DDF7C9DE0182D021F3BA6FC"),
     ["--holdout"] => ("-holdout", 2026, 1, 11, 2004, "37282F62750A2F176FF9F58B741B19FAE23B37E6FAB2F6AC90D8B0657B20BDFB"),
+    ["--check"] => ("-check", 2017, 9, 4, 731, "48ACE208F3CB7B65D6F3FA998214511EBD771B451366365D7DD6C6E8A134590B"),
+    ["--audit"] => ("-audit", 2018, 1, 24, 4365, "826568D5150A48D6DEBB8DB75B7A417409820F43C55C468C988CF2CB60C01997"),
     ["--early"] => ("-early", 2020, 3, 22, 4026, "0884210174E2477E3F78E4556F82E5ABD8BF29F535F59EAD47471CE41958539C"),
-    _ => throw new ArgumentException("Expected no arguments, --holdout or --early."),
+    _ => throw new ArgumentException("Expected no arguments, --holdout, --audit, --check or --early."),
 };
 string catalog = "./catalog-volatility-compass" + suffix;
 DateTime firstMonth = new(year, monthStart, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -59,6 +61,13 @@ for (int month = 0; month < monthCount; month++)
         if (archiveMonth.Year >= 2025)
         {
             open /= 1000;
+        }
+
+        // Keep real timestamps through gaps in the two oldest archives.
+        // The full digest below checks their exact locations. Never fabricate missing candles.
+        if ((suffix == "-audit" || suffix == "-check") && open > expectedOpen && (open - expectedOpen) % 14400000 == 0)
+        {
+            expectedOpen = open;
         }
 
         if (open != expectedOpen)
