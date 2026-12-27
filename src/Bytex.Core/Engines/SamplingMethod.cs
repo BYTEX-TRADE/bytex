@@ -14,7 +14,8 @@ public sealed class BarBuilder
 {
     private readonly CandleSeries _candleSeries;
     private readonly byte _pricePrecision;
-    private readonly byte _sizePrecision;
+    private byte _inputPricePrecision;
+    private byte _sizePrecision;
     private decimal? _open;
     private decimal _high;
     private decimal _low;
@@ -53,10 +54,22 @@ public sealed class BarBuilder
 
     public UnixNanos TsLast { get; private set; }
 
-    public void Update(Price price, Quantity size, UnixNanos eventTime) => Update(price, size.Value, eventTime);
+    public void Update(Price price, Quantity size, UnixNanos eventTime)
+    {
+        ObserveSizePrecision(size.Precision);
+        Update(price, size.Value, eventTime);
+    }
+
+    /// <summary>
+    /// Widens the output size precision to a size that is finer than the instrument's precision at construction, for
+    /// callers that add the size in portions (a venue can move to a finer lot while the aggregator runs).
+    /// </summary>
+    internal void ObserveSizePrecision(byte precision) => _sizePrecision = Math.Max(_sizePrecision, precision);
 
     internal void Update(Price price, decimal size, UnixNanos eventTime)
     {
+        // A venue can move to a finer tick while the aggregator runs; a price on the finer grid must not be rounded back.
+        _inputPricePrecision = Math.Max(_inputPricePrecision, price.Precision);
         decimal p = price.Value;
         if (_open is null)
         {
@@ -83,10 +96,17 @@ public sealed class BarBuilder
         TsLast = eventTime;
     }
 
-    public void UpdateBar(Bar bar) => UpdateBar(bar, bar.Volume.Value);
+    public void UpdateBar(Bar bar)
+    {
+        ObserveSizePrecision(bar.Volume.Precision);
+        UpdateBar(bar, bar.Volume.Value);
+    }
 
     internal void UpdateBar(Bar bar, decimal volume)
     {
+        _inputPricePrecision = Math.Max(
+            _inputPricePrecision,
+            Math.Max(Math.Max(bar.Open.Precision, bar.High.Precision), Math.Max(bar.Low.Precision, bar.Close.Precision)));
         if (_open is null)
         {
             _open = bar.Open.Value;
@@ -117,8 +137,14 @@ public sealed class BarBuilder
 
     private Price OutputPrice(decimal value)
     {
+        // A mid price carries one extra digit, so mid bars widen only as far as their values need. Every other price is
+        // kept at the finest precision it arrived with.
         byte precision = _pricePrecision;
-        if (_candleSeries.Spec.PriceType == PriceType.Mid)
+        if (_candleSeries.Spec.PriceType != PriceType.Mid)
+        {
+            precision = Math.Max(precision, _inputPricePrecision);
+        }
+        else
         {
             while (precision < Price.MaxPrecision && decimal.Round(value, precision) != value)
             {
@@ -223,8 +249,10 @@ public abstract class BarAggregator
         }
     }
 
-    internal void Split(Price price, decimal size, UnixNanos time, Bar? source, decimal unit, ref decimal progress)
+    internal void Split(Price price, Quantity quantity, UnixNanos time, Bar? source, decimal unit, ref decimal progress)
     {
+        Builder.ObserveSizePrecision(quantity.Precision);
+        decimal size = quantity.Value;
         // Keep split portions as decimals until the complete bar is rounded by the builder.
         decimal remaining = size * unit;
         if (unit == 0m)
@@ -319,10 +347,10 @@ public sealed class VolumeBarAggregator : BarAggregator
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
-        Split(price, size.Value, eventTime, null, 1m, ref _cumulative);
+        Split(price, size, eventTime, null, 1m, ref _cumulative);
 
     internal override void HandleBarCore(Bar bar) =>
-        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, 1m, ref _cumulative);
+        Split(bar.Close, bar.Volume, bar.EventTime, bar, 1m, ref _cumulative);
 }
 
 public sealed class ValueBarAggregator : BarAggregator
@@ -336,10 +364,10 @@ public sealed class ValueBarAggregator : BarAggregator
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
-        Split(price, size.Value, eventTime, null, Math.Abs(price.Value), ref _cumulative);
+        Split(price, size, eventTime, null, Math.Abs(price.Value), ref _cumulative);
 
     internal override void HandleBarCore(Bar bar) =>
-        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, Math.Abs(bar.Close.Value), ref _cumulative);
+        Split(bar.Close, bar.Volume, bar.EventTime, bar, Math.Abs(bar.Close.Value), ref _cumulative);
 }
 
 /// <summary>
