@@ -6,6 +6,10 @@ from decimal import Decimal as D
 from pathlib import Path
 
 
+if not __debug__:
+    raise RuntimeError("Enable assertions")
+
+
 def read(path):
     return json.loads(Path(path).read_text(), parse_float=D)
 

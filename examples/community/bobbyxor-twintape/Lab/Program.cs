@@ -129,7 +129,7 @@ public static class Experiment
     }
 
     public static (Tape Strategy, BacktestResult Result) Execute(string scenario, bool guard, IEnumerable<Bar> bars,
-        int expected, bool reverse = false, HashSet<long>? mask = null)
+        int expected, bool reverse = false, HashSet<long>? mask = null, LatencyModel? latency = null)
     {
         using var logs = LoggerFactory.Create(_ => { });
         using var engine = new BacktestEngine(new BacktestEngineConfig(), logs);
@@ -140,6 +140,7 @@ public static class Experiment
             {
                 Venue = instrument.Id.Venue,
                 AccountType = AccountType.Cash,
+                LatencyModel = latency,
                 StartingBalances = [new Money(5000m, Currencies.USDT)]
             });
         }

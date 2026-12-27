@@ -25,8 +25,8 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
 {
     private Bar? reference;
     private long last;
-    private long entry;
-    private decimal entryClose;
+    private bool unwindPending;
+    public int RejectedTimestamps { get; private set; }
 
     protected virtual bool Veto(long second, string health) => Config.Guard && health != "confirmed";
     private string? anomaly;
@@ -79,6 +79,13 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
             return;
         }
 
+        // Never let a future or off-grid timestamp advance the decision watermark.
+        if (bar.EventTime > bar.CreatedTime || bar.EventTime.Value % 60_000_000_000L != 0)
+        {
+            RejectedTimestamps++;
+            return;
+        }
+
         if (bar.EventTime.Value <= last)
         {
             if (bar.EventTime.Value == last) { DuplicatePrimaries++; }
@@ -92,14 +99,34 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
         string health = !Valid(bar) ? "bad-primary" : gap ? "primary-gap" : Health(bar, close);
         bool candidate = close >= bar.Open.Value * 1.005m;
         string action = "wait";
-        // Close-only risk checks deliberately ignore corroboration and intrabar extremes.
-        if (Portfolio.IsNetLong(key) && (gap || !Valid(bar) || bar.Close.Value < bar.Open.Value ||
-            bar.Close.Value <= entryClose * 0.99m || last - entry >= 300_000_000_000L))
+        // A pending order can span candles even while the portfolio still appears flat.
+        bool Pending(OrderSide side) =>
+            Cache.Orders(marketKey: key, strategyId: StrategyId, side: side).Any(order => !order.IsClosed);
+
+        var position = Cache.PositionsOpen(marketKey: key, strategyId: StrategyId).SingleOrDefault();
+        bool unsafeBar = gap || !Valid(bar) || bar.Close.Value < bar.Open.Value;
+        bool exit = position != null && (unwindPending || unsafeBar || bar.Close.Value <= position.AvgPxOpen * 0.99m ||
+            bar.CreatedTime.Value - position.TsOpened.Value >= 300_000_000_000L);
+        bool buying = Pending(OrderSide.Buy);
+        if (buying && (unsafeBar || exit))
+        {
+            // A cancellation may race a delayed fill. Keep the exit requirement
+            // until the position and the entry order have both cleared.
+            unwindPending = true;
+            CancelAllOrders(key, OrderSide.Buy);
+        }
+
+        if (position == null && !buying)
+        {
+            unwindPending = false;
+        }
+
+        if (exit && !Pending(OrderSide.Sell))
         {
             action = "exit";
             CloseAllPositions(key);
         }
-        else if (candidate && Portfolio.IsFlat(key))
+        else if (candidate && !buying && !Pending(OrderSide.Sell) && Portfolio.IsFlat(key))
         {
             if (!Valid(bar) || gap || Veto(bar.EventTime.ToSeconds(), health))
             {
@@ -108,8 +135,6 @@ public class Tape(TapeConfig config) : Strategy<TapeConfig>(config)
             else
             {
                 action = "enter";
-                entry = last;
-                entryClose = bar.Close.Value;
                 SubmitOrder(OrderFactory.Market(key, OrderSide.Buy, Cache.Instrument(key)!.MakeQuantity(0.01m)));
             }
         }
