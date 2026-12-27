@@ -42,6 +42,31 @@ public sealed class ArchiveRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_corrupt_manifest_hides_neither_its_own_objects_nor_another_streams()
+    {
+        // The recovery listing is what somebody reaches for when a catalog is already damaged, so one stream's
+        // unreadable manifest must not take the retained objects of every other stream down with it. The damaged
+        // stream's own objects are still listed, as unknown: whether they were committed is what the manifest
+        // would have said.
+        LocalObjectStore store = new(_temp.Root);
+        MarketArchive archive = new(store);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0)]);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(1)]);
+        await archive.ConsolidateAsync("quotes", Sample.Btc.Value);
+        await archive.WriteQuoteTicksAsync([Sample.Quote(0, id: Sample.Eth)]);
+        string ethSegment = Assert.Single(archive.Segments("quotes", Sample.Eth.Value)).ObjectKey;
+        string ethCommit = store.List("quotes").Select(o => o.Key)
+            .Single(k => k.Contains("ETHUSDT", StringComparison.Ordinal) && k.Contains("/commits/", StringComparison.Ordinal));
+        await store.WriteTextAsync(ethCommit, "not json");
+
+        IReadOnlyList<ArchiveRecoveryObject> objects = archive.RecoveryObjects();
+
+        Assert.Equal(2, objects.Count(o => o.State == "superseded"));
+        ArchiveRecoveryObject unknown = Assert.Single(objects, o => o.State == "unknown");
+        Assert.Equal(ethSegment, unknown.ObjectKey);
+    }
+
+    [Fact]
     public async Task Negative_timestamps_and_equal_timestamp_order_survive_consolidation()
     {
         MarketArchive archive = new(_temp.Root);
