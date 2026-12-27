@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0",
-  "id": "rossini-opus-squeeze-trend",
+  "id": "rossini193888-squeeze-trend",
   "name": "Squeeze-and-trend release",
   "description": "Long only. Buys when price closes above the upper Bollinger band while band width is still compressed relative to its own recent history (width z-score below a cap), ADX confirms a trend is forming, and RSI is not yet overbought. Stop under the band middle with an ATR buffer, 2R target, breakeven trail after 1R, cooldown after closes.",
   "metadata": {
