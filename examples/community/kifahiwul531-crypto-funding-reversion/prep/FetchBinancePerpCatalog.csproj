@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Kifahiwul531.FundingRateReversion.Prep</RootNamespace>
+    <AssemblyName>FetchBinancePerpCatalog</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>

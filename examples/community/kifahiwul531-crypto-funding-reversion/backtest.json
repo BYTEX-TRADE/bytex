@@ -1,0 +1,72 @@
+{
+  "engine": {
+    "runId": "kifahiwul531-funding-reversion-btcusdt-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "defaultLeverage": 5,
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Kifahiwul531.FundingRateReversion.FundingRateReversion",
+      "payload": {
+        "strategyId": "FundingRateReversion-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider",
+        "fundingWindow": 30,
+        "fundingZEntry": 1.5,
+        "fundingZExit": 0.25,
+        "minAbsFundingRate": 0.00002,
+        "equilibriumEmaPeriod": 48,
+        "atrPeriod": 14,
+        "rsiPeriod": 14,
+        "adxPeriod": 14,
+        "maxAdxForReversion": 28,
+        "stretchAtrMultiple": 1,
+        "shortRsiThreshold": 60,
+        "longRsiThreshold": 40,
+        "stopAtrMultiple": 2,
+        "breakevenAtrMultiple": 1.25,
+        "profitAtrMultiple": 2.5,
+        "minHoldBars": 4,
+        "maxHoldBars": 72,
+        "riskPerTrade": 0.01,
+        "maxNotionalFraction": 1,
+        "cooldownBars": 6,
+        "maxDrawdownFraction": 0.15
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

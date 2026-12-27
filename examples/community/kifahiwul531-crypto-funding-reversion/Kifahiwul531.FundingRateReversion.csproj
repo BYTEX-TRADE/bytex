@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Kifahiwul531.FundingRateReversion</RootNamespace>
+    <AssemblyName>Kifahiwul531.FundingRateReversion</AssemblyName>
+    <DefaultItemExcludes>$(DefaultItemExcludes);prep/**;tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Bytex.Indicators\Bytex.Indicators.csproj" />
+  </ItemGroup>
+
+</Project>

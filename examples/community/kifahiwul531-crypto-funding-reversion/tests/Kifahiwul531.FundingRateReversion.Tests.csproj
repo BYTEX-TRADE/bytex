@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Kifahiwul531.FundingRateReversion.Tests</RootNamespace>
+    <AssemblyName>Kifahiwul531.FundingRateReversion.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kifahiwul531.FundingRateReversion.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Bytex.Backtest\Bytex.Backtest.csproj" />
+  </ItemGroup>
+
+</Project>
