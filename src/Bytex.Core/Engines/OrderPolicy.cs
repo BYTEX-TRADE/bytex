@@ -1397,7 +1397,14 @@ public sealed class OrderPolicy : Component
         return mark;
     }
 
-    private Money AccountEquity(Account account, Currency currency, Money balance)
+    private Money AccountEquity(Account account, Currency currency, Money balance) =>
+        AccountEquity(account, currency, balance, unpriced: null);
+
+    /// <summary>
+    /// What the account is worth in <paramref name="currency"/>. A cash holding with no rate yet is left out of the
+    /// figure and, when <paramref name="unpriced"/> is given, handed back there so it can be valued once a price is seen.
+    /// </summary>
+    private Money AccountEquity(Account account, Currency currency, Money balance, Dictionary<Currency, decimal>? unpriced)
     {
         decimal amount = balance.Amount;
         if (account is MarginAccount)
@@ -1408,9 +1415,18 @@ public sealed class OrderPolicy : Component
         {
             foreach (var (asset, held) in account.Balances)
             {
-                if (asset != currency && held.Total.Amount != 0m && _cache.ExchangeRate(asset, currency) is > 0m and { } rate)
+                if (asset == currency || held.Total.Amount == 0m)
+                {
+                    continue;
+                }
+
+                if (_cache.ExchangeRate(asset, currency) is > 0m and { } rate)
                 {
                     amount += held.Total.Amount * rate;
+                }
+                else if (unpriced is not null)
+                {
+                    unpriced[asset] = held.Total.Amount;
                 }
             }
         }
@@ -1434,6 +1450,9 @@ public sealed class OrderPolicy : Component
         private readonly IReadOnlyDictionary<Currency, Money> _unrealized;
         private readonly Dictionary<Currency, Money> _equity = new();
 
+        // Holdings the period opened with that had no rate into the equity's currency yet, by that currency.
+        private readonly Dictionary<Currency, Dictionary<Currency, decimal>> _unpriced = new();
+
         public PeriodMark(
             long period,
             IReadOnlyDictionary<Currency, Money> realized,
@@ -1456,7 +1475,26 @@ public sealed class OrderPolicy : Component
             {
                 if (!_equity.ContainsKey(currency))
                 {
-                    _equity[currency] = policy.AccountEquity(account, currency, balance.Total);
+                    Dictionary<Currency, decimal> unpriced = new();
+                    _equity[currency] = policy.AccountEquity(account, currency, balance.Total, unpriced);
+                    if (unpriced.Count > 0)
+                    {
+                        _unpriced[currency] = unpriced;
+                    }
+                }
+            }
+
+            // So can the first price of a holding: a node starts before any data, and a spot holding it opened the
+            // period with is part of what the account was worth even though nothing had priced it yet.
+            foreach ((Currency currency, Dictionary<Currency, decimal> holdings) in _unpriced)
+            {
+                foreach ((Currency asset, decimal held) in holdings.ToList())
+                {
+                    if (policy._cache.ExchangeRate(asset, currency) is > 0m and { } rate)
+                    {
+                        _equity[currency] = new Money(_equity[currency].Amount + (held * rate), currency);
+                        holdings.Remove(asset);
+                    }
                 }
             }
         }
