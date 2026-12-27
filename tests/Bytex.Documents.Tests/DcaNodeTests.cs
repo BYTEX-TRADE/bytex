@@ -1,12 +1,16 @@
+using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -213,5 +217,119 @@ public sealed class DcaNodeTests
         Assert.True(remaining <= 3m);
         Assert.True(placedLadders <= positions, "a ladder was placed more often than a position was opened");
         Assert.DoesNotContain(run.Strategy.Decisions, d => d.Kind == "skip" && d.Message.Contains("still working", StringComparison.Ordinal) && placedLadders == 0);
+    }
+
+    private static void AcceptOpen(NodeHarness harness, Order order)
+    {
+        order.Apply(new OrderSubmitted(harness.OrderFactory.ModuleHostId, harness.StrategyId, harness.Market.Id,
+            order.ClientOrderId, new AccountId("SIM-001"), Guid.NewGuid(), UnixNanos.FromSeconds(60), UnixNanos.FromSeconds(60)));
+        order.Apply(new OrderAccepted(harness.OrderFactory.ModuleHostId, harness.StrategyId, harness.Market.Id,
+            order.ClientOrderId, new VenueOrderId("v-" + order.ClientOrderId.Value), new AccountId("SIM-001"),
+            Guid.NewGuid(), UnixNanos.FromSeconds(60), UnixNanos.FromSeconds(60)));
+        harness.Store.UpdateOrder(order);
+    }
+
+    [Fact]
+    public void Restart_with_reconciled_position_id_preserves_resting_safety_orders_and_cancels_when_that_position_closes()
+    {
+        object settings = new
+        {
+            count = 3,
+            firstStep = new { unit = "percent", value = "1" },
+            stepScale = "2",
+            volumeScale = "2",
+            firstSize = "1",
+            postOnly = false,
+        };
+
+        JsonElement saved;
+        List<Order> placed;
+        using (NodeHarness before = new())
+        {
+            ((TestClock)before.Clock).SetTime(UnixNanos.FromSeconds(60));
+            before.OnSubmit = order => AcceptOpen(before, order);
+            INodeEvaluator node = before.Create("act.dca", settings, inputs: ["trigger"]);
+            before.Open(0.05m, 100m, observer: node, minute: 1);
+
+            IReadOnlyDictionary<string, object?> first = before.Eval(node, 1, new Dictionary<string, object?> { ["trigger"] = true }, before.Candle(1, 100m));
+            Assert.Equal(3m, first["remaining"]);
+            Assert.Equal(3, before.Orders.Count);
+            placed = [.. before.Orders];
+            using CommaDecimalCulture culture = new();
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness after = new();
+        ((TestClock)after.Clock).SetTime(UnixNanos.FromSeconds(300));
+        foreach (Order rung in placed)
+        {
+            after.Store.AddOrder(rung);
+        }
+
+        // Venue reconciliation rebuilds the still-open position from before the restart under a new PositionId.
+        Position reconciled = new(after.Market, after.Fill(0.05m, 100m, new PositionId("RECONCILED-1"), minute: 1));
+        after.Store.AddPosition(reconciled);
+
+        INodeEvaluator resumed = after.Create("act.dca", settings, inputs: ["trigger"]);
+        using (new CommaDecimalCulture())
+        {
+            ((IStatefulNode)resumed).LoadState(saved);
+        }
+
+        IReadOnlyDictionary<string, object?> frame = after.Eval(resumed, 5, new Dictionary<string, object?> { ["trigger"] = false }, after.Candle(5, 99.5m));
+        Assert.Empty(after.Canceled);
+        Assert.Equal(true, frame["working"]);
+        Assert.Equal(3m, frame["remaining"]);
+        Assert.Equal(after.Market.MakePrice(99m), Assert.IsType<Price>(frame["nextPrice"]));
+
+        // Once that reconciled position actually closes, every remaining safety rung is cancelled.
+        after.Change(reconciled, -0.05m, 102m, observer: resumed, minute: 6);
+        Assert.Equal(3, after.Canceled.Count);
+    }
+
+    [Fact]
+    public void Restart_cancels_stale_safety_orders_when_original_position_closed_and_new_position_opened_after_restart()
+    {
+        object settings = new
+        {
+            count = 3,
+            firstStep = new { unit = "percent", value = "1" },
+            stepScale = "2",
+            volumeScale = "2",
+            firstSize = "1",
+            postOnly = false,
+        };
+
+        JsonElement saved;
+        List<Order> placed;
+        using (NodeHarness before = new())
+        {
+            ((TestClock)before.Clock).SetTime(UnixNanos.FromSeconds(60));
+            before.OnSubmit = order => AcceptOpen(before, order);
+            INodeEvaluator node = before.Create("act.dca", settings, inputs: ["trigger"]);
+            before.Open(0.05m, 100m, observer: node, minute: 1);
+            before.Eval(node, 1, new Dictionary<string, object?> { ["trigger"] = true }, before.Candle(1, 100m));
+            placed = [.. before.Orders];
+            saved = ((IStatefulNode)node).SaveState();
+        }
+
+        using NodeHarness after = new();
+        ((TestClock)after.Clock).SetTime(UnixNanos.FromSeconds(300));
+        foreach (Order rung in placed)
+        {
+            after.Store.AddOrder(rung);
+        }
+
+        INodeEvaluator resumed = after.Create("act.dca", settings, inputs: ["trigger"]);
+        ((IStatefulNode)resumed).LoadState(saved);
+
+        // Original position closed while stopped; a brand-new position opened after the restart timestamp.
+        Position fresh = new(after.Market, after.Fill(0.05m, 101m, new PositionId("NEW-AFTER-RESTART"), minute: 6));
+        after.Store.AddPosition(fresh);
+
+        IReadOnlyDictionary<string, object?> frame = after.Eval(resumed, 6, new Dictionary<string, object?> { ["trigger"] = false }, after.Candle(6, 101m));
+        Assert.Equal(3, after.Canceled.Count);
+        Assert.Equal(false, frame["working"]);
+        Assert.Equal(0m, frame["remaining"]);
     }
 }
