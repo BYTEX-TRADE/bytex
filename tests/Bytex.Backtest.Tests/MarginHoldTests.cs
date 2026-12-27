@@ -172,6 +172,26 @@ public sealed class MarginHoldTests
     }
 
     [Fact]
+    public void On_a_hedging_venue_an_order_aimed_at_a_leg_closes_it_without_new_margin()
+    {
+        // 3 000 USDT carries one 1 BTC leg at 20x (2 500 posted, 475 free after the taker fee). A sell aimed at that
+        // leg by its position id closes it - the venue books the fill against the leg - so, like any close, it asks
+        // for no margin. It used to be priced as a new 1 BTC short (2 500 needed) and refused.
+        using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true, oms: OmsType.Hedging));
+        sim.Quote(1000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
+            .At(2500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m)),
+                s.Store.PositionsOpen(marketKey: sim.Id).Single().Id))
+            .Quote(3000, 50_000.0m, 50_000.0m, size: 100m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.All(sim.Positions, position => Assert.False(position.IsOpen));
+    }
+
+    [Fact]
     public void Cancelling_an_order_gives_its_margin_back()
     {
         using SimHarness sim = SimHarness.Perp(Tight());
