@@ -234,6 +234,59 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Williams %R: where the latest close sits in the high–low range of the last
+/// <c>period</c> bars, current bar included. 0 at the highest high, −100 at the
+/// lowest low; a flat window reads −50, the middle of the range.
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>Value in the range −100–0.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+        decimal highest = _highs.Max();
+        decimal lowest = _lows.Min();
+        decimal range = highest - lowest;
+        // A flat window has no range to sit in; −50 is the middle, neither overbought nor oversold.
+        Value = range == 0m ? -Scales.Percent / 2m : -Scales.Percent * (highest - close) / range;
+        IsInitialized = _highs.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
