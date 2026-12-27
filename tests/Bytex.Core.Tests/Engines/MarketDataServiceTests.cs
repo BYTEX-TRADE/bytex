@@ -920,6 +920,31 @@ public class MarketDataServiceTests
         Assert.Equal(0, h.Engine.DataCount);
     }
 
+    [Theory]
+    [InlineData("tick")]
+    [InlineData("volume")]
+    [InlineData("tickimbalance")]
+    [InlineData("tickruns")]
+    public void A_restarted_service_starts_count_bars_afresh_like_time_bars(string aggregation)
+    {
+        // A stop forgets the open time window (TimeBarAggregator.Stop); a bar that closes on a count has to forget
+        // its partial bar too, or the first bar after the restart opens at a price from before the stop.
+        Harness h = new();
+        CandleSeries candleSeries = CandleSeries.Parse($"bx-candle:v2/BINANCE/BTCUSDT/{aggregation}/2/last/computed");
+        BusRecorder bars = h.Record(Topics.Bars(candleSeries));
+        h.Engine.Start();
+        h.Execute(new SubscribeBars(candleSeries, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Trade("100.00", "1.000", At(0, 1), "T-1"));
+
+        h.Engine.Stop();
+        h.Engine.Start();
+        h.Engine.Process(Trade("200.00", "1.000", At(5, 1), "T-2"));
+        h.Engine.Process(Trade("210.00", "1.000", At(5, 2), "T-3"));
+
+        Bar bar = Assert.IsType<Bar>(Assert.Single(bars.Messages));
+        Assert.Equal((Price.Parse("200.00"), Price.Parse("200.00"), Quantity.Parse("2.000")), (bar.Open, bar.Low, bar.Volume));
+    }
+
     [Fact]
     public void New_aggregators_start_with_the_next_input_even_when_added_by_a_bar_handler()
     {

@@ -112,6 +112,8 @@ public abstract class InformationBarAggregator : BarAggregator
         return sign;
     }
 
+    internal override void ResetProgress() => ResetState();
+
     /// <summary>
     /// Forgets the tick rule's memory as well as the flow. A series restarted after a gap has no previous price that
     /// means anything, and carrying one over would sign the first update of the new series from the old one.
