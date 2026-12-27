@@ -1604,7 +1604,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 strategy = named.StrategyId;
             }
 
-            if (!BookPositionDelta(report, instrument, price.Value, difference, strategy, report.VenuePositionId))
+            // The venue's average covers its whole position. Where the node already holds part of
+            // it, book the missing part at the residual cost so the combined average is the venue's.
+            decimal addPrice = price.Value;
+            if (report.AvgPxOpen is > 0m && report.SignedQuantity != 0m)
+            {
+                decimal heldCost = positions.Where(p => Math.Sign(p.SignedQuantity) == Math.Sign(report.SignedQuantity))
+                    .Sum(p => Math.Abs(p.SignedQuantity) * p.AvgPxOpen);
+                decimal residual = (report.AvgPxOpen.Value * Math.Abs(report.SignedQuantity) - heldCost) / Math.Abs(difference);
+                if (residual > 0m)
+                {
+                    addPrice = residual;
+                }
+            }
+
+            if (!BookPositionDelta(report, instrument, addPrice, difference, strategy, report.VenuePositionId))
             {
                 return;
             }
