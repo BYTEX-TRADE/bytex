@@ -2,6 +2,16 @@
 
 An original BYTEX Engine v2 strategy document (`strategy.json`) that trades **volatility-compression releases**: it requires Bollinger bandwidth to sit in the bottom half of its own rolling distribution (z-score below zero) before a Donchian breakout is allowed, then confirms directional strength and volume participation before committing risk.
 
+## Why distinct from related public entries
+
+Several public entries also use volatility compression, but this document's gate and confirmation stack are different:
+
+- **Versus raw-bandwidth squeeze entries** (for example `#2274`, which uses a fixed `bandwidth < 0.003` threshold and a 30-bar Donchian channel on 1-minute data): this strategy uses a scale-free 120-bar **z-score of bandwidth** (`<= -0.2`), a 40-bar Donchian breakout, an EMA(100) trend filter, and a 50-bar volume z-score confirmation on 4-hour bars. A fixed bandwidth threshold does not mean the same thing across markets or volatility regimes; the z-score gate is relative to the instrument's own recent distribution.
+- **Versus Keltner-inside-Bollinger latch entries** (for example `#1655`): the compression test here is Bollinger bandwidth relative to its own history, not a Bollinger-inside-Keltner channel comparison, and the confirmation stack uses volume z-score rather than MFI.
+- **Versus expanding-band squeeze entries** (for example `#2733`, which requires band width to be expanding and uses MACD/MFI): this entry requires bandwidth to be **below** its rolling mean before the breakout, and uses a Donchian breakout plus ADX/DI and volume z-score rather than an upper-band cross with MACD/MFI. The two ideas deliberately sit on opposite sides of the compression/expansion timing question.
+
+The entry graph, parameter set, risk rules, and 2023–2025 Binance 4h dataset are therefore a distinct strategy rather than a parameter change to an existing example.
+
 ## Trading idea
 
 Not every channel breakout is worth buying. Breakouts from narrow, compressed volatility regimes have room to expand; breakouts after volatility has already exploded often chase exhaustion. Rather than using a raw bandwidth percentage (which drifts structurally over years), this strategy normalizes bandwidth with its **rolling z-score** so "compressed" means compressed relative to the current regime.
@@ -71,26 +81,24 @@ In-sample only (2023–2024 run on a catalog restricted to 2023–2024 bars): `+
 
 ## Reproduce the run
 
-All commands run **from inside this strategy directory** (so `catalogPath: "./catalog"` and `documentPath: "./strategy.json"` resolve to the files right here, matching an isolated per-submission checkout):
+All commands run **from the repository root** (so `catalogPath: "./examples/community/digitaldystopia-369-squeeze-release-trend/catalog"` and `documentPath: "./examples/community/digitaldystopia-369-squeeze-release-trend/strategy.json"` resolve to the bundled files, matching the official community-strategy reproduction convention):
 
 ```sh
-cd examples/community/digitaldystopia-369-squeeze-release-trend
-
 # 1. Validate the strategy document (standalone and against the bundled catalog)
-dotnet run --project ../../../src/Bytex.Cli -c Release -- documents validate --document ./strategy.json --catalog ./catalog
+dotnet run --project src/Bytex.Cli -c Release -- documents validate --document examples/community/digitaldystopia-369-squeeze-release-trend/strategy.json --catalog examples/community/digitaldystopia-369-squeeze-release-trend/catalog
 
 # 2. Run the reported backtest -> writes ./reports/<runId>/result.json
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-squeeze-release-trend/backtest.json --output ./reports
 
 # 3. Run the buy-and-hold baseline -> writes ./reports-bh/<runId>/result.json
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./baseline-backtest.json --output ./reports-bh
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-squeeze-release-trend/baseline-backtest.json --output ./reports-bh
 ```
 
 `backtest.json` also declares `outputDirectory: "./reports"` (`"./reports-bh"` for the baseline) when `--output` is omitted.
 
-To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the same directory:
+To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the repository root:
 
 ```sh
-python build-catalog.py --in-place
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+python examples/community/digitaldystopia-369-squeeze-release-trend/build-catalog.py --in-place
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-squeeze-release-trend/backtest.json --output ./reports
 ```
