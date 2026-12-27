@@ -1,0 +1,275 @@
+{
+  "schemaVersion": "2.0",
+  "id": "volatility-compass",
+  "name": "Volatility Compass",
+  "description": "A full day compresses inside the preceding day. Buy only a close above both ranges that respects the inner floor.",
+  "instruments": [
+    {
+      "ref": "btc",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "fourHours",
+      "instrument": "btc",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "evaluation": "barClose",
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "fourHours"
+      }
+    },
+    {
+      "id": "inner",
+      "type": "level.range",
+      "params": {
+        "lookback": 6,
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "envelope",
+      "type": "level.range",
+      "params": {
+        "lookback": 12,
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "lowShift",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 6
+      }
+    },
+    {
+      "id": "lowInside",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "highShift",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 6
+      }
+    },
+    {
+      "id": "highInside",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "coil",
+      "type": "cond.all"
+    },
+    {
+      "id": "release",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "intact",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "pause",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 6,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "direction",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "size",
+      "type": "risk.sizing",
+      "params": {
+        "sizing": {
+          "mode": "riskPercent",
+          "value": "0.3",
+          "maxPercentOfBalance": "15"
+        }
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "exit",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "ticks",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "none"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "3"
+        },
+        "timeStopBars": 84
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "inner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "envelope:bars"
+    },
+    {
+      "from": "inner:low",
+      "to": "lowShift:value"
+    },
+    {
+      "from": "lowShift:value",
+      "to": "lowInside:a"
+    },
+    {
+      "from": "inner:high",
+      "to": "highShift:value"
+    },
+    {
+      "from": "highShift:value",
+      "to": "highInside:a"
+    },
+    {
+      "from": "lowInside:out",
+      "to": "coil:a"
+    },
+    {
+      "from": "highInside:out",
+      "to": "coil:b"
+    },
+    {
+      "from": "envelope:ready",
+      "to": "coil:c"
+    },
+    {
+      "from": "bars:close",
+      "to": "release:a"
+    },
+    {
+      "from": "envelope:high",
+      "to": "release:b"
+    },
+    {
+      "from": "bars:low",
+      "to": "intact:a"
+    },
+    {
+      "from": "inner:low",
+      "to": "intact:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "release:out",
+      "to": "direction:a"
+    },
+    {
+      "from": "intact:out",
+      "to": "direction:b"
+    },
+    {
+      "from": "atr:ready",
+      "to": "direction:c"
+    },
+    {
+      "from": "coil:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "direction:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "pause:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "bars:high",
+      "to": "size:entry"
+    },
+    {
+      "from": "inner:low",
+      "to": "size:stop"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "size:quantity",
+      "to": "buy:quantity"
+    },
+    {
+      "from": "buy:position",
+      "to": "exit:position"
+    },
+    {
+      "from": "inner:low",
+      "to": "exit:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "exit:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
