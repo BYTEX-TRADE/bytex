@@ -113,6 +113,10 @@ internal sealed class ExecHarness
         Portfolio.Initialize(Clock, NullLoggerFactory.Instance);
         Engine = new OrderCoordinator(Bus, Cache, config);
         Engine.Initialize(Clock, NullLoggerFactory.Instance);
+        // Released OTO children are dispatched through the policy endpoint like every other submission; this
+        // harness has no risk engine, so the endpoint forwards straight back to the coordinator and the flows
+        // these tests pin are unchanged. The runtime-level tests exercise the real policy.
+        Bus.Register(Endpoints.OrderPolicyExecute, Engine.Execute);
         Services = new TradingRuntimeServices(Clock, Cache, Bus, NullLoggerFactory.Instance, TestIds.ModuleHost, TradingEnvironment.Backtest);
         Client = new RecordingExecutionClient(Services, TestIds.Binance, clientOms);
         if (registerClient)

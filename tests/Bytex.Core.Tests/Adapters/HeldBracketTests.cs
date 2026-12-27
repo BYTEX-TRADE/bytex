@@ -106,11 +106,15 @@ public sealed class HeldBracketTests
 
     private static OrderList List(params Order[] orders) => new(new OrderListId("OL-1"), orders);
 
-    /// <summary>What the execution engine is asked to submit, which is where released children go.</summary>
+    /// <summary>
+    /// What the release path hands to the execution engine - the policy endpoint, where released children go to be
+    /// judged like any other order. This harness has no policy component, so registering here observes the routing
+    /// itself; the runtime-level tests pin what the real policy does with them.
+    /// </summary>
     private static List<SubmitOrder> WatchTheEngine(MessageBus bus)
     {
         List<SubmitOrder> released = new();
-        bus.Register(Endpoints.OrderCoordinatorExecute, message =>
+        bus.Register(Endpoints.OrderPolicyExecute, message =>
         {
             if (message is SubmitOrder submit)
             {
@@ -169,7 +173,7 @@ public sealed class HeldBracketTests
         RecordingExecutionClient client = new(services, TestIds.Binance);
         List<string> sequence = new();
         client.AttachSink(new Sink(sequence));
-        bus.Register(Endpoints.OrderCoordinatorExecute, message => sequence.Add("released:" + ((SubmitOrder)message).Order.ClientOrderId));
+        bus.Register(Endpoints.OrderPolicyExecute, message => sequence.Add("released:" + ((SubmitOrder)message).Order.ClientOrderId));
         (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket();
         await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
 

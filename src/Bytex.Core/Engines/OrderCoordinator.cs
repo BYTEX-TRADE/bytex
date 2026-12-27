@@ -1123,7 +1123,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
                 {
-                    HandleSubmitOrder(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
+                    // Through the policy endpoint like every other submission: a released exit is judged by the
+                    // same rules as any order the strategy sends, not worked past a halt or a limit set between
+                    // the parent's submission and its fill. The policy forwards what it approves back here.
+                    _bus.Send(Endpoints.OrderPolicyExecute, new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
                         exit.OrderScheduleId, scheduled.ClientId, Guid.NewGuid(), Clock.Timestamp));
                 }
             }
