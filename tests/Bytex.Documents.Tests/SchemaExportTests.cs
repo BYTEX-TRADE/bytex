@@ -132,4 +132,25 @@ public class SchemaExportTests
         Assert.Equal("object", doc.RootElement.GetProperty("type").GetString());
         Assert.Contains("schemaVersion", doc.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
     }
+
+    [Fact]
+    public void Candle_series_enums_cover_every_sampling_method_and_price_type_the_model_defines()
+    {
+        static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+
+        JsonObject itemProps = Schema()["properties"]!["candleSeriesDefinitions"]!["items"]!["properties"]!.AsObject();
+        string[] aggregations = itemProps["aggregation"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+        string[] priceTypes = itemProps["priceType"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+        string[] sources = itemProps["source"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+
+        Assert.Equal(
+            Enum.GetNames<Bytex.Core.Model.SamplingMethod>().Select(Camel).OrderBy(x => x, StringComparer.Ordinal),
+            aggregations.OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(
+            Enum.GetNames<Bytex.Core.Model.PriceType>().Select(Camel).OrderBy(x => x, StringComparer.Ordinal),
+            priceTypes.OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(
+            Enum.GetNames<Bytex.Core.Model.CandleOrigin>().Select(Camel).OrderBy(x => x, StringComparer.Ordinal),
+            sources.OrderBy(x => x, StringComparer.Ordinal));
+    }
 }

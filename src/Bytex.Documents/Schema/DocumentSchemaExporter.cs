@@ -92,10 +92,10 @@ public static class DocumentSchemaExporter
                                 // Every kind the model has, because a document that names one the validator accepts and
                                 // the schema does not is a document two parts of this engine disagree about.
                                 ["enum"] = new JsonArray(
-                                    "tick", "volume", "value", "second", "minute", "hour", "day", "week", "month",
+                                    "tick", "volume", "value", "millisecond", "second", "minute", "hour", "day", "week", "month",
                                     "tickImbalance", "volumeImbalance", "valueImbalance", "tickRuns", "volumeRuns", "valueRuns"),
                             },
-                            ["priceType"] = new JsonObject { ["enum"] = new JsonArray("last", "bid", "ask", "mid") },
+                            ["priceType"] = new JsonObject { ["enum"] = new JsonArray("last", "bid", "ask", "mid", "mark") },
                             ["source"] = new JsonObject { ["enum"] = new JsonArray("provider", "computed") },
                         },
                     },
