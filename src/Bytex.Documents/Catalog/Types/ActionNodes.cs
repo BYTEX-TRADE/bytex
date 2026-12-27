@@ -395,8 +395,10 @@ internal static class ActionNodes
 
             // What happened to the order the node was following, read before a new one can take its place: a fill can
             // arrive between two bars, and a trigger firing on this bar would otherwise throw that report away unsent.
+            // Filled means the order is done, as it does for a worked one: a fill that leaves part of it working stays
+            // pending until the rest comes in or the order ends.
             bool submitted = _order.PendingSubmitted;
-            bool filled = _order.PendingFilled;
+            bool filled = _order.PendingFilled && !_order.IsWorking;
             bool rejected = _order.PendingRejected;
             string? rejectedReason = _order.LastReason;
             decimal? fillPrice = _order.FillPrice;
@@ -408,7 +410,8 @@ internal static class ActionNodes
             }
 
             submitted |= _order.PendingSubmitted;
-            filled |= _order.PendingFilled;
+            bool done = _order.PendingFilled && !_order.IsWorking;
+            filled |= done;
             rejected |= _order.PendingRejected;
             rejectedReason = _order.PendingRejected ? _order.LastReason : rejectedReason;
             fillPrice = _order.FillPrice ?? fillPrice;
@@ -452,7 +455,11 @@ internal static class ActionNodes
             }
 
             _order.PendingSubmitted = false;
-            _order.PendingFilled = false;
+            if (done)
+            {
+                _order.PendingFilled = false;
+            }
+
             _order.PendingRejected = false;
         }
 
@@ -672,8 +679,11 @@ internal static class ActionNodes
                 }
             }
 
+            // The entry is filled when it is done, not on a fill that leaves part of it working.
+            _entry.Refresh(Services);
+            bool filled = _entry.PendingFilled && !_entry.IsWorking;
             ctx.Set("submitted", _entry.PendingSubmitted);
-            ctx.Set("filled", _entry.PendingFilled);
+            ctx.Set("filled", filled);
             ctx.Set("closed", _pendingClosed);
             if (_entry.PositionId is { } pid)
             {
@@ -681,7 +691,11 @@ internal static class ActionNodes
             }
 
             _entry.PendingSubmitted = false;
-            _entry.PendingFilled = false;
+            if (filled)
+            {
+                _entry.PendingFilled = false;
+            }
+
             _pendingClosed = false;
         }
     }
