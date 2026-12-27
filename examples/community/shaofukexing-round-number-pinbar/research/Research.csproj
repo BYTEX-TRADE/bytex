@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Data/Bytex.Data.csproj" />
+    <ProjectReference Include="../../../../src/Bytex.Documents/Bytex.Documents.csproj" />
+    <Compile Include="../../../Bytex.Examples/TestData.cs" Link="TestData.cs" />
+  </ItemGroup>
+
+</Project>
