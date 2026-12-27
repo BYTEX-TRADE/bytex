@@ -471,6 +471,82 @@ public sealed class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task A_book_whose_snapshot_fails_after_a_reconnect_asks_again_instead_of_staying_frozen()
+    {
+        int depthCalls = 0;
+        Routes routes = new Routes()
+            .On("GET", "/api/v3/exchangeInfo", BinancePayloads.SpotExchangeInfo)
+            .On("GET", "/api/v3/depth", _ => Interlocked.Increment(ref depthCalls) switch
+            {
+                1 => StubResponse.Json(BinancePayloads.DepthSnapshot),
+
+                // The re-seed after the drop fails once, as a REST read can while the network is what just failed.
+                2 => StubResponse.Error(400, """{"code":-1000,"msg":"An unknown error occurred while processing the request."}"""),
+                _ => StubResponse.Json("""{"lastUpdateId":1027040,"bids":[["25003.00","3.00000000"]],"asks":[["25004.00","4.00000000"]]}"""),
+            });
+        await using LoopbackServer server = new(routes.Handle);
+        using TestTradingRuntime tradingRuntime = new();
+        BinanceDataClient client = new(new ClientId("BINANCE"), new BinanceDataClientConfig
+        {
+            AccountType = BinanceAccountType.Spot,
+            BaseUrlHttp = server.HttpBase,
+            BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, tradingRuntime.Services);
+        RecordingDataSink sink = new();
+        client.AttachSink(sink);
+        try
+        {
+            await ReseedAfterFailureAsync(server, tradingRuntime, client, sink);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    private static async Task ReseedAfterFailureAsync(LoopbackServer server, TestTradingRuntime tradingRuntime, BinanceDataClient client, RecordingDataSink sink)
+    {
+        await client.ConnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        WsSession first = await server.NextSessionAsync();
+
+        await client.SubscribeAsync(Commands.Book(_spotBtc), CancellationToken.None).WaitAsync(Wait.Timeout);
+        Assert.True(Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync()).IsSnapshot);
+
+        first.Drop();
+        WsSession second = await server.NextSessionAsync();
+        await second.ReceiveTextAsync(); // the resubscription
+        await WhenAsync(() => server.RequestsTo("/api/v3/depth").Count >= 2);
+
+        // The venue keeps streaming diffs, a few seconds apart on the client's clock. Each one is newer than the
+        // snapshot a second request would return.
+        for (long u = 1_027_042; server.RequestsTo("/api/v3/depth").Count < 3 && u < 1_027_042 + (2 * 150); u += 2)
+        {
+            tradingRuntime.Clock.SetTime(tradingRuntime.Clock.Timestamp + TimeSpan.FromSeconds(5));
+            await second.SendTextAsync(BinancePayloads.DepthUpdate
+                .Replace("157,\"u\":160", $"{u - 1},\"u\":{u}", StringComparison.Ordinal));
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+
+        Assert.Equal(3, server.RequestsTo("/api/v3/depth").Count);
+        OrderBookDeltas reseeded = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+        Assert.True(reseeded.IsSnapshot);
+        Assert.Equal(1_027_040UL, reseeded.Sequence);
+        OrderBookDeltas resumed = Assert.IsType<OrderBookDeltas>(await sink.NextDataAsync());
+        Assert.False(resumed.IsSnapshot);
+        Assert.Equal(1_027_042UL, resumed.Sequence);
+    }
+
+    private static async Task WhenAsync(Func<bool> condition)
+    {
+        using CancellationTokenSource timeout = new(Wait.Timeout);
+        while (!condition())
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+        }
+    }
+
+    [Fact]
     public async Task Malformed_and_unknown_symbol_messages_are_skipped_without_breaking_the_stream()
     {
         await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot);
