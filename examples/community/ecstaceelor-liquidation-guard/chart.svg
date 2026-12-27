@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 264" role="img" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Trades liquidated and average money left, over 231 trades</title>
+<rect width="860" height="264" fill="#ffffff"/>
+<text x="150" y="34" font-size="15" font-weight="600" fill="#191919">Trades liquidated, of 231</text>
+<line x1="150" y1="60" x2="150" y2="244" stroke="#666666"/>
+<path d="M150 70h3.6q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0h-3.6z" fill="#257de0"/>
+<text x="165.6" y="85" font-size="13" fill="#191919">2</text>
+<text x="138" y="85" font-size="13" text-anchor="end" fill="#191919" font-weight="600">Liquidation Guard</text>
+<path d="M150 112h266.0q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0h-266.0z" fill="#b9c0c8"/>
+<text x="428.0" y="127" font-size="13" fill="#191919">71</text>
+<text x="138" y="127" font-size="13" text-anchor="end" fill="#191919">Doing nothing</text>
+<path d="M150 154h0.0q3.8 0 3.8 3.8v12.4q0 3.8 -3.8 3.8h-0.0z" fill="#b9c0c8"/>
+<text x="161.8" y="169" font-size="13" fill="#191919">1</text>
+<text x="138" y="169" font-size="13" text-anchor="end" fill="#191919">Plain stop</text>
+<text x="158.0" y="211" font-size="13" fill="#191919">0</text>
+<text x="138" y="211" font-size="13" text-anchor="end" fill="#191919">No borrowing</text>
+<text x="510" y="34" font-size="15" font-weight="600" fill="#191919">Average left from 10,000 USDT</text>
+<line x1="510" y1="60" x2="510" y2="244" stroke="#666666"/>
+<path d="M510 70h239.2q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0h-239.2z" fill="#257de0"/>
+<text x="761.2" y="85" font-size="13" fill="#191919">14,768</text>
+<path d="M510 112h266.0q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0h-266.0z" fill="#b9c0c8"/>
+<text x="788.0" y="127" font-size="13" fill="#191919">16,396</text>
+<path d="M510 154h195.6q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0h-195.6z" fill="#b9c0c8"/>
+<text x="717.6" y="169" font-size="13" fill="#191919">12,121</text>
+<path d="M510 196h206.2q4.0 0 4.0 4.0v12.0q0 4.0 -4.0 4.0h-206.2z" fill="#b9c0c8"/>
+<text x="728.2" y="211" font-size="13" fill="#191919">12,765</text>
+</svg>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- A plugin the host loads with the plugins option, and a small program that adds funding rates to a catalog. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>LiquidationGuard</AssemblyName>
+    <RootNamespace>LiquidationGuard</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Bytex.Data\Bytex.Data.csproj" />
+  </ItemGroup>
+
+</Project>
