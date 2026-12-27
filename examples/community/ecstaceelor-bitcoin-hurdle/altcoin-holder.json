@@ -1,0 +1,290 @@
+{
+  "engine": {
+    "runId": "altcoin-holder",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADABTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOGEBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/EOSBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/FETBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/HBARBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LUNABTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/MATICBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/MDABTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SANDBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SUIBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/TOMOBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/TRXBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/VETBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/WAVESBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XEMBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XLMBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XMRBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/YFIBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZECBTC/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/bitcoin-hurdle/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ZILBTC/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "BitcoinHurdle.BitcoinHurdleStrategy",
+      "payload": {
+        "strategyId": "BitcoinHurdle-001",
+        "averageDays": 100,
+        "hurdlePercent": 2,
+        "crashPercent": 25,
+        "slots": 10,
+        "alwaysHold": true,
+        "coins": {
+          "2019": [
+            "ETH",
+            "XRP",
+            "WAVES",
+            "EOS",
+            "BNB",
+            "TRX",
+            "XLM",
+            "ADA",
+            "LTC",
+            "MDA"
+          ],
+          "2020": [
+            "MATIC",
+            "ETH",
+            "BNB",
+            "VET",
+            "XRP",
+            "TOMO",
+            "LINK",
+            "FET",
+            "WAVES",
+            "XMR"
+          ],
+          "2021": [
+            "ETH",
+            "XRP",
+            "LTC",
+            "BCH",
+            "LINK",
+            "BNB",
+            "ADA",
+            "XEM",
+            "YFI",
+            "ZIL"
+          ],
+          "2022": [
+            "ETH",
+            "LUNA",
+            "MATIC",
+            "BNB",
+            "SOL",
+            "ADA",
+            "DOT",
+            "SAND",
+            "XRP",
+            "AVAX"
+          ],
+          "2023": [
+            "ETH",
+            "BNB",
+            "XRP",
+            "DOGE",
+            "LTC",
+            "XMR",
+            "SOL",
+            "MATIC",
+            "ADA",
+            "DOT"
+          ],
+          "2024": [
+            "ETH",
+            "SOL",
+            "BNB",
+            "AVAX",
+            "XRP",
+            "ADA",
+            "MATIC",
+            "LINK",
+            "DOGE",
+            "XMR"
+          ],
+          "2025": [
+            "ETH",
+            "XRP",
+            "SOL",
+            "DOGE",
+            "BNB",
+            "HBAR",
+            "ADA",
+            "TRX",
+            "LINK",
+            "SUI"
+          ],
+          "2026": [
+            "ETH",
+            "SOL",
+            "BNB",
+            "XRP",
+            "ZEC",
+            "SUI",
+            "TRX",
+            "BCH",
+            "AVAX",
+            "LINK"
+          ]
+        }
+      }
+    }
+  ],
+  "start": "2018-09-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./data/bitcoin-hurdle/reports"
+}
