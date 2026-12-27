@@ -9,8 +9,9 @@ from pathlib import Path
 if not __debug__:
     raise RuntimeError("Enable assertions")
 
-studies = json.loads(Path("study.json").read_text(), parse_float=D)
-assert len(studies) == 15
+spot = sys.argv[2:] == ["--spot"]
+studies = json.loads(Path("spot.json" if spot else "study.json").read_text(), parse_float=D)
+assert len(studies) == (1 if spot else 15)
 for s in studies:
     times = [d["Second"] for d in s["candidates"]]
     assert len(times) == len(set(times))
@@ -41,7 +42,7 @@ for s in studies:
         assert position == 0 and cash == r["EndingBalance"] and fees == r["TotalCommissions"]
         assert (cash-10000)/100 == r["ReturnPercent"]
 
-assert s["scenario"] == "history"
+assert s["scenario"] == ("spot" if spot else "history")
 if len(sys.argv) > 1:
     def bars(venue):
         with (Path(sys.argv[1]) / (venue + ".bars")).open() as source:
@@ -76,5 +77,5 @@ if len(sys.argv) > 1:
         assert entry is None
         assert expected == [(f["second"], f["price"], f["amount"]) for f in r["fills"]]
 
-print("270 ledgers reconciled. Historical control median net USDT",
+print(len(studies)*18, "ledgers reconciled. Historical control median net USDT",
       statistics.median(r["EndingBalance"] for r in controls)-10000)

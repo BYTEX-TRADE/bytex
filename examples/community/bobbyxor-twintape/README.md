@@ -122,4 +122,23 @@ Four reference moves fell below the threshold and one spread exceeded tolerance.
 
 ### Verification
 
-Run the script on the stated pin before comparing results. The 29 xUnit checks include tied arrival order, stale delivery, revisions, repeated events, primary gaps, timer and close-loss exits and sampling. The Python checks reconcile all 270 retained study ledgers and recompute historical candidates from both normalized inputs. The extended verifier independently rebuilds the historical fill times, sides, quantities and midpoint prices including the time and loss exits. The source and output pins are intentionally separate. Review any engine change before refreshing either.
+Run the script on the stated pin before comparing results. The 29 xUnit checks include tied arrival order, stale delivery, revisions, repeated events, primary gaps, timer and close-loss exits and sampling. The Python checks reconcile all 288 retained study ledgers with --all and recompute historical candidates from both normalized inputs. The extended verifier independently rebuilds the historical fill times, sides, quantities and midpoint prices including the time and loss exits. The source and output pins are intentionally separate. Review any engine change before refreshing either.
+
+## Exchange spot replication
+
+Run `bash examples/community/bobbyxor-twintape/reproduce.sh --all` for all evidence or use `--spot` for synthetic and spot. Set TT_SPOT_DIR to a separate absolute cache path to reuse verified .bars files. Use permitted access only. Exchange terms and local availability apply. Public download does not confer a redistribution license. Retrieve raw data locally with spot.py. The repository includes derived decisions and account measurements.
+
+Same week and parameters as above. Binance BTCUSDT spot daily one-minute klines from data.binance.vision (seven ZIPs with publisher checksums), Bybit V5 market/kline category spot BTCUSDT from api.bybit.com (11 bounded requests, reversed within pages). Preserve venue OHLCV decimals and check uninterrupted UTC minute opens for all 10,080 pairs. Modeled close availability and order timing follow the archive experiment. Normalized SHA-256 pins follow.
+
+- Binance `c60b6941ae927a5bff8aa7e6850abb72983e605752c3b18842af626b5485cc7a`
+- Bybit `e98a21a72272e7259db52c935a619ac88960d279f12f5f395a57daa7550a5c63`
+
+| Spot study | Baseline | TwinTape |
+|---|---:|---:|
+| Candidates / vetoes | 19 / 0 | 19 / 1 |
+| Fills | 32 | 30 |
+| Fees USDT | 20.53234150 | 19.31230430 |
+| Ending balance USDT | 9976.94355850 | 9981.16599570 |
+| Maximum drawdown USDT | 26.71900490 | 22.49656770 |
+
+One spread veto improved net by 4.22243720 USDT. Both arms lost money. Median matched net was -20.87412605 USDT. Fifteen controls did worse and one tied. Masks can repeat. This is a sensitivity check on reference choice. All Binance OHLCV values matched the archive numerically while all Bybit closes differed. These overlapping windows cannot count as independent evidence. Actual delivery delays and fault labels are unknown.

@@ -77,10 +77,16 @@ public static class Study
         return new { scenario, count, budget, candidates, runs };
     }
 
-    public static void Write(string folder)
+    public static void Write(string folder, bool spot)
     {
         var bars = History(Path.Combine(folder, "Binance.bars"), Experiment.Primary, 1_000_000_000)
             .Concat(History(Path.Combine(folder, "Bybit.bars"), Experiment.Reference, 0)).ToArray();
+        if (spot)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new[] { Compare("spot", bars, 10080) }));
+            return;
+        }
+
         var studies = Experiment.Scenarios.Select(s => Compare(s, Experiment.Data(s).ToArray(), 6))
             .Append(Compare("history", bars, 10080));
         Console.WriteLine(JsonSerializer.Serialize(studies));

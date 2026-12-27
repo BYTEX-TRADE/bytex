@@ -22,11 +22,19 @@ if test -f "$root/SHA256SUMS"; then
     sha256sum -c "$root/SHA256SUMS"
     python3 "$root/verify.py" "$root/result.json"
 fi
-if [[ ${1:-} == --history ]]; then
+if [[ ${1:-} == --history || ${1:-} == --all ]]; then
     cache=${TT_HISTORY_DIR:-"$work/history"}
     python3 "$root/history.py" "$cache"
     dotnet "$root/Lab/bin/Release/net10.0/Lab.dll" --study "$cache" > study.json
     python3 "$root/check_study.py" "$cache"
     gzip -dc "$root/study.json.gz" | cmp study.json -
     sha256sum -c "$root/STUDY.sha256"
+fi
+if [[ ${1:-} == --spot || ${1:-} == --all ]]; then
+    spot_cache=${TT_SPOT_DIR:-"$work/spot"}
+    python3 "$root/spot.py" "$spot_cache"
+    dotnet "$root/Lab/bin/Release/net10.0/Lab.dll" --spot "$spot_cache" > spot.json
+    python3 "$root/check_study.py" "$spot_cache" --spot
+    gzip -dc "$root/spot.json.gz" | cmp spot.json -
+    sha256sum -c "$root/SPOT.sha256"
 fi

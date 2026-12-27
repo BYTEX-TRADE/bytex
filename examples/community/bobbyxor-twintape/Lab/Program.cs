@@ -10,9 +10,9 @@ using TwinTape;
 
 using System.Text.Json;
 
-if (args.Length > 0 && args[0] == "--study")
+if (args.Length > 0 && args[0] is "--study" or "--spot")
 {
-    Study.Write(args[1]);
+    Study.Write(args[1], args[0] == "--spot");
     return;
 }
 
