@@ -29,6 +29,16 @@ public sealed record WebSocketClientConfig
 
     public int ReceiveBufferSize { get; init; } = 64 * 1024;
 
+    /// <summary>
+    /// The least gap between two consecutive messages written to the socket. Venues cap how many messages a
+    /// connection may send per second - Binance closes it with "Too many requests" above five on spot and ten on
+    /// futures - and a burst of single-stream SUBSCRIBEs written as fast as the socket takes it goes past the cap,
+    /// so the connection is closed and an IP that keeps getting disconnected can be banned. Zero (the default)
+    /// leaves the queue draining as fast as the socket takes it; a positive value spaces the writes so a burst
+    /// stays inside the cap.
+    /// </summary>
+    public TimeSpan MinSendInterval { get; init; } = TimeSpan.Zero;
+
     public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>();
 }
 
@@ -53,6 +63,7 @@ public sealed class WebSocketClient : IAsyncDisposable
     private Task? _sendLoop;
     private Task? _pingLoop;
     private int _reconnectAttempts;
+    private long _lastSendMs;
     private bool _disposed;
 
     public WebSocketClient(WebSocketClientConfig config, ILogger? logger = null)
@@ -183,11 +194,17 @@ public sealed class WebSocketClient : IAsyncDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 if (!outgoing.TryPeek(out var frame)) { continue; }
+
+                // Space consecutive writes when the venue caps messages per second; the first message after an idle
+                // period goes out at once, so a burst is paced rather than delayed as a whole.
+                await PaceSendAsync(ct).ConfigureAwait(false);
+
                 try
                 {
                     if (await send(frame.Payload, frame.Type, ct).ConfigureAwait(false))
                     {
                         outgoing.TryRead(out _);
+                        Interlocked.Exchange(ref _lastSendMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                         continue;
                     }
                 }
@@ -202,6 +219,32 @@ public sealed class WebSocketClient : IAsyncDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+        }
+    }
+
+    /// <summary>
+    /// Waits out the remainder of <see cref="WebSocketClientConfig.MinSendInterval"/> since the socket last took a
+    /// message, so a burst of single-stream subscriptions stays inside the venue's messages-per-second cap. A zero
+    /// interval - the default - returns at once and the queue drains as fast as the socket takes it.
+    /// </summary>
+    private async Task PaceSendAsync(CancellationToken ct)
+    {
+        TimeSpan minSendInterval = _config.MinSendInterval;
+        if (minSendInterval <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        long last = Interlocked.Read(ref _lastSendMs);
+        if (last == 0)
+        {
+            return;
+        }
+
+        long waitMs = (long)minSendInterval.TotalMilliseconds - (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - last);
+        if (waitMs > 0)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(waitMs), ct).ConfigureAwait(false);
         }
     }
 

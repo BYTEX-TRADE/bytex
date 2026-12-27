@@ -146,6 +146,35 @@ public sealed class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task A_burst_of_single_stream_subscriptions_is_paced_inside_the_venues_message_cap()
+    {
+        // Binance closes a connection that sends more than five messages a second on spot and ten on futures
+        // ("PolicyViolation Too many requests"), so the SUBSCRIBEs a subscribe burst writes - one message per
+        // stream - must be spaced. Without pacing they all land in the same millisecond and the venue closes
+        // the socket mid-burst, losing the subscriptions behind it and collecting an IP disconnect.
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.CoinMFutures);
+
+        DateTimeOffset first = DateTimeOffset.UtcNow;
+        await rig.Client.SubscribeAsync(Commands.Quotes(_coinMBtc), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_coinMBtc), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Bars(CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSD_PERP/minute/1/last/provider")), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Mark(_coinMBtc), CancellationToken.None);
+
+        List<TimeSpan> marks = [];
+        for (int i = 0; i < 4; i++)
+        {
+            await rig.Session.ReceiveTextAsync(Wait.Timeout);
+            marks.Add(DateTimeOffset.UtcNow - first);
+        }
+
+        for (int i = 1; i < marks.Count; i++)
+        {
+            Assert.True(marks[i] - marks[i - 1] >= TimeSpan.FromMilliseconds(180),
+                $"SUBSCRIBE messages {i - 1} and {i} arrived {(marks[i] - marks[i - 1]).TotalMilliseconds:F0} ms apart; the client must space them by about 250 ms");
+        }
+    }
+
+    [Fact]
     public async Task A_coin_margined_bookTicker_sizes_the_quote_in_contracts_and_keeps_the_venues_own_id()
     {
         await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.CoinMFutures);

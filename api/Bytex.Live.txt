@@ -227,6 +227,7 @@ class Bytex.Live.Network.WebSocketClientConfig : System.IEquatable<Bytex.Live.Ne
     Headers : System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> { get; init; }
     MaxReconnectAttempts : System.Int32 { get; init; }
     MaxReconnectDelay : System.TimeSpan { get; init; }
+    MinSendInterval : System.TimeSpan { get; init; }
     PingInterval : System.TimeSpan { get; init; }
     PingMessage : System.String { get; init; }
     ReceiveBufferSize : System.Int32 { get; init; }
