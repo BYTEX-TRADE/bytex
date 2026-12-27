@@ -285,6 +285,46 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void On_a_hedging_venue_slices_of_a_new_order_build_one_position()
+    {
+        // The same as above for the usual case: an entry submitted without naming a position. The first slice's
+        // fill opens the position, and the slices after it belong to that one, not to a new position each.
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), out _, OmsType.Hedging);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.3m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Quote(4000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(3, Slices(sim).Count);
+        Assert.All(Slices(sim), o => Assert.Equal(OrderStatus.Filled, o.Status));
+
+        Position held = Assert.Single(sim.Engine.TradingRuntime.Cache.Positions());
+        Assert.Equal(0.3m, held.Quantity.Value);
+    }
+
+    [Fact]
+    public void On_a_hedging_venue_closing_the_position_of_a_new_order_closes_all_of_it()
+    {
+        // What the strategy is shown is what it closes: one close for the worked order's position flattens the account.
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(1), out _, OmsType.Hedging);
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.3m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Quote(4000, 50_000.0m, 50_000.0m)
+            .At(4500, s => s.Close(sim.Engine.TradingRuntime.Cache.Positions().First()))
+            .Quote(5000, 50_100.0m, 50_100.0m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Empty(sim.Events.OfType<OrderDenied>());
+        Assert.All(sim.Engine.TradingRuntime.Cache.Positions(), p => Assert.True(p.IsClosed, p.ToString()));
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void Two_runs_of_one_script_work_the_order_the_same_way()
     {
         static SimHarness Run()
