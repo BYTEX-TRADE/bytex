@@ -1,0 +1,58 @@
+{
+  "engine": {
+    "runId": "ngrey9-keltner-efficiency-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "ngrey9.keltner-efficiency-breakout",
+      "name": "keltner-efficiency-breakout",
+      "payload": {
+        "strategyId": "Ngrey9KeltnerEr-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSDT",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "keltnerPeriod": 30,
+        "keltnerBandMultiple": 2.0,
+        "atrPeriod": 20,
+        "trendEmaPeriod": 80,
+        "efficiencyPeriod": 16,
+        "minEfficiencyRatio": 0.40,
+        "riskPercentPerTrade": 1.25,
+        "maxAllocationPercent": 25.0,
+        "initialStopAtrMultiple": 3.0,
+        "trailAtrMultiple": 2.5,
+        "takeProfitAtrMultiple": 6.0,
+        "minHoldBars": 10,
+        "lossCooldownBars": 20,
+        "dailyLossLimitPercent": 3.0
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
