@@ -1,0 +1,82 @@
+{
+  "engine": {
+    "runId": "funding-reversion-2025",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2025-12-31T23:59:59.999999999Z",
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "margin",
+      "baseCurrency": "USDT",
+      "startingBalances": ["10000 USDT"],
+      "defaultLeverage": 2,
+      "feeModel": { "kind": "makerTaker" },
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0,
+      "probSlippage": 0,
+      "fillModelSeed": 2025,
+      "latency": "00:00:00",
+      "supportContingentOrders": true,
+      "liquidate": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/kifahiwul531-crypto-funding-reversion/.local/catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP"
+    },
+    {
+      "catalogPath": "./examples/community/kifahiwul531-crypto-funding-reversion/.local/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Community.FundingReversion.FundingReversion",
+      "payload": {
+        "strategyId": "FundingReversion-001",
+        "omsType": "netting",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT-PERP/hour/1/last/provider",
+        "fundingWindow": 42,
+        "entryZ": 1.5,
+        "exitZ": 0.25,
+        "minAbsRate": 0.000025,
+        "emaPeriod": 48,
+        "atrPeriod": 14,
+        "rsiPeriod": 14,
+        "adxPeriod": 14,
+        "stretchAtr": 1.5,
+        "rsiExtreme": 60,
+        "maxAdx": 30,
+        "retestAtr": 0.25,
+        "riskFraction": 0.0035,
+        "maxLeverage": 0.5,
+        "maxNotional": 5000,
+        "stopAtr": 1.75,
+        "breakevenAtr": 1,
+        "trailAtr": 1.25,
+        "maxHoldHours": 24,
+        "cooldownHours": 12,
+        "maxDrawdown": 0.05
+      }
+    }
+  ],
+  "outputDirectory": "./examples/community/kifahiwul531-crypto-funding-reversion/.local/reports"
+}
