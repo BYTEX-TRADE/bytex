@@ -659,7 +659,11 @@ public sealed class OrderPolicy : Component
                 && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
                 && FitsPosition(instrument, order, position.Quantity.Value)
             : WouldReduce(order));
-        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close) : CheckQuantity(instrument, order.Quantity);
+        // An order handed to an execution schedule never reaches the venue itself: the schedule sends it in slices, and
+        // each slice is checked here on its way out. The venue's largest order is a limit on those slices, not on the
+        // instruction - working a size the venue will not take in one order is what slicing is for.
+        bool worked = order.OrderScheduleId is not null && order.ExecSpawnId is null;
+        string? qty = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, order.Quantity, close, worked) : CheckQuantity(instrument, order.Quantity, worked);
         if (qty is not null)
         {
             return qty;
@@ -691,7 +695,7 @@ public sealed class OrderPolicy : Component
                 return $"NOTIONAL_LESS_THAN_MIN: {face} < {min}";
             }
 
-            if (instrument.MaxNotional is { } max && max.Currency == face.Currency && face.Amount > max.Amount)
+            if (!worked && instrument.MaxNotional is { } max && max.Currency == face.Currency && face.Amount > max.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {face} > {max}";
             }
@@ -699,7 +703,7 @@ public sealed class OrderPolicy : Component
 
         if (Notional(instrument, order) is { } notional)
         {
-            if (instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
+            if (!worked && instrument.MaxNotional is { } maxNotional && notional.Currency.Equals(maxNotional.Currency) && notional.Amount > maxNotional.Amount)
             {
                 return $"NOTIONAL_EXCEEDS_MAX: {notional} > {maxNotional}";
             }
@@ -828,14 +832,14 @@ public sealed class OrderPolicy : Component
     }
 
     /// <summary>What can be checked about an amount of quote currency: that it is there, and that it is not absurd.</summary>
-    private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity, bool close = false)
+    private static string? CheckQuoteQuantity(Instrument instrument, Quantity quantity, bool close = false, bool worked = false)
     {
         if (quantity.IsZero)
         {
             return "QUANTITY_ZERO";
         }
 
-        if (instrument.MaxNotional is { } max && max.Currency.Equals(instrument.QuoteCurrency) && quantity.Value > max.Amount)
+        if (!worked && instrument.MaxNotional is { } max && max.Currency.Equals(instrument.QuoteCurrency) && quantity.Value > max.Amount)
         {
             return $"NOTIONAL_EXCEEDS_MAX: {quantity} > {max}";
         }
@@ -848,7 +852,7 @@ public sealed class OrderPolicy : Component
         return null;
     }
 
-    private static string? CheckQuantity(Instrument instrument, Quantity quantity)
+    private static string? CheckQuantity(Instrument instrument, Quantity quantity, bool worked = false)
     {
         if (quantity.Precision > instrument.SizePrecision)
         {
@@ -865,7 +869,7 @@ public sealed class OrderPolicy : Component
             return "QUANTITY_ZERO";
         }
 
-        if (instrument.MaxQuantity is { } max && quantity > max)
+        if (!worked && instrument.MaxQuantity is { } max && quantity > max)
         {
             return $"QUANTITY_EXCEEDS_MAX: {quantity} > {max}";
         }

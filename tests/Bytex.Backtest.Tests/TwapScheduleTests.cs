@@ -262,6 +262,57 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void An_order_above_the_venue_maximum_is_worked_in_slices_the_venue_accepts()
+    {
+        // Working a size the venue will not take in one order is what slicing is for: the instruction never reaches
+        // the venue, so it is the slices, not the instruction, that have to fit the venue's maximum. One contract
+        // over four intervals is four orders of a quarter, each well under a maximum of a half.
+        CryptoPerpetual instrument = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSDT-MAX"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.BTC,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MaxQuantity = new Quantity(0.5m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.025m,
+        });
+
+        using SimHarness sim = SimHarness.For(instrument, new SimOptions
+        {
+            AccountType = AccountType.Margin,
+            StartingBalances = [new Money(100_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        });
+        sim.Engine.AddOrderSchedule(new TwapSchedule(new TwapScheduleConfig
+        {
+            OrderScheduleId = Twap,
+            Horizon = TimeSpan.FromSeconds(4),
+            Interval = TimeSpan.FromSeconds(1),
+        }));
+
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m), orderScheduleId: Twap)))
+            .Quote(2000, 50_000.0m, 50_000.0m)
+            .Quote(3000, 50_000.0m, 50_000.0m)
+            .Quote(4000, 50_000.0m, 50_000.0m)
+            .Quote(5000, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderDenied>());
+        IReadOnlyList<Order> slices = Slices(sim);
+        Assert.Equal(4, slices.Count);
+        Assert.All(slices, o => Assert.True(o.Quantity.Value <= 0.5m, $"a slice of {o.Quantity} is over the venue's maximum"));
+        Assert.Equal(1m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void On_a_hedging_venue_every_slice_lands_on_the_position_the_order_was_submitted_under()
     {
         // A venue that hedges opens a position per fill unless it is told which position the order belongs to. Slices
