@@ -22,6 +22,19 @@ established uptrend to pull back hard enough to reset momentum, then buys the tu
 | Sizing | Risk 1% of equity to the stop, capped at 95% notional |
 | Costs in mirror | 0.10% fee + 2bp slippage per side, stop checked before target intrabar |
 
+## Results (official Bytex engine, `result.json`)
+
+Same 8,999 OKX hourly bars through the Engine's SIM venue (ohlcPath bar
+execution, 0.10% taker fee): **54 positions (21 winners / 33 losers, 38.9%
+win rate), 108 orders, ending balance 96,189.59 USDT from 100,000
+(−3.81%), max drawdown 14,435.82 USDT (13.15%), profit factor 0.90,
+commissions 7,604.58 USDT.** The Engine fills exits intrabar along the
+bar path, which is stricter than the mirror's close-based exits below —
+that difference, not a rule change, explains the gap. Buy & hold over the
+window was −42.99%, so the strategy lost far less than holding, but on
+Engine fills it did not make money in this window. That is the honest
+headline; the mirror is kept for rule-level reproduction.
+
 ## Results (Python mirror, OKX public BTC-USDT 1H, no API key)
 
 8,999 hourly bars, 2025-12-17 → 2026-12-27 UTC; strategy window starts after EMA200 warm-up.
