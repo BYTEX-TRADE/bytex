@@ -1,0 +1,176 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ngrey9-chaikin-flow-reclaim",
+  "name": "Chaikin Flow-Pressure Reclaim",
+  "description": "Enters long in an established EMA uptrend with ADX trend strength when exact per-bar Chaikin Money Flow Volume surges above its rolling z-score threshold and Money Flow Index confirms accumulation without overbought exhaustion. Protected by an ATR-anchored stop, 2.2R target, 1R breakeven trail, 60-bar time stop, post-loss cooldown, and daily loss cap.",
+  "metadata": {
+    "tags": ["chaikin", "money-flow", "volume-pressure", "trend-pullback", "community"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "fastEma", "type": "int", "label": "Fast EMA period", "value": "12", "min": "3", "max": "100", "step": "1" },
+    { "name": "slowEma", "type": "int", "label": "Slow EMA period", "value": "36", "min": "10", "max": "300", "step": "1" },
+    { "name": "flowWindow", "type": "int", "label": "Chaikin flow Z-score window", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "flowZMin", "type": "decimal", "label": "Min Chaikin flow Z-score", "value": "1.1", "min": "0.1", "max": "4", "step": "0.1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI confirmation period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "MFI floor", "value": "50", "min": "20", "max": "70", "step": "1" },
+    { "name": "mfiMax", "type": "decimal", "label": "MFI ceiling", "value": "78", "min": "60", "max": "95", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX trend strength", "value": "18", "min": "5", "max": "50", "step": "1" },
+    { "name": "atrStopMult", "type": "decimal", "label": "Stop distance (ATR)", "value": "2.0", "min": "0.5", "max": "6", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.2", "min": "1.0", "max": "6", "step": "0.2" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "3", "step": "0.1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after loss", "value": "10", "min": "1", "max": "120", "step": "1" },
+    { "name": "timeStopBars", "type": "int", "label": "Max holding bars", "value": "60", "min": "10", "max": "500", "step": "5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fast", "type": "ind.ema", "params": { "period": { "$param": "fastEma" } } },
+    { "id": "slow", "type": "ind.ema", "params": { "period": { "$param": "slowEma" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+
+    { "id": "closeMinusLow", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "highMinusClose", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "barRange", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "clvNum", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "clv", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "chaikinMfv", "type": "ind.math", "params": { "op": "multiply" } },
+    { "id": "chaikinZ", "type": "ind.zscore", "params": { "period": { "$param": "flowWindow" } } },
+
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "priceAboveSlow", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "flowSurge", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "flowZMin" } } },
+    { "id": "mfiAboveFloor", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "mfiMin" } } },
+    { "id": "mfiBelowCap", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "mfiMax" } } },
+
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2.0", "unit": "percentOfBalance" } },
+    { "id": "stopOffset", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "atrStopMult" } } },
+    { "id": "initialStop", "type": "ind.math", "params": { "op": "subtract" } },
+
+    { "id": "trendGate", "type": "cond.all" },
+    { "id": "flowGate", "type": "cond.all" },
+    { "id": "riskGate", "type": "cond.all" },
+    { "id": "entrySignal", "type": "cond.all" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "atrStopMult" } }
+        },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fast:bars" },
+    { "from": "bars:bars", "to": "slow:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+
+    { "from": "bars:close", "to": "closeMinusLow:a" },
+    { "from": "bars:low", "to": "closeMinusLow:b" },
+    { "from": "bars:high", "to": "highMinusClose:a" },
+    { "from": "bars:close", "to": "highMinusClose:b" },
+    { "from": "bars:high", "to": "barRange:a" },
+    { "from": "bars:low", "to": "barRange:b" },
+    { "from": "closeMinusLow:value", "to": "clvNum:a" },
+    { "from": "highMinusClose:value", "to": "clvNum:b" },
+    { "from": "clvNum:value", "to": "clv:a" },
+    { "from": "barRange:value", "to": "clv:b" },
+    { "from": "clv:value", "to": "chaikinMfv:a" },
+    { "from": "bars:volume", "to": "chaikinMfv:b" },
+    { "from": "chaikinMfv:value", "to": "chaikinZ:value" },
+
+    { "from": "fast:value", "to": "uptrend:a" },
+    { "from": "slow:value", "to": "uptrend:b" },
+    { "from": "bars:close", "to": "priceAboveSlow:a" },
+    { "from": "slow:value", "to": "priceAboveSlow:b" },
+    { "from": "adx:value", "to": "trendStrong:a" },
+    { "from": "chaikinZ:value", "to": "flowSurge:a" },
+    { "from": "mfi:value", "to": "mfiAboveFloor:a" },
+    { "from": "mfi:value", "to": "mfiBelowCap:a" },
+
+    { "from": "atr:value", "to": "stopOffset:a" },
+    { "from": "bars:close", "to": "initialStop:a" },
+    { "from": "stopOffset:value", "to": "initialStop:b" },
+
+    { "from": "uptrend:out", "to": "trendGate:a" },
+    { "from": "priceAboveSlow:out", "to": "trendGate:b" },
+    { "from": "trendStrong:out", "to": "trendGate:c" },
+
+    { "from": "flowSurge:out", "to": "flowGate:a" },
+    { "from": "mfiAboveFloor:out", "to": "flowGate:b" },
+    { "from": "mfiBelowCap:out", "to": "flowGate:c" },
+
+    { "from": "cooldown:ok", "to": "riskGate:a" },
+    { "from": "dailyLoss:ok", "to": "riskGate:b" },
+
+    { "from": "trendGate:out", "to": "entrySignal:a" },
+    { "from": "flowGate:out", "to": "entrySignal:b" },
+    { "from": "riskGate:out", "to": "entrySignal:c" },
+
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+    { "from": "initialStop:value", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Seeking flow reclaim",
+      "nodes": ["uptrend", "priceAboveSlow", "trendStrong", "flowSurge", "mfiAboveFloor", "mfiBelowCap", "trendGate", "flowGate", "riskGate", "entrySignal"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Managing open position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
