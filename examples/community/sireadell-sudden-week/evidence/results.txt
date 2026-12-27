@@ -1,0 +1,18 @@
+BTC main                     trades   34  avg net +1.248%  avg R +0.115  return +4.27%  maxdd 7.16%
+                             avg net 2020-22 +1.246%  2023-25 +1.250%  fees 865  faulted []
+BTC control                  trades   67  avg net +0.869%  avg R +0.101  return +7.50%  maxdd 4.94%
+                             avg net 2020-22 +0.695%  2023-25 +1.010%  fees 1819  faulted []
+BTC buy and hold: return +1114.5%  maxdd 77.2%
+ETH main                     trades   34  avg net +1.083%  avg R +0.018  return +0.79%  maxdd 5.31%
+                             avg net 2020-22 +2.432%  2023-25 +0.018%  fees 611  faulted []
+ETH control                  trades   63  avg net +1.259%  avg R +0.080  return +5.54%  maxdd 4.54%
+                             avg net 2020-22 +1.143%  2023-25 +1.331%  fees 1349  faulted []
+ETH buy and hold: return +2193.8%  maxdd 81.3%
+
+PASS  1 at least 30 BTC trades in rule and control: 34 and 67
+PASS  2 BTC average trade above zero: +1.248%
+PASS  3 beats the control by 0.25 points: +0.379
+FAIL  4 ETH average above zero and above control: +1.083% vs +1.259%
+PASS  5 beats the control in both halves: +1.246 vs +0.695; +1.250 vs +1.010
+PASS  6 drawdown 15% or less on both coins: 7.16% and 5.31%
+THE ENTRY FAILS: 1 of 6 marks not met
