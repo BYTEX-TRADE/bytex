@@ -101,6 +101,61 @@ public class OrderBoundaryTests
     }
 
     [Fact]
+    public void A_partly_filled_order_reports_filled_once_when_it_completes()
+    {
+        // The order the document asked for is one order, as for a worked one: a fill that leaves part of it working is
+        // not "filled", or a transition on buy:filled moves on with a quarter of the position and fires again later.
+        using NodeHarness h = new();
+        var node = h.Create("act.order", new { orderType = "limit" }, ["price", "quantity"]);
+        h.Eval(node, 1, new() { ["trigger"] = true, ["price"] = 100m, ["quantity"] = 4m });
+        Order order = Assert.Single(h.Orders);
+
+        h.Execute(node, order, 1m, 100m);
+        var partly = h.Eval(node, 2, new() { ["trigger"] = false, ["price"] = 100m, ["quantity"] = 4m });
+        Assert.Equal(true, partly["working"]);
+        Assert.Equal(false, partly["filled"]);
+
+        h.Execute(node, order, 3m, 100m);
+        var done = h.Eval(node, 3, new() { ["trigger"] = false, ["price"] = 100m, ["quantity"] = 4m });
+        Assert.Equal(false, done["working"]);
+        Assert.Equal(true, done["filled"]);
+        Assert.Equal(100m, done["fillPrice"]);
+    }
+
+    [Fact]
+    public void A_partly_filled_order_cancelled_after_bars_reports_what_it_got()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.order", new { orderType = "limit", cancelAfterBars = 2 }, ["price", "quantity"]);
+        h.Eval(node, 1, new() { ["trigger"] = true, ["price"] = 100m, ["quantity"] = 4m });
+        Order order = Assert.Single(h.Orders);
+        h.Execute(node, order, 1m, 100m);
+        Assert.Equal(false, h.Eval(node, 2, new() { ["trigger"] = false, ["price"] = 100m, ["quantity"] = 4m })["filled"]);
+
+        h.Cancel(node, order);
+        var cancelled = h.Eval(node, 3, new() { ["trigger"] = false, ["price"] = 100m, ["quantity"] = 4m });
+        Assert.Equal(false, cancelled["working"]);
+        Assert.Equal(true, cancelled["filled"]);
+    }
+
+    [Fact]
+    public void A_partly_filled_bracket_entry_reports_filled_once_when_it_completes()
+    {
+        using NodeHarness h = new();
+        var node = h.Create("act.bracket", null, ["stop", "target", "entry", "quantity"]);
+        Dictionary<string, object?> inputs = new() { ["trigger"] = true, ["stop"] = 90m, ["target"] = 110m, ["entry"] = 100m, ["quantity"] = 4m };
+        h.Eval(node, 1, inputs);
+        Order entry = h.Orders[0];
+
+        h.Execute(node, entry, 1m, 100m);
+        inputs["trigger"] = false;
+        Assert.Equal(false, h.Eval(node, 2, inputs)["filled"]);
+
+        h.Execute(node, entry, 3m, 100m);
+        Assert.Equal(true, h.Eval(node, 3, inputs)["filled"]);
+    }
+
+    [Fact]
     public void Mixed_keys_and_aliases_have_one_total_order()
     {
         string[] expected = ["02", "2", "10", "15a", "note"];
