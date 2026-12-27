@@ -580,7 +580,8 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        if (!order.IsQuoteQuantity && command.Quantity is { } amendedSize && amendedSize.Value < order.FilledQuantity.Value)
+        bool quoteQuantity = order.IsQuoteQuantity && order.FilledQuantity.IsZero;
+        if (!quoteQuantity && command.Quantity is { } amendedSize && amendedSize.Value < order.FilledQuantity.Value)
         {
             RejectModify(order, "Amended quantity is less than the quantity already filled");
             return;
@@ -591,7 +592,7 @@ public sealed class OrderPolicy : Component
         {
             if (command.Quantity is { } quantity)
             {
-                string? qtyReason = order.IsQuoteQuantity ? CheckQuoteQuantity(instrument, quantity) : CheckQuantity(instrument, quantity);
+                string? qtyReason = quoteQuantity ? CheckQuoteQuantity(instrument, quantity) : CheckQuantity(instrument, quantity);
                 if (qtyReason is not null)
                 {
                     RejectModify(order, qtyReason);
@@ -623,7 +624,7 @@ public sealed class OrderPolicy : Component
             {
                 Quantity amended = command.Quantity ?? order.Quantity;
                 Price? reference = command.Price ?? order.Price ?? command.TriggerPrice ?? ReferencePrice(order);
-                Money? notional = Cost(instrument, amended, reference, order.IsQuoteQuantity);
+                Money? notional = Cost(instrument, amended, reference, quoteQuantity);
                 if (notional is null)
                 {
                     RejectModify(order, "NOTIONAL_UNAVAILABLE");

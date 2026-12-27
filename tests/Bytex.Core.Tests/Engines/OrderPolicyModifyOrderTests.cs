@@ -220,4 +220,76 @@ public class OrderPolicyModifyOrderTests
         Assert.Single(h.ModifyRejected);
         Assert.Equal(.4m, order.LeavesQuantity.Value);
     }
+
+    [Fact]
+    public void Partially_filled_quote_order_rejects_amendment_below_filled_base_quantity()
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("Q-1", TestIds.BtcUsdt, OrderSide.Buy, "1000.00", "50000.00", quoteQuantity: true));
+        order.Apply(TestEvents.Updated(order, "0.020"));
+        order.Apply(TestEvents.Filled(order, "T-1", "0.012", "50000.00"));
+        h.Cache.UpdateOrder(order);
+
+        h.Modify(order, quantity: "0.008");
+
+        AssertRejected(h, "Amended quantity is less than the quantity already filled");
+    }
+
+    [Fact]
+    public void Partially_filled_quote_order_accepts_valid_base_quantity_below_min_notional_number()
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(
+            minQuantity: Quantity.Parse("0.010"),
+            maxQuantity: Quantity.Parse("1.000"),
+            minNotional: new Money(5m, Currencies.USDT)));
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("Q-2", TestIds.BtcUsdt, OrderSide.Buy, "1000.00", "50000.00", quoteQuantity: true));
+        order.Apply(TestEvents.Updated(order, "0.020"));
+        order.Apply(TestEvents.Filled(order, "T-2", "0.010", "50000.00"));
+        h.Cache.UpdateOrder(order);
+
+        ModifyOrder command = h.Modify(order, quantity: "0.025");
+
+        Assert.Same(command, Assert.Single(h.Forwarded));
+        Assert.Empty(h.ModifyRejected);
+    }
+
+    [Theory]
+    [InlineData("0.0251", "QUANTITY_PRECISION")]
+    [InlineData("2.000", "QUANTITY_EXCEEDS_MAX")]
+    public void Partially_filled_quote_order_enforces_base_quantity_limits(string quantity, string expectedReason)
+    {
+        RiskHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(
+            minQuantity: Quantity.Parse("0.010"),
+            maxQuantity: Quantity.Parse("1.000"),
+            minNotional: new Money(5m, Currencies.USDT)));
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("Q-3", TestIds.BtcUsdt, OrderSide.Buy, "1000.00", "50000.00", quoteQuantity: true));
+        order.Apply(TestEvents.Updated(order, "0.020"));
+        order.Apply(TestEvents.Filled(order, "T-3", "0.010", "50000.00"));
+        h.Cache.UpdateOrder(order);
+
+        h.Modify(order, quantity: quantity);
+
+        AssertRejected(h, expectedReason);
+    }
+
+    [Fact]
+    public void Partially_filled_quote_order_checks_max_notional_per_order_in_quote_currency()
+    {
+        RiskHarness h = new(new Bytex.Core.Engines.OrderPolicyConfig
+        {
+            MaxNotionalPerOrder = new Dictionary<MarketKey, decimal> { [TestIds.BtcUsdt] = 10_000m },
+        });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        LimitOrder order = h.AddAccepted(TestOrders.Limit("Q-4", TestIds.BtcUsdt, OrderSide.Buy, "1000.00", "50000.00", quoteQuantity: true));
+        order.Apply(TestEvents.Updated(order, "0.020"));
+        order.Apply(TestEvents.Filled(order, "T-4", "0.010", "50000.00"));
+        h.Cache.UpdateOrder(order);
+
+        h.Modify(order, quantity: "0.500");
+
+        AssertRejected(h, "NOTIONAL_EXCEEDS_MAX_PER_ORDER");
+    }
 }
