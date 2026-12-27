@@ -1,0 +1,142 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keltner-squeeze-mfi-breakout",
+  "name": "Keltner Squeeze MFI Breakout",
+  "description": "Two-phase volatility compression breakout: waits for Bollinger Bands to contract inside Keltner Channels for consecutive bars (arming), then buys a Donchian upper breakout confirmed by Money Flow Index participation and positive directional dominance (+DI > -DI), managed with an ATR-buffered stop, 2.5R target, breakeven trail after 1R, and a 90-bar time stop.",
+  "metadata": {
+    "tags": ["squeeze", "breakout", "volatility", "mfi", "adx", "community"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "transitional"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "channelPeriod", "type": "int", "label": "BB / Keltner lookback", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbK", "type": "decimal", "label": "Bollinger width (sigma)", "value": "2.0", "min": "1.0", "max": "3.5", "step": "0.1" },
+    { "name": "kcK", "type": "decimal", "label": "Keltner width (ATR)", "value": "1.5", "min": "0.8", "max": "3.5", "step": "0.1" },
+    { "name": "squeezeBars", "type": "int", "label": "Min squeeze bars", "value": "3", "min": "1", "max": "20", "step": "1" },
+    { "name": "donchianPeriod", "type": "int", "label": "Breakout Donchian lookback", "value": "15", "min": "5", "max": "100", "step": "1" },
+    { "name": "mfiFloor", "type": "decimal", "label": "MFI participation floor", "value": "52", "min": "40", "max": "70", "step": "1" },
+    { "name": "mfiCap", "type": "decimal", "label": "MFI exhaustion cap", "value": "85", "min": "65", "max": "95", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner mid (ATR)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.5", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Max bars in trade", "value": "90", "min": "10", "max": "500", "step": "5" },
+    { "name": "tradeSize", "type": "decimal", "label": "Order size (BTC)", "value": "0.25", "min": "0.01", "max": "5", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "channelPeriod" }, "k": { "$param": "bbK" } } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "channelPeriod" }, "k": { "$param": "kcK" }, "atrPeriod": 14 } },
+    { "id": "dc", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+
+    { "id": "upperInside", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "lowerInside", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "isSqueezed", "type": "cond.all" },
+    { "id": "squeezeHeld", "type": "cond.holdFor", "params": { "bars": { "$param": "squeezeBars" } } },
+
+    { "id": "breakoutUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "mfiAboveFloor", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiFloor" } } },
+    { "id": "mfiBelowCap", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "mfiCap" } } },
+    { "id": "diBullish", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "entrySignal", "type": "cond.all" },
+    { "id": "breakdownReset", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "fixed", "value": { "$param": "tradeSize" } },
+        "onlyWhenFlat": true,
+        "tag": "squeeze-breakout-long"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "dc:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "bb:upper", "to": "upperInside:a" },
+    { "from": "kc:upper", "to": "upperInside:b" },
+    { "from": "bb:lower", "to": "lowerInside:a" },
+    { "from": "kc:lower", "to": "lowerInside:b" },
+    { "from": "upperInside:out", "to": "isSqueezed:a" },
+    { "from": "lowerInside:out", "to": "isSqueezed:b" },
+    { "from": "isSqueezed:out", "to": "squeezeHeld:in" },
+
+    { "from": "bars:close", "to": "breakoutUp:value" },
+    { "from": "dc:upper", "to": "breakoutUp:reference" },
+    { "from": "mfi:value", "to": "mfiAboveFloor:a" },
+    { "from": "mfi:value", "to": "mfiBelowCap:a" },
+    { "from": "adx:plusDi", "to": "diBullish:a" },
+    { "from": "adx:minusDi", "to": "diBullish:b" },
+    { "from": "breakoutUp:out", "to": "entrySignal:a" },
+    { "from": "mfiAboveFloor:out", "to": "entrySignal:b" },
+    { "from": "mfiBelowCap:out", "to": "entrySignal:c" },
+    { "from": "diBullish:out", "to": "entrySignal:d" },
+    { "from": "entrySignal:out", "to": "buy:trigger" },
+
+    { "from": "bars:close", "to": "breakdownReset:value" },
+    { "from": "kc:lower", "to": "breakdownReset:reference" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:middle", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "arming",
+      "name": "Wait for volatility squeeze",
+      "nodes": ["upperInside", "lowerInside", "isSqueezed", "squeezeHeld"],
+      "initial": true
+    },
+    {
+      "id": "armed",
+      "name": "Armed for confirmed upside release",
+      "nodes": ["breakoutUp", "mfiAboveFloor", "mfiBelowCap", "diBullish", "entrySignal", "breakdownReset"]
+    },
+    {
+      "id": "manage",
+      "name": "Managing open position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "arming", "to": "armed", "on": "squeezeHeld:out" },
+    { "from": "armed", "to": "arming", "on": "breakdownReset:out" },
+    { "from": "armed", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "arming", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
