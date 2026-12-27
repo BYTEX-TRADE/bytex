@@ -1319,7 +1319,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         if (fill.MarketKey != order.MarketKey || fill.OrderSide != order.Side ||
             (order.AccountId is { } account && account != fill.AccountId) ||
-            (order.VenueOrderId is { } venue && venue != fill.VenueOrderId) ||
+            // An amend-by-replace gives the order a new venue id; trades on the legs it retired are still its own.
+            (order.VenueOrderId is not null && !order.VenueOrderIds.Contains(fill.VenueOrderId)) ||
             AlreadyApplied(order, fill.TradeId))
         {
             return;
