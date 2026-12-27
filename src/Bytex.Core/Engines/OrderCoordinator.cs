@@ -897,8 +897,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             e = e with { ClientOrderId = order.ClientOrderId };
         }
 
-        // The venue has answered for this order, so it is no longer the engine's to cancel on its own.
-        _routed.Remove(order.ClientOrderId);
+        // The venue has answered for this order, so it is no longer the engine's to cancel on its own. A refused amendment
+        // or cancel is no such answer: it can reach the venue ahead of the order itself, which is then still on its way.
+        if (e is not (OrderModifyRejected or OrderCancelRejected))
+        {
+            _routed.Remove(order.ClientOrderId);
+        }
         if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
         {
             // The cancel overtook the order it belongs to: the venue refused it because it had nothing under that id
