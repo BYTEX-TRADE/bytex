@@ -1,0 +1,332 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry: in an established uptrend (close above the slow EMA and ADX at or above the trend floor), buy the bar where price reclaims the fast EMA from below, provided RSI is not already stretched. The position is protected by an ATR stop measured from the entry, a 2R target, a breakeven trail after 1R, and a time stop so a pullback that goes nowhere is closed instead of held.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "fast:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "inTrend:a"
+    },
+    {
+      "from": "slow:value",
+      "to": "inTrend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "inTrend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "fast:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "fast:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "id": "yuliangw12-jpg-trend-pullback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "trend",
+      "pullback",
+      "community"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Trend pullback reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "fast",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "slow",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "inTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendStrong",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Pullback EMA (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "fastEma",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Trend EMA (bars)",
+      "max": "400",
+      "min": "20",
+      "name": "slowEma",
+      "step": "5",
+      "type": "int",
+      "value": "100"
+    },
+    {
+      "label": "Minimum ADX for a trend",
+      "max": "40",
+      "min": "10",
+      "name": "adxFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "RSI cap at entry",
+      "max": "85",
+      "min": "50",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "65"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "inTrend",
+        "trendStrong",
+        "rsiOk",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
