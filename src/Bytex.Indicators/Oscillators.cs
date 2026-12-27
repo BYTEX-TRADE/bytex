@@ -309,15 +309,19 @@ public sealed class OnBalanceVolume : Indicator
 /// </summary>
 public sealed class WilliamsPercentR : Indicator
 {
+    /// <summary>The default lookback period.</summary>
+    public const int DefaultPeriod = 14;
+
     /// <summary>The neutral value, and the value of a flat window.</summary>
     private const decimal NeutralValue = -50m;
 
     private readonly RollingWindow _highs;
     private readonly RollingWindow _lows;
 
-    public WilliamsPercentR(int period = 14)
-        : base("WILLR")
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         Period = period;
         _highs = new RollingWindow(period);
         _lows = new RollingWindow(period);
@@ -326,35 +330,33 @@ public sealed class WilliamsPercentR : Indicator
 
     public int Period { get; }
 
+    /// <summary>The number of bars before the value is initialized.</summary>
+    public int WarmupPeriod => Period;
+
     /// <summary>The Williams %R value, in [-100, 0].</summary>
     public decimal Value { get; private set; }
 
-    public override void Update(Bar bar)
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    /// <summary>Updates from a bar's high, low and close.</summary>
+    public void Update(decimal high, decimal low, decimal close)
     {
-        _highs.Add(bar.High.Value);
-        _lows.Add(bar.Low.Value);
+        _highs.Add(high);
+        _lows.Add(low);
         HasInputs = true;
         if (!_highs.IsFull)
         {
             return;
         }
 
-        var range = _highs.Max - _lows.Min;
+        var range = _highs.Max() - _lows.Min();
         Value = range == 0m
             ? NeutralValue
-            : -Scales.Percent * (_highs.Max - bar.Close.Value) / range;
+            : -Scales.Percent * (_highs.Max() - close) / range;
         IsInitialized = true;
     }
 
-    public override void Update(TradeTick tick)
-    {
-        // Bars only, as with Stochastics: a tick carries no bar high or low.
-    }
-
-    public override void UpdateRaw(decimal value)
-    {
-        // Bars only, as with Stochastics: a raw value carries no high or low.
-    }
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
 
     public override void Reset()
     {
