@@ -1164,8 +1164,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
         }
 
-        Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
+        // The account goes out first: a strategy that answers the fill with its next order (a take-profit selling what
+        // was just bought) is judged by the pre-trade checks against the balances this execution left, not the ones
+        // from before it.
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
+        Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
 
         if (remaining <= 0m)
         {
