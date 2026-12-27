@@ -356,21 +356,24 @@ public sealed class KrakenFuturesInstrumentProvider : InstrumentProviderBase
         (JsonElement contracts, JsonElement schedules) = await CatalogAsync(ct).ConfigureAwait(false);
         int loaded = 0;
         int inverse = 0;
-        foreach (JsonElement item in contracts.EnumerateArray())
+        if (contracts.ValueKind == JsonValueKind.Array)
         {
-            if (Parse(item, schedules, ref inverse) is not { } instrument)
+            foreach (JsonElement item in contracts.EnumerateArray())
             {
-                continue;
-            }
+                if (Parse(item, schedules, ref inverse) is not { } instrument)
+                {
+                    continue;
+                }
 
-            if (filters is not null && filters.TryGetValue("quote", out string? quote)
-                && !instrument.QuoteCurrency.Code.Equals(quote, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+                if (filters is not null && filters.TryGetValue("quote", out string? quote)
+                    && !instrument.QuoteCurrency.Code.Equals(quote, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
 
-            Add(instrument);
-            loaded++;
+                Add(instrument);
+                loaded++;
+            }
         }
 
         Log.LogInformation(
@@ -383,22 +386,25 @@ public sealed class KrakenFuturesInstrumentProvider : InstrumentProviderBase
     {
         (JsonElement contracts, JsonElement schedules) = await CatalogAsync(ct).ConfigureAwait(false);
         int ignored = 0;
-        foreach (JsonElement item in contracts.EnumerateArray())
+        if (contracts.ValueKind == JsonValueKind.Array)
         {
-            // Only the one that was asked for. The catalog answers with all 300 whatever is asked, so without this
-            // a caller loading one contract would fill its provider with the venue - which is not a crash and so
-            // would never be noticed.
-            if (item.Str("symbol") != KrakenFuturesVenue.ToRawSymbol(id))
+            foreach (JsonElement item in contracts.EnumerateArray())
             {
-                continue;
-            }
+                // Only the one that was asked for. The catalog answers with all 300 whatever is asked, so without this
+                // a caller loading one contract would fill its provider with the venue - which is not a crash and so
+                // would never be noticed.
+                if (item.Str("symbol") != KrakenFuturesVenue.ToRawSymbol(id))
+                {
+                    continue;
+                }
 
-            if (Parse(item, schedules, ref ignored) is { } instrument && instrument.Id == id)
-            {
-                Add(instrument);
-            }
+                if (Parse(item, schedules, ref ignored) is { } instrument && instrument.Id == id)
+                {
+                    Add(instrument);
+                }
 
-            return;
+                return;
+            }
         }
 
         Log.LogInformation("Kraken futures does not list the contract {Instrument}", id);
@@ -431,7 +437,7 @@ public sealed class KrakenFuturesInstrumentProvider : InstrumentProviderBase
                 schedules = published;
             }
         }
-        catch (Exception e) when (e is KrakenApiException or Bytex.Live.Network.VenueHttpException or HttpRequestException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // The catalog is the instruments; the schedules only sharpen their rates. Losing them leaves every
             // contract at the family default, which is worth a warning and not worth failing a load for.
