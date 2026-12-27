@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "2.0",
+  "id": "eth-volume-breakout",
+  "name": "ETH volume-confirmed Keltner breakout",
+  "description": "Buy a four-hour channel break on unusually high volume in a rising two-week trend. Size from the channel centre and trail the stop as the move develops.",
+  "evaluation": "barClose",
+  "instruments": [
+    { "ref": "eth", "marketKey": "bx-market:v2/BINANCE/ETHUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "fourHours", "instrument": "eth", "step": 4, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "channelBars", "type": "int", "value": "18", "min": "2", "max": "120" },
+    { "name": "volumeBars", "type": "int", "value": "42", "min": "2", "max": "180" },
+    { "name": "trendBars", "type": "int", "value": "84", "min": "2", "max": "360" },
+    { "name": "riskPct", "type": "decimal", "value": "0.8", "min": "0.1", "max": "2", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "ethBars", "type": "data.bars", "params": { "candleSeries": "fourHours" } },
+    {
+      "id": "channel",
+      "type": "ind.keltner",
+      "params": { "period": { "$param": "channelBars" }, "atrPeriod": { "$param": "channelBars" }, "k": "2" }
+    },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "volumeZ", "type": "ind.zscore", "params": { "period": { "$param": "volumeBars" } } },
+    { "id": "highVolume", "type": "cond.compare", "params": { "op": "gte", "value": "1" } },
+    { "id": "trend", "type": "ind.linreg", "params": { "period": { "$param": "trendBars" } } },
+    { "id": "rising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 6, "afterAnyClose": false } },
+    { "id": "enter", "type": "cond.all" },
+    { "id": "unitRisk", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "reward", "type": "ind.math", "params": { "op": "multiply", "value": "3" } },
+    { "id": "target", "type": "ind.math", "params": { "op": "add" } },
+    {
+      "id": "buy",
+      "type": "act.bracket",
+      "params": {
+        "side": "buy",
+        "onlyWhenFlat": true,
+        "tif": "gtc",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "25" }
+      }
+    },
+    { "id": "position", "type": "data.position" },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "channelBars" } } },
+    { "id": "trail", "type": "act.trail", "params": { "distance": { "unit": "atr", "value": "3" } } }
+  ],
+  "edges": [
+    { "from": "ethBars:bars", "to": "channel:bars" },
+    { "from": "ethBars:close", "to": "breakout:value" },
+    { "from": "channel:upper", "to": "breakout:reference" },
+    { "from": "ethBars:volume", "to": "volumeZ:value" },
+    { "from": "volumeZ:value", "to": "highVolume:a" },
+    { "from": "ethBars:bars", "to": "trend:bars" },
+    { "from": "trend:slope", "to": "rising:a" },
+    { "from": "breakout:out", "to": "enter:a" },
+    { "from": "highVolume:out", "to": "enter:b" },
+    { "from": "rising:out", "to": "enter:c" },
+    { "from": "cooldown:ok", "to": "enter:d" },
+    { "from": "ethBars:close", "to": "unitRisk:a" },
+    { "from": "channel:middle", "to": "unitRisk:b" },
+    { "from": "unitRisk:value", "to": "reward:a" },
+    { "from": "ethBars:close", "to": "target:a" },
+    { "from": "reward:value", "to": "target:b" },
+    { "from": "enter:out", "to": "buy:trigger" },
+    { "from": "channel:middle", "to": "buy:stop" },
+    { "from": "target:value", "to": "buy:target" },
+    { "from": "ethBars:bars", "to": "atr:bars" },
+    { "from": "position:isLong", "to": "trail:enable" },
+    { "from": "ethBars:close", "to": "trail:reference" },
+    { "from": "atr:value", "to": "trail:atr" }
+  ]
+}
