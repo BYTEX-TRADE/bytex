@@ -73,7 +73,8 @@ internal static class PaperShutdown
         MarketOrder order = factory.Market(position.MarketKey, position.Side.ClosingSide(), position.Quantity, reduceOnly: true, tags: ["SHUTDOWN"]);
         runtime.Cache.AddOrder(order, position.Id);
         var command = new SubmitOrder(runtime.ModuleHostId, position.StrategyId, order, position.Id, null, null, Guid.NewGuid(), runtime.Clock.Timestamp);
-        void Dispatch() => runtime.MessageBus.Send(Endpoints.OrderPolicyExecute, command);
+        // Judged like any close, but not held to the submit burst limit, the way the loss limit's flatten is not.
+        void Dispatch() => runtime.OrderPolicy.SubmitClose(command);
         if (recovery is null) { Dispatch(); }
         else { recovery(command, Dispatch); }
         return order;

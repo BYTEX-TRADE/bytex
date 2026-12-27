@@ -43,9 +43,14 @@ public sealed class ShutdownHelperTests
 
     private sealed class Rig : IDisposable
     {
-        public Rig(bool compact = false)
+        public Rig(bool compact = false, int submitRate = 100)
         {
-            TradingRuntime = new TradingRuntime(new TradingRuntimeConfig { Environment = TradingEnvironment.Live }, new TestClock(UnixNanos.FromSeconds(1_700_000_000)));
+            Clock = new TestClock(UnixNanos.FromSeconds(1_700_000_000));
+            TradingRuntime = new TradingRuntime(new TradingRuntimeConfig
+            {
+                Environment = TradingEnvironment.Live,
+                OrderPolicy = new Core.Engines.OrderPolicyConfig { MaxOrderSubmitRate = submitRate, OrderRateInterval = TimeSpan.FromSeconds(1) },
+            }, Clock);
             Btc = TestInstruments.BtcUsdt("FAKE");
             Eth = new CurrencyPair(new InstrumentSpec
             {
@@ -70,6 +75,8 @@ public sealed class ShutdownHelperTests
             TradingRuntime.Start();
             Exec.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
         }
+
+        public TestClock Clock { get; }
 
         public TradingRuntime TradingRuntime { get; }
 
@@ -134,6 +141,26 @@ public sealed class ShutdownHelperTests
         Assert.Equal(rig.Mine.StrategyId, command.StrategyId);
         Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
         Assert.Empty(rig.Exec.CancelAlls);
+    }
+
+    [Fact]
+    public void Close_sends_one_close_per_position_despite_the_submit_rate()
+    {
+        // The loss limit's own flatten closes every position whatever MaxOrderSubmitRate says; the flatten a stop,
+        // a halt or a host's flatten command runs must not leave a position open because it holds more of them.
+        using Rig rig = new(submitRate: 1);
+        rig.Exec.MarketFillPrice = 30_000m;
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.5m)));
+        rig.Clock.SetTime(rig.Clock.Timestamp + TimeSpan.FromSeconds(2));
+        rig.Mine.Submit(rig.Mine.Orders.Market(rig.Eth.Id, OrderSide.Buy, rig.Eth.MakeQuantity(2m)));
+        Assert.Equal(2, rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId).Count);
+        rig.Clock.SetTime(rig.Clock.Timestamp + TimeSpan.FromSeconds(2));
+        int submittedBefore = rig.Exec.Submitted.Count;
+
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: false, closePositions: true);
+
+        Assert.Equal(2, rig.Exec.Submitted.Skip(submittedBefore).Count(c => c.Order.IsReduceOnly));
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
     }
 
     [Fact]

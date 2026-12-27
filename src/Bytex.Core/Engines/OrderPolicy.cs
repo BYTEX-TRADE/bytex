@@ -435,7 +435,21 @@ public sealed class OrderPolicy : Component
         }
     }
 
-    private void HandleSubmitOrder(SubmitOrder command, bool emergencyClose = false)
+    /// <summary>
+    /// Judges a close that a stop, a halt or a host's flatten generated for an open position, as <see cref="Execute"/>
+    /// judges any order, except that it is not held to the submit burst limit: like the loss limit's own flatten, a
+    /// node taking its book off the venue must not leave a position open because it holds more of them than
+    /// <see cref="OrderPolicyConfig.MaxOrderSubmitRate"/>. Anything that is not a reduce-only order for a position is
+    /// judged exactly as <see cref="Execute"/> would.
+    /// </summary>
+    public void SubmitClose(SubmitOrder command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        CommandCount++;
+        HandleSubmitOrder(command, shutdownClose: command.Order.IsReduceOnly && command.PositionId is not null);
+    }
+
+    private void HandleSubmitOrder(SubmitOrder command, bool emergencyClose = false, bool shutdownClose = false)
     {
         Order order = command.Order;
         if (_config.Bypass)
@@ -464,7 +478,7 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        if (!emergencyClose && !CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
+        if (!emergencyClose && !shutdownClose && !CheckRate(_submitTimes, _config.MaxOrderSubmitRate))
         {
             Deny(order, $"Exceeded max order submit rate of {_config.MaxOrderSubmitRate} per {_config.OrderRateInterval}");
             return;
