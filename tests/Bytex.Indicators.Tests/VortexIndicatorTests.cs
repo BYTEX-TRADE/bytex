@@ -27,6 +27,26 @@ public class VortexIndicatorTests
     ];
 
     [Fact]
+    public void Two_transition_hand_calculated_example_matches_exact_ratios()
+    {
+        // Transitions:
+        //   (10,8,9) -> (12,9,11): VM+ = |12-8| = 4, VM- = |9-10| = 1, TR = max(3, 3, 0) = 3
+        //   (12,9,11) -> (13,10,12): VM+ = |13-9| = 4, VM- = |10-12| = 2, TR = max(3, 2, 1) = 3
+        // Summed over period 2: TR = 6, VI+ = 8/6, VI- = 3/6, Value = 5/6.
+        VortexIndicator vortex = new(2);
+        vortex.Update(10m, 8m, 9m);
+        Assert.False(vortex.IsInitialized);
+        vortex.Update(12m, 9m, 11m);
+        Assert.False(vortex.IsInitialized);
+        vortex.Update(13m, 10m, 12m);
+
+        Assert.True(vortex.IsInitialized);
+        Check.Close(8m / 6m, vortex.ViPlus, 1e-18m);
+        Check.Close(3m / 6m, vortex.ViMinus, 1e-18m);
+        Check.Close(5m / 6m, vortex.Value, 1e-18m);
+    }
+
+    [Fact]
     public void Period_three_matches_independent_reference_bar_by_bar()
     {
         (int Bar, decimal ViPlus, decimal ViMinus, decimal Value)[] expected =
