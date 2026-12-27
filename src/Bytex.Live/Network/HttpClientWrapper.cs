@@ -30,6 +30,40 @@ public static class LogText
     public static string Truncate(string text, int max) => text.Length <= max ? text : text.Substring(0, max) + "...";
 }
 
+/// <summary>
+/// The wait a venue asked for in a rate refusal's <c>Retry-After</c>. It holds for every request on the same budget,
+/// not only for the one that was refused: Binance bans an IP that keeps sending after a 429, and lengthens the ban,
+/// from two minutes to three days, for one that keeps sending during it.
+/// </summary>
+internal sealed class VenueBackOff
+{
+    private readonly object _gate = new();
+    private DateTimeOffset _until;
+    private VenueHttpException? _reason;
+
+    public void Record(DateTimeOffset until, VenueHttpException reason)
+    {
+        lock (_gate)
+        {
+            if (until > _until)
+            {
+                _until = until;
+                _reason = reason;
+            }
+        }
+    }
+
+    public bool Active(DateTimeOffset now, out DateTimeOffset until, out VenueHttpException? reason)
+    {
+        lock (_gate)
+        {
+            until = _until;
+            reason = _reason;
+            return reason is not null && until > now;
+        }
+    }
+}
+
 public sealed class RateLimiter
 {
     private readonly int _capacity;
@@ -43,6 +77,9 @@ public sealed class RateLimiter
         _capacity = capacity;
         _interval = interval;
     }
+
+    /// <summary>Kept with the budget, so that every transport spending it waits out the same refusal.</summary>
+    internal VenueBackOff BackOff { get; } = new();
 
     public async Task WaitAsync(int weight = 1, CancellationToken ct = default)
     {
@@ -134,6 +171,7 @@ public sealed class HttpClientWrapper : IDisposable
 
     private readonly HttpClient _http;
     private readonly RateLimiter? _limiter;
+    private readonly VenueBackOff _backOff;
     private readonly RetryPolicy _retry;
     private readonly ILogger _log;
 
@@ -154,6 +192,7 @@ public sealed class HttpClientWrapper : IDisposable
         }
 
         _limiter = limiter;
+        _backOff = limiter?.BackOff ?? new VenueBackOff();
         _retry = retry ?? new RetryPolicy();
         _log = logger ?? NullLogger.Instance;
     }
@@ -194,6 +233,7 @@ public sealed class HttpClientWrapper : IDisposable
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
         for (int attempt = 1; ; attempt++)
         {
+            await HonourBackOffAsync("GET", url, ct).ConfigureAwait(false);
             if (_limiter is not null)
             {
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
@@ -254,6 +294,7 @@ public sealed class HttpClientWrapper : IDisposable
         List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = body?.Headers.ToList();
         for (int attempt = 1; ; attempt++)
         {
+            await HonourBackOffAsync(method.Method, url, ct).ConfigureAwait(false);
             if (_limiter is not null)
             {
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
@@ -319,13 +360,20 @@ public sealed class HttpClientWrapper : IDisposable
 
     private TimeSpan RetryDelay(HttpResponseMessage response, VenueHttpException error, int attempt)
     {
+        RetryConditionHeaderValue? header = response.Headers.RetryAfter;
+        TimeSpan delay = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.Zero;
+        if (error.IsRateLimited && delay > TimeSpan.Zero)
+        {
+            // Read before anything is thrown: a transport that never retries still has to keep the next request
+            // out of the window, and so does every other transport on this budget.
+            _backOff.Record(DateTimeOffset.UtcNow + delay, error);
+        }
+
         if (attempt >= _retry.MaxAttempts || (!error.IsRateLimited && (int)response.StatusCode < 500))
         {
             throw error;
         }
 
-        RetryConditionHeaderValue? header = response.Headers.RetryAfter;
-        TimeSpan delay = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.Zero;
         if (delay > _retry.Max)
         {
             // The caller can decide when to try again outside this policy's window.
@@ -333,6 +381,29 @@ public sealed class HttpClientWrapper : IDisposable
         }
 
         return delay;
+    }
+
+    /// <summary>
+    /// Waits out a venue's <c>Retry-After</c> that this policy would have waited for anyway, and refuses, without
+    /// sending, a request that would land inside a longer one - with the venue's own status and body, so a caller
+    /// reads it exactly as it reads the refusal itself.
+    /// </summary>
+    private async Task HonourBackOffAsync(string method, string url, CancellationToken ct)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if (!_backOff.Active(now, out DateTimeOffset until, out VenueHttpException? reason))
+        {
+            return;
+        }
+
+        TimeSpan remaining = until - now;
+        if (remaining > _retry.Max)
+        {
+            throw new VenueHttpException(reason!.StatusCode, reason.Body,
+                $"{method} {url} was not sent: the venue asked for no requests until {until.ToString("O", System.Globalization.CultureInfo.InvariantCulture)} ({(int)reason.StatusCode}: {Truncate(reason.Body)})");
+        }
+
+        await Task.Delay(remaining, ct).ConfigureAwait(false);
     }
 
     public static string BuildQuery(IReadOnlyDictionary<string, string> query) =>
