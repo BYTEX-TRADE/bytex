@@ -1,0 +1,154 @@
+{
+  "schemaVersion": "2.0",
+  "id": "fatemehnikan-eth-linreg-keltner-pullback",
+  "name": "ETH Linear-Regression Keltner Pullback",
+  "description": "Enters long on OKX ETH-USDT 4H bars when a high-R-squared positive linear regression trend pulls back into the Keltner channel and reclaims the Keltner midline within a bounded window, guarded by exposure, daily-loss, cooldown, and position limits, and managed with aligned Keltner-lower stop, 2.5R target, breakeven trail, time stop, and slope-reversal exit.",
+  "metadata": {
+    "tags": ["trend", "pullback", "linreg", "keltner", "risk-managed"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/OKX/ETH-USDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period", "value": "30", "min": "10", "max": "100", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Minimum R-squared fit", "value": "0.45", "min": "0.10", "max": "0.95", "step": "0.05" },
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "kcMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "0.5", "max": "3.0", "step": "0.1" },
+    { "name": "pullbackWindowBars", "type": "int", "label": "Max bars after pullback to reclaim", "value": "5", "min": "2", "max": "20", "step": "1" },
+    { "name": "rsiMax", "type": "decimal", "label": "Max RSI on pullback arm", "value": "55", "min": "30", "max": "70", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "2.0", "step": "0.1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily loss cap (% of free balance)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown bars after exit", "value": "3", "min": "1", "max": "30", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "lr", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcMult" }, "atrPeriod": 14 } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": 14 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+
+    { "id": "slopeUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "fitStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "trendQuality", "type": "cond.all" },
+
+    { "id": "dippedToMid", "type": "cond.compare", "params": { "op": "lte" } },
+    { "id": "rsiCool", "type": "cond.compare", "params": { "op": "lte", "value": { "$param": "rsiMax" } } },
+    { "id": "pullbackHit", "type": "cond.all" },
+    { "id": "pullbackExpiry", "type": "cond.time.afterBars", "params": { "bars": { "$param": "pullbackWindowBars" } } },
+    { "id": "pullbackArmed", "type": "flow.latch", "params": { "resetOnPhaseEntry": true } },
+
+    { "id": "reclaimMid", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "signalReady", "type": "cond.all" },
+
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "maxExp", "type": "risk.exposure", "params": { "maxNotional": "35000" } },
+    { "id": "riskOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "flow.gate" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } },
+        "onlyWhenFlat": true,
+        "tag": "linreg-keltner-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0" } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "anchor": "averageEntry",
+        "timeStopBars": 30
+      }
+    },
+    { "id": "slopeNeg", "type": "cond.compare", "params": { "op": "lt", "value": "0" } },
+    { "id": "trendExit", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "lr:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "lr:slope", "to": "slopeUp:a" },
+    { "from": "lr:rSquared", "to": "fitStrong:a" },
+    { "from": "slopeUp:out", "to": "trendQuality:a" },
+    { "from": "fitStrong:out", "to": "trendQuality:b" },
+
+    { "from": "bars:low", "to": "dippedToMid:a" },
+    { "from": "kc:middle", "to": "dippedToMid:b" },
+    { "from": "rsi:value", "to": "rsiCool:a" },
+    { "from": "trendQuality:out", "to": "pullbackHit:a" },
+    { "from": "dippedToMid:out", "to": "pullbackHit:b" },
+    { "from": "rsiCool:out", "to": "pullbackHit:c" },
+    { "from": "pullbackHit:out", "to": "pullbackArmed:set" },
+    { "from": "pullbackHit:out", "to": "pullbackExpiry:since" },
+    { "from": "pullbackExpiry:out", "to": "pullbackArmed:reset" },
+
+    { "from": "bars:close", "to": "reclaimMid:value" },
+    { "from": "kc:middle", "to": "reclaimMid:reference" },
+    { "from": "trendQuality:out", "to": "signalReady:a" },
+    { "from": "pullbackArmed:out", "to": "signalReady:b" },
+    { "from": "reclaimMid:out", "to": "signalReady:c" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+    { "from": "maxExp:ok", "to": "riskOk:d" },
+
+    { "from": "signalReady:out", "to": "entryGate:in" },
+    { "from": "riskOk:out", "to": "entryGate:enable" },
+
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "kc:lower", "to": "buy:stop" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "lr:slope", "to": "slopeNeg:a" },
+    { "from": "slopeNeg:out", "to": "trendExit:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "hunt",
+      "name": "Hunt fitted trend pullback",
+      "nodes": ["slopeUp", "fitStrong", "trendQuality", "dippedToMid", "rsiCool", "pullbackHit", "pullbackExpiry", "pullbackArmed", "reclaimMid", "signalReady", "riskOk", "entryGate"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage trend",
+      "nodes": ["slopeNeg", "trendExit"]
+    }
+  ],
+  "transitions": [
+    { "from": "hunt", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "hunt", "on": "protect:closed" },
+    { "from": "manage", "to": "hunt", "on": "trendExit:filled" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}

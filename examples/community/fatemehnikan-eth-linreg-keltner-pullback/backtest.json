@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "fatemehnikan-eth-linreg-keltner-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-okx-eth",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/ETH-USDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ETH Linear-Regression Keltner Pullback",
+      "payload": {
+        "documentPath": "examples/community/fatemehnikan-eth-linreg-keltner-pullback/strategy.json",
+        "strategyId": "EthLinRegKeltner-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
