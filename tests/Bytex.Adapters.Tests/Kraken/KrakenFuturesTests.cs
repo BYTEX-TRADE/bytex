@@ -8,6 +8,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Kraken;
 
@@ -449,5 +450,86 @@ public sealed class KrakenFuturesTests
 
         // Both classes, because the venue lists both and its own type field does not tell them apart.
         Assert.Equal([InstrumentClass.Swap, InstrumentClass.Future], futures.InstrumentClasses);
+    }
+
+    [Fact]
+    public async Task A_fee_schedule_timeout_falls_back_to_default_rates_without_failing_the_catalog()
+    {
+        using KrakenHttp http = new(new KrakenDataClientConfig { ProductType = KrakenProductType.Futures, BaseUrlHttp = OfflineVenue.Origin });
+        OfflineVenue venue = OfflineVenue.Attach(OfflineVenue.Read<HttpClientWrapper>(http, "_http"));
+        venue.Reply = request => request.RequestUri!.AbsolutePath switch
+        {
+            KrakenFuturesVenue.InstrumentsPath => KrakenPayloads.Instruments,
+            KrakenFuturesVenue.FeeSchedulesPath => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout."),
+            _ => throw new InvalidOperationException($"Unexpected request to {request.RequestUri.AbsolutePath}."),
+        };
+
+        KrakenFuturesInstrumentProvider provider = new(http);
+        await provider.LoadAllAsync(CancellationToken.None);
+
+        Instrument btc = provider.Find(_perp)!;
+        Assert.NotNull(btc);
+        Assert.Equal(KrakenFuturesVenue.DefaultMakerFee, btc.MakerFee);
+        Assert.Equal(KrakenFuturesVenue.DefaultTakerFee, btc.TakerFee);
+        Assert.Equal(4, provider.Count);
+    }
+
+    [Fact]
+    public async Task Malformed_fee_schedules_json_falls_back_to_default_rates_without_failing_the_catalog()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", KrakenFuturesVenue.InstrumentsPath, KrakenPayloads.Instruments)
+            .On("GET", KrakenFuturesVenue.FeeSchedulesPath, "{truncated")
+            .Handle);
+
+        KrakenFuturesInstrumentProvider provider = await LoadedAsync(server);
+        Instrument btc = provider.Find(_perp)!;
+
+        Assert.NotNull(btc);
+        Assert.Equal(KrakenFuturesVenue.DefaultMakerFee, btc.MakerFee);
+        Assert.Equal(KrakenFuturesVenue.DefaultTakerFee, btc.TakerFee);
+        Assert.Equal(4, provider.Count);
+    }
+
+    [Fact]
+    public async Task Catalog_without_an_instruments_array_loads_empty_instead_of_throwing()
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", KrakenFuturesVenue.InstrumentsPath, """{"result":"success"}""")
+            .On("GET", KrakenFuturesVenue.FeeSchedulesPath, KrakenPayloads.FeeSchedules)
+            .Handle);
+
+        KrakenFuturesInstrumentProvider all = new(Http(server));
+        await all.LoadAllAsync(CancellationToken.None);
+        Assert.Empty(all.GetAll());
+
+        KrakenFuturesInstrumentProvider single = new(Http(server));
+        await single.LoadAsync(_perp, CancellationToken.None);
+        Assert.Empty(single.GetAll());
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_during_fee_schedule_fetch_propagates()
+    {
+        using KrakenHttp http = new(new KrakenDataClientConfig { ProductType = KrakenProductType.Futures, BaseUrlHttp = OfflineVenue.Origin });
+        using CancellationTokenSource cts = new();
+        OfflineVenue venue = OfflineVenue.Attach(OfflineVenue.Read<HttpClientWrapper>(http, "_http"));
+        venue.Reply = request => request.RequestUri!.AbsolutePath switch
+        {
+            KrakenFuturesVenue.InstrumentsPath => KrakenPayloads.Instruments,
+            KrakenFuturesVenue.FeeSchedulesPath => CancelAndThrow(cts),
+            _ => throw new InvalidOperationException($"Unexpected request to {request.RequestUri.AbsolutePath}."),
+        };
+
+        KrakenFuturesInstrumentProvider provider = new(http);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.LoadAllAsync(cts.Token));
+        Assert.Empty(provider.GetAll());
+        return;
+
+        static string CancelAndThrow(CancellationTokenSource source)
+        {
+            source.Cancel();
+            throw new OperationCanceledException(source.Token);
+        }
     }
 }
