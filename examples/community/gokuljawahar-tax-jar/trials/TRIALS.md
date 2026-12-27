@@ -83,3 +83,7 @@ The final comparison was rehearsed once on 2020 to 2023 prices to check that it 
 | Holding | 63,364.15 | 46,714.54 | 76.33% |
 
 On these older prices it passes marks 1 and 2 in `RULES.md` and fails marks 3 and 4: it falls more than 25%, and it loses money after tax.
+
+## Final run, January 2024 to November 2026
+
+Run on 28 December 2026, after [RULES.md](https://github.com/Gokuljawahar/bytex/blob/7267ef70c79067ead28ad81aeebe9594d56e045e/examples/community/gokuljawahar-tax-jar/RULES.md) was public at commit `7267ef70c79067ead28ad81aeebe9594d56e045e`. Marks 1, 3 and 5 passed. Marks 2 and 4 failed. Figures: `../final/`. Nothing was changed after it.
