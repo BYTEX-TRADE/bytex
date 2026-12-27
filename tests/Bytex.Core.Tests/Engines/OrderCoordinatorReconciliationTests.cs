@@ -549,6 +549,34 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_reported_trade_on_the_leg_a_cancel_replace_retired_is_applied_to_the_order()
+    {
+        // An amend-by-replace venue (Binance spot cancelReplace) gives the order a new venue id. A trade on the first
+        // leg that the stream never delivered is still the order's: the streamed fill would be applied, and so must the
+        // reported one, or the position report hands the exposure to the external strategy instead.
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        h.Engine.Process(TestEvents.Updated(order, "1.000", "49900.00") with { VenueOrderId = new VenueOrderId("V-O-1-R") });
+        h.Engine.Process(TestEvents.Canceled(order));
+        Assert.Equal([new VenueOrderId("V-O-1"), new VenueOrderId("V-O-1-R")], order.VenueOrderIds);
+
+        ExecutionMassStatus status = new(
+            h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
+            [],
+            [Fill("V-O-1", "T-1", "0.400", "50000.00", atSeconds: 2, commission: "2")],
+            [PositionReport(PositionSide.Long, "0.400")],
+            At(10), Guid.NewGuid());
+
+        h.Engine.ReconcileMassStatus(status);
+
+        Assert.Equal([new TradeId("T-1")], order.TradeIds);
+        Assert.Equal(0.4m, order.FilledQuantity.Value);
+        Position position = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal(TestIds.Strategy, position.StrategyId);
+        Assert.Equal(0.4m, position.SignedQuantity);
+    }
+
+    [Fact]
     public void Mass_status_pairs_each_order_report_with_its_own_fills()
     {
         ExecHarness h = new();
