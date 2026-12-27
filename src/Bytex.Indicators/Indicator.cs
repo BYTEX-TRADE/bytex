@@ -83,6 +83,25 @@ internal readonly struct WindowTotal
         return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
     }
 
+    // For ratios, a total wider than decimal can still be used as value × 2^exponent.
+    // Keep the original scale whenever possible, including at the smallest decimal step.
+    internal decimal ScaledValue(out int exponent)
+    {
+        exponent = 0;
+        if (_exact is not { } exact)
+        {
+            return _value;
+        }
+
+        BigInteger amount = BigInteger.Abs(exact);
+        for (BigInteger limit = Units(decimal.MaxValue); amount > limit; limit <<= 1)
+        {
+            exponent++;
+        }
+
+        return Divide(1L << exponent);
+    }
+
     internal decimal Divide(long divisor)
     {
         if (_exact is not { } exact)

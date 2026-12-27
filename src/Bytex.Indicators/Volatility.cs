@@ -56,6 +56,197 @@ public sealed class AverageTrueRange : Indicator
     }
 }
 
+/// <summary>
+/// Choppiness Index (CHOP). Compares the sum of true ranges with the high-low span
+/// of the last <see cref="Period"/> bars.
+/// </summary>
+/// <remarks>
+/// CHOP = 100 × log10(sum(TR) / (highestHigh − lowestLow)) / log10(period).
+/// The first true range is high minus low. Each later one spans the bar and the
+/// preceding close, even when that close leaves the window. A gap into the window
+/// can take CHOP above 100. Ratios at or below one give zero and readings within
+/// 1e-24 points of 100 round to 100.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly (decimal High, decimal Low)[] _trueRanges;
+    private readonly RollingExtreme _highs;
+    private readonly RollingExtreme _lows;
+    private readonly decimal _logPeriod;
+    private WindowTotal _total;
+    private decimal _lastClose;
+    private int _slot;
+
+    /// <summary>Creates a Choppiness Index for a rolling window of bars.</summary>
+    /// <param name="period">Number of bars in the window, including the current bar.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The period is less than two.</exception>
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"CHOP({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new (decimal, decimal)[period];
+        _highs = new RollingExtreme(period, maximum: true);
+        _lows = new RollingExtreme(period, maximum: false);
+        _logPeriod = LogRatio(period, 1m);
+    }
+
+    /// <summary>Number of inputs needed for the first reading.</summary>
+    public int Period => _trueRanges.Length;
+
+    /// <summary>
+    /// Lower values indicate a trend and higher values indicate more backtracking.
+    /// Zero during warm-up or when the span or sum of true ranges is zero.
+    /// A full flat window remains initialized.
+    /// </summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>Uses the bar's high, low and close.</summary>
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    /// <summary>Treats a single price as a bar with identical high, low and close.</summary>
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    /// <summary>Adds a bar and updates CHOP once the window is full.</summary>
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        // TR is the span of the bar and the previous close. Keep both endpoints
+        // so even a difference wider than decimal goes into the exact accumulator.
+        decimal top = HasInputs ? Math.Max(high, _lastClose) : high;
+        decimal bottom = HasInputs ? Math.Min(low, _lastClose) : low;
+        (decimal oldTop, decimal oldBottom) = _trueRanges[_slot];
+        _total = _total.Replace(new WindowTotal(oldTop), top)
+            .Replace(new WindowTotal(-oldBottom), -bottom);
+        _trueRanges[_slot] = (top, bottom);
+        decimal highest = _highs.Add(_slot, high);
+        decimal lowest = _lows.Add(_slot, low);
+        _slot = (_slot + 1) % Period;
+        _lastClose = close;
+        HasInputs = true;
+        IsInitialized = IsInitialized || _slot == 0;
+        if (IsInitialized)
+        {
+            Value = Calculate(highest, lowest);
+        }
+    }
+
+    private decimal Calculate(decimal highest, decimal lowest)
+    {
+        const decimal EndpointTolerance = 1e-24m;
+
+        // A zero span can coexist with a nonzero true range after a gap.
+        if (highest <= lowest)
+        {
+            return 0m;
+        }
+
+        WindowTotal range = new WindowTotal(highest).Replace(new WindowTotal(lowest), 0m);
+        decimal span = range.ScaledValue(out int spanPower);
+        decimal total = _total.ScaledValue(out int totalPower);
+        _total = _total.Compact(total, 1L << totalPower);
+
+        // A ratio of one (or just below it from rounding) is a straight move.
+        if (total <= 0m || (totalPower == spanPower && total <= span))
+        {
+            return 0m;
+        }
+
+        decimal logRatio = LogRatio(total, span, totalPower - spanPower);
+        decimal chop = Scales.Percent * logRatio / _logPeriod;
+        // Absorb decimal roundoff at 100, preserving genuine gaps into the window.
+        return Math.Abs(chop - Scales.Percent) <= EndpointTolerance ? Scales.Percent : Math.Max(0m, chop);
+    }
+
+    /// <summary>Clears the window and forgets the previous close.</summary>
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_trueRanges);
+        _highs.Clear();
+        _lows.Clear();
+        _total = default;
+        _slot = 0;
+        _lastClose = 0m;
+        Value = 0m;
+    }
+
+    // The base cancels in CHOP. Compute ln(2^exponent × numerator / denominator).
+    // Reduce to [1, 2) before dividing so even a large gap over a tiny span fits.
+    private static decimal LogRatio(decimal numerator, decimal denominator, int exponent = 0)
+    {
+        const decimal LogTwo = 0.6931471805599453094172321215m;
+        if (numerator < denominator)
+        {
+            return -LogRatio(denominator, numerator, -exponent);
+        }
+
+        while (numerator - denominator >= denominator)
+        {
+            denominator *= 2m;
+            exponent++;
+        }
+
+        // ln(x) = 2(z + z^3/3 + z^5/5 + ...), z = (x - 1)/(x + 1).
+        // Here z <= 1/3, so each power shrinks by at least a factor of nine.
+        // Start with 2z to retain a one-unit overlap at the finest decimal scale.
+        decimal ratio = numerator / denominator;
+        decimal term = 2m * (ratio - 1m) / (ratio + 1m);
+        decimal square = term * term / 4m;
+        decimal sum = term;
+        for (int divisor = 3; term != 0m; divisor += 2)
+        {
+            term *= square;
+            sum += term / divisor;
+        }
+
+        return exponent * LogTwo + sum;
+    }
+
+    // A monotone queue of candidates, oldest first. Each bar enters and leaves
+    // at most once. Reusing its slot expires it without an ever-growing bar counter.
+    private sealed class RollingExtreme
+    {
+        private readonly (int Slot, decimal Value)[] _buffer;
+        private readonly bool _maximum;
+        private int _head;
+        private int _count;
+
+        internal RollingExtreme(int period, bool maximum)
+        {
+            _buffer = new (int, decimal)[period];
+            _maximum = maximum;
+        }
+
+        internal decimal Add(int slot, decimal value)
+        {
+            if (_count > 0 && _buffer[_head].Slot == slot)
+            {
+                _head = (_head + 1) % _buffer.Length;
+                _count--;
+            }
+
+            while (_count > 0)
+            {
+                decimal last = _buffer[(_head + _count - 1) % _buffer.Length].Value;
+                if (_maximum ? last > value : last < value)
+                {
+                    break;
+                }
+
+                _count--;
+            }
+
+            _buffer[(_head + _count) % _buffer.Length] = (slot, value);
+            _count++;
+            return _buffer[_head].Value;
+        }
+
+        internal void Clear() => _head = _count = 0;
+    }
+}
+
 public sealed class BollingerBands : Indicator
 {
     private readonly RollingWindow _window;
