@@ -2,8 +2,10 @@ using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
 
@@ -65,6 +67,22 @@ public class OrderPolicyCapsTests
         OrderDenied denied = Assert.Single(h.Denied);
         Assert.StartsWith("POSITION_CAP", denied.Reason, StringComparison.Ordinal);
         Assert.Contains("across the account reaches the cap of 1", denied.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_account_cap_counts_an_instrument_once_when_two_strategies_hold_it()
+    {
+        // Two strategies each hold their own position on BTC: the account holds one instrument, so a cap of two
+        // instruments still has room for ETH.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositions = 2 } });
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.010", "50000.00", "P-1");
+        MarketOrder other = TestOrders.Market("O-OPEN-P-2", TestIds.BtcUsdt, OrderSide.Buy, "0.010", TestIds.OtherStrategy);
+        h.Cache.AddPosition(new Position(TestInstruments.BtcUsdt(), TestEvents.Filled(other, "T-OPEN-P-2", "0.010", "50000.00", positionId: new PositionId("P-2"))));
+
+        h.Submit(TestOrders.Limit("O-ETH", TestIds.EthUsdt, OrderSide.Buy, "1.000", "2500.00"));
+
+        Assert.Empty(h.Denied.Select(d => d.Reason));
+        Assert.Single(h.Forwarded);
     }
 
     [Fact]
