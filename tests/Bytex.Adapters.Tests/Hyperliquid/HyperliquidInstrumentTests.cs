@@ -288,6 +288,86 @@ public sealed class HyperliquidInstrumentTests
         Assert.Contains("1, 2, 4, 8 and 12", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void RoundPrice_clamps_negative_price_decimals_to_whole_units_when_size_decimals_exceed_six()
+    {
+        HyperliquidAsset asset = new()
+        {
+            Index = 0,
+            Coin = "MICRO",
+            SizeDecimals = 7,
+            MaxLeverage = 10,
+        };
+
+        Assert.Equal(-1, asset.PriceDecimals);
+        Assert.Equal(124m, asset.RoundPrice(123.6m));
+        Assert.Equal(0m, asset.RoundPrice(0.4m));
+        Assert.Equal(123456m, asset.RoundPrice(123456.4m));
+    }
+
+    [Fact]
+    public async Task A_delisted_asset_with_out_of_range_size_decimals_does_not_fail_catalog_load_or_shift_later_indices()
+    {
+        const string meta = """
+            {"universe":[
+              {"name":"BTC","szDecimals":5,"maxLeverage":40},
+              {"name":"OLD","szDecimals":-1,"maxLeverage":10,"isDelisted":true},
+              {"name":"ETH","szDecimals":4,"maxLeverage":25}
+            ]}
+            """;
+
+        await using LoopbackServer server = new(new Routes().On("POST", HyperliquidVenue.InfoPath, meta).Handle);
+        HyperliquidInstrumentProvider all = await LoadedAsync(server);
+
+        Assert.Equal(2, all.Count);
+        Assert.Equal(0, Index(all, "BTC"));
+        Assert.Null(all.Find(HyperliquidVenue.ToMarketKey("OLD")));
+        Assert.Equal(2, Index(all, "ETH"));
+
+        using HyperliquidHttp singleHttp = new(new HyperliquidDataClientConfig { BaseUrlHttp = server.HttpBase });
+        HyperliquidInstrumentProvider single = new(singleHttp);
+        await single.LoadAsync(HyperliquidVenue.ToMarketKey("ETH"), CancellationToken.None);
+
+        Instrument eth = Assert.Single(single.GetAll());
+        Assert.Equal(2, HyperliquidAsset.Of(eth).Index);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(19)]
+    public async Task An_asset_with_invalid_size_decimals_is_skipped_without_failing_the_catalog_or_shifting_indices(int badSizeDecimals)
+    {
+        string meta = $$"""
+            {"universe":[
+              {"name":"BTC","szDecimals":5,"maxLeverage":40},
+              {"name":"BAD","szDecimals":{{badSizeDecimals.ToString(CultureInfo.InvariantCulture)}},"maxLeverage":10},
+              {"name":"ETH","szDecimals":4,"maxLeverage":25}
+            ]}
+            """;
+
+        await using LoopbackServer server = new(new Routes().On("POST", HyperliquidVenue.InfoPath, meta).Handle);
+        HyperliquidInstrumentProvider provider = await LoadedAsync(server);
+
+        Assert.Equal(2, provider.Count);
+        Assert.Equal(0, Index(provider, "BTC"));
+        Assert.Null(provider.Find(HyperliquidVenue.ToMarketKey("BAD")));
+        Assert.Equal(2, Index(provider, "ETH"));
+    }
+
+    [Fact]
+    public void SizeIncrement_computes_exact_decimal_steps_without_overflow()
+    {
+        HyperliquidAsset whole = new() { Index = 0, Coin = "A", SizeDecimals = 0, MaxLeverage = 10 };
+        HyperliquidAsset eight = new() { Index = 1, Coin = "B", SizeDecimals = 8, MaxLeverage = 10 };
+        HyperliquidAsset maxQty = new() { Index = 2, Coin = "C", SizeDecimals = 18, MaxLeverage = 10 };
+        HyperliquidAsset huge = new() { Index = 3, Coin = "D", SizeDecimals = 29, MaxLeverage = 10 };
+
+        Assert.Equal(1m, whole.SizeIncrement);
+        Assert.Equal(0.00000001m, eight.SizeIncrement);
+        Assert.Equal(0.000000000000000001m, maxQty.SizeIncrement);
+        Assert.Equal(0m, huge.SizeIncrement);
+    }
+
     private static int Index(HyperliquidInstrumentProvider provider, string coin) =>
         HyperliquidAsset.Of(provider.Find(HyperliquidVenue.ToMarketKey(coin))!).Index;
 }
