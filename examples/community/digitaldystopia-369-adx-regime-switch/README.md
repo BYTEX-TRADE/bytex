@@ -72,26 +72,24 @@ In-sample only (2023–2024, run on a catalog restricted to 2023–2024 bars): `
 
 ## Reproduce the run
 
-All commands run **from inside this strategy directory** (so `catalogPath: "./catalog"` and `documentPath: "./strategy.json"` resolve to the files right here, matching an isolated per-submission checkout):
+All commands run **from the repository root** (so `catalogPath: "./examples/community/digitaldystopia-369-adx-regime-switch/catalog"` and `documentPath: "./examples/community/digitaldystopia-369-adx-regime-switch/strategy.json"` resolve to the bundled files, matching the official community-strategy reproduction convention):
 
 ```sh
-cd examples/community/digitaldystopia-369-adx-regime-switch
-
 # 1. Validate the strategy document (standalone and against the bundled catalog)
-dotnet run --project ../../../src/Bytex.Cli -c Release -- documents validate --document ./strategy.json --catalog ./catalog
+dotnet run --project src/Bytex.Cli -c Release -- documents validate --document examples/community/digitaldystopia-369-adx-regime-switch/strategy.json --catalog examples/community/digitaldystopia-369-adx-regime-switch/catalog
 
 # 2. Run the reported backtest -> writes ./reports/<runId>/result.json
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-adx-regime-switch/backtest.json --output ./reports
 
 # 3. Run the buy-and-hold baseline -> writes ./reports-bh/<runId>/result.json
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./baseline-backtest.json --output ./reports-bh
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-adx-regime-switch/baseline-backtest.json --output ./reports-bh
 ```
 
 `backtest.json` also declares `outputDirectory: "./reports"` (`"./reports-bh"` for the baseline) when `--output` is omitted.
 
-To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the same directory:
+To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the repository root:
 
 ```sh
-python build-catalog.py --in-place
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+python examples/community/digitaldystopia-369-adx-regime-switch/build-catalog.py --in-place
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-adx-regime-switch/backtest.json --output ./reports
 ```
