@@ -25,12 +25,12 @@
   ],
   "data": [
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "./examples/community/digitaldystopia-369-htf-vwap-pullback/catalog",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
     },
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "./examples/community/digitaldystopia-369-htf-vwap-pullback/catalog",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
     }
@@ -40,7 +40,7 @@
       "providerId": "bytex.document",
       "name": "HTF Trend VWAP Band Pullback",
       "payload": {
-        "documentPath": "./strategy.json",
+        "documentPath": "./examples/community/digitaldystopia-369-htf-vwap-pullback/strategy.json",
         "strategyId": "Strat-001"
       }
     }

@@ -2,6 +2,15 @@
 
 An original BYTEX Engine v2 **multi-timeframe** strategy document (`strategy.json`): it trades 1-hour `BTCUSDT` pullbacks only when a higher-timeframe (`4h`) EMA trend filter confirms an uptrend, waits one bar after the stretch for a bullish confirmation bar, and manages positions with ATR-based stop-risk sizing and a 4R trend target rather than a tight mean-reversion scalp.
 
+## Why distinct from the related VWAP/RSI entry
+
+Public entry `#721` also combines VWAP and RSI, but it is a single-timeframe 1-minute trend-pullback template using `ind.vwap` as a trend filter, a 1.5×ATR stop, a 2R target, and a 3,000-bar sample. This document differs in mechanism and evidence:
+
+- **Setup-to-trigger separation:** the VWAP-band stretch and RSI(7) condition arm a setup on bar `t`; `flow.delay` fires it on bar `t + 1`, where a bullish close (`close > open`) must confirm before entry. It does not buy the falling bar that creates the stretch.
+- **Higher-timeframe gate:** a second 4h candle series feeds `htfBars → htfEma(50) → htfSlope(6)`, and entries require positive 4h slope. The 1h and 4h series are both declared in `backtest.json`; this is not a single-timeframe indicator stack.
+- **Different stretch definition and risk geometry:** the setup uses the daily session VWAP lower band (`level.vwapBands`, width `1.8`, 48-hour deviation window) rather than a VWAP trend filter; risk is sized at `1.5%` to a `3.5×ATR` stop with a `4R` target and a breakeven trail after `+1.2R`, not a fixed 1.5×ATR/2R scalp.
+- **Different evidence:** the reported run covers 2023–2025 Binance 1h and 4h bars (26,303 and 6,576 bars) with explicit fees, slippage, and out-of-sample 2025 reporting, rather than a 3,000-bar 1-minute sample.
+
 ## Why multi-timeframe and a 1-bar delay
 
 Buying the exact bar that pierces a lower volatility band means buying into active selling. This graph separates the **setup bar** from the **trigger bar** using the `flow.delay` node:
@@ -69,26 +78,24 @@ In-sample only (2023–2024 catalog): `+15.18%` return, `15.43%` max drawdown, S
 
 ## Reproduce the run
 
-All commands run **from inside this strategy directory** (so `catalogPath: "./catalog"` and `documentPath: "./strategy.json"` resolve to the files right here, matching an isolated per-submission checkout):
+All commands run **from the repository root** (so `catalogPath: "./examples/community/digitaldystopia-369-htf-vwap-pullback/catalog"` and `documentPath: "./examples/community/digitaldystopia-369-htf-vwap-pullback/strategy.json"` resolve to the bundled files, matching the official community-strategy reproduction convention):
 
 ```sh
-cd examples/community/digitaldystopia-369-htf-vwap-pullback
-
 # 1. Validate the strategy document (standalone and against the bundled catalog)
-dotnet run --project ../../../src/Bytex.Cli -c Release -- documents validate --document ./strategy.json --catalog ./catalog
+dotnet run --project src/Bytex.Cli -c Release -- documents validate --document examples/community/digitaldystopia-369-htf-vwap-pullback/strategy.json --catalog examples/community/digitaldystopia-369-htf-vwap-pullback/catalog
 
 # 2. Run the reported backtest -> writes ./reports/<runId>/result.json
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-htf-vwap-pullback/backtest.json --output ./reports
 
 # 3. Run the buy-and-hold baseline -> writes ./reports-bh/<runId>/result.json
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./baseline-backtest.json --output ./reports-bh
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-htf-vwap-pullback/baseline-backtest.json --output ./reports-bh
 ```
 
 `backtest.json` also declares `outputDirectory: "./reports"` (`"./reports-bh"` for the baseline) when `--output` is omitted.
 
-To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the same directory:
+To rebuild `catalog/` from the committed source CSV files (`data/*.csv`, checksums above) instead of using the committed Parquet files, from the repository root:
 
 ```sh
-python build-catalog.py --in-place
-dotnet run --project ../../../src/Bytex.Cli -c Release -- backtest --config ./backtest.json --output ./reports
+python examples/community/digitaldystopia-369-htf-vwap-pullback/build-catalog.py --in-place
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/digitaldystopia-369-htf-vwap-pullback/backtest.json --output ./reports
 ```
