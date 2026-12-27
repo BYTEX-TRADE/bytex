@@ -1,0 +1,351 @@
+{
+  "engine": {
+    "runId": "sireadell-paid-to-wait-thin",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "margin",
+      "omsType": "netting",
+      "defaultLeverage": 5,
+      "startingBalances": [
+        "6.414 BNB",
+        "3248.8 XRP",
+        "3367.0 ADA",
+        "133.86 LINK",
+        "7.701 BCH",
+        "243.84 DOT",
+        "27.461 LTC"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0007,
+        "taker": 0.0007,
+        "note": "coin-margined futures 0.05 % and 0.02 % slippage"
+      }
+    }
+  ],
+  "start": "2023-06-01T00:00:00Z",
+  "end": "2025-09-01T00:00:00Z",
+  "data": [
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSD_251226/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSD_251226/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSD_250926/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_240329/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_240628/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_240927/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_241227/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_250328/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_250627/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSD_250926/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.PaidToWait.PaidToWaitStrategy",
+      "payload": {
+        "strategyId": "PaidToWait-001",
+        "venue": "BINANCE",
+        "coins": [
+          "BNB",
+          "XRP",
+          "ADA",
+          "LINK",
+          "BCH",
+          "DOT",
+          "LTC"
+        ],
+        "wait": "quarterly",
+        "tradeFrom": "2024-01-01",
+        "trendDays": 200,
+        "minDays": 30,
+        "cushion": 0.001,
+        "band": 0.0025
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

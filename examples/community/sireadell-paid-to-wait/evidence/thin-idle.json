@@ -1,0 +1,95 @@
+{
+  "engine": {
+    "runId": "sireadell-paid-to-wait-thin-idle",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "14040.27 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0012,
+        "taker": 0.0012,
+        "note": "spot 0.10 % and 0.02 % slippage"
+      }
+    }
+  ],
+  "start": "2023-06-01T00:00:00Z",
+  "end": "2025-09-01T00:00:00Z",
+  "data": [
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BCHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/DOTUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./data/paid-to-wait/catalog-thin",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Sireadell.PaidToWait.PaidToWaitStrategy",
+      "payload": {
+        "strategyId": "PaidToWait-001",
+        "venue": "BINANCE",
+        "coins": [
+          "BNB",
+          "XRP",
+          "ADA",
+          "LINK",
+          "BCH",
+          "DOT",
+          "LTC"
+        ],
+        "wait": "usdt",
+        "tradeFrom": "2024-01-01",
+        "trendDays": 200,
+        "startCoins": [
+          6.414,
+          3248.8,
+          3367.0,
+          133.86,
+          7.701,
+          243.84,
+          27.461
+        ]
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
