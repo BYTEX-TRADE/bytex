@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- A plugin: the host loads it from a directory with the plugins option. -->
+    <IsPackable>false</IsPackable>
+    <AssemblyName>BitcoinHurdle</AssemblyName>
+    <RootNamespace>BitcoinHurdle</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" />
+  </ItemGroup>
+
+</Project>
