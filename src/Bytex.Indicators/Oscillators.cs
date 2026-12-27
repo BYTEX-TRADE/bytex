@@ -78,6 +78,74 @@ public sealed class RelativeStrengthIndex : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: where the current Wilder RSI sits inside its own recent range, unsmoothed, 0 to 100.
+/// </summary>
+/// <remarks>
+/// Only initialized RSI readings enter the range, so the first value needs <c>rsiPeriod + stochPeriod</c> prices.
+/// A range without width has no position to report and reads 50.
+/// </remarks>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The RSI look-back this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The number of RSI readings the range is conventionally taken over.</summary>
+    public const int DefaultStochPeriod = 14;
+
+    private const decimal FlatRangeValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _readings;
+
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int stochPeriod = DefaultStochPeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{stochPeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stochPeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _readings = new RollingWindow(stochPeriod);
+    }
+
+    public int RsiPeriod => _rsi.Period;
+
+    public int StochPeriod => _readings.Capacity;
+
+    /// <summary>Value in the range 0–100; 50 when every RSI reading in the range is the same.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _readings.Add(_rsi.Value);
+        if (!_readings.IsFull)
+        {
+            return;
+        }
+
+        // An exact comparison is enough: the RSI repeats a reading unchanged when the price does not move,
+        // and is exactly 0 or 100 while prices have only ever moved one way.
+        decimal low = _readings.Min();
+        decimal range = _readings.Max() - low;
+        Value = range == 0m ? FlatRangeValue : (_rsi.Value - low) / range * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _readings.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Moving average convergence/divergence.
 /// </summary>
 public sealed class MovingAverageConvergenceDivergence : Indicator

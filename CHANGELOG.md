@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Stochastic RSI: `StochasticRelativeStrengthIndex`, the factory key `STOCHRSI` and the document node `ind.stochrsi`.
+
 ## [1.0.1]
 
 ### Engine and SDK

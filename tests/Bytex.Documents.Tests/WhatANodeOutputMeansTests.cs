@@ -74,6 +74,7 @@ public sealed class WhatANodeOutputMeansTests
     /// <summary>A bounded oscillator carries its bounds, so a pane is drawn without inferring them from the data.</summary>
     [Theory]
     [InlineData("ind.rsi", "value", 0, 100)]
+    [InlineData("ind.stochrsi", "value", 0, 100)]
     [InlineData("ind.stoch", "k", 0, 100)]
     [InlineData("ind.aroon", "value", -100, 100)]
     [InlineData("ind.linreg", "rSquared", 0, 1)]
