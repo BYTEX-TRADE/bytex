@@ -611,7 +611,7 @@ public sealed class OrderPolicy : Component
 
             if (command.TriggerPrice is { } trigger)
             {
-                string? trReason = CheckPrice(instrument, trigger);
+                string? trReason = CheckTriggerPrice(instrument, order, trigger);
                 if (trReason is not null)
                 {
                     RejectModify(order, trReason);
@@ -676,7 +676,7 @@ public sealed class OrderPolicy : Component
 
         if (order.TriggerPrice is { } trigger)
         {
-            string? tp = CheckPrice(instrument, trigger);
+            string? tp = CheckTriggerPrice(instrument, order, trigger);
             if (tp is not null)
             {
                 return tp;
@@ -876,6 +876,26 @@ public sealed class OrderPolicy : Component
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A trigger is a price of the instrument it watches. An order held here can watch another instrument than the one
+    /// it trades (buy ETH/USDT when ETH/BTC reaches 0.03125), and then its trigger is that instrument's price, on that
+    /// instrument's tick and within its limits, and never goes to the traded instrument's venue.
+    /// </summary>
+    private string? CheckTriggerPrice(Instrument instrument, Order order, Price trigger)
+    {
+        if (order.TriggerMarketKey is { } watched && watched != order.MarketKey)
+        {
+            if (_cache.Instrument(watched) is { } other)
+            {
+                return CheckPrice(other, trigger);
+            }
+
+            return trigger.IsPositive ? null : "PRICE_NOT_POSITIVE";
+        }
+
+        return CheckPrice(instrument, trigger);
     }
 
     private static string? CheckPrice(Instrument instrument, Price price)
