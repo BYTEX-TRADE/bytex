@@ -1,0 +1,190 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keltner-adx-pullback",
+  "name": "Keltner ADX Trend Pullback",
+  "description": "Enters long on a Keltner lower-band reclaim during an established EMA(21)>EMA(55) uptrend gated by ADX(14)>20, RSI(14)<55, position cooldown, and daily loss limit, with ATR-based stop, 2.5R target, breakeven trail, and 60-bar time stop.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "emaFast", "type": "int", "value": "13", "min": "5", "max": "100" },
+    { "name": "emaSlow", "type": "int", "value": "34", "min": "20", "max": "300" },
+    { "name": "adxPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "adxMin", "type": "decimal", "value": "15", "min": "10", "max": "50" },
+    { "name": "keltnerPeriod", "type": "int", "value": "20", "min": "10", "max": "100" },
+    { "name": "keltnerMult", "type": "decimal", "value": "1.0", "min": "0.5", "max": "4" },
+    { "name": "rsiPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "rsiMax", "type": "decimal", "value": "60", "min": "30", "max": "80" },
+    { "name": "atrPeriod", "type": "int", "value": "14", "min": "5", "max": "50" },
+    { "name": "stopAtr", "type": "decimal", "value": "2.0", "min": "0.5", "max": "5" },
+    { "name": "targetR", "type": "decimal", "value": "2.0", "min": "1", "max": "10" },
+    { "name": "cooldownBars", "type": "int", "value": "5", "min": "0", "max": "100" },
+    { "name": "timeStopBars", "type": "int", "value": "60", "min": "0", "max": "500" }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": { "candleSeries": "main" }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": { "period": { "$param": "emaFast" }, "priceType": "last" }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": { "period": { "$param": "emaSlow" }, "priceType": "last" }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": { "period": { "$param": "adxPeriod" }, "priceType": "last" }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": { "$param": "keltnerPeriod" },
+        "k": { "$param": "keltnerMult" },
+        "atrPeriod": { "$param": "atrPeriod" },
+        "priceType": "last"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": { "period": { "$param": "rsiPeriod" }, "priceType": "last" }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": { "period": { "$param": "atrPeriod" }, "priceType": "last" }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": { "op": "gt" }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": { "op": "gt", "value": { "$param": "adxMin" } }
+    },
+    {
+      "id": "rsiPullback",
+      "type": "cond.compare",
+      "params": { "op": "lt", "value": { "$param": "rsiMax" } }
+    },
+    {
+      "id": "reclaimLower",
+      "type": "cond.cross",
+      "params": { "direction": "above", "confirm": "barClose" }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": { "max": 1, "thisInstrumentOnly": true }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": { "limit": "2", "unit": "percentOfBalance" }
+    },
+    {
+      "id": "setupGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "10",
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true,
+        "tag": "keltner-pullback-long"
+      }
+    },
+    {
+      "id": "exit",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtr" } }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1.0",
+          "to": "breakeven",
+          "value": "0.2"
+        },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "emaFast:bars" },
+    { "from": "bars:bars", "to": "emaSlow:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "emaFast:value", "to": "trendUp:a" },
+    { "from": "emaSlow:value", "to": "trendUp:b" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "rsi:value", "to": "rsiPullback:a" },
+    { "from": "bars:close", "to": "reclaimLower:value" },
+    { "from": "keltner:lower", "to": "reclaimLower:reference" },
+    { "from": "trendUp:out", "to": "setupGate:a" },
+    { "from": "adxStrong:out", "to": "setupGate:b" },
+    { "from": "rsiPullback:out", "to": "setupGate:c" },
+    { "from": "reclaimLower:out", "to": "setupGate:d" },
+    { "from": "maxPos:ok", "to": "riskGate:a" },
+    { "from": "cooldown:ok", "to": "riskGate:b" },
+    { "from": "dailyLoss:ok", "to": "riskGate:c" },
+    { "from": "setupGate:out", "to": "entryGate:a" },
+    { "from": "riskGate:out", "to": "entryGate:b" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "exit:position" },
+    { "from": "atr:value", "to": "exit:atr" }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "keltner-adx-pullback-sample",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner ADX Trend Pullback",
+      "payload": {
+        "documentPath": "examples/community/GPOLNFT-keltner-adx-pullback/strategy.json",
+        "strategyId": "KeltnerAdxPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
