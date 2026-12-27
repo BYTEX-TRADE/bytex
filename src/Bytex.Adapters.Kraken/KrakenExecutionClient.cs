@@ -800,20 +800,23 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         var open = await _http.PostSignedAsync(KrakenSpot.OpenOrdersPath, null, ct).ConfigureAwait(false);
         if (open.TryGetProperty("open", out var orders) && orders.ValueKind == JsonValueKind.Object)
         {
-            foreach (var row in orders.EnumerateObject()) { Add(row, historical: false); }
+            foreach (var row in orders.EnumerateObject()) { Add(row); }
         }
         if (!openOnly)
         {
             await foreach (var row in HistoryAsync(KrakenSpot.ClosedOrdersPath, "closed", start, end, ct).ConfigureAwait(false))
             {
-                Add(row, historical: true);
+                Add(row);
             }
         }
 
-        void Add(JsonProperty row, bool historical)
+        void Add(JsonProperty row)
         {
             if (ParseOrder(row.Name, row.Value) is not { } report || (marketKey.HasValue && report.MarketKey != marketKey.Value)) { return; }
-            if (historical && ((start.HasValue && report.TsLast < start.Value) || (end.HasValue && report.TsLast > end.Value))) { return; }
+            // The window covers every report this call returns, open ones included: openOnly false is asking for
+            // [start, end], and an open order from before or after that window is not part of the answer. The
+            // sibling clients (Kraken futures, Hyperliquid, Gate futures) filter their open rows the same way.
+            if (!openOnly && ((start.HasValue && report.TsLast < start.Value) || (end.HasValue && report.TsLast > end.Value))) { return; }
             if (index.TryGetValue(report.VenueOrderId, out int i))
             {
                 reports[i] = report;

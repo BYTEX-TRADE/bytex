@@ -1141,4 +1141,33 @@ public sealed class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Fact]
+    public async Task A_bounded_report_excludes_open_orders_outside_the_window()
+    {
+        // openOnly false with start/end is asking for the reports inside [start, end] - including the open ones.
+        // An open order from before or after the window is not part of that answer, and leaking it makes a bounded
+        // historical report disagree with the bounds it was given.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/OpenOrders", KrakenPayloads.Envelope("""
+            {"open":{
+              "O-BEFORE":{"status":"open","opentm":1790359800.0,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0","price":"50000.0"},
+              "O-INSIDE":{"status":"open","opentm":1790359845.0,"descr":{"pair":"XXBTZUSD","type":"sell","ordertype":"limit","price":"51000.0"},"vol":"0.5","vol_exec":"0","price":"51000.0"},
+              "O-AFTER":{"status":"open","opentm":1790359900.0,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"52000.0"},"vol":"0.5","vol_exec":"0","price":"52000.0"}
+            }}
+            """));
+        rig.Routes.On("POST", "/0/private/ClosedOrders", KrakenPayloads.Envelope("""
+            {"closed":{
+              "C-BEFORE":{"status":"closed","opentm":1790359790.0,"closetm":1790359800.0,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"49000.0"},"vol":"0.5","vol_exec":"0.5","price":"49000.0"},
+              "C-INSIDE":{"status":"closed","opentm":1790359840.0,"closetm":1790359846.0,"descr":{"pair":"XXBTZUSD","type":"buy","ordertype":"limit","price":"50000.0"},"vol":"0.5","vol_exec":"0.5","price":"50000.0"}
+            },"count":2}
+            """));
+
+        UnixNanos start = UnixNanos.FromSeconds(1790359840);
+        UnixNanos end = UnixNanos.FromSeconds(1790359850);
+        IReadOnlyList<OrderStatusReport> reports =
+            await rig.Client.GenerateOrderStatusReportsAsync(null, start, end, openOnly: false, CancellationToken.None);
+
+        Assert.Equal(["C-INSIDE", "O-INSIDE"], reports.Select(r => r.VenueOrderId.Value).Order(StringComparer.Ordinal));
+    }
 }
