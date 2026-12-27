@@ -1378,10 +1378,20 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        if (order.Status is OrderStatus.Initialized or OrderStatus.Submitted)
+        bool awaitingAccept = order.Status is OrderStatus.Initialized or OrderStatus.Submitted;
+        if (awaitingAccept)
         {
             ApplyReported(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId,
                 report.AccountId, Guid.NewGuid(), report.TsAccepted, Clock.Timestamp, true));
+        }
+
+        bool venueStillOpen = report.OrderStatus is OrderStatus.Accepted or OrderStatus.PartiallyFilled or OrderStatus.Triggered
+            && report.FilledQuantity < report.Quantity;
+        if (venueStillOpen && !order.IsClosed &&
+            (order.Status == OrderStatus.PendingCancel || (!awaitingAccept && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))))
+        {
+            ApplyReported(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                report.VenueOrderId, report.AccountId, "order remains open at venue", Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         }
 
         if ((report.TsTriggered is not null || report.OrderStatus == OrderStatus.Triggered) && order.Status == OrderStatus.Accepted)
@@ -1391,11 +1401,24 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         if (!order.IsClosed && (report.Quantity.Value != order.Quantity.Value ||
-            (report.Price is { } px && (order.Price is not null || order is MarketToLimitOrder) && order.Price?.Value != px.Value) ||
-            (report.TriggerPrice is { } tpx && order.TriggerPrice is { } current && tpx.Value != current.Value)))
+            (report.Price is { } px && (order.Price is not null || order is MarketToLimitOrder or TrailingStopLimitOrder) && order.Price?.Value != px.Value) ||
+            (report.TriggerPrice is { } tpx && ((order.TriggerPrice is { } current && tpx.Value != current.Value) ||
+                (order.TriggerPrice is null && order is TrailingStopMarketOrder or TrailingStopLimitOrder)))))
         {
             ApplyReported(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId,
                 report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+        }
+
+        if (venueStillOpen && order.Status == OrderStatus.PendingUpdate)
+        {
+            ApplyReported(new OrderModifyRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                report.VenueOrderId, report.AccountId, "order unchanged at venue", Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+        }
+
+        if ((report.TsTriggered is not null || report.OrderStatus == OrderStatus.Triggered) && order.Status == OrderStatus.Accepted)
+        {
+            ApplyReported(new OrderTriggered(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId,
+                report.AccountId, Guid.NewGuid(), report.TsTriggered ?? report.TsLast, Clock.Timestamp, true));
         }
 
         // Status may lead the trade page. Once a status delta was synthesised, the previously

@@ -915,4 +915,136 @@ public class OrderCoordinatorReconciliationTests
         Assert.True(unknown.IsClosed);
         Assert.Same(known, Assert.Single(h.Cache.OrdersOpen()));
     }
+
+    [Theory]
+    [InlineData(OrderStatus.Accepted, "0.000")]
+    [InlineData(OrderStatus.PartiallyFilled, "0.400")]
+    public void Reconciling_an_open_venue_report_clears_stuck_pending_cancel_and_unlocks_future_cancels(OrderStatus openStatus, string filledQty)
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        if (openStatus == OrderStatus.PartiallyFilled)
+        {
+            h.Engine.Process(TestEvents.Filled(order, "T-1", filledQty, "50000.00"));
+        }
+
+        h.Engine.Execute(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), At(2)));
+        h.Engine.Process(TestEvents.PendingCancel(order));
+        Assert.Equal(OrderStatus.PendingCancel, order.Status);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+
+        int cancelsBefore = h.Client.Received<CancelOrder>().Count();
+        h.OrderEvents.Messages.Clear();
+        long differencesBefore = h.Engine.ReconciledDifferences;
+
+        OrderStatusReport stillOpen = Report("V-O-1", openStatus, "1.000", filledQty, "O-1");
+        h.Engine.ReconcileOrderReport(stillOpen, []);
+
+        Assert.Equal(openStatus, order.Status);
+        Assert.False(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+        OrderCancelRejected rejected = Assert.Single(h.OrderEvents.Of<OrderCancelRejected>());
+        Assert.True(rejected.Reconciliation);
+        Assert.Equal(differencesBefore + 1, h.Engine.ReconciledDifferences);
+
+        // Idempotent second reconciliation produces no extra events or differences.
+        h.OrderEvents.Messages.Clear();
+        h.Engine.ReconcileOrderReport(stillOpen, []);
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Equal(differencesBefore + 1, h.Engine.ReconciledDifferences);
+
+        // Order can now be cancelled again instead of being permanently blocked by PrepareCancel.
+        h.Engine.Execute(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), At(12)));
+        Assert.Equal(cancelsBefore + 1, h.Client.Received<CancelOrder>().Count());
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Accepted, "0.000")]
+    [InlineData(OrderStatus.PartiallyFilled, "0.400")]
+    public void Reconciling_an_unchanged_open_venue_report_clears_stuck_pending_update(OrderStatus openStatus, string filledQty)
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+        if (openStatus == OrderStatus.PartiallyFilled)
+        {
+            h.Engine.Process(TestEvents.Filled(order, "T-1", filledQty, "50000.00"));
+        }
+
+        h.Engine.Process(TestEvents.PendingUpdate(order));
+        Assert.Equal(OrderStatus.PendingUpdate, order.Status);
+        h.OrderEvents.Messages.Clear();
+        long differencesBefore = h.Engine.ReconciledDifferences;
+
+        OrderStatusReport unchanged = Report("V-O-1", openStatus, "1.000", filledQty, "O-1", price: "50000.00");
+        h.Engine.ReconcileOrderReport(unchanged, []);
+
+        Assert.Equal(openStatus, order.Status);
+        Assert.False(order.IsPending);
+        OrderModifyRejected rejected = Assert.Single(h.OrderEvents.Of<OrderModifyRejected>());
+        Assert.True(rejected.Reconciliation);
+        Assert.Equal(differencesBefore + 1, h.Engine.ReconciledDifferences);
+
+        // Idempotent second reconciliation produces no extra events or differences.
+        h.OrderEvents.Messages.Clear();
+        h.Engine.ReconcileOrderReport(unchanged, []);
+        Assert.Empty(h.OrderEvents.Messages);
+        Assert.Equal(differencesBefore + 1, h.Engine.ReconciledDifferences);
+    }
+
+    [Fact]
+    public void Reconciling_an_activated_trailing_stop_populates_initial_trigger_and_limit_prices()
+    {
+        ExecHarness h = new();
+        TrailingStopLimitOrder order = TrailingStopLimitOrder.Create(
+            TestOrders.Params("O-TR-1", TestIds.BtcUsdt, OrderSide.Sell, "0.500"),
+            trailingOffset: 100m,
+            limitOffset: 20m,
+            offsetType: TrailingOffsetType.Price,
+            price: null,
+            triggerPrice: null,
+            activationPrice: Price.Parse("51000.00"));
+        h.SubmitAndAccept(order);
+        Assert.Null(order.TriggerPrice);
+        Assert.Null(order.Price);
+        h.OrderEvents.Messages.Clear();
+
+        OrderStatusReport activated = Report("V-O-TR-1", OrderStatus.Accepted, "0.500", "0.000", "O-TR-1",
+            OrderSide.Sell, OrderType.TrailingStopLimit, price: "50880.00", trigger: "50900.00");
+        h.Engine.ReconcileOrderReport(activated, []);
+
+        Assert.Equal(Price.Parse("50900.00"), order.TriggerPrice);
+        Assert.Equal(Price.Parse("50880.00"), order.Price);
+        OrderUpdated updated = Assert.Single(h.OrderEvents.Of<OrderUpdated>());
+        Assert.True(updated.Reconciliation);
+
+        // Idempotent second reconciliation produces no extra events.
+        h.OrderEvents.Messages.Clear();
+        h.Engine.ReconcileOrderReport(activated, []);
+        Assert.Empty(h.OrderEvents.Messages);
+    }
+
+    [Fact]
+    public void Reconciling_an_open_venue_report_clears_local_pending_cancel_without_pending_cancel_event()
+    {
+        ExecHarness h = new();
+        LimitOrder order = h.SubmitAndAccept(TestOrders.Limit("O-LOC-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00"));
+
+        // Cancel command was routed locally, but the network dropped before OrderPendingCancel arrived.
+        h.Engine.Execute(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), At(2)));
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+
+        int cancelsBefore = h.Client.Received<CancelOrder>().Count();
+        h.OrderEvents.Messages.Clear();
+
+        OrderStatusReport stillOpen = Report("V-O-LOC-1", OrderStatus.Accepted, "1.000", "0.000", "O-LOC-1");
+        h.Engine.ReconcileOrderReport(stillOpen, []);
+
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.False(h.Cache.IsOrderPendingCancelLocal(order.ClientOrderId));
+        Assert.Single(h.OrderEvents.Of<OrderCancelRejected>());
+
+        // Future cancel commands are no longer silently dropped.
+        h.Engine.Execute(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), At(12)));
+        Assert.Equal(cancelsBefore + 1, h.Client.Received<CancelOrder>().Count());
+    }
 }
