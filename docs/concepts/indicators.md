@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(lookback, fastPeriod, slowPeriod)` | `Value`, `EfficiencyRatio`. Factory key `KAMA` with `lookback` (default 10), `fast` (2) and `slow` (30). Seeded with the mean of the first `lookback` inputs; the first adapted value, and `IsInitialized`, arrive on input `lookback + 1`. A flat window has efficiency 0. |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
