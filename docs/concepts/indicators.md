@@ -99,9 +99,25 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+bars, and a document has no book input; the other bar-fed indicators are
+available as nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`,
+`ind.supertrend`, `ind.psar`, `ind.ichimoku`).
+
+### Chaikin money flow
+
+Factory key `"CMF"` (`period`, default `20`; document node `ind.cmf`) constructs
+`ChaikinMoneyFlow(period)` and exposes `Value` in the range `−1` to `1`.
+
+- **Warm-up:** `IsInitialized` turns true on bar `period`, once a full rolling
+  window of `period` bars is present (`Value` remains `0` beforehand).
+- **Zero-range bars (`High <= Low`):** Contribute `0` signed money-flow volume
+  while their bar volume still counts toward the window's total volume
+  denominator.
+- **Zero-volume windows:** When total volume across the active window is `0`,
+  `Value` is defined as `0` (neutral) rather than dividing by zero.
+- **Input contract:** Like `MoneyFlowIndex`, `ChaikinMoneyFlow` requires full
+  OHLCV bars and refuses `UpdateRaw`, `Update(QuoteTick)`, and
+  `Update(TradeTick)` with `NotSupportedException`.
 
 ## Using them in a strategy
 

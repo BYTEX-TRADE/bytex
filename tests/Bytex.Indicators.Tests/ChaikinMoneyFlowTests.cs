@@ -97,6 +97,22 @@ public class ChaikinMoneyFlowTests
     }
 
     [Fact]
+    public void Two_bar_signed_volume_example_produces_exact_one_eighth()
+    {
+        // Period 2 with (high, low, close, volume) = (12, 8, 11, 3) and (12, 8, 8, 1):
+        // Bar 1: MFM = (3 - 1) / 4 = +0.5, signed volume = +1.5
+        // Bar 2: MFM = (0 - 4) / 4 = -1.0, signed volume = -1.0
+        // Sum(MFV) = 0.5, Sum(Volume) = 4 => CMF = 0.5 / 4 = 0.125 exact.
+        ChaikinMoneyFlow cmf = new(2);
+        cmf.Update(Make.Bar(12m, 8m, 11m, volume: 3m));
+        Assert.False(cmf.IsInitialized);
+
+        cmf.Update(Make.Bar(12m, 8m, 8m, volume: 1m));
+        Assert.True(cmf.IsInitialized);
+        Assert.Equal(0.125m, cmf.Value);
+    }
+
+    [Fact]
     public void Extremes_at_high_low_and_midpoint_yield_exact_bounds()
     {
         ChaikinMoneyFlow highClose = new(3);
