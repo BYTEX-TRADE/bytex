@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -497,5 +498,115 @@ public sealed class LinearRegression : Indicator
         Intercept = 0m;
         Value = 0m;
         RSquared = 0m;
+    }
+}
+
+/// <summary>
+/// Vortex Indicator (Botes &amp; Siepman, 2010): positive and negative directional vortex lines (<see cref="ViPlus"/>,
+/// <see cref="ViMinus"/>) computed from rolling sums of positive/negative vortex movement divided by rolling true range.
+/// <see cref="Value"/> is the net spread <c>ViPlus - ViMinus</c>.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _vmPlus;
+    private readonly RollingWindow _vmMinus;
+    private readonly RollingWindow _trueRange;
+    private decimal _previousHigh;
+    private decimal _previousLow;
+    private decimal _previousClose;
+    private bool _hasPrevious;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base(string.Create(CultureInfo.InvariantCulture, $"VORTEX({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _vmPlus = new RollingWindow(period);
+        _vmMinus = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period => _trueRange.Capacity;
+
+    /// <summary>Positive vortex line: sum(|High_t - Low_{t-1}|) / sum(TR_t) over the window.</summary>
+    public decimal ViPlus { get; private set; }
+
+    /// <summary>Negative vortex line: sum(|Low_t - High_{t-1}|) / sum(TR_t) over the window.</summary>
+    public decimal ViMinus { get; private set; }
+
+    /// <summary>Net directional spread: <c>ViPlus - ViMinus</c>.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        HasInputs = true;
+        if (!_hasPrevious)
+        {
+            _previousHigh = high;
+            _previousLow = low;
+            _previousClose = close;
+            _hasPrevious = true;
+            return;
+        }
+
+        decimal vmPlus = Math.Abs(high - _previousLow);
+        decimal vmMinus = Math.Abs(low - _previousHigh);
+        decimal trueRange = Math.Max(
+            high - low,
+            Math.Max(Math.Abs(high - _previousClose), Math.Abs(low - _previousClose)));
+
+        _vmPlus.Add(vmPlus);
+        _vmMinus.Add(vmMinus);
+        _trueRange.Add(trueRange);
+
+        _previousHigh = high;
+        _previousLow = low;
+        _previousClose = close;
+
+        if (!_trueRange.IsFull)
+        {
+            return;
+        }
+
+        decimal trSum = _trueRange.Sum;
+        if (trSum == 0m)
+        {
+            ViPlus = 0m;
+            ViMinus = 0m;
+            Value = 0m;
+        }
+        else
+        {
+            ViPlus = _vmPlus.Sum / trSum;
+            ViMinus = _vmMinus.Sum / trSum;
+            Value = ViPlus - ViMinus;
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("The Vortex indicator is built from the high, low and close of a bar, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) => throw new NotSupportedException("The Vortex indicator needs bars.");
+
+    public override void Update(TradeTick tick) => throw new NotSupportedException("The Vortex indicator needs bars.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _vmPlus.Clear();
+        _vmMinus.Clear();
+        _trueRange.Clear();
+        _previousHigh = 0m;
+        _previousLow = 0m;
+        _previousClose = 0m;
+        _hasPrevious = false;
+        ViPlus = 0m;
+        ViMinus = 0m;
+        Value = 0m;
     }
 }
