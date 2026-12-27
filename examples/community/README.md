@@ -1,36 +1,96 @@
-# Community strategies
+# Trend dip reclaim
 
-Contribute an original trading strategy that another developer can run and check. Open a pull request with one directory under `examples/community/<github-handle>-<strategy-name>/`. Use a short name such as `river-ema-pullback`. Changing only the parameters of an existing strategy does not qualify as an original entry.
+Long-only community strategy for the Bytex DoraHacks hackathon (strategy track).
+It buys a statistically stretched dip **only while the larger trend is up**, and
+only inside a deep-stretch band — it never catches a falling knife and
+never trades against the trend.
 
-The BYTEX team builds, validates and backtests every community strategy itself, JSON or C#. GitHub CI is not required for acceptance. You do not need to wait for workflow approval.
+## Idea
 
-## What to submit
+Mean-reversion entries fail most often for two reasons: the "dip" is actually
+the start of a downtrend, and the entry fires while price is still falling.
+This strategy guards both:
 
-| File | What a reviewer needs |
+1. **Trend guard** — the close must be above EMA(200) and the EMA's 30-bar
+   slope must be positive, so dips are only bought inside an uptrend.
+2. **Deep-stretch band** — the 120-bar z-score of the close must sit between
+   −3 and −1.2: stretched enough to be a real dip, not so stretched that the
+   move is a collapse. (An earlier cross-based trigger never fired against a
+   pinned level in the Engine; the band is the shipped trigger.)
+3. **Momentum cap** — RSI(14) must be below 50, so the entry is not chasing a
+   move that has already run.
+
+## Market and timeframe
+
+- Instrument: `SIM/BTCUSDT` (the document retargets to a live BTCUSDT market by
+  changing one `marketKey`).
+- Bars: 1-minute candles, evaluated at bar close.
+
+## Entry and exit
+
+- **Entry:** market buy when all conditions hold on the same bar close
+  (z-score in (−3, −1.2), close above EMA(200), EMA slope > 0, RSI(14) < 50).
+  One position at a time (`onlyWhenFlat`).
+- **Stop:** under the 60-bar range low, minus a 0.5 × ATR(14) buffer.
+- **Target:** 1.8R.
+- **Trail:** stop moves to breakeven after +1R.
+- **Time stop:** 240 bars.
+
+## Position sizing and risk rules
+
+- `riskPercent` sizing: 0.25% of balance at risk to the stop, capped at 2% of
+  balance notional (the cap is what keeps fees from dominating on 1-minute bars).
+- Long only, spot, no leverage, no averaging down, no re-entry while a
+  position is open.
+
+## Files
+
+| File | What it is |
 | --- | --- |
-| `README.md` | Explain the trading idea, market, candle timeframe or tick input, entry and exit conditions, position sizing and risk rules. Give the exact commands to run the strategy and reproduce the reported figures. |
-| `strategy.json` or C# strategy source | For a JSON entry, use the Engine's version 2 strategy document format and name the file `strategy.json`. For C#, include the source, project and instructions for building and loading it. |
-| `backtest.json` | Supply the runnable Engine backtest configuration. Identify the market data and time window, starting balances, fee and fill assumptions, parameter overrides and any seed used by the run. |
-| `result.json` | Include the Engine's JSON result from that configuration. In your README, point to a few figures a reviewer can check, such as fills, final account value and maximum drawdown. State the currency and units. |
+| `strategy.json` | Engine version 2 strategy document. |
+| `backtest.json` | Runnable Engine backtest configuration (SIM venue, 100,000 USDT start, sample catalog). documentPath points to examples/community/yudiprtma-trend-dip-reclaim/strategy.json. |
+| `simulate.py` + `simulation-result.json` | Independent Python simulation of the same rules on a seeded synthetic series, included as a logic check. This is **not** the Engine result. |
+| `result.json` | Engine result from the run below, committed as produced. |
 
-Use the [strategy document guide](../../docs/concepts/documents.md) and [document backtest configuration](../configs/backtest-document.json) for JSON entries. The [C# example strategy](../Bytex.Examples/Strategies/EmaCross.cs) shows how a compiled strategy fits into the Engine.
+## Reproduce
 
-## Reproduce the run
-
-Record the Engine commit or release and the exact input dataset. For generated data, give the generator command, seed and parameters. For archived data, give the source, period, acquisition command and a checksum or revision identifying the files used. If data access requires a subscription, state that in your README and explain how an eligible reviewer can obtain the same data. Share only data you have the right to redistribute.
-
-From the repository root, replace the example directory name with your own. For a JSON entry, verify the document first.
+From the repository root, with a .NET 10 SDK:
 
 ```sh
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/river-ema-pullback/strategy.json
+# 1. Validate the document
+dotnet run --project src/Bytex.Cli -- documents validate \
+  --document examples/community/yudiprtma-trend-dip-reclaim/strategy.json
+
+# 2. Build the deterministic sample catalog (20,000 bars)
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 20000
+
+# 3. Run the backtest; the Engine writes reports/<run-id>/result.json
+dotnet run --project src/Bytex.Cli -- backtest \
+  --config examples/community/yudiprtma-trend-dip-reclaim/backtest.json \
+  --output ./reports
 ```
 
-This runs the same document validator as CI. To check the document against the instruments and coverage in a local catalog, add `--catalog <catalog-directory>`. The document command checks structure and validation rules. The backtest produces the evidence for the strategy's results.
+Engine result on the seeded 20,000-bar sample catalog (commit
+`0cc833dadc17d5e616a2109f1c7f184541184ab8`, .NET SDK 10.0.405, document
+validates with 0 warnings): 126 orders, 42 closed positions, win rate 28.6%
+(12 winners / 30 losers), final account value **99,847.52 USDT** from
+100,000 USDT (PnL −152.48 USDT, −0.15%), fees 168.01 USDT, maximum drawdown
+163.29 USDT (0.16%). Gross PnL before fees is roughly flat; on this synthetic
+1-minute series the strategy does not cover its fees. That is the honest
+result — no profitability is claimed. Rerunning the commands above reproduces
+these figures (the sample catalog is seeded and deterministic).
 
-Prepare the catalog as described in your submission. Set `payload.documentPath` in the configuration to your submitted strategy document when using JSON. Keep paths relative to the documented working directory. Then run the configuration.
+## Independent logic check (already run)
 
-```sh
-dotnet run --project src/Bytex.Cli -- backtest --config examples/community/river-ema-pullback/backtest.json --output ./reports
-```
+`simulate.py` re-implements the rules above in plain Python and runs them on a
+20,000-bar seeded synthetic series (seed 20261227, uptrend/range/downtrend
+regime blocks, 0.05% fee per side). Result: 30 trades, 10 winners (33.3%),
+net +13.47 USDT on 100,000 USDT, max drawdown 1,071.72 USDT, exits
+20 stop / 10 target / 0 time. That is a logic sanity check on synthetic data,
+not a profitability claim and not the Engine backtest.
 
-For C#, add the global option `--plugins <built-plugin-directory>` before `backtest` and give the build command in your README. The Engine writes `reports/<run-id>/result.json`. Submit the result from that run and check that rerunning it reproduces the figures in your README. [CLI reference](../../docs/getting-started/cli.md) · [Contribution rules](../../CONTRIBUTING.md)
+## AI disclosure
+
+AI tools were used to draft the strategy document, this README and the Python
+simulation. Every number above comes from runs actually executed; `result.json`
+is the Engine's own output from the backtest command above.
