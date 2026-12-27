@@ -1,0 +1,15 @@
+BTC small trades    closed trades  31  average  -0.6613 R  return  -14.04 %  drawdown 14.04 %  fees 2773 USDT
+BTC large trades    closed trades 521  average  -0.6693 R  return  -97.59 %  drawdown 97.59 %  fees 10575 USDT
+BTC any trade size  closed trades 923  average  -0.6227 R  return  -99.56 %  drawdown 99.56 %  fees 13940 USDT
+ETH small trades    closed trades  40  average  -0.3912 R  return  -16.12 %  drawdown 16.12 %  fees 2925 USDT
+ETH large trades    closed trades 465  average  -0.5987 R  return  -97.29 %  drawdown 97.37 %  fees 10309 USDT
+ETH any trade size  closed trades 917  average  -0.5696 R  return  -99.81 %  drawdown 99.81 %  fees 11272 USDT
+
+FAIL mark 1: BTC closed trades: small 31, large 521 (at least 40 each wanted)
+FAIL mark 2: BTC average trade of the small arm -0.6613 R
+FAIL mark 3: BTC small -0.6613 R, large -0.6693 R, any -0.6227 R
+  2020 to 2022: small -0.5085 R (11 trades), large -0.7146 R, any -0.6125 R, marks 2 and 3 do not hold
+  2023 to 2025: small -0.7453 R (20 trades), large -0.6078 R, any -0.6328 R, marks 2 and 3 do not hold
+FAIL mark 4: marks 2 and 3 in each half
+PASS mark 5: BTC maximum drawdown 14.04 % (under 15 wanted)
+FAIL mark 6: small minus large: BTC +0.0080, ETH +0.2076; small minus any: BTC -0.0386, ETH +0.1784
