@@ -934,18 +934,33 @@ public sealed class OrderPolicy : Component
             return $"POSITION_CAP: {here} open on {instrument.Id} reaches the cap of {perInstrument}";
         }
 
-        // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
-        // take the total past its cap.
-        int positions = _cache.PositionsOpenCount() + (pending?.NewMarkets.Count ?? 0);
-        if (_limits.MaxOpenPositions is { } total && here == 0 && pending?.NewMarkets.Contains(instrument.Id) != true && positions >= total)
-        {
-            CapDeniedCount++;
-            return $"POSITION_CAP: {positions} open across the account reaches the cap of {total}";
-        }
-
         // Pending update/cancel orders are also indexed as open. Only count
         // submitted orders in addition to the open set.
         var inflight = _cache.OrdersInflight();
+
+        // Adding to a position the account already holds opens nothing new, so only an instrument it is flat on can
+        // take the total past its cap.
+        if (_limits.MaxOpenPositions is { } total && here == 0)
+        {
+            // An entry already working on an instrument the account is flat on opens a position when it fills, just as
+            // an earlier order of the same list would: it is counted the same way, or two separate entries walk past it.
+            HashSet<MarketKey> newMarkets = pending is null ? new() : new(pending.NewMarkets);
+            foreach (Order entry in _cache.OrdersOpen().Concat(inflight.Where(o => o.Status == OrderStatus.Submitted)))
+            {
+                if (!entry.IsReduceOnly && _cache.PositionsOpenCount(marketKey: entry.MarketKey) == 0)
+                {
+                    newMarkets.Add(entry.MarketKey);
+                }
+            }
+
+            int positions = _cache.PositionsOpenCount() + newMarkets.Count;
+            if (!newMarkets.Contains(instrument.Id) && positions >= total)
+            {
+                CapDeniedCount++;
+                return $"POSITION_CAP: {positions} open across the account reaches the cap of {total}";
+            }
+        }
+
         int working = _cache.OrdersOpenCount(marketKey: instrument.Id) + (pending?.Orders(instrument.Id) ?? 0)
             + inflight.Count(o => o.Status == OrderStatus.Submitted && o.MarketKey == instrument.Id);
         if (_limits.MaxWorkingOrdersPerInstrument is { } ordersHere && working >= ordersHere)

@@ -219,4 +219,23 @@ public class OrderPolicyCapsTests
         h.Submit(Buy("B", account ? TestInstruments.EthUsdt() : TestInstruments.BtcUsdt()));
         AssertDenied(h, "ORDER_CAP");
     }
+
+    [Fact]
+    public void A_working_entry_on_a_flat_instrument_counts_towards_the_position_cap()
+    {
+        // Cap of one, nothing open: a BTC buy is resting at the venue and has not filled. An ETH buy sent on its own
+        // must be judged as the list holding both is judged, or the two fills leave two positions under a cap of one.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxOpenPositions = 1 } });
+        h.AddAccepted(Buy("O-BTC", TestInstruments.BtcUsdt()));
+
+        // More of the same instrument is the one position the working entry would open, so it still goes.
+        h.Submit(Buy("O-BTC-2", TestInstruments.BtcUsdt()));
+        Assert.Single(h.Forwarded);
+
+        h.Submit(TestOrders.Limit("O-ETH", TestIds.EthUsdt, OrderSide.Buy, "1.000", "2500.00"));
+
+        Assert.Single(h.Forwarded);
+        OrderDenied denied = Assert.Single(h.Denied);
+        Assert.StartsWith("POSITION_CAP", denied.Reason, StringComparison.Ordinal);
+    }
 }
