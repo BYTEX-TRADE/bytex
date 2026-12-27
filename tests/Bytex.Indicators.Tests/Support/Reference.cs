@@ -362,6 +362,89 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// Chaikin Money Flow recomputed from scratch for each window using exact arbitrary-precision rational arithmetic
+    /// (BigInteger numerator/denominator reduced by GCD). Independent of the engine's incremental ring buffer.
+    /// </summary>
+    public static decimal?[] CmfExactRational(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        System.Numerics.BigInteger scale28 = System.Numerics.BigInteger.Pow(10, 28);
+
+        static System.Numerics.BigInteger Units(decimal value, System.Numerics.BigInteger scale)
+        {
+            decimal whole = decimal.Truncate(value);
+            return (System.Numerics.BigInteger)whole * scale + (System.Numerics.BigInteger)((value - whole) * 1e28m);
+        }
+
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            System.Numerics.BigInteger num = System.Numerics.BigInteger.Zero;
+            System.Numerics.BigInteger den = System.Numerics.BigInteger.One;
+            System.Numerics.BigInteger volSum = System.Numerics.BigInteger.Zero;
+
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                Ohlcv b = bars[j];
+                System.Numerics.BigInteger v = Units(b.Volume, scale28);
+                volSum += v;
+                if (b.High == b.Low || v.IsZero)
+                {
+                    continue;
+                }
+
+                System.Numerics.BigInteger h = Units(b.High, scale28);
+                System.Numerics.BigInteger l = Units(b.Low, scale28);
+                System.Numerics.BigInteger c = Units(b.Close, scale28);
+                System.Numerics.BigInteger p = (2 * c - h - l) * v;
+                System.Numerics.BigInteger r = h - l;
+                System.Numerics.BigInteger g1 = System.Numerics.BigInteger.GreatestCommonDivisor(System.Numerics.BigInteger.Abs(p), r);
+                p /= g1;
+                r /= g1;
+
+                num = num * r + p * den;
+                den *= r;
+                System.Numerics.BigInteger g2 = System.Numerics.BigInteger.GreatestCommonDivisor(System.Numerics.BigInteger.Abs(num), den);
+                num /= g2;
+                den /= g2;
+            }
+
+            if (volSum.IsZero)
+            {
+                result[i] = 0m;
+                continue;
+            }
+
+            System.Numerics.BigInteger finalDen = den * volSum;
+            bool neg = num.Sign < 0;
+            System.Numerics.BigInteger absNum = System.Numerics.BigInteger.Abs(num) * scale28;
+            System.Numerics.BigInteger q = System.Numerics.BigInteger.DivRem(absNum, finalDen, out System.Numerics.BigInteger rem);
+            int cmp = (rem * 2).CompareTo(finalDen);
+            if (cmp > 0 || (cmp == 0 && !q.IsEven))
+            {
+                q++;
+            }
+
+            int scale = 28;
+            while (scale > 0 && q % 10 == 0)
+            {
+                q /= 10;
+                scale--;
+            }
+
+            result[i] = q.IsZero
+                ? 0m
+                : new decimal(
+                    unchecked((int)(uint)(q & uint.MaxValue)),
+                    unchecked((int)(uint)((q >> 32) & uint.MaxValue)),
+                    unchecked((int)(uint)((q >> 64) & uint.MaxValue)),
+                    neg,
+                    (byte)scale);
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {

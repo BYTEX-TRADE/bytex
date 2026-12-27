@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -59,14 +60,25 @@ here, named for which they are:
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
 
+### Chaikin money flow
+
+`ChaikinMoneyFlow` (factory key `CMF`, document node `ind.cmf`, parameter `period`, default `20`, output `Value`)
+measures volume-weighted closing pressure over a rolling window of `period` bars:
+
+- Each bar contributes signed money flow volume `volume × (2 × close − high − low) / (high − low)`.
+- A zero-range bar (`high == low`) contributes `0` signed money flow volume while its volume still enters the rolling window volume total.
+- `IsInitialized` becomes `true` on bar `period`.
+- When total window volume is zero, `Value` is `0` (neutral: no volume-weighted directional pressure) and `IsInitialized` remains `true`.
+
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Five of these do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
-- **The money flow index** needs volume, which a quote does not carry.
+- **The money flow index and Chaikin money flow** need bar range and volume,
+  which a single value, a quote or a trade does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
@@ -96,8 +108,8 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy
