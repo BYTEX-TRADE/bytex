@@ -1,0 +1,32 @@
+sireadell-paid-to-wait-perpetual, 2024-01-01 00:00 to 2026-07-01 00:00
+in dollars     start     84566.63  end    130089.90  return    53.83 %, maximum drawdown  31.49 %
+  BTC          start     42283.58  end     65985.98  return    56.06 %, maximum drawdown  33.80 %
+  BTC  in coins start       1.0000  end       1.1256  return    12.56 %, maximum drawdown  48.58 %  (what result.json shows)
+  BTC  held       start     42283.58  end     58624.71  return    38.65 %, maximum drawdown  53.74 %
+  ETH          start     42283.05  end     64103.92  return    51.61 %, maximum drawdown  39.43 %
+  ETH  in coins start      18.5300  end      40.7783  return   120.07 %, maximum drawdown  54.49 %  (what result.json shows)
+  ETH  held       start     42283.05  end     29129.35  return   -31.11 %, maximum drawdown  69.15 %
+  2024  return    67.23 %, maximum drawdown  25.90 %
+  2025  return    -8.83 %, maximum drawdown  29.23 %
+  2026  return     0.89 %, maximum drawdown   0.78 %
+PASS the Engine's BTC curve: 21888 of 21888 hours compared, largest difference 0.00000026 BTC
+PASS the Engine's ETH curve: 21888 of 21888 hours compared, largest difference 0.00000019 ETH
+PASS fills at the open of their candle: 76 of 76
+PASS fees at the stated rates: 76 of 76
+PASS funding booked as dollars sold / price x rate: 2467 of 2467
+PASS liquidations: 0
+PASS in or out as the average of the daily closes says: 43776 of 43776 hours, and in 0 an order was waiting for a candle or for volume, or no future was trading
+hours with a future sold: 20184; still filling: 0; in the others the account at the future's price was -0.071 % to 0.361 % off the ticket
+orders: 76, of which not filled in full: 0
+sireadell-paid-to-wait-perpetual against sireadell-paid-to-wait-idle, gap in % (difference of logarithms)
+  BTC     4.00  of it lower fees  1.35  deepest fall  0.39  against USDT at 4 % a year   0.23  years out 0.96
+  ETH     4.73  of it lower fees  0.95  deepest fall  0.64  against USDT at 4 % a year  -0.53  years out 1.34
+  BTC     4.00  = 0.75 earned on tickets + 3.24 fees the USDT account paid + 0.01 timing of fills
+  ETH     4.73  = 2.45 earned on tickets + 2.28 fees the USDT account paid + 0.01 timing of fills
+  mean    4.37  of it lower fees  1.15                       against USDT at 4 % a year  -0.15  coins ahead 2 of 2
+sireadell-paid-to-wait against sireadell-paid-to-wait-idle until 2026-07-01, gap in % (difference of logarithms)
+  BTC     4.90  of it lower fees  1.07  deepest fall  1.07  against USDT at 4 % a year   1.13  years out 0.96
+  ETH     9.84  of it lower fees  0.67  deepest fall  0.78  against USDT at 4 % a year   4.58  years out 1.34
+  BTC     4.90  = 2.22 earned on tickets + 3.24 fees the USDT account paid + -0.56 timing of fills
+  ETH     9.84  = 7.22 earned on tickets + 2.28 fees the USDT account paid + 0.34 timing of fills
+  mean    7.37  of it lower fees  0.87                       against USDT at 4 % a year   2.85  coins ahead 2 of 2

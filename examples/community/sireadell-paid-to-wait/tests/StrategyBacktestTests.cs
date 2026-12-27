@@ -96,6 +96,20 @@ public sealed class StrategyBacktestTests
     }
 
     [Fact]
+    public void An_old_future_that_nobody_sells_back_before_delivery_does_not_stop_the_next_one()
+    {
+        // March has no more candles from the day of the switch on. The Engine keeps the short open at its last price, which is what delivery pays.
+        BacktestResult result = Market.Run(Market.Hours(30, Market.Days("uuuu" + new string('d', 26)), (f, hour) =>
+            f == Market.June && hour < 20 * 24 ? null : f == Market.March && hour > 26 * 24 ? null : 1_000_000m));
+        Assert.Equal([Market.March.Id, Market.June.Id], result.Fills.Select(f => f.MarketKey));
+        Assert.All(result.Fills, f => Assert.Equal(OrderSide.Sell, f.Side));
+
+        // The coins that March earned are under June's hedge.
+        decimal june = Market.Hours(30, Market.Days("uuuu" + new string('d', 26))).OfType<Bar>().Last(b => b.CandleSeries.MarketKey == Market.June.Id).Close.Value;
+        Assert.InRange(result.Fills[1].LastQty.Value * 100m / (result.EquityCurves[Currencies.BTC][^1].Equity * june), 0.995m, 1.001m);
+    }
+
+    [Fact]
     public void A_future_with_few_days_left_is_sold_only_for_want_of_another()
     {
         // March pays the same yearly premium and has under 30 days left on day 5, so June it is. Without June it is March.

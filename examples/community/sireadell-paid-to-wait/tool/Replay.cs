@@ -60,6 +60,9 @@ public sealed class Ticket
 
     public decimal SpotAfter { get; set; }
 
+    /// <summary>A part was still open at delivery.</summary>
+    public bool Settled { get; set; }
+
     public bool Closed => ClosedAt >= 0;
 
     /// <summary>Bought back on the day of delivery, not because the trend turned.</summary>
@@ -390,6 +393,20 @@ public sealed class Replay
                 }
 
                 Pay(at);
+
+                // The Engine has no delivery and leaves a future open that nobody bought back in time, at its last price for ever.
+                // The exchange settles it at that price, and so does this. The coins are the same.
+                foreach (MarketKey key in shorts.Keys.Where(k => open[k].Delivery <= at).ToArray())
+                {
+                    Ticket ticket = open[key];
+                    decimal back = shorts[key].Contracts * face / last[key];
+                    coins += back - shorts[key].SoldFor;
+                    ticket.BoughtFor += back;
+                    (ticket.ClosedAt, ticket.SpotAfter, ticket.Settled) = (at, price, true);
+                    shorts.Remove(key);
+                    open.Remove(key);
+                }
+
                 decimal sold = shorts.Values.Sum(s => s.Contracts) * face;
                 decimal worth = coins + shorts.Sum(s => (s.Value.Contracts * face / last[s.Key]) - s.Value.SoldFor);
                 points.Add(new Point(at, worth, cash, price, sold, shorts.Count == 0 ? 0m : last[shorts.MaxBy(s => s.Value.Contracts).Key], shorts.Count <= 1 && latest.Values.All(o => left[o] == 0m), waits.Any(w => w.Sent < at && (w.Last > at || (w.Last == at && !w.Filled)))));

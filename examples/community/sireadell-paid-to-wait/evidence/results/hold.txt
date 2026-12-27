@@ -1,0 +1,15 @@
+sireadell-paid-to-wait-hold, 2024-01-01 00:00 to 2026-12-01 00:00
+in dollars     start     84566.63  end     90474.29  return     6.99 %, maximum drawdown  60.28 %
+  BTC          start     42283.58  end     59612.76  return    40.98 %, maximum drawdown  55.72 %
+  BTC  held       start     42283.58  end     59612.76  return    40.98 %, maximum drawdown  55.72 %
+  ETH          start     42283.05  end     30861.53  return   -27.01 %, maximum drawdown  69.15 %
+  ETH  held       start     42283.05  end     30861.53  return   -27.01 %, maximum drawdown  69.15 %
+  2024  return    83.79 %, maximum drawdown  38.75 %
+  2025  return    -8.18 %, maximum drawdown  40.80 %
+  2026  return   -36.60 %, maximum drawdown  47.16 %
+PASS the Engine's BTC curve: 25560 of 25560 hours compared, largest difference 0 BTC
+PASS the Engine's ETH curve: 25560 of 25560 hours compared, largest difference 0 ETH
+PASS fills at the open of their candle: 0 of 0
+PASS fees at the stated rates: 0 of 0
+PASS liquidations: 0
+orders: 0, of which not filled in full: 0

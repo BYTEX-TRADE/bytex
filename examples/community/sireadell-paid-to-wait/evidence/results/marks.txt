@@ -1,0 +1,25 @@
+sireadell-paid-to-wait against sireadell-paid-to-wait-idle, gap in % (difference of logarithms)
+  BTC     5.57  of it lower fees  1.17  deepest fall  1.07  against USDT at 4 % a year   1.07  years out 1.15
+  ETH    10.76  of it lower fees  0.77  deepest fall  0.78  against USDT at 4 % a year   4.72  years out 1.54
+  BTC     5.57  = 2.52 earned on tickets + 3.48 fees the USDT account paid + -0.42 timing of fills
+  ETH    10.76  = 7.08 earned on tickets + 2.52 fees the USDT account paid + 1.16 timing of fills
+  mean    8.17  of it lower fees  0.97                       against USDT at 4 % a year   2.90  coins ahead 2 of 2
+sireadell-paid-to-wait-dear against sireadell-paid-to-wait-dear-idle, gap in % (difference of logarithms)
+  BTC     5.39  of it lower fees  1.01  deepest fall  1.08  against USDT at 4 % a year   0.89  years out 1.15
+  ETH    10.64  of it lower fees  0.61  deepest fall  0.77  against USDT at 4 % a year   4.60  years out 1.54
+  BTC     5.39  = 1.18 earned on tickets + 4.63 fees the USDT account paid + -0.43 timing of fills
+  ETH    10.64  = 6.14 earned on tickets + 3.36 fees the USDT account paid + 1.15 timing of fills
+  mean    8.01  of it lower fees  0.81                       against USDT at 4 % a year   2.75  coins ahead 2 of 2
+sireadell-paid-to-wait-late against sireadell-paid-to-wait-late-idle, gap in % (difference of logarithms)
+  BTC     5.00  of it lower fees  1.17  deepest fall  1.07  against USDT at 4 % a year   0.51  years out 1.15
+  ETH     8.59  of it lower fees  0.77  deepest fall  0.75  against USDT at 4 % a year   2.55  years out 1.54
+  BTC     5.00  = 1.57 earned on tickets + 3.48 fees the USDT account paid + -0.04 timing of fills
+  ETH     8.59  = 6.93 earned on tickets + 2.52 fees the USDT account paid + -0.86 timing of fills
+  mean    6.80  of it lower fees  0.97                       against USDT at 4 % a year   1.53  coins ahead 2 of 2
+PASS mark 1: mean gap over the same rule in idle USDT is 8.17 %, at least 1.50 % wanted
+PASS mark 2: worst coin 5.57 %, not below -1.00 % wanted
+PASS mark 3: mean gap 8.01 % with three times the slippage and 6.80 % one hour late, both above 0 wanted
+PASS mark 4: with the future sold the account was never more than 0.215 % off the ticket, at most 0.500 % wanted; 0.30 % of these hours were still filling, at most 1 % wanted
+PASS mark 5: 4 tickets held to the switch fell short by 0.052 % on average, at most 0.400 % wanted
+PASS mark 6: 0 liquidations, and the gap never fell more than 1.07 % from its best, at most 6.00 % wanted
+6 of 6 marks met

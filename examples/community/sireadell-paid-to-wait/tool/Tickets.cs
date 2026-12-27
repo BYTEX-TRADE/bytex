@@ -14,7 +14,7 @@ internal static class Tickets
         foreach (Ticket t in run.Tickets)
         {
             string days = t.Closed ? FormattableString.Invariant($"{t.Days:0}") : "";
-            Print($"| {Markets.Stamp(t.SoldAt, "yyyy-MM-dd")} | {t.Market.Symbol} | {days} | {100m * t.YearlyPremium:0.0} % | {t.CoinsBefore * t.SpotBefore:0} | {t.Dollars:0} | {t.Delivered:0} | {t.Delivered - (t.CoinsBefore * t.SpotBefore):0} | {t.Delivered - t.Dollars:0} | {t.FeePart:0} | {t.RestPart:0} | {t.PremiumPart:0} | {(t.Closed ? t.Rolled ? "switch" : "trend up" : "still sold")} |");
+            Print($"| {Markets.Stamp(t.SoldAt, "yyyy-MM-dd")} | {t.Market.Symbol} | {days} | {100m * t.YearlyPremium:0.0} % | {t.CoinsBefore * t.SpotBefore:0} | {t.Dollars:0} | {t.Delivered:0} | {t.Delivered - (t.CoinsBefore * t.SpotBefore):0} | {t.Delivered - t.Dollars:0} | {t.FeePart:0} | {t.RestPart:0} | {t.PremiumPart:0} | {(t.Closed ? t.Settled ? "delivery" : t.Rolled ? "switch" : "trend up" : "still sold")} |");
         }
 
         Ticket[] closed = [.. run.Tickets.Where(t => t.Closed)];

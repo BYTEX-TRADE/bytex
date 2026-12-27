@@ -6,12 +6,17 @@ namespace Sireadell.PaidToWait.Tool;
 /// <param name="Coin">The coin.</param>
 /// <param name="Percent">Difference of the logarithms of the two final values, in percent.</param>
 /// <param name="Fees">The part of it that comes from paying less in fees.</param>
+/// <param name="Tickets">What the futures earned, their fees taken off: spot value after against before, added up.</param>
+/// <param name="IdleFees">What the other account paid for selling and buying the coin.</param>
 /// <param name="Fall">The most this difference ever fell from its best, at a midnight.</param>
 /// <param name="Interest">What USDT at 4 % a year would have added to the other account, in percent. Arithmetic, not a run.</param>
 /// <param name="Years">Years spent waiting.</param>
-internal sealed record Gap(string Coin, decimal Percent, decimal Fees, decimal Fall, decimal Interest, decimal Years)
+internal sealed record Gap(string Coin, decimal Percent, decimal Fees, decimal Tickets, decimal IdleFees, decimal Fall, decimal Interest, decimal Years)
 {
     private const double Rate = 0.04;
+
+    /// <summary>What is left: orders that filled later or in parts, small remainders, and prices that moved meanwhile. Luck, either way.</summary>
+    public decimal Rest => Percent - Tickets - IdleFees;
 
     public static Gap Of(string coin, Replay run, Replay idle, long until = long.MaxValue)
     {
@@ -39,7 +44,9 @@ internal sealed record Gap(string Coin, decimal Percent, decimal Fees, decimal F
         }
 
         double years = hours / 8766.0;
-        return new Gap(coin, Percent100(last), 100m * (idle.FeeShare(coin, end) - run.FeeShare(coin, end)), Percent100(fall), Percent100(years * Math.Log(1 + Rate)), (decimal)years);
+        decimal idleFees = 100m * idle.FeeShare(coin, end);
+        double earned = run.Tickets.Where(t => t.Coin == coin && t.SoldAt < end && t.ClosedAt < end).Sum(t => Math.Log((double)(t.Delivered / (t.CoinsBefore * t.SpotBefore))));
+        return new Gap(coin, Percent100(last), idleFees - (100m * run.FeeShare(coin, end)), Percent100(earned), idleFees, Percent100(fall), Percent100(years * Math.Log(1 + Rate)), (decimal)years);
     }
 
     private static decimal Percent100(double value) => 100m * (decimal)value;
@@ -90,6 +97,11 @@ internal static class Marks
         foreach (Gap g in gaps)
         {
             Print($"  {g.Coin,-4}  {g.Percent,6:0.00}  of it lower fees {g.Fees,5:0.00}  deepest fall {g.Fall,5:0.00}  against USDT at 4 % a year {g.Percent - g.Interest,6:0.00}  years out {g.Years:0.00}");
+        }
+
+        foreach (Gap g in gaps.Where(_ => run.Tickets.Count > 0))
+        {
+            Print($"  {g.Coin,-4}  {g.Percent,6:0.00}  = {g.Tickets:0.00} earned on tickets + {g.IdleFees:0.00} fees the USDT account paid + {g.Rest:0.00} timing of fills");
         }
 
         Print($"  mean  {gaps.Average(g => g.Percent),6:0.00}  of it lower fees {gaps.Average(g => g.Fees),5:0.00}                       against USDT at 4 % a year {gaps.Average(g => g.Percent - g.Interest),6:0.00}  coins ahead {gaps.Count(g => g.Percent > 0m)} of {gaps.Length}");

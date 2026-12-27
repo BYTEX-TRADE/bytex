@@ -1,0 +1,36 @@
+BTCUSDT: 37247 hourly candles, 2022-09-01 01:00 to 2026-12-01 00:00, 1 gaps, 1 without a trade, fingerprint 0262197596d715f1
+BTCUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint bcf6cb3471c59acc
+BTCUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 0 without a trade, fingerprint 0edbd738b686b31b
+BTCUSD_240628: 4368 hourly candles, 2023-12-29 09:00 to 2024-06-28 08:00, 0 gaps, 0 without a trade, fingerprint 0d767229bc826e31
+BTCUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 0 without a trade, fingerprint 3eb9cf56bd20403b
+BTCUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 0 without a trade, fingerprint db2a04ed48f417d8
+BTCUSD_250328: 4368 hourly candles, 2024-09-27 09:00 to 2025-03-28 08:00, 0 gaps, 0 without a trade, fingerprint cd1107d3352c52b4
+BTCUSD_250627: 4368 hourly candles, 2024-12-27 09:00 to 2025-06-27 08:00, 0 gaps, 0 without a trade, fingerprint ee3291b73fcb2a3f
+BTCUSD_250926: 4368 hourly candles, 2025-03-28 09:00 to 2025-09-26 08:00, 0 gaps, 0 without a trade, fingerprint 85692313f3bab91c
+BTCUSD_251226: 4368 hourly candles, 2025-06-27 09:00 to 2025-12-26 08:00, 0 gaps, 0 without a trade, fingerprint 8de9c6d59e8e5440
+BTCUSD_260327: 4368 hourly candles, 2025-09-26 09:00 to 2026-03-27 08:00, 0 gaps, 0 without a trade, fingerprint 866045d83df46563
+BTCUSD_260626: 4368 hourly candles, 2025-12-26 09:00 to 2026-06-26 08:00, 0 gaps, 0 without a trade, fingerprint e7db412a0f94c392
+BTCUSD_260925: 4368 hourly candles, 2026-03-27 09:00 to 2026-09-25 08:00, 0 gaps, 6 without a trade, fingerprint 72127898a5785c0e
+BTCUSD_261225: 3784 hourly candles, 2026-06-26 09:00 to 2026-12-01 00:00, 0 gaps, 10 without a trade, fingerprint 311c207ebdf970b1
+BTCUSD_270326: not in the archive
+BTCUSD_PERP: 22632 hourly candles, 2023-12-01 01:00 to 2026-07-01 00:00, 0 gaps, 6 without a trade, fingerprint 41badbbbda81631a
+BTCUSD_PERP funding: 2766 payments, 2023-12-01 00:00 to 2026-06-30 00:00, fingerprint dbe5e9d3eaa37e9d
+ETHUSDT: 37247 hourly candles, 2022-09-01 01:00 to 2026-12-01 00:00, 1 gaps, 1 without a trade, fingerprint a7231550b2784ed6
+ETHUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint b0d80eaf58fb7cbd
+ETHUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 0 without a trade, fingerprint 602d2ada8ace6d7f
+ETHUSD_240628: 4368 hourly candles, 2023-12-29 09:00 to 2024-06-28 08:00, 0 gaps, 0 without a trade, fingerprint 3299eb35425089b7
+ETHUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 0 without a trade, fingerprint 1c78d8d2f0b66487
+ETHUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 0 without a trade, fingerprint 9dc5f0aeaf1c48f9
+ETHUSD_250328: 4368 hourly candles, 2024-09-27 09:00 to 2025-03-28 08:00, 0 gaps, 0 without a trade, fingerprint 03d957a5861c3dc0
+ETHUSD_250627: 4368 hourly candles, 2024-12-27 09:00 to 2025-06-27 08:00, 0 gaps, 0 without a trade, fingerprint ad014833d61daa84
+ETHUSD_250926: 4368 hourly candles, 2025-03-28 09:00 to 2025-09-26 08:00, 0 gaps, 0 without a trade, fingerprint cf94b91eed1723d0
+ETHUSD_251226: 4368 hourly candles, 2025-06-27 09:00 to 2025-12-26 08:00, 0 gaps, 0 without a trade, fingerprint cde201d93b21b64b
+ETHUSD_260327: 4368 hourly candles, 2025-09-26 09:00 to 2026-03-27 08:00, 0 gaps, 0 without a trade, fingerprint aef81720ed61b905
+ETHUSD_260626: 4367 hourly candles, 2025-12-26 10:00 to 2026-06-26 08:00, 0 gaps, 1 without a trade, fingerprint 073e6b5078f8f008
+ETHUSD_260925: 4368 hourly candles, 2026-03-27 09:00 to 2026-09-25 08:00, 0 gaps, 8 without a trade, fingerprint 9270f1de3ce5b095
+ETHUSD_261225: 3784 hourly candles, 2026-06-26 09:00 to 2026-12-01 00:00, 0 gaps, 19 without a trade, fingerprint 76a925b2f90a24fc
+ETHUSD_270326: not in the archive
+ETHUSD_PERP: 22632 hourly candles, 2023-12-01 01:00 to 2026-07-01 00:00, 0 gaps, 6 without a trade, fingerprint c015c4cd69b84de1
+ETHUSD_PERP funding: 2766 payments, 2023-12-01 00:00 to 2026-06-30 00:00, fingerprint 9a63e23bbf7863a1
+6 monthly files are not in the archive: BTCUSD_270326-1h-2026-09.zip, BTCUSD_270326-1h-2026-10.zip, BTCUSD_270326-1h-2026-11.zip, ETHUSD_270326-1h-2026-09.zip, ETHUSD_270326-1h-2026-10.zip, ETHUSD_270326-1h-2026-11.zip
+388 monthly files match Binance's SHA-256; list written to ./data/paid-to-wait/binance/BTC-ETH.sha256, fingerprint 29a83e375eb79fc4; catalog written to ./data/paid-to-wait/catalog

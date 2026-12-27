@@ -1,0 +1,72 @@
+BNBUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint 1d70017d4d0eeb26
+BNBUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint e9da2879160ac713
+BNBUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 2 without a trade, fingerprint 8d06bef25eef93de
+BNBUSD_240628: 4368 hourly candles, 2023-12-29 09:00 to 2024-06-28 08:00, 0 gaps, 9 without a trade, fingerprint b9d50025eb28bee6
+BNBUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 1 without a trade, fingerprint 26701671aa793b0d
+BNBUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 4 without a trade, fingerprint b085faa1f2f6bbce
+BNBUSD_250328: 4367 hourly candles, 2024-09-27 10:00 to 2025-03-28 08:00, 0 gaps, 20 without a trade, fingerprint fd20e0c87115908d
+BNBUSD_250627: 4367 hourly candles, 2024-12-27 10:00 to 2025-06-27 08:00, 0 gaps, 46 without a trade, fingerprint 8217ce17f6719a4c
+BNBUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 290 without a trade, fingerprint db70aca736c1f8f7
+BNBUSD_251226: 1576 hourly candles, 2025-06-27 09:00 to 2025-09-01 00:00, 0 gaps, 139 without a trade, fingerprint 84957ec6a492272f
+XRPUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint f50b3fb477049202
+XRPUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint a3fc3921baf9a45a
+XRPUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 0 without a trade, fingerprint 84ff823bd59265b9
+XRPUSD_240628: 4365 hourly candles, 2023-12-29 12:00 to 2024-06-28 08:00, 0 gaps, 3 without a trade, fingerprint 0166cfae4a08d042
+XRPUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 26 without a trade, fingerprint de51376968c370a3
+XRPUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 47 without a trade, fingerprint d0a17321cb89a35f
+XRPUSD_250328: 4366 hourly candles, 2024-09-27 11:00 to 2025-03-28 08:00, 0 gaps, 40 without a trade, fingerprint 454548029a86f3b3
+XRPUSD_250627: 4367 hourly candles, 2024-12-27 10:00 to 2025-06-27 08:00, 0 gaps, 1 without a trade, fingerprint d687b19679a45298
+XRPUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 20 without a trade, fingerprint 8f08bc4bb12d12c2
+XRPUSD_251226: 1576 hourly candles, 2025-06-27 09:00 to 2025-09-01 00:00, 0 gaps, 6 without a trade, fingerprint a2eb0982ec121695
+ADAUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint bd5078c901cd301f
+ADAUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint a8780cb706c42284
+ADAUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 0 without a trade, fingerprint ef0db16cb229e78c
+ADAUSD_240628: 4368 hourly candles, 2023-12-29 09:00 to 2024-06-28 08:00, 0 gaps, 1 without a trade, fingerprint fbce0a2700dd7553
+ADAUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 2 without a trade, fingerprint 3b1969a5abbe3db7
+ADAUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 11 without a trade, fingerprint a49c3f522bc26227
+ADAUSD_250328: 4367 hourly candles, 2024-09-27 10:00 to 2025-03-28 08:00, 0 gaps, 14 without a trade, fingerprint 229240a76fec390d
+ADAUSD_250627: 4367 hourly candles, 2024-12-27 10:00 to 2025-06-27 08:00, 0 gaps, 46 without a trade, fingerprint 4df3015277a35e4e
+ADAUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 240 without a trade, fingerprint a5dd8a919f243920
+ADAUSD_251226: not in the archive
+LINKUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint c14878ffc5a7f6f5
+LINKUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint 7d4c9cb1e03fd073
+LINKUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 0 without a trade, fingerprint 136aca3765b492d2
+LINKUSD_240628: 4365 hourly candles, 2023-12-29 12:00 to 2024-06-28 08:00, 0 gaps, 0 without a trade, fingerprint 04cd00b617105318
+LINKUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 2 without a trade, fingerprint 985cb5ca5d386493
+LINKUSD_241227: 4365 hourly candles, 2024-06-28 12:00 to 2024-12-27 08:00, 0 gaps, 5 without a trade, fingerprint 5c2e3003ad950a61
+LINKUSD_250328: 4365 hourly candles, 2024-09-27 12:00 to 2025-03-28 08:00, 0 gaps, 6 without a trade, fingerprint 3b655cd3c9dffdc3
+LINKUSD_250627: 4368 hourly candles, 2024-12-27 09:00 to 2025-06-27 08:00, 0 gaps, 188 without a trade, fingerprint 1b0c8dc754c39d0e
+LINKUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 401 without a trade, fingerprint bdffe1f69779989a
+LINKUSD_251226: not in the archive
+BCHUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint 8ca1a53f268af440
+BCHUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 2 without a trade, fingerprint 2e3cc6cd96aee1bb
+BCHUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 11 without a trade, fingerprint 52696ce5509006ab
+BCHUSD_240628: 4365 hourly candles, 2023-12-29 12:00 to 2024-06-28 08:00, 0 gaps, 14 without a trade, fingerprint 8797d440006ab2ed
+BCHUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 53 without a trade, fingerprint b52bb5fe548de310
+BCHUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 107 without a trade, fingerprint 897742ff80b75432
+BCHUSD_250328: 4368 hourly candles, 2024-09-27 09:00 to 2025-03-28 08:00, 0 gaps, 864 without a trade, fingerprint 9b4bfcae35f95813
+BCHUSD_250627: 4365 hourly candles, 2024-12-27 12:00 to 2025-06-27 08:00, 0 gaps, 2099 without a trade, fingerprint b0867ce86a8e3268
+BCHUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 2157 without a trade, fingerprint d8fbed2a17bf5afc
+BCHUSD_251226: not in the archive
+DOTUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint 019f85af6b8a937a
+DOTUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 3 without a trade, fingerprint 41fcbe38d49fffe3
+DOTUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 3 without a trade, fingerprint 0e4138e8bfcc91c1
+DOTUSD_240628: 4367 hourly candles, 2023-12-29 10:00 to 2024-06-28 08:00, 0 gaps, 9 without a trade, fingerprint ae61439ffb404496
+DOTUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 37 without a trade, fingerprint cdaf03fef9f1c8db
+DOTUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 101 without a trade, fingerprint 4dcf2d2e66f2f8da
+DOTUSD_250328: 4367 hourly candles, 2024-09-27 10:00 to 2025-03-28 08:00, 0 gaps, 359 without a trade, fingerprint 73538763c7d68d1a
+DOTUSD_250627: 4367 hourly candles, 2024-12-27 10:00 to 2025-06-27 08:00, 0 gaps, 850 without a trade, fingerprint ddd6529d33fefe9f
+DOTUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 564 without a trade, fingerprint e4cde4c3773afa5f
+DOTUSD_251226: not in the archive
+LTCUSDT: 26303 hourly candles, 2022-09-01 01:00 to 2025-09-01 00:00, 1 gaps, 1 without a trade, fingerprint db6fa3820edf3d01
+LTCUSD_231229: 680 hourly candles, 2023-12-01 01:00 to 2023-12-29 08:00, 0 gaps, 0 without a trade, fingerprint 7a6c82e5f763eb2d
+LTCUSD_240329: 2864 hourly candles, 2023-12-01 01:00 to 2024-03-29 08:00, 0 gaps, 0 without a trade, fingerprint 05877f12cc718776
+LTCUSD_240628: 4366 hourly candles, 2023-12-29 11:00 to 2024-06-28 08:00, 0 gaps, 9 without a trade, fingerprint 44b7945a28d79249
+LTCUSD_240927: 4368 hourly candles, 2024-03-29 09:00 to 2024-09-27 08:00, 0 gaps, 10 without a trade, fingerprint 1928b72388bde46d
+LTCUSD_241227: 4368 hourly candles, 2024-06-28 09:00 to 2024-12-27 08:00, 0 gaps, 13 without a trade, fingerprint 86f0b1442cb6beb6
+LTCUSD_250328: 4367 hourly candles, 2024-09-27 10:00 to 2025-03-28 08:00, 0 gaps, 30 without a trade, fingerprint 974d2e7207372034
+LTCUSD_250627: 4368 hourly candles, 2024-12-27 09:00 to 2025-06-27 08:00, 0 gaps, 95 without a trade, fingerprint 1c626d98bc99dd76
+LTCUSD_250926: 3760 hourly candles, 2025-03-28 09:00 to 2025-09-01 00:00, 0 gaps, 233 without a trade, fingerprint 398ef6ea205c8e4e
+LTCUSD_251226: not in the archive
+15 monthly files are not in the archive: ADAUSD_251226-1h-2025-06.zip, ADAUSD_251226-1h-2025-07.zip, ADAUSD_251226-1h-2025-08.zip, LINKUSD_251226-1h-2025-06.zip, LINKUSD_251226-1h-2025-07.zip, LINKUSD_251226-1h-2025-08.zip, BCHUSD_251226-1h-2025-06.zip, BCHUSD_251226-1h-2025-07.zip, BCHUSD_251226-1h-2025-08.zip, DOTUSD_251226-1h-2025-06.zip, DOTUSD_251226-1h-2025-07.zip, DOTUSD_251226-1h-2025-08.zip, LTCUSD_251226-1h-2025-06.zip, LTCUSD_251226-1h-2025-07.zip, LTCUSD_251226-1h-2025-08.zip
+580 monthly files match Binance's SHA-256; list written to ./data/paid-to-wait/binance/BNB-XRP-ADA-LINK-BCH-DOT-LTC.sha256, fingerprint a8a16c84bdcd094b; catalog written to ./data/paid-to-wait/catalog-thin

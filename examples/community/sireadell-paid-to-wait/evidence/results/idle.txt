@@ -1,0 +1,15 @@
+sireadell-paid-to-wait-idle, 2024-01-01 00:00 to 2026-12-01 00:00
+in dollars     start     84566.63  end    122788.37  return    45.20 %, maximum drawdown  31.78 %
+  BTC          start     42283.58  end     65185.95  return    54.16 %, maximum drawdown  34.24 %
+  BTC  held       start     42283.58  end     59612.76  return    40.98 %, maximum drawdown  55.72 %
+  ETH          start     42283.05  end     57602.42  return    36.23 %, maximum drawdown  43.10 %
+  ETH  held       start     42283.05  end     30861.53  return   -27.01 %, maximum drawdown  69.15 %
+  2024  return    65.00 %, maximum drawdown  26.43 %
+  2025  return   -10.75 %, maximum drawdown  29.47 %
+  2026  return    -1.41 %, maximum drawdown  20.75 %
+PASS the Engine's USDT curve: 25560 of 25560 hours compared, largest difference 0.00000001 USDT
+PASS fills at the open of their candle: 52 of 52
+PASS fees at the stated rates: 52 of 52
+PASS liquidations: 0
+PASS in or out as the average of the daily closes says: 51120 of 51120 hours, and in 0 an order was waiting for a candle or for volume, or no future was trading
+orders: 52, of which not filled in full: 0

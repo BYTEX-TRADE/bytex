@@ -114,8 +114,7 @@ internal static class Check
     {
         Point[] sold = [.. run.Points.Values.SelectMany(p => p).Where(p => p.Sold > 0m)];
         Point[] whole = [.. sold.Where(p => p.Whole)];
-        int bare = run.Points.Values.SelectMany(p => p).Count(p => p.Sold == 0m && p.Out);
-        Print($"hours with a future sold: {sold.Length}; still filling: {sold.Length - whole.Length}; in the others the account at the future's price was {100m * whole.Min(p => p.Drift):0.000} % to {100m * whole.Max(p => p.Drift):0.000} % off the ticket{(bare > 0 ? $"; out without a future: {bare}" : "")}");
+        Print($"hours with a future sold: {sold.Length}; still filling: {sold.Length - whole.Length}; in the others the account at the future's price was {100m * whole.Min(p => p.Drift):0.000} % to {100m * whole.Max(p => p.Drift):0.000} % off the ticket");
     }
 
     /// <summary>Compares every hour's state with a trend worked out here from the spot candles.</summary>

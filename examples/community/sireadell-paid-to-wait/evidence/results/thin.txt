@@ -1,0 +1,55 @@
+sireadell-paid-to-wait-thin, 2024-01-01 00:00 to 2025-09-01 00:00
+in dollars     start     13999.76  end     18229.19  return    30.21 %, maximum drawdown  45.54 %
+  BNB          start      1999.89  end      2934.55  return    46.74 %, maximum drawdown  52.24 %
+  BNB  in coins start       6.4140  end       3.4216  return   -46.65 %, maximum drawdown  55.59 %  (what result.json shows)
+  BNB  held       start      1999.89  end      5500.97  return   175.06 %, maximum drawdown  42.65 %
+  XRP          start      1999.96  end      5477.40  return   173.88 %, maximum drawdown  51.05 %
+  XRP  in coins start    3248.8000  end    1973.3415  return   -39.26 %, maximum drawdown  54.36 %  (what result.json shows)
+  XRP  held       start      1999.96  end      9017.69  return   350.89 %, maximum drawdown  51.05 %
+  ADA          start      2000.00  end      1151.42  return   -42.43 %, maximum drawdown  78.13 %
+  ADA  in coins start    3367.0000  end    1419.2261  return   -57.85 %, maximum drawdown  72.77 %  (what result.json shows)
+  ADA  held       start      2000.00  end      2731.65  return    36.58 %, maximum drawdown  64.17 %
+  LINK         start      2000.00  end      2434.61  return    21.73 %, maximum drawdown  60.69 %
+  LINK in coins start     133.8600  end     104.9401  return   -21.60 %, maximum drawdown  55.76 %  (what result.json shows)
+  LINK held       start      2000.00  end      3105.55  return    55.28 %, maximum drawdown  66.37 %
+  BCH          start      1999.95  end      2664.73  return    33.24 %, maximum drawdown  64.94 %
+  BCH  in coins start       7.7010  end       4.8966  return   -36.42 %, maximum drawdown  48.90 %  (what result.json shows)
+  BCH  held       start      1999.95  end      4190.88  return   109.55 %, maximum drawdown  64.56 %
+  DOT          start      1999.98  end      1021.63  return   -48.92 %, maximum drawdown  65.58 %
+  DOT  in coins start     243.8400  end     273.0176  return    11.97 %, maximum drawdown  45.74 %  (what result.json shows)
+  DOT  held       start      1999.98  end       912.45  return   -54.38 %, maximum drawdown  74.15 %
+  LTC          start      1999.98  end      2544.85  return    27.24 %, maximum drawdown  42.64 %
+  LTC  in coins start      27.4610  end      23.3708  return   -14.89 %, maximum drawdown  44.75 %  (what result.json shows)
+  LTC  held       start      1999.98  end      2990.23  return    49.51 %, maximum drawdown  55.66 %
+  2024  return    49.90 %, maximum drawdown  37.16 %
+  2025  return   -13.14 %, maximum drawdown  44.98 %
+PASS the Engine's BNB curve: 14616 of 14616 hours compared, largest difference 0.00000004 BNB
+PASS the Engine's XRP curve: 14616 of 14616 hours compared, largest difference 0.00000002 XRP
+PASS the Engine's ADA curve: 14616 of 14616 hours compared, largest difference 0.00000002 ADA
+PASS the Engine's LINK curve: 14616 of 14616 hours compared, largest difference 0.00000005 LINK
+PASS the Engine's BCH curve: 14616 of 14616 hours compared, largest difference 0.00000005 BCH
+PASS the Engine's DOT curve: 14616 of 14616 hours compared, largest difference 0.00000005 DOT
+PASS the Engine's LTC curve: 14616 of 14616 hours compared, largest difference 0.00000003 LTC
+PASS fills at the open of their candle: 641 of 641
+PASS fees at the stated rates: 641 of 641
+PASS liquidations: 0
+PASS in or out as the average of the daily closes says: 101970 of 102312 hours, and in 342 an order was waiting for a candle or for volume, or no future was trading
+PASS the future sold had the best yearly premium: 89 of 89 sales with a choice; sales with under 30 days left, for want of another: 1
+hours with a future sold: 47440; still filling: 1702; in the others the account at the future's price was -0.717 % to 1.066 % off the ticket
+orders: 783, of which not filled in full: 595
+sireadell-paid-to-wait-thin against sireadell-paid-to-wait-thin-idle, gap in % (difference of logarithms)
+  BNB     3.28  of it lower fees  1.80  deepest fall  2.50  against USDT at 4 % a year   1.87  years out 0.36
+  XRP    11.93  of it lower fees  1.10  deepest fall  1.39  against USDT at 4 % a year   9.49  years out 0.62
+  ADA    10.72  of it lower fees  0.96  deepest fall  1.81  against USDT at 4 % a year   7.24  years out 0.89
+  LINK   19.91  of it lower fees  0.42  deepest fall  2.21  against USDT at 4 % a year  16.39  years out 0.90
+  BCH    23.38  of it lower fees  1.49  deepest fall  7.79  against USDT at 4 % a year  20.89  years out 0.64
+  DOT     6.54  of it lower fees  0.78  deepest fall  5.14  against USDT at 4 % a year   2.11  years out 1.13
+  LTC    10.58  of it lower fees  0.82  deepest fall  1.92  against USDT at 4 % a year   7.25  years out 0.85
+  BNB     3.28  = 0.87 earned on tickets + 4.31 fees the USDT account paid + -1.90 timing of fills
+  XRP    11.93  = 7.76 earned on tickets + 2.64 fees the USDT account paid + 1.54 timing of fills
+  ADA    10.72  = 6.93 earned on tickets + 2.64 fees the USDT account paid + 1.15 timing of fills
+  LINK   19.91  = 12.38 earned on tickets + 1.68 fees the USDT account paid + 5.85 timing of fills
+  BCH    23.38  = -0.19 earned on tickets + 3.12 fees the USDT account paid + 20.45 timing of fills
+  DOT     6.54  = 9.28 earned on tickets + 2.52 fees the USDT account paid + -5.26 timing of fills
+  LTC    10.58  = 9.42 earned on tickets + 2.64 fees the USDT account paid + -1.48 timing of fills
+  mean   12.33  of it lower fees  1.05                       against USDT at 4 % a year   9.32  coins ahead 7 of 7
