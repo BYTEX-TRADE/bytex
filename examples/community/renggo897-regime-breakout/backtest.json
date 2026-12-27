@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "regime-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BITGET",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BITGET/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Daily channel breakout, held for weeks (document)",
+      "payload": {
+        "documentPath": "./examples/community/renggo897-regime-breakout/strategy.json",
+        "strategyId": "DailyBreakout-001",
+        "parameterOverrides": {
+          "channelPeriod": 20,
+          "exitPeriod": 10,
+          "regimePeriod": 100,
+          "cooldownBars": 2
+        }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
