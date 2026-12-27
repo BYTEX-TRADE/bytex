@@ -54,7 +54,10 @@ for (int i = 0; i < bars.Count; i++)
     decimal priorLow = Low(i - 6);
     decimal priorHigh = Enumerable.Range(i - 6, 6).Max(j => bars[j].High.Value);
     decimal deficit = Enumerable.Range(i - 6, 6).Sum(Flow);
-    bool signal = priorLow > Low(i - 12) && low > priorLow && close > priorHigh &&
+    // Require a full week of completed closes, including this close.
+    bool aboveWeeklyMean = i >= 41 &&
+        close > Enumerable.Range(i - 41, 42).Average(j => bars[j].Close.Value);
+    bool signal = aboveWeeklyMean && priorLow > Low(i - 12) && low > priorLow && close > priorHigh &&
         deficit < 0m && deficit + Flow(i) > 0m;
     if (signal)
     {

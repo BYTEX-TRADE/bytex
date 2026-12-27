@@ -12,14 +12,25 @@ using Bytex.Core.Model.Primitives;
 using Bytex.Data;
 using Bytex.Examples;
 
-const string Catalog = "./catalog-counterweight";
 const string Cache = "./reports/counterweight-zips";
 const string Source = "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/";
-const string Expected = "8F0C8D0AAA3C8880DCF60F1ABBC26D9F6E0132F49DDF7C9DE0182D021F3BA6FC";
-
-if (Directory.Exists(Catalog))
+bool holdout = args is ["--holdout"];
+if (args.Length != 0 && !holdout)
 {
-    throw new IOException($"Use the existing {Catalog} for replays or prepare in a fresh checkout.");
+    throw new ArgumentException("Use no arguments for the submitted replay or --holdout for January–November 2026.");
+}
+
+string catalog = holdout ? "./catalog-counterweight-holdout" : "./catalog-counterweight";
+DateTime firstMonth = new(holdout ? 2026 : 2022, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+int monthCount = holdout ? 11 : 48;
+int expectedBars = holdout ? 2004 : 8766;
+string expectedDigest = holdout
+    ? "37282F62750A2F176FF9F58B741B19FAE23B37E6FAB2F6AC90D8B0657B20BDFB"
+    : "8F0C8D0AAA3C8880DCF60F1ABBC26D9F6E0132F49DDF7C9DE0182D021F3BA6FC";
+
+if (Directory.Exists(catalog))
+{
+    throw new IOException($"Use the existing {catalog} for replays or prepare in a fresh checkout.");
 }
 
 Directory.CreateDirectory(Cache);
@@ -28,11 +39,12 @@ var instrument = TestData.BtcUsdt();
 CandleSeries series = new(instrument.Id, new SamplingRule(4, SamplingMethod.Hour, PriceType.Last));
 List<Bar> bars = [];
 StringBuilder canonical = new();
-long expectedOpen = DateTimeOffset.Parse("2022-01-01T00:00:00Z", CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
+long expectedOpen = new DateTimeOffset(firstMonth).ToUnixTimeMilliseconds();
 
-for (int month = 0; month < 48; month++)
+for (int month = 0; month < monthCount; month++)
 {
-    string id = "BTCUSDT-4h-" + new DateTime(2022, 1, 1).AddMonths(month).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    DateTime archiveMonth = firstMonth.AddMonths(month);
+    string id = "BTCUSDT-4h-" + archiveMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     string path = Path.Combine(Cache, id + ".zip");
     if (!File.Exists(path))
     {
@@ -48,7 +60,7 @@ for (int month = 0; month < 48; month++)
         string[] fields = line.Split(',');
         long open = long.Parse(fields[0], CultureInfo.InvariantCulture);
         // Binance spot archives changed from milliseconds to microseconds in January 2025.
-        if (month >= 36)
+        if (archiveMonth.Year >= 2025)
         {
             open /= 1000;
         }
@@ -70,12 +82,12 @@ for (int month = 0; month < 48; month++)
 }
 
 string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())));
-if (bars.Count != 8766 || digest != Expected)
+if (bars.Count != expectedBars || digest != expectedDigest)
 {
     throw new InvalidDataException($"Unexpected input: {bars.Count} candles, SHA-256 {digest}.");
 }
 
-MarketArchive archive = new(Catalog);
+MarketArchive archive = new(catalog);
 await archive.WriteInstrumentsAsync([instrument]);
 await archive.WriteBarsAsync(bars);
 Console.WriteLine($"{bars.Count} {series} candles. SHA-256 {digest}");

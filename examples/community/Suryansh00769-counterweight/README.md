@@ -3,8 +3,9 @@
 A long-only BTC/USDT spot experiment on four-hour bars. Can a market hold a
 higher low while more BTC trades on down closes, then reverse that entire
 volume deficit in one candle? The test asks for both a reversal in signed
-volume and a close above the range. **The four-year replay lost 1.14% after
-fees.** The later two years gave back the early gains.
+volume and a close above both the prior range and the 42-bar simple moving
+average. The revised strategy gained **1.31% after fees in 2022–25** and
+lost **1.29% on the separate January–November 2026 replay**.
 
 ## Try it
 
@@ -37,17 +38,20 @@ them. Both windows exclude the signal bar. Sign each candle's BTC volume by
 its close versus the previous close, assigning zero to ties. This is an
 on-balance volume (OBV) change, only a proxy for buying and selling.
 
-The first trade illustrates the three tests at **2022-01-20 16:00 UTC**.
+The first trade illustrates the entry tests at **2022-01-20 16:00 UTC**.
 
 | Test | Observed |
 | --- | --- |
 | The newer six-bar low exceeds the older low. The signal low stays above both. | 41,138.56 → 41,548.00 → 41,900.05 USDT |
 | The newer six bars have negative signed volume. Adding the signal bar turns the sum positive. | −5,831.93067 + 10,872.70214 = +5,040.77147 BTC |
 | The signal closes above the newer six-bar high. | 43,308.69 > 42,559.13 USDT |
+| The signal closes above the mean of the last 42 closes, including its own. | 43,308.69 > 42,513.49 USDT |
 
 The graph delays the sign of the six-bar OBV change by one bar, then checks
 the **seven**-bar change. Both sums therefore start from the same OBV reading.
 A rolling six-bar sign flip alone could simply drop an old negative candle.
+The moving average spans seven days. It filters short-term breakouts when
+price is still below its recent average. The strategy waits for all 42 closes.
 
 ## Risk and execution
 
@@ -70,42 +74,36 @@ A rolling six-bar sign flip alone could simply drop an old negative candle.
   bar-volume cap never bound a fill. OHLC cannot resolve
   real order-book depth or the true path inside the candle.
 
-## Checks and limits
+## Comparison with the original rules
 
-[Raw result](result.json) · 84 qualifying bars · 62 round trips · 124 fills ·
-25 winners · 55 stop exits · 7 time exits · 0 open positions · 0 strategy faults.
-Before fees the replay gained 9.22 USDT. Commissions of 123.36 USDT turned
-that into a **114.14 USDT loss**. The largest single loss was 31.76 USDT.
+I compared exit timing, maximum breakout extension, and two moving-average
+lookbacks on 2022–25. I picked the 42-bar filter for its higher net return
+and lower drawdown than the original, then tested it on January–November
+2026 without further adjustments. Both versions use the same fees, sizing
+and exit rules. Each row starts with 10,000 USDT.
 
-| Run, starting fresh each time | Trades | Ending USDT | Max drawdown |
-| --- | ---: | ---: | ---: |
-| 2022–23 development | 27 | 10,108.83 | 1.56% |
-| 2024–25 held out | 35 | 9,779.42 | 3.30% |
-| 2022–25 continuous, submitted | 62 | 9,885.86 | 3.30% |
-| Same, high first or low first | 62 | 9,885.86 | 3.30% |
-| Same, doubled fees | 62 | 9,765.48 | 3.80% |
-| Same, price conditions only | 164 | 9,797.37 | 5.16% |
+| Replay | Rules | Closed trades | Net P&L | Max drawdown |
+| --- | --- | ---: | ---: | ---: |
+| 2022–25 | Original | 62 | −114.14 USDT | 3.30% |
+| 2022–25 | Revised | 50 | +131.12 USDT | 2.51% |
+| Jan–Nov 2026 | Original | 14 | −154.89 USDT | 1.69% |
+| Jan–Nov 2026 | Revised | 12 | −128.76 USDT | 1.56% |
 
-**What did the volume test add?** Over four years it cut trades from 164
-to 62 and fees from 297.08 to 123.36 USDT. Drawdown fell by 1.86 percentage
-points. That benefit has a limit. In 2024–25 alone the price-only rule lost
-132.91 USDT while Counterweight lost 220.58. Filtering reduced exposure to
-trades but also missed profitable moves.
+The filter reduced turnover and losses in 2026, with only 12 revised trades
+in that period. The 2026 results leave profitability after costs unproven.
 
-I compared entries and exits on 2022–23, then froze the rules before testing
-2024–25. To repeat a row, change just one setting in a copy of
-`backtest.json` and run the backtest command with that copy and a separate
-output directory. For development set `end` to `2024-01-01T00:00:00Z`.
-For the holdout set `start` to `2024-01-01T04:00:00Z`. For the path checks
-set `venues[0].barExecution` to `highFirst` or `lowFirst`. For the cost check
-add `"fees": {"mode":"custom","maker":0.002,"taker":0.002}` to the venue.
-For the price-only comparison, copy `strategy.json`, remove the six nodes
-from `obv` through `surplus` and their edges, then move `confirmed:c` and
-`confirmed:d` to `confirmed:a` and `confirmed:b`. Point the copied config's
-`payload.documentPath` at that document. All risk rules stay in place.
+The [submitted raw result](result.json) covers 2022–25. It records 100 fills,
+95.97 USDT in fees, and a final balance of 10,131.12 USDT. There were no open
+positions, rejected orders, or strategy faults at the end. The independent
+verifier matched 69 setups and every fill's time, side, quantity, price and
+fee. It also compares the replay to the submitted report, ignoring only
+`runStarted`, `runFinished` and `elapsedSeconds`.
 
-`Verify.cs` checks the submitted configuration only. It calculates signals,
-sizing, the trailing stop and cash flows directly from the candles. It checks
-every fill's time, side, quantity, price and fee, then compares
-`reports/community-counterweight/result.json` with the submitted report,
-ignoring only `runStarted`, `runFinished` and `elapsedSeconds`.
+For the separate 2026 check, run the preparation command above with
+`-- --holdout`. It writes `./catalog-counterweight-holdout` with 2,004 bars.
+The same canonical input format has SHA-256
+`37282F62750A2F176FF9F58B741B19FAE23B37E6FAB2F6AC90D8B0657B20BDFB`.
+In a copy of `backtest.json`, use that catalog path and set `start` to
+`2026-01-01T04:00:00Z` and `end` to `2026-12-01T00:00:00Z`. Run the same
+backtest command with a separate output directory. For the original rules,
+point the copied config at `strategy.json` from commit `37fc2ba`.

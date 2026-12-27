@@ -32,6 +32,9 @@
       "sizing": { "mode": "riskPercent", "value": "0.3", "maxPercentOfBalance": "15" }
     } },
     { "id": "enter", "type": "cond.all" },
+    { "id": "regime", "type": "ind.sma", "params": { "period": 42 } },
+    { "id": "filter", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "filtered", "type": "cond.all" },
     { "id": "buy", "type": "act.order", "params": {
       "side": "buy", "orderType": "market", "onlyWhenFlat": true
     } },
@@ -69,7 +72,12 @@
     { "from": "floorHeld:out", "to": "enter:b" },
     { "from": "confirmed:out", "to": "enter:c" },
     { "from": "cooldown:ok", "to": "enter:d" },
-    { "from": "enter:out", "to": "buy:trigger" },
+    { "from": "bars:bars", "to": "regime:bars" },
+    { "from": "bars:close", "to": "filter:a" },
+    { "from": "regime:value", "to": "filter:b" },
+    { "from": "enter:out", "to": "filtered:a" },
+    { "from": "filter:out", "to": "filtered:b" },
+    { "from": "filtered:out", "to": "buy:trigger" },
     { "from": "budget:quantity", "to": "buy:quantity" },
     { "from": "buy:position", "to": "protect:position" },
     { "from": "priorDay:low", "to": "protect:stopLevel" },
