@@ -7,6 +7,7 @@ using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Timing;
+using Bytex.Core.Trading;
 using Bytex.Live.Tests.Support;
 
 namespace Bytex.Live.Tests;
@@ -41,9 +42,35 @@ public sealed class ShutdownHelperTests
         Assert.Equal(OrderStatus.Canceled, local.Status);
     }
 
+    [Fact]
+    public void Cancel_stops_an_order_being_worked_in_slices_so_its_next_slice_cannot_reopen_the_position()
+    {
+        TwapSchedule twap = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        using Rig rig = new(schedule: twap);
+        rig.Exec.MarketFillPrice = 30_000m;
+        MarketOrder worked = rig.Mine.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.3m), orderScheduleId: twap.OrderScheduleId);
+        rig.Mine.Submit(worked);
+        Assert.Single(rig.Exec.Submitted);
+        Assert.Single(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+
+        ShutdownHelper.Flatten(rig.Mine, rig.TradingRuntime, cancelOrders: true, closePositions: true);
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+        int sent = rig.Exec.Submitted.Count;
+
+        TestClock clock = (TestClock)rig.TradingRuntime.Clock;
+        foreach (TimeEventHandler due in clock.AdvanceTime(clock.Timestamp.Add(TimeSpan.FromSeconds(3))))
+        {
+            due.Handle();
+        }
+
+        Assert.Equal(sent, rig.Exec.Submitted.Count);
+        Assert.Empty(rig.TradingRuntime.Cache.PositionsOpen(strategyId: rig.Mine.StrategyId));
+        Assert.Empty(twap.Working);
+    }
+
     private sealed class Rig : IDisposable
     {
-        public Rig(bool compact = false)
+        public Rig(bool compact = false, OrderSchedule? schedule = null)
         {
             TradingRuntime = new TradingRuntime(new TradingRuntimeConfig { Environment = TradingEnvironment.Live }, new TestClock(UnixNanos.FromSeconds(1_700_000_000)));
             Btc = TestInstruments.BtcUsdt("FAKE");
@@ -67,6 +94,11 @@ public sealed class ShutdownHelperTests
             Other = new ProbeStrategy("Other-002");
             TradingRuntime.ModuleHost.AddStrategy(Mine);
             TradingRuntime.ModuleHost.AddStrategy(Other);
+            if (schedule is not null)
+            {
+                TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+            }
+
             TradingRuntime.Start();
             Exec.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
         }
