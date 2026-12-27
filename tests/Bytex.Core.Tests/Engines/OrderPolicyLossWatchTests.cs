@@ -474,6 +474,26 @@ public class OrderPolicyLossWatchTests
         Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
     }
 
+    [Fact]
+    public void Opening_equity_counts_spot_holdings_priced_after_the_node_started()
+    {
+        // 10,000 USDT and 1 BTC; the first BTCUSDT price arrives after start. At 90,000 the account is worth 100,000
+        // USDT, so 2% is 2,000 and a 500 fall must leave the node trading. Valued at its USDT alone, 2% is 200.
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxLossPerPeriod = RiskLimit.PercentOfEquity(2m) } });
+        var instrument = TestInstruments.BtcUsdt();
+        h.Cache.AddInstrument(instrument);
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10000m, 0m), (Currencies.BTC, 1m, 0m))));
+        h.Engine.Start();
+        h.AddPosition(instrument, OrderSide.Buy, "1.000", "90000.00");
+        PriceIs(h, "90000.00");
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "89500.00");
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "87900.00");
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+    }
+
     [Theory]
     [InlineData(1, false)]
     [InlineData(100, true)]
