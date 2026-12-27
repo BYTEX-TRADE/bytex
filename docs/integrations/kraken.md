@@ -98,7 +98,10 @@ rights or its address restrictions, so those facts come back null and a check
 says so rather than claiming a key is safe that nothing checked.
 
 Use the sandbox execution client with either Kraken data client for paper
-trading.
+trading: `examples/configs/sandbox-kraken-ema-cross.json` is that node for spot,
+ready to run with `bytex run --config`. Spot paper orders match against the
+ten-level `book` below, so a market order larger than those levels hold fills in
+part and the rest is cancelled.
 
 ## Spot
 
