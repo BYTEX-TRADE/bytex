@@ -1,0 +1,9 @@
+Backtest oracle-nobody983-5000 (BACKTESTER-ORACLE)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-04T11:20:00.0000000Z
+  Iterations:  5000 in 1.760s
+  Orders:      187   Positions: 62 (closed 62, open 0)
+  Win rate:    53.2 %   Winners: 33   Losers: 29   Avg duration: 00:33:55.1612903
+  [USDT] start 1,000,000.00  end 999,917.80105634  pnl -82.19894366 (-0.01%)  realized -82.19894366  unrealized 0.00  fees 124.00388647
+           max drawdown 83.50861685 (0.01%)  sharpe -17.56  sortino -12.50  profit factor 0.47  expectancy -1.33
+  [BTC] start 10.00  end 10.00  pnl 0.00 (0.00%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00

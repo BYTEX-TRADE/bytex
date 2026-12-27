@@ -10,6 +10,7 @@
 | [Live trading](live.md) | trading node, reconciliation, sandbox, persistence |
 | [Risk](risk.md) | pre-trade checks and trading state |
 | [Indicators](indicators.md) | built-in indicators and registration |
+| [ORACLE example strategy](oracle.md) | long-only example, decision flow, risk controls, and synthetic backtest |
 | [Object storage](object-storage.md) | a catalog on S3-compatible storage: naming it, what it costs, what is verified |
 | [Redis](redis.md) | cache state and bus messages in Redis: keys, what is stored, what is not |
 | [PostgreSQL](postgres.md) | the same state in PostgreSQL: four tables, the schema, what is verified |

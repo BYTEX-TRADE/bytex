@@ -8,7 +8,6 @@ artifacts/
 
 ## IDE
 .vs/
-.vscode/
 .idea/
 *.user
 *.suo
@@ -28,8 +27,6 @@ coverage/
 ## Local configuration and secrets
 *.local.json
 secrets.json
-.env
-.env.*
 
 ## Data and runtime state. Anchored to the repository root: unanchored, "data/" matches ANY directory of that
 ## name, which silently swallowed src/Bytex.Core/Model/Data - a new source file there was ignored, built locally
@@ -41,3 +38,5 @@ secrets.json
 ## OS
 .DS_Store
 Thumbs.db
+config.bat
+node_modules
