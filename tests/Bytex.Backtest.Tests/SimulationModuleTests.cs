@@ -122,6 +122,21 @@ public sealed class SimulationModuleTests
     }
 
     [Fact]
+    public void A_cash_account_holding_spot_borrows_nothing_and_is_charged_no_interest()
+    {
+        // A cash account pays for what it buys in full and cannot go short, so there is no money behind the holding
+        // to charge for. The same venue charges no funding on a cash account for the same reason.
+        using SimHarness sim = SimHarness.Spot(WithRollover(0.0002m, 0.0002m));
+        sim.Quote(OneSecond, 50_000.0m, 50_000.0m)
+            .At(OneSecond + 500, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(JustAfterRollover, 50_000.0m, 50_000.0m)
+            .Run();
+
+        Assert.Equal(1m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Empty(sim.Exchange.ModuleCharges);
+    }
+
+    [Fact]
     public void Nothing_is_charged_for_the_rollover_a_run_started_after()
     {
         // The first sight of the clock charges nothing. A run whose data begins after the rollover has held nothing

@@ -198,6 +198,13 @@ public sealed class RolloverInterestModule : ISimulationModule
 
     private void ChargeOnce(UnixNanos now, ISimulatedVenueState venue, DateOnly day)
     {
+        // Interest is the price of the money behind a leveraged position. A cash account has none, the same reason
+        // the venue charges it no funding.
+        if (venue is SimulatedExchange.ModuleState { BorrowsNothing: true })
+        {
+            return;
+        }
+
         foreach ((MarketKey marketKey, decimal signed) in venue.OpenPositions)
         {
             if (signed == 0m)
