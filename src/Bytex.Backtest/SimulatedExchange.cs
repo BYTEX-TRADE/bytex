@@ -1376,7 +1376,19 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         decimal leverage = Leverage(order.MarketKey);
         Money Initial(Quantity size, Price entry) => _config.MarginModel.Initial(new MarginRequest(instrument, size, entry, leverage));
         Money margin;
-        if (_config.OmsType != OmsType.Hedging && _positions.TryGetValue(order.MarketKey, out VenuePosition? current)
+        if (_config.OmsType == OmsType.Hedging && _hedges.TryGetValue(order.MarketKey, out List<VenuePosition>? legs)
+            && LegFor(order, legs) is { SignedQuantity: not 0m } leg && (leg.SignedQuantity > 0m) != order.IsBuy)
+        {
+            // An order aimed at a leg is booked against that leg, so up to the leg's size it closes rather than opens.
+            decimal open = Math.Abs(leg.SignedQuantity);
+            if (quantity.Value <= open)
+            {
+                return null;
+            }
+
+            margin = Initial(new Quantity(quantity.Value - open, quantity.Precision), price);
+        }
+        else if (_config.OmsType != OmsType.Hedging && _positions.TryGetValue(order.MarketKey, out VenuePosition? current)
             && current.SignedQuantity != 0m)
         {
             decimal held = Math.Abs(current.SignedQuantity);
@@ -1547,20 +1559,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 _hedges.Add(instrument.Id, legs);
             }
 
-            PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
-            if (assigned is null && order.ParentOrderId is { } parent &&
-                _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
-                entry.MarketKey == instrument.Id && entry.Contingency == ContingencyType.Oto)
-            {
-                assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
-            }
-
-            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
-            if (leg is null && (order.IsReduceOnly || assigned is not null))
-            {
-                leg = legs.Find(p => p.Origin is null && (p.SignedQuantity > 0m) != order.IsBuy);
-            }
-
+            VenuePosition? leg = LegFor(order, legs);
             if (leg is null)
             {
                 leg = new VenuePosition { Origin = order };
@@ -1596,6 +1595,29 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             AdjustOutsidePosition(commission.Currency, -commission.Amount);
         }
+    }
+
+    /// <summary>
+    /// The hedging leg a fill of this order is booked against: the leg it opened, the leg of the position it names (or
+    /// whose OTO entry names it), or for a close a restored leg on the other side. Null when the fill opens a new leg.
+    /// </summary>
+    private VenuePosition? LegFor(Order order, List<VenuePosition> legs)
+    {
+        PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
+        if (assigned is null && order.ParentOrderId is { } parent &&
+            _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
+            entry.MarketKey == order.MarketKey && entry.Contingency == ContingencyType.Oto)
+        {
+            assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
+        }
+
+        VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
+        if (leg is null && (order.IsReduceOnly || assigned is not null))
+        {
+            leg = legs.Find(p => p.Origin is null && (p.SignedQuantity > 0m) != order.IsBuy);
+        }
+
+        return leg;
     }
 
     private IEnumerable<(MarketKey Key, VenuePosition Position)> Exposure()
