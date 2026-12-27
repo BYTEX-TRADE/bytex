@@ -44,8 +44,8 @@
           ],
           "nodes": [
             { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
-            { "id": "fast", "type": "ind.ema", "params": { "period": 5 } },
-            { "id": "slow", "type": "ind.ema", "params": { "period": 13 } },
+            { "id": "fast", "type": "ind.ema", "params": { "period": 3 } },
+            { "id": "slow", "type": "ind.ema", "params": { "period": 7 } },
             { "id": "crossUp", "type": "cond.cross", "params": { "direction": "above" } },
             { "id": "crossDown", "type": "cond.cross", "params": { "direction": "below" } },
             { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } },
