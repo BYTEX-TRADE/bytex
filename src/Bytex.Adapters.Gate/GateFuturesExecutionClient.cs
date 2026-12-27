@@ -628,6 +628,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        ct.ThrowIfCancellationRequested();
         if (command.TriggerPrice is not null)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"the Gate {Product} client places no triggered orders, so there is no trigger price to change", Clock.Timestamp);
@@ -688,13 +689,10 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 .PutSignedAsync($"{Prefix}/orders/{Uri.EscapeDataString(OrderPath(command.ClientOrderId, command.VenueOrderId))}", body, null, ct)
                 .ConfigureAwait(false);
         }
-        catch (GateApiException e)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            string reason = e is GateApiException { Msg.Length: > 0 } venue ? venue.Msg : e.Message;
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
         }
     }
 
