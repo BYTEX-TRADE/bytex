@@ -532,7 +532,7 @@ public static class BacktestBatchPlanner
 
     /// <summary>A value as the text says it: a number, true or false, or a string.</summary>
     private static JsonValue Value(string text) =>
-        decimal.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+        decimal.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
             CultureInfo.InvariantCulture, out decimal number) ? JsonValue.Create(number)
         : bool.TryParse(text, out bool flag) ? JsonValue.Create(flag)
         : JsonValue.Create(text);

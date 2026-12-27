@@ -164,6 +164,31 @@ public sealed class BacktestBatchTests : IDisposable
         Assert.Equal(text, payload.GetProperty("value").GetString());
     }
 
+    [Theory]
+    [InlineData("1e-5", "0.00001")]
+    [InlineData("2.5E-4", "0.00025")]
+    [InlineData("1e+3", "1000")]
+    [InlineData("-3E2", "-300")]
+    public void Scientific_notation_numeric_text_is_written_as_a_number(string text, string expected)
+    {
+        JsonElement payload = BacktestBatchPlanner.SetValue(JsonSerializer.SerializeToElement(new { value = "x" }), "value", text);
+        JsonElement value = payload.GetProperty("value");
+        Assert.Equal(JsonValueKind.Number, value.ValueKind);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), value.GetDecimal());
+    }
+
+    [Theory]
+    [InlineData("1e")]
+    [InlineData("1e30")]
+    [InlineData("1e2x")]
+    public void Malformed_or_out_of_range_exponent_text_remains_a_string(string text)
+    {
+        JsonElement payload = BacktestBatchPlanner.SetValue(JsonSerializer.SerializeToElement(new { value = "x" }), "value", text);
+        JsonElement value = payload.GetProperty("value");
+        Assert.Equal(JsonValueKind.String, value.ValueKind);
+        Assert.Equal(text, value.GetString());
+    }
+
     [Fact]
     public void Two_strategies_sweeping_the_same_key_keep_both_values()
     {
