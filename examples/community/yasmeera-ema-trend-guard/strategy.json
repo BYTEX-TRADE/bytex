@@ -1,0 +1,177 @@
+{
+  "schemaVersion": "2.0",
+  "id": "yasmeera-ema-trend-guard",
+  "name": "EMA trend guard",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "value": "12",
+      "min": "2",
+      "max": "200"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "value": "48",
+      "min": "5",
+      "max": "400"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "fastEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "slowEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "trendDown",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "10"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "notOverbought",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "70"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 30,
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "act.close",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fastEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slowEma:bars"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "trendUp:value"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "trendUp:reference"
+    },
+    {
+      "from": "fastEma:value",
+      "to": "trendDown:value"
+    },
+    {
+      "from": "slowEma:value",
+      "to": "trendDown:reference"
+    },
+    {
+      "from": "trendDown:out",
+      "to": "sell:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "notOverbought:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "notOverbought:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    }
+  ]
+}
