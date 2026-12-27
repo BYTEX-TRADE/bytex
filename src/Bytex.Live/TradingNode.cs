@@ -561,7 +561,13 @@ public sealed class TradingNode : IAsyncDisposable
             foreach (IExecutionClient client in _executionClients)
             {
                 await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
-                await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
+
+                // Started on the runtime thread, which is already delivering the data clients' messages: a paper
+                // venue does all of its connecting synchronously - it subscribes to the bus, asks the market data
+                // service for the book and seeds its matching engine from the cache - and none of that may run
+                // beside the loop. An adapter's I/O still completes wherever it completes.
+                Task connect = await _loop.InvokeAsync(() => client.ConnectAsync(timeout.Token)).ConfigureAwait(false);
+                await connect.ConfigureAwait(false);
                 connectedExecution.Add(client);
             }
 

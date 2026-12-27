@@ -99,8 +99,12 @@ internal sealed class FakeDataClient : DataClientBase
 
     public List<UnsubscribeCommand> Unsubscriptions { get; } = new();
 
+    /// <summary>The thread each subscription reached this client on, in the order they came.</summary>
+    public List<int> SubscriptionThreads { get; } = new();
+
     public override Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
     {
+        SubscriptionThreads.Add(Environment.CurrentManagedThreadId);
         Subscriptions.Add(command);
         FirstSubscription.TrySetResult(command);
         return Task.CompletedTask;

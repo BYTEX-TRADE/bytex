@@ -3,6 +3,7 @@ using Bytex.Core.Engines;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -1049,5 +1050,30 @@ public sealed class TradingNodeTests
         TradingNodeConfig config = Rig.Config() with { ConnectionTimeout = Timeout.InfiniteTimeSpan };
         Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
         Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
+    }
+    [Fact]
+    public async Task A_paper_venue_connects_on_the_runtime_thread()
+    {
+        // The paper venue's connect subscribes to the bus, asks the market data service for the book and seeds its
+        // matching engine from the cache. All of that belongs to the runtime thread, which is already delivering the
+        // data client's messages when the execution clients connect.
+        Rig rig = new();
+        rig.Registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+        await using TradingNode node = rig.Node(Rig.Config() with
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("TESTER-001") },
+            ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", new SandboxExecutionClientConfig
+            {
+                Venue = "FAKE", AccountType = AccountType.Cash, StartingBalances = ["10000 USDT"], MatchAgainstBook = true,
+            })],
+            ReconcileOnStart = false,
+        });
+
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+
+        Assert.IsType<SubscribeOrderBookDeltas>(Assert.Single(rig.Data.Subscriptions));
+        Assert.True(Assert.Single(rig.Data.SubscriptionThreads) == node.Loop.ManagedThreadId,
+            "the paper venue asked for the book from a thread-pool thread, not from the runtime thread");
     }
 }
