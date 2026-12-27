@@ -486,12 +486,12 @@ public sealed class BybitDataClient : DataClientBase
 
         if (d.Has("markPrice"))
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
+            HandleData(new MarkPriceUpdate(instrument.Id, Reference(instrument, d.Dec("markPrice")), ts, now));
         }
 
         if (d.Has("indexPrice"))
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
+            HandleData(new IndexPriceUpdate(instrument.Id, Reference(instrument, d.Dec("indexPrice")), ts, now));
         }
 
         if (instrument.InstrumentClass != InstrumentClass.Swap) { return; }
@@ -503,6 +503,16 @@ public sealed class BybitDataClient : DataClientBase
                 _nextFunding.TryGetValue(instrument.Id, out var next) ? next : null, ts, now));
         }
     }
+
+    /// <summary>
+    /// A mark or index price for an instrument of this client's family. On the contract families these are kept on
+    /// the order tick as before. An option's are kept as the venue sent them: its premium tick is coarse - 5 USDT on
+    /// BTC - while its mark and the underlying's index are published to many decimals, so snapping them to that tick
+    /// moved a mark by up to half a tick and turned any mark below 2.5 into 0.
+    /// </summary>
+    private Price Reference(Instrument instrument, decimal value) => _config.ProductType == BybitProductType.Option
+        ? new Price(value, Math.Min(Price.MaxPrecision, Math.Max(instrument.PricePrecision, Json.Precision(value))))
+        : instrument.MakePrice(value);
 
     /// <summary>
     /// An option's top of book, which arrives on the tickers topic because this venue's orderbook.1 topic does not
