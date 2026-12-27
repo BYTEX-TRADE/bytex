@@ -1383,6 +1383,11 @@ public sealed class OrderPolicy : Component
         if (_marks.TryGetValue(venue, out PeriodMark? mark) && mark.Period == period)
         {
             mark.Observe(_cache.AccountForVenue(venue), this);
+            if (_start.TryGetValue(venue, out PeriodMark? start) && !ReferenceEquals(start, mark))
+            {
+                start.Observe(null, this);
+            }
+
             return mark;
         }
 
@@ -1390,11 +1395,21 @@ public sealed class OrderPolicy : Component
         mark = new PeriodMark(
             period,
             openedFlat ? EmptyMoney : _portfolio.RealizedPnls(venue),
-            openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue));
+            openedFlat ? EmptyMoney : _portfolio.UnrealizedPnls(venue),
+            openedFlat ? [] : _cache.PositionsOpen(venue).Where(p => OpenPnl(p) is null).Select(p => p.Id));
         mark.Observe(_cache.AccountForVenue(venue), this);
         _marks[venue] = mark;
         _start.TryAdd(venue, mark);
         return mark;
+    }
+
+    /// <summary>What an open position is worth at the price the portfolio values it at, or null with no price yet.</summary>
+    private Money? OpenPnl(Position position)
+    {
+        Price? price = _cache.Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
+            ?? _cache.Price(position.MarketKey, PriceType.Last)
+            ?? _cache.Price(position.MarketKey, PriceType.Mark);
+        return price is { } p ? position.UnrealizedPnl(p) : null;
     }
 
     private Money AccountEquity(Account account, Currency currency, Money balance)
@@ -1431,21 +1446,44 @@ public sealed class OrderPolicy : Component
     private sealed class PeriodMark
     {
         private readonly IReadOnlyDictionary<Currency, Money> _realized;
-        private readonly IReadOnlyDictionary<Currency, Money> _unrealized;
+        private readonly Dictionary<Currency, Money> _unrealized;
         private readonly Dictionary<Currency, Money> _equity = new();
+        private readonly HashSet<PositionId> _unpriced;
 
         public PeriodMark(
             long period,
             IReadOnlyDictionary<Currency, Money> realized,
-            IReadOnlyDictionary<Currency, Money> unrealized)
+            IReadOnlyDictionary<Currency, Money> unrealized,
+            IEnumerable<PositionId> unpriced)
         {
             Period = period;
             _realized = realized;
-            _unrealized = unrealized;
+            _unrealized = new Dictionary<Currency, Money>(unrealized);
+            _unpriced = new HashSet<PositionId>(unpriced);
         }
 
         public void Observe(Account? account, OrderPolicy policy)
         {
+            // A position that was open when the period opened but had no price yet (as after a restart, when the cache
+            // holds positions and no prices) is marked where it stands at its first price: what it was down before
+            // then was not lost in this period.
+            if (_unpriced.Count > 0)
+            {
+                foreach (PositionId id in _unpriced.ToList())
+                {
+                    Position? position = policy._cache.Position(id);
+                    if (position is null || !position.IsOpen)
+                    {
+                        _unpriced.Remove(id);
+                    }
+                    else if (policy.OpenPnl(position) is { } pnl)
+                    {
+                        _unrealized[pnl.Currency] = _unrealized.TryGetValue(pnl.Currency, out Money held) ? held + pnl : pnl;
+                        _unpriced.Remove(id);
+                    }
+                }
+            }
+
             if (account is null)
             {
                 return;

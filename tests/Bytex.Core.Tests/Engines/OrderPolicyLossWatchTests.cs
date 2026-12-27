@@ -332,6 +332,36 @@ public class OrderPolicyLossWatchTests
         Assert.Equal(2, h.Engine.LossLimitStoppedCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_restart_opens_the_period_where_a_carried_position_stands_whether_or_not_a_price_is_cached(bool priceCachedAtStart)
+    {
+        // A node restarts holding a long it bought at 50,000 that is now at 48,500: 1,500 down before the restart.
+        // Like a realised loss from before the start, that loss belongs to no period the engine measures, so the
+        // first price after the start must not stop the node. Whether a quote happened to be cached at Start() is
+        // not a reason for the answer to differ: after a restart the cache holds positions but no prices.
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand) });
+        OpenLong(h);
+        if (priceCachedAtStart)
+        {
+            h.Cache.AddQuoteTick(new QuoteTick(TestIds.BtcUsdt, Price.Parse("48500.00"), Price.Parse("48500.00"), Quantity.Parse("1.000"), Quantity.Parse("1.000"), h.Clock.Timestamp, h.Clock.Timestamp));
+        }
+
+        h.Engine.Start();
+        PriceIs(h, "48500.00");
+
+        Assert.Equal(TradingState.Active, h.Engine.TradingState);
+        Assert.Equal(0, h.Engine.LossLimitStoppedCount);
+
+        // A further fall of 1,000 after the start is this period's loss and does stop it.
+        h.Clock.SetTime(h.Clock.Timestamp + TimeSpan.FromMinutes(1));
+        PriceIs(h, "47500.00");
+
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.Equal(1, h.Engine.LossLimitStoppedCount);
+    }
+
     [Fact]
     public void A_bypassed_engine_watches_nothing()
     {
