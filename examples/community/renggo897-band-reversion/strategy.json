@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "2.0",
+  "id": "bollinger-band-reversion",
+  "name": "Bollinger band reversion",
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 5, "aggregation": "minute", "priceType": "last", "source": "computed" }
+  ],
+  "parameters": [
+    { "name": "period", "type": "int", "value": "20", "min": "5", "max": "200" },
+    { "name": "k", "type": "decimal", "value": "2", "min": "0.5", "max": "5" },
+    { "name": "cooldownBars", "type": "int", "value": "6", "min": "0", "max": "200" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bands", "type": "ind.bbands", "params": { "period": { "$param": "period" }, "k": { "$param": "k" } } },
+    { "id": "enter", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "leave", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "gate", "type": "cond.all", "params": {} },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.1" }, "onlyWhenFlat": true } },
+    { "id": "sell", "type": "act.close", "params": {} }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bands:bars" },
+    { "from": "bars:close", "to": "enter:value" },
+    { "from": "bands:lower", "to": "enter:reference" },
+    { "from": "bars:close", "to": "leave:value" },
+    { "from": "bands:middle", "to": "leave:reference" },
+    { "from": "enter:out", "to": "gate:a" },
+    { "from": "cooldown:ok", "to": "gate:b" },
+    { "from": "gate:out", "to": "buy:trigger" },
+    { "from": "leave:out", "to": "sell:trigger" }
+  ]
+}
