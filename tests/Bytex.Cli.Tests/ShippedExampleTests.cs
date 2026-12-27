@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Serialization;
 using Bytex.Live;
 
@@ -262,6 +265,39 @@ public sealed class ShippedExampleTests
             Assert.Equal(
                 node.DataClients.Select(c => (c.Factory, c.ClientId)),
                 again.DataClients.Select(c => (c.Factory, c.ClientId)));
+        }
+    }
+
+    public static TheoryData<string> SandboxConfigs() =>
+        new(ShippedJson().Where(f => f.StartsWith("configs/sandbox-", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The tests above leave a client's settings unread, so a misspelt one passes them and stops the node somebody
+    /// starts. This builds the node as <c>bytex run</c> does, which connects to nothing. What building does not see is
+    /// a strategy on a market its node never loads: that one starts, sends heartbeats and never trades.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SandboxConfigs))]
+    public async Task A_shipped_sandbox_example_builds_and_trades_on_paper_the_market_it_streams(string relative)
+    {
+        string json = File.ReadAllText(Path.Combine(Examples().FullName, relative));
+        TradingNodeConfig config = JsonSerializer.Deserialize<TradingNodeConfig>(json, BytexJson.Strict)!;
+        Assert.Equal(TradingEnvironment.Sandbox, config.TradingRuntime.Environment);
+        Assert.All(config.ExecutionClients, c => Assert.Equal("SANDBOX", c.Factory));
+
+        await using TradingNode node = new(config, Program.CreateRegistry(null));
+        node.Build();
+
+        string?[] paper = [.. config.ExecutionClients.Select(c => ((JsonElement)c.Config).GetProperty("venue").GetString())];
+        string?[] streamed = [.. config.DataClients.SelectMany(c => ((JsonElement)c.Config)
+            .GetProperty("instrumentProvider").GetProperty("loadIds").EnumerateArray().Select(id => id.GetString()))];
+        Assert.NotEmpty(config.Strategies);
+        foreach (JsonElement settings in config.Strategies.Select(s => s.Payload))
+        {
+            MarketKey market = MarketKey.Parse(settings.GetProperty("marketKey").GetString()!);
+            Assert.Contains(market.Value, streamed);
+            Assert.Contains(market.Venue.Value, paper);
+            Assert.Equal(market, CandleSeries.Parse(settings.GetProperty("candleSeries").GetString()!).MarketKey);
         }
     }
 }
