@@ -337,8 +337,16 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         MarketKey marketKey = order.MarketKey;
         StrategyId strategyId = order.StrategyId;
         Currency feeCurrency = x.Has("feeCurrency") && x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
+        OrderType orderType = MapOrderType(x.Str("orderType"), x.Str("stopOrderType"), x.Str("side"), x.Long("triggerDirection"));
+        if (orderType is OrderType.StopMarket or OrderType.StopLimit
+            && order.Type is OrderType.MarketIfTouched or OrderType.LimitIfTouched)
+        {
+            // Bybit execution pushes omit triggerDirection, so preserve the placed if-touched classification.
+            orderType = order.Type;
+        }
+
         GenerateOrderFilled(strategyId, marketKey, clientOrderId, new VenueOrderId(x.Str("orderId")), null, new TradeId(execId),
-            x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(x.Str("orderType"), x.Str("stopOrderType")),
+            x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, orderType,
             instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), instrument.QuoteCurrency, new Money(x.Dec("execFee"), feeCurrency),
             x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"));
     }

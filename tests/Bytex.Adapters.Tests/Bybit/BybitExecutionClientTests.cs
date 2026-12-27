@@ -591,4 +591,33 @@ public sealed class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Theory]
+    [InlineData(OrderType.MarketIfTouched, "Market", "TakeProfit", "Sell")]
+    [InlineData(OrderType.LimitIfTouched, "Limit", "TakeProfit", "Sell")]
+    [InlineData(OrderType.LimitIfTouched, "Limit", "Stop", "Buy")]
+    [InlineData(OrderType.StopMarket, "Market", "Stop", "Sell")]
+    [InlineData(OrderType.StopLimit, "Limit", "Stop", "Buy")]
+    public async Task WebSocket_execution_preserves_if_touched_order_type_without_trigger_direction(
+        OrderType placedType, string venueOrderType, string stopOrderType, string side)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        (WsSession session, _, _) = await rig.ConnectAsync(Wallet);
+        OrderSide orderSide = side == "Buy" ? OrderSide.Buy : OrderSide.Sell;
+        Order order = placedType switch
+        {
+            OrderType.MarketIfTouched => rig.Orders.MarketIfTouched(rig.Instrument.Id, orderSide, rig.Qty(0.5m), rig.Px(26_000m), clientOrderId: new ClientOrderId("COND-1")),
+            OrderType.LimitIfTouched => rig.Orders.LimitIfTouched(rig.Instrument.Id, orderSide, rig.Qty(0.5m), rig.Px(25_990m), rig.Px(26_000m), clientOrderId: new ClientOrderId("COND-1")),
+            OrderType.StopMarket => rig.Orders.StopMarket(rig.Instrument.Id, orderSide, rig.Qty(0.5m), rig.Px(24_000m), clientOrderId: new ClientOrderId("COND-1")),
+            _ => rig.Orders.StopLimit(rig.Instrument.Id, orderSide, rig.Qty(0.5m), rig.Px(23_990m), rig.Px(24_000m), clientOrderId: new ClientOrderId("COND-1")),
+        };
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await session.SendTextAsync($$"""
+            {"id":"exec-cond","topic":"execution","creationTime":1672364174455,"data":[{"category":"linear","symbol":"BTCUSDT","execFee":"0.0075015","execId":"exec-cond-1","execPrice":"26000.0","execQty":"0.500","execType":"Trade","execValue":"13000.0","isMaker":false,"feeRate":"0.0006","orderId":"5cf98598-39a7-459e-97bf-76ca765ee021","orderLinkId":"COND-1","orderPrice":"25990.0","orderQty":"0.500","orderType":"{{venueOrderType}}","stopOrderType":"{{stopOrderType}}","side":"{{side}}","execTime":"1672364174443","feeCurrency":"USDT","closedSize":"0"}]}
+            """);
+
+        OrderFilled filled = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(placedType, filled.OrderType);
+    }
 }
