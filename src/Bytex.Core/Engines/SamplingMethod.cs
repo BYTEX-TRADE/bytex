@@ -274,7 +274,18 @@ public abstract class BarAggregator
         Handler(bar);
     }
 
+    /// <summary>
+    /// Forgets the partial bar, as <see cref="TimeBarAggregator.Stop"/> forgets its open window: the updates after a
+    /// restart do not follow on from the ones before it, so they start a new bar rather than finish the old one.
+    /// </summary>
     public virtual void Stop()
+    {
+        Builder.Reset();
+        ResetProgress();
+    }
+
+    /// <summary>Forgets how far towards its threshold the partial bar had come.</summary>
+    internal virtual void ResetProgress()
     {
     }
 }
@@ -318,6 +329,8 @@ public sealed class VolumeBarAggregator : BarAggregator
         RequireRule(SamplingMethod.Volume);
     }
 
+    internal override void ResetProgress() => _cumulative = 0m;
+
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
         Split(price, size.Value, eventTime, null, 1m, ref _cumulative);
 
@@ -334,6 +347,8 @@ public sealed class ValueBarAggregator : BarAggregator
     {
         RequireRule(SamplingMethod.Value);
     }
+
+    internal override void ResetProgress() => _cumulative = 0m;
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
         Split(price, size.Value, eventTime, null, Math.Abs(price.Value), ref _cumulative);
