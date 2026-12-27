@@ -1,0 +1,21 @@
+{
+  "engine": { "runId": "supertrend-flip", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Supertrend flip in an uptrend (document)",
+      "payload": {
+        "documentPath": "./examples/community/renggo897-supertrend-flip/strategy.json",
+        "strategyId": "SupertrendFlip-001",
+        "parameterOverrides": { "stPeriod": 10, "stMultiplier": 3, "emaPeriod": 200, "cooldownBars": 4 }
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

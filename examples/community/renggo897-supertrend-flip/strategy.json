@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "2.0",
+  "id": "supertrend-flip-in-an-uptrend",
+  "name": "Supertrend flip in an uptrend",
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 15, "aggregation": "minute", "priceType": "last", "source": "computed" }
+  ],
+  "parameters": [
+    { "name": "stPeriod", "type": "int", "value": "10", "min": "2", "max": "100" },
+    { "name": "stMultiplier", "type": "decimal", "value": "3", "min": "0.5", "max": "10" },
+    { "name": "emaPeriod", "type": "int", "value": "200", "min": "20", "max": "500" },
+    { "name": "cooldownBars", "type": "int", "value": "4", "min": "0", "max": "100" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "trend", "type": "ind.supertrend", "params": { "period": { "$param": "stPeriod" }, "multiplier": { "$param": "stMultiplier" } } },
+    { "id": "filter", "type": "ind.ema", "params": { "period": { "$param": "emaPeriod" } } },
+    { "id": "flipUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "flipDown", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "uptrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "gate", "type": "cond.all", "params": {} },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "entryGate", "type": "cond.all", "params": {} },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.1" }, "onlyWhenFlat": true } },
+    { "id": "sell", "type": "act.close", "params": {} }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "filter:bars" },
+    { "from": "bars:close", "to": "flipUp:value" },
+    { "from": "trend:value", "to": "flipUp:reference" },
+    { "from": "bars:close", "to": "flipDown:value" },
+    { "from": "trend:value", "to": "flipDown:reference" },
+    { "from": "bars:close", "to": "uptrend:a" },
+    { "from": "filter:value", "to": "uptrend:b" },
+    { "from": "flipUp:out", "to": "gate:a" },
+    { "from": "uptrend:out", "to": "gate:b" },
+    { "from": "gate:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "flipDown:out", "to": "sell:trigger" }
+  ]
+}
