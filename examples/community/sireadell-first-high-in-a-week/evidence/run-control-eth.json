@@ -1,0 +1,37 @@
+{
+  "engine": {
+    "runId": "first-high-in-a-week-control-eth",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/first-high-in-a-week/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "first-high-in-a-week",
+      "payload": {
+        "documentPath": "./examples/community/sireadell-first-high-in-a-week/evidence/control-eth.strategy.json",
+        "strategyId": "first-high-in-a-week-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports",
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-01-01T00:00:00Z"
+}
