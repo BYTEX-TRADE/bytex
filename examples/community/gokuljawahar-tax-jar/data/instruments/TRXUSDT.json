@@ -1,0 +1,17 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/TRXUSDT",
+  "rawSymbol": "TRXUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "TRX",
+  "pricePrecision": 5,
+  "sizePrecision": 1,
+  "priceIncrement": "0.00001",
+  "sizeIncrement": "0.1",
+  "makerFee": 0.0012,
+  "takerFee": 0.0012,
+  "eventTime": 0,
+  "createdTime": 0
+}
