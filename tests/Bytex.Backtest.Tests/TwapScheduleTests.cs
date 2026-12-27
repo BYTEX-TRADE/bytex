@@ -173,6 +173,24 @@ public sealed class TwapScheduleTests
     }
 
     [Fact]
+    public void Cancelling_a_limit_order_cancels_the_slice_still_resting_for_it()
+    {
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1));
+        sim.Quote(1000, 50_000.0m, 50_000.0m)
+            .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(0.2m), sim.Px(49_000m), orderScheduleId: Twap)))
+            .At(1700, s => s.Cancel(sim.Engine.TradingRuntime.Cache.Orders().First(o => !o.IsSpawned)))
+            .Quote(2000, 48_900.0m, 48_900.0m)
+            .Quote(3000, 48_900.0m, 48_900.0m)
+            .Run();
+
+        // The instruction was taken back before the price came down to it: the slice resting for it goes with it,
+        // rather than buying a tenth after the strategy was told the order is cancelled.
+        Order slice = Assert.Single(Slices(sim));
+        Assert.Equal(OrderStatus.Canceled, slice.Status);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
+    [Fact]
     public void An_order_it_cannot_slice_is_cancelled_rather_than_left_looking_alive()
     {
         using SimHarness sim = Harness(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1));
