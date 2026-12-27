@@ -117,6 +117,33 @@ public sealed class ContingentOrderTests
         Assert.True(Assert.Single(sim.Positions).IsClosed);
     }
 
+    [Theory]
+    [InlineData(BarExecutionMode.OhlcPath, true)]
+    [InlineData(BarExecutionMode.OhlcPath, false)]
+    [InlineData(BarExecutionMode.TickSizePath, true)]
+    [InlineData(BarExecutionMode.TickSizePath, false)]
+    public void A_held_take_profit_rests_when_the_entry_move_carries_through_it(BarExecutionMode mode, bool postOnly)
+    {
+        // Entry: buy stop-limit, trigger 101.00, limit 101.50. Stop-loss 95.00, take-profit (sell limit)
+        // 103.00. One bar opens at 100.00, dips to 99.50 and runs to 105.00: the entry fills at 101.00 on the way up,
+        // and the take-profit, resting from then on, is reached at 103.00 before the high.
+        using SimHarness sim = SimHarness.Spot(new SimOptions { BarExecution = mode });
+        OrderList? bracket = null;
+        sim.Quote(1000, 100.00m, 100.10m)
+            .At(1500, s => bracket = s.SubmitList(s.Orders.BracketOrder(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m), sim.Px(103.00m),
+                entryPrice: sim.Px(101.50m), entryTriggerPrice: sim.Px(101.00m), entryType: OrderType.StopLimit, takeProfitPostOnly: postOnly)))
+            .Bar(2000, 100.00m, 105.00m, 99.50m, 104.00m)
+            .Run();
+
+        Assert.Equal(sim.Px(101.00m), sim.SingleFill(bracket!.Orders[0]).LastPx);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[2].Status);
+        OrderFilled exit = sim.SingleFill(bracket.Orders[2]);
+        Assert.Equal(sim.Px(103.00m), exit.LastPx);
+        Assert.Equal(LiquiditySide.Maker, exit.LiquiditySide);
+        Assert.Equal(OrderStatus.Canceled, bracket.Orders[1].Status);
+        Assert.Equal(0m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+    }
+
     [Fact]
     public void A_partial_entry_stays_working_without_activating_the_exits()
     {
@@ -207,6 +234,7 @@ public sealed class ContingentOrderTests
 
         Assert.Contains("2500|fills 0", sim.Strategy.Journal);
         Assert.Equal(sim.Px(99.00m), sim.SingleFill(bracket!.Orders[0]).LastPx);
+        Assert.Equal(OrderStatus.Filled, bracket.Orders[2].Status);
         OrderFilled exit = sim.SingleFill(bracket.Orders[2]);
         Assert.Equal(sim.Px(101.00m), exit.LastPx);
         Assert.Equal(Scripted.Ms(4000), exit.EventTime);
