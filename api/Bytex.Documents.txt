@@ -488,7 +488,7 @@ class Bytex.Documents.Runtime.NodeLevels
     Find(System.String key) -> Bytex.Documents.Runtime.NodeLevel
     Item : Bytex.Documents.Runtime.NodeLevel { get; }
     Load(System.Text.Json.JsonElement state) -> System.Void
-    OnOrderEvent(Bytex.Core.Model.Events.OrderEvent e) -> System.Void
+    OnOrderEvent(Bytex.Core.Model.Events.OrderEvent e, Bytex.Core.Caching.ICache cache = null) -> System.Void
     Refresh(Bytex.Documents.Runtime.IStrategyServices services) -> System.Void
     Remove(System.String key) -> System.Boolean
     Save() -> System.Text.Json.JsonElement
