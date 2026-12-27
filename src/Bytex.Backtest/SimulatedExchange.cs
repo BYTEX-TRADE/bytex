@@ -1051,6 +1051,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             {
                 engine.ProcessCancelAll(command.OrderSide, command.StrategyId, ts);
             }
+
+            // Orders still on their way here: there is nothing under their ids yet, so each is refused the way a cancel
+            // that overtook its order is, and the engine sends that cancel again when the order arrives.
+            foreach (Order inFlight in _orders.Values.Where(o => o.MarketKey == command.MarketKey && o.StrategyId == command.StrategyId &&
+                (command.OrderSide is null || o.Side == command.OrderSide) && o.Status is OrderStatus.Initialized or OrderStatus.Released).ToList())
+            {
+                Client.RaiseCancelRejected(inFlight, "order not found at venue", ts);
+            }
         });
     }
 
