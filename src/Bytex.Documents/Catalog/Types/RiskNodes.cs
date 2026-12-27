@@ -199,6 +199,12 @@ internal static class RiskNodes
         {
             if (_managed is { } id && e is PositionClosed closed && closed.PositionId == id)
             {
+                // The stop and the target go with the position. Waiting for the next frame is not enough: when another
+                // node's close moves the document out of this node's phase, that frame only comes once the phase is
+                // entered again, after the next entry, and the old exits would be working all that time.
+                CancelExits();
+                _stopOrder = null;
+                _targetOrder = null;
                 _pendingClosed = true;
             }
             else if (e is PositionChanged change && change.PositionId == _managed &&
