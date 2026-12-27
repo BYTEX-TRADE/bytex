@@ -252,6 +252,15 @@ internal static class Sizing
             raw = max.Value;
         }
 
+        // The venue's largest order value holds the same way its largest size does: a size past it is one the policy
+        // and the venue refuse whole, so the order is cut to fit rather than sent to be denied.
+        if (instrument.MaxNotional is { } maxNotional
+            && instrument.NotionalValue(new Quantity(1m, 0), Price.FromDecimal(entryPrice)) is { Amount: > 0m } perUnit
+            && perUnit.Currency.Equals(maxNotional.Currency) && raw * perUnit.Amount > maxNotional.Amount)
+        {
+            raw = maxNotional.Amount / perUnit.Amount;
+        }
+
         raw = Affordable(services, instrument, entryPrice, settlementCost, raw, side, reduceOnly);
         Quantity quantity = instrument.MakeQuantity(raw);
         if (quantity.Value <= 0m || (instrument.MinQuantity is { } min && quantity.Value < min.Value))

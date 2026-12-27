@@ -166,4 +166,34 @@ public sealed class SizingBoundaryTests
             Assert.Empty(h.Orders);
         }
     }
+
+    [Theory]
+    [InlineData("fixed", 100)]
+    [InlineData("notional", 50000)]
+    [InlineData("percentOfBalance", 50)]
+    public void Sizing_stays_within_the_instrument_maximum_notional(string mode, int value)
+    {
+        CryptoPerpetual capped = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("ETHUSDT"), Fixtures.Sim),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = Currencies.USDT,
+            BaseCurrency = Currencies.ETH,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.5m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.05m,
+            MarginMaint = 0.01m,
+            MaxNotional = new Money(1000m, Currencies.USDT),
+        });
+        using NodeHarness h = new(capped);
+        Fund(h, 100000m);
+        var order = h.Create("act.order", new { sizing = new { mode, value } });
+        h.Eval(order, 1, new() { ["trigger"] = true });
+
+        // The venue refuses anything above 1,000 USDT; at the frame's price of 100 that is 10 ETH.
+        Assert.Equal(10m, Assert.Single(h.Orders).Quantity.Value);
+    }
 }
