@@ -339,6 +339,61 @@ public sealed class BinanceRecordedTests
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task A_partially_failed_spot_replacement_cancels_the_order_once_without_duplicating_the_stream_cancel(bool http409, bool early)
+    {
+        using Fixture f = new();
+        var order = f.Add();
+        await Admit(f);
+        const string payload = """{"cancelResult":"SUCCESS","newOrderResult":"FAILURE","cancelResponse":{"orderId":28},"newOrderResponse":{"code":-2010,"msg":"Order would immediately match and take."}}""";
+        const string wrapped = """{"code":-2021,"msg":"Order cancel-replace partially failed.","data":""" + payload + "}";
+        f.Reply = _ =>
+        {
+            if (early) { f.Account(Event("CANCELED", 28)).GetAwaiter().GetResult(); }
+            if (http409) { throw new VenueHttpException(System.Net.HttpStatusCode.Conflict, wrapped, "HTTP 409"); }
+            return payload;
+        };
+
+        await f.Amend(order);
+
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.Equal("Order would immediately match and take.", Assert.IsType<OrderModifyRejected>(e).Reason),
+            e => Assert.Equal(new VenueOrderId("28"), Assert.IsType<OrderCanceled>(e).VenueOrderId));
+
+        if (!early) { await f.Account(Event("CANCELED", 28)); }
+        Assert.Equal(3, f.Sink.AllOrderEvents.Count);
+
+        foreach (OrderEvent e in f.Sink.AllOrderEvents) { order.Apply(e); }
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+    }
+
+    [Fact]
+    public async Task A_fully_failed_spot_replacement_leaves_the_original_order_open_and_cancellable()
+    {
+        using Fixture f = new();
+        var order = f.Add();
+        await Admit(f);
+        const string wrapped = """{"code":-2022,"msg":"Order cancel-replace failed.","data":{"cancelResult":"FAILURE","newOrderResult":"NOT_ATTEMPTED","cancelResponse":{"code":-2011,"msg":"Unknown order sent."},"newOrderResponse":null}}""";
+        f.Reply = _ => throw new VenueHttpException(System.Net.HttpStatusCode.Conflict, wrapped, "HTTP 409");
+
+        await f.Amend(order);
+
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.Equal("Order cancel-replace failed.", Assert.IsType<OrderModifyRejected>(e).Reason));
+        foreach (OrderEvent e in f.Sink.AllOrderEvents) { order.Apply(e); }
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+
+        await f.Account(Event("CANCELED", 28));
+        order.Apply(Assert.IsType<OrderCanceled>(f.Sink.AllOrderEvents.Last()));
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+    }
+
+    [Theory]
     [InlineData(TimeInForce.Gtc, true, "")]
     [InlineData(TimeInForce.Ioc, false, "IOC")]
     [InlineData(TimeInForce.Fok, false, "FOK")]
