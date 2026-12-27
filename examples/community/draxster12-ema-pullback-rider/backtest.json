@@ -1,0 +1,36 @@
+{
+ "data": [
+  {
+   "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+   "catalogPath": "./catalog",
+   "dataKind": "bars"
+  }
+ ],
+ "engine": {
+  "runId": "draxster12-ema-pullback-rider",
+  "tradingRuntime": {
+   "moduleHostId": "BACKTESTER-001"
+  }
+ },
+ "outputDirectory": "./reports",
+ "strategies": [
+  {
+   "name": "EMA pullback rider (document)",
+   "payload": {
+    "documentPath": "examples/community/draxster12-ema-pullback-rider/strategy.json",
+    "strategyId": "EmaPullbackRiderDoc-001"
+   },
+   "providerId": "bytex.document"
+  }
+ ],
+ "venues": [
+  {
+   "accountType": "cash",
+   "startingBalances": [
+    "1000000 USDT",
+    "10 BTC"
+   ],
+   "venue": "SIM"
+  }
+ ]
+}
