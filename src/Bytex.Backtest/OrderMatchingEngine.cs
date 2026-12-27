@@ -655,7 +655,10 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (!Auction(order) && order.IsPostOnly && order.Type == OrderType.Limit && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
+        // A held leg released while a bar's path is moving went to work where its parent filled, and the move has carried
+        // on from there to this anchor: a price it crosses now is one the move reached it at while it was resting.
+        bool restedThroughMove = announcedAs is not null && _continuousMove;
+        if (!Auction(order) && !restedThroughMove && order.IsPostOnly && order.Type == OrderType.Limit && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
         {
             _host.OnRejected(order, "post-only order would have crossed the book", ts);
             return;
@@ -716,7 +719,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        MatchOrder(order, aggressive: true);
+        MatchOrder(order, aggressive: !restedThroughMove);
     }
 
     /// <summary>
