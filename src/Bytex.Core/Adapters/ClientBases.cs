@@ -272,8 +272,11 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
             }
 
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
+            // Through the policy endpoint, not straight at the coordinator: the contract above says released
+            // children are judged by the same rules as any other order the strategy sends, and OrderPolicy is
+            // where those rules live. It forwards what it approves to the coordinator and denies the rest.
             Services.MessageBus.Send(
-                Endpoints.OrderCoordinatorExecute,
+                Endpoints.OrderPolicyExecute,
                 new SubmitOrder(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId, order.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
         }
     }
