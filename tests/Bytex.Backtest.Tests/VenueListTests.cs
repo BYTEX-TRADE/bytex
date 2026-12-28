@@ -169,6 +169,46 @@ public sealed class VenueListTests
     }
 
     [Theory]
+    [InlineData(ContingencyType.Oco)]
+    [InlineData(ContingencyType.Ouo)]
+    public void A_filled_stop_cannot_leave_its_native_target_executable_during_the_fill_callback(ContingencyType kind)
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            StartingBalances = [new Money(2m, Currencies.BTC), new Money(1000m, Currencies.USDT)],
+        });
+        OrderList? pair = null;
+        int? openDuringFill = null;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", e =>
+        {
+            if (pair is not null && e is OrderFilled fill && fill.ClientOrderId == pair.Orders[1].ClientOrderId)
+            {
+                openDuringFill = sim.Exchange.OpenOrderCount;
+                // A strategy sweeps its remaining offers to the bid after a stop execution.
+                if (pair.First.IsOpen)
+                {
+                    sim.Strategy.Modify(pair.First, price: sim.Px(98m));
+                }
+            }
+        });
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1300, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(101m), sim.Px(99m), kind)))
+            .Quote(2000, 98m, 98.1m, size: 5m)
+            .Run();
+
+        Assert.Equal(sim.Px(98m), sim.SingleFill(pair!.Orders[1]).LastPx);
+        Assert.Equal(1m, pair.Orders.Sum(o => o.FilledQuantity.Value));
+        Assert.Equal(0, openDuringFill);
+        Assert.Equal(OrderStatus.Canceled, pair.First.Status);
+        Assert.Collection(sim.Events.Where(e => e is OrderFilled or OrderCanceled),
+            e => Assert.IsType<OrderFilled>(e),
+            e => Assert.IsType<OrderCanceled>(e));
+        Assert.Equal(1m, sim.Balance(Currencies.BTC));
+        Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.BTC)!.Value.Amount);
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
+    [Theory]
     [InlineData(ContingencyType.Oco, false)]
     [InlineData(ContingencyType.Ouo, false)]
     [InlineData(ContingencyType.Oco, true)]

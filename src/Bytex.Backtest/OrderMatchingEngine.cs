@@ -830,15 +830,25 @@ internal sealed class OrderMatchingEngine
     public void ProcessCancel(Order order, UnixNanos ts)
     {
         _now = ts;
-        if (!_orders.Remove(order))
+        if (!TryWithdraw(order))
         {
             _host.OnCancelRejected(order, "order not open at venue", ts);
             return;
         }
 
+        _host.OnCanceled(order, ts);
+    }
+
+    internal bool TryWithdraw(Order order)
+    {
+        if (!_orders.Remove(order))
+        {
+            return false;
+        }
+
         Cleanup(order);
         ReconcileQueue();
-        _host.OnCanceled(order, ts);
+        return true;
     }
 
     public void ProcessCancelAll(OrderSide? side, StrategyId? strategyId, UnixNanos ts)
@@ -846,13 +856,11 @@ internal sealed class OrderMatchingEngine
         _now = ts;
         foreach (Order order in _orders.Where(o => (side is null || o.Side == side) && (strategyId is null || o.StrategyId == strategyId)).ToList())
         {
-            if (!_orders.Remove(order))
+            if (!TryWithdraw(order))
             {
                 continue;
             }
 
-            Cleanup(order);
-            ReconcileQueue();
             _host.OnCanceled(order, ts);
         }
     }

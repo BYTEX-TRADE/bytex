@@ -1164,8 +1164,34 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
         }
 
+        // Retire executable siblings atomically with the last fill. Their cancellation notices still follow
+        // the fill, but a synchronous strategy callback can no longer trade them or find their inventory held.
+        List<Order>? withdrawn = null;
+        if (remaining <= 0m && _config.SupportContingentOrders && IsLinked(order))
+        {
+            foreach (ClientOrderId id in LinkedIds(order))
+            {
+                if (_orders.TryGetValue(id, out Order? linked) && !linked.IsClosed &&
+                    _engines.TryGetValue(linked.MarketKey, out OrderMatchingEngine? engine) && engine.TryWithdraw(linked))
+                {
+                    Release(linked);
+                    _orders.Remove(id);
+                    (withdrawn ??= []).Add(linked);
+                }
+            }
+        }
+
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
+
+        if (withdrawn is not null)
+        {
+            foreach (Order linked in withdrawn)
+            {
+                Client.RaiseCanceled(linked, ts);
+                HandleContingencyOnClose(linked, ts);
+            }
+        }
 
         if (remaining <= 0m)
         {
@@ -1239,10 +1265,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private bool IsLinked(Order order) =>
         order.Contingency is ContingencyType.Oco or ContingencyType.Ouo || _restoredLinks.ContainsKey(order.ClientOrderId);
 
+    private IEnumerable<ClientOrderId> LinkedIds(Order order) =>
+        _restoredLinks.TryGetValue(order.ClientOrderId, out IReadOnlyList<ClientOrderId>? restored)
+            ? order.LinkedOrderIds.Union(restored)
+            : order.LinkedOrderIds;
+
     private void CancelLinked(Order order, UnixNanos ts)
     {
-        IEnumerable<ClientOrderId> linkedIds = _restoredLinks.Remove(order.ClientOrderId, out IReadOnlyList<ClientOrderId>? restored) ? order.LinkedOrderIds.Union(restored) : order.LinkedOrderIds;
-        foreach (ClientOrderId linkedId in linkedIds.ToList())
+        var linkedIds = LinkedIds(order).ToList();
+        _restoredLinks.Remove(order.ClientOrderId);
+        foreach (ClientOrderId linkedId in linkedIds)
         {
             if (!_orders.TryGetValue(linkedId, out Order? linked) || linked.IsClosed)
             {
