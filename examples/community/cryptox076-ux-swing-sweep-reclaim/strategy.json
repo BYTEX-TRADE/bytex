@@ -1,0 +1,339 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cryptox076-ux-swing-sweep-reclaim",
+  "name": "Swing-low sweep and reclaim",
+  "description": "Buys a failed breakdown of the last confirmed swing low. The previous hourly bar trades below that swing low and closes back above it. The current bar then closes above the previous bar's high and closes above its own open. The stop sits just under the sweep bar's low. After a losing trade, new entries wait through a cooldown. A daily realized-loss limit blocks new entries.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "sweep",
+      "reclaim",
+      "swing",
+      "failed-breakdown"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "reversal",
+    "author": "cryptox076-ux"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "swingStrength",
+      "type": "int",
+      "label": "Swing pivot strength (bars each side)",
+      "value": "5",
+      "min": "2",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.00001",
+      "max": "5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopBufferPct",
+      "type": "decimal",
+      "label": "Stop buffer under the sweep low (%)",
+      "value": "0.05",
+      "min": "0",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily realized loss limit (USDT)",
+      "value": "400",
+      "min": "0",
+      "max": "100000",
+      "step": "50"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "swing",
+      "type": "level.swing",
+      "params": {
+        "strength": {
+          "$param": "swingStrength"
+        }
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "swept",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "prevReclaimed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "confirmed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "bullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "coolGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "posGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "dailyGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopBufferPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1.0,
+          "to": "breakeven",
+          "value": 0.0
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "swing:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "prev:low",
+      "to": "swept:a"
+    },
+    {
+      "from": "swing:low",
+      "to": "swept:b"
+    },
+    {
+      "from": "prev:close",
+      "to": "prevReclaimed:a"
+    },
+    {
+      "from": "swing:low",
+      "to": "prevReclaimed:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "confirmed:a"
+    },
+    {
+      "from": "prev:high",
+      "to": "confirmed:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "bullish:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "bullish:b"
+    },
+    {
+      "from": "swept:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "prevReclaimed:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "confirmed:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "bullish:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "coolGate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "coolGate:enable"
+    },
+    {
+      "from": "coolGate:out",
+      "to": "posGate:in"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "posGate:enable"
+    },
+    {
+      "from": "posGate:out",
+      "to": "dailyGate:in"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "dailyGate:enable"
+    },
+    {
+      "from": "dailyGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "prev:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
