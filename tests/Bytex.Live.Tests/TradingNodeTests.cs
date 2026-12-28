@@ -846,6 +846,57 @@ public sealed class TradingNodeTests
     }
 
     [Fact]
+    public async Task A_fill_at_another_venue_does_not_discard_the_report_being_reconciled()
+    {
+        TaskCompletionSource filled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource nextClient = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = new(exec =>
+        {
+            exec.MarketFillPrice = 25_000m;
+            exec.Answer = _ =>
+            {
+                nextClient.TrySetResult();
+                return Task.FromResult<ExecutionMassStatus?>(null);
+            };
+        });
+        await using var node = rig.Node(Rig.Config() with
+        {
+            ReconcileOnStart = false, ReconciliationInterval = TimeSpan.FromSeconds(1),
+        });
+        var quiet = TestInstruments.BtcUsdt("QUIET");
+        var client = new FakeExecutionClient(new ClientId("QUIET-EXEC"), quiet.Id.Venue, node.TradingRuntime.Services, rig.Journal);
+        node.AddInstrument(quiet);
+        node.AddExecutionClient(client);
+        ProbeStrategy strategy = new(claims: [quiet.Id]);
+        node.AddStrategy(strategy);
+        node.TradingRuntime.MessageBus.Subscribe(Core.Model.Commands.Topics.AllOrderEvents, e =>
+        {
+            if (e is Core.Model.Events.OrderFilled fill && fill.MarketKey == rig.Instrument.Id)
+            {
+                filled.TrySetResult();
+            }
+        });
+        client.Answer = async ct =>
+        {
+            client.Answer = null;
+            var time = node.TradingRuntime.Clock.Timestamp;
+            var report = new PositionStatusReport(client.AccountId, quiet.Id, PositionSide.Long,
+                quiet.MakeQuantity(.2m), time, time, Guid.NewGuid(), AvgPxOpen: 24_000m);
+            await node.Loop.InvokeAsync(() => strategy.Submit(strategy.Orders.Market(rig.Instrument.Id,
+                OrderSide.Buy, rig.Instrument.MakeQuantity(.1m))));
+            await filled.Task.WaitAsync(_timeout, ct);
+            return new ExecutionMassStatus(client.ClientId, client.AccountId, client.Venue, [], [], [report], time, Guid.NewGuid());
+        };
+
+        await node.StartAsync().WaitAsync(_timeout);
+        // Clients are queried in order. The second request follows the decision on the first report.
+        await nextClient.Task.WaitAsync(_timeout);
+        var positions = await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpen());
+        Assert.Equal(.1m, Assert.Single(positions, p => p.MarketKey == rig.Instrument.Id).Quantity.Value);
+        Assert.Equal(.2m, Assert.Single(positions, p => p.MarketKey == quiet.Id).Quantity.Value);
+    }
+
+    [Fact]
     public async Task A_venue_position_captured_before_a_local_fill_cannot_undo_that_fill()
     {
         TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);

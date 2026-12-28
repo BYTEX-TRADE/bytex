@@ -4,6 +4,7 @@ using Bytex.Core.Engines;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
@@ -155,8 +156,8 @@ public sealed class TradingNode : IAsyncDisposable
         _tradingRuntime = new TradingRuntime(config.TradingRuntime, _clock, _loggerFactory, cacheDatabase, _loop.Post);
         if (config.ReconciliationInterval > TimeSpan.Zero)
         {
-            _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, _ => Interlocked.Increment(ref _executionRevision));
-            _tradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, _ => Interlocked.Increment(ref _executionRevision));
+            _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, e => RecordExecution(((OrderEvent)e).MarketKey.Venue));
+            _tradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, e => RecordExecution(((PositionEvent)e).MarketKey.Venue));
         }
 
         if (config.PluginDirectory is { } pluginDir)
@@ -718,10 +719,23 @@ public sealed class TradingNode : IAsyncDisposable
     /// <summary>Where the last check looked back to, so the next one carries on from there.</summary>
     private UnixNanos? _reconciledTo;
     private UnixNanos? _unverifiedFrom;
-    private long _executionRevision;
+    private readonly Dictionary<Venue, long> _executionRevisions = new();
 
-    private int RecentInflight(UnixNanos now) => _tradingRuntime.Cache.OrdersInflight()
-        .Count(order => order.TsLast.Add(_config.AcknowledgementTimeout) > now);
+    private void RecordExecution(Venue venue) => _executionRevisions[venue] = _executionRevisions.GetValueOrDefault(venue) + 1;
+
+    // Read on the runtime thread before and after the request. Another venue's
+    // activity cannot make this report stale or defer its reconciliation.
+    private long? ReconciliationRevision(Venue venue)
+    {
+        UnixNanos now = _clock.Timestamp;
+        if (!_running || _tradingRuntime.Cache.OrdersInflight(venue)
+            .Any(order => order.TsLast.Add(_config.AcknowledgementTimeout) > now))
+        {
+            return null;
+        }
+
+        return _executionRevisions.GetValueOrDefault(venue);
+    }
 
     /// <summary>
     /// The periodic check. It runs on the tradingRuntime thread, where the cache can be read, and does the venue calls on a
@@ -731,16 +745,6 @@ public sealed class TradingNode : IAsyncDisposable
     {
         if (!_running)
         {
-            return;
-        }
-
-        // An order the node has sent and not yet heard back about is not a disagreement with the venue, it is a
-        // conversation in progress. Reconciling over the top of it would adopt a position the fill already covers.
-        // A missing acknowledgement must eventually trigger a check, too.
-        int inflight = RecentInflight(_clock.Timestamp);
-        if (inflight > 0)
-        {
-            _log.LogDebug("Skipping the check against the venues: {Inflight} order(s) are in flight", inflight);
             return;
         }
 
@@ -790,7 +794,15 @@ public sealed class TradingNode : IAsyncDisposable
         {
             try
             {
-                long revision = Interlocked.Read(ref _executionRevision);
+                long? revision = periodic
+                    ? await _loop.InvokeAsync(() => ReconciliationRevision(client.Venue)).ConfigureAwait(false)
+                    : 0L;
+                if (revision is null)
+                {
+                    complete = false;
+                    continue;
+                }
+
                 ExecutionMassStatus? status = await client.GenerateMassStatusAsync(since, ct).ConfigureAwait(false);
                 if (status is null)
                 {
@@ -804,8 +816,7 @@ public sealed class TradingNode : IAsyncDisposable
 
                 bool applied = await _loop.InvokeAsync(() =>
                 {
-                    if (periodic && (!_running || revision != Interlocked.Read(ref _executionRevision)
-                        || RecentInflight(_clock.Timestamp) > 0))
+                    if (periodic && revision != ReconciliationRevision(client.Venue))
                     {
                         _log.LogDebug("Discarding an outdated reconciliation report from {ClientId}", client.ClientId);
                         return false;
