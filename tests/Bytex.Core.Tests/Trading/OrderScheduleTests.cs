@@ -238,6 +238,45 @@ public class OrderScheduleTests
         Assert.Equal("P-E1", f.Algorithm.SpawnIdentifier(parent));
     }
 
+    [Theory]
+    [InlineData(1500, 4)]
+    [InlineData(2500, 3)]
+    [InlineData(4500, 2)]
+    public void Restarting_the_runtime_resumes_only_future_twap_slots_on_the_original_clock(int restartMs, int expected)
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(4), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("0.011"),
+            orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        Assert.Equal(2, h.Client.Received<SubmitOrder>().Count());
+
+        h.TradingRuntime.Stop();
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromMilliseconds(restartMs));
+        h.TradingRuntime.Start();
+        Assert.Equal(2, h.Client.Received<SubmitOrder>().Count());
+        foreach (int second in new[] { 2, 3, 5 })
+        {
+            if (second * 1000 > restartMs)
+            {
+                h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(second));
+            }
+        }
+
+        var children = h.Client.Received<SubmitOrder>().Select(c => c.Order).ToArray();
+        Assert.Equal(expected, children.Length);
+        Assert.Equal(expected, children.Select(o => o.ClientOrderId).Distinct().Count());
+        Assert.Empty(schedule.Working);
+        if (expected > 2)
+        {
+            Assert.Equal(TestOrders.T0 + TimeSpan.FromSeconds(3), children[^1].CreatedTime);
+            Assert.Equal(0.002m, children[^1].Quantity.Value);
+        }
+    }
+
     [Fact]
     public void Reset_discards_pending_pieces_and_their_timers()
     {
