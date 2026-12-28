@@ -236,3 +236,74 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Chaikin money flow: where in each bar's range it closed, weighted by volume over the period, from -1 to 1.
+///
+/// <para>
+/// A bar that closed at its high counts all of its volume as positive, one that closed at its low counts it as negative,
+/// and the value is the sum of those signed volumes over the sum of the volumes. A bar with no range closed at neither
+/// end, so it adds nothing to the first sum and its volume to the second.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _signed;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signed = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value from -1 to 1, and 0 when nothing traded in the whole window.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal range = bar.High.Value - bar.Low.Value;
+
+        // The published 2 * close - high - low, taken as two distances so that doubling a large close cannot overflow.
+        decimal position = range == 0m
+            ? 0m
+            : ((bar.Close.Value - bar.Low.Value) - (bar.High.Value - bar.Close.Value)) / range;
+
+        // Volume goes first. If its total is too large for a decimal, the window refuses the bar and nothing has changed;
+        // the signed total is never the larger of the two, so it cannot fail after that.
+        _volume.Add(bar.Volume.Value);
+        _signed.Add(position * bar.Volume.Value);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        Value = _volume.Sum == 0m ? 0m : _signed.Sum / _volume.Sum;
+        IsInitialized = true;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow is a bar's range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars, whose high and low are the whole of the period's.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _signed.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}

@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -59,14 +60,39 @@ here, named for which they are:
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
 
+### Chaikin money flow
+
+`ChaikinMoneyFlow` is the factory's `"CMF"`, with one parameter, `period`,
+which is 20 unless given. Each bar's volume is signed by where the bar closed:
+
+```text
+signed volume = volume × (2 × close − high − low) / (high − low)
+CMF           = sum(signed volume, period) / sum(volume, period)
+```
+
+With a period of 2, the bars (high 12, low 8, close 11, volume 3) and (12, 8,
+8, 1) have signed volumes of 1.5 and −1 over a total of 4, so the value is
+0.125. Three cases decide how to read it:
+
+- **Warm-up.** `Value` is 0 and `IsInitialized` is false until `period` bars have
+  arrived. Check the flag: a warm indicator can also read 0.
+- **A bar with no range** (high equals low) has signed volume 0, and its volume
+  still counts in the total. It pulls the value toward 0.
+- **A window with no volume** reads 0 and stays initialized. There was neither
+  buying nor selling pressure to report.
+
+It is for strategies written in C#. A strategy document has no node for it yet.
+
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. These do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
+- **Chaikin money flow** needs a bar's high, low and volume, so a single value, a
+  quote or a trade is refused.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
 
