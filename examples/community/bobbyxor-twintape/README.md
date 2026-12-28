@@ -1,6 +1,10 @@
 # TwinTape · Fault-Tolerant Algorithmic Trading
 
-Can a second BTC/USDT spot tape keep an erroneous impulse out of an execution account without disabling exits? This backtest-only C# plugin compares the same entry rule with and without confirmation. The fixtures model two venues. They do not establish independence of real exchange infrastructure. The separate historical study below replays archived Binance and Bybit prices.
+Can a second BTC/USDT spot tape keep an erroneous impulse out of an execution account without disabling exits? This backtest-only C# plugin compares the same entry rule with and without confirmation. The fixtures model two venues. They do not establish independence of real exchange infrastructure. Two historical replays use the same Binance primary observations with different Bybit reference data.
+
+[Explore the Market Integrity Research Platform](https://twintape.pages.dev/) · [Watch the product film](https://youtu.be/arI61jsKcBk)
+
+The platform displays precomputed Bytex results. It does not execute trades or run the engine in the browser. All verification steps below work independently of the website and film.
 
 ## Reproduce
 
@@ -10,7 +14,9 @@ Use Bytex 1.0.1 at upstream `0cc833dadc17d5e616a2109f1c7f184541184ab8` plus this
 bash examples/community/bobbyxor-twintape/reproduce.sh
 ```
 
-This builds and tests the plugin and lab, creates a fresh temporary catalog, runs each pair twice, compares bytes, loads TwinTape.dll via the CLI and checks ledgers independently with decimal Python. It prints the artifact directory. The script stages plugins and data outside the repository because the upstream CLI tests treat examples/**/*.json as runnable configurations or saved engine reports. For just the CLI step, use the artifact directory printed by the script from the repository root.
+Append `--all` to include both historical studies. The first historical run requires public data downloads unless the caches described below are populated.
+
+The default command builds and tests the plugin and lab, creates a fresh temporary catalog, runs each pair twice, compares bytes, loads TwinTape.dll via the CLI and checks ledgers independently with decimal Python. It prints the artifact directory. The script stages plugins and data outside the repository because the upstream CLI tests treat examples/**/*.json as runnable configurations or saved engine reports. For just the CLI step, use the artifact directory printed by the script from the repository root.
 
 ```bash
 # Set ARTIFACTS to the printed directory before this command
@@ -18,15 +24,16 @@ cli="$PWD/src/Bytex.Cli/bin/Release/net10.0/bytex.dll"
 (cd "$ARTIFACTS" && dotnet "$cli" --plugins plugins backtest --config backtest.json)
 ```
 
-The auxiliary JSON arrays are stored as runs.json.gz and study.json.gz. All hashes refer to decompressed bytes. To check the archived files without a build, run from the contribution directory
+The auxiliary JSON arrays are stored as runs.json.gz, study.json.gz and spot.json.gz. All hashes refer to decompressed bytes. To check the archived files without a build, run from the contribution directory
 
 ```bash
 root=$PWD
 work=$(mktemp -d)
 gzip -dc runs.json.gz > "$work/runs.json"
 gzip -dc study.json.gz > "$work/study.json"
+gzip -dc spot.json.gz > "$work/spot.json"
 cp result.json comparison.csv "$work/"
-(cd "$work" && sha256sum -c "$root/SHA256SUMS" && sha256sum -c "$root/STUDY.sha256" && python3 "$root/verify.py" && python3 "$root/check_study.py")
+(cd "$work" && sha256sum -c "$root/SHA256SUMS" && sha256sum -c "$root/STUDY.sha256" && sha256sum -c "$root/SPOT.sha256" && python3 "$root/verify.py" && python3 "$root/check_study.py")
 ```
 
 The checked-in result.json is the CLI recovery report. Compare fills, balances, fees and drawdown. Wall times and elapsed time vary. SHA256SUMS covers the deterministic input and output bundle runs.json and comparison.csv. Use the archive check above. The lab passes Guard=false and true to the same TapeConfig. Set payload.guard to false in a separate config to replay the baseline via CLI.
@@ -67,7 +74,7 @@ Across 14 deliberately selected paths each arm saw 42 candidates. Both ignore on
 
 In recovery the first sell fills at 00:02:01 without REF. The 00:03 entry is blocked and the 00:05 entry proceeds. Final value 9,987.99 USDT, fees 2.01 USDT, maximum drawdown 12.01 USDT (0.1201%). See comparison.csv for every pair and runs.json for shared candidates, decisions, fills and equity. The basis veto forfeits 2.986 USDT. These short scripted paths test behavior only. Most moves reverse by construction. Lower activity alone can reduce losses. No profitability claim follows. Common-mode errors can pass both checks.
 
-Developed with OpenAI Codex assistance for implementation, fixtures, validation and documentation. Author review and independent reproduction remain part of submission preparation.
+Developed with OpenAI Codex assistance for implementation, fixtures, validation and documentation. The automated checks above describe the verification procedure and its outputs.
 
 ## Historical study and random controls
 
