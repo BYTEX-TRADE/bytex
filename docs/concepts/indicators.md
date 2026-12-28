@@ -26,7 +26,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
-| VORTEX | `VortexIndicator(period = 14)` | `Positive` (VI+) and `Negative` (VI−) divide each movement sum by summed true range over `period` transitions. Both are zero until bar `period + 1` and whenever summed true range is zero. |
+| VORTEX | `VortexIndicator(period = 14)` | `Positive` (VI+), `Negative` (VI−). Both are zero until bar `period + 1` and whenever summed true range is zero. |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
@@ -41,6 +41,30 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Vortex
+
+`VortexIndicator` counts **transitions** between bars. The first bar sets
+`HasInputs` and gives the next bar a high, a low and a close to measure
+against. So `IsInitialized` turns true on bar `period + 1`. Ask
+`BuiltinIndicatorFactory` for `VORTEX` with the default `period = 14` and
+that is bar 15.
+
+- `VM+ = |high - prevLow|` runs from the previous low to this high.
+- `VM- = |low - prevHigh|` runs from the previous high to this low.
+- `TR = max(high - low, |high - prevClose|, |low - prevClose|)` includes the
+  gap. If the previous close was 9 and this bar trades from 14 to 15, its
+  true range is 6 even though its high and low are only 1 apart.
+
+All three sums roll over the same `period` transitions. `Positive` is
+`sum(VM+) / sum(TR)` and `Negative` is `sum(VM-) / sum(TR)`. When `sum(TR)`
+is zero both lines read zero, just as they do during warm-up. Use
+`IsInitialized` to tell a full, flat window from one still filling.
+
+`UpdateRaw(value)` takes `high = low = close = value`. A quote supplies its
+midpoint and a trade its price. With single prices throughout, all three
+distances are equal, so both lines read 1 whenever the full window contains
+a price change.
 
 ### Ichimoku: which cloud
 
