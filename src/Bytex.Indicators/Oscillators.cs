@@ -168,6 +168,75 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: the one-period percentage change in the third of three successive
+/// exponential moving averages of equal period. The triple smoothing filters
+/// out moves too small to survive three passes, so the value reads as the
+/// rate of change of the trend rather than of the price.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousEma3;
+    private bool _hasPreviousEma3;
+
+    public Trix(int period, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>One-period percentage change in the triple-smoothed average.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The third-stage exponential moving average the percentage is taken of.</summary>
+    public decimal TripleEma => _ema3.Value;
+
+    public override void UpdateRaw(decimal value)
+    {
+        // The previous third-stage value only counts once that stage was itself
+        // initialized; comparing against a still-settling average would report
+        // a rate of change the textbook definition does not have. With the
+        // engine EMA seed the first valid observation is therefore the
+        // (period + 1)-th input.
+        bool previousWasInitialized = _ema3.IsInitialized;
+        _previousEma3 = _ema3.Value;
+        _hasPreviousEma3 = previousWasInitialized;
+
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        HasInputs = true;
+
+        // A zero previous average makes the percentage undefined; like ROC the
+        // indicator neither throws nor pretends to have a value that bar.
+        IsInitialized = _hasPreviousEma3 && _previousEma3 != 0m;
+        Value = IsInitialized ? (_ema3.Value - _previousEma3) / _previousEma3 * Scales.Percent : 0m;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousEma3 = 0m;
+        _hasPreviousEma3 = false;
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
