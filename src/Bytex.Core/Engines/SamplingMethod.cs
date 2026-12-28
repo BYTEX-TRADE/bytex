@@ -355,6 +355,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private bool _started;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
+    private readonly List<(Price Price, Quantity Size)> _boundaryTicks = new();
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -403,6 +404,7 @@ public sealed class TimeBarAggregator : BarAggregator
             _started = false;
             _sourceInterval = null;
             _awaitingClose = null;
+            _boundaryTicks.Clear();
             Builder.DiscardWindow(retainClose: false);
         }
     }
@@ -416,6 +418,13 @@ public sealed class TimeBarAggregator : BarAggregator
 
         // A target window consumes one source only. Zero denotes the underlying tick feed.
         DiscardExpiredWindow(eventTime);
+        if (_awaitingClose is { } pending && eventTime == pending.EventTime)
+        {
+            // At the shared timestamp the provider candle ends the old window, but ticks open the new one.
+            _boundaryTicks.Add((price, size));
+            return;
+        }
+
         _sourceInterval ??= 0;
         if (_sourceInterval == 0)
         {
@@ -462,8 +471,18 @@ public sealed class TimeBarAggregator : BarAggregator
             Incomplete++;
             Builder.DiscardWindow(retainClose: true);
             _awaitingClose = null;
-            _sourceInterval = null;
+            BeginWindow(pending.EventTime);
         }
+    }
+
+    private void BeginWindow(UnixNanos boundary)
+    {
+        _sourceInterval = _boundaryTicks.Count == 0 ? null : 0;
+        foreach (var (price, size) in _boundaryTicks)
+        {
+            Builder.Update(price, size, boundary);
+        }
+        _boundaryTicks.Clear();
     }
 
     private void OnTimer(TimeEvent e)
@@ -492,23 +511,30 @@ public sealed class TimeBarAggregator : BarAggregator
 
     private void Finish(UnixNanos closeTime, UnixNanos createdTime)
     {
-        _sourceInterval = null;
         UnixNanos openTime = closeTime.AddNanos(-_intervalNanos);
         if (openTime < _watchingFrom)
         {
             Incomplete++;
             Builder.DiscardWindow(retainClose: true);
+            BeginWindow(closeTime);
             return;
         }
 
         UnixNanos eventTime = _timestampOnClose ? closeTime : openTime;
+        Bar? completed = null;
         if (Builder.IsInitialized)
         {
-            Handler(Builder.Build(eventTime, createdTime));
+            completed = Builder.Build(eventTime, createdTime);
         }
         else if (_buildWithNoUpdates && Builder.HasLastClose)
         {
-            Handler(Builder.BuildFromLastClose(eventTime, createdTime));
+            completed = Builder.BuildFromLastClose(eventTime, createdTime);
+        }
+
+        BeginWindow(closeTime);
+        if (completed is { } bar)
+        {
+            Handler(bar);
         }
     }
 }
