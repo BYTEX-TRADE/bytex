@@ -251,9 +251,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             RegisterInstrument(instrument);
         }
 
-        RestoreCheckpoint();
+        // A reconnect on the same reconciled owner retains its exchange and cache.
+        // Only a new owner needs to rebuild them from the durable checkpoint.
+        if (!_durableReady) { RestoreCheckpoint(); }
         RestoreVenueState();
-        if (_restored) { RequireFreshMarket(); }
+        if (_restored || _durableReady) { RequireFreshMarket(); }
 
         Subscribe($"data.funding.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
