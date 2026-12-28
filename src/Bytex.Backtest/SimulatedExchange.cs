@@ -1171,6 +1171,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             HandleContingencyOnFill(order, ts);
         }
+        else if (_config.AccountType == AccountType.Cash && order.TimeInForce != TimeInForce.Fok &&
+            _reserved.TryGetValue(order.ClientOrderId, out var hold) && hold.ContainsKey(commission.Currency) &&
+            Free(commission.Currency) < 0m && _engines[order.MarketKey].OpenOrders.Contains(order))
+        {
+            // A per-fill commission can exhaust the fee balance on the first execution.
+            // Retire the unfunded remainder through the usual hold and contingency cleanup.
+            _engines[order.MarketKey].ProcessCancel(order, ts);
+        }
     }
 
     // ----- Contingencies -----
