@@ -3,6 +3,83 @@
 A long-only, unleveraged trend rule for the BTCUSDT spot market on 4-hour bars, written as a version 2 strategy
 document (`strategy.json`). It is a low-turnover rule: 22 round trips in almost seven years.
 
+## At a glance: yearly results, risk controls and robustness
+
+Headline result (from `result.json`): 10,000 USDT grows to 171,329.46 USDT (+1,613.29%) over 2020-01-01 to
+2026-11-30, with 22 closed positions. Buy and hold of the same bars: +725%, deepest fall 77.0%. The full breakdown is
+under Figures; this section puts the year-by-year picture, the risk limits and the robustness checks first.
+
+### Year-by-year return and max drawdown
+
+Strategy return = change in the USDT equity curve of `result.json` from the last bar of the previous year (10,000 USDT
+for 2020) to the last bar of the year. Buy and hold = change in the BTCUSDT close over the same span.
+
+- **Within the year**: the deepest fall of the equity curve, as a percentage of its running peak, counting only peaks
+  and troughs inside that year. The peak starts from the equity at the end of the previous year.
+- **From the all-time peak**: the deepest fall reached during that year, measured from the highest equity of the whole
+  backtest up to that point, which may lie in an earlier year.
+
+| Year | Equity at start (USDT) | Equity at end (USDT) | Strategy | Buy and hold | Max drawdown within the year | Max drawdown from the all-time peak | Positions closed (winners) | Bars holding BTC |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2020 | 10,000.00 | 36,980.58 | +269.8% | +300.3% | 19.2% | 19.2% | 0 (0) | 69.0% |
+| 2021 | 36,980.58 | 68,820.97 | +86.1% | +59.8% | 36.3% | 36.3% | 2 (2) | 73.5% |
+| 2022 | 68,820.97 | 57,591.47 | -16.3% | -64.2% | 17.8% | 39.2% | 3 (0) | 7.2% |
+| 2023 | 57,591.47 | 100,198.82 | +74.0% | +155.6% | 22.6% | 39.7% | 4 (2) | 82.8% |
+| 2024 | 100,198.82 | 192,861.08 | +92.5% | +121.3% | 27.2% | 27.2% | 3 (1) | 83.6% |
+| 2025 | 192,861.08 | 165,876.46 | -14.0% | -6.3% | 26.9% | 26.9% | 7 (2) | 65.9% |
+| 2026 (to Nov) | 165,876.46 | 171,329.46 | +3.3% | -32.0% | 12.3% | 31.4% | 3 (1) | 38.4% |
+
+What the table shows, including the weak years:
+
+- **2022 bear market.** The rule lost 16.3% while BTC fell 64.2%. It held BTC on only 7.2% of the 2022 bars and sat in
+  USDT the rest of the time. All three trades it closed in 2022 lost money: 2022-03-01 to 2022-03-04 (-8.58%),
+  2022-03-22 to 2022-04-11 (-4.65%) and 2022-11-04 to 2022-11-08 (-4.92%). Inside 2022 the equity fell 17.8% from its
+  2022 high. Counted from the all-time peak of 94,766.69 USDT on 2021-11-09, the account was 39.2% down by
+  2022-11-08, and the deepest percentage fall of the whole backtest, 39.7% (94,766.69 down to 57,122.29), came on
+  2023-01-12. Avoiding most of the crash did not avoid a long stretch below the 2021 peak.
+- **2023 recovery.** +74.0%, but buy and hold made +155.6%: the rule re-entered late and gave back part of the early
+  move.
+- **2025 choppy market.** -14.0%, worse than buy and hold (-6.3%). Seven positions closed in 2025 and only two won.
+  After the 2024-09-17 to 2025-02-26 winner, the next entry (2025-03-02 to 2025-03-04) lost 11.24%, the largest loss
+  of the backtest, and three more losing trades followed between September and October 2025.
+- **2026 (to November).** +3.3% while buy and hold lost 32.0%. From the all-time equity peak of 226,814.32 USDT on
+  2025-08-14 the account was still 31.4% down at the trough on 2026-08-19.
+- In the strongest years (2020, 2023, 2024) the rule trailed buy and hold. Its edge over the sample comes from the
+  bear and down years and from smaller drawdowns, not from beating BTC in every year.
+
+### Risk controls and boundaries
+
+- Long-only Binance spot, cash account, no leverage, no borrowing, no shorting. At most 95% of the free USDT balance
+  is used at entry (`sizePct` 95), so about 5% stays in USDT. One position at a time; no pyramiding, no partial exits.
+- There is no separate stop order. The exit is the stop: the whole position is sold at the close of a 4-hour bar that
+  closes below `EMA(600) - 3 x ATR(6)` (ATR(6) on 4-hour bars). The exit is checked once per bar close, so a sharp
+  drop inside a bar, or a gap, is only acted on at that close, and the loss on one trade can run past the exit line.
+  The largest losing trade was -11.24% (2025-03-02 to 2025-03-04).
+- Fees: 0.1% on every fill in the headline run, 5,082.53 USDT in total. With a flat 0.2% fee on every fill
+  (`backtest-stress.json`) the result is +1,545.37%, max drawdown 32.31%, Sharpe 0.98.
+- Market orders submitted at a bar close fill at that bar's close in this configuration, which is kinder than waiting
+  for the next open. The double-fee run is a rough allowance for that; there is no market-impact model.
+- Drawdown boundary seen in this sample: 39.7% from peak to trough measured on the equity curve (ending 2023-01-12),
+  or 31.38% as the engine reports it. A future bear market or a long sideways market can do worse.
+
+### Robustness (brought forward from the Robustness section)
+
+- Double fees (0.2% on every fill, `backtest-stress.json`): +1,545.37%, max drawdown 32.31%, Sharpe 0.98.
+- One parameter changed at a time (`backtest-neighbours.json`):
+  - atrMult 2: +1,887.06%, 26 trades, max drawdown 29.17%
+  - atrMult 4: +1,303.83%, 19 trades, max drawdown 36.54%
+  - emaPeriod 300 (50 days): +925.99%, 46 trades, max drawdown 34.63%
+  - emaPeriod 1200 (200 days): +994.45%, 16 trades, max drawdown 35.06%
+  - atrPeriod 18 (18 four-hour bars): +1,837.09%, 21 trades, max drawdown 28.94%
+  All five stay above buy and hold (+725%). The weakest neighbours are the two trend lengths, +925.99% and +994.45%.
+
+After the data is in the catalog (see Reproduce), the extra runs are:
+
+```sh
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/mumuAP-vol-buffered-trend/backtest-stress.json --output ./reports
+dotnet run --project src/Bytex.Cli -c Release -- backtest --config examples/community/mumuAP-vol-buffered-trend/backtest-neighbours.json --output ./reports
+```
+
 ## The idea
 
 Own BTC while it trades above its 100-day trend, and leave when the trend is clearly broken. The only part that is
