@@ -1,14 +1,47 @@
+using System.Text.Json;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
 
 namespace Bytex.Backtest.Tests;
 
 public sealed class VenueRecoveryTests
 {
+    [Theory]
+    [InlineData(false, LiquiditySide.Taker, 99)]
+    [InlineData(true, LiquiditySide.Maker, 102)]
+    public void A_durable_restart_preserves_whether_a_limit_remainder_is_still_taking(
+        bool movedAway, LiquiditySide liquidity, decimal price)
+    {
+        using SimHarness original = SimHarness.Perp();
+        original.Quote(1000, 99m, 100m, size: 1m)
+            .At(1100, s => s.Submit(s.Orders.Limit(original.Id, OrderSide.Buy, original.Qty(2m), original.Px(102m))));
+        if (movedAway)
+        {
+            original.Quote(1300, 103m, 104m);
+        }
+
+        original.Engine.Run(end: Scripted.Ms(1500), streaming: true);
+        var json = JsonSerializer.Serialize(original.Exchange.CaptureDurableState(), BytexJson.Options);
+        var snapshot = JsonSerializer.Deserialize<SimulatedVenueSnapshot>(json, BytexJson.Strict)!;
+        using SimHarness resumed = SimHarness.Perp();
+        Order restored = Assert.Single(resumed.Exchange.RestoreDurableState(snapshot));
+        resumed.Engine.Cache.AddPosition(new(resumed.Instrument, resumed.SingleFill(restored)));
+        resumed.Engine.Cache.AddOrder(restored, restored.PositionId);
+
+        original.Quote(2000, 98m, 99m).Run();
+        resumed.Quote(2000, 98m, 99m).Run();
+        OrderFilled last = Assert.Single(resumed.Events.OfType<OrderFilled>());
+        Assert.Equal(liquidity, last.LiquiditySide);
+        Assert.Equal(price, last.LastPx.Value);
+        Assert.Equal(original.Balance(Currencies.USDT), resumed.Balance(Currencies.USDT));
+        Assert.Equal(OrderStatus.Filled, restored.Status);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -170,6 +170,10 @@ internal sealed class OrderMatchingEngine
 
     public int OpenOrderCount => _orders.Count;
 
+    internal bool IsTakingLimit(ClientOrderId id) => _takingLimits.Contains(id);
+
+    internal void RestoreTakingLimit(ClientOrderId id) => _takingLimits.Add(id);
+
     private decimal Tick => _instrument.PriceIncrement.Value;
 
     // ----- Market data -----
