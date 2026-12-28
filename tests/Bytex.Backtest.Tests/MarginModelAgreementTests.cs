@@ -86,6 +86,58 @@ public sealed class MarginModelAgreementTests
     }
 
     [Fact]
+    public void A_position_and_two_bids_just_below_the_tier_fit_the_lower_margin_budget()
+    {
+        using SimHarness sim = SimHarness.Perp(Options(Tiers(), bypassRisk: true, balance: 6_000m));
+        sim.Quote(1000, 50_000m, 50_000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(.5m))))
+            .Quote(1200, 51_000m, 51_000m)
+            .At(1300, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(50_000m))))
+            .At(1400, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(.5m), sim.Px(49_999.9m))))
+            .Quote(1500, 51_000m, 51_000m).Run();
+
+        // 25,000 held + 50,000 + 24,999.95 working. The average of 49,999.975 is between ticks.
+        Assert.Equal(.5m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(2, sim.Exchange.OpenOrderCount);
+        Assert.Equal(4_999.9975m, sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+    }
+
+    [Fact]
+    public void After_a_partial_fill_one_tick_on_the_other_bid_moves_the_whole_exposure_across_the_tier()
+    {
+        using SimHarness sim = SimHarness.Perp(Options(Tiers(), balance: 30_000m));
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        List<decimal> locked = [];
+        void Record() => locked.Add(sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+
+        sim.Quote(1000, 51_000m, 51_000m)
+            .At(1100, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1.5m), sim.Px(50_000m))))
+            .At(1200, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(.5m), sim.Px(49_999.9m))))
+            .At(1300, _ => Record())
+            .Quote(1400, 49_999.9m, 50_000m, size: .5m)
+            .Quote(1500, 51_000m, 51_000m)
+            .At(1600, s =>
+            {
+                Assert.Equal(1m, first!.LeavesQuantity.Value);
+                Record();
+                s.Modify(second!, price: sim.Px(50_000m));
+                Record();
+                s.Modify(second!, price: sim.Px(49_999.9m));
+                Record();
+            })
+            .Quote(1700, 49_999.9m, 50_000m, size: 1m)
+            .Quote(1800, 49_999.8m, 49_999.9m, size: .5m).Run();
+
+        // The first half contract changing hands leaves the same 99,999.95 exposed.
+        // Only the amendment to exactly 100,000 should cost 25% instead of 5%.
+        Assert.Equal([4_999.9975m, 4_999.9975m, 25_000m, 4_999.9975m], locked);
+        Assert.Equal(2m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(4_999.9975m, sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+    }
+
+    [Fact]
     public void Adding_to_a_position_requires_the_tier_of_the_final_size()
     {
         using SimHarness sim = SimHarness.Perp(Options(Tiers(), bypassRisk: true));
