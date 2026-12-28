@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Indicators;
@@ -309,6 +311,63 @@ public class PluginRegistryTests
 
         Assert.Empty(PluginLoader.LoadFromDirectory(missing));
         Assert.Throws<ArgumentException>(() => PluginLoader.LoadFromDirectory(" "));
+    }
+
+    // Why: plugins share System.* and Microsoft.Extensions.* with the host, but System.Reactive and many
+    // other packages carry those prefixes and are only in the plugin's own folder.
+    [Fact]
+    public void A_plugin_finds_a_System_package_that_only_its_own_folder_holds()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "bytex-plugins-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(root, "sample");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            WritePluginWithDependency(folder, "System.BytexProbe");
+
+            IPlugin plugin = Assert.Single(PluginLoader.LoadFromDirectory(root));
+
+            Assert.Equal("from-the-dependency", plugin.Id);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Windows keeps the files of a loaded assembly locked until the process ends.
+            }
+        }
+    }
+
+    // Writes two assemblies: a dependency with one static method, and a plugin whose Id comes from it.
+    private static void WritePluginWithDependency(string folder, string dependencyName)
+    {
+        PersistedAssemblyBuilder dependency = new(new AssemblyName(dependencyName), typeof(object).Assembly);
+        TypeBuilder source = dependency.DefineDynamicModule(dependencyName).DefineType(dependencyName + ".Source", TypeAttributes.Public);
+        MethodBuilder read = source.DefineMethod("Read", MethodAttributes.Public | MethodAttributes.Static, typeof(string), Type.EmptyTypes);
+        EmitReturn(read, il => il.Emit(OpCodes.Ldstr, "from-the-dependency"));
+        source.CreateType();
+        dependency.Save(Path.Combine(folder, dependencyName + ".dll"));
+
+        PersistedAssemblyBuilder assembly = new(new AssemblyName("ProbePlugin"), typeof(object).Assembly);
+        TypeBuilder plugin = assembly.DefineDynamicModule("ProbePlugin").DefineType("ProbePlugin", TypeAttributes.Public, typeof(object), [typeof(IPlugin)]);
+        plugin.DefineDefaultConstructor(MethodAttributes.Public);
+        const MethodAttributes Implements = MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig;
+        EmitReturn(plugin.DefineMethod("get_Id", Implements, typeof(string), Type.EmptyTypes), il => il.Emit(OpCodes.Call, read));
+        EmitReturn(plugin.DefineMethod("get_Version", Implements, typeof(string), Type.EmptyTypes), il => il.Emit(OpCodes.Ldstr, "1.0.0"));
+        EmitReturn(plugin.DefineMethod("Register", Implements, typeof(void), [typeof(IPluginRegistry)]), _ => { });
+        plugin.CreateType();
+        assembly.Save(Path.Combine(folder, "ProbePlugin.dll"));
+    }
+
+    private static void EmitReturn(MethodBuilder method, Action<ILGenerator> body)
+    {
+        ILGenerator il = method.GetILGenerator();
+        body(il);
+        il.Emit(OpCodes.Ret);
     }
 
     [Fact]

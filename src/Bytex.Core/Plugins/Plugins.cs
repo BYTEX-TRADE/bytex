@@ -485,6 +485,21 @@ public static class PluginLoader
             : base(isCollectible: false)
         {
             _resolver = new AssemblyDependencyResolver(pluginPath);
+            Resolving += (_, assemblyName) => LoadMissingFromHost(assemblyName);
+        }
+
+        // Runs only after the host failed to supply a shared name: packages such as System.Reactive carry a shared
+        // prefix without being part of the host. The engine itself never comes from the plugin's folder, because a
+        // second copy of it would define a second IPlugin.
+        private Assembly? LoadMissingFromHost(AssemblyName assemblyName)
+        {
+            if (assemblyName.Name is { } name && name.StartsWith("Bytex.", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            string? path = _resolver.ResolveAssemblyToPath(assemblyName);
+            return path is null ? null : LoadFromAssemblyPath(path);
         }
 
         protected override Assembly? Load(AssemblyName assemblyName)
