@@ -1556,6 +1556,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
 
             VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
+            // RestorePosition recreates a single leg before reconciliation assigns its position ID.
+            // Bind that leg on the first targeted fill, including an addition on the same side.
+            if (leg is null && assigned is { } id && _services.Cache.Position(id) is { IsOpen: true } restored
+                && restored.AccountId == AccountId && restored.MarketKey == instrument.Id && restored.StrategyId == order.StrategyId)
+            {
+                int index = legs.FindIndex(p => p.Origin is null && p.SignedQuantity == restored.SignedQuantity);
+                if (index >= 0)
+                {
+                    leg = new VenuePosition(legs[index].SignedQuantity, legs[index].AvgPx) { Origin = order };
+                    legs[index] = leg;
+                }
+            }
             if (leg is null && (order.IsReduceOnly || assigned is not null))
             {
                 leg = legs.Find(p => p.Origin is null && (p.SignedQuantity > 0m) != order.IsBuy);

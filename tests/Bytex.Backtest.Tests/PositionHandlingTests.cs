@@ -85,6 +85,38 @@ public sealed class PositionHandlingTests
             sim.Events.OfType<PositionEvent>().Select(e => e.GetType().Name));
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, 110, 120)]
+    [InlineData(OrderSide.Sell, 90, 80)]
+    public void An_addition_to_a_restored_hedge_and_its_close_settle_on_one_leg(
+        OrderSide side, decimal addPrice, decimal exitPrice)
+    {
+        using SimHarness original = SimHarness.Perp(ZeroFees(OmsType.Hedging));
+        original.Quote(1000, 100m, 100m)
+            .At(1100, s => s.Submit(s.Orders.Market(original.Id, side, original.Qty(1m))))
+            .Quote(1200, 100m, 100m).Run();
+
+        using SimHarness sim = SimHarness.Perp(ZeroFees(OmsType.Hedging));
+        OrderFilled opening = Assert.Single(original.Events.OfType<OrderFilled>()) with
+        {
+            ClientOrderId = new("RESTORED-BTC"),
+            TradeId = new("T-RESTORED-BTC"),
+        };
+        Position leg = new(sim.Instrument, opening);
+        sim.Exchange.RestorePosition(sim.Id, leg.SignedQuantity, leg.AvgPxOpen);
+        sim.Engine.Cache.AddPosition(leg);
+        sim.Quote(2000, addPrice, addPrice)
+            .At(2100, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m)), leg.Id))
+            .Quote(3000, exitPrice, exitPrice)
+            .At(3100, s => s.Close(leg))
+            .Quote(3200, exitPrice, exitPrice).Run();
+
+        Assert.True(leg.IsClosed);
+        Assert.Equal(new Money(30m, Currencies.USDT), leg.RealizedPnl);
+        Assert.Equal(100_030m, sim.Balance(Currencies.USDT));
+        Assert.Empty(sim.Exchange.GenerateMassStatus().PositionReports);
+    }
+
     [Fact]
     public void Hedging_opens_a_separate_position_for_every_entry_order_even_in_opposite_directions()
     {
