@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "2.0",
+  "id": "keltner-flow-breakout",
+  "name": "Keltner flow breakout",
+  "description": "Long only. Buys when the close crosses above the upper Keltner band while trend strength (ADX) and money flow (MFI) confirm, so a breakout without participation is skipped. Exits on a percent stop, a 2R target, or a time stop.",
+  "metadata": { "template": false, "tags": ["community", "breakout", "keltner", "adx", "mfi"], "difficulty": "simple", "runMode": "constant" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/KUCOIN/BTC-USDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "keltnerK", "type": "decimal", "label": "Keltner band width (ATR multiple)", "value": "1.5", "min": "0.5", "max": "4", "step": "0.1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "0", "max": "60", "step": "1" },
+    { "name": "mfiMin", "type": "decimal", "label": "Minimum MFI", "value": "50", "min": "0", "max": "100", "step": "1" },
+    { "name": "size", "type": "decimal", "label": "Trade size (BTC)", "value": "0.05", "min": "0.001", "max": "10", "step": "0.01" },
+    { "name": "stopPercent", "type": "decimal", "label": "Stop (% of the fill)", "value": "1.2", "min": "0.1", "max": "50", "step": "0.1" },
+    { "name": "targetPercent", "type": "decimal", "label": "Target (% from the entry)", "value": "2.4", "min": "0.1", "max": "100", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerK" }, "atrPeriod": 10 } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "trendOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "flowOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "mfiMin" } } },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "size" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": { "$param": "stopPercent" } } }, "target": { "unit": "percent", "value": { "$param": "targetPercent" } }, "trail": { "enabled": false }, "timeStopBars": 72 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "keltner:upper", "to": "breakout:reference" },
+    { "from": "adx:value", "to": "trendOk:a" },
+    { "from": "mfi:value", "to": "flowOk:a" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "trendOk:out", "to": "entry:b" },
+    { "from": "flowOk:out", "to": "entry:c" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" }
+  ],
+  "repeat": { "enabled": true }
+}
