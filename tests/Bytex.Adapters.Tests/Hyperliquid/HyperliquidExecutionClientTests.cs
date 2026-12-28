@@ -698,6 +698,37 @@ public sealed class HyperliquidExecutionClientTests
         Assert.Equal(0.02m, updated.Quantity.Value);
     }
 
+    [Fact]
+    public async Task An_amended_order_follows_its_replacement_and_outlives_the_cancel_of_the_one_it_replaced()
+    {
+        // The venue amends by cancelling the order and opening another under a new oid and the same cloid, and the
+        // stream reports both legs: the replacement open, then the original canceled.
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(83000m)));
+        await rig.SubmitAsync(order);
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId));
+        await rig.Sink.NextOrderEventAsync<OrderSubmitted>();
+        await rig.Sink.NextOrderEventAsync<OrderAccepted>();
+        await rig.Client.ModifyOrderAsync(
+            new ModifyOrder(
+                rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Btc.Id, order.ClientOrderId, null,
+                rig.Btc.MakeQuantity(0.02m), rig.Btc.MakePrice(82500m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId).Replace("556696349186", "556696349999", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId, "canceled"));
+        await Settle();
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
+
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId, "canceled").Replace("556696349186", "556696349999", StringComparison.Ordinal));
+
+        OrderUpdated moved = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(("556696349999", 0.02m, 82500m), (moved.VenueOrderId?.Value, moved.Quantity.Value, moved.Price?.Value));
+        Assert.Equal("556696349999", (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).VenueOrderId?.Value);
+    }
+
     [Theory]
     [InlineData(null, "0.02")]
     [InlineData("0.05", "0.04")]
