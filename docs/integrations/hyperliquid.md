@@ -71,6 +71,19 @@ The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
 
+## Paper trading
+
+`examples/configs/sandbox-hyperliquid-ema-cross.json` runs the EMA crossover
+example on live `BTC-PERP` prices with simulated fills. It needs no wallet and
+no key, and no order reaches the venue. The simulated margin account holds
+USDC. Run it with `bytex run --config`; add `--duration 12:00:00` to have it
+stop by itself.
+
+Check the computer's clock before a long run. The node closes its one-minute
+candles by that clock, so a clock that is a few seconds slow puts the next
+minute's first trades into the candle before, and an order can come a minute
+away from where the venue's own candles would put it.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
