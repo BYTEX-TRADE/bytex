@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "zscore-snapback-regime-gated",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Z-score snapback, regime gated",
+      "payload": {
+        "documentPath": "./examples/community/qwer5655-zscore-snapback/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "ZscoreSnapback-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
