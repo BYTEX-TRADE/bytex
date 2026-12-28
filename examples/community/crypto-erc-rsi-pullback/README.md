@@ -65,3 +65,7 @@ unprofitable on this synthetic path at these parameters (fees dominate 81 round 
 submitted for its original structure, deterministic reproducibility, and sound risk rules
 rather than raw backtest profit. A reviewer can change `trendPeriod`, `rsiBuy`, `stopAtr` and
 `riskPct` in `strategy.json` or via `parameterOverrides` and re-run the same commands.
+
+## `result.json` size note
+
+The Engine's full result contains 1,664 fill records and 3,384 account snapshots (~2.3 MB). To keep the pull request light, `fills`, `accounts` and `equityCurves` are truncated to their first and last records; all summary fields, `orders` (81), `positions` (27), `trades`, `simulation` and `currencies` are complete. Re-running the exact commands above reproduces the full untrimmed file.
