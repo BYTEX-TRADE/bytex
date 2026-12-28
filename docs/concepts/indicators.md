@@ -29,6 +29,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
+| CMF | `ChaikinMoneyFlow(period)` | `Value` −1–1 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
@@ -61,14 +62,37 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Five of these do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
+- **Chaikin money flow** needs a bar's range as well as its volume, so a single
+  value, a quote or a trade is refused.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
+
+### Chaikin money flow
+
+`ChaikinMoneyFlow` (`CMF`, period 20 unless given) asks where each bar closed in
+its range and weighs the answer by volume:
+
+```
+money flow = volume × (2 × close − high − low) / (high − low)
+CMF        = sum of money flow / sum of volume      over the last `period` bars
+```
+
+It reads 1 when every bar closed on its high, −1 when every bar closed on its
+low, and its first value is on bar `period`. Two cases have no answer in the
+formula, so they are fixed here:
+
+- **A bar with no range** (high equals low) adds nothing to the money flow. Its
+  volume still counts in the total, so it pulls the reading towards zero.
+- **A window with no volume** has nothing to divide by. `Value` is 0 and
+  `IsInitialized` is false until a bar with volume arrives. A strategy that
+  checks the flag therefore does not take a halted market for a balanced one,
+  and an `ind.cmf` node publishes no value for that bar.
 
 ### Book imbalance
 
@@ -96,9 +120,9 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
-nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+bars, and a document has no book input; the other eight are all available as
+nodes (`ind.cci`, `ind.mfi`, `ind.cmf`, `ind.cmo`, `ind.linreg`,
+`ind.supertrend`, `ind.psar`, `ind.ichimoku`).
 
 ## Using them in a strategy
 

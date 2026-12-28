@@ -173,6 +173,80 @@ public sealed class MoneyFlowIndex : Indicator
 }
 
 /// <summary>
+/// Chaikin money flow: the volume that traded towards the highs of its bars less the volume that traded towards the
+/// lows, as a share of all the volume in the window, from -1 to 1.
+///
+/// <para>
+/// Where a bar closes in its range splits its volume into a buying part and a selling part. A close on the high is all
+/// buying, a close on the low is all selling, and a bar with no range says nothing about direction, so its volume is
+/// split evenly: it adds nothing to the difference and still counts in the total.
+/// </para>
+///
+/// <para>
+/// A full window in which nothing traded has no share to report. <see cref="Value"/> is then zero and
+/// <see cref="Indicator.IsInitialized"/> is false until a bar with volume arrives, so that an absence of trading is not
+/// read as buying and selling in balance.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _buying;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _buying = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    /// <summary>Value from -1 to 1. Zero until the window is full.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar)
+    {
+        decimal volume = bar.Volume.Value;
+        decimal range = bar.High.Value - bar.Low.Value;
+
+        // Divide first: the share is at most one, so weighting it by volume cannot overflow.
+        decimal buying = range == 0m ? volume / 2m : (bar.Close.Value - bar.Low.Value) / range * volume;
+
+        // The total goes first. It is never smaller than the buying part of it, so if the sum cannot be represented this
+        // is the call that throws, and it does so before either window has changed.
+        _volume.Add(volume);
+        _buying.Add(buying);
+        HasInputs = true;
+
+        decimal total = _volume.Sum;
+        IsInitialized = _volume.IsFull && total != 0m;
+        Value = IsInitialized ? (_buying.Sum - (total - _buying.Sum)) / total : 0m;
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow reads a close against its bar's range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars: a single trade has no range to close in.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        _buying.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Chande momentum oscillator: what share of the period's movement went one way, from -100 to 100 (R7.8).
 ///
 /// <para>
