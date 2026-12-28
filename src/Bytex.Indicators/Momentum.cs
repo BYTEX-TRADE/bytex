@@ -236,3 +236,71 @@ public sealed class ChandeMomentumOscillator : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Chaikin Money Flow (CMF): volume-weighted closing pressure over a rolling bar window,
+/// bounded between -1 and 1.
+///
+/// <para>
+/// Each bar contributes signed volume <c>volume * (2 * close - high - low) / (high - low)</c>.
+/// A zero-range bar (<c>high == low</c>) contributes <c>0</c> signed volume while its volume still
+/// enters the denominator. If total volume across the active window is zero, <see cref="Value"/>
+/// evaluates to <c>0</c>.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    public const int DefaultPeriod = 20;
+
+    private readonly RollingWindow _signedVolume;
+    private readonly RollingWindow _volume;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base(FormattableString.Invariant($"CMF({period})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _signedVolume = new RollingWindow(period);
+        _volume = new RollingWindow(period);
+    }
+
+    public int Period => _volume.Capacity;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) =>
+        Update(bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value);
+
+    /// <summary>
+    /// Feeds a single raw price with zero range and zero volume, for callers with no bars.
+    /// </summary>
+    public override void UpdateRaw(decimal value) => Update(value, value, value, 0m);
+
+    public void Update(decimal high, decimal low, decimal close, decimal volume)
+    {
+        decimal range = high - low;
+        decimal signedVol = range == 0m
+            ? 0m
+            : volume * (2m * close - high - low) / range;
+
+        _signedVolume.Add(signedVol);
+        _volume.Add(volume);
+        HasInputs = true;
+
+        if (!_volume.IsFull)
+        {
+            return;
+        }
+
+        decimal totalVolume = _volume.Sum;
+        Value = totalVolume == 0m ? 0m : _signedVolume.Sum / totalVolume;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _signedVolume.Clear();
+        _volume.Clear();
+        Value = 0m;
+    }
+}
