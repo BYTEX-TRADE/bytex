@@ -236,6 +236,54 @@ public sealed class ResumptionTests : IDisposable
         await node.StopAsync().WaitAsync(_timeout);
     }
 
+    private sealed class PendingSlices : Strategy
+    {
+        internal PendingSlices() : base(new StrategyConfig { StrategyId = new StrategyId("SLICES-001") }) { }
+
+        internal Queue<byte> Lots { get; } = new();
+
+        protected override IDictionary<string, byte[]> OnSave() =>
+            new Dictionary<string, byte[]> { ["slices"] = Lots.ToArray() };
+
+        protected override void OnLoad(IDictionary<string, byte[]> state)
+        {
+            foreach (byte lots in state["slices"])
+            {
+                Lots.Enqueue(lots);
+            }
+        }
+
+        protected override void OnStart()
+        {
+            var market = TestInstruments.BtcUsdt("FAKE");
+            while (Lots.TryDequeue(out byte lots))
+            {
+                SubmitOrder(OrderFactory.Limit(market.Id, Core.Model.OrderSide.Buy,
+                    market.MakeQuantity(lots * .1m), market.MakePrice(25_000m)));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Cold_start_restores_each_queued_slice_once_before_strategy_start()
+    {
+        var config = Config(TimeSpan.Zero);
+        await using (var first = new Rig().Node(config))
+        {
+            PendingSlices strategy = new();
+            first.AddStrategy(strategy);
+            await first.StartAsync().WaitAsync(_timeout);
+            await first.Loop.InvokeAsync(() => strategy.Lots.Enqueue(2));
+            await first.StopAsync().WaitAsync(_timeout);
+        }
+
+        await using var resumed = new Rig().Node(config);
+        resumed.AddStrategy(new PendingSlices());
+        await resumed.StartAsync().WaitAsync(_timeout);
+        var open = await resumed.Loop.InvokeAsync(() => resumed.TradingRuntime.Cache.OrdersOpen());
+        Assert.Equal(.2m, Assert.Single(open).Quantity.Value);
+    }
+
     [Fact]
     public async Task A_node_started_over_that_state_comes_back_knowing_it()
     {
