@@ -386,7 +386,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             return;
         }
 
-        _db.HashSet(key, snapshot);
+        _db.ReplaceHash(key, snapshot);
         _db.SetAdd(IndexKey("runtimeModules"), runtimeModuleId.Value);
     }
 

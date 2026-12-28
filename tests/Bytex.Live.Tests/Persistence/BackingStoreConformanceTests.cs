@@ -10,11 +10,13 @@ using Bytex.Core.Trading;
 using Bytex.Live.Tests.Support;
 using Bytex.Persistence.Postgres;
 using Bytex.Persistence.Redis;
+using Npgsql;
+using ConnectionMultiplexer = StackExchange.Redis.ConnectionMultiplexer;
 
 namespace Bytex.Live.Tests.Persistence;
 
 // Why: the key layout, the indexes and the rebuilding of orders are one class now, shared by every backing store,
-// and a backend supplies ten key operations under it. That makes a second store cheap and moves the whole risk onto
+// and a backend supplies the key operations under it. That makes a second store cheap and moves the whole risk onto
 // one question: does this backend mean by those operations what the store above believes?
 //
 // Nothing about that is obvious. A set holds each member once - PostgreSQL knows because a primary key says so and
@@ -23,8 +25,7 @@ namespace Bytex.Live.Tests.Persistence;
 // missing one rebuilds an order with its acceptance after its fill. A key deleted is a key absent - which on a
 // store with a table per shape is four deletes and not one.
 //
-// It is asked through ICacheDatabase rather than through the ten operations, deliberately. That is the contract a
-// node depends on, so a promise stated here is a promise somebody can actually rely on; and it is one public type
+// Most promises are checked through ICacheDatabase, the contract a node depends on. It is one public type
 // rather than the shared internal one, which each library holds its own copy of - an assembly seeing the internals
 // of two of them sees two of every shared type, and cannot name either.
 //
@@ -35,6 +36,7 @@ public sealed class BackingStoreConformanceTests
     public void A_dictionary_keeps_every_promise()
     {
         MemoryRedisStore store = new();
+        CheckHashMerge(store.HashSet, store.HashGetAll, store.KeyDelete);
         Promises.EveryOne(moduleHost => new RedisCacheDatabase(new RedisCacheConfig { ModuleHostId = moduleHost }, store));
     }
 
@@ -42,6 +44,9 @@ public sealed class BackingStoreConformanceTests
     public void Redis_keeps_every_promise()
     {
         string prefix = RedisServer.Prefix();
+        using var connection = ConnectionMultiplexer.Connect(RedisServer.ConnectionString);
+        var store = new RedisStore(connection.GetDatabase());
+        CheckHashMerge(store.HashSet, store.HashGetAll, store.KeyDelete);
         Promises.EveryOne(moduleHost => new RedisCacheDatabase(new RedisCacheConfig
         {
             ConnectionString = RedisServer.ConnectionString,
@@ -56,6 +61,9 @@ public sealed class BackingStoreConformanceTests
         string tables = PostgresServer.Tables();
         try
         {
+            using var store = new PostgresStore(NpgsqlDataSource.Create(PostgresServer.ConnectionString), tables);
+            store.EnsureSchema();
+            CheckHashMerge(store.HashSet, store.HashGetAll, store.KeyDelete);
             Promises.EveryOne(moduleHost => new PostgresCacheDatabase(new PostgresCacheConfig
             {
                 ConnectionString = PostgresServer.ConnectionString,
@@ -66,6 +74,28 @@ public sealed class BackingStoreConformanceTests
         finally
         {
             PostgresServer.Drop(tables);
+        }
+    }
+
+    // The shared store interface is internal to each assembly. Exercise the same operations on both copies.
+    private static void CheckHashMerge(Action<string, IReadOnlyDictionary<string, byte[]>> set,
+        Func<string, IReadOnlyDictionary<string, byte[]>> read, Action<string> delete)
+    {
+        string key = "bytex-test-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            set(key, new Dictionary<string, byte[]> { ["kept"] = [1], ["updated"] = [2] });
+            set(key, new Dictionary<string, byte[]> { ["updated"] = [3], ["added"] = [4] });
+            set(key, new Dictionary<string, byte[]>());
+            var fields = read(key);
+            Assert.Equal(3, fields.Count);
+            Assert.Equal<byte[]>([1], fields["kept"]);
+            Assert.Equal<byte[]>([3], fields["updated"]);
+            Assert.Equal<byte[]>([4], fields["added"]);
+        }
+        finally
+        {
+            delete(key);
         }
     }
 
@@ -165,6 +195,10 @@ public sealed class BackingStoreConformanceTests
             Assert.Throws<ArgumentNullException>(() => db.Value.SaveRuntimeModuleState(runtimeModule,
                 new Dictionary<string, byte[]> { ["phase"] = [5], ["anchor"] = null! }));
             Assert.Equal<byte[]>([1], db.Value.LoadRuntimeModuleState(runtimeModule)!["phase"]);
+            db.Value.SaveRuntimeModuleState(runtimeModule, new Dictionary<string, byte[]> { ["phase"] = [3] });
+            var replaced = Assert.Single(db.Value.LoadRuntimeModuleState(runtimeModule)!);
+            Assert.Equal("phase", replaced.Key);
+            Assert.Equal<byte[]>([3], replaced.Value);
             db.Value.SaveRuntimeModuleState(runtimeModule, new Dictionary<string, byte[]>());
             Assert.Null(db.Value.LoadRuntimeModuleState(runtimeModule));
             db.Value.SaveRuntimeModuleState(runtimeModule, state);

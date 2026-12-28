@@ -177,10 +177,13 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
         return fields;
     }
 
-    /// <summary>
-    /// Readers keep seeing the previous runtime module snapshot until all replacement fields commit.
-    /// </summary>
-    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
+    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields) =>
+        WriteHash(key, fields, replace: false);
+
+    public void ReplaceHash(string key, IReadOnlyDictionary<string, byte[]> fields) =>
+        WriteHash(key, fields, replace: true);
+
+    private void WriteHash(string key, IReadOnlyDictionary<string, byte[]> fields, bool replace)
     {
         ArgumentNullException.ThrowIfNull(fields);
         if (fields.Count == 0)
@@ -189,10 +192,17 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
         }
 
         using NpgsqlConnection connection = _source.OpenConnection();
-        using NpgsqlTransaction transaction = connection.BeginTransaction(System.Data.IsolationLevel.Serializable);
-        using NpgsqlCommand remove = new($"DELETE FROM {_hash} WHERE key = @key", connection, transaction);
-        remove.Parameters.AddWithValue("key", key);
-        remove.ExecuteNonQuery();
+        using NpgsqlTransaction transaction = replace
+            ? connection.BeginTransaction(System.Data.IsolationLevel.Serializable)
+            : connection.BeginTransaction();
+        if (replace)
+        {
+            // The previous snapshot stays visible until all replacement fields commit.
+            using NpgsqlCommand remove = new($"DELETE FROM {_hash} WHERE key = @key", connection, transaction);
+            remove.Parameters.AddWithValue("key", key);
+            remove.ExecuteNonQuery();
+        }
+
         foreach (KeyValuePair<string, byte[]> field in fields)
         {
             using NpgsqlCommand command = new(

@@ -49,6 +49,9 @@ internal interface IKeyValueStore
 
     IReadOnlyDictionary<string, byte[]> HashGetAll(string key);
 
-    /// <summary>Atomically replaces the entire hash with a non-empty runtime module snapshot.</summary>
+    /// <summary>Sets the given fields and leaves every other field of the hash intact.</summary>
     void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields);
+
+    /// <summary>Publishes a complete, non-empty snapshot. Readers see the previous hash or the new one.</summary>
+    void ReplaceHash(string key, IReadOnlyDictionary<string, byte[]> fields);
 }

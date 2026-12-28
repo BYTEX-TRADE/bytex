@@ -240,15 +240,21 @@ public sealed class RedisCacheDatabaseTests
 
         // Interleave a second connection at the last store boundary before publication.
         IDictionary<string, byte[]>? duringSave = null;
-        store.BeforeHashSet = () => duringSave = reader.LoadRuntimeModuleState(id);
+        store.BeforeReplaceHash = () => duringSave = reader.LoadRuntimeModuleState(id);
         writer.SaveRuntimeModuleState(id, new Dictionary<string, byte[]> { ["phase"] = [2] });
 
+        Assert.Empty(store.Deleted);
         Assert.NotNull(duringSave);
         Assert.Equal<byte[]>([1], duringSave["phase"]);
         Assert.Equal("BID-17", Encoding.UTF8.GetString(duringSave["workingOrder"]));
         var current = Assert.Single(reader.LoadRuntimeModuleState(id)!);
         Assert.Equal("phase", current.Key);
         Assert.Equal<byte[]>([2], current.Value);
+
+        store.BeforeReplaceHash = () => throw new IOException("Store unavailable");
+        Assert.Throws<IOException>(() => writer.SaveRuntimeModuleState(id, new Dictionary<string, byte[]> { ["next"] = [3] }));
+        Assert.Equal<byte[]>([2], reader.LoadRuntimeModuleState(id)!["phase"]);
+        Assert.Empty(store.Deleted);
     }
 
     [Fact]

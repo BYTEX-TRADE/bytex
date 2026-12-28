@@ -72,6 +72,19 @@ internal sealed class RedisStore : IRedisStore
 
     public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
     {
+        if (fields.Count > 0)
+        {
+            _db.HashSet(key, [.. fields.Select(kv => new HashEntry(kv.Key, kv.Value))]);
+        }
+    }
+
+    public void ReplaceHash(string key, IReadOnlyDictionary<string, byte[]> fields)
+    {
+        if (fields.Count == 0)
+        {
+            return;
+        }
+
         HashEntry[] entries = [.. fields.Select(kv => new HashEntry(kv.Key, kv.Value))];
         ITransaction transaction = _db.CreateTransaction();
         Task<bool> removed = transaction.KeyDeleteAsync(key);
