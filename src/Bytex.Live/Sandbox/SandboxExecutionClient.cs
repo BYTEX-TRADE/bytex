@@ -148,7 +148,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private UnixNanos? _marketAfter;
     private readonly Dictionary<MarketKey, OrderBook> _freshBooks = new();
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
-    private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
+    private readonly Dictionary<MarketKey, (OrderBook Book, int Updates)> _seenBookUpdates = new();
     private readonly HashSet<MarketKey> _freshBars = new();
     private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
 
@@ -167,7 +167,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _recoveryTouches.Clear();
         foreach (MarketKey id in _exchange.Instruments.Keys)
         {
-            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = book.UpdateCount; }
+            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = (book, book.UpdateCount); }
         }
         _exchange.ForgetMarket();
     }
@@ -464,6 +464,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
                 && (book.BestBidPrice is not null || book.BestAskPrice is not null))
             {
+                _seenBookUpdates[instrument.Id] = (book, book.UpdateCount);
                 _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
             }
             else if (CurrentQuote(instrument.Id) is { } quote)
@@ -491,12 +492,14 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             _ => null,
         };
         if (market is not { } id || Services.Cache.OrderBook(id) is not { } book) { return; }
+        // The snapshot timer republishes the shared book without changing it. Sending it to
+        // the matcher again would replenish depth that earlier orders already consumed.
+        var revision = (book, book.UpdateCount);
+        if (message is OrderBook && _seenBookUpdates.GetValueOrDefault(id) == revision) { return; }
+        _seenBookUpdates[id] = revision;
         if (_marketAfter is { } cutoff)
         {
-            // Periodic snapshots republish the shared book. A new bid delta alone does not
-            // make the opposite side fresh. Only accept snapshots from an actual depth update.
-            int previous = _seenBookUpdates.GetValueOrDefault(id);
-            _seenBookUpdates[id] = book.UpdateCount;
+            // A new bid delta alone does not make the opposite side fresh.
             if (_durable != null && !_durableReady) { return; }
             if (!_freshBooks.TryGetValue(id, out var fresh)) { fresh = new(id, book.BookType); }
             if (message is OrderBookDeltas deltas)
@@ -510,7 +513,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             else
             {
-                if (!ReferenceEquals(book, message) || book.UpdateCount == previous || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
+                if (!ReferenceEquals(book, message) || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
                 {
                     return;
                 }
