@@ -60,6 +60,39 @@ public sealed class ArchiveIntegrityTests
     }
 
     [Fact]
+    public async Task Event_time_replay_keeps_a_deleted_bid_absent_before_and_after_consolidation()
+    {
+        MarketArchive archive = new(new MemoryObjectStore());
+        var add = Sample.Delta(10, 81);
+        var remove = Sample.Delta(20, 82, BookAction.Delete) with { EventTime = add.EventTime };
+
+        // The newer capture was published first. The exchange stamps the two changes
+        // together, but their original capture times and sequence are distinct.
+        await archive.WriteOrderBookDeltasAsync([remove]);
+        await archive.WriteOrderBookDeltasAsync([add]);
+
+        async Task<OrderBook> Replay()
+        {
+            var book = new OrderBook(Sample.Btc, BookType.L2);
+            var rows = await archive.ReadByEventTimeAsync("book_deltas", Sample.Btc, null, add.EventTime, add.EventTime);
+            Assert.Equal(2, rows.Count);
+            foreach (var row in rows)
+            {
+                book.Apply(Assert.IsType<OrderBookDelta>(row));
+            }
+
+            return book;
+        }
+
+        var before = await Replay();
+        Assert.Equal(2, await archive.ConsolidateAsync("book_deltas", Sample.Btc.Value));
+        var after = await Replay();
+        Assert.Null(after.BestBidPrice);
+        Assert.Equal(after.BestBidPrice, before.BestBidPrice);
+        Assert.Equal(82UL, before.Sequence);
+    }
+
+    [Fact]
     public async Task A_batch_and_a_standalone_delta_retain_input_order_on_a_tie()
     {
         IObjectStore store = new MemoryObjectStore();
