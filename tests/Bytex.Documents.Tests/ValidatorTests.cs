@@ -122,6 +122,30 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void An_indicator_asking_for_bid_bars_wired_to_last_bars_is_refused()
+    {
+        // The priceType says which bars feed the indicator, but the run feeds it whatever its bars input carries
+        // and reads the close of each - so this document used to validate and then measure last prices while
+        // naming bid ones.
+        StrategyDocument doc = Sound();
+        StrategyDocument mismatched = doc with
+        {
+            Nodes = [doc.Nodes[0], doc.Nodes[1] with { Params = Json("""{ "period": 10, "priceType": "bid" }""") }, .. doc.Nodes.Skip(2)],
+        };
+
+        Finding finding = Block(mismatched, Codes.PriceTypeMismatch);
+        Assert.Equal("avg", finding.NodeId);
+
+        // The same node wired to bid bars is what it asked for, and a node that says nothing gets last bars.
+        StrategyDocument matched = mismatched with
+        {
+            CandleSeriesDefinitions = [new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute", PriceType = "bid", Source = "computed" }],
+        };
+        Assert.True(Check(matched).IsValid);
+        Assert.True(Check(Sound()).IsValid);
+    }
+
+    [Fact]
     public void A_document_from_a_newer_format_is_refused_by_version_and_not_by_its_contents()
     {
         Assert.Equal(Codes.SchemaVersion, Block(Sound() with { SchemaVersion = "3.0" }, Codes.SchemaVersion).Code);

@@ -140,6 +140,7 @@ public static class Codes
     public const string ShortOnSpot = "SHORT_ON_SPOT";
     public const string DataRangeInsufficient = "DATA_RANGE_INSUFFICIENT";
     public const string FeesInvalid = "FEES_INVALID";
+    public const string PriceTypeMismatch = "PRICE_TYPE_MISMATCH";
 }
 
 /// <summary>
@@ -838,9 +839,9 @@ public sealed class DocumentValidator
                 CheckContradiction(doc, n, incoming, nodes, f);
             }
 
-            if (d.Kind is NodeKind.Indicator or NodeKind.Level && d.Inputs.Any(i => i.Name == "bars" && i.Required))
+            if (d.Param("priceType") is not null)
             {
-                // Handled structurally by InputRequired; nothing more here.
+                CheckPriceType(doc, n, incoming, nodes, f);
             }
         }
 
@@ -851,6 +852,46 @@ public sealed class DocumentValidator
             {
                 f.Add(new Finding(FindingLevel.Warning, Codes.UnreachablePhase, $"Phase '{phase.Id}' has no transition leading into it.", Fix: "Add a transition, or remove the phase."));
             }
+        }
+    }
+
+    /// <summary>
+    /// An indicator's <c>priceType</c> says which bars feed it - the ones built from the best bid, say - but nothing
+    /// made the bars it is wired to be those bars. The indicator itself is updated with whatever series its bars
+    /// input carries and reads the close of each, so a node asking for bid bars and wired to last-price bars ran on
+    /// last prices and said nothing: the document meant one series and the run measured another.
+    /// </summary>
+    private void CheckPriceType(StrategyDocument doc, NodeDef node, Dictionary<string, List<(string Port, string From)>> incoming, Dictionary<string, NodeDef> nodes, List<Finding> f)
+    {
+        string? from = (incoming.GetValueOrDefault(node.Id) ?? new List<(string Port, string From)>())
+            .FirstOrDefault(i => i.Port == "bars").From;
+        if (from is null)
+        {
+            return;
+        }
+
+        (string fromNode, _) = EdgeDef.Split(from);
+        if (!nodes.TryGetValue(fromNode, out NodeDef? source) || source.Type != "data.bars" || doc.CandleSeriesDefinitions.Count == 0)
+        {
+            return;
+        }
+
+        NodeParams sourceParams = new(source.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
+        string reference = sourceParams.Str("candleSeries", doc.CandleSeriesDefinitions[0].Ref);
+        CandleSeriesRef? series = doc.CandleSeries(reference);
+        if (series is null)
+        {
+            return;
+        }
+
+        NodeParams p = new(node.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
+        string asked = p.Str("priceType", "last");
+        if (!string.Equals(asked, series.PriceType, StringComparison.OrdinalIgnoreCase))
+        {
+            f.Add(new Finding(FindingLevel.Block, Codes.PriceTypeMismatch,
+                $"Node '{node.Id}' asks for {asked} bars but is wired to '{reference}', which is built from {series.PriceType} prices, so it would run on {series.PriceType} bars and not the ones it names.",
+                node.Id, "bars",
+                Fix: $"Wire it to a {asked} bar type, or set its priceType to {series.PriceType}."));
         }
     }
 
