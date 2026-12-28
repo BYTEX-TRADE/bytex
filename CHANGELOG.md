@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the choppiness index (`ChoppinessIndex`, `CHOP` in the built-in factory).
+
 ## [1.0.1]
 
 ### Engine and SDK

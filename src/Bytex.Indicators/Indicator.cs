@@ -276,6 +276,36 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    // Natural logarithm to the precision of decimal; Math.Log would stop at the 16th digit.
+    internal static decimal Ln(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(value, 0m);
+
+        // Halve or double into [0.75, 1.5], where ln(value) = 2 * atanh((value - 1) / (value + 1)) converges quickly.
+        int halvings = 0;
+        for (; value > 1.5m; halvings++)
+        {
+            value /= 2m;
+        }
+
+        for (; value < 0.75m; halvings--)
+        {
+            value *= 2m;
+        }
+
+        decimal z = (value - 1m) / (value + 1m);
+        decimal square = z * z;
+        decimal sum = 0m;
+        int divisor = 1;
+        for (decimal power = z; power != 0m; power *= square, divisor += 2)
+        {
+            sum += power / divisor;
+        }
+
+        const decimal Ln2 = 0.6931471805599453094172321215m;
+        return 2m * sum + halvings * Ln2;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)
