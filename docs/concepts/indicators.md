@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%); triple EMA, first valid after triple warm-up plus one input, zero previous value reads 0 uninitialized |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |

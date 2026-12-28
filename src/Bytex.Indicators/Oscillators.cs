@@ -168,6 +168,51 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: one-period percentage change of a triple-smoothed EMA.
+/// Three EMAs of equal period are chained; the value compares consecutive
+/// third-stage outputs. The first valid value needs one input after the
+/// third EMA is seeded, i.e. it appears on the second input at the earliest
+/// for period 1 and after the triple warm-up in general. A zero previous
+/// third-stage value yields 0 and the indicator stays uninitialized.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    public const int DefaultPeriod = 15;
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previous;
+    private bool _hasPrevious;
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+    public decimal Value { get; private set; }
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        HasInputs = true;
+        decimal current = _ema3.Value;
+        IsInitialized = _hasPrevious && _previous != 0m;
+        Value = IsInitialized ? (current - _previous) / _previous * Scales.Percent : 0m;
+        _previous = current;
+        _hasPrevious = true;
+    }
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset(); _ema2.Reset(); _ema3.Reset();
+        _previous = 0m; _hasPrevious = false; Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
