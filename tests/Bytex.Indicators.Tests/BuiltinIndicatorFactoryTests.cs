@@ -16,7 +16,7 @@ public class BuiltinIndicatorFactoryTests
         string[] documented =
         [
             "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
-            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
+            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB", "TRIX",
         ];
 
         Assert.Equal(documented.Order(StringComparer.Ordinal), _factory.Names.Order(StringComparer.Ordinal));
@@ -44,6 +44,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("RSI", typeof(RelativeStrengthIndex), "RSI(14)")]
     [InlineData("MACD", typeof(MovingAverageConvergenceDivergence), "MACD(12,26,9)")]
     [InlineData("ROC", typeof(RateOfChange), "ROC(10)")]
+    [InlineData("TRIX", typeof(Trix), "TRIX(15)")]
     [InlineData("STOCH", typeof(Stochastics), "STOCH(14,3)")]
     [InlineData("OBV", typeof(OnBalanceVolume), "OBV")]
     [InlineData("ATR", typeof(AverageTrueRange), "ATR(14)")]
