@@ -190,6 +190,36 @@ public class OrderEmulationTests
         Assert.Empty(h.Client.Received<SubmitOrder>());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cross_market_emulated_stop_expires_on_the_clock_without_a_trigger_tick(bool restart)
+    {
+        ExecHarness h = new();
+        h.Engine.Start();
+        UnixNanos expiry = h.Clock.Timestamp + TimeSpan.FromMinutes(5);
+        var stop = StopMarketOrder.Create(Emulated("BTC-EXIT", OrderSide.Sell, timeInForce: TimeInForce.Gtd)
+            with { TriggerMarketKey = TestIds.EthUsdt }, Price.Parse("2500.00"), expireTime: expiry);
+        h.Submit(stop);
+        if (restart)
+        {
+            h.Engine.Stop();
+            h.Clock.CancelTimers();
+            h.Engine.Start();
+        }
+
+        h.Clock.AdvanceAndRun(expiry - TimeSpan.FromSeconds(1));
+        Traded(h, "49000.00");
+        Assert.True(stop.IsEmulated);
+        h.Clock.AdvanceAndRun(expiry);
+
+        Assert.Equal(OrderStatus.Expired, stop.Status);
+        Assert.Equal(expiry, Assert.Single(h.OrderEvents.Messages.OfType<OrderExpired>()).EventTime);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+        Assert.Empty(h.Cache.OrdersEmulated());
+        Assert.Empty(h.Client.Commands);
+    }
+
     [Fact]
     public void A_held_order_whose_own_time_runs_out_expires_here()
     {

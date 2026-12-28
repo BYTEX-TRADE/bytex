@@ -247,6 +247,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnStop()
     {
+        CancelHeldExpiries();
         foreach (IExecutionClient client in _clients.Values)
         {
             if (client.State is ComponentState.Running or ComponentState.Degraded)
@@ -268,6 +269,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ReconciliationFailures = 0;
         LastReconciliationError = null;
         LastReconciliationFailure = null;
+        CancelHeldExpiries();
         _emulated.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
@@ -277,6 +279,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     internal override void DisposeOwnedState()
     {
+        CancelHeldExpiries();
         foreach (string topic in EmulationTopics)
         {
             _bus.Unsubscribe(topic, OnPriceForEmulation);
@@ -612,14 +615,43 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         held.Add(order.ClientOrderId);
+        if (order.TimeInForce == TimeInForce.Gtd && order.ExpireTime is { } expiry && expiry > Clock.Timestamp)
+        {
+            // The trigger market can be silent for the entire lifetime of a locally held order.
+            Clock.SetTimeAlert(ExpiryTimer(order.ClientOrderId), expiry, _ =>
+            {
+                if (order.IsEmulated && held.Contains(order.ClientOrderId) && ReferenceEquals(_cache.Order(order.ClientOrderId), order))
+                {
+                    ExpireHeld(order, expiry);
+                }
+            });
+        }
     }
+
+    private static string ExpiryTimer(ClientOrderId id) => $"emulated-gtd:{id}";
+
+    private void CancelHeldExpiries()
+    {
+        foreach (var id in _emulated.Values.SelectMany(ids => ids))
+        {
+            Clock.CancelTimer(ExpiryTimer(id));
+        }
+    }
+
+    private void ExpireHeld(Order order, UnixNanos expiry) =>
+        Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+            order.VenueOrderId, order.AccountId, Guid.NewGuid(), expiry, Clock.Timestamp));
 
     private void NoLongerHeld(Order order)
     {
         MarketKey key = order.TriggerMarketKey ?? order.MarketKey;
-        if (_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
+        if (_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId))
         {
-            _emulated.Remove(key);
+            Clock.CancelTimer(ExpiryTimer(order.ClientOrderId));
+            if (held.Count == 0)
+            {
+                _emulated.Remove(key);
+            }
         }
     }
 
@@ -673,7 +705,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             if (order.ExpireTime is { } expiry && Clock.Timestamp >= expiry)
             {
                 Log.LogInformation("{ClientOrderId} expired here at {Expiry} without its trigger being reached", id, expiry);
-                Process(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+                ExpireHeld(order, expiry);
                 continue;
             }
 
