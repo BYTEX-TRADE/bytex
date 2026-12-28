@@ -270,6 +270,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             case "canceled":
                 GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
                 break;
+            // The venue writes this event in capitals and the other two in lower case.
+            case "TRIGGERED":
             case "triggered":
                 GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
                 break;
