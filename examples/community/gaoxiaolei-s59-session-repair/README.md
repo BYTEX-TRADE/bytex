@@ -1,8 +1,10 @@
 # Session repair
 
-Does waiting for three closes above the UTC open improve the first recovery after a sell-off? On Binance BTCUSDT spot, waiting reduced the 2024 loss by 210.50 USDT but increased the 2025 loss by 54.58 USDT. **Both years lost money after fees.** The more consistent benefit came from limiting position size.
+Does waiting for three closes above the UTC open improve the first recovery after a sell-off? On BTCUSDT, waiting skipped 41 losing trades. It saved 822.08 USDT on those dates but cost 974.88 USDT across the 1,185 dates when both rules traded. **Waiting lost an additional 152.80 USDT overall.** These are sums of net differences across independent calendar blocks, without compounding.
 
-![Month-end cumulative gross and net P&L for two separate BTCUSDT simulations](monthly.svg)
+[Attribution and skipped dates](EXPERIMENTS.md) · [Annual results](folds.csv) · [BTC, ETH and SOL](markets.csv)
+
+![Three closes vs one by year](attribution.svg)
 
 ## Rules
 
@@ -12,9 +14,27 @@ Does waiting for three closes above the UTC open improve the first recovery afte
 - At signal close P with free USDT B, round down `min(0.05 BTC, 0.05 × B / P, 5000 / P)` to 0.000001 BTC. Cash only, no shorts or leverage. A 0.6% stop implies up to 30 USDT of planned price risk at the sizing reference. Fees, fill prices, gaps and partial execution can raise losses above that figure.
 - Stop 0.6% below entry, target 1.2% above. Submit a time exit after 360 bars if still open. The 10% bar volume participation limit can delay completion.
 
-## Historical test
+## What held up?
 
-The rules and size limits were set before the historical runs. Use 2024 as the reference and 2025 as a chronological holdout. Each starts flat with 100,000 USDT. No fitting or parameter changes between years. This is a retrospective check. Both periods were also replayed on the previous engine during development.
+| BTC block | One close, net USDT | Three closes, net USDT | Rolling choice, net USDT |
+|---|---:|---:|---:|
+| 2022 | −966.48 | −1,073.82 | — |
+| 2023 | −526.58 | −609.51 | — |
+| 2024 | −1,227.56 | −1,017.06 | −971.88 |
+| 2025 | −1,273.48 | −1,328.06 | −1,059.30 |
+| 2026 Jan–Nov | −1,794.55 | −1,913.01 | −1,733.88 |
+
+All 60 combinations lost money after fees in each of 2022–25. Selecting by net P&L over the previous two years reduced losses versus the fixed three-close rule in each subsequent block. None of those selections earned a positive net return. Only the last block was kept outside the grid.
+
+![Monthly net and drawdown](history.svg)
+
+**Optional risk controls.** Refusing the first recovery when ATR(14) exceeded 0.15% of price reduced both loss and drawdown in 14 of 15 market-year comparisons. It also traded less. Against the expected result from keeping an equal number of original trades, it improved 10 of 15. Changing the stop to four ATR helped in only five comparisons versus the veto alone. BTC 2025 got worse with either change. The original stays the default so the choices can be checked side by side. [Experiments, risks, heatmap and full reproduction](EXPERIMENTS.md)
+
+## Original two-year controls
+
+![Gross and net P&L over the two original BTC blocks](monthly.svg)
+
+The original rules and size limits were set before these two historical runs. Use 2024 as the reference and 2025 as a chronological holdout. Each starts flat with 100,000 USDT. No fitting or parameter changes between years. This is a retrospective check. Both periods were also replayed on the previous engine during development.
 
 | Year | Round trips | Fills | Gross USDT | Fees USDT | Net USDT | Max drawdown USDT |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -45,7 +65,12 @@ dotnet run -c Release --no-build --project examples/Bytex.Examples -- write-samp
 dotnet run -c Release --no-build --project src/Bytex.Cli -- documents validate --document "$entry/strategy.json" --catalog ./session-catalog
 dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest.json" --output ./sample
 python3 "$entry/study.py" --boundary --out ./edge-check
-python3 "$entry/study.py" --cache ./archive-cache --out ./history
+# Optional variants on the same sample, each writes its JSON and report.
+python3 -B "$entry/research.py" --example veto --out ./veto
+python3 -B "$entry/research.py" --example atr --out ./atr
+python3 -B "$entry/test_research.py"
+# Original two-year study. See EXPERIMENTS.md for the extended run.
+python3 "$entry/study.py" --cache ../archive-cache --out ../history
 ```
 
 **Offline example.** The submitted `backtest.json` and raw `result.json` use the sample generator, seed 7, 50,000 starting price, 43,200 minutes from 2025-01-01 00:00 UTC. Compare `sample/session-repair/result.json` excluding `runStarted`, `runFinished` and `elapsedSeconds`. Two runs matched all other fields. There were 47 orders, 15 closed positions, 30 fills, fees of 128.03521983 USDT, an ending balance of 100,202.71461839 USDT and a maximum drawdown of 118.41147143 USDT. Forcing the high or low first gave identical fills. The generator has positive drift.
@@ -54,6 +79,6 @@ python3 "$entry/study.py" --cache ./archive-cache --out ./history
 
 **Historical replay.** The script fetches 24 [Binance public monthly archives](https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1m/) or reads cached ZIPs. It checks [SHA-256 hashes](archives.sha256), OHLC bounds and continuity across 1,052,640 minutes. It converts [millisecond and microsecond timestamps](https://github.com/binance/binance-public-data) to the exclusive close in milliseconds. The supplied SIM spot instrument sets a 0.01 price tick, 0.000001 quantity step, 0.000010 minimum and 0.1% maker/taker rates. These are simulation assumptions. No private API or real orders.
 
-Each year gets a separate catalog. An independent candle scan checks every buy timestamp. The script recomputes sizes, reconciles split fills, fees, cash and drawdown, then compares the CSV including fill digests and checks the month-end chart. Inspect `history/2025/base/session-repair/result.json` for the holdout report. All ten raw reports stay in the output directory.
+Each year gets a separate catalog. An independent candle scan checks every buy timestamp. The script recomputes sizes, reconciles split fills, fees, cash and drawdown, then compares the CSV including fill digests and checks the month-end chart. Inspect `../history/2025/base/session-repair/result.json` for the holdout report. All ten raw reports stay in the output directory.
 
-AI assistance was used to design, run, test and document the strategy.
+Codex assisted with strategy design, implementation, execution, testing and documentation.

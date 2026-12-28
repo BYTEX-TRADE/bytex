@@ -13,7 +13,7 @@ from decimal import Decimal as D, ROUND_DOWN
 from pathlib import Path
 
 ENTRY = Path(__file__).resolve().parent
-URL = "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1m/"
+URL = "https://data.binance.vision/data/spot/monthly/klines/{symbol}/1m/"
 MINUTE = 60_000
 DAY = 1440 * MINUTE
 CASES = ("base", "one-close", "fixed-size", "double-fee", "one-tick")
@@ -34,7 +34,7 @@ def download(cache, name, expected):
     if path.exists():
         data = path.read_bytes()
     else:
-        with urllib.request.urlopen(URL + name, timeout=120) as response:
+        with urllib.request.urlopen(URL.format(symbol=name.split("-")[0]) + name, timeout=120) as response:
             data = response.read()
     require(hashlib.sha256(data).hexdigest() == expected, f"Checksum mismatch: {name}")
     if not path.exists():
@@ -42,17 +42,25 @@ def download(cache, name, expected):
     return zipfile.ZipFile(io.BytesIO(data))
 
 
-def history(year, cache):
+def history(year, cache, asset="BTC"):
     manifest = {name: digest for digest, name in
                 (s.split() for s in (ENTRY / "archives.sha256").read_text().splitlines())}
     expected = timegm(date(year, 1, 1).timetuple()) * 1000
     scale = 1000 if year >= 2025 else 1
-    for month in range(1, 13):
-        name = f"BTCUSDT-1m-{year}-{month:02}.zip"
+    # Missing minutes invalidate the session. Never synthesize prices.
+    omitted = {timegm((2023, 3, 24, 0, 0, 0)) * 1000}
+    if asset == "SOL":
+        omitted.add(timegm((2023, 2, 14, 0, 0, 0)) * 1000)
+    for month in range(1, 12 if year == 2026 else 13):
+        name = f"{asset}USDT-1m-{year}-{month:02}.zip"
         with download(cache, name, manifest[name]) as archive:
             with archive.open(name[:-3] + "csv") as binary:
                 for row in csv.reader(io.TextIOWrapper(binary, encoding="ascii")):
                     start, end = int(row[0]), int(row[6])
+                    if start // scale // DAY * DAY in omitted:
+                        continue
+                    if expected in omitted:
+                        expected += DAY
                     require(start == expected * scale and end == start + MINUTE * scale - 1,
                             f"Missing, repeated or malformed candle at {expected} in {name}")
                     o, h, low, c, v = map(D, row[1:6])
@@ -60,7 +68,8 @@ def history(year, cache):
                     # Bytex 1.0.1 expects the exclusive right edge of a completed candle.
                     yield (end + 1) // scale, o, h, low, c, v
                     expected += MINUTE
-    require(expected == timegm(date(year + 1, 1, 1).timetuple()) * 1000, "Incomplete year")
+    end = date(2026, 12, 1) if year == 2026 else date(year + 1, 1, 1)
+    require(expected == timegm(end.timetuple()) * 1000, "Incomplete period")
 
 
 def fixture():

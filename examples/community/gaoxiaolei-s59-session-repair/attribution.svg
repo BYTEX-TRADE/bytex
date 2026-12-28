@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 639" font-family="sans-serif">
+<title>BTC  /  Three closes minus one, net USDT</title>
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<text x="25" y="34" font-size="21" fill="#213344" text-anchor="start">BTC  /  Three closes minus one, net USDT</text>
+<text x="25" y="60" font-size="14" fill="#486581" text-anchor="start">Positive means waiting helped. Both runs start flat each year. 2026 ends in November.</text>
+<text x="30" y="94" font-size="15" fill="#087660" text-anchor="start">Dates skipped by waiting</text>
+<text x="28" y="137" font-size="15" fill="#213344" text-anchor="start">2022</text>
+<rect x="515.00" y="120" width="100.89" height="20" rx="3" fill="#087660"/>
+<text x="622.8935231725524" y="135" font-size="14" fill="#087660" text-anchor="start">+108.60</text>
+<text x="28" y="240" font-size="15" fill="#213344" text-anchor="start">2023</text>
+<rect x="515.00" y="223" width="101.76" height="20" rx="3" fill="#087660"/>
+<text x="623.7607311760426" y="238" font-size="14" fill="#087660" text-anchor="start">+109.53</text>
+<text x="28" y="343" font-size="15" fill="#213344" text-anchor="start">2024</text>
+<rect x="515.00" y="326" width="172.11" height="20" rx="3" fill="#087660"/>
+<text x="694.1079375609972" y="341" font-size="14" fill="#087660" text-anchor="start">+185.25</text>
+<text x="28" y="446" font-size="15" fill="#213344" text-anchor="start">2025</text>
+<rect x="515.00" y="429" width="239.29" height="20" rx="3" fill="#087660"/>
+<text x="761.2863549604217" y="444" font-size="14" fill="#087660" text-anchor="start">+257.55</text>
+<text x="28" y="549" font-size="15" fill="#213344" text-anchor="start">2026</text>
+<rect x="515.00" y="532" width="149.72" height="20" rx="3" fill="#087660"/>
+<text x="671.7240288629758" y="547" font-size="14" fill="#087660" text-anchor="start">+161.15</text>
+<text x="336" y="94" font-size="15" fill="#9f4228" text-anchor="start">Dates traded by both rules</text>
+<rect x="314.38" y="149" width="200.62" height="20" rx="3" fill="#9f4228"/>
+<text x="307.3806321259468" y="164" font-size="14" fill="#9f4228" text-anchor="end">-215.93</text>
+<rect x="336.19" y="252" width="178.81" height="20" rx="3" fill="#9f4228"/>
+<text x="329.1908487037134" y="267" font-size="14" fill="#9f4228" text-anchor="end">-192.46</text>
+<rect x="515.00" y="355" width="23.47" height="20" rx="3" fill="#9f4228"/>
+<text x="545.4672270438648" y="370" font-size="14" fill="#9f4228" text-anchor="start">+25.26</text>
+<rect x="225.00" y="458" width="290.00" height="20" rx="3" fill="#9f4228"/>
+<text x="218.0" y="473" font-size="14" fill="#9f4228" text-anchor="end">-312.14</text>
+<rect x="255.23" y="561" width="259.77" height="20" rx="3" fill="#9f4228"/>
+<text x="248.22626572990777" y="576" font-size="14" fill="#9f4228" text-anchor="end">-279.60</text>
+<text x="642" y="94" font-size="15" fill="#264e86" text-anchor="start">Total change</text>
+<rect x="415.27" y="178" width="99.73" height="20" rx="3" fill="#264e86"/>
+<text x="408.2741552984991" y="193" font-size="14" fill="#264e86" text-anchor="end">-107.34</text>
+<rect x="437.95" y="281" width="77.05" height="20" rx="3" fill="#264e86"/>
+<text x="430.9515798797559" y="296" font-size="14" fill="#264e86" text-anchor="end">-82.93</text>
+<rect x="515.00" y="384" width="195.58" height="20" rx="3" fill="#264e86"/>
+<text x="717.575164604862" y="399" font-size="14" fill="#264e86" text-anchor="start">+210.51</text>
+<rect x="464.29" y="487" width="50.71" height="20" rx="3" fill="#264e86"/>
+<text x="457.2863549604218" y="502" font-size="14" fill="#264e86" text-anchor="end">-54.59</text>
+<rect x="404.95" y="590" width="110.05" height="20" rx="3" fill="#264e86"/>
+<text x="397.95029459288355" y="605" font-size="14" fill="#264e86" text-anchor="end">-118.45</text>
+<path d="M515 110v509" stroke="#9fb3c8"/>
+</svg>
