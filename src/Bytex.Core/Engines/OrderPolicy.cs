@@ -801,10 +801,41 @@ public sealed class OrderPolicy : Component
     /// What an order is worth, or null when nothing prices it. A quote-quantity order already names its notional; any
     /// other has to be costed at a reference price.
     /// </summary>
-    private Money? Notional(Instrument instrument, Order order) =>
-        order.IsQuoteQuantity ? new Money(order.Quantity.Value, instrument.QuoteCurrency)
-        : ReferencePrice(order) is { } reference ? instrument.NotionalValue(order.Quantity, reference)
+    private Money? Notional(Instrument instrument, Order order) => Notional(instrument, order, order.Quantity);
+
+    private Money? Notional(Instrument instrument, Order order, Quantity quantity) =>
+        order.IsQuoteQuantity ? new Money(quantity.Value, instrument.QuoteCurrency)
+        : ReferencePrice(order) is { } reference ? instrument.NotionalValue(quantity, reference)
         : null;
+
+    /// <summary>
+    /// What the orders already working at the venue would add if they all filled, in one currency. A working order
+    /// is not in the portfolio yet - nothing has filled - so counting positions alone let separate orders walk past
+    /// the exposure limit one at a time, each judged as if the ones before it were not there. The unfilled remainder
+    /// is what counts: the filled part of a part-filled order is already in the position it opened. An order that
+    /// only reduces is left out, as it is everywhere else here, and so is the order being judged, which the caller
+    /// adds itself.
+    /// </summary>
+    private decimal WorkingExposure(Venue venue, Currency currency, Order judged)
+    {
+        decimal total = 0m;
+        foreach (Order working in _cache.OrdersOpen(venue))
+        {
+            if (working.ClientOrderId == judged.ClientOrderId || working.IsReduceOnly || WouldReduce(working))
+            {
+                continue;
+            }
+
+            if (_cache.Instrument(working.MarketKey) is { } instrument
+                && Notional(instrument, working, working.LeavesQuantity) is { } notional
+                && notional.Currency.Equals(currency))
+            {
+                total += notional.Amount;
+            }
+        }
+
+        return total;
+    }
 
     /// <summary>What the open-loss watch listens to: everything that changes what an open position is worth.</summary>
     private static readonly string[] WatchedTopics = [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices];
@@ -986,6 +1017,7 @@ public sealed class OrderPolicy : Component
             if (exposureLimit.In(currency, mark.Equity(currency)) is { } allowed)
             {
                 decimal carried = Amount(_portfolio.NetExposures(venue), currency)
+                    + WorkingExposure(venue, currency, order)
                     + (pending?.Exposure(currency) ?? 0m)
                     + (Notional(instrument, order) is { } notional && notional.Currency.Equals(currency) ? notional.Amount : 0m);
                 if (carried > allowed.Amount)

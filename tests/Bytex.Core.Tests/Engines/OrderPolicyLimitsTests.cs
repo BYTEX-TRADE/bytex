@@ -192,6 +192,33 @@ public class OrderPolicyLimitsTests
     }
 
     [Fact]
+    public void Exposure_counts_orders_already_working_at_the_venue()
+    {
+        // A working order is exposure the account is already carrying: it has not filled yet, so the portfolio does
+        // not show it, but the venue will fill it. Counting only positions let two separate 600 orders walk past a
+        // 1,000 limit one at a time, which is the same walk the list check exists to stop.
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Thousand) } });
+        h.AddAccepted(TestOrders.Limit("O-WORKING", TestIds.BtcUsdt, OrderSide.Buy, "0.012", "50000.00"));
+
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.012", "50000.00"));
+
+        AssertDenied(h, "EXPOSURE_LIMIT");
+        Assert.Equal(1, h.Engine.ExposureLimitDeniedCount);
+    }
+
+    [Fact]
+    public void A_working_order_that_fits_beside_the_new_one_does_not_block_it()
+    {
+        RiskHarness h = Harness(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Thousand) } });
+        h.AddAccepted(TestOrders.Limit("O-WORKING", TestIds.BtcUsdt, OrderSide.Buy, "0.012", "50000.00"));
+
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.006", "50000.00"));
+
+        Assert.Single(h.Forwarded);
+        Assert.Empty(h.Denied);
+    }
+
+    [Fact]
     public void A_list_cannot_walk_past_the_exposure_limit_one_order_at_a_time()
     {
         // Three orders of 400 each: any one of them fits under the limit of 1,000, and the three of them do not.
