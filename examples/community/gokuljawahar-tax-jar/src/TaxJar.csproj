@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TaxJar</RootNamespace>
+    <AssemblyName>TaxJar</AssemblyName>
+  </PropertyGroup>
+
+  <!-- The host supplies the engine, so the plugin folder holds TaxJar.dll and nothing else. -->
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj" Private="false" />
+    <ProjectReference Include="../../../../src/Bytex.Indicators/Bytex.Indicators.csproj" Private="false" />
+  </ItemGroup>
+
+</Project>

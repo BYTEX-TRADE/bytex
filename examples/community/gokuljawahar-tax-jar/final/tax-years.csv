@@ -1,0 +1,49 @@
+account,version,tax_year_start,profit_before_tax_usdt,tax_usdt
+BTC and ETH,"tax jar",2023,-213.86,42.55
+BTC and ETH,"tax jar",2024,-566.97,113.41
+BTC and ETH,"tax jar",2025,924.58,961.66
+BTC and ETH,"tax jar",2026,57.75,78.24
+BTC and ETH,"trend",2023,1605.39,705.71
+BTC and ETH,"trend",2024,-728.48,846.37
+BTC and ETH,"trend",2025,460.06,1015.45
+BTC and ETH,"trend",2026,321.25,505.23
+BTC and ETH,"trend, no tax at all",2023,1605.39,0.00
+BTC and ETH,"trend, no tax at all",2024,-778.12,0.00
+BTC and ETH,"trend, no tax at all",2025,534.18,0.00
+BTC and ETH,"trend, no tax at all",2026,416.20,0.00
+BTC and ETH,"hold",2023,0.00,0.00
+BTC and ETH,"hold",2024,0.00,0.00
+BTC and ETH,"hold",2025,0.00,0.00
+BTC and ETH,"hold",2026,239.08,295.97
+BTC alone,"tax jar",2023,949.58,339.60
+BTC alone,"tax jar",2024,9.72,19.76
+BTC alone,"tax jar",2025,154.72,161.40
+BTC alone,"tax jar",2026,50.81,52.01
+BTC alone,"trend",2023,949.58,339.60
+BTC alone,"trend",2024,-588.52,453.02
+BTC alone,"trend",2025,-479.80,210.59
+BTC alone,"trend",2026,47.21,217.36
+BTC alone,"trend, no tax at all",2023,949.58,0.00
+BTC alone,"trend, no tax at all",2024,-609.31,0.00
+BTC alone,"trend, no tax at all",2025,-518.49,0.00
+BTC alone,"trend, no tax at all",2026,52.22,0.00
+BTC alone,"hold",2023,0.00,0.00
+BTC alone,"hold",2024,0.00,0.00
+BTC alone,"hold",2025,0.00,0.00
+BTC alone,"hold",2026,948.63,295.97
+ETH alone,"tax jar",2023,-165.59,42.02
+ETH alone,"tax jar",2024,-125.75,92.76
+ETH alone,"tax jar",2025,1066.10,805.31
+ETH alone,"tax jar",2026,-55.60,37.99
+ETH alone,"trend",2023,701.40,377.17
+ETH alone,"trend",2024,-61.37,391.52
+ETH alone,"trend",2025,1057.26,845.85
+ETH alone,"trend",2026,370.98,348.27
+ETH alone,"trend, no tax at all",2023,701.40,0.00
+ETH alone,"trend, no tax at all",2024,-62.74,0.00
+ETH alone,"trend, no tax at all",2025,1139.45,0.00
+ETH alone,"trend, no tax at all",2026,433.36,0.00
+ETH alone,"hold",2023,0.00,0.00
+ETH alone,"hold",2024,0.00,0.00
+ETH alone,"hold",2025,0.00,0.00
+ETH alone,"hold",2026,-710.59,0.00

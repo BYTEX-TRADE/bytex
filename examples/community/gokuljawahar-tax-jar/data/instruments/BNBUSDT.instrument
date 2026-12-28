@@ -1,0 +1,17 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/BNBUSDT",
+  "rawSymbol": "BNBUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "BNB",
+  "pricePrecision": 4,
+  "sizePrecision": 4,
+  "priceIncrement": "0.0001",
+  "sizeIncrement": "0.0001",
+  "makerFee": 0.0012,
+  "takerFee": 0.0012,
+  "eventTime": 0,
+  "createdTime": 0
+}

@@ -1,0 +1,17 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/XRPUSDT",
+  "rawSymbol": "XRPUSDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "XRP",
+  "pricePrecision": 5,
+  "sizePrecision": 2,
+  "priceIncrement": "0.00001",
+  "sizeIncrement": "0.01",
+  "makerFee": 0.0012,
+  "takerFee": 0.0012,
+  "eventTime": 0,
+  "createdTime": 0
+}

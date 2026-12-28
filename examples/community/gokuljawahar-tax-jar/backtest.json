@@ -1,0 +1,62 @@
+{
+  "engine": {
+    "runId": "tax-jar-2024-2026",
+    "tradingRuntime": {
+      "moduleHostId": "TAXJAR-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./tax-jar-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./tax-jar-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "TaxJar.TaxJarStrategy",
+      "payload": {
+        "strategyId": "TaxJar-001",
+        "candleSeries": [
+          "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+        ],
+        "emaPeriod": 200,
+        "maxCoinShare": 0.25,
+        "tax": {
+          "rate": 0.312,
+          "lossesReduceTax": false,
+          "yearStartMonth": 4,
+          "yearStartDay": 1,
+          "utcOffsetMinutes": 330
+        },
+        "tradeFrom": "2024-01-01T00:00:00Z",
+        "sellEverythingAt": "2026-12-01T00:00:00Z"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
