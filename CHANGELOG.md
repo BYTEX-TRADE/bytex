@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Add Kaufman's Adaptive Moving Average (KAMA) to `Bytex.Indicators` and the
+  built-in indicator factory.
+
 ## [1.0.1]
 
 ### Engine and SDK

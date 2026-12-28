@@ -38,6 +38,7 @@ internal static class Check
         Ichimoku ichimoku => [ichimoku.ConversionLine, ichimoku.BaseLine, ichimoku.SpanAAhead, ichimoku.SpanBAhead, ichimoku.CloudTop, ichimoku.CloudBottom, ichimoku.ChikouReference],
         Supertrend supertrend => [supertrend.Value, supertrend.Direction, supertrend.Upper, supertrend.Lower],
         ParabolicSar psar => [psar.Value, psar.Direction],
+        KaufmanAdaptiveMovingAverage kama => [kama.Value],
         CommodityChannelIndex cci => [cci.Value],
         MoneyFlowIndex mfi => [mfi.Value],
         ChandeMomentumOscillator cmo => [cmo.Value],

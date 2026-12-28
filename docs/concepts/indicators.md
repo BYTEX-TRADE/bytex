@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period, fast, slow)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -99,6 +100,16 @@ do and may withdraw, and the side with more of it is not the side that wins.
 bars, and a document has no book input; the other seven are all available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
+
+### KAMA: seed and warm-up
+
+KAMA seeds its recursive average with the arithmetic mean of the first
+`period` prices. The seed is internal: `Value` stays 0 until observation
+`period + 1`, when the first adaptive value is published and `IsInitialized`
+becomes true. When the summed absolute changes over the window are zero, the
+efficiency ratio is 0. `Reset()` returns the indicator to its fresh state.
+`fastPeriod` must be less than `slowPeriod`; defaults are `period=10`,
+`fast=2`, and `slow=30`.
 
 ## Using them in a strategy
 
