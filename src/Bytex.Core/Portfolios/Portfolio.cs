@@ -105,6 +105,12 @@ public sealed class Portfolio : Component, IPortfolio
 
         foreach (Order order in _cache.OrdersOpen(venue))
         {
+            // Reduce-only exits draw on the existing position and require no independent cash hold.
+            if (order.IsReduceOnly)
+            {
+                continue;
+            }
+
             Instrument? instrument = _cache.Instrument(order.MarketKey);
             if (instrument is null)
             {

@@ -12,6 +12,8 @@ using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Timing;
+using Bytex.Core.Trading;
 
 namespace Bytex.Core.Tests.Portfolios;
 
@@ -130,6 +132,24 @@ public class PortfolioTests
         f.OpenOrder(TestOrders.Market("O-S", TestIds.BtcUsdt, OrderSide.Sell, "2.000"));
         f.OpenOrder(TestOrders.Market("O-B", TestIds.EthUsdt, OrderSide.Buy, "1.000"));
         Assert.Equal(Money.Parse("2 BTC"), Assert.Single(f.Portfolio.BalancesLocked(TestIds.Binance)).Value);
+    }
+
+    [Fact]
+    public void Spot_bracket_exits_do_not_create_cash_holds_alongside_an_independent_sale()
+    {
+        Fixture f = new();
+        OrderFactory factory = new(TestIds.ModuleHost, TestIds.Strategy, new TestClock(TestOrders.T0));
+        OrderList bracket = factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("49000.00"), Price.Parse("52000.00"));
+        Order entry = f.OpenOrder(bracket.First);
+        entry.Apply(TestEvents.Filled(entry, "T-1", "1.000", "50000.00"));
+        f.Cache.UpdateOrder(entry);
+        f.OpenOrder(bracket.Orders[1]);
+        f.OpenOrder(bracket.Orders[2]);
+        f.OpenOrder(TestOrders.Limit("SELL", TestIds.BtcUsdt, OrderSide.Sell, "0.250", "55000.00"));
+        f.Portfolio.UpdateAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.BTC, 1.25m, 0.25m)));
+
+        Assert.Equal(Money.Parse("0.25 BTC"), Assert.Single(f.Portfolio.BalancesLocked(TestIds.Binance)).Value);
     }
 
     [Fact]
