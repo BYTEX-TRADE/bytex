@@ -187,6 +187,83 @@ public sealed class HullMovingAverage : MovingAverage
 }
 
 /// <summary>
+/// Kaufman's adaptive moving average. The smoothing constant follows the efficiency ratio —
+/// net price change over the lookback divided by the sum of absolute changes — interpolated
+/// between the slow and fast EMA constants and squared, so the average tracks a clean trend
+/// closely and barely moves in chop. Seeded with the mean of the first window; the first
+/// adaptive update is the next input. A zero-length price path has efficiency 0, which still
+/// applies the squared slow constant rather than freezing the average.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    /// <summary>The lookback this indicator is conventionally used with.</summary>
+    public new const int DefaultPeriod = 10;
+
+    /// <summary>The fast EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The slow EMA period this indicator is conventionally used with.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _window;
+    private readonly decimal _fastConstant;
+    private readonly decimal _slowConstant;
+
+    public KaufmanAdaptiveMovingAverage(int period = DefaultPeriod, int fastPeriod = DefaultFastPeriod, int slowPeriod = DefaultSlowPeriod, PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastConstant = 2m / (fastPeriod + 1m);
+        _slowConstant = 2m / (slowPeriod + 1m);
+        // One extra slot: efficiency compares the latest price with the one a full lookback ago.
+        _window = new RollingWindow(period + 1);
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    /// <summary>Efficiency ratio of the most recent adaptive update, 0–1; 0 before the first one.</summary>
+    public decimal EfficiencyRatio { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _window.Add(value);
+        HasInputs = true;
+        Count++;
+
+        if (Count <= Period)
+        {
+            // Seed: the mean of the first window, published as it fills.
+            Value = _window.Average;
+            IsInitialized = Count == Period;
+            return;
+        }
+
+        decimal volatility = 0m;
+        for (int i = 1; i < _window.Count; i++)
+        {
+            volatility += Math.Abs(_window[i] - _window[i - 1]);
+        }
+
+        EfficiencyRatio = volatility == 0m ? 0m : Math.Abs(value - _window.Oldest) / volatility;
+        decimal interpolated = EfficiencyRatio * (_fastConstant - _slowConstant) + _slowConstant;
+        Value += interpolated * interpolated * (value - Value);
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _window.Clear();
+        EfficiencyRatio = 0m;
+    }
+}
+
+/// <summary>
 /// Volume-weighted average price, reset at the start of each day (UTC).
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
