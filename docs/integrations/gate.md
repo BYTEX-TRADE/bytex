@@ -68,6 +68,24 @@ Requests are signed with five lines joined by newlines: the method, the path
 SHA-512 of the body, and the timestamp **in seconds**. The body's hash is the
 hash of the empty string when there is no body, not an empty field.
 
+Use the sandbox execution client with the Gate data client for paper trading:
+`examples/configs/sandbox-gate-ema-cross.json` is that node, on spot BTC_USDT.
+It reads public market data and fills orders locally, so it needs no key. The
+strategy it names is in the examples project, so build that first and point
+`--plugins` at it:
+
+```sh
+dotnet build examples/Bytex.Examples --configuration Release
+mkdir -p plugins
+cp examples/Bytex.Examples/bin/Release/net10.0/Bytex.Examples.dll plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run \
+  --config examples/configs/sandbox-gate-ema-cross.json --display-prices
+```
+
+A working node reports a rising `data` count in its heartbeat every minute.
+`--display-prices` adds Gate's best bid and ask to the control channel, and the
+sandbox then matches orders on those quotes as well as on candles.
+
 ## Hosts
 
 | Market | REST | WebSocket |
