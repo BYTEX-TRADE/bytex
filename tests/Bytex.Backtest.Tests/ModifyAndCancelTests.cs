@@ -116,6 +116,35 @@ public sealed class ModifyAndCancelTests
         Assert.Equal(sim.Px(98.00m), order.TriggerPrice);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Sell, 90, 95, 94)]
+    [InlineData(OrderSide.Buy, 110, 105, 106)]
+    public void A_trailing_stop_honors_the_tighter_trigger_submitted_from_its_amendment_callback(
+        OrderSide side, int first, int tighter, int execution)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        TrailingStopMarketOrder? order = null;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", e =>
+        {
+            if (order is not null && e is OrderUpdated update && update.ClientOrderId == order.ClientOrderId &&
+                update.TriggerPrice == sim.Px(first))
+            {
+                sim.Strategy.Modify(order, triggerPrice: sim.Px(tighter));
+            }
+        });
+
+        sim.Quote(1000, 100m, 100.10m)
+            .At(1500, s => order = s.Submit(s.Orders.TrailingStopMarket(sim.Id, side, sim.Qty(1m), 20m)))
+            .At(1600, s => s.Modify(order!, triggerPrice: sim.Px(first)))
+            .Quote(2000, side == OrderSide.Sell ? execution : execution - 0.10m,
+                side == OrderSide.Buy ? execution : execution + 0.10m)
+            .Run();
+
+        Assert.Equal(sim.Px(tighter), order!.TriggerPrice);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(sim.Px(execution), sim.SingleFill(order).LastPx);
+    }
+
     [Fact]
     public void Post_only_order_cannot_be_modified_into_a_crossing_price()
     {
