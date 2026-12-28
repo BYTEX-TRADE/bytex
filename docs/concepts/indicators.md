@@ -15,6 +15,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period, fast, slow)` | `Value`, `EfficiencyRatio` 0–1 |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
@@ -40,6 +41,15 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### KAMA: seed and the flat path
+
+KAMA is seeded with the mean of the first `period` inputs, and `IsInitialized`
+turns true on that seed; the first adaptive update is the next input, when an
+efficiency ratio over the full lookback exists. On a flat price path the
+efficiency ratio is 0, which does not freeze the average — the squared slow
+constant still applies, so KAMA keeps creeping toward the price at the slow
+rate. `EfficiencyRatio` exposes the ratio behind the most recent update.
 
 ### Ichimoku: which cloud
 
