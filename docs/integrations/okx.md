@@ -80,6 +80,21 @@ A family declares one socket base, so the demo socket address has nowhere to liv
 declaration: it is reached by setting `baseUrlWs` on the client configuration. That is a
 gap in the declaration rather than in this venue, and it is recorded as one.
 
+### Paper trading on live prices
+
+Use the sandbox execution client with the OKX data client:
+`examples/configs/sandbox-okx-ema-cross.json` runs the EMA crossover example on live `BTC-USDT` spot prices with
+simulated fills. It reads public data only, so none of the three key parts is needed.
+
+```bash
+dotnet build examples/Bytex.Examples
+mkdir -p plugins && cp examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll plugins/
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json
+```
+
+The slow average needs 13 one-minute candles, so no order can appear in the first 13 minutes. Add
+`--duration 00:45:00` to stop by itself.
+
 ## Candles
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close before
