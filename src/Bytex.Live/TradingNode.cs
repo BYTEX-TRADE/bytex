@@ -989,8 +989,8 @@ public sealed class TradingNode : IAsyncDisposable
         }
     }
 
-    // Saved state goes into the cache first, which is where an runtimeModule reads it from, and only then is the runtimeModule told to
-    // load it: a strategy that saved nothing, or whose state cannot be read, simply starts fresh.
+    // Stage the checkpoint in the cache. TradingRuntime.Start calls ModuleHost.LoadState
+    // before starting strategies, so invoking Load here as well would replay each checkpoint twice.
     private void RestoreSavedState()
     {
         RestoreClock();
@@ -1004,8 +1004,7 @@ public sealed class TradingNode : IAsyncDisposable
             try
             {
                 _tradingRuntime.Cache.SaveRuntimeModuleState(runtimeModule.RuntimeModuleId, state);
-                runtimeModule.Load();
-                _log.LogInformation("Restored the saved state of {RuntimeModuleId}", runtimeModule.RuntimeModuleId);
+                _log.LogInformation("Staged the saved state of {RuntimeModuleId}", runtimeModule.RuntimeModuleId);
             }
             catch (Exception e) when (e is InvalidOperationException or NotSupportedException or JsonException or FormatException)
             {
