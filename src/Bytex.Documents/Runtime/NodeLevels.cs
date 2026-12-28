@@ -343,19 +343,20 @@ public sealed class TrackedOrder
             return;
         }
 
-        if (IsWorking)
+        // Reconciliation can advance a partially filled order while the strategy is offline.
+        // A final live fill may also stop the tracker before its first refresh after restart.
+        if ((IsWorking || PendingFilled) && services.Cache.Order(id) is { } order)
         {
-            Order? order = services.Cache.Order(id);
-            if (order is not null && order.IsClosed)
+            if (!IsWorked && FilledQuantity < order.FilledQuantity.Value)
             {
-                if (!IsWorked && order.Status == OrderStatus.Filled && FilledQuantity < order.FilledQuantity.Value)
-                {
-                    PendingFilled = true;
-                    FillPrice = order.AvgPx;
-                    FilledQuantity = order.FilledQuantity.Value;
-                    FilledValue = (FillPrice ?? 0m) * FilledQuantity;
-                }
+                PendingFilled |= order.Status == OrderStatus.Filled;
+                FillPrice = order.AvgPx;
+                FilledQuantity = order.FilledQuantity.Value;
+                FilledValue = (FillPrice ?? 0m) * FilledQuantity;
+            }
 
+            if (order.IsClosed)
+            {
                 IsWorking = false;
             }
         }

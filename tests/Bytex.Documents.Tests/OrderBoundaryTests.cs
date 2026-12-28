@@ -87,6 +87,36 @@ public class OrderBoundaryTests
         Assert.Equal(false, v["working"]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Reconciled_partial_fill_contributes_to_the_restored_order_average(bool frameBeforeFinalFill)
+    {
+        using NodeHarness h = new();
+        var settings = new { orderType = "limit" };
+        var original = h.Create("act.order", settings);
+        h.Eval(original, 1, new() { ["trigger"] = true, ["quantity"] = 4m, ["price"] = 105m });
+        Order order = Assert.Single(h.Orders);
+        h.Execute(original, order, 1m, 100m);
+        Assert.Equal(100m, h.Eval(original, 2)["fillPrice"]);
+
+        // Startup reconciliation advances the cached order before the restored strategy receives events.
+        var restored = h.Restart(original, "act.order", settings);
+        h.Execute(original, order, 1m, 101m);
+        if (frameBeforeFinalFill)
+        {
+            var live = h.Eval(restored, 3);
+            Assert.Equal(true, live["working"]);
+            Assert.Equal(100.5m, live["fillPrice"]);
+        }
+
+        h.Execute(restored, order, 2m, 104m);
+        var done = h.Eval(restored, 4);
+        Assert.Equal(102.25m, done["fillPrice"]);
+        Assert.Equal(false, done["working"]);
+        Assert.Equal(false, h.Eval(restored, 5)["filled"]);
+    }
+
     [Fact]
     public void Average_price_uses_all_partial_executions_across_restart()
     {
