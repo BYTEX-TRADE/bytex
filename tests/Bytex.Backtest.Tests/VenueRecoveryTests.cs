@@ -1,9 +1,11 @@
+using System.Text.Json;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
 
 namespace Bytex.Backtest.Tests;
 
@@ -66,6 +68,37 @@ public sealed class VenueRecoveryTests
 
         Assert.Equal(3m, first!.LeavesQuantity.Value);
         Assert.Equal(300.6m, sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(10, 1)]
+    public void A_bar_participation_order_can_resume_from_the_venues_own_checkpoint(decimal volume, decimal filled)
+    {
+        using SimHarness original = SimHarness.Perp();
+        Order? live = null;
+        original.Bar(60_000, 100m, 100m, 100m, 100m, volume)
+            .At(61_000, s => live = s.Submit(s.Orders.Market(original.Id, OrderSide.Buy, original.Qty(2m))));
+        original.Engine.Run(end: Scripted.Ms(62_000), streaming: true);
+        Assert.Equal(filled, live!.FilledQuantity.Value);
+        Assert.True(live.IsOpen);
+
+        var json = JsonSerializer.Serialize(original.Exchange.CaptureDurableState(), BytexJson.Options);
+        var snapshot = JsonSerializer.Deserialize<SimulatedVenueSnapshot>(json, BytexJson.Strict)!;
+        using SimHarness resumed = SimHarness.Perp();
+        Order restored = Assert.Single(resumed.Exchange.RestoreDurableState(snapshot));
+        if (filled > 0m)
+        {
+            resumed.Engine.Cache.AddPosition(new(resumed.Instrument, resumed.SingleFill(restored)));
+        }
+        resumed.Engine.Cache.AddOrder(restored, restored.PositionId);
+
+        original.Bar(120_000, 102m, 102m, 102m, 102m, 20m).Run();
+        resumed.Bar(120_000, 102m, 102m, 102m, 102m, 20m).Run();
+        Assert.Equal(2m - filled, Assert.Single(resumed.Events.OfType<OrderFilled>()).LastQty.Value);
+        Assert.Equal(OrderStatus.Filled, restored.Status);
+        Assert.Equal(live.TradeIds, restored.TradeIds);
+        Assert.Equal(original.Balance(Currencies.USDT), resumed.Balance(Currencies.USDT));
     }
 
     [Fact]
