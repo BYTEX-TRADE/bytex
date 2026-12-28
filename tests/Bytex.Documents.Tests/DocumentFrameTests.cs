@@ -80,6 +80,27 @@ public class DocumentFrameTests
         Assert.Equal(5, result.Fills.Count);
     }
 
+    [Theory]
+    [InlineData("bullish", 104, 100, 99, 105)]
+    [InlineData("bearish", 100, 104, 105, 99)]
+    public void An_engulfing_entry_spanning_a_checkpoint_matches_continuous_execution(
+        string direction, decimal firstOpen, decimal firstClose, decimal secondOpen, decimal secondClose)
+    {
+        using NodeHarness h = new();
+        var document = Document([Node("pattern", "cond.pattern.engulfing", new { direction })],
+            [Wire("bars:bars", "pattern:bars"), Wire("pattern:out", "buy:trigger")]);
+        var first = h.Candle(1, firstClose, open: firstOpen);
+        var second = h.Candle(2, secondClose, open: secondOpen);
+        var reference = Assert.Single(Run(document, [first, second]).Result.Fills);
+
+        var prefix = Run(document, [first]);
+        Assert.Empty(prefix.Result.Fills);
+        var resumed = Run(document, [second], saved: prefix.Strategy.Save());
+        var fill = Assert.Single(resumed.Result.Fills);
+        Assert.Equal(reference.LastPx, fill.LastPx);
+        Assert.Equal(reference.LastQty, fill.LastQty);
+    }
+
     [Fact]
     public void A_sustained_condition_has_only_one_edge()
     {

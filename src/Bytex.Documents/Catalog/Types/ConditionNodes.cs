@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Serialization;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Catalog.Types;
@@ -412,10 +413,19 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class EngulfingNode : NodeBase, IBarObserver
+    private sealed class EngulfingNode : NodeBase, IBarObserver, IStatefulNode
     {
         private Bar? _previous;
         private Bar? _current;
+
+        JsonElement IStatefulNode.SaveState() =>
+            JsonSerializer.SerializeToElement(new { previous = _previous, current = _current }, BytexJson.Options);
+
+        void IStatefulNode.LoadState(JsonElement state)
+        {
+            _previous = state.TryGetProperty("previous", out var previous) ? previous.Deserialize<Bar>(BytexJson.Options) : null;
+            _current = state.TryGetProperty("current", out var current) ? current.Deserialize<Bar>(BytexJson.Options) : null;
+        }
 
         public EngulfingNode(NodeBuildContext ctx)
             : base(ctx)
@@ -424,6 +434,12 @@ internal static class ConditionNodes
 
         public void OnBar(Bar bar)
         {
+            // Warm-up can include candles already represented by the restored pair.
+            if (_current is { } last && bar.CandleSeries.Spec.IsTimeAggregated && bar.EventTime <= last.EventTime)
+            {
+                return;
+            }
+
             _previous = _current;
             _current = bar;
         }
