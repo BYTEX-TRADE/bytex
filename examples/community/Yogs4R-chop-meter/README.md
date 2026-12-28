@@ -95,7 +95,7 @@ A separate check on Bitstamp data from 2019-10 through 2023, done during early r
 ## Data, fees and fills
 
 - **Source:** monthly 1-hour files from `data.binance.vision`. `prepare_data.py` checks each zip against Binance's checksum and `checksums.txt`, and stamps each candle at its close. No market data is included here. Binance publishes it under CC BY-NC-SA 4.0, with its own additional terms.
-- **Fees:** 0.1% maker and taker, from `btcusdt.json`.
+- **Fees:** 0.1% maker and taker, from `btcusdt.instrument`.
 - **Fills:** a market order fills halfway between the close and the candle's worst price (high for a buy, low for a sell). One order may take at most 10% of a candle's volume; no order reached that limit.
 - **Python check:** `verify_meter.py` recounts every entry signal without the Engine. All 407 final and 405 development signals match. Its random gates and three-loss gate use a simplified trade model, so its drawdowns differ from the Engine's.
 
@@ -111,7 +111,7 @@ dotnet build
 bytex() { dotnet run --no-build --project src/Bytex.Cli -- "$@"; }
 
 python3 $S/prepare_data.py 2023-12 2026-11 --dir $D/zips --out $D/final.csv
-bytex catalog add-instrument --path $D/catalog --file $S/btcusdt.json
+bytex catalog add-instrument --path $D/catalog --file $S/btcusdt.instrument
 bytex catalog import-csv --path $D/catalog --file $D/final.csv --kind bars \
   --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series $SERIES --timestamp-format unix_ms
 bytex documents validate --document $S/strategy.json --catalog $D/catalog
