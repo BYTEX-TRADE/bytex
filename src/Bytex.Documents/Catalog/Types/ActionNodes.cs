@@ -1294,7 +1294,9 @@ internal static class ActionNodes
             ctx.Set("submitted", _pendingSubmitted);
             ctx.Set("filledCount", (decimal)_filled);
             ctx.Set("working", _orders.Any(o => o.IsWorking));
-            PositionId? pid = _orders.Select(o => o.PositionId).FirstOrDefault(p => p is not null);
+            // A later rung can open a new position after an earlier one took profit.
+            PositionId? pid = _orders.FirstOrDefault(o => o.PositionId is { } p && Services.Cache.Position(p) is { IsOpen: true })?.PositionId
+                ?? _orders.FirstOrDefault(o => o.PositionId is not null)?.PositionId;
             if (pid is { } id)
             {
                 ctx.Set("position", id);

@@ -108,6 +108,31 @@ public sealed class DocumentProtectionTests
         """;
 
     [Fact]
+    public void Later_ladder_fill_after_take_profit_gets_its_own_protective_stop()
+    {
+        const string nodes = """
+            { "id": "top", "type": "level.pinned", "params": { "price": "100" } },
+            { "id": "bottom", "type": "level.pinned", "params": { "price": "90" } },
+            { "id": "buy", "type": "act.ladder", "params": { "levels": 2, "side": "buy", "sizing": { "mode": "fixed", "value": "2" } } },
+            { "id": "guard", "type": "risk.exit", "params": {
+                "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "4" } },
+                "target": { "unit": "percent", "value": "5" }, "trail": { "enabled": false }
+            } }
+            """;
+        const string limits = """
+            { "from": "top:price", "to": "buy:from" }, { "from": "bottom:price", "to": "buy:to" }
+            """;
+        Observation run = Run(Signal + nodes, Trigger + ", " + Guard + ", " + limits,
+            [(101, 101, 101, 101), (101, 101, 99, 100), (100, 106, 100, 106),
+             (106, 106, 89, 90), (90, 90, 84, 84)]);
+
+        Assert.Equal(2, run.Cache.Positions().Count);
+        Assert.Empty(run.Cache.PositionsOpen());
+        Order stop = Assert.Single(run.Cache.Orders(), o => o.Type == OrderType.StopMarket && o.Status == OrderStatus.Filled);
+        Assert.Equal(86.4m, stop.TriggerPrice!.Value.Value);
+    }
+
+    [Fact]
     public void Finishing_a_single_run_cancels_the_unfilled_ladder_before_another_entry()
     {
         const string nodes = """
