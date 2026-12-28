@@ -328,6 +328,37 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task Periodic_book_snapshots_do_not_refill_consumed_paper_liquidity()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        h.Book(99m, 1m, 100m, .3m, 1);
+        int snapshots = 0;
+        h.TradingRuntime.Services.MessageBus.Subscribe(Topics.BookSnapshots(market.Id), _ => snapshots++);
+        h.TradingRuntime.MarketDataService.Execute(new SubscribeOrderBookSnapshots(
+            market.Id, BookType.L2, 10, TimeSpan.FromSeconds(1), null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        decimal Buy()
+        {
+            var order = h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(.3m));
+            h.Strategy.Submit(order);
+            return order.FilledQuantity.Value;
+        }
+
+        Assert.Equal(.3m, Buy());
+        foreach (var timer in h.Clock.AdvanceTime(_t0.Add(TimeSpan.FromSeconds(2))))
+        {
+            timer.Handle();
+        }
+
+        Assert.Equal(1, snapshots);
+        Assert.Equal(0m, Buy());
+        h.Book(99m, 1m, 100m, .2m, 3);
+        Assert.Equal(.2m, Buy());
+    }
+
+    [Fact]
     public async Task What_the_book_has_bounds_a_paper_fill()
     {
         // The whole reason to match against a book rather than a quote: three on the offer, five wanted, three filled.
