@@ -208,6 +208,32 @@ public sealed class DocumentProtectionTests
     }
 
     [Fact]
+    public void Another_entry_filling_before_the_safety_orders_cannot_push_the_position_over_the_dca_cap()
+    {
+        const string nodes = """
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market",
+                "sizing": { "mode": "fixed", "value": "1" } } },
+            { "id": "bid", "type": "act.order", "params": { "side": "buy", "orderType": "limit", "onlyWhenFlat": false,
+                "offset": { "unit": "price", "value": "1" }, "sizing": { "mode": "fixed", "value": "1" } } },
+            { "id": "add", "type": "act.dca", "params": { "count": 2, "firstStep": { "unit": "percent", "value": "2" },
+                "stepScale": "2", "volumeScale": "1", "maxTotalSize": "3" } }
+            """;
+        const string wire = """
+            { "from": "signal:out", "to": "bid:trigger" },
+            { "from": "signal:out", "to": "add:trigger" }, { "from": "buy:position", "to": "add:position" }
+            """;
+        // The separate bid fills at 99. Both safety orders would then trade before the next frame.
+        Observation run = Run(Signal + nodes, Trigger + ", " + wire,
+            [(100, 100, 100, 100), (100, 100, 95, 95)], path: BarExecutionMode.TickSizePath);
+
+        Assert.Equal(3m, Assert.Single(run.Cache.PositionsOpen()).PeakQuantity.Value);
+        var orders = run.Cache.Orders();
+        Assert.Equal(OrderStatus.Filled, Assert.Single(orders, o => o.Price?.Value == 99m).Status);
+        Assert.Equal(OrderStatus.Filled, Assert.Single(orders, o => o.Price?.Value == 98m).Status);
+        Assert.Equal(OrderStatus.Canceled, Assert.Single(orders, o => o.Price?.Value == 96m).Status);
+    }
+
+    [Fact]
     public void Loss_guard_preserves_the_breach_until_next_utc_day_across_restarts()
     {
         const string nodes = """
