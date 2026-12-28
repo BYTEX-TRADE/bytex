@@ -3,6 +3,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 
 namespace Bytex.Backtest.Tests;
@@ -41,6 +42,48 @@ public sealed class MarginModelAgreementTests
         .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(3m), sim.Px(49_000.0m))))
         .Quote(2000, 50_000.0m, 50_000.0m, size: 100m)
         .Run();
+
+    [Theory]
+    [InlineData(20_000, false)]
+    [InlineData(30_000, false)]
+    [InlineData(30_000, true)]
+    public void Resting_bids_share_one_margin_tier_until_their_combined_size_changes(decimal balance, bool cancelFirst)
+    {
+        using SimHarness sim = SimHarness.Perp(Options(Tiers(), balance: balance));
+        LimitOrder? first = null;
+        LimitOrder? second = null;
+        List<decimal> locked = [];
+        void Record() => locked.Add(sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+
+        sim.Quote(1000, 51_000m, 51_000m)
+            .At(1100, s => first = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(50_000m))))
+            .At(1200, s => second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(50_000m))))
+            .At(1300, _ => Record());
+        if (balance >= 25_000m)
+        {
+            sim.Quote(1400, 49_999.9m, 50_000m, size: 0.5m)
+                .Quote(1500, 51_000m, 51_000m)
+                .At(1600, s =>
+                {
+                    Record();
+                    s.Modify(second!, price: sim.Px(48_500m));
+                    Record();
+                    s.Cancel(cancelFirst ? first! : second!);
+                    Record();
+                });
+        }
+        sim.Quote(2000, 51_000m, 51_000m).Run();
+
+        if (balance < 25_000m)
+        {
+            Assert.Equal(OrderStatus.Rejected, second!.Status);
+            Assert.Equal(2_500m, Assert.Single(locked));
+            return;
+        }
+
+        Assert.Equal(0.5m, first!.FilledQuantity.Value);
+        Assert.Equal([25_000m, 25_000m, 4_925m, cancelFirst ? 3_675m : 2_500m], locked);
+    }
 
     [Fact]
     public void Adding_to_a_position_requires_the_tier_of_the_final_size()

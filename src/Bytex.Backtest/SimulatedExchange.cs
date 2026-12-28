@@ -162,6 +162,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private readonly Dictionary<MarketKey, OrderMatchingEngine> _engines = new();
     private readonly Dictionary<Currency, decimal> _balances = new();
     private readonly Dictionary<ClientOrderId, Dictionary<Currency, decimal>> _reserved = new();
+    private readonly Dictionary<ClientOrderId, TieredHold> _tieredHolds = new();
     private readonly Dictionary<Currency, decimal> _locked = new();
     private readonly Dictionary<MarketKey, VenuePosition> _positions = new();
     private readonly Dictionary<MarketKey, List<VenuePosition>> _hedges = new();
@@ -296,6 +297,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _forcedCloses.Clear();
         _owners.Clear();
         _reserved.Clear();
+        _tieredHolds.Clear();
         _locked.Clear();
         _announcedChildren.Clear();
         _pendingChildren.Clear();
@@ -1300,8 +1302,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// required - a reduce-only order, an order that would close rather than open, or a buy with no price to judge it
     /// by.
     /// </summary>
-    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice,
+        bool converted, out TieredHold? tiered)
     {
+        tiered = null;
         if (order.IsReduceOnly)
         {
             return null;
@@ -1329,6 +1333,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         if (_config.AccountType != AccountType.Cash)
         {
+            if (_config.MarginModel is TieredMarginModel && _config.OmsType == OmsType.Netting
+                && px is { } entry && !qty.IsZero)
+            {
+                tiered = new(order, qty, instrument.MakePrice(entry));
+                return null;
+            }
+
             return px is { } value ? MarginRequirement(order, instrument, qty, instrument.MakePrice(value)) : null;
         }
 
@@ -1412,6 +1423,59 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         return margin.Amount <= 0m ? null : new Dictionary<Currency, decimal> { [margin.Currency] = margin.Amount };
     }
 
+    private sealed record TieredHold(Order Order, Quantity Leaves, Price Price);
+
+    // An extra tier is a property of the combined position. It cannot be assigned permanently
+    // to the last order, since either order can fill, move or leave the book first.
+    private decimal TieredLocked(Currency currency, TieredHold? replacement = null)
+    {
+        if (_tieredHolds.Count == 0 && replacement is null)
+        {
+            return 0m;
+        }
+
+        IEnumerable<TieredHold> holds = _tieredHolds.Values;
+        if (replacement is not null)
+        {
+            holds = holds.Where(h => h.Order.ClientOrderId != replacement.Order.ClientOrderId).Append(replacement);
+        }
+
+        decimal total = 0m;
+        foreach (var group in holds.GroupBy(h => (h.Order.MarketKey, h.Order.Side)))
+        {
+            Instrument instrument = _instruments[group.Key.MarketKey];
+            if (instrument.SettlementCurrency != currency)
+            {
+                continue;
+            }
+
+            // A fill can change the net side while other orders rest. Keep the existing
+            // close/reversal calculation for orders opposing the current position.
+            decimal net = NetPosition(group.Key.MarketKey);
+            if (net != 0m && (net > 0m) != (group.Key.Side == OrderSide.Buy))
+            {
+                foreach (TieredHold hold in group)
+                {
+                    total += MarginRequirement(hold.Order, instrument, hold.Leaves, hold.Price)?.GetValueOrDefault(currency) ?? 0m;
+                }
+
+                continue;
+            }
+
+            VenuePosition combined = new();
+            foreach (TieredHold hold in group)
+            {
+                combined.Apply(group.Key.Side, hold.Leaves.Value, hold.Price.Value, instrument);
+            }
+
+            Quantity size = new(Math.Abs(combined.SignedQuantity), instrument.SizePrecision);
+            total += MarginRequirement(group.First().Order, instrument, size, Price.FromDecimal(combined.AvgPx))
+                ?.GetValueOrDefault(currency) ?? 0m;
+        }
+
+        return total;
+    }
+
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>
     // Only reciprocal, venue-managed cash exits against the same asset can
     // share a hold. Independent orders and strategy-managed legs reserve in full.
@@ -1437,7 +1501,19 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero);
+        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero, out var tiered);
+        if (tiered is not null)
+        {
+            Currency settlement = _instruments[order.MarketKey].SettlementCurrency;
+            decimal increase = TieredLocked(settlement, tiered) - TieredLocked(settlement);
+            if (increase <= 0m)
+            {
+                return null;
+            }
+
+            required = new() { [settlement] = increase };
+        }
+
         if (required is null)
         {
             return null;
@@ -1466,7 +1542,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private bool Reserve(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool converted = false)
     {
         bool changed = Release(order);
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted);
+        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted, out var tiered);
+        if (tiered is not null)
+        {
+            _tieredHolds[order.ClientOrderId] = tiered;
+            return true;
+        }
+
         if (required is null || required.Count == 0)
         {
             return changed;
@@ -1483,6 +1565,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private bool Release(Order order)
     {
+        if (_tieredHolds.Remove(order.ClientOrderId))
+        {
+            return true;
+        }
+
         if (!_reserved.Remove(order.ClientOrderId, out Dictionary<Currency, decimal>? required))
         {
             return false;
@@ -1522,7 +1609,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private decimal Free(Currency currency)
     {
-        decimal claimed = _locked.GetValueOrDefault(currency);
+        decimal claimed = _locked.GetValueOrDefault(currency) + TieredLocked(currency);
         if (_config.AccountType == AccountType.Margin)
         {
             claimed += TotalInitialMargin(currency);
@@ -1646,7 +1733,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         foreach ((Currency currency, decimal amount) in _balances)
         {
             Money total = new(amount, currency);
-            decimal claim = _locked.GetValueOrDefault(currency)
+            decimal claim = _locked.GetValueOrDefault(currency) + TieredLocked(currency)
                 + (_config.AccountType == AccountType.Margin ? TotalInitialMargin(currency) : 0m);
             Money locked = new(Math.Clamp(claim, 0m, Math.Max(0m, amount)), currency);
 
