@@ -244,6 +244,45 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Replayed_final_candles_cannot_fill_a_bid_placed_after_their_close(int replayMinute)
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        CandleSeries series = new(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        void Publish(int minute, int receivedSeconds)
+        {
+            var close = _t0.Add(TimeSpan.FromMinutes(minute));
+            var received = _t0.Add(TimeSpan.FromSeconds(receivedSeconds));
+            h.Clock.SetTime(received);
+            var price = market.MakePrice(100m);
+            h.TradingRuntime.MarketDataService.OnData(new Bar(series, price, price, market.MakePrice(90m),
+                price, market.MakeQuantity(5m), close, received));
+        }
+
+        Publish(1, 60);
+        Publish(2, 120);
+        h.Clock.SetTime(_t0.Add(TimeSpan.FromSeconds(121)));
+        var bid = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(1m), market.MakePrice(95m));
+        h.Strategy.Submit(bid);
+        Assert.True(bid.IsOpen);
+
+        Publish(replayMinute, 122);
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.True(bid.IsOpen);
+
+        Publish(3, 180);
+        var fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(95m, fill.LastPx.Value);
+        Assert.Equal(_t0.Add(TimeSpan.FromMinutes(3)), fill.EventTime);
+    }
+
     [Fact]
     public async Task Native_provider_candles_fill_only_on_the_exact_sandbox_venue()
     {
