@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "xuhongjia-trend-gated-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Trend-gated compression breakout",
+      "payload": {
+        "documentPath": "./examples/community/xuhongjia-trend-gated-breakout/strategy.json",
+        "strategyId": "TrendGatedBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
