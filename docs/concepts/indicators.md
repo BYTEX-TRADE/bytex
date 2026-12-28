@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -40,6 +41,20 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### TRIX: when it has a value
+
+TRIX smooths the price with three EMAs of the same period, each fed by the one
+before it, and reports how far the third moved since the previous input, in
+percent. The factory key is `TRIX` and `period` defaults to 15. Each EMA is
+seeded with its first input, so the first value is on input `period + 1`: the
+third EMA has then seen `period` inputs and has a previous value to compare with.
+
+A percentage of zero is undefined. When the previous third EMA is zero, or so
+close to it that the calculation exceeds what `decimal` holds, `Value` is zero
+and `IsInitialized` goes false for that input. It recovers on the next input that
+can be compared. A negative previous value is divided by as it is, as in ROC, so
+a move from -8 to -9 reads as +12.5.
 
 ### Ichimoku: which cloud
 

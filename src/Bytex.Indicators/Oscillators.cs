@@ -1,3 +1,4 @@
+using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -163,6 +164,72 @@ public sealed class RateOfChange : Indicator
     {
         base.Reset();
         _window.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// TRIX: the percentage change, from one input to the next, of a price smoothed by three successive
+/// exponential moving averages of equal period.
+/// </summary>
+/// <remarks>
+/// The averages are seeded with their first input. The first value is on input <c>period + 1</c>, when the third
+/// average has seen <c>period</c> inputs and has a previous value to compare with. A change that cannot be expressed,
+/// because the previous average is zero or the calculation exceeds the range of <see cref="decimal"/>, reads as zero
+/// with <see cref="IIndicator.IsInitialized"/> false for that input.
+/// </remarks>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    /// <summary>Change of the third average, in percent.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        bool hasPrevious = _ema3.IsInitialized;
+        decimal previous = _ema3.Value;
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        HasInputs = true;
+        Value = 0m;
+        IsInitialized = false;
+        if (!hasPrevious || previous == 0m)
+        {
+            return;
+        }
+
+        try
+        {
+            Value = (_ema3.Value - previous) / previous * Scales.Percent;
+            IsInitialized = true;
+        }
+        catch (OverflowException)
+        {
+            // The change is beyond what a decimal holds, so there is no value to report for this input.
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
         Value = 0m;
     }
 }
