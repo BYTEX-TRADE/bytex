@@ -87,3 +87,5 @@ On these older prices it passes marks 1 and 2 in `RULES.md` and fails marks 3 an
 ## Final run, January 2024 to November 2026
 
 Run on 28 December 2026, after [RULES.md](https://github.com/Gokuljawahar/bytex/blob/7267ef70c79067ead28ad81aeebe9594d56e045e/examples/community/gokuljawahar-tax-jar/RULES.md) was public at commit `7267ef70c79067ead28ad81aeebe9594d56e045e`. Marks 1, 3 and 5 passed. Marks 2 and 4 failed. Figures: `../final/`. Nothing was changed after it.
+
+After the rules were locked, eight coin definition files were renamed from .json to .instrument, because Bytex's own tests try to run every .json file under examples. Their contents, the rules, the settings and the trading code did not change.

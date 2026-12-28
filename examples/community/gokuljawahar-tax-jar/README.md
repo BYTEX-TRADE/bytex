@@ -2,6 +2,8 @@
 
 **In 32 of 80 tax years tested, the trader lost money and still owed tax.**
 
+**On new prices, January 2024 to November 2026, 10,000 USDT made 201.51 before tax and owed 1,195.86 in tax.**
+
 "Lost money" means the year's finished trades came to a loss before tax, after trading fees. In India each winning crypto sale is taxed at 30% plus 4% cess, 31.2% in all, and losing sales do not reduce it. In 7 more of the 80 years there was a profit, but the tax was bigger. That makes 39.
 
 > **Do not trade this.** The stopping rule failed its test. This is a research example, not tax or investment advice.
@@ -73,6 +75,8 @@ Every version tried in the engine is in [trials/TRIALS.md](trials/TRIALS.md).
 The tax rate, the loss rule and the start of the tax year are settings. The jar is saved and restored after a restart.
 
 The full rules, settings and pass marks were public before any price after 2023 was downloaded: [RULES.md](https://github.com/Gokuljawahar/bytex/blob/7267ef70c79067ead28ad81aeebe9594d56e045e/examples/community/gokuljawahar-tax-jar/RULES.md), commit `7267ef70c79067ead28ad81aeebe9594d56e045e`.
+
+After the rules were locked, eight coin definition files were renamed from .json to .instrument, because Bytex's own tests try to run every .json file under examples. Their contents, the rules, the settings and the trading code did not change.
 
 ## Final run, January 2024 to November 2026
 
