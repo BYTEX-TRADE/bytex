@@ -269,6 +269,51 @@ public sealed class BitgetExecutionClientTests
         Assert.Equal(0.09m, order.Quantity.Value);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Old_derivative_cancel_cannot_close_the_order_an_amend_created(bool canceledBeforeTheAnswer)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        var order = await WorkingOrder(rig);
+        string id = order.ClientOrderId.Value;
+        if (canceledBeforeTheAnswer)
+        {
+            rig.Routes.On("POST", FuturesModifyOrder, _ =>
+            {
+                rig.Session.SendTextAsync(OrderUpdate(id, "1", "canceled")).GetAwaiter().GetResult();
+                return StubResponse.Json(BitgetPayloads.Envelope("""{"orderId":"1","clientOid":"c-1"}"""));
+            });
+        }
+
+        // The venue cancels order 1 and opens order 2 under the same client order id.
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+        await rig.Session.SendTextAsync(OrderUpdate(id, "1", "canceled"));
+        await rig.Session.SendTextAsync(OrderUpdate(id, "2", "live"));
+        await rig.Session.SendTextAsync(OrderUpdate(id, "2", "canceled"));
+
+        var update = Assert.IsType<OrderUpdated>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(("2", 0.09m, 95m), (update.VenueOrderId?.Value, update.Quantity.Value, update.Price?.Value));
+        Assert.Equal("2", Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync()).VenueOrderId?.Value);
+    }
+
+    [Fact]
+    public async Task A_derivative_cancel_held_back_during_an_amend_is_reported_when_the_amend_is_refused()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        var order = await WorkingOrder(rig);
+        rig.Routes.On("POST", FuturesModifyOrder, _ =>
+        {
+            rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", "canceled")).GetAwaiter().GetResult();
+            return new StubResponse(400, BitgetPayloads.Error("40768", "Order does not exist"));
+        });
+
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+
+        await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal("1", (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).VenueOrderId?.Value);
+    }
+
     [Fact]
     public async Task Private_maker_fill_uses_execution_time()
     {

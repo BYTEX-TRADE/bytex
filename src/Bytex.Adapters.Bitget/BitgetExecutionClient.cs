@@ -127,6 +127,16 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         public JsonElement? Cancellation { get; set; }
     }
 
+    // Futures amendments, by the venue order id each one gives up.
+    private readonly Dictionary<string, Amendment> _amendments = new(StringComparer.Ordinal);
+
+    private sealed class Amendment
+    {
+        public bool Taken { get; set; }
+
+        public JsonElement? Cancellation { get; set; }
+    }
+
     private readonly Dictionary<Currency, AccountBalance> _balances = [];
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -402,6 +412,18 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         VenueOrderId venueOrderId = new(o.Str("orderId"));
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
+
+        if (IsFutures && status is "canceled" or "cancelled")
+        {
+            lock (_gate)
+            {
+                if (_amendments.TryGetValue(venueId, out var amended))
+                {
+                    if (!amended.Taken) { amended.Cancellation = o.Clone(); }
+                    return;
+                }
+            }
+        }
 
         if (!IsFutures && clientOid.Length != 0)
         {
@@ -850,8 +872,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// <summary>
     /// Changes an order that is already placed.
     /// <para>
-    /// The two markets do this differently and both are honoured. The derivative endpoint amends in place, keeping the
-    /// order and its queue position. Spot has no amend and a cancel-and-replace instead, which is the venue's own
+    /// The two markets do this differently and both are honoured. The derivative endpoint cancels the order and creates
+    /// another asynchronously, under a new venue order id and the client order id it is given, so the stream still
+    /// reports the original canceled. Spot has no amend and a cancel-and-replace instead, which is the venue's own
     /// endpoint rather than two requests from here: it takes the order to cancel and the replacement together, so
     /// there is no window in which neither exists.
     /// </para>
@@ -925,9 +948,22 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        Amendment? amendment = null;
+        string? amended = IsFutures ? (Services.Cache.Order(command.ClientOrderId)?.VenueOrderId ?? command.VenueOrderId)?.Value : null;
+        if (amended is not null)
+        {
+            amendment = new Amendment();
+            lock (_gate) { _amendments[amended] = amendment; }
+        }
+
         try
         {
             await _http.PostSignedAsync(IsFutures ? FuturesModifyOrderPath : SpotCancelReplacePath, body, ct).ConfigureAwait(false);
+            if (amendment is not null)
+            {
+                lock (_gate) { amendment.Taken = true; }
+            }
+
             if (replacement is not null)
             {
                 lock (_gate)
@@ -946,6 +982,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
         finally
         {
+            // Refused, so nothing replaced the order and a cancellation held back meanwhile was a real one.
+            if (amendment is { Taken: false })
+            {
+                lock (_gate) { _amendments.Remove(amended!); }
+                if (amendment.Cancellation is { } own) { HandleOrderUpdate(own); }
+            }
+
             if (replacement is not null)
             {
                 JsonElement? canceled;
