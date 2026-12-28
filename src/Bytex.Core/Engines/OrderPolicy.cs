@@ -795,8 +795,11 @@ public sealed class OrderPolicy : Component
             return account.CalculateInitialMargin(instrument, opening, price);
         }
 
-        if (account.MarginModel is TieredMarginModel && !instrument.IsInverse)
+        if (account.MarginModel is TieredMarginModel)
         {
+            // Inverse contracts contribute face divided by price. Their combined entry is harmonic.
+            decimal Basis(decimal quantity, decimal entry) => instrument.IsInverse ? quantity / entry : quantity * entry;
+
             var key = (instrument.Id, order.Side);
             var (held, basis) = pending?.MarginBasis.GetValueOrDefault(key) ?? default;
             if (held == 0m)
@@ -805,14 +808,15 @@ public sealed class OrderPolicy : Component
                     .Where(p => p.AccountId == account.Id && !p.IsOppositeSide(order.Side)))
                 {
                     held += position.Quantity.Value;
-                    basis += position.Quantity.Value * position.AvgPxOpen;
+                    basis += Basis(position.Quantity.Value, position.AvgPxOpen);
                 }
             }
 
             Money Requirement(decimal quantity, decimal value) => account.CalculateInitialMargin(instrument,
-                new Quantity(quantity, Math.Max(instrument.SizePrecision, size.Precision)), Price.FromDecimal(value / quantity));
+                new Quantity(quantity, Math.Max(instrument.SizePrecision, size.Precision)),
+                Price.FromDecimal(instrument.IsInverse ? quantity / value : value / quantity));
             decimal combined = held + size.Value;
-            decimal totalBasis = basis + size.Value * price.Value;
+            decimal totalBasis = basis + Basis(size.Value, price.Value);
             if (pending is not null)
             {
                 pending.MarginBasis[key] = (combined, totalBasis);
