@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cost-aware-vol-breakout",
+  "name": "Cost-aware volatility-gated Donchian breakout",
+  "description": "Long-only hourly breakout that only trades when three gates agree: price closes through the prior 48-bar Donchian high by a margin wider than round-trip trading costs, ADX says a trend regime exists, and price is above the 200-bar EMA. Entries are protected by a 2xATR stop, a 2.5R target, an ATR trail after 1R, a 168-bar time stop, a 24-bar cooldown after losses and a 2% daily-loss circuit breaker. The design goal is few, cost-justified trades rather than frequent signals.",
+  "metadata": { "tags": ["trend", "breakout", "risk-managed", "community"], "createdWith": "bytex/0.1.0", "difficulty": "intermediate", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 60, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "channelPeriod", "type": "int", "label": "Donchian lookback (bars)", "value": "48", "min": "10", "max": "500", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX for trend regime", "value": "20", "min": "5", "max": "60", "step": "1" },
+    { "name": "costMarginPct", "type": "decimal", "label": "Breakout margin above channel (% of price, cost band)", "value": "0.10", "min": "0", "max": "2", "step": "0.01" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial stop (ATR multiples)", "value": "2.0", "min": "0.5", "max": "6", "step": "0.1" },
+    { "name": "sizePct", "type": "decimal", "label": "Position size (% of balance)", "value": "10", "min": "1", "max": "50", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "channel", "type": "ind.donchian", "params": { "period": { "$param": "channelPeriod" }, "excludeCurrent": true } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": 14 } },
+    { "id": "emaTrend", "type": "ind.ema", "params": { "period": 200 } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "margin", "type": "ind.distance", "params": { "unit": "percent" } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "marginOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "costMarginPct" } } },
+    { "id": "trendRegime", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxMin" } } },
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": 24, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": "2", "unit": "percentOfBalance" } },
+    { "id": "gatesA", "type": "cond.all" },
+    { "id": "gatesB", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "percentOfBalance", "value": { "$param": "sizePct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": "2.5" },
+        "trail": { "enabled": true, "afterR": "1", "to": "atr", "value": "1.5" },
+        "timeStopBars": 168 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "channel:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "emaTrend:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "channel:upper", "to": "breakout:reference" },
+    { "from": "bars:close", "to": "margin:value" },
+    { "from": "channel:upper", "to": "margin:reference" },
+    { "from": "margin:value", "to": "marginOk:a" },
+    { "from": "adx:value", "to": "trendRegime:a" },
+    { "from": "bars:close", "to": "aboveTrend:a" },
+    { "from": "emaTrend:value", "to": "aboveTrend:b" },
+    { "from": "breakout:out", "to": "gatesA:a" },
+    { "from": "marginOk:out", "to": "gatesA:b" },
+    { "from": "trendRegime:out", "to": "gatesA:c" },
+    { "from": "aboveTrend:out", "to": "gatesA:d" },
+    { "from": "cooldown:ok", "to": "gatesB:a" },
+    { "from": "dailyLoss:ok", "to": "gatesB:b" },
+    { "from": "gatesA:out", "to": "entry:a" },
+    { "from": "gatesB:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["breakout", "marginOk", "trendRegime", "aboveTrend", "gatesA", "gatesB", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
