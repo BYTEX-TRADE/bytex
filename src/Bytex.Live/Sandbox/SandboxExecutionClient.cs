@@ -150,6 +150,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
     private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
     private readonly HashSet<MarketKey> _freshBars = new();
+    private readonly Dictionary<CandleSeries, UnixNanos> _lastFinalBars = new();
     private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
 
     // Indicators retain their history. Only the executable venue loses its previous prices.
@@ -159,6 +160,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _freshBooks.Clear();
         _freshQuotes.Clear();
         _freshBars.Clear();
+        _lastFinalBars.Clear();
         _cleanupBars.Clear();
         _cleanupTouches.Clear();
         _recoveryBarTimes.Clear();
@@ -565,6 +567,13 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 }
                 _freshBars.Add(series.MarketKey);
             }
+        }
+        // Resubscription can replay a completed interval. Its range is no longer
+        // executable. Tick and volume bars can legitimately share a timestamp.
+        if (data is Bar { IsRevision: false, CandleSeries.Spec.IsTimeAggregated: true } final)
+        {
+            if (_lastFinalBars.TryGetValue(final.CandleSeries, out var last) && final.EventTime <= last) { return; }
+            _lastFinalBars[final.CandleSeries] = final.EventTime;
         }
         if (data is Bar close && close.CandleSeries.IsProvider)
         {
