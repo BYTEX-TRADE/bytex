@@ -212,17 +212,30 @@ public sealed class TwapSchedule : OrderSchedule
             decimal total = order.Quantity.Value;
             byte precision = order.IsQuoteQuantity ? order.Quantity.Precision : instrument.SizePrecision;
             decimal step = instrument.SizeIncrement.Value;
-            if (order.IsQuoteQuantity)
+            decimal minimum = instrument.MinQuantity?.Value ?? step;
+            bool inverseBudget = order.IsQuoteQuantity && instrument.IsInverse;
+            if (inverseBudget)
+            {
+                // Every slice converts separately. One inverse size step always costs its face in quote.
+                step *= instrument.Multiplier.Value;
+                precision = Math.Max(precision, Quantity.FromDecimal(step).Precision);
+                minimum *= instrument.Multiplier.Value;
+                if (instrument.MinNotional is { } floor && floor.Currency == instrument.QuoteCurrency)
+                {
+                    minimum = Math.Max(minimum, floor.Amount);
+                }
+            }
+            else if (order.IsQuoteQuantity)
             {
                 step = new decimal(1, 0, 0, false, precision);
+                minimum = instrument.MinNotional?.Amount ?? step;
             }
 
-            decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? step;
             decimal minimumLots = Math.Max(1m, decimal.Ceiling(minimum / step));
             decimal lots = decimal.Floor(total / step);
             decimal intervals = decimal.Ceiling(horizon.Ticks / (decimal)interval.Ticks);
             int count = (int)Math.Clamp(Math.Min(intervals, decimal.Floor(lots / minimumLots)), 1m, int.MaxValue);
-            if (count == 1 || total % step != 0m)
+            if (count == 1 || (!inverseBudget && total % step != 0m))
             {
                 return new Slicing(1, order.Quantity, total, step, 0);
             }
@@ -243,6 +256,12 @@ public sealed class TwapSchedule : OrderSchedule
             {
                 size += _increment;
                 _extras--;
+            }
+
+            // Carry any sub-contract quote remainder exactly once, on the last slice.
+            if (_left == 1)
+            {
+                size = Remaining;
             }
 
             _left--;

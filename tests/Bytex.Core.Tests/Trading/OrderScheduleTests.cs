@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
@@ -280,6 +281,36 @@ public class OrderScheduleTests
             Assert.Equal(parent.Quantity.Precision, slice.Quantity.Precision);
             Assert.InRange(slice.Quantity.Value, quote ? 3.33m : .001m, quote ? 3.34m : .002m);
         });
+    }
+
+    [Fact]
+    public void Inverse_twap_keeps_whole_contracts_executable_across_quote_slices()
+    {
+        using TradingRuntimeHarness h = new();
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-PERP"), TestIds.Binance),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD, SettlementCurrency = Currencies.BTC,
+            IsInverse = true, Multiplier = new Quantity(100m, 0),
+            PricePrecision = 2, PriceIncrement = new Price(.01m, 2),
+            SizePrecision = 0, SizeIncrement = new Quantity(1m, 0),
+        });
+        h.Cache.AddInstrument(inverse);
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Limit(inverse.Id, OrderSide.Buy, Quantity.Parse("525.00"), Price.Parse("50000.00"),
+            quoteQuantity: true, orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(3));
+
+        var children = h.Client.Received<SubmitOrder>().Select(c => c.Order).ToList();
+        Assert.Equal(3, children.Count);
+        Assert.All(children, child => Assert.True(child.IsQuoteQuantity));
+        Assert.Equal(525m, children.Sum(c => c.Quantity.Value));
+        // Each individual order can only buy whole contracts with a face of 100 USD.
+        Assert.Equal(5m, children.Sum(c => inverse.MakeQuantity(c.Quantity.Value / inverse.Multiplier.Value).Value));
     }
 
     [Fact]
