@@ -245,9 +245,10 @@ public sealed class TwapSchedule : OrderSchedule
             if (skipped > 0)
             {
                 int extras = Math.Min(skipped, _extras);
-                Remaining -= skipped * Slice.Value + extras * _increment;
                 _left -= skipped;
                 _extras -= extras;
+                // The final slot owns any sub-lot remainder too. Nothing can be scheduled after it.
+                Remaining = _left == 0 ? 0m : Remaining - (skipped * Slice.Value + extras * _increment);
             }
         }
 
