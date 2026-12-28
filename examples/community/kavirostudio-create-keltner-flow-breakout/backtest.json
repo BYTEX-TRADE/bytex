@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "keltner-flow-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "KUCOIN", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/KUCOIN/BTC-USDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner flow breakout",
+      "payload": { "documentPath": "./strategy.json", "strategyId": "KeltnerFlow-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
