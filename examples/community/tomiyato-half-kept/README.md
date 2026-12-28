@@ -147,8 +147,8 @@ order take at most 10% of a bar's volume, which the script does not model.
 | --- | --- |
 | `HalfKept.cs`, `HalfKept.csproj` | The strategy and its plugin |
 | `backtest.json` | The main run |
-| `result.json` | The Engine's result of that run. Five long lists (accounts, equity curves, orders, fills, positions) are replaced by their SHA-256, because they make up nearly all of a 19 MB file. `reproduce.py` checks the digests |
-| `*.instrument.json` | Instrument definitions from Binance's public API on 26 December 2026, with a 0.1% fee and the price step described above |
+| `result.json` | The Engine's complete result of that run |
+| `*.instrument` | Instrument definitions from Binance's public API on 26 December 2026, with a 0.1% fee and the price step described above |
 | `reproduce.py`, `crosscheck.py` | Data, all runs and both checks |
 
 The strategy, the scripts and this text were written with Claude Code. All figures come from runs on my own machine.

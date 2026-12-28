@@ -52,8 +52,6 @@ TEST = ("2020-10-01T00:00:00Z", "2026-12-01T00:00:00Z")
 DEVELOPMENT = ("2019-01-01T00:00:00Z", "2023-01-01T00:00:00Z")
 LATER = ("2023-01-01T00:00:00Z", "2026-12-01T00:00:00Z")
 VOLATILE = {"runStarted", "runFinished", "elapsedSeconds"}
-# These five lists are nearly all of the Engine's 19 MB file. result.json carries their SHA-256 in place of their content.
-LONG_LISTS = ["accounts", "equityCurves", "orders", "fills", "positions"]
 MAIN = "half-kept-six-coins"
 RUNS = [
     (MAIN, SIX, TEST, {}, {}),
@@ -110,7 +108,7 @@ def prepare(symbol):
     if digest != CSV_SHA256[symbol]:
         raise SystemExit(f"{symbol}: the archive no longer gives the file these results were computed from")
     catalog = str(WORK / "catalog")
-    bytex("catalog", "add-instrument", "--path", catalog, "--file", str(HERE / f"{symbol}.instrument.json"))
+    bytex("catalog", "add-instrument", "--path", catalog, "--file", str(HERE / f"{symbol}.instrument"))
     bytex("catalog", "import-csv", "--path", catalog, "--file", str(path), "--kind", "bars", "--instrument",
           f"bx-market:v2/BINANCE/{symbol}", "--candle-series", series(symbol), "--timestamp-format", "unix_ms")
 
@@ -175,17 +173,9 @@ def by_year(positions):
         print(f"{label:<5} {count:>5} trades {mean:>7.1f} bp  t {t:>5.2f}")
 
 
-def short(result):
-    """The Engine's result as submitted: every field as it is, with a digest for each of the long lists."""
-    kept = {key: value for key, value in result.items() if key not in LONG_LISTS}
-    kept["sha256OfOmittedLists"] = {
-        key: hashlib.sha256(json.dumps(result[key], sort_keys=True, separators=(",", ":")).encode()).hexdigest() for key in LONG_LISTS}
-    return kept
-
-
 def check(result):
-    """The main run against the submitted result.json, long lists included. Only the clock readings may differ."""
-    mine, submitted = short(result), json.loads((HERE / "result.json").read_text(encoding="utf-8"))
+    """The main run against the submitted result.json, field by field. Only the clock readings may differ."""
+    mine, submitted = result, json.loads((HERE / "result.json").read_text(encoding="utf-8"))
     differs = sorted(key for key in mine.keys() | submitted.keys() if key not in VOLATILE and mine.get(key) != submitted.get(key))
     print("\nresult.json: " + (f"DIFFERS in {', '.join(differs)}" if differs else "reproduced exactly"))
     return 1 if differs else 0

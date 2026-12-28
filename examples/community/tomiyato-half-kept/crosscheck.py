@@ -21,7 +21,7 @@ START, END = 1_601_510_400_000, 1_796_083_200_000  # 2020-10-01 and 2026-12-01, 
 
 def expected(symbol, settings):
     """(entry bar, exit bar, entry price) of each trade, bars named by their closing time."""
-    instrument = json.loads((HERE / f"{symbol}.instrument.json").read_text(encoding="utf-8"))
+    instrument = json.loads((HERE / f"{symbol}.instrument").read_text(encoding="utf-8"))
     tick = decimal.Decimal(instrument["priceIncrement"])
     with open(WORK / f"{symbol}-1h.csv", newline="") as file:
         bars = [tuple(map(decimal.Decimal, row[:5])) for row in list(csv.reader(file))[1:] if START <= int(row[0]) <= END]
