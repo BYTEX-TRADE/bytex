@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Core.Adapters;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -120,6 +122,49 @@ public class DocumentFrameTests
             };
         var (result, _) = Run(d, [h.Candle(1, 105m), h.Candle(2, 95m), h.Candle(3, 105m), h.Candle(4, 95m)]);
         Assert.Equal(4, result.Fills.Count);
+    }
+
+    private sealed class OpenTimeHistory(TradingRuntimeServices services, IReadOnlyList<Bar> bars)
+        : DataClientBase(new ClientId("OpenTimeHistory"), Fixtures.Sim, services)
+    {
+        public override Task RequestAsync(RequestCommand command, CancellationToken ct)
+        {
+            var request = Assert.IsType<RequestBars>(command);
+            SendResponse(request, typeof(Bar), bars.Where(b => b.CandleSeries == request.CandleSeries &&
+                b.EventTime.AddNanos(-b.CandleSeries.Spec.IntervalNanos) <= request.End).Cast<IData>().ToList());
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public void Secondary_close_starting_warmup_leaves_the_simultaneous_primary_signal_live()
+    {
+        using NodeHarness h = new();
+        using BacktestEngine engine = Engine();
+        var doc = Document([Node("up", "cond.compare", new { op = "gt", value = 100 })],
+            [Wire("bars:close", "up:a"), Wire("up:out", "buy:trigger")]) with
+        {
+            CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0],
+                Sample.CandleSeriesDefinitions[0] with { Ref = "slow", Step = 5 }],
+        };
+        Bar primary = h.Candle(5, 105m);
+        Bar slow = primary with { CandleSeries = DocumentValidator.ToCandleSeries(doc.CandleSeriesDefinitions[1], h.Market.Id) };
+        var history = new OpenTimeHistory(engine.TradingRuntime.Services, [h.Candle(4, 95m), primary, slow]);
+        engine.TradingRuntime.AddDataClient(history);
+        engine.TradingRuntime.MarketDataService.RegisterVenueRouting(Fixtures.Sim, history);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = doc, Environment = TradingEnvironment.Sandbox, WarmupBars = 1,
+        });
+        engine.AddStrategy(strategy);
+        engine.AddData([slow, primary]);
+        engine.Run();
+
+        Assert.Empty(engine.GetResult().FaultedStrategies);
+        Assert.Single(engine.GetResult().Fills);
+        var progress = Assert.Single(strategy.Warmup, w => w.CandleSeries == primary.CandleSeries);
+        Assert.Equal(1, progress.FromHistory);
+        Assert.Equal(2, progress.Received);
     }
 
     [Fact]
