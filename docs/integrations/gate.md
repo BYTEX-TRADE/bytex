@@ -59,6 +59,12 @@ The venue splits its derivatives by settlement currency in the path. Measured:
 given. `bytex venues` prints all three families with the setting that selects
 each.
 
+Use the sandbox execution client with the Gate data client for paper trading:
+`examples/configs/sandbox-gate-ema-cross.json` is that node for spot BTC/USDT,
+ready to run with `bytex run --config`. It reads public market data and needs no
+API key. The strategy waits for 13 one-minute candles before its first order, so
+allow at least 15 minutes to see a simulated fill.
+
 Credentials: `GATE_API_KEY` and `GATE_API_SECRET`. **A Gate key has two parts
 and no more** - there is no passphrase and no key version, unlike the three
 venues either side of this one. `bytex verify-keys --venue GATE` checks it.
