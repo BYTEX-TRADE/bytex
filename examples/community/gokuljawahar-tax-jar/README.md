@@ -149,8 +149,8 @@ faa373d20cd11b15ed3c3acf3481e0b0465142d10bf49953d0d132c1367b324c  ETHUSDT-4h.csv
 Put them in a Bytex catalog:
 
 ```sh
-dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./tax-jar-data/catalog --file examples/community/gokuljawahar-tax-jar/data/instruments/BTCUSDT.json
-dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./tax-jar-data/catalog --file examples/community/gokuljawahar-tax-jar/data/instruments/ETHUSDT.json
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./tax-jar-data/catalog --file examples/community/gokuljawahar-tax-jar/data/instruments/BTCUSDT.instrument
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./tax-jar-data/catalog --file examples/community/gokuljawahar-tax-jar/data/instruments/ETHUSDT.instrument
 dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./tax-jar-data/catalog --file ./tax-jar-data/BTCUSDT-4h.csv --kind bars --instrument bx-market:v2/BINANCE/BTCUSDT --candle-series bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider --timestamp-format unix_ms
 dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./tax-jar-data/catalog --file ./tax-jar-data/ETHUSDT-4h.csv --kind bars --instrument bx-market:v2/BINANCE/ETHUSDT --candle-series bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider --timestamp-format unix_ms
 ```
@@ -174,7 +174,7 @@ These use their own folder, `tax-jar-old`. In PowerShell:
 ```powershell
 dotnet run -c Release --project examples/community/gokuljawahar-tax-jar/lab -- fetch BTC,ETH,BNB,XRP,LTC,ADA,LINK,TRX 2019-09 2023-12 ./tax-jar-old
 foreach ($c in 'BTC','ETH','BNB','XRP','LTC','ADA','LINK','TRX') {
-  dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./tax-jar-old/catalog --file "examples/community/gokuljawahar-tax-jar/data/instruments/${c}USDT.json"
+  dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./tax-jar-old/catalog --file "examples/community/gokuljawahar-tax-jar/data/instruments/${c}USDT.instrument"
   dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./tax-jar-old/catalog --file "./tax-jar-old/${c}USDT-4h.csv" --kind bars --instrument "bx-market:v2/BINANCE/${c}USDT" --candle-series "bx-candle:v2/BINANCE/${c}USDT/hour/4/last/provider" --timestamp-format unix_ms
 }
 ```
