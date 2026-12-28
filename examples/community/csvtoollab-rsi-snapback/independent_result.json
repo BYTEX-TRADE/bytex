@@ -1,0 +1,102 @@
+{
+  "note": "Independent Python logic check on seeded synthetic data; NOT a Bytex engine result. Engine result.json must come from running the official CLI (see README).",
+  "data": {
+    "kind": "synthetic regime-switching random walk",
+    "seed": 42,
+    "bars": 6000,
+    "timeframe": "60m",
+    "startPrice": 50000
+  },
+  "startingBalanceUSDT": 100000,
+  "endingBalanceUSDT": 99663.03,
+  "netPnlUSDT": -336.97,
+  "trades": 7,
+  "wins": 1,
+  "winRatePct": 14.3,
+  "maxDrawdownUSDT": 483.9,
+  "exitReasons": {
+    "stop": 6,
+    "target": 1,
+    "time": 0
+  },
+  "openPositionAtEnd": false,
+  "tradesDetail": [
+    {
+      "i": 1684,
+      "entry": 67280.74,
+      "stop": 67133.74,
+      "target": 67501.25,
+      "rsi": 29.55,
+      "exit_i": 1685,
+      "exit": 67133.74,
+      "reason": "stop",
+      "pnl": -104.57
+    },
+    {
+      "i": 1689,
+      "entry": 66369.16,
+      "stop": 66369.16,
+      "target": 67015.75,
+      "rsi": 28.57,
+      "exit_i": 1693,
+      "exit": 67015.75,
+      "reason": "target",
+      "pnl": 193.11
+    },
+    {
+      "i": 2187,
+      "entry": 71474.9,
+      "stop": 71474.9,
+      "target": 71821.67,
+      "rsi": 25.72,
+      "exit_i": 2189,
+      "exit": 71474.9,
+      "reason": "stop",
+      "pnl": -50.04
+    },
+    {
+      "i": 2189,
+      "entry": 71735.55,
+      "stop": 71735.55,
+      "target": 72798.41,
+      "rsi": 29.78,
+      "exit_i": 2191,
+      "exit": 71735.55,
+      "reason": "stop",
+      "pnl": -50.02
+    },
+    {
+      "i": 2657,
+      "entry": 79060.83,
+      "stop": 78906.75,
+      "target": 79291.95,
+      "rsi": 28.55,
+      "exit_i": 2659,
+      "exit": 78906.75,
+      "reason": "stop",
+      "pnl": -98.66
+    },
+    {
+      "i": 4058,
+      "entry": 65377.76,
+      "stop": 65205.96,
+      "target": 65635.47,
+      "rsi": 29.31,
+      "exit_i": 4059,
+      "exit": 65205.96,
+      "reason": "stop",
+      "pnl": -115.5
+    },
+    {
+      "i": 4059,
+      "entry": 65041.31,
+      "stop": 64881.04,
+      "target": 65281.7,
+      "rsi": 26.8,
+      "exit_i": 4060,
+      "exit": 64881.04,
+      "reason": "stop",
+      "pnl": -111.29
+    }
+  ]
+}

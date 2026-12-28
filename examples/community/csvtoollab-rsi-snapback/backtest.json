@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "catalogPath": "./catalog-real",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider"
+    }
+  ],
+  "engine": {
+    "runId": "csvtoollab-rsi-snapback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "RSI snapback with trend guard",
+      "payload": {
+        "documentPath": "./examples/community/csvtoollab-rsi-snapback/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "RsiSnapback-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
