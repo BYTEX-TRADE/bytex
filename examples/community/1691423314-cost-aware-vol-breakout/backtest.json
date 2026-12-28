@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "cost-aware-vol-breakout", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/60/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Cost-aware volatility-gated Donchian breakout",
+      "payload": { "documentPath": "./strategy.json", "strategyId": "CostAwareBreakout-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
