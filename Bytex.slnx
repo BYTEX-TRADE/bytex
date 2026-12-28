@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/examples/">
     <Project Path="examples/Bytex.Examples/Bytex.Examples.csproj" />
+    <Project Path="examples/Bytex.Examples.AssetFeed/Bytex.Examples.AssetFeed.csproj" />
     <Project Path="examples/Bytex.Examples.Nodes/Bytex.Examples.Nodes.csproj" />
   </Folder>
   <Folder Name="/bench/">

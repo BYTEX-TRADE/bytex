@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Both a plugin a host loads from this output directory and the command that downloads its data file. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <Description>Daily mentions and sentiment from AssetFeed as strategy document node outputs.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Documents\mood-above.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Bytex.Core\Bytex.Core.csproj" />
+    <ProjectReference Include="..\..\src\Bytex.Documents\Bytex.Documents.csproj" />
+  </ItemGroup>
+
+</Project>
