@@ -1,18 +1,53 @@
 # Session repair
 
+Can a recovery above the UTC open pay for a round trip? [Run the default JSON](#reproduce) with the stock engine. The [optional C# node](#closed-equity-brake) reduces the actual order quantity or blocks an order after losses.
+
+**The filters reduce exposure. Average net loss per trade still rises from 5.03 to 5.14 USDT.** With independent 100,000 USDT starts in each of 15 market-year blocks, the default cut fees by 75.1% and reduced both loss and maximum drawdown in every block. Only SOL in 2023 finished positive (+2.06 USDT). These blocks reuse previously examined data.
+
+| 2022 through Nov 2026 | Trades | Fees, USDT | Gross, USDT | Net, USDT |
+|---|---:|---:|---:|---:|
+| Original | 3,960 | 19,285.27 | −614.56 | −19,899.83 |
+| ATR and cooldown, no fee filter | 2,205 | 11,374.67 | +531.04 | −10,843.63 |
+| ATR and fee filter, no cooldown | 1,031 | 5,201.54 | −184.07 | −5,385.61 |
+| **Default JSON** | **957** | **4,811.38** | **−106.72** | **−4,918.10** |
+| Default plus closed-equity brake | 926 | 4,598.98 | +1.89 | −4,597.10 |
+| Default at double fees | 954 | 9,592.95 | −143.53 | −9,736.47 |
+
+Sums across BTC, ETH and SOL are for cost attribution. Each market and year starts flat. There is no compounding or shared portfolio. [All 75 runs](controls.csv) · [Market and limit orders](execution.csv) · [Method, exclusions and original study](EXPERIMENTS.md)
+
+![Commission totals by asset](costs.svg)
+
+**Would a cheaper entry help?** A separate limit-order test submitted 1,031 bids on the same signals as the market version without cooldown. Just 488 filled. The other 543 expired after 30 bars. The bids improved aggregate net results on filled dates by 2,534.27 USDT, but still lost 2,722.97 USDT overall. [Order comparison and limitations](EXPERIMENTS.md#market-versus-limit-orders)
+
+## Default rules
+
+- Use completed one-minute bars. A candle closing exactly at midnight finishes the prior UTC session.
+- Track the open and lowest price so far. Once the low is at least 0.30% below the open, require three consecutive closes strictly above the open. Equality breaks the streak. Require at least three bars today and accept bar 960 at the latest.
+- Consume the first recovery **before** the filters. Never retry later that day. Require a warmed-up, positive Wilder ATR(14) at most 0.15% of the close. The ATR continues across session boundaries.
+- Require `100 × (session high so far / close − 1) ≥ roomPct`. The 0.25% hurdle allows 10 bp per side plus a 5 bp buffer. This is a price distance to a known high. It cannot predict a retest or guarantee that the move will cover costs. The order still targets 1.2%. The hurdle is explicit and does not read venue fees. The double-fee test keeps it fixed.
+- Block signals for 1,440 evaluated minute bars after a realized loss, including fees. A resting stop may fill before the bar evaluation. A time exit fills after evaluation, so the next bar starts the countdown. Missing days contribute no bars.
+- Buy at market only while flat. At signal close P with free USDT B, round down `min(0.05 BTC, 0.05 × B / P, 5000 / P)` to 0.000001 BTC. Cash only, no shorts or leverage. A 0.6% stop implies up to 30 USDT of planned price risk at the sizing reference. Fees, fill prices, gaps and partial execution can raise losses above that figure.
+- Stop 0.6% below entry, target 1.2% above. Submit a time exit after 360 bars if still open. The 10% bar volume participation limit can delay completion.
+
+## Closed-equity brake
+
+The optional [plugin](Brake/SessionBrake.cs) inserts a node between the engine's capped sizing and the order. It takes the starting free quote balance from a dedicated, initially flat spot account and tracks this strategy's realized position results. There is no external cash flow. It reads only completed position events from the same market and strategy.
+
+- At 0.5% drawdown from the closed-equity peak, halve the capped quantity and round down to the lot step. Restore full size below 0.5%. Reject sub-minimum sizes.
+- At 1% stop opening positions for the rest of that independent run. A loss can overshoot this threshold. Open-position losses are outside this measure.
+- After three consecutive losses, skip the next two UTC dates and reset the streak. Keep the default cooldown as well. Both checks run before order submission.
+
+The engine reduced 19 orders and skipped 33 otherwise eligible signals after loss streaks. No historical block hit the halt. In a separate 110-day sequence of repeated stops, 38 positions opened, 25 at half size. The pause blocked 12 signals and the halt blocked 22 after the ordinary cooldown. [Executable stress test](test_brake.py)
+
+## Original signal study
+
+The following tables and figures use [baseline.json](baseline.json), preserved from the previous submission. The current [strategy.json](strategy.json) adds the filters above.
+
 Does waiting for three closes above the UTC open improve the first recovery after a sell-off? On BTCUSDT, waiting skipped 41 losing trades. It saved 822.08 USDT on those dates but cost 974.88 USDT across the 1,185 dates when both rules traded. **Waiting lost an additional 152.80 USDT overall.** These are sums of net differences across independent calendar blocks, without compounding.
 
 [Attribution and skipped dates](EXPERIMENTS.md) · [Annual results](folds.csv) · [BTC, ETH and SOL](markets.csv)
 
 ![Three closes vs one by year](attribution.svg)
-
-## Rules
-
-- Use completed one-minute bars. At each UTC boundary, start with the first minute's open. A candle closing at exactly midnight finishes the previous session.
-- Remember the lowest price seen so far. Once it is at least 0.30% below the open, count consecutive closes strictly above the open, starting as early as the excursion bar. Equality breaks the streak.
-- Buy at market while flat on the third qualifying close, up to and including bar 960. Require at least `confirmBars` bars today so yesterday's streak cannot complete today's signal. Reset the one-shot gate on session start. No second entry that day.
-- At signal close P with free USDT B, round down `min(0.05 BTC, 0.05 × B / P, 5000 / P)` to 0.000001 BTC. Cash only, no shorts or leverage. A 0.6% stop implies up to 30 USDT of planned price risk at the sizing reference. Fees, fill prices, gaps and partial execution can raise losses above that figure.
-- Stop 0.6% below entry, target 1.2% above. Submit a time exit after 360 bars if still open. The 10% bar volume participation limit can delay completion.
 
 ## What held up?
 
@@ -28,7 +63,7 @@ All 60 combinations lost money after fees in each of 2022–25. Selecting by net
 
 ![Monthly net and drawdown](history.svg)
 
-**Optional risk controls.** Refusing the first recovery when ATR(14) exceeded 0.15% of price reduced both loss and drawdown in 14 of 15 market-year comparisons. It also traded less. Against the expected result from keeping an equal number of original trades, it improved 10 of 15. Changing the stop to four ATR helped in only five comparisons versus the veto alone. BTC 2025 got worse with either change. The original stays the default so the choices can be checked side by side. [Experiments, risks, heatmap and full reproduction](EXPERIMENTS.md)
+**Optional risk controls.** Refusing the first recovery when ATR(14) exceeded 0.15% of price reduced both loss and drawdown in 14 of 15 market-year comparisons. It also traded less. Against the expected result from keeping an equal number of original trades, it improved 10 of 15. Changing the stop to four ATR helped in only five comparisons versus the veto alone. BTC 2025 got worse with either change. The original remains the reference for these experiments. [Experiments, risks, heatmap and full reproduction](EXPERIMENTS.md)
 
 ## Original two-year controls
 
@@ -65,7 +100,14 @@ dotnet run -c Release --no-build --project examples/Bytex.Examples -- write-samp
 dotnet run -c Release --no-build --project src/Bytex.Cli -- documents validate --document "$entry/strategy.json" --catalog ./session-catalog
 dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest.json" --output ./sample
 python3 "$entry/study.py" --boundary --out ./edge-check
-# Optional variants on the same sample, each writes its JSON and report.
+python3 -B "$entry/test_controls.py"
+# Optional closed-equity node and simulated order tests
+dotnet test "$entry/Brake.Tests" -c Release -m:1
+python3 -B "$entry/controls.py" --sample --out ../brake-sample
+python3 -B "$entry/test_brake.py" --out ../brake-stress
+# Historical controls, all 177 archives. Use new output directories.
+python3 -B "$entry/controls.py" --cache ../archive-cache --out ../execution --jobs 2
+# Original study variants on the same sample
 python3 -B "$entry/research.py" --example veto --out ./veto
 python3 -B "$entry/research.py" --example atr --out ./atr
 python3 -B "$entry/test_research.py"
@@ -73,11 +115,17 @@ python3 -B "$entry/test_research.py"
 python3 "$entry/study.py" --cache ../archive-cache --out ../history
 ```
 
-**Offline example.** The submitted `backtest.json` and raw `result.json` use the sample generator, seed 7, 50,000 starting price, 43,200 minutes from 2025-01-01 00:00 UTC. Compare `sample/session-repair/result.json` excluding `runStarted`, `runFinished` and `elapsedSeconds`. Two runs matched all other fields. There were 47 orders, 15 closed positions, 30 fills, fees of 128.03521983 USDT, an ending balance of 100,202.71461839 USDT and a maximum drawdown of 118.41147143 USDT. Forcing the high or low first gave identical fills. The generator has positive drift.
+**Offline example.** The submitted `backtest.json` and raw `result.json` use the sample generator, seed 7, 50,000 starting price, 43,200 minutes from 2025-01-01 00:00 UTC. Compare `sample/session-repair/result.json` excluding `runStarted`, `runFinished` and `elapsedSeconds`. Two runs matched all other fields. There were 10 orders, 3 closed positions, 6 fills, fees of 20.386474 USDT, an ending balance of 100,025.045526 USDT and a maximum drawdown of 36.416273 USDT. The generator has positive drift.
 
-**Boundary tests.** Seven synthetic UTC days exercise two or one prior qualifying closes, a reset at equality and a fresh recovery. Expected buy bars are 3, 3, 5, 3 and 960 on days 2–6. Days 1 and 7 have no entry, including a third close on bar 961. Three account and price combinations exercise each sizing limit.
+**Plugin runs.** The sample command generates `../brake-sample/brake.json` and `brake-config.json`. Inspect the generated JSON to see how the sizing node connects to the order. The following command runs that generated configuration directly.
 
-**Historical replay.** The script fetches 24 [Binance public monthly archives](https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1m/) or reads cached ZIPs. It checks [SHA-256 hashes](archives.sha256), OHLC bounds and continuity across 1,052,640 minutes. It converts [millisecond and microsecond timestamps](https://github.com/binance/binance-public-data) to the exclusive close in milliseconds. The supplied SIM spot instrument sets a 0.01 price tick, 0.000001 quantity step, 0.000010 minimum and 0.1% maker/taker rates. These are simulation assumptions. No private API or real orders.
+```sh
+dotnet src/Bytex.Cli/bin/Release/net10.0/bytex.dll --plugins "$entry/Brake/bin/Release/net10.0" backtest --config ../brake-sample/brake-config.json --output ../brake-replay
+```
+
+**Baseline boundary tests.** Seven synthetic UTC days exercise two or one prior qualifying closes, a reset at equality and a fresh recovery. Expected buy bars are 3, 3, 5, 3 and 960 on days 2–6. Days 1 and 7 have no entry, including a third close on bar 961. Three account and price combinations exercise each sizing limit.
+
+**Original two-year replay.** The study script fetches 24 [Binance public monthly archives](https://data.binance.vision/?prefix=data/spot/monthly/klines/BTCUSDT/1m/) or reads cached ZIPs. It checks [SHA-256 hashes](archives.sha256), OHLC bounds and continuity across 1,052,640 minutes. It converts [millisecond and microsecond timestamps](https://github.com/binance/binance-public-data) to the exclusive close in milliseconds. The supplied SIM spot instrument sets a 0.01 price tick, 0.000001 quantity step, 0.000010 minimum and 0.1% maker/taker rates. These are simulation assumptions. No private API or real orders.
 
 Each year gets a separate catalog. An independent candle scan checks every buy timestamp. The script recomputes sizes, reconciles split fills, fees, cash and drawdown, then compares the CSV including fill digests and checks the month-end chart. Inspect `../history/2025/base/session-repair/result.json` for the holdout report. All ten raw reports stay in the output directory.
 

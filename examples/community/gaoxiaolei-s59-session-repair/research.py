@@ -32,7 +32,7 @@ def pick(scores, year):
 
 def strategy(asset, key, variant="plain"):
     depth, closes, stop = key
-    doc = json.loads((ENTRY/"strategy.json").read_text().replace("BTCUSDT", asset+"USDT"))
+    doc = json.loads((ENTRY/"baseline.json").read_text().replace("BTCUSDT", asset+"USDT"))
     params = {p["name"]: p for p in doc["parameters"]}
     params["excursion"]["value"] = str(-D(depth)/10)
     params["confirmBars"]["value"] = str(closes)

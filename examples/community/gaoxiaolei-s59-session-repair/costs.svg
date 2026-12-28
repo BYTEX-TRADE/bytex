@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 433" font-family="sans-serif">
+<title>Commissions paid  /  USDT</title>
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<text x="25" y="34" font-size="21" fill="#213344" text-anchor="start">Commissions paid  /  USDT</text>
+<text x="25" y="60" font-size="14" fill="#486581" text-anchor="start">Sum of five independent runs per market, Jan 2022 to Nov 2026. All fills pay 10 bp.</text>
+<text x="30" y="94" font-size="15" fill="#344964" text-anchor="start">Original</text>
+<text x="28" y="137" font-size="15" fill="#213344" text-anchor="start">BTC</text>
+<rect x="515.00" y="120" width="290.00" height="20" rx="3" fill="#344964"/>
+<text x="812.0" y="135" font-size="14" fill="#344964" text-anchor="start">+6,881.93</text>
+<text x="28" y="240" font-size="15" fill="#213344" text-anchor="start">ETH</text>
+<rect x="515.00" y="223" width="270.30" height="20" rx="3" fill="#344964"/>
+<text x="792.3035001828187" y="238" font-size="14" fill="#344964" text-anchor="start">+6,414.52</text>
+<text x="28" y="343" font-size="15" fill="#213344" text-anchor="start">SOL</text>
+<rect x="515.00" y="326" width="252.36" height="20" rx="3" fill="#344964"/>
+<text x="774.364523022798" y="341" font-size="14" fill="#344964" text-anchor="start">+5,988.81</text>
+<text x="336" y="94" font-size="15" fill="#087660" text-anchor="start">Default</text>
+<rect x="515.00" y="149" width="78.29" height="20" rx="3" fill="#087660"/>
+<text x="600.2888498518249" y="164" font-size="14" fill="#087660" text-anchor="start">+1,857.86</text>
+<rect x="515.00" y="252" width="76.90" height="20" rx="3" fill="#087660"/>
+<text x="598.897315589192" y="267" font-size="14" fill="#087660" text-anchor="start">+1,824.84</text>
+<rect x="515.00" y="355" width="47.56" height="20" rx="3" fill="#087660"/>
+<text x="569.5620798533286" y="370" font-size="14" fill="#087660" text-anchor="start">+1,128.69</text>
+<text x="642" y="94" font-size="15" fill="#92512f" text-anchor="start">Default + brake</text>
+<rect x="515.00" y="178" width="76.32" height="20" rx="3" fill="#92512f"/>
+<text x="598.3200967544395" y="193" font-size="14" fill="#92512f" text-anchor="start">+1,811.14</text>
+<rect x="515.00" y="281" width="72.56" height="20" rx="3" fill="#92512f"/>
+<text x="594.561945241981" y="296" font-size="14" fill="#92512f" text-anchor="start">+1,721.95</text>
+<rect x="515.00" y="384" width="44.92" height="20" rx="3" fill="#92512f"/>
+<text x="566.9160046096166" y="399" font-size="14" fill="#92512f" text-anchor="start">+1,065.89</text>
+<path d="M515 110v303" stroke="#9fb3c8"/>
+</svg>

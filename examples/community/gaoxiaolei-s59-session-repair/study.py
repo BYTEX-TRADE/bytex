@@ -108,13 +108,14 @@ def prepare(rows, work):
         "--instrument", "bx-market:v2/SIM/BTCUSDT", "--timestamp-format", "unix_ms",
         "--candle-series", "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider")
     cli("catalog", "check", "--path", catalog)
-    cli("documents", "validate", "--document", ENTRY / "strategy.json", "--catalog", catalog)
+    cli("documents", "validate", "--document", ENTRY / "baseline.json", "--catalog", catalog)
     return count, signals
 
 
 def replay(work, case, balance=100000):
     cfg = json.loads((ENTRY / "backtest.json").read_text())
     cfg["data"][0]["catalogPath"] = str(work / "catalog")
+    cfg["strategies"][0]["payload"]["documentPath"] = str(ENTRY / "baseline.json")
     venue = cfg["venues"][0]
     venue["startingBalances"] = [f"{balance} USDT"]
     if case == "double-fee":
@@ -122,7 +123,7 @@ def replay(work, case, balance=100000):
     if case == "one-tick":
         venue["probSlippage"] = 1
     if case in ("one-close", "fixed-size"):
-        doc = json.loads((ENTRY / "strategy.json").read_text())
+        doc = json.loads((ENTRY / "baseline.json").read_text())
         if case == "one-close":
             next(p for p in doc["parameters"] if p["name"] == "confirmBars")["value"] = "1"
         else:
