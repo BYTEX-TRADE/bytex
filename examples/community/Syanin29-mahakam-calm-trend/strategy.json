@@ -1,0 +1,331 @@
+{
+  "schemaVersion": "2.0",
+  "id": "mahakam-calm-trend",
+  "name": "Mahakam Calm Trend",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "value": "55",
+      "min": "5",
+      "max": "60"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "value": "144",
+      "min": "20",
+      "max": "200"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "value": "14",
+      "min": "5",
+      "max": "30"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "value": "14",
+      "min": "5",
+      "max": "30"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "crossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "rsiWarm",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "45"
+      }
+    },
+    {
+      "id": "rsiNotHot",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": "68"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 30
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "2",
+          "maxPercentOfBalance": "2"
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": "2"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 720
+      }
+    },
+    {
+      "id": "crossDown",
+      "type": "cond.cross",
+      "params": {
+        "direction": "below"
+      }
+    },
+    {
+      "id": "rsiHot",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "78"
+      }
+    },
+    {
+      "id": "exitGate",
+      "type": "cond.any",
+      "params": {}
+    },
+    {
+      "id": "close",
+      "type": "act.close",
+      "params": {}
+    },
+    {
+      "id": "riskGate",
+      "type": "cond.all",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trendUp:b"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiWarm:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiNotHot:a"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "rsiWarm:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "rsiNotHot:out",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "crossDown:value"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "crossDown:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiHot:a"
+    },
+    {
+      "from": "crossDown:out",
+      "to": "exitGate:a"
+    },
+    {
+      "from": "rsiHot:out",
+      "to": "exitGate:b"
+    },
+    {
+      "from": "exitGate:out",
+      "to": "close:trigger"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "riskGate:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "riskGate:b"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "riskGate:c"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "riskGate:d"
+    },
+    {
+      "from": "riskGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ]
+}

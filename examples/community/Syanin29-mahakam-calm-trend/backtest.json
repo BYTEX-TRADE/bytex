@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "mahakam-calm-trend", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT", "1 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Mahakam Calm Trend",
+      "payload": { "documentPath": "./examples/community/Syanin29-mahakam-calm-trend/strategy.json", "strategyId": "MahakamCalmTrend-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
