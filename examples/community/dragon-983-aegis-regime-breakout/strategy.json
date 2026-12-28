@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "2.0",
+  "id": "aegis-regime-breakout",
+  "name": "Aegis — Regime-Aware Breakout",
+  "description": "A long-only spot breakout that requires the fast EMA above the slow EMA, directional ADX and bounded ATR percentage; sizes against an ATR-adjusted stop and manages the position with a target, breakeven trail, time stop and trend-reversal exit.",
+  "metadata": {
+    "template": true,
+    "tags": ["breakout", "trend", "risk-managed"],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "lookback", "type": "int", "label": "Breakout range (bars)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "fastEma", "type": "int", "label": "Fast EMA period", "value": "20", "min": "2", "max": "200", "step": "1" },
+    { "name": "slowEma", "type": "int", "label": "Slow EMA period", "value": "50", "min": "3", "max": "400", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "adxFloor", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "5", "max": "60", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "maxAtrPercent", "type": "decimal", "label": "Maximum ATR as percent of close", "value": "3", "min": "0.1", "max": "20", "step": "0.1" },
+    { "name": "stopAtrMultiple", "type": "decimal", "label": "Stop offset below range low (ATR)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "riskPercent", "type": "decimal", "label": "Balance risked at the stop (%)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" },
+    { "name": "maxNotional", "type": "decimal", "label": "Estimated order notional ceiling (USDT)", "value": "5000", "min": "100", "max": "100000", "step": "100" },
+    { "name": "maxBalancePercent", "type": "decimal", "label": "Estimated free-balance ceiling (%)", "value": "10", "min": "1", "max": "100", "step": "1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2", "min": "0.5", "max": "10", "step": "0.1" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Start breakeven trail after (R)", "value": "1", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Maximum hold (bars)", "value": "240", "min": "1", "max": "10000", "step": "1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after a losing exit (bars)", "value": "10", "min": "1", "max": "1000", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "lookback" }, "excludeCurrent": true } },
+    { "id": "fast", "type": "ind.ema", "params": { "period": { "$param": "fastEma" } } },
+    { "id": "slow", "type": "ind.ema", "params": { "period": { "$param": "slowEma" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "atrFraction", "type": "ind.math", "params": { "op": "divide" } },
+    { "id": "atrPercent", "type": "ind.math", "params": { "op": "multiply", "value": "100" } },
+    { "id": "atrDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMultiple" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendOk", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adxOk", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "adxFloor" } } },
+    { "id": "volatilityOk", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxAtrPercent" } } },
+    { "id": "regimeOk", "type": "cond.all" },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" } } },
+    { "id": "positionLimit", "type": "risk.maxPositions", "params": { "max": "1", "thisInstrumentOnly": true } },
+    { "id": "entryOk", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPercent" },
+          "maxNotional": { "$param": "maxNotional" },
+          "maxPercentOfBalance": { "$param": "maxBalancePercent" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": "0" },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+    { "id": "trendReversal", "type": "cond.cross", "params": { "direction": "below", "confirm": "barClose" } },
+    { "id": "closeOnReversal", "type": "act.close" }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "fast:bars" },
+    { "from": "bars:bars", "to": "slow:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "atr:value", "to": "atrFraction:a" },
+    { "from": "bars:close", "to": "atrFraction:b" },
+    { "from": "atrFraction:value", "to": "atrPercent:a" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "range:high", "to": "breakout:reference" },
+    { "from": "fast:value", "to": "trendOk:a" },
+    { "from": "slow:value", "to": "trendOk:b" },
+    { "from": "adx:value", "to": "adxOk:a" },
+    { "from": "atrPercent:value", "to": "volatilityOk:a" },
+    { "from": "trendOk:out", "to": "regimeOk:a" },
+    { "from": "adxOk:out", "to": "regimeOk:b" },
+    { "from": "volatilityOk:out", "to": "regimeOk:c" },
+    { "from": "breakout:out", "to": "entryOk:a" },
+    { "from": "regimeOk:out", "to": "entryOk:b" },
+    { "from": "cooldown:ok", "to": "entryOk:c" },
+    { "from": "positionLimit:ok", "to": "entryOk:d" },
+    { "from": "atr:value", "to": "atrDistance:a" },
+    { "from": "range:low", "to": "stopPrice:a" },
+    { "from": "atrDistance:value", "to": "stopPrice:b" },
+    { "from": "entryOk:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopPrice:value", "to": "protect:stopLevel" },
+    { "from": "fast:value", "to": "trendReversal:value" },
+    { "from": "slow:value", "to": "trendReversal:reference" },
+    { "from": "trendReversal:out", "to": "closeOnReversal:trigger" }
+  ],
+  "repeat": { "enabled": true }
+}
