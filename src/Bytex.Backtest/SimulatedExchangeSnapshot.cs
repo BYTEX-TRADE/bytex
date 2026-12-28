@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -10,7 +11,12 @@ namespace Bytex.Backtest;
 
 internal sealed record SimulatedEventSnapshot(string Kind, JsonElement Data);
 internal sealed record SimulatedOrderSnapshot(VenueOrderId NativeId, IReadOnlyList<SimulatedEventSnapshot> Events,
-    IReadOnlyList<ClientOrderId> Linked);
+    IReadOnlyList<ClientOrderId> Linked)
+{
+    // A quote moving away changes a crossing remainder to a resting one without an order event.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool TakingLimit { get; init; }
+}
 internal sealed record SimulatedBalanceSnapshot(Currency Currency, decimal Amount);
 internal sealed record SimulatedPositionSnapshot(MarketKey Instrument, decimal SignedQuantity, decimal AveragePrice);
 internal sealed record SimulatedOwnerSnapshot(MarketKey Instrument, ModuleHostId Trader, StrategyId Strategy);
@@ -30,7 +36,10 @@ public sealed partial class SimulatedExchange
                 ?? throw new InvalidDataException("Open sandbox order has no native identity."),
                 order.Events.Select(e => new SimulatedEventSnapshot(e.GetType().Name,
                     JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray(),
-                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray())))
+                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray())
+            {
+                TakingLimit = engine.IsTakingLimit(order.ClientOrderId),
+            }))
             .Concat(_pendingChildren.Select(order => new SimulatedOrderSnapshot(
                 _announcedChildren.TryGetValue(order.ClientOrderId, out var announced) ? announced
                     : throw new InvalidDataException("Pending sandbox child has no announced native identity."),
@@ -90,7 +99,15 @@ public sealed partial class SimulatedExchange
         for (int index = 0; index < orders.Length; index++)
         {
             Order order = orders[index]; var evidence = snapshot.Orders[index];
-            if (!pending.Contains(order.ClientOrderId)) { RestoreOrder(order, evidence.NativeId, evidence.Linked); continue; }
+            if (!pending.Contains(order.ClientOrderId))
+            {
+                RestoreOrder(order, evidence.NativeId, evidence.Linked);
+                if (evidence.TakingLimit)
+                {
+                    _engines[order.MarketKey].RestoreTakingLimit(order.ClientOrderId);
+                }
+                continue;
+            }
             _orders.Add(order.ClientOrderId, order); _pendingChildren.Add(order);
             _announcedChildren.Add(order.ClientOrderId, evidence.NativeId);
             if (evidence.Linked.Count > 0) { _restoredLinks.Add(order.ClientOrderId, evidence.Linked); }
