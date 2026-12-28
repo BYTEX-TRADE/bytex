@@ -62,6 +62,30 @@ public sealed class PluginNodeCommandTests
         Assert.DoesNotContain("example.range", builtIn.StdOut, StringComparison.Ordinal);
         Assert.Contains("ind.rsi", builtIn.StdOut, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("catalog")]
+    [InlineData("schema")]
+    public async Task Documents_catalog_and_schema_report_unreadable_plugins_without_stack_trace(string subcommand)
+    {
+        using TempDirectory temp = new();
+        string plugins = Directory.CreateDirectory(temp.Combine("plugins")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(plugins, "invalid.dll"), "not a managed assembly");
+
+        CliResult invalidAssembly = await CliRunner.RunAsync(["--plugins", plugins, "documents", subcommand]);
+
+        Assert.Equal(1, invalidAssembly.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(invalidAssembly.StdOut), invalidAssembly.StdOut);
+        Assert.Contains("The plugin catalog could not be loaded", invalidAssembly.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", invalidAssembly.StdErr, StringComparison.OrdinalIgnoreCase);
+
+        CliResult blankPath = await CliRunner.RunAsync(["--plugins", " ", "documents", subcommand]);
+
+        Assert.Equal(1, blankPath.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(blankPath.StdOut), blankPath.StdOut);
+        Assert.Contains("The plugin catalog could not be loaded", blankPath.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", blankPath.StdErr, StringComparison.OrdinalIgnoreCase);
+    }
     [Fact]
     public async Task A_backtest_runs_a_document_whose_nodes_came_from_a_plugin()
     {

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
 using Bytex.Core.Model;
@@ -181,14 +182,24 @@ internal static class DocumentCommands
         Command catalogCmd = new("catalog", "Print the node catalog (types, ports, parameters) as JSON");
         catalogCmd.SetAction(parseResult =>
         {
-            Console.WriteLine(PluginNodes.Catalog(parseResult.GetValue(plugins)).ExportJson());
+            if (!TryLoadCatalog(parseResult.GetValue(plugins), out NodeCatalog? nodes))
+            {
+                return 1;
+            }
+
+            Console.WriteLine(nodes.ExportJson());
             return 0;
         });
 
         Command schema = new("schema", "Print the JSON Schema for strategy documents");
         schema.SetAction(parseResult =>
         {
-            Console.WriteLine(DocumentSchemaExporter.ExportJson(PluginNodes.Catalog(parseResult.GetValue(plugins))));
+            if (!TryLoadCatalog(parseResult.GetValue(plugins), out NodeCatalog? nodes))
+            {
+                return 1;
+            }
+
+            Console.WriteLine(DocumentSchemaExporter.ExportJson(nodes));
             return 0;
         });
 
@@ -220,6 +231,21 @@ internal static class DocumentCommands
         documents.Subcommands.Add(schema);
         documents.Subcommands.Add(examples);
         return documents;
+    }
+
+    private static bool TryLoadCatalog(string? pluginDirectory, [NotNullWhen(true)] out NodeCatalog? nodes)
+    {
+        try
+        {
+            nodes = PluginNodes.Catalog(pluginDirectory);
+            return true;
+        }
+        catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Console.Error.WriteLine($"The plugin catalog could not be loaded ({e.GetType().Name}). Check --plugins for a compatible managed plugin assembly.");
+            nodes = null;
+            return false;
+        }
     }
 
     private static void RequireUniqueNames(JsonElement value)
