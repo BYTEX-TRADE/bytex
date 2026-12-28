@@ -215,6 +215,40 @@ public sealed class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_provider_candle_opened_before_resume_cannot_trade_a_new_bid_at_its_old_open()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        var start = UnixNanos.FromSeconds(1_700_000_040);
+        CandleSeries series = new(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        h.Clock.SetTime(start.Add(TimeSpan.FromSeconds(30)));
+        h.Client.RequireFreshMarket();
+        var bid = h.Strategy.Orders.Limit(market.Id, OrderSide.Buy, market.MakeQuantity(1m), market.MakePrice(95m));
+        h.Strategy.Submit(bid);
+        Assert.True(bid.IsOpen);
+
+        void Publish(int minute, decimal open)
+        {
+            var close = start.Add(TimeSpan.FromMinutes(minute));
+            h.Clock.SetTime(close);
+            h.TradingRuntime.MarketDataService.OnData(new Bar(series, market.MakePrice(open),
+                market.MakePrice(100m), market.MakePrice(90m), market.MakePrice(100m), market.MakeQuantity(10m), close, close));
+        }
+
+        Publish(1, 90m);
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(MatchingAgainst.Nothing, Assert.Single(h.Client.Matching()).Against);
+        Assert.NotNull(h.TradingRuntime.Cache.Bar(series));
+
+        Publish(2, 100m);
+        Assert.Equal(95m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    [Fact]
     public async Task Computed_time_bars_cannot_reintroduce_pre_pause_prices()
     {
         using Harness h = new();

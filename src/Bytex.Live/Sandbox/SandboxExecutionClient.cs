@@ -555,11 +555,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             if (data is Bar candle)
             {
-                // A timer can publish a pre-pause trade after the cutoff, then carry its close
-                // through empty intervals. Keep those bars for indicators, never for fills.
+                // Both provider and computed intervals can include prices from before
+                // the cutoff. Computed bars can also carry them through empty intervals.
                 var series = candle.CandleSeries;
-                if (series.IsComputed && series.Spec.IsTimeAggregated &&
-                    (candle.Volume.IsZero || candle.EventTime.AddNanos(-series.Spec.IntervalNanos) < cutoff))
+                if (series.Spec.IsTimeAggregated &&
+                    (candle.EventTime.AddNanos(-series.Spec.IntervalNanos) < cutoff || (series.IsComputed && candle.Volume.IsZero)))
                 {
                     return;
                 }
