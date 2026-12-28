@@ -722,6 +722,36 @@ internal static class ActionNodes
                 // A stop can close the position before another rung trades on the same price update.
                 Cancel("the position closed");
             }
+            else if (e is PositionChanged change && change.PositionId == _managed)
+            {
+                EnforceCap(change.Quantity.Value);
+            }
+        }
+
+        private void EnforceCap(decimal held)
+        {
+            decimal cap = P.Dec("maxTotalSize", 0m);
+            if (cap <= 0m)
+            {
+                return;
+            }
+
+            // Another entry can fill while this ladder rests. Keep the nearest rungs
+            // that still fit, counting only leaves because partial fills are in held.
+            decimal remaining = cap - held;
+            foreach (TrackedOrder rung in _rungs)
+            {
+                if (rung.Id is not { } id || Services.Cache.Order(id) is not { } order || (!order.IsOpen && !order.IsInflight))
+                {
+                    continue;
+                }
+
+                remaining -= order.LeavesQuantity.Value;
+                if (remaining < 0m && order.IsOpen && !order.IsPending)
+                {
+                    Services.CancelOrder(order);
+                }
+            }
         }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
@@ -792,6 +822,11 @@ internal static class ActionNodes
             if (_managed is not null && position?.Id != _managed)
             {
                 Cancel("the position closed");
+            }
+            else if (_managed is not null && position is not null)
+            {
+                // Also cover fills reconciled before the document resumed.
+                EnforceCap(position.Quantity.Value);
             }
 
             bool fire = Triggered(ctx);
