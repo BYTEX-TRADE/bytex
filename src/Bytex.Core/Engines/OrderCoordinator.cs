@@ -1279,15 +1279,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         long differencesBefore = ReconciledDifferences;
         Log.LogInformation("Reconciling {Venue}: {Orders} orders, {Fills} fills, {Positions} positions", status.Venue, status.OrderReports.Count, status.FillReports.Count, status.PositionReports.Count);
 
+        // Fills from different orders can interleave on the same net position. Stage their
+        // executions and cumulative corrections together before repairing position balances.
+        List<(UnixNanos Time, Action Apply)> timeline = [];
+        void Schedule(UnixNanos time, Action apply) => timeline.Add((time, apply));
         foreach (OrderStatusReport report in status.OrderReports)
         {
-            ReconcileOrderReport(report, status.FillsForOrder(report.VenueOrderId));
+            ReconcileOrderReport(report, status.FillsForOrder(report.VenueOrderId), Schedule);
         }
 
         // Closed orders can disappear from open-order snapshots before their
         // executions have been delivered. Apply known trades before position repair.
         var included = status.OrderReports.Select(r => (r.AccountId, r.MarketKey, r.VenueOrderId)).ToHashSet();
-        foreach (FillReport trade in status.FillReports.OrderBy(t => t.EventTime))
+        foreach (FillReport trade in status.FillReports)
         {
             if (trade.AccountId != status.AccountId || trade.MarketKey.Venue != status.Venue ||
                 included.Contains((trade.AccountId, trade.MarketKey, trade.VenueOrderId)))
@@ -1299,8 +1303,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             cached ??= _cache.OrderForVenueId(trade.VenueOrderId);
             if (cached is not null && (cached.SyntheticThrough is not { } through || trade.EventTime > through))
             {
-                ReconcileTrade(cached, trade);
+                Schedule(trade.EventTime, () => ReconcileTrade(cached, trade));
             }
+        }
+
+        foreach (var step in timeline.OrderBy(step => step.Time))
+        {
+            step.Apply();
         }
 
         foreach (PositionStatusReport report in status.PositionReports)
@@ -1335,7 +1344,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
     }
 
-    public void ReconcileOrderReport(OrderStatusReport report, IReadOnlyList<FillReport> fills)
+    public void ReconcileOrderReport(OrderStatusReport report, IReadOnlyList<FillReport> fills) =>
+        ReconcileOrderReport(report, fills, static (_, apply) => apply());
+
+    private void ReconcileOrderReport(OrderStatusReport report, IReadOnlyList<FillReport> fills, Action<UnixNanos, Action> schedule)
     {
         ArgumentNullException.ThrowIfNull(report);
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
@@ -1421,11 +1433,22 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             unseen = recent;
         }
 
+        UnixNanos completion = report.TsLast;
         foreach (FillReport fill in unseen)
         {
-            ReconcileTrade(order, fill);
+            schedule(fill.EventTime, () => ReconcileTrade(order, fill));
+            if (fill.EventTime > completion)
+            {
+                completion = fill.EventTime;
+            }
         }
 
+        // A terminal status or missing quantity must follow this order's known trades.
+        schedule(completion, () => CompleteOrderReport(order, report, ApplyReported));
+    }
+
+    private void CompleteOrderReport(Order order, OrderStatusReport report, Action<OrderEvent> applyReported)
+    {
         if (report.FilledQuantity > order.FilledQuantity)
         {
             Quantity missing = report.FilledQuantity - order.FilledQuantity;
@@ -1459,10 +1482,10 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         switch (report.OrderStatus)
         {
             case OrderStatus.Canceled when !order.IsClosed:
-                ApplyReported(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+                applyReported(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
             case OrderStatus.Expired when !order.IsClosed:
-                ApplyReported(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+                applyReported(new OrderExpired(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
                 break;
         }
     }
