@@ -309,6 +309,42 @@ public class OrderPolicyMarginTests
         MaxNotional = faceLimits ? new Money(500m, Currencies.USD) : null,
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Inverse_tiers_combine_contracts_at_the_harmonic_entry_price(bool held)
+    {
+        CryptoPerpetual instrument = Inverse();
+        RiskHarness Check(decimal total)
+        {
+            RiskHarness h = new();
+            h.Cache.AddInstrument(instrument);
+            MarginAccount account = new(TestEvents.MarginState(TestIds.BybitAccount, (Currencies.BTC, total, held ? .025m : 0m)));
+            account.SetDefaultLeverage(20m);
+            account.MarginModel = new TieredMarginModel([new MarginTier(0m, .05m, .02m), new MarginTier(1m, .10m, .03m)]);
+            h.Cache.AddAccount(account);
+            LimitOrder add = TestOrders.Limit("B", instrument.Id, OrderSide.Buy, "200", "40000.00");
+            if (held)
+            {
+                h.AddPosition(instrument, OrderSide.Buy, "250", "50000.00");
+                h.Submit(add);
+            }
+            else
+            {
+                h.SubmitList(TestOrders.Limit("A", instrument.Id, OrderSide.Buy, "250", "50000.00"), add);
+            }
+
+            return h;
+        }
+
+        // Each leg is 0.5 BTC of face value. At 1 BTC the whole position requires 10%.
+        RiskHarness shortfall = Check(.099m);
+        Assert.Empty(shortfall.Forwarded);
+        Assert.Equal(held ? 1 : 2, shortfall.Denied.Count);
+        Assert.All(shortfall.Denied, e => Assert.StartsWith("INSUFFICIENT_MARGIN", e.Reason, StringComparison.Ordinal));
+        Assert.Single(Check(.100m).Forwarded);
+    }
+
     [Fact]
     public void Inverse_quote_budget_uses_cost_currency_for_order_and_exposure_caps()
     {
