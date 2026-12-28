@@ -134,6 +134,27 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_stop_the_venue_reports_as_TRIGGERED_is_cancelled_among_the_plain_orders()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var stop = rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m), rig.Px(90m), rig.Px(95m));
+        TrackedOrders.Accept(stop, rig.Client.AccountId, "stop-9");
+        rig.Track(stop);
+        string path = "/api/v1/hf/orders/client-order/" + stop.ClientOrderId.Value;
+        rig.Routes.On("DELETE", path, KucoinPayloads.Envelope("{}"));
+
+        // The venue spells this one event in capitals, beside "open" and "cancel".
+        await rig.Session.SendTextAsync(KucoinPayloads.StopOrderChange("stop-9", "TRIGGERED"));
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(stop.ClientOrderId.Value, "update", "open", ",\"size\":\"1\""));
+        stop.Apply(await rig.Sink.NextOrderEventAsync<OrderTriggered>());
+        await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey,
+            stop.ClientOrderId, stop.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Single(rig.Server.RequestsTo(path));
+    }
+
+    [Fact]
     public async Task Conditional_lookup_uses_the_stop_endpoint_and_recovers_if_touched()
     {
         await using Rig rig = await new Rig().ConnectAsync();
