@@ -1,0 +1,49 @@
+{
+  "tradingRuntime": {
+    "moduleHostId": "SANDBOX-001",
+    "environment": "sandbox",
+    "loadState": false,
+    "saveState": false
+  },
+  "dataClients": [
+    {
+      "factory": "BYBIT",
+      "clientId": "BYBIT",
+      "config": {
+        "productType": "linear",
+        "instrumentProvider": { "loadIds": ["bx-market:v2/BYBIT/BTCUSDT-PERP"] }
+      }
+    }
+  ],
+  "executionClients": [
+    {
+      "factory": "SANDBOX",
+      "clientId": "BYBIT-SANDBOX",
+      "config": {
+        "venue": "BYBIT",
+        "omsType": "netting",
+        "accountType": "margin",
+        "startingBalances": ["100000 USDT"],
+        "defaultLeverage": 1
+      }
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Bytex.Examples.Strategies.EmaCross",
+      "payload": {
+        "strategyId": "EmaCross-001",
+        "marketKey": "bx-market:v2/BYBIT/BTCUSDT-PERP",
+        "candleSeries": "bx-candle:v2/BYBIT/BTCUSDT-PERP/minute/1/last/provider",
+        "fastPeriod": 5,
+        "slowPeriod": 13,
+        "tradeSize": 0.001
+      }
+    }
+  ],
+  "reconcileOnStart": false,
+  "cancelOrdersOnStop": true,
+  "closePositionsOnStop": false,
+  "heartbeatInterval": "00:01:00"
+}
