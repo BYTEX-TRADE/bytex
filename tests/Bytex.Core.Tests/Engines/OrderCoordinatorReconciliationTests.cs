@@ -548,6 +548,41 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(1.000m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Mass_status_books_interleaved_executions_in_trade_time_order(bool saleReported, bool saleInHistory)
+    {
+        ExecHarness h = new();
+        h.SubmitAndAccept(TestOrders.Limit("BUY", TestIds.BtcUsdt, OrderSide.Buy, "2.000", "51000.00"));
+        h.SubmitAndAccept(TestOrders.Limit("SELL", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "52000.00"));
+        var buy = Report("V-BUY", OrderStatus.Filled, "2.000", "2.000", "BUY", price: "51000.00", avgPx: 50500m);
+        var sell = Report("V-SELL", OrderStatus.Filled, "1.000", "1.000", "SELL", OrderSide.Sell, price: "52000.00", avgPx: 52000m)
+            with { TsLast = At(4) };
+        List<FillReport> fills =
+        [
+            Fill("V-BUY", "B2", "1.000", "51000.00", 6),
+            Fill("V-BUY", "B1", "1.000", "50000.00", 2) with { LiquiditySide = LiquiditySide.Taker },
+        ];
+        if (saleInHistory)
+        {
+            fills.Add(Fill("V-SELL", "S1", "1.000", "52000.00", 4, OrderSide.Sell));
+        }
+
+        ExecutionMassStatus status = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
+            saleReported ? [buy, sell] : [buy], fills, [], At(10), Guid.NewGuid());
+
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+
+        // The sale closed the first purchase before the remaining bid traded.
+        Assert.Equal(Money.Parse("2000 USDT"), h.Portfolio.RealizedPnl(TestIds.BtcUsdt));
+        Assert.Equal(51000m, Assert.Single(h.Cache.PositionsOpen()).AvgPxOpen);
+        Assert.Equal(At(4), Assert.Single(h.Cache.PositionsClosed()).TsClosed);
+        Assert.Equal([At(2), At(4), At(6)], h.OrderEvents.Of<OrderFilled>().Select(f => f.EventTime));
+    }
+
     [Fact]
     public void Mass_status_pairs_each_order_report_with_its_own_fills()
     {
