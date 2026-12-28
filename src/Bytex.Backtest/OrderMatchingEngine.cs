@@ -1385,8 +1385,16 @@ internal sealed class OrderMatchingEngine
                     break;
                 }
 
+                // A fill callback can tighten the limit while the remaining levels are reserved.
+                decimal executionPrice = price + adjustment;
+                if (limit is not null && order.Price is { } current &&
+                    (order.IsBuy ? executionPrice > current.Value : executionPrice < current.Value))
+                {
+                    break;
+                }
+
                 decimal before = order.FilledQuantity.Value;
-                Fill(order, price + adjustment, LiquiditySide.Taker, size, walking: true);
+                Fill(order, executionPrice, LiquiditySide.Taker, size, walking: true);
                 decimal filled = order.FilledQuantity.Value - before;
                 if (filled < size && revision == _bookRevision)
                 {

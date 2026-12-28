@@ -190,6 +190,39 @@ public sealed class ExecutionBudgetTests
     }
 
     [Theory]
+    [InlineData(OrderSide.Buy, 100.02, 100.01)]
+    [InlineData(OrderSide.Sell, 99.97, 99.98)]
+    public void A_repriced_order_cannot_continue_a_book_walk_past_its_new_limit(
+        OrderSide side, decimal original, decimal tightened)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        MarketOrder? next = null;
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", e =>
+        {
+            if (e is OrderFilled fill && order is not null && fill.ClientOrderId == order.ClientOrderId
+                && order.FilledQuantity.Value == 1m)
+            {
+                sim.Strategy.Modify(order, price: sim.Px(tightened));
+            }
+        });
+
+        sim.BookDepth(1000, 99.99m, 100m, 1m, 3)
+            .At(1200, s =>
+            {
+                order = s.Orders.Limit(sim.Id, side, sim.Qty(3m), sim.Px(original));
+                s.Submit(order);
+            })
+            .At(1400, s => next = s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m))))
+            .BookSnapshot(2000, 99m, 101m, 1m, 3).Run();
+
+        Assert.Equal(sim.Px(tightened), order!.Price);
+        Assert.Equal(2m, order.FilledQuantity.Value);
+        Assert.Equal(tightened, sim.Fills(order).Last().LastPx.Value);
+        Assert.Equal(original, sim.SingleFill(next!).LastPx.Value);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(2)]
     public void A_fill_callback_cannot_steal_a_level_reserved_by_the_current_walk(int size)
