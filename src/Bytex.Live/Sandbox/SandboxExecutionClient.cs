@@ -542,6 +542,22 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         Log.LogInformation("Asked {Venue} for the book of {MarketKey}: this node's paper venue matches against it", Venue, marketKey);
     }
 
+    private static bool OpenedBefore(Bar candle, UnixNanos cutoff)
+    {
+        CandleSeries series = candle.CandleSeries;
+        Int128 elapsed = (Int128)candle.EventTime.Value - cutoff.Value;
+        // Provider months follow the UTC calendar. Weeks are exactly seven days per step,
+        // and the local time aggregator uses fixed intervals even for its 30-day bars.
+        if (series.IsProvider && series.Spec.Aggregation == SamplingMethod.Month)
+        {
+            DateTimeOffset close = candle.EventTime.ToDateTimeOffset();
+            TimeSpan duration = close - close.AddMonths(-series.Spec.Step);
+            return elapsed < (Int128)duration.Ticks * UnixNanos.NanosPerTick;
+        }
+
+        return elapsed < series.Spec.IntervalNanos;
+    }
+
     private void OnMarketData(IData data)
     {
         if (_durable != null && !_durableReady) { return; }
@@ -559,7 +575,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 // the cutoff. Computed bars can also carry them through empty intervals.
                 var series = candle.CandleSeries;
                 if (series.Spec.IsTimeAggregated &&
-                    (candle.EventTime.AddNanos(-series.Spec.IntervalNanos) < cutoff || (series.IsComputed && candle.Volume.IsZero)))
+                    (OpenedBefore(candle, cutoff) || (series.IsComputed && candle.Volume.IsZero)))
                 {
                     return;
                 }
