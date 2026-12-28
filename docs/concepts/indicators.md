@@ -94,6 +94,11 @@ formula, so they are fixed here:
   checks the flag therefore does not take a halted market for a balanced one,
   and an `ind.cmf` node publishes no value for that bar.
 
+A bar whose close is outside its own low and high contradicts itself. It is
+refused with an `ArgumentException` and the window stays as it was. In a running
+strategy that is an exception in a handler, so the strategy faults rather than
+trade on the bar.
+
 ### Book imbalance
 
 `BookImbalance` reads the order book rather than a price, so it implements

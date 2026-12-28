@@ -1,3 +1,6 @@
+using System.Numerics;
+using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Primitives;
 using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
@@ -123,15 +126,136 @@ public class ChaikinMoneyFlowTests
         Assert.Equal(0m, cmf.Value);
     }
 
-    // A third cannot be written as a decimal. Whatever the huge bar rounded has to leave the window with it, or the small
-    // bars that follow are measured against a remainder larger than they are.
+    // Multipliers of -1/3 and 1, which no decimal holds exactly. The huge bar must take all of itself out of the window, or
+    // the small bars that follow are measured against a remainder larger than they are.
     [Fact]
     public void A_huge_bar_leaves_nothing_behind_when_it_expires()
     {
         ChaikinMoneyFlow cmf = Fed(2, (4m, 1m, 2m, 1e24m), (4m, 1m, 2m, 0.001m), (4m, 1m, 4m, 0.001m));
 
-        // Multipliers -1/3 and 1 on equal volume: 1/3.
-        Check.Close(1m / 3m, cmf.Value);
+        Assert.Equal(1m / 3m, cmf.Value);
+    }
+
+    // A multiplier of -1/3 on a volume of 3 is -1, and so are three of them on a volume of 1. One bought brings either to 0.
+    [Fact]
+    public void Thirds_that_cancel_leave_exactly_zero()
+    {
+        Assert.Equal(0m, Fed(2, (4m, 1m, 2m, 3m), (4m, 1m, 4m, 1m)).Value);
+        Assert.Equal(0m, Fed(4, (4m, 1m, 2m, 1m), (4m, 1m, 2m, 1m), (4m, 1m, 2m, 1m), (4m, 1m, 4m, 1m)).Value);
+    }
+
+    // 12e28 is more than a decimal can hold. The share of it that was bought is still 6 in 12, and then 6 in 7,
+    // which read (6 - 6) / 12 and (6 - 1) / 7.
+    [Fact]
+    public void A_volume_total_beyond_decimal_is_still_measured()
+    {
+        ChaikinMoneyFlow cmf = Fed(2, (12m, 8m, 8m, 6e28m), (12m, 8m, 12m, 6e28m));
+        Assert.Equal(0m, cmf.Value);
+
+        cmf.Update(Make.Bar(12m, 8m, 8m, 1e28m));
+        Assert.Equal(5m / 7m, cmf.Value);
+    }
+
+    // The smallest price step and size the engine can express. Close two steps up a range of three is a multiplier of 1/3,
+    // on 1 unit of volume; the second bar closes on its low with 2: (1/3 - 2) / 3 = -5/9.
+    [Fact]
+    public void The_smallest_prices_and_volumes_keep_their_precision()
+    {
+        ChaikinMoneyFlow cmf = new(2);
+
+        cmf.Update(Finest(high: 4, low: 1, close: 3, volume: 1));
+        cmf.Update(Finest(high: 4, low: 1, close: 1, volume: 2));
+
+        Assert.Equal(-5m / 9m, cmf.Value);
+    }
+
+    [Theory]
+    [InlineData(12, 8, 13)]     // closed above the high
+    [InlineData(12, 8, 7)]      // closed below the low
+    [InlineData(8, 12, 10)]     // the high is below the low
+    public void A_bar_that_contradicts_itself_is_refused_and_not_counted(int high, int low, int close)
+    {
+        ChaikinMoneyFlow cmf = new(2);
+        Assert.Throws<ArgumentException>(() => cmf.Update(Make.Bar(high, low, close, 5m)));
+        Assert.False(cmf.HasInputs);
+
+        cmf.Update(Make.Bar(12m, 8m, 11m, 3m));
+        Assert.Throws<ArgumentException>(() => cmf.Update(Make.Bar(high, low, close, 5m)));
+        Assert.False(cmf.IsInitialized);
+
+        cmf.Update(Make.Bar(12m, 8m, 8m, 1m));
+        Assert.Equal(0.125m, cmf.Value);
+    }
+
+    // Turning every bar upside down swaps buying and selling. Moving and stretching the price axis, or counting volume in
+    // another unit, changes neither.
+    [Fact]
+    public void It_measures_position_and_share_rather_than_price_or_size()
+    {
+        ChaikinMoneyFlow plain = new(7);
+        ChaikinMoneyFlow mirrored = new(7);
+        ChaikinMoneyFlow rescaled = new(7);
+        foreach (Ohlcv bar in Series.Bars)
+        {
+            plain.Update(Make.Bar(bar.High, bar.Low, bar.Close, bar.Volume));
+            mirrored.Update(Make.Bar(-bar.Low, -bar.High, -bar.Close, bar.Volume));
+            rescaled.Update(Make.Bar(3m * bar.High + 50m, 3m * bar.Low + 50m, 3m * bar.Close + 50m, 1000m * bar.Volume));
+
+            Assert.Equal(-plain.Value, mirrored.Value);
+            Assert.Equal(plain.Value, rescaled.Value);
+        }
+    }
+
+    // Ten thousand bars of awkward ranges, sizes from a thousandth to a hundred billion, flat bars and bars without volume.
+    // The expected value is one fraction per window, added up over a common denominator and rounded once.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void A_long_run_stays_exact_to_the_last_digit(int period)
+    {
+        ChaikinMoneyFlow cmf = new(period);
+        List<(long High, long Low, long Close, long Volume)> bars = [];
+        long state = 1;
+        long Next(long below) => (state = state * 48271 % 2147483647) % below;
+
+        for (int i = 0; i < 10_000; i++)
+        {
+            long low = 1 + Next(500_000);
+            long range = Next(9) == 0 ? 0 : 1 + Next(9973);
+            long volume = Next(7) == 0 ? 0 : (1 + Next(999)) * (Next(50) == 0 ? 100_000_000_000 : 1);
+            bars.Add((low + range, low, low + Next(range + 1), volume));
+            (long h, long l, long c, long v) = bars[^1];
+            cmf.Update(Make.Bar(h / 10_000m, l / 10_000m, c / 10_000m, v / 1000m));
+
+            if (i + 1 < period)
+            {
+                continue;
+            }
+
+            BigInteger numerator = 0;
+            BigInteger denominator = 1;
+            BigInteger total = 0;
+            foreach ((long high, long bottom, long close, long size) in bars.TakeLast(period))
+            {
+                total += size;
+                if (high != bottom)
+                {
+                    numerator = numerator * (high - bottom) + (BigInteger)(2 * close - high - bottom) * size * denominator;
+                    denominator *= high - bottom;
+                }
+            }
+
+            Assert.Equal(!total.IsZero, cmf.IsInitialized);
+            Check.Close(total.IsZero ? 0m : Nearest(numerator, denominator * total), cmf.Value, tolerance: 0m, because: $"bar {i + 1}");
+        }
+    }
+
+    /// <summary>The fraction rounded to 28 decimal places.</summary>
+    private static decimal Nearest(BigInteger numerator, BigInteger denominator)
+    {
+        BigInteger scaled = BigInteger.Abs(numerator) * BigInteger.Pow(10, 28);
+        BigInteger whole = BigInteger.DivRem(scaled, denominator, out BigInteger rest);
+        return numerator.Sign * ((decimal)(2 * rest >= denominator ? whole + 1 : whole) / 1e28m);
     }
 
     [Fact]
@@ -139,21 +263,6 @@ public class ChaikinMoneyFlowTests
     {
         // From -12 to -8, a close at -9 is three quarters of the way up.
         Assert.Equal(0.5m, Fed(1, (-8m, -12m, -9m, 5m)).Value);
-    }
-
-    [Fact]
-    public void A_volume_total_beyond_decimal_is_refused_and_changes_nothing()
-    {
-        ChaikinMoneyFlow cmf = Fed(2, (12m, 8m, 11m, 3m), (12m, 8m, 12m, 6e28m));
-        decimal before = cmf.Value;
-
-        Assert.Throws<OverflowException>(() => cmf.Update(Make.Bar(12m, 8m, 8m, 6e28m)));
-        Assert.True(cmf.IsInitialized);
-        Assert.Equal(before, cmf.Value);
-
-        // The refused bar is in neither window, so 6e28 bought and 1e28 sold are what is left: 5/7.
-        cmf.Update(Make.Bar(12m, 8m, 8m, 1e28m));
-        Check.Close(5m / 7m, cmf.Value);
     }
 
     [Fact]
@@ -179,6 +288,14 @@ public class ChaikinMoneyFlowTests
         Assert.False(cmf.IsInitialized);
         cmf.Update(Make.Bar(12m, 8m, 8m, 1m));
         Assert.Equal(0.125m, cmf.Value);
+    }
+
+    /// <summary>A bar in units of 1e-18, the finest precision a price or a quantity takes.</summary>
+    private static Bar Finest(int high, int low, int close, int volume)
+    {
+        static Price Steps(int count) => new(count * 1e-18m, Price.MaxPrecision);
+        return new Bar(Make.CandleSeries, Steps(close), Steps(high), Steps(low), Steps(close),
+            new Quantity(volume * 1e-18m, Quantity.MaxPrecision), Make.Epoch2024, Make.Epoch2024);
     }
 
     private static ChaikinMoneyFlow Fed(int period, params (decimal High, decimal Low, decimal Close, decimal Volume)[] bars)
