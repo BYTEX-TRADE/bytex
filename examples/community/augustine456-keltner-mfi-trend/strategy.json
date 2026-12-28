@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "2.0",
+  "id": "augustine456-keltner-mfi-trend",
+  "name": "Keltner-MFI Trend Pullback",
+  "description": "Buys volume-exhausted pullbacks below the Keltner midline inside an active ADX/EMA uptrend on BTCUSDT 4h spot, protected by a 2.5% stop, 2R profit target, breakeven trail after 1R, and 24-bar time stop.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "trend",
+      "pullback",
+      "keltner",
+      "mfi",
+      "adx",
+      "spot"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "emaPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "50",
+      "min": "10",
+      "max": "200"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "label": "ADX period",
+      "value": "14",
+      "min": "5",
+      "max": "50"
+    },
+    {
+      "name": "adxThreshold",
+      "type": "decimal",
+      "label": "Min ADX trend strength",
+      "value": "20",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "kcPeriod",
+      "type": "int",
+      "label": "Keltner period",
+      "value": "20",
+      "min": "5",
+      "max": "100"
+    },
+    {
+      "name": "mfiPeriod",
+      "type": "int",
+      "label": "MFI period",
+      "value": "14",
+      "min": "5",
+      "max": "50"
+    },
+    {
+      "name": "mfiMax",
+      "type": "decimal",
+      "label": "Max MFI pullback ceiling",
+      "value": "45",
+      "min": "15",
+      "max": "70",
+      "step": "1"
+    },
+    {
+      "name": "tradeSize",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.1",
+      "min": "0.001",
+      "max": "10",
+      "step": "0.01"
+    },
+    {
+      "name": "stopPercent",
+      "type": "decimal",
+      "label": "Stop loss (%)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "15",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2.0",
+      "min": "1.0",
+      "max": "6.0",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "price",
+      "type": "data.price"
+    },
+    {
+      "id": "trendEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "emaPeriod"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "kcPeriod"
+        },
+        "k": 1.5,
+        "atrPeriod": 10
+      }
+    },
+    {
+      "id": "mfi",
+      "type": "ind.mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      }
+    },
+    {
+      "id": "aboveEma",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "strongAdx",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxThreshold"
+        }
+      }
+    },
+    {
+      "id": "belowKcMid",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "mfiDip",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "mfiMax"
+        }
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "tradeSize"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": {
+              "$param": "stopPercent"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1,
+          "to": "breakeven",
+          "value": 0.2
+        },
+        "timeStopBars": 24
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trendEma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "price:value",
+      "to": "aboveEma:a"
+    },
+    {
+      "from": "trendEma:value",
+      "to": "aboveEma:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "strongAdx:a"
+    },
+    {
+      "from": "price:value",
+      "to": "belowKcMid:a"
+    },
+    {
+      "from": "keltner:middle",
+      "to": "belowKcMid:b"
+    },
+    {
+      "from": "mfi:value",
+      "to": "mfiDip:a"
+    },
+    {
+      "from": "aboveEma:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "strongAdx:out",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "belowKcMid:out",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "mfiDip:out",
+      "to": "entryGate:d"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
