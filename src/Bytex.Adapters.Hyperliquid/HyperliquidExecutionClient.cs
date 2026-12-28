@@ -53,8 +53,22 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly Dictionary<string, ClientOrderId> _byCloid = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
     private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
+
+    // An amendment cancels the order and opens another under a new oid and the same cloid. Kept by the oid given up,
+    // because the stream goes on to report that one canceled and the order it became is still working.
+    private readonly Dictionary<string, Amendment> _amendments = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
+
+    /// <summary>What an amendment turned an order into, and what the stream has said about it so far.</summary>
+    private sealed record Amendment(Quantity Quantity, Price? Price, Price? Trigger)
+    {
+        /// <summary>The venue has taken it: by its answer, or by reporting the replacement.</summary>
+        public bool Taken { get; set; }
+
+        /// <summary>When the stream reported the amended order canceled, if it did before the amendment was answered.</summary>
+        public UnixNanos? Canceled { get; set; }
+    }
 
     public HyperliquidExecutionClient(ClientId clientId, HyperliquidExecutionClientConfig config, TradingRuntimeServices services)
         : base(
@@ -416,16 +430,38 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         ClientOrderId id = order.ClientOrderId;
         StrategyId strategyId = order.StrategyId;
-        lock (_gate)
-        {
-            _venueIds[id] = venueOrderId;
-        }
-
         UnixNanos ts = update.Has(HyperliquidChannels.StatusTimestamp)
             ? update.Ms(HyperliquidChannels.StatusTimestamp)
             : Clock.Timestamp;
 
         string status = update.Str(HyperliquidChannels.Status);
+        Amendment? became = null;
+        lock (_gate)
+        {
+            if (_amendments.TryGetValue(venueOrderId.Value, out Amendment? amended)
+                && status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase))
+            {
+                amended.Canceled = ts;
+                return;
+            }
+
+            if (status == HyperliquidChannels.StatusOpen
+                && VenueId(id) is { } previous
+                && previous != venueOrderId
+                && _amendments.TryGetValue(previous.Value, out became))
+            {
+                became.Taken = true;
+            }
+
+            _venueIds[id] = venueOrderId;
+        }
+
+        if (became is not null)
+        {
+            GenerateOrderUpdated(strategyId, instrument.Id, id, venueOrderId, became.Quantity, became.Price, became.Trigger, ts);
+            return;
+        }
+
         switch (status)
         {
             case HyperliquidChannels.StatusOpen:
@@ -760,6 +796,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         }
 
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, vid, Clock.Timestamp);
+        Amendment? amendment = null;
         try
         {
             HyperliquidOrderWire? wire = await WireAsync(
@@ -776,21 +813,58 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 return;
             }
 
+            amendment = new Amendment(
+                total,
+                wire.TriggerIsMarket ? null : instrument.MakePrice(decimal.Parse(wire.Price, CultureInfo.InvariantCulture)),
+                wire.TriggerPrice is { } trigger ? instrument.MakePrice(decimal.Parse(trigger, CultureInfo.InvariantCulture)) : null);
+            lock (_gate)
+            {
+                _amendments[vid.Value] = amendment;
+            }
+
             JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
             CheckStatus(response);
+            lock (_gate)
+            {
+                if (amendment.Taken)
+                {
+                    return;
+                }
+
+                amendment.Taken = true;
+            }
+
             GenerateOrderUpdated(
                 strategyId,
                 command.MarketKey,
                 command.ClientOrderId,
                 vid,
-                total,
-                wire.TriggerIsMarket ? null : instrument.MakePrice(decimal.Parse(wire.Price, CultureInfo.InvariantCulture)),
-                wire.TriggerPrice is { } trigger ? instrument.MakePrice(decimal.Parse(trigger, CultureInfo.InvariantCulture)) : null,
+                amendment.Quantity,
+                amendment.Price,
+                amendment.Trigger,
                 Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
+        }
+        finally
+        {
+            // Not taken: nothing replaced the order, so a cancel held back meanwhile was a real one.
+            UnixNanos? canceled = null;
+            lock (_gate)
+            {
+                if (amendment is { Taken: false })
+                {
+                    _amendments.Remove(vid.Value);
+                    canceled = amendment.Canceled;
+                }
+            }
+
+            if (canceled is { } ts)
+            {
+                GenerateOrderCanceled(strategyId, command.MarketKey, command.ClientOrderId, vid, ts);
+            }
         }
     }
 
