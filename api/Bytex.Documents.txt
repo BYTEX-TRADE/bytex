@@ -848,6 +848,7 @@ class Bytex.Documents.Validation.Codes
     PortTypeMismatch = PORT_TYPE_MISMATCH : System.String
     PortUnknown = PORT_UNKNOWN : System.String
     Precision = PRECISION : System.String
+    PriceTypeMismatch = PRICE_TYPE_MISMATCH : System.String
     SchemaVersion = SCHEMA_VERSION : System.String
     ShortOnSpot = SHORT_ON_SPOT : System.String
     SizingNeedsStop = SIZING_NEEDS_STOP : System.String
