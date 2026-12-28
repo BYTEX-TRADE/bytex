@@ -433,6 +433,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         CancelTimer(WarmupTimer);
         _warmupScheduled = false;
         _warmupRequests.Clear();
+        // A stopped strategy can start again without Reset. Neither the partial history nor
+        // the live bars waiting for it belong to that next warm-up.
+        _warmupBars.Clear();
+        _heldBack.Clear();
+        _earlyResponses.Clear();
         Emit("lifecycle", "strategy", "stopped" + (_stopReason is null ? string.Empty : $" ({_stopReason})"));
     }
 

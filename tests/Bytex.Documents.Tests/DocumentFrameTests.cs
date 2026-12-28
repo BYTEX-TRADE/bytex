@@ -1,7 +1,9 @@
 using System.Reflection;
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Core.Adapters;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
@@ -236,6 +238,61 @@ public class DocumentFrameTests
         DocumentStrategy strategy = Run(Sample with { Evaluation = EvaluationModes.Trade }, [tick], [previous], saved).Strategy;
         Assert.Equal(1, strategy.TickFrames);
         Assert.Equal(20, strategy.BarIndex);
+    }
+
+    private sealed class DeferredHistory(TradingRuntimeServices services)
+        : DataClientBase(new ClientId("History"), Fixtures.Sim, services)
+    {
+        private readonly Queue<RequestCommand> _requests = new();
+
+        public override Task RequestAsync(RequestCommand command, CancellationToken ct)
+        {
+            _requests.Enqueue(command);
+            return Task.CompletedTask;
+        }
+
+        public void Answer() => SendResponse(_requests.Dequeue(), typeof(Bar), []);
+    }
+
+    [Fact]
+    public void Restart_during_warmup_does_not_trade_a_bar_held_before_stop()
+    {
+        using NodeHarness h = new();
+        using BacktestEngine engine = Engine();
+        var runtime = engine.TradingRuntime;
+        var venue = engine.Exchanges[Fixtures.Sim];
+        engine.Clock.SetTime(UnixNanos.FromSeconds(60));
+        venue.InitializeAccount();
+        DeferredHistory history = new(runtime.Services);
+        runtime.AddDataClient(history);
+        runtime.MarketDataService.RegisterVenueRouting(Fixtures.Sim, history);
+        var document = Document([Node("up", "cond.compare", new { op = "gt", value = 100 })],
+            [Wire("bars:close", "up:a"), Wire("up:out", "buy:trigger")]);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = document, Environment = TradingEnvironment.Sandbox, WarmupBars = 1,
+        });
+        runtime.ModuleHost.AddStrategy(strategy);
+        runtime.Start();
+
+        runtime.MarketDataService.OnData(h.Candle(1, 105m));
+        Assert.True(strategy.WarmupPending);
+        Assert.Equal(0, strategy.BarFrames);
+        strategy.Stop();
+
+        engine.Clock.SetTime(UnixNanos.FromSeconds(120));
+        strategy.Start();
+        Bar current = h.Candle(2, 95m);
+        venue.ProcessBar(current);
+        runtime.MarketDataService.OnData(current);
+        history.Answer(); // Late response to the abandoned request.
+        Assert.True(strategy.WarmupPending);
+        history.Answer();
+
+        Assert.False(strategy.WarmupPending);
+        Assert.Empty(runtime.Cache.Orders(strategyId: strategy.StrategyId));
+        Assert.Equal(1, strategy.BarFrames);
+        Assert.Equal(95m, strategy.LastValues["bars:close"]);
     }
 
     [Fact]
