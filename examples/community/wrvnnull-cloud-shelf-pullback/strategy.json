@@ -2,15 +2,18 @@
   "schemaVersion": "2.0",
   "id": "wrvnnull-cloud-shelf-pullback",
   "name": "Cloud Shelf Pullback",
-  "description": "Long-only BTCUSDT 4h spot: price above the Ichimoku cloud shelf with conversion above base, Aroon Up trend maturity above 80, RSI in the 45-62 reclaim zone after a pullback, and ADX trend-strength filter. Exit on conversion/base cross down or close back below the cloud top. 50 percent of balance, only when flat.",
+  "description": "Long-only BTCUSDT 4h spot: price above the Ichimoku cloud shelf with conversion above base, Aroon Up trend maturity above 80, RSI in the 50-60 reclaim zone after a pullback, and ADX trend-strength filter. Risk overlay: protective stop 3x ATR(14) below entry (risk.exit, no target) plus a 42-bar (7-day) cooldown after a losing close (risk.cooldown) so a stopped trade cannot immediately re-enter while the entry signal still holds. Trend exit on conversion/base cross down and close back below the cloud top. 50 percent of balance, only when flat.",
   "metadata": {
     "tags": [
       "ichimoku",
       "aroon",
       "rsi",
       "adx",
+      "atr-stop",
+      "cooldown",
       "trend",
-      "pullback"
+      "pullback",
+      "risk-management"
     ],
     "createdWith": "hand-written JSON",
     "difficulty": "intermediate",
@@ -170,6 +173,47 @@
       "id": "close",
       "type": "act.close",
       "params": {}
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": 3
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": 0
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 42,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all",
+      "params": {}
     }
   ],
   "edges": [
@@ -250,10 +294,6 @@
       "to": "entry:c"
     },
     {
-      "from": "entry:out",
-      "to": "buy:trigger"
-    },
-    {
       "from": "ich:conversion",
       "to": "convCrossDown:value"
     },
@@ -280,6 +320,30 @@
     {
       "from": "exit:out",
       "to": "close:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
     }
   ]
 }
