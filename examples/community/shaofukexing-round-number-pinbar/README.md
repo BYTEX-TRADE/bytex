@@ -83,12 +83,13 @@ expected for a random walk with fees.
 
 ```sh
 dotnet run -c Release --project $S/research -- catalog zero:7:200000 ./catalog/synthetic
-dotnet run -c Release --project src/Bytex.Cli -- backtest --config $S/backtest-synthetic.json --output ./reports
+dotnet run -c Release --project src/Bytex.Cli -- backtest --config $S/synthetic/backtest.json --output ./reports
+python3 $S/research/thin_result.py reports/shaofukexing-round-number-pinbar-synthetic/result.json result-synthetic.json
 ```
 
 ### Figures to check
 
-| Figure | `result.json` (real data) | `result-synthetic.json` (no drift) |
+| Figure | `result.json` (real data) | `synthetic/result.json` (no drift) |
 | --- | ---: | ---: |
 | Orders / closed positions | 172 / 81 | 10 / 5 |
 | Win rate | 42.0% | 0% |
@@ -104,7 +105,7 @@ made 193,055 USDT, more than the whole net profit. By closing year the PnL was -
 
 ## Tests
 
-All variants use the same balances, fees and fill rules. Settings were chosen on 2022-01 to 2024-06 after about 65
+All variants use the same balances, fees and fill rules. Settings were chosen on 2022-01 to 2024-06 after 67
 variant runs, then fixed before 2024-07 to 2026-11 was opened. The phase bug was found during the unseen-data
 test; fixing it changed the final version's unseen average from -0.233% to -0.229%. No setting was changed.
 
