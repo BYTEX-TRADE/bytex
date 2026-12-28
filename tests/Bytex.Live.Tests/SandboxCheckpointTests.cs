@@ -69,6 +69,45 @@ public sealed class SandboxCheckpointTests
     }
 
     [Fact]
+    public async Task Reconnecting_the_same_durable_venue_keeps_the_live_order_and_checkpoints_its_fill()
+    {
+        using TestDirectory dir = new();
+        ClientOrderId id;
+        await using (Rig rig = new(dir.Path, halted: false))
+        {
+            await rig.Start();
+            await rig.Quote();
+            var order = await rig.Read(() =>
+            {
+                var bid = rig.Strategy.Orders.Limit(rig.Market.Id, OrderSide.Buy,
+                    rig.Market.MakeQuantity(1m), rig.Market.MakePrice(90m));
+                rig.Strategy.Submit(bid);
+                return bid;
+            });
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            id = order.ClientOrderId;
+            await rig.Read(() => rig.Venue.DisconnectAsync(CancellationToken.None)).Unwrap();
+            await rig.Read(() => rig.Venue.ConnectAsync(CancellationToken.None)).Unwrap();
+            Assert.Same(order, await rig.Read(() => Assert.Single(rig.Node.TradingRuntime.Cache.OrdersOpen())));
+
+            rig.Feed.Created.Single().Client.Emit(TestInstruments.Quote(rig.Market, 88m, 89m,
+                rig.Node.TradingRuntime.Clock.Timestamp.AddNanos(1)));
+            Assert.Equal(OrderStatus.Filled, await rig.Read(() => order.Status));
+        }
+
+        await using Rig recovered = new(dir.Path);
+        await recovered.Start();
+        await recovered.Read(() =>
+        {
+            var cache = recovered.Node.TradingRuntime.Cache;
+            Assert.Equal(OrderStatus.Filled, cache.Order(id)?.Status);
+            Assert.Empty(cache.OrdersOpen());
+            Assert.Equal(1m, Assert.Single(cache.PositionsOpen()).SignedQuantity);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Cash_fill_and_resting_order_preserve_ownership_balances_and_cleanup_on_restart()
     {
         using TestDirectory dir = new();
