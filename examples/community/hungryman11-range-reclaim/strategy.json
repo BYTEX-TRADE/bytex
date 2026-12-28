@@ -1,0 +1,287 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only mean-reversion reclaim, fee-aware revision: buy only when the close reclaims the midpoint of the prior 240-bar range, holds above it for ten bars, and RSI is not overbought. Smaller risk and a 10% notional cap limit fee drag. Stop under the range low, target the range high.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveMid:a"
+    },
+    {
+      "from": "range:mid",
+      "to": "aboveMid:b"
+    },
+    {
+      "from": "aboveMid:out",
+      "to": "held:in"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "held:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "range:low",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "range:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "range:high",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "hungryman11-range-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Range reclaim with hold confirmation",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "range",
+      "params": {
+        "excludeCurrent": true,
+        "lookback": {
+          "$param": "lookback"
+        }
+      },
+      "type": "level.range"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "aboveMid",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "held",
+      "params": {
+        "bars": {
+          "$param": "holdBars"
+        }
+      },
+      "type": "cond.holdFor"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "10",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "bufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Range lookback (bars)",
+      "max": "400",
+      "min": "20",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Hold above midpoint (bars)",
+      "max": "20",
+      "min": "1",
+      "name": "holdBars",
+      "step": "1",
+      "type": "int",
+      "value": "10"
+    },
+    {
+      "label": "RSI cap",
+      "max": "90",
+      "min": "50",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "65"
+    },
+    {
+      "label": "Buffer under range low (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "bufferAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "aboveMid",
+        "held",
+        "rsiOk",
+        "setup"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
