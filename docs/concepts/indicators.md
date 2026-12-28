@@ -25,6 +25,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
+| Choppiness (`CHOP`) | `ChoppinessIndex(period)`, default 14, at least 2 | `Value` from 0, not capped at 100 |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
@@ -40,6 +41,23 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Choppiness index: above 100, and no range at all
+
+`CHOP` is `100 × log10(sum(trueRange) / (highestHigh − lowestLow)) / log10(period)`.
+Near 0 the window was one straight move; near 100 its bars kept covering the same
+range. The first value is on bar `period`; the very first bar has no previous
+close, so its true range is its high minus its low.
+
+- **It can exceed 100.** True range includes the close *before* the window, and
+  the price range does not. After a gap from 13 into two bars between 10 and 11,
+  `CHOP(2)` is 200. The value is not capped, so compare with `>=`, not with `==`.
+- **A window without a price range has no value.** Every high and low being equal
+  leaves a division by zero, so `Value` is 0 and `IsInitialized` is **false**
+  until the window has a range again. Check the flag: a bare 0 would read as a
+  perfect trend.
+
+A quote or a single value is taken as a bar whose high, low and close are equal.
 
 ### Ichimoku: which cloud
 

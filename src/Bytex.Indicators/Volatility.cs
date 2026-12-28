@@ -242,6 +242,78 @@ public sealed class DonchianChannel : Indicator
 }
 
 /// <summary>
+/// Choppiness index: how much of the distance travelled over the window was given back. Low values mean the bars
+/// covered new ground (a trend), values towards 100 mean they went over the same range again and again.
+/// </summary>
+/// <remarks>
+/// <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>. True range reaches back to the
+/// close before the window, so a gap into the window can lift the value above 100. It is not capped: the excess is
+/// the gap. A window without any price range has no defined value; <see cref="Value"/> is then zero and
+/// <see cref="Indicator.IsInitialized"/> is false until the window has a range again.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _logPeriod;
+    private decimal _lastClose;
+
+    /// <param name="period">How many bars the window covers. At least two: the logarithm of one is zero, and it divides.</param>
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _logPeriod = DecimalMath.Ln(period);
+    }
+
+    public int Period => _trueRanges.Capacity;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        _lastClose = close;
+        HasInputs = true;
+
+        decimal range = _highs.Max() - _lows.Min();
+        IsInitialized = _trueRanges.IsFull && range > 0m;
+
+        // A ratio of two logarithms is the same in every base, so the natural one stands in for log10.
+        Value = IsInitialized ? 100m * (DecimalMath.Ln(_trueRanges.Sum / range) / _logPeriod) : 0m;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Average directional index with +DI and -DI.
 /// </summary>
 public sealed class AverageDirectionalIndex : Indicator
