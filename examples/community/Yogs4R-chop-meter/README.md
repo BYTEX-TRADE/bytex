@@ -90,7 +90,7 @@ The 96/12 setting made money in the final test, but it was not chosen: 120/12 wa
 | Development | Engine | 2.3% | 2.3% |
 | Development | Close | 3.6% | 3.3% |
 
-A separate check on Bitstamp data from 2019-10 through 2023, done during early research and not included here, gave 5.5% on total return and 9.7% on mean per trade. The development-period evidence is weaker there.
+A separate check on Bitstamp data from 2019-10 through 2023, done after the development run and before the final test, and not included here, gave 5.5% on total return and 9.7% on mean per trade. The development-period evidence is weaker there.
 
 ## Data, fees and fills
 
@@ -141,6 +141,7 @@ For development, prepare 2019-12 to 2023-12 into a second catalog, and use `star
 - **Fill price matters.** With fills at the close, the Python model shows +7.42% for the final test instead of -2.89%.
 - **Missing data.** Binance has no candle for 31 hours in the development period. They are reported, not filled. The final test has no gaps.
 - **The final test is not fully blind.** I already knew that #5607 lost money in 2024-2026.
+- **The direction was reversed during research.** The original idea was to stand aside after failed breakouts. Bitstamp data from 2020 to 2023 pointed the other way, so the rule was reversed, then checked on 2015-2019. The threshold of 2 was also picked after seeing those results.
 - **Many variations were tried in early research,** on Bitstamp data from 2015 to 2023: 2 signal types, 2 timeframes, 3 thresholds, 15 setting combinations, 3 range lengths, and a two-way meter that did worse on 1-hour candles. This makes the development results look better than they should.
 
-AI use: the scripts, the runs and this README were prepared with Claude Code. This is research, not investment advice.
+AI use: Claude helped with the idea, the research, the scripts, the runs and this README. I chose this idea from several candidates, required it to differ from #5607, and approved the locked rules before the final test. This is research, not investment advice.
