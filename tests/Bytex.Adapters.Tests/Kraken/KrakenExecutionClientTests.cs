@@ -546,6 +546,35 @@ public sealed class KrakenExecutionClientTests
         Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderFilled>());
     }
 
+    [Fact]
+    public async Task A_stop_whose_trigger_status_says_triggered_is_reported_as_triggered_once()
+    {
+        // The venue has no "triggered" exec_type. It announces the trigger in the `triggers` object of a message
+        // about the order, and goes on repeating that object in the messages that follow.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+
+        StopLimitOrder order = rig.Orders.StopLimit(
+            _btc,
+            OrderSide.Sell,
+            rig.Instrument.MakeQuantity(0.5m),
+            rig.Instrument.MakePrice(48_000m),
+            rig.Instrument.MakePrice(49_000m));
+        await rig.SubmitAsync(order);
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(order.ClientOrderId.Value, "status", Triggers("untriggered")));
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(order.ClientOrderId.Value, "status", Triggers("triggered")));
+        await rig.Session.SendTextAsync(KrakenPayloads.Execution(order.ClientOrderId.Value, "canceled", Triggers("triggered")));
+
+        OrderTriggered triggered = Assert.IsType<OrderTriggered>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal(order.ClientOrderId, triggered.ClientOrderId);
+        Assert.IsType<OrderCanceled>(await rig.Sink.NextOrderEventAsync());
+
+        static string Triggers(string status) =>
+            ",\"triggers\":{\"reference\":\"last\",\"price\":49000,\"price_type\":\"static\",\"status\":\"" + status + "\"}";
+    }
+
     /// <summary>
     /// An execution for an order this node never placed produces nothing: there is nothing to report it against, and
     /// reporting it under a made-up strategy attaches the venue's activity to an order that does not exist.

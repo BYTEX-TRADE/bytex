@@ -127,6 +127,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private readonly KrakenInstrumentProvider _instruments;
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _seenTriggers = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private IReadOnlyDictionary<string, string> _assetCodes = new Dictionary<string, string>(StringComparer.Ordinal);
     private WebSocketClient? _ws;
@@ -357,10 +358,21 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         VenueOrderId venueOrderId = new(e.Str("order_id"));
         UnixNanos ts = e.Iso("timestamp") is var stamped && stamped != default ? stamped : Clock.Timestamp;
 
-        switch (e.Str("exec_type"))
+        string execType = e.Str("exec_type");
+        if (execType != "new" && TriggerIsNews(e, order))
+        {
+            GenerateOrderTriggered(strategyId, marketKey, known, venueOrderId, ts);
+        }
+
+        switch (execType)
         {
             case "new":
                 GenerateOrderAccepted(strategyId, marketKey, known, venueOrderId, ts);
+                if (TriggerIsNews(e, order))
+                {
+                    GenerateOrderTriggered(strategyId, marketKey, known, venueOrderId, ts);
+                }
+
                 break;
 
             case "trade":
@@ -388,13 +400,33 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 GenerateOrderExpired(strategyId, marketKey, known, venueOrderId, ts);
                 break;
 
-            case "triggered":
-                GenerateOrderTriggered(strategyId, marketKey, known, venueOrderId, ts);
-                break;
-
             case "rejected":
                 GenerateOrderRejected(strategyId, marketKey, known, e.Str("reason"), ts);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Whether this message is the first to say the order's trigger fired. The venue documents no kind of event for
+    /// that: it puts the state in the <c>triggers</c> object, which later messages about the same order may repeat.
+    /// </summary>
+    private bool TriggerIsNews(JsonElement e, Order order)
+    {
+        bool triggered = e.Str("exec_type") == "triggered"
+            || (e.TryGetProperty("triggers", out JsonElement triggers)
+                && triggers.ValueKind == JsonValueKind.Object
+                && triggers.Str("status") == "triggered");
+        if (!triggered
+            || order.Status == OrderStatus.Triggered
+            || order.FilledQuantity.IsPositive
+            || order.IsClosed)
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            return _seenTriggers.Add(e.Str("order_id"));
         }
     }
 
