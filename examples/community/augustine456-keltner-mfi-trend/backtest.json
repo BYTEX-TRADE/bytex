@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "augustine456-keltner-mfi-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner-MFI Trend Pullback",
+      "payload": {
+        "documentPath": "examples/community/augustine456-keltner-mfi-trend/strategy.json",
+        "strategyId": "KeltnerMfiTrend-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
