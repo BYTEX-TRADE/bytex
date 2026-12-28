@@ -188,6 +188,33 @@ internal static class Reference
         return (k, d);
     }
 
+    /// <summary>
+    /// Vortex (Botes and Siepman): sums of |high - previous low| and |low - previous high| over the last
+    /// <paramref name="period"/> transitions, each divided by the sum of true ranges. Defined from index N.
+    /// </summary>
+    public static (decimal Plus, decimal Minus)?[] Vortex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        (decimal, decimal)?[] result = new (decimal, decimal)?[bars.Count];
+        for (int i = period; i < bars.Count; i++)
+        {
+            decimal plus = 0m;
+            decimal minus = 0m;
+            decimal range = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                plus += Math.Abs(bars[j].High - bars[j - 1].Low);
+                minus += Math.Abs(bars[j].Low - bars[j - 1].High);
+
+                // The true range is the bar's range once it is stretched to include the previous close.
+                range += Math.Max(bars[j].High, bars[j - 1].Close) - Math.Min(bars[j].Low, bars[j - 1].Close);
+            }
+
+            result[i] = (plus / range, minus / range);
+        }
+
+        return result;
+    }
+
     /// <summary>Granville's OBV: add the volume on an up close, subtract it on a down close, starting from zero.</summary>
     public static decimal[] Obv(IReadOnlyList<Ohlcv> bars)
     {

@@ -358,6 +358,82 @@ public sealed class AverageDirectionalIndex : Indicator
     }
 }
 
+/// <summary>
+/// Vortex indicator: how far price moved up and down from bar to bar, each as a share of the true range over the same bars.
+/// </summary>
+/// <remarks>
+/// Positive movement is |high - previous low| and negative movement is |low - previous high|. Each line is the sum of its
+/// movements over the period divided by the sum of true ranges. The first bar only provides the previous high, low and
+/// close, so the lines are defined from bar N+1.
+/// </remarks>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _positiveMovements;
+    private readonly RollingWindow _negativeMovements;
+    private readonly RollingWindow _trueRanges;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _positiveMovements = new RollingWindow(period);
+        _negativeMovements = new RollingWindow(period);
+        _trueRanges = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>VI+. Above <see cref="Negative"/> while upward movement dominates.</summary>
+    public decimal Positive { get; private set; }
+
+    /// <summary>VI-. Above <see cref="Positive"/> while downward movement dominates.</summary>
+    public decimal Negative { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    /// <summary>Refuses a single value: with high = low both movements equal the true range, so both lines would always read 1.</summary>
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("The vortex indicator needs a bar's high, low and close; a single value cannot tell its two lines apart.");
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (HasInputs)
+        {
+            _positiveMovements.Add(Math.Abs(high - _lastLow));
+            _negativeMovements.Add(Math.Abs(low - _lastHigh));
+            _trueRanges.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+
+            // Without any true range the ratios are undefined. Both lines read 0, as the directional index does.
+            decimal range = _trueRanges.Sum;
+            Positive = range == 0m ? 0m : _positiveMovements.Sum / range;
+            Negative = range == 0m ? 0m : _negativeMovements.Sum / range;
+            IsInitialized = _trueRanges.IsFull;
+        }
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+        HasInputs = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positiveMovements.Clear();
+        _negativeMovements.Clear();
+        _trueRanges.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Positive = Negative = 0m;
+    }
+}
+
 public sealed class AroonOscillator : Indicator
 {
     /// <summary>The period this indicator is conventionally used with.</summary>

@@ -26,6 +26,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
+| Vortex (`VORTEX`) | `VortexIndicator(period)` | `Positive` (VI+), `Negative` (VI−); balanced around 1 |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
@@ -40,6 +41,14 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Vortex: first value and flat windows
+
+The first bar only supplies the previous high, low and close, so a period of N
+needs N transitions and `IsInitialized` is true from bar N+1. Until then the
+lines cover the transitions seen so far. When the true ranges of the whole
+window add up to zero the ratios are undefined and both lines read 0, so
+neither `Positive > Negative` nor the reverse is true.
 
 ### Ichimoku: which cloud
 
@@ -61,11 +70,14 @@ strategy waiting on the flag would otherwise be answered from zeroes.
 
 ### Indicators that refuse what they cannot measure
 
-Most indicators take a price from anything. Four of these do not, and say so
+Most indicators take a price from anything. Five of these do not, and say so
 rather than measuring nothing:
 
 - **Ichimoku, Supertrend and the parabolic SAR** need a bar's high and low, so a
   single value, a quote or a trade is refused.
+- **The vortex indicator** compares each bar's high and low with the previous
+  bar's. With a single price both lines would read 1 whatever the market did, so
+  a single value, a quote or a trade is refused.
 - **The money flow index** needs volume, which a quote does not carry.
 - **The book imbalance** needs resting size, so a bar and a trade are refused - a
   trade is size that has gone. A quote is accepted as the one-level book it is.
