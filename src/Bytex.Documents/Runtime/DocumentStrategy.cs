@@ -681,10 +681,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             progress.Pending = true;
             UnixNanos now = Clock.Timestamp;
             if (firstLive is { } live && live.CandleSeries != candleSeries &&
-                candleSeries == _plan!.PrimaryCandleSeries && live.EventTime <= now)
+                candleSeries == _plan!.PrimaryCandleSeries && candleSeries.Spec.IsTimeAggregated &&
+                live.EventTime == now.FloorTo(candleSeries.Spec.IntervalNanos))
             {
-                // A secondary close can arrive first. Reserve a simultaneous primary close
-                // for live evaluation even if the history provider already has that candle.
+                // Only a secondary close at the latest primary boundary can share that live frame.
+                // An older close must not move the history request back past newer primary bars.
                 now = live.EventTime.AddNanos(-1);
             }
 

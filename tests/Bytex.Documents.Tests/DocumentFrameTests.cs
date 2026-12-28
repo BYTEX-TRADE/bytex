@@ -136,8 +136,23 @@ public class DocumentFrameTests
         }
     }
 
-    [Fact]
-    public void Secondary_close_starting_warmup_leaves_the_simultaneous_primary_signal_live()
+    private static DocumentStrategy StartWithHistory(BacktestEngine engine, StrategyDocument doc, IReadOnlyList<Bar> bars)
+    {
+        var history = new OpenTimeHistory(engine.TradingRuntime.Services, bars);
+        engine.TradingRuntime.AddDataClient(history);
+        engine.TradingRuntime.MarketDataService.RegisterVenueRouting(Fixtures.Sim, history);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig
+        {
+            Document = doc, Environment = TradingEnvironment.Sandbox, WarmupBars = 1,
+        });
+        engine.AddStrategy(strategy);
+        return strategy;
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(25)]
+    public void Secondary_close_starting_warmup_leaves_the_simultaneous_primary_signal_live(int deliveryLagMs)
     {
         using NodeHarness h = new();
         using BacktestEngine engine = Engine();
@@ -147,16 +162,9 @@ public class DocumentFrameTests
             CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0],
                 Sample.CandleSeriesDefinitions[0] with { Ref = "slow", Step = 5 }],
         };
-        Bar primary = h.Candle(5, 105m);
+        Bar primary = h.Candle(5, 105m) with { CreatedTime = UnixNanos.FromMilliseconds(300_000 + deliveryLagMs) };
         Bar slow = primary with { CandleSeries = DocumentValidator.ToCandleSeries(doc.CandleSeriesDefinitions[1], h.Market.Id) };
-        var history = new OpenTimeHistory(engine.TradingRuntime.Services, [h.Candle(4, 95m), primary, slow]);
-        engine.TradingRuntime.AddDataClient(history);
-        engine.TradingRuntime.MarketDataService.RegisterVenueRouting(Fixtures.Sim, history);
-        DocumentStrategy strategy = new(new DocumentStrategyConfig
-        {
-            Document = doc, Environment = TradingEnvironment.Sandbox, WarmupBars = 1,
-        });
-        engine.AddStrategy(strategy);
+        var strategy = StartWithHistory(engine, doc, [h.Candle(4, 95m), primary, slow]);
         engine.AddData([slow, primary]);
         engine.Run();
 
@@ -165,6 +173,52 @@ public class DocumentFrameTests
         var progress = Assert.Single(strategy.Warmup, w => w.CandleSeries == primary.CandleSeries);
         Assert.Equal(1, progress.FromHistory);
         Assert.Equal(2, progress.Received);
+    }
+
+    [Theory]
+    [InlineData(300)] // 12:00, a previous primary close.
+    [InlineData(30)]  // 12:04:30, between primary closes.
+    public void A_late_secondary_bar_does_not_cut_off_newer_primary_history(int secondsLate)
+    {
+        using NodeHarness h = new();
+        using BacktestEngine engine = Engine();
+        var other = Sample.CandleSeriesDefinitions[0] with { Ref = "other", Aggregation = "second", Step = secondsLate };
+        var doc = Sample with { CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0], other] };
+        Bar latest = h.Candle(725, 105m);
+        Bar secondary = latest with
+        {
+            CandleSeries = DocumentValidator.ToCandleSeries(other, h.Market.Id),
+            EventTime = latest.EventTime.AddNanos(-secondsLate * UnixNanos.NanosPerSecond),
+        };
+        Bar[] primary = [h.Candle(723, 103m), h.Candle(724, 104m), latest];
+        var strategy = StartWithHistory(engine, doc, primary);
+        engine.AddData([secondary]);
+        engine.Run();
+
+        Assert.Empty(engine.GetResult().FaultedStrategies);
+        Assert.Equal(primary.Select(b => b.EventTime.Value), strategy.WarmupValues.Select(p => p.BarTs));
+        var progress = Assert.Single(strategy.Warmup, w => w.CandleSeries == latest.CandleSeries);
+        Assert.Equal(3, progress.FromHistory);
+        Assert.Equal(latest.EventTime, progress.Last);
+    }
+
+    [Fact]
+    public void Timer_warmup_includes_the_last_closed_primary_bar_before_any_live_bar()
+    {
+        using NodeHarness h = new();
+        using BacktestEngine engine = Engine();
+        Bar latest = h.Candle(725, 105m);
+        var strategy = StartWithHistory(engine, Sample, [h.Candle(724, 104m), latest]);
+        UnixNanos time = latest.EventTime.AddNanos(2 * UnixNanos.NanosPerSecond);
+        engine.AddData([new TradeTick(h.Market.Id, latest.Close, latest.Volume, AggressorSide.Buyer, new TradeId("T"), time, time)]);
+        engine.Run(start: latest.EventTime);
+
+        Assert.Empty(engine.GetResult().FaultedStrategies);
+        var progress = Assert.Single(strategy.Warmup);
+        Assert.Equal(2, progress.FromHistory);
+        Assert.Equal(progress.FromHistory, progress.Received);
+        Assert.Equal(latest.EventTime, progress.Last);
+        Assert.Empty(engine.GetResult().Fills);
     }
 
     [Fact]
