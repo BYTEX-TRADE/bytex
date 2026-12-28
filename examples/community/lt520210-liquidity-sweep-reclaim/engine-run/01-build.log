@@ -1,0 +1,86 @@
+
+Welcome to .NET 10.0!
+---------------------
+SDK Version: 10.0.405
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Determining projects to restore...
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Backtest/Bytex.Backtest.csproj (in 9.34 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Tardis/Bytex.Adapters.Tardis.csproj (in 9.34 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Gate/Bytex.Adapters.Gate.csproj (in 9.34 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Okx/Bytex.Adapters.Okx.csproj (in 9 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Kucoin/Bytex.Adapters.Kucoin.csproj (in 9 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Kraken/Bytex.Adapters.Kraken.csproj (in 12 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Hyperliquid/Bytex.Adapters.Hyperliquid.csproj (in 50 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Live/Bytex.Live.csproj (in 6 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Indicators/Bytex.Indicators.csproj (in 3 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Data/Bytex.Data.csproj (in 3 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Documents/Bytex.Documents.csproj (in 4 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Core/Bytex.Core.csproj (in 4 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Databento/Bytex.Adapters.Databento.csproj (in 7 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Bybit/Bytex.Adapters.Bybit.csproj (in 6 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Bitget/Bytex.Adapters.Bitget.csproj (in 6 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Binance/Bytex.Adapters.Binance.csproj (in 77 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/examples/Bytex.Examples/Bytex.Examples.csproj (in 3.51 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/examples/Bytex.Examples.Nodes/Bytex.Examples.Nodes.csproj (in 4 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Persistence.Postgres/Bytex.Persistence.Postgres.csproj (in 7.67 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Cli/Bytex.Cli.csproj (in 23.34 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Documents.Tests/Bytex.Documents.Tests.csproj (in 7.73 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Live.Tests/Bytex.Live.Tests.csproj (in 27.35 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Indicators.Tests/Bytex.Indicators.Tests.csproj (in 23.47 sec).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Data.Tests/Bytex.Data.Tests.csproj (in 3 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Core.Tests/Bytex.Core.Tests.csproj (in 3 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj (in 8 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Backtest.Tests/Bytex.Backtest.Tests.csproj (in 4 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Adapters.Tests/Bytex.Adapters.Tests.csproj (in 6 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Persistence.Redis/Bytex.Persistence.Redis.csproj (in 2 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Persistence.S3/Bytex.Persistence.S3.csproj (in 2 ms).
+  Restored /home/hatch/workspace/bytex-hackathon/repo/bench/Bytex.Benchmarks/Bytex.Benchmarks.csproj (in 56.23 sec).
+  Bytex.Core -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Core/bin/Debug/net10.0/Bytex.Core.dll
+  Bytex.Indicators -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Indicators/bin/Debug/net10.0/Bytex.Indicators.dll
+  Bytex.Data -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Data/bin/Debug/net10.0/Bytex.Data.dll
+  Bytex.Persistence.S3 -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Persistence.S3/bin/Debug/net10.0/Bytex.Persistence.S3.dll
+  Bytex.Persistence.Postgres -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Persistence.Postgres/bin/Debug/net10.0/Bytex.Persistence.Postgres.dll
+  Bytex.Documents -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Documents/bin/Debug/net10.0/Bytex.Documents.dll
+  Bytex.Backtest -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Backtest/bin/Debug/net10.0/Bytex.Backtest.dll
+  Bytex.Persistence.Redis -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Persistence.Redis/bin/Debug/net10.0/Bytex.Persistence.Redis.dll
+  Bytex.Live -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Live/bin/Debug/net10.0/Bytex.Live.dll
+  Bytex.Adapters.Bitget -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Bitget/bin/Debug/net10.0/Bytex.Adapters.Bitget.dll
+  Bytex.Adapters.Kraken -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Kraken/bin/Debug/net10.0/Bytex.Adapters.Kraken.dll
+  Bytex.Adapters.Gate -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Gate/bin/Debug/net10.0/Bytex.Adapters.Gate.dll
+  Bytex.Adapters.Binance -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Binance/bin/Debug/net10.0/Bytex.Adapters.Binance.dll
+  Bytex.Core.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Core.Tests/bin/Debug/net10.0/Bytex.Core.Tests.dll
+  Bytex.Adapters.Databento -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Databento/bin/Debug/net10.0/Bytex.Adapters.Databento.dll
+  Bytex.Adapters.Bybit -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Bybit/bin/Debug/net10.0/Bytex.Adapters.Bybit.dll
+  Bytex.Adapters.Okx -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Okx/bin/Debug/net10.0/Bytex.Adapters.Okx.dll
+  Bytex.Adapters.Hyperliquid -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Hyperliquid/bin/Debug/net10.0/Bytex.Adapters.Hyperliquid.dll
+  Bytex.Data.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Data.Tests/bin/Debug/net10.0/Bytex.Data.Tests.dll
+  Bytex.Adapters.Kucoin -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Kucoin/bin/Debug/net10.0/Bytex.Adapters.Kucoin.dll
+  Bytex.Adapters.Tardis -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Adapters.Tardis/bin/Debug/net10.0/Bytex.Adapters.Tardis.dll
+  Bytex.Benchmarks -> /home/hatch/workspace/bytex-hackathon/repo/bench/Bytex.Benchmarks/bin/Debug/net10.0/Bytex.Benchmarks.dll
+  Bytex.Examples.Nodes -> /home/hatch/workspace/bytex-hackathon/repo/examples/Bytex.Examples.Nodes/bin/Debug/net10.0/Bytex.Examples.Nodes.dll
+  Bytex.Indicators.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Indicators.Tests/bin/Debug/net10.0/Bytex.Indicators.Tests.dll
+  Bytex.Examples -> /home/hatch/workspace/bytex-hackathon/repo/examples/Bytex.Examples/bin/Debug/net10.0/Bytex.Examples.dll
+  Bytex.Documents.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Documents.Tests/bin/Debug/net10.0/Bytex.Documents.Tests.dll
+  Bytex.Cli -> /home/hatch/workspace/bytex-hackathon/repo/src/Bytex.Cli/bin/Debug/net10.0/bytex.dll
+  Bytex.Backtest.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Backtest.Tests/bin/Debug/net10.0/Bytex.Backtest.Tests.dll
+  Bytex.Live.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Live.Tests/bin/Debug/net10.0/Bytex.Live.Tests.dll
+  Bytex.Adapters.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Adapters.Tests/bin/Debug/net10.0/Bytex.Adapters.Tests.dll
+  Bytex.Cli.Tests -> /home/hatch/workspace/bytex-hackathon/repo/tests/Bytex.Cli.Tests/bin/Debug/net10.0/Bytex.Cli.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:04:31.52

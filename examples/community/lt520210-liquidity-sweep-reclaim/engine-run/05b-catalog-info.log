@@ -1,0 +1,6 @@
+1 data set(s), 10,770 row(s), 701.5 KB in total, under /home/hatch/workspace/bytex-hackathon/submission/catalog
+
+bars (701.5 KB)
+  bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider        10,770 row(s)     1 file(s)    701.5 KB  2022-01-01 00:00:00 -> 2026-11-30 20:00:00
+
+Nothing here would stop a streaming read.
