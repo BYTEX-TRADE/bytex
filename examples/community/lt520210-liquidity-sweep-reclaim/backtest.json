@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "liquidity-sweep-reclaim-btcusdt-4h",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Liquidity sweep reclaim (document)",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "LiquiditySweepReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
