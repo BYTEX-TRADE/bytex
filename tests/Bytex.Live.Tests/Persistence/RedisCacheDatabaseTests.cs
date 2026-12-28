@@ -228,6 +228,36 @@ public sealed class RedisCacheDatabaseTests
     }
 
     [Fact]
+    public void A_recovery_reader_sees_the_previous_checkpoint_until_the_next_one_is_published()
+    {
+        var (writer, store) = New();
+        var reader = new RedisCacheDatabase(_config, store);
+        RuntimeModuleId id = new("Ladder-001");
+        writer.SaveRuntimeModuleState(id, new Dictionary<string, byte[]>
+        {
+            ["phase"] = [1], ["workingOrder"] = Encoding.UTF8.GetBytes("BID-17"),
+        });
+
+        // Interleave a second connection at the last store boundary before publication.
+        IDictionary<string, byte[]>? duringSave = null;
+        store.BeforeReplaceHash = () => duringSave = reader.LoadRuntimeModuleState(id);
+        writer.SaveRuntimeModuleState(id, new Dictionary<string, byte[]> { ["phase"] = [2] });
+
+        Assert.Empty(store.Deleted);
+        Assert.NotNull(duringSave);
+        Assert.Equal<byte[]>([1], duringSave["phase"]);
+        Assert.Equal("BID-17", Encoding.UTF8.GetString(duringSave["workingOrder"]));
+        var current = Assert.Single(reader.LoadRuntimeModuleState(id)!);
+        Assert.Equal("phase", current.Key);
+        Assert.Equal<byte[]>([2], current.Value);
+
+        store.BeforeReplaceHash = () => throw new IOException("Store unavailable");
+        Assert.Throws<IOException>(() => writer.SaveRuntimeModuleState(id, new Dictionary<string, byte[]> { ["next"] = [3] }));
+        Assert.Equal<byte[]>([2], reader.LoadRuntimeModuleState(id)!["phase"]);
+        Assert.Empty(store.Deleted);
+    }
+
+    [Fact]
     public void RuntimeModule_state_round_trips_and_a_later_save_replaces_the_fields_of_the_earlier_one()
     {
         (RedisCacheDatabase db, _) = New();

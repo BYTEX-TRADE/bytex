@@ -177,11 +177,13 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
         return fields;
     }
 
-    /// <summary>
-    /// Sets the fields given, in one transaction, leaving any other field of the same key alone - which is what
-    /// setting fields of a hash means, and what the runtimeModule state above relies on.
-    /// </summary>
-    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
+    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields) =>
+        WriteHash(key, fields, replace: false);
+
+    public void ReplaceHash(string key, IReadOnlyDictionary<string, byte[]> fields) =>
+        WriteHash(key, fields, replace: true);
+
+    private void WriteHash(string key, IReadOnlyDictionary<string, byte[]> fields, bool replace)
     {
         ArgumentNullException.ThrowIfNull(fields);
         if (fields.Count == 0)
@@ -190,7 +192,17 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
         }
 
         using NpgsqlConnection connection = _source.OpenConnection();
-        using NpgsqlTransaction transaction = connection.BeginTransaction();
+        using NpgsqlTransaction transaction = replace
+            ? connection.BeginTransaction(System.Data.IsolationLevel.Serializable)
+            : connection.BeginTransaction();
+        if (replace)
+        {
+            // The previous snapshot stays visible until all replacement fields commit.
+            using NpgsqlCommand remove = new($"DELETE FROM {_hash} WHERE key = @key", connection, transaction);
+            remove.Parameters.AddWithValue("key", key);
+            remove.ExecuteNonQuery();
+        }
+
         foreach (KeyValuePair<string, byte[]> field in fields)
         {
             using NpgsqlCommand command = new(
