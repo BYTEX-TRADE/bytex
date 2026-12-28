@@ -227,6 +227,29 @@ public class OrderScheduleTests
     }
 
     [Fact]
+    public void Day_market_slices_keep_the_session_boundary_after_a_partial_twap_fill()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            TimeInForce.Day, orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(first);
+        h.Client.EmitFilled(first, "T1", "0.200", "50000.00");
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+
+        var children = h.Client.Received<SubmitOrder>().Select(command => command.Order).ToArray();
+        Assert.Equal(2, children.Length);
+        Assert.Equal(OrderStatus.PartiallyFilled, first.Status);
+        Assert.Equal(0.800m, children.Sum(child => child.LeavesQuantity.Value));
+        Assert.All(children, child => Assert.Equal(TimeInForce.Day, child.TimeInForce));
+    }
+
+    [Fact]
     public void Spawn_numbers_restart_when_the_schedule_is_reset()
     {
         using Fixture f = new();
