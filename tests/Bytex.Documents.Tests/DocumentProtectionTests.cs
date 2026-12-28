@@ -176,6 +176,35 @@ public sealed class DocumentProtectionTests
     }
 
     [Fact]
+    public void A_timer_rearming_a_completed_ladder_still_hands_its_fills_to_the_exit()
+    {
+        const string nodes = """
+            { "id": "clock", "type": "flow.timer", "params": { "everyBars": 1 } },
+            { "id": "bottom", "type": "level.pinned", "params": { "price": "98" } },
+            { "id": "top", "type": "level.pinned", "params": { "price": "100" } },
+            { "id": "buy", "type": "act.ladder", "params": { "levels": 2, "side": "buy",
+                "sizing": { "mode": "fixed", "value": "2" } } },
+            { "id": "guard", "type": "risk.exit", "params": {
+                "stop": { "anchor": "percent", "offset": { "unit": "percent", "value": "5" } },
+                "target": { "unit": "none" }, "trail": { "enabled": false }
+            } }
+            """;
+        const string wire = """
+            { "from": "clock:tick", "to": "buy:trigger" },
+            { "from": "bottom:price", "to": "buy:from" }, { "from": "top:price", "to": "buy:to" }
+            """;
+
+        // Both bids fill during the dip, and the next timer pulse places two fresh bids at the close.
+        var run = Run(nodes, wire + ", " + Guard, [(102, 102, 102, 102), (102, 102, 97, 102)]);
+        var position = Assert.Single(run.Cache.PositionsOpen());
+        Assert.Equal(2m, position.Quantity.Value);
+        Assert.Equal(2, run.Cache.OrdersOpen().Count(o => o.IsBuy));
+        var stop = Assert.Single(run.Cache.OrdersOpen(), o => o.IsReduceOnly && o.Type == OrderType.StopMarket);
+        Assert.Equal(position.Quantity, stop.Quantity);
+        Assert.Equal(94.05m, stop.TriggerPrice?.Value);
+    }
+
+    [Fact]
     public void Reentry_after_a_stop_is_protected_on_the_same_close()
     {
         Observation run = Run(Signal + Entry, Trigger + ", " + Guard,
