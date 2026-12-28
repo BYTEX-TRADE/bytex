@@ -73,6 +73,29 @@ public sealed class LiquidationTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void A_fill_below_maintenance_is_liquidated_at_command_arrival_before_a_recovery_quote(int latencyMs)
+    {
+        using SimHarness sim = SimHarness.For(TestInstruments.Perp(), Thin() with
+        {
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(latencyMs)),
+        });
+        Order? entry = null;
+        sim.Quote(1000, 48_500m, 50_000m)
+            .At(1500, s => entry = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Quote(2000, 50_000m, 50_000m).Run();
+
+        Assert.Equal(50_000m, sim.SingleFill(entry!).LastPx.Value);
+        Liquidation close = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(Scripted.Ms(1500 + latencyMs), close.EventTime);
+        Assert.Equal(1_100m, close.Equity.Amount);
+        Assert.Equal(1_212.5m, close.MaintenanceMargin.Amount);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(1_100m, sim.Balance(Currencies.USDT));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void A_debit_below_maintenance_is_checked_without_another_price_event(bool funding)

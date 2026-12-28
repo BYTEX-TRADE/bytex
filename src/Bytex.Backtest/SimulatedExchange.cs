@@ -764,7 +764,19 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         while (_inflight.TryPeek(out Action<UnixNanos>? action, out (long Due, long Seq) priority) && priority.Due <= now.Value)
         {
             _inflight.Dequeue();
-            action(new UnixNanos(priority.Due));
+            ExecuteCommand(action, new UnixNanos(priority.Due));
+        }
+    }
+
+    private void ExecuteCommand(Action<UnixNanos> action, UnixNanos ts)
+    {
+        long tradesBefore = _tradeCount;
+        action(ts);
+        // Crossing the spread or paying fees can breach maintenance between market events.
+        // Let the command finish its book walk before a forced close can consume liquidity.
+        if (_tradeCount != tradesBefore)
+        {
+            CheckMargin(ts);
         }
     }
 
@@ -794,7 +806,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         if (_latency.IsZero || latency == TimeSpan.Zero)
         {
-            action(Now);
+            ExecuteCommand(action, Now);
             return;
         }
 
