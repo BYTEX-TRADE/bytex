@@ -85,6 +85,79 @@ public sealed class LevelBoundaryTests
     }
 
     [Fact]
+    public void A_submitted_safety_order_over_the_cap_is_canceled_on_acceptance_before_another_frame()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var node = h.Create("act.dca", new { count = 2, volumeScale = 1m, maxTotalSize = 3m });
+        var accept = h.OnSubmit!;
+        h.OnSubmit = order =>
+        {
+            if (h.Orders.Count == 1)
+            {
+                accept(order);
+                return;
+            }
+
+            order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
+                new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(order);
+        };
+        h.Eval(node, 1, Command());
+        Order far = h.Orders[1];
+        h.Change(position, 1m, 100m, node);
+        Assert.Equal(OrderStatus.Submitted, far.Status);
+        Assert.Empty(h.Canceled);
+
+        accept(far);
+        ((IOrderEventObserver)node).OnOrderEvent(far.LastEvent);
+        Assert.Same(far, Assert.Single(h.Canceled));
+        Assert.Equal(OrderStatus.Accepted, far.Status);
+
+        // The coordinator records a local request before the venue answers. It can still fill.
+        h.Store.UpdateOrderPendingCancelLocal(far);
+        Assert.Equal(2m, h.Eval(node, 2)["remaining"]);
+        Assert.Single(h.Canceled);
+        h.Cancel(node, far);
+        Assert.Equal(OrderStatus.Canceled, far.Status);
+        Assert.False(h.Cache.IsOrderPendingCancelLocal(far.ClientOrderId));
+        Assert.Equal(1m, h.Eval(node, 3)["remaining"]);
+    }
+
+    [Fact]
+    public void A_local_cancel_still_reserves_the_rung_until_the_venue_answers()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var node = h.Create("act.dca", new { count = 2, volumeScale = 1m, maxTotalSize = 3m });
+        h.Eval(node, 1, Command());
+        h.Store.UpdateOrderPendingCancelLocal(h.Orders[0]);
+
+        h.Change(position, 1m, 100m, node);
+        Assert.Same(h.Orders[1], Assert.Single(h.Canceled));
+        Assert.True(h.Orders[0].IsOpen);
+    }
+
+    [Fact]
+    public void A_partial_safety_fill_counts_only_its_leaves_against_the_cap()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(1m, 100m);
+        var node = h.Create("act.dca", new { count = 2, volumeScale = 1m, maxTotalSize = 3m });
+        h.Eval(node, 1, Command());
+        Order near = h.Orders[0];
+        h.Execute(node, near, .4m, 99m);
+        h.Change(position, .4m, 99m, node);
+        Assert.Equal(.6m, near.LeavesQuantity.Value);
+        Assert.Empty(h.Canceled); // 1.4 held + 0.6 near + 1 far fits exactly.
+
+        h.Change(position, 1m, 100m, node);
+        Assert.Same(h.Orders[1], Assert.Single(h.Canceled));
+        Assert.Equal(OrderStatus.PartiallyFilled, near.Status);
+        Assert.Equal(3m, position.Quantity.Value + near.LeavesQuantity.Value);
+    }
+
+    [Fact]
     public void A_rejected_safety_order_does_not_consume_the_budget_for_later_rungs()
     {
         using NodeHarness h = Started();

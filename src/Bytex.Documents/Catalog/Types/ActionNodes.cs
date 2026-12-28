@@ -711,7 +711,21 @@ internal static class ActionNodes
         {
             foreach (TrackedOrder rung in _rungs)
             {
+                if (rung.Id != e.ClientOrderId)
+                {
+                    continue;
+                }
+
                 rung.OnOrderEvent(e);
+                // A position change can precede the acknowledgement that makes this rung cancellable.
+                // A partial fill also changes the position and is covered by OnPositionEvent.
+                if (e is OrderAccepted or OrderUpdated or OrderModifyRejected &&
+                    _managed is { } id && Services.Cache.Position(id) is { IsOpen: true } position)
+                {
+                    EnforceCap(position.Quantity.Value);
+                }
+
+                break;
             }
         }
 
@@ -746,8 +760,9 @@ internal static class ActionNodes
                     continue;
                 }
 
+                // A local cancel request suppresses duplicates, but the leaves still count until the venue confirms.
                 remaining -= order.LeavesQuantity.Value;
-                if (remaining < 0m && order.IsOpen && !order.IsPending)
+                if (remaining < 0m && order.IsOpen && !order.IsPending && !Services.Cache.IsOrderPendingCancelLocal(id))
                 {
                     Services.CancelOrder(order);
                 }
@@ -943,22 +958,23 @@ internal static class ActionNodes
 
         private void Cancel(string why)
         {
-            int cancelled = 0;
+            int requested = 0;
             foreach (TrackedOrder rung in _rungs)
             {
-                if (rung.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order)
+                if (rung.Id is { } id && Services.Cache.Order(id) is { IsOpen: true, Status: not OrderStatus.PendingCancel } order
+                    && !Services.Cache.IsOrderPendingCancelLocal(id))
                 {
                     Services.CancelOrder(order);
-                    cancelled++;
+                    requested++;
                 }
             }
 
             _rungs.Clear();
             _managed = null;
             _prices.Clear();
-            if (cancelled > 0)
+            if (requested > 0)
             {
-                Services.Emit(NodeId, "cancel", $"{cancelled} safety {(cancelled == 1 ? "order" : "orders")} cancelled: {why}");
+                Services.Emit(NodeId, "cancel", $"requested cancellation of {requested} safety {(requested == 1 ? "order" : "orders")}: {why}");
             }
         }
     }
