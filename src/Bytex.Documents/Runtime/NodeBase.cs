@@ -70,6 +70,11 @@ internal abstract class NodeBase : INodeEvaluator
     {
     }
 
+    // An inactive phase produces no outputs, but a pending risk deadline still follows the primary bar clock.
+    internal virtual void OnInactiveBar(long index)
+    {
+    }
+
     protected static string F(decimal value) => value.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture);
 }
 

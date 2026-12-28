@@ -924,6 +924,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
             if (!node.IsActive(_phase))
             {
+                if (!warm && trigger == FrameTrigger.BarClose)
+                {
+                    (node.Evaluator as NodeBase)?.OnInactiveBar(_frame.Index);
+                }
+
                 continue;
             }
 

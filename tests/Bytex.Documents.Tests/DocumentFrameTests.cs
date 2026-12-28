@@ -123,6 +123,34 @@ public class DocumentFrameTests
     }
 
     [Fact]
+    public void A_loss_cooldown_elapses_while_the_entry_phase_is_inactive()
+    {
+        using NodeHarness h = new();
+        var document = Document(
+            [Node("cool", "risk.cooldown", new { bars = 2 }),
+             Node("down", "cond.compare", new { op = "lt", value = 100 }),
+             Node("resume", "cond.compare", new { op = "gt", value = 110 }),
+             Node("exit", "act.close")],
+            [Wire("cool:ok", "buy:trigger"), Wire("bars:close", "down:a"),
+             Wire("down:out", "exit:trigger"), Wire("bars:close", "resume:a")]) with
+        {
+            Phases = [new PhaseDef { Id = "enter", Initial = true, Nodes = ["cool", "buy"] },
+                new PhaseDef { Id = "manage", Nodes = ["exit"] }],
+            Transitions = [new TransitionDef { From = "enter", To = "manage", On = "buy:filled" },
+                new TransitionDef { From = "manage", To = "enter", On = "resume:out" }],
+        };
+
+        // The loss closes on bar 2. Stay in manage for bars 3, 4 and 5 before returning to enter.
+        var (result, strategy) = Run(document,
+            [h.Candle(1, 105m), h.Candle(2, 95m), h.Candle(3, 101m),
+             h.Candle(4, 102m), h.Candle(5, 111m), h.Candle(6, 108m)]);
+
+        Assert.Equal(0m, strategy.LastValues["cool:barsLeft"]);
+        Assert.Equal(3, result.Fills.Count);
+        Assert.Equal(108m, result.Fills[^1].LastPx.Value);
+    }
+
+    [Fact]
     public void Historical_conditions_do_not_transition_live_phases()
     {
         using NodeHarness h = new();

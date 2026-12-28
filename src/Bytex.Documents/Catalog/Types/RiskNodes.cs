@@ -953,12 +953,24 @@ internal static class RiskNodes
             }
         }
 
+        internal override void OnInactiveBar(long index) => StartPending(index);
+
+        private bool StartPending(long index)
+        {
+            if (!_pendingTrigger)
+            {
+                return false;
+            }
+
+            _until = index + P.Int("bars", 12);
+            _pendingTrigger = false;
+            return true;
+        }
+
         public override void Evaluate(EvalContext ctx)
         {
-            if (_pendingTrigger)
+            if (StartPending(ctx.Index))
             {
-                _until = ctx.Index + P.Int("bars", 12);
-                _pendingTrigger = false;
                 ctx.Emit("cooldown", $"cooling down for {P.Int("bars", 12)} bars");
             }
 
