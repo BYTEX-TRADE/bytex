@@ -160,7 +160,7 @@ public sealed class TwapSchedule : OrderSchedule
         }
 
         Order slice = parent.Type == OrderType.Market
-            ? SpawnMarket(parent, quantity, parent.TimeInForce == TimeInForce.Day ? TimeInForce.Gtc : parent.TimeInForce, parent.IsReduceOnly)
+            ? SpawnMarket(parent, quantity, parent.TimeInForce, parent.IsReduceOnly)
             : SpawnLimit(parent, quantity, parent.Price!.Value, parent.TimeInForce, parent.ExpireTime, parent.IsPostOnly, parent.IsReduceOnly);
 
         SubmitOrder(slice, Cache.PositionIdFor(parent.ClientOrderId));
