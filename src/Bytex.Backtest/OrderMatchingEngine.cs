@@ -740,7 +740,12 @@ internal sealed class OrderMatchingEngine
     {
         ArgumentNullException.ThrowIfNull(order);
         bool trailing = order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit;
-        if ((order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null)) && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
+        // Fill keeps an accepted market order working between bars when its volume share runs out.
+        bool participating = order.Type == OrderType.Market && order.IsOpen && order.VenueOrderId == venueOrderId
+            && order.TimeInForce is TimeInForce.Gtc or TimeInForce.Day
+            && _fillSizing == FillSizing.AvailableSize && _barVolumeShare is not null;
+        if (!participating && (order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null))
+            && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
         {
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
         }
