@@ -1268,6 +1268,17 @@ internal static class ActionNodes
                     }
                     else
                     {
+                        // Fills between frames must reach a wired exit before this pulse
+                        // replaces their trackers. A synchronous new fill can supersede it below.
+                        foreach (TrackedOrder previous in _orders)
+                        {
+                            if (previous.PositionId is { } position && Services.Cache.Position(position) is { IsOpen: true })
+                            {
+                                ctx.Set("position", position);
+                                break;
+                            }
+                        }
+
                         _orders.Clear();
                         _filled = 0;
                         ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(each.Value)} each");
