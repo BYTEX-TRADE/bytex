@@ -234,6 +234,47 @@ public class MarketDataServiceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void The_first_trade_of_a_new_window_survives_a_pending_provider_close(bool tradesFirst)
+    {
+        Harness h = new();
+        var five = Minutes(5, CandleOrigin.Computed);
+        BusRecorder output = h.Record(Topics.Bars(five));
+        h.Execute(new SubscribeBars(five, null, Guid.NewGuid(), TestOrders.T0));
+        for (int minute = 1; minute < 5; minute++)
+        {
+            h.Clock.AdvanceAndRun(At(minute, 0));
+            h.Engine.Process(Close(Minutes(1), minute));
+        }
+
+        h.Clock.AdvanceAndRun(At(5, 0));
+        if (!tradesFirst)
+        {
+            h.Engine.Process(Close(Minutes(1), 5));
+        }
+        h.Engine.Process(Trade("101.00", "2.000", At(5, 0), "A"));
+        h.Engine.Process(Trade("99.00", "1.000", At(5, 0), "B"));
+        if (tradesFirst)
+        {
+            h.Engine.Process(Close(Minutes(1), 5));
+        }
+
+        h.Clock.AdvanceAndRun(At(5, 1));
+        h.Engine.Process(Trade("100.50", "4.000", At(5, 1), "C"));
+        h.Clock.AdvanceAndRun(At(10, 0));
+
+        Bar[] bars = output.Messages.OfType<Bar>().ToArray();
+        Assert.Equal(2, bars.Length);
+        Assert.Equal(At(5, 0), bars[0].EventTime);
+        Assert.Equal((100m, 100m, 100m, 100m, 5m), (bars[0].Open.Value, bars[0].High.Value,
+            bars[0].Low.Value, bars[0].Close.Value, bars[0].Volume.Value));
+        Assert.Equal(At(10, 0), bars[1].EventTime);
+        Assert.Equal((101m, 101m, 99m, 100.5m, 7m), (bars[1].Open.Value, bars[1].High.Value,
+            bars[1].Low.Value, bars[1].Close.Value, bars[1].Volume.Value));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void Computed_windows_follow_a_single_compatible_source(bool ticks)
     {
         Harness h = new();
