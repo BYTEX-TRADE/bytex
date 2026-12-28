@@ -23,6 +23,32 @@ public sealed class ExitBoundaryTests
     }
 
     [Fact]
+    public void A_stop_only_exit_does_not_expand_a_reconciled_scale_out_into_a_full_target()
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(2m, 100m);
+        var settings = new { target = new { unit = "none" }, trail = new { enabled = false } };
+        var exit = h.Create("risk.exit", settings);
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        var stop = Assert.IsType<StopMarketOrder>(Assert.Single(h.Orders));
+
+        // A venue report can restore the strategy's separate partial sell without its document tags.
+        var scaleOut = h.OrderFactory.Limit(h.Market.Id, OrderSide.Sell, h.Market.MakeQuantity(.5m),
+            h.Market.MakePrice(110m), reduceOnly: true);
+        h.SubmitOrder(scaleOut);
+        exit = h.Restart(exit, "risk.exit", settings);
+        var result = h.Eval(exit, 2);
+
+        Assert.Empty(h.Modified);
+        Assert.False(result.ContainsKey("target"));
+        Assert.Equal(true, result["managing"]);
+        h.Change(position, -1m, 105m, exit);
+        var resize = Assert.Single(h.Modified);
+        Assert.Same(stop, resize.Order);
+        Assert.Equal(1m, resize.Quantity?.Value);
+    }
+
+    [Fact]
     public void Restart_preserves_the_original_time_stop_deadline()
     {
         using NodeHarness h = Started();

@@ -471,7 +471,13 @@ internal static class RiskNodes
                 _stopOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:stop", StringComparer.Ordinal) || o.Type is OrderType.StopMarket or OrderType.StopLimit)?.ClientOrderId;
             }
 
-            if (_targetOrder is not { } savedTarget || Services.Cache.Order(savedTarget) is not { IsOpen: true })
+            if (P.Obj("target").Str("unit", "r") == "none")
+            {
+                // An untagged reduce-only limit may be a separate scale-out.
+                _targetOrder = null;
+                _target = null;
+            }
+            else if (_targetOrder is not { } savedTarget || Services.Cache.Order(savedTarget) is not { IsOpen: true })
             {
                 _targetOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:target", StringComparer.Ordinal) || o.Type == OrderType.Limit)?.ClientOrderId;
             }
