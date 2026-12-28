@@ -34,6 +34,11 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     private readonly Dictionary<string, ClientOrderId> _stopVenueIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> _retiredStops = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, int> _replacements = new();
+
+    // An alter cancels the plain order and places another under a new venue id. The ids given up that way, and the cancels
+    // that arrived while an alter was still unanswered, when it is not yet known whose doing they are.
+    private readonly HashSet<string> _alteredAway = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, UnixNanos?> _altering = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -203,6 +208,20 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
                 break;
             case "canceled":
+                lock (_gate)
+                {
+                    if (_alteredAway.Contains(venueOrderId.Value))
+                    {
+                        return;
+                    }
+
+                    if (_altering.ContainsKey(venueOrderId.Value))
+                    {
+                        _altering[venueOrderId.Value] = ts;
+                        return;
+                    }
+                }
+
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
         }
@@ -522,10 +541,27 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             body["newSize"] = Json.Fmt(quantity.Value);
         }
 
+        Order? order = Services.Cache.Order(command.ClientOrderId);
+        string replaced = (order?.VenueOrderId ?? command.VenueOrderId)?.Value ?? "";
+        lock (_gate)
+        {
+            _altering[replaced] = null;
+        }
+
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync("/api/v1/hf/orders/alter", body, ct).ConfigureAwait(false);
+            JsonElement answer = await _http.PostSignedAsync("/api/v1/hf/orders/alter", body, ct).ConfigureAwait(false);
+            string placed = answer.Str("newOrderId");
+            if (order is not null && placed.Length > 0 && placed != replaced)
+            {
+                lock (_gate)
+                {
+                    _alteredAway.Add(replaced);
+                }
+
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, new VenueOrderId(placed), command.Quantity ?? order.Quantity, command.Price ?? order.Price, null, Clock.Timestamp);
+            }
         }
         catch (KucoinApiException e)
         {
@@ -534,6 +570,21 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+        }
+        finally
+        {
+            // Nothing took the order's place, so a cancel held back meanwhile was a real one.
+            UnixNanos? canceled;
+            lock (_gate)
+            {
+                _altering.Remove(replaced, out canceled);
+                canceled = _alteredAway.Contains(replaced) ? null : canceled;
+            }
+
+            if (canceled is { } ts)
+            {
+                GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, new VenueOrderId(replaced), ts);
+            }
         }
     }
 

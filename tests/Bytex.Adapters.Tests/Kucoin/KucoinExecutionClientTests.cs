@@ -612,6 +612,44 @@ public sealed class KucoinExecutionClientTests
         Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
     }
 
+    [Fact]
+    public async Task An_altered_order_follows_its_replacement_and_outlives_the_cancel_of_the_one_it_replaced()
+    {
+        // The venue answers an alter by cancelling the order and placing another under a new id, and says so on the stream.
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders/alter", KucoinPayloads.Envelope("{\"newOrderId\":\"new-1\",\"clientOid\":\"x\"}"));
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m)));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "old-1");
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.4m), rig.Px(49_500m), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(order.ClientOrderId.Value, "canceled", "done", ",\"orderId\":\"old-1\""));
+        await rig.Session.SendTextAsync(KucoinPayloads.OrderChange(order.ClientOrderId.Value, "canceled", "done", ",\"orderId\":\"new-1\""));
+
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        OrderUpdated updated = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(("new-1", 0.4m, 49_500m), (updated.VenueOrderId?.Value, updated.Quantity.Value, updated.Price?.Value));
+        Assert.Equal("new-1", (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).VenueOrderId?.Value);
+    }
+
+    [Fact]
+    public async Task A_cancel_held_back_during_an_alter_is_reported_when_the_alter_is_refused()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m)));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "old-1");
+        rig.Routes.On("POST", "/api/v1/hf/orders/alter", _ =>
+        {
+            rig.Session.SendTextAsync(KucoinPayloads.OrderChange(order.ClientOrderId.Value, "canceled", "done", ",\"orderId\":\"old-1\"")).GetAwaiter().GetResult();
+            return StubResponse.Json("{\"code\":\"400100\",\"msg\":\"order not exist\"}");
+        });
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, order.MarketKey, order.ClientOrderId, order.VenueOrderId, rig.Qty(0.4m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
+        await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal("old-1", (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).VenueOrderId?.Value);
+    }
+
     // ----- a stop order cannot be changed at the venue: a change is a cancel and a new stop order -----
 
     private static async Task<StopMarketOrder> PlacedStopAsync(Rig rig, string venueId = "stop-1")
