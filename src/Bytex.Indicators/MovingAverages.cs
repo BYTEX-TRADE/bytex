@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -244,6 +245,101 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         _priceVolume = 0m;
         _volume = 0m;
         _day = default;
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// Kaufman's Adaptive Moving Average (KAMA). The first <c>period</c> observations seed the
+/// recursive average with their arithmetic mean, and the first adaptive value is published
+/// once a full window of price changes is available.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : Indicator
+{
+    /// <summary>The conventional efficiency-ratio lookback period.</summary>
+    public const int DefaultPeriod = 10;
+
+    /// <summary>The conventional fast EMA period applied at maximum efficiency.</summary>
+    public const int DefaultFastPeriod = 2;
+
+    /// <summary>The conventional slow EMA period applied at minimum efficiency.</summary>
+    public const int DefaultSlowPeriod = 30;
+
+    private readonly RollingWindow _prices;
+    private readonly RollingWindow _absoluteChanges;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+    private decimal _previous;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultPeriod,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        if (fastPeriod >= slowPeriod)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fastPeriod), fastPeriod, "The fast period must be less than the slow period.");
+        }
+
+        Period = period;
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastAlpha = 2m / (fastPeriod + 1m);
+        _slowAlpha = 2m / (slowPeriod + 1m);
+        _prices = new RollingWindow(period + 1);
+        _absoluteChanges = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (_prices.Count > 0)
+        {
+            _absoluteChanges.Add(Math.Abs(value - _prices.Latest));
+        }
+
+        _prices.Add(value);
+        HasInputs = true;
+
+        if (_prices.Count < Period)
+        {
+            return;
+        }
+
+        if (_prices.Count == Period)
+        {
+            _previous = _prices.Sum / Period;
+            return;
+        }
+
+        decimal totalChange = _absoluteChanges.Sum;
+        decimal netChange = Math.Abs(value - _prices.Oldest);
+        decimal efficiency = totalChange == 0m ? 0m : Math.Min(1m, netChange / totalChange);
+        decimal smoothing = efficiency * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        decimal constant = smoothing * smoothing;
+        _previous += constant * (value - _previous);
+        Value = _previous;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        _absoluteChanges.Clear();
+        _previous = 0m;
         Value = 0m;
     }
 }

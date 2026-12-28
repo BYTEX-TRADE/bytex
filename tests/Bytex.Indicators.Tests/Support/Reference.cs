@@ -95,6 +95,47 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Kaufman's Adaptive Moving Average: the first <paramref name="period"/> values are
+    /// averaged to seed the recursion; the first adaptive value is the next input. A
+    /// zero absolute-change sum carries efficiency 0.
+    /// </summary>
+    public static decimal?[] Kama(IReadOnlyList<decimal> x, int period, int fast, int slow)
+    {
+        decimal?[] result = new decimal?[x.Count];
+        if (x.Count <= period)
+        {
+            return result;
+        }
+
+        decimal seed = 0m;
+        for (int i = 0; i < period; i++)
+        {
+            seed += x[i];
+        }
+
+        decimal previous = seed / period;
+        decimal fastAlpha = 2m / (fast + 1m);
+        decimal slowAlpha = 2m / (slow + 1m);
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal absoluteChanges = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                absoluteChanges += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal efficiency = absoluteChanges == 0m
+                ? 0m
+                : Math.Min(1m, Math.Abs(x[i] - x[i - period]) / absoluteChanges);
+            decimal smoothing = efficiency * (fastAlpha - slowAlpha) + slowAlpha;
+            previous += smoothing * smoothing * (x[i] - previous);
+            result[i] = previous;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>
