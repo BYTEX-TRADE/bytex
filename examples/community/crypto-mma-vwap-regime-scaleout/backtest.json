@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "crypto-mma-vwap-regime-scaleout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Intraday VWAP Band Regime Pullback with Scale-Out",
+      "payload": {
+        "documentPath": "examples/community/crypto-mma-vwap-regime-scaleout/strategy.json",
+        "strategyId": "VwapRegimeScaleout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

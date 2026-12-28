@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "2.0",
+  "id": "crypto-mma-vwap-regime-scaleout",
+  "name": "Intraday VWAP Band Regime Pullback with Scale-Out",
+  "description": "Two-phase intraday 15m spot strategy for Binance BTCUSDT. Filters for bullish directional trend regimes (close above 24h EMA, ADX >= 18, +DI > -DI), requires a 2-bar hold inside the daily-reset VWAP lower value zone [lower band, VWAP] under daily-loss and post-loss cooldown guards, sizes via riskPercent with a 25% free-balance ceiling, takes a 40% partial scale-out at +1.2R, and manages the runner with a lower-VWAP minus 1.5 ATR stop, breakeven trail after +1.0R, 2.5R target, and 48-bar (12h) time stop.",
+  "metadata": {
+    "tags": ["vwap", "intraday", "pullback", "adx", "scale-out", "spot"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "trendEma", "type": "int", "label": "Trend EMA (15m bars)", "value": "96", "min": "24", "max": "384", "step": "8" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "minAdx", "type": "decimal", "label": "Minimum ADX", "value": "18", "min": "10", "max": "40", "step": "1" },
+    { "name": "bandK", "type": "decimal", "label": "VWAP band width (sigma)", "value": "1.0", "min": "0.5", "max": "3.0", "step": "0.1" },
+    { "name": "vwapDevPeriod", "type": "int", "label": "VWAP deviation window (bars)", "value": "48", "min": "12", "max": "192", "step": "4" },
+    { "name": "holdBars", "type": "int", "label": "Consecutive bars inside value zone", "value": "2", "min": "1", "max": "8", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop buffer below lower VWAP (ATR)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "1.0", "min": "0.2", "max": "3.0", "step": "0.1" },
+    { "name": "maxAllocPct", "type": "decimal", "label": "Max allocation (% free balance)", "value": "25", "min": "5", "max": "75", "step": "5" },
+    { "name": "scaleOutR", "type": "decimal", "label": "Partial scale-out trigger (R)", "value": "1.2", "min": "0.5", "max": "2.0", "step": "0.1" },
+    { "name": "scaleOutPct", "type": "decimal", "label": "Partial scale-out fraction (%)", "value": "40", "min": "10", "max": "75", "step": "5" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Breakeven trail trigger (R)", "value": "1.0", "min": "0.5", "max": "2.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Final target (R)", "value": "2.5", "min": "1.2", "max": "5.0", "step": "0.1" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (15m bars)", "value": "48", "min": "12", "max": "192", "step": "4" },
+    { "name": "cooldownBars", "type": "int", "label": "Loss cooldown (15m bars)", "value": "8", "min": "1", "max": "48", "step": "1" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realized loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "ema", "type": "ind.ema", "params": { "period": { "$param": "trendEma" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "vwap", "type": "level.vwapBands", "params": { "k": { "$param": "bandK" }, "period": { "$param": "vwapDevPeriod" } } },
+
+    { "id": "trendUp", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minAdx" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "inValueZone", "type": "cond.inBand", "params": { "inclusive": true } },
+    { "id": "heldZone", "type": "cond.holdFor", "params": { "bars": { "$param": "holdBars" } } },
+    { "id": "regimeSetup", "type": "cond.all" },
+
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "entryGate", "type": "cond.all" },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxAllocPct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    },
+    { "id": "scaleReady", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "scaleOutR" } } },
+    { "id": "scaleOnce", "type": "cond.once", "params": { "resetOnPhaseEntry": true } },
+    { "id": "scaleOut", "type": "act.scaleOut", "params": { "fraction": { "$param": "scaleOutPct" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ema:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "vwap:bars" },
+
+    { "from": "bars:close", "to": "trendUp:a" },
+    { "from": "ema:value", "to": "trendUp:b" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+
+    { "from": "bars:close", "to": "inValueZone:value" },
+    { "from": "vwap:lower", "to": "inValueZone:lower" },
+    { "from": "vwap:vwap", "to": "inValueZone:upper" },
+    { "from": "inValueZone:out", "to": "heldZone:in" },
+
+    { "from": "trendUp:out", "to": "regimeSetup:a" },
+    { "from": "adxStrong:out", "to": "regimeSetup:b" },
+    { "from": "diBull:out", "to": "regimeSetup:c" },
+    { "from": "heldZone:out", "to": "regimeSetup:d" },
+
+    { "from": "regimeSetup:out", "to": "entryGate:a" },
+    { "from": "dailyLoss:ok", "to": "entryGate:b" },
+    { "from": "cooldown:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+
+    { "from": "vwap:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "vwap:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" },
+
+    { "from": "protect:rMultiple", "to": "scaleReady:a" },
+    { "from": "scaleReady:out", "to": "scaleOnce:in" },
+    { "from": "scaleOnce:out", "to": "scaleOut:trigger" }
+  ],
+  "phases": [
+    {
+      "id": "scan",
+      "name": "Scan for VWAP pullback",
+      "nodes": ["trendUp", "adxStrong", "diBull", "inValueZone", "heldZone", "regimeSetup", "entryGate"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage open position",
+      "nodes": ["scaleReady", "scaleOnce", "scaleOut"]
+    }
+  ],
+  "transitions": [
+    { "from": "scan", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "scan", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
