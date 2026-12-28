@@ -370,6 +370,23 @@ public sealed class KrakenExecutionClientTests
         Assert.Contains("Insufficient funds", rejected.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_warning_the_venue_puts_beside_its_result_does_not_reject_an_order_it_placed()
+    {
+        // The error array carries warnings as well as errors, told apart by the first letter. A warning comes with
+        // the result, so the order below is working at the venue under the id it was given. PUBLISHED SHAPE: the
+        // venue documents the severity letter and the category, and the message after them is free text.
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        rig.Routes.On("POST", "/0/private/AddOrder", _ => StubResponse.Json(
+            """{"error":["WGeneral:Example warning"],"result":{"descr":{"order":"buy 0.5 XBTUSD @ limit 50000.0"},"txid":["OUF4EM-FRGI2-MQMWZD"]}}"""));
+
+        await rig.SubmitAsync(rig.Orders.Limit(_btc, OrderSide.Buy, rig.Instrument.MakeQuantity(0.5m), rig.Instrument.MakePrice(50_000m)));
+
+        Assert.IsType<OrderSubmitted>(await rig.Sink.NextOrderEventAsync());
+        OrderAccepted accepted = Assert.IsType<OrderAccepted>(await rig.Sink.NextOrderEventAsync());
+        Assert.Equal("OUF4EM-FRGI2-MQMWZD", accepted.VenueOrderId?.Value);
+    }
+
     // ----- spot: the broker id -----
 
     [Fact]

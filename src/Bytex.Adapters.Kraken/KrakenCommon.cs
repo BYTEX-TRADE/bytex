@@ -585,11 +585,21 @@ public sealed class KrakenHttp : IDisposable
 
         if (productType == KrakenProductType.Spot)
         {
-            return root.TryGetProperty("error", out JsonElement errors)
-                && errors.ValueKind == JsonValueKind.Array
-                && errors.GetArrayLength() > 0
-                ? string.Join("; ", errors.EnumerateArray().Select(e => e.GetString() ?? string.Empty))
-                : null;
+            if (!root.TryGetProperty("error", out JsonElement errors) || errors.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            // The array carries warnings as well as errors, and the first letter tells them apart: E or W. A warning
+            // comes beside the result of a request the venue carried out, so it is not a refusal of it.
+            bool answered = root.TryGetProperty("result", out JsonElement result) && result.ValueKind != JsonValueKind.Null;
+            string[] refusals =
+            [
+                .. errors.EnumerateArray()
+                    .Select(e => e.GetString() ?? string.Empty)
+                    .Where(e => !(answered && e.StartsWith('W'))),
+            ];
+            return refusals.Length > 0 ? string.Join("; ", refusals) : null;
         }
 
         // Futures. "result" is the word "error" on both failure shapes, and then the message is in one of two
