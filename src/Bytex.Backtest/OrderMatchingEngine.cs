@@ -813,15 +813,16 @@ internal sealed class OrderMatchingEngine
             RejoinQueue(order);
         }
 
+        // An update handler can immediately amend the trail again. Commit this trigger before notifying it.
+        if (triggerPrice is not null && _trailingTriggers.ContainsKey(order.ClientOrderId))
+        {
+            _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
+        }
+
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
         if (order.IsClosed || !_orders.Contains(order) || _pendingActivation.ContainsKey(order.ClientOrderId))
         {
             return;
-        }
-
-        if (triggerPrice is not null && _trailingTriggers.ContainsKey(order.ClientOrderId))
-        {
-            _trailingTriggers[order.ClientOrderId] = triggerPrice.Value.Value;
         }
 
         MatchOrder(order, aggressive: true);
