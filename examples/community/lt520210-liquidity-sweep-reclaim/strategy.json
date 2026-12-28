@@ -1,0 +1,647 @@
+{
+  "schemaVersion": "2.0",
+  "id": "liquidity-sweep-reclaim",
+  "name": "Liquidity sweep reclaim",
+  "description": "Long-only BTCUSDT 4h oversold-reclaim strategy with two triggers: (1) a deep liquidity sweep - the bar undercuts the prior 36-bar low by at least 0.3 ATR but closes back above it in the upper half of its range, with RSI below 45 and rising; (2) RSI(14) crossing back up through 30. Both require the close to stay above 0.97 x EMA(50) so the strategy does not catch knives in a deep downtrend. Risk-sized entries (0.75% of balance, 50% notional cap), 1.2 ATR stop, 2.5R target, breakeven trail after 1R, 42-bar time stop, 6-bar cooldown after a losing exit.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "liquidity-sweep",
+      "rsi",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "ranging"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Sweep lookback (bars)",
+      "value": "36",
+      "min": "6",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "sweepDepthAtr",
+      "type": "decimal",
+      "label": "Min sweep depth (ATR)",
+      "value": "0.3",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "RSI cap for sweep entry",
+      "value": "45",
+      "min": "20",
+      "max": "80",
+      "step": "1"
+    },
+    {
+      "name": "emaFactor",
+      "type": "decimal",
+      "label": "Trend guard (x EMA50)",
+      "value": "0.97",
+      "min": "0.8",
+      "max": "1.1",
+      "step": "0.01"
+    },
+    {
+      "name": "atrPctCap",
+      "type": "decimal",
+      "label": "Max ATR / close",
+      "value": "0.025",
+      "min": "0.005",
+      "max": "0.1",
+      "step": "0.001"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.75",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "stopAtrMult",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "sweepDepth",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "depthNeed",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "sweepDepthAtr"
+        }
+      }
+    },
+    {
+      "id": "depthOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "swept",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "reclaimed",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "barRange",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "halfRange",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "0.5"
+      }
+    },
+    {
+      "id": "closeThreshold",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "closePosOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "emaGuard",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "emaFactor"
+        }
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "atrPct",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "volOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "atrPctCap"
+        }
+      }
+    },
+    {
+      "id": "rsiSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": 1
+      }
+    },
+    {
+      "id": "rsiRising",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "rsiCapOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "rsiLevel",
+      "type": "level.pinned",
+      "params": {
+        "price": "30"
+      }
+    },
+    {
+      "id": "rsiCross",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 6,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "all1",
+      "type": "cond.all"
+    },
+    {
+      "id": "all2",
+      "type": "cond.all"
+    },
+    {
+      "id": "sweepEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "rsiEntry",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.any"
+    },
+    {
+      "id": "atrDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "50"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 42
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "range:low",
+      "to": "sweepDepth:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "sweepDepth:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "depthNeed:a"
+    },
+    {
+      "from": "sweepDepth:value",
+      "to": "depthOk:a"
+    },
+    {
+      "from": "depthNeed:value",
+      "to": "depthOk:b"
+    },
+    {
+      "from": "bars:low",
+      "to": "swept:a"
+    },
+    {
+      "from": "range:low",
+      "to": "swept:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimed:a"
+    },
+    {
+      "from": "range:low",
+      "to": "reclaimed:b"
+    },
+    {
+      "from": "bars:high",
+      "to": "barRange:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "barRange:b"
+    },
+    {
+      "from": "barRange:value",
+      "to": "halfRange:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "closeThreshold:a"
+    },
+    {
+      "from": "halfRange:value",
+      "to": "closeThreshold:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closePosOk:a"
+    },
+    {
+      "from": "closeThreshold:value",
+      "to": "closePosOk:b"
+    },
+    {
+      "from": "ema:value",
+      "to": "emaGuard:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "emaGuard:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrPct:b"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "volOk:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiSlope:value"
+    },
+    {
+      "from": "rsiSlope:value",
+      "to": "rsiRising:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiCapOk:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiCross:value"
+    },
+    {
+      "from": "rsiLevel:price",
+      "to": "rsiCross:reference"
+    },
+    {
+      "from": "swept:out",
+      "to": "all1:a"
+    },
+    {
+      "from": "depthOk:out",
+      "to": "all1:b"
+    },
+    {
+      "from": "reclaimed:out",
+      "to": "all1:c"
+    },
+    {
+      "from": "closePosOk:out",
+      "to": "all1:d"
+    },
+    {
+      "from": "all1:out",
+      "to": "all2:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "all2:b"
+    },
+    {
+      "from": "volOk:out",
+      "to": "all2:c"
+    },
+    {
+      "from": "rsiRising:out",
+      "to": "all2:d"
+    },
+    {
+      "from": "all2:out",
+      "to": "sweepEntry:a"
+    },
+    {
+      "from": "rsiCapOk:out",
+      "to": "sweepEntry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "sweepEntry:c"
+    },
+    {
+      "from": "rsiCross:out",
+      "to": "rsiEntry:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "rsiEntry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "rsiEntry:c"
+    },
+    {
+      "from": "sweepEntry:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiEntry:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDist:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "swept",
+        "depthOk",
+        "reclaimed",
+        "closePosOk",
+        "trendOk",
+        "volOk",
+        "rsiRising",
+        "rsiCapOk",
+        "rsiCross",
+        "all1",
+        "all2",
+        "sweepEntry",
+        "rsiEntry",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

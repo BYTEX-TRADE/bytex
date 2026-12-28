@@ -1,0 +1,485 @@
+{
+  "source": "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h",
+  "symbol": "BTCUSDT",
+  "interval": "4h",
+  "months": [
+    "2022-01",
+    "2022-02",
+    "2022-03",
+    "2022-04",
+    "2022-05",
+    "2022-06",
+    "2022-07",
+    "2022-08",
+    "2022-09",
+    "2022-10",
+    "2022-11",
+    "2022-12",
+    "2023-01",
+    "2023-02",
+    "2023-03",
+    "2023-04",
+    "2023-05",
+    "2023-06",
+    "2023-07",
+    "2023-08",
+    "2023-09",
+    "2023-10",
+    "2023-11",
+    "2023-12",
+    "2024-01",
+    "2024-02",
+    "2024-03",
+    "2024-04",
+    "2024-05",
+    "2024-06",
+    "2024-07",
+    "2024-08",
+    "2024-09",
+    "2024-10",
+    "2024-11",
+    "2024-12",
+    "2025-01",
+    "2025-02",
+    "2025-03",
+    "2025-04",
+    "2025-05",
+    "2025-06",
+    "2025-07",
+    "2025-08",
+    "2025-09",
+    "2025-10",
+    "2025-11",
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-05",
+    "2026-06",
+    "2026-07",
+    "2026-08",
+    "2026-09",
+    "2026-10",
+    "2026-11"
+  ],
+  "bars": 10770,
+  "first_open_time_ms": 1640995200000,
+  "last_open_time_ms": 1796068800000,
+  "gaps": [],
+  "files": [
+    {
+      "file": "BTCUSDT-4h-2022-01.zip",
+      "sha256": "40577902c0d758f48663d67845996f5760ba6d96b9b7b8e22feafc015d540aca",
+      "official_sha256": "40577902c0d758f48663d67845996f5760ba6d96b9b7b8e22feafc015d540aca",
+      "match": true,
+      "bytes": 11761
+    },
+    {
+      "file": "BTCUSDT-4h-2022-02.zip",
+      "sha256": "3e30d9656aadaac433a8ee24194d5ed942436de4cb55441a0e2def0edaf2c948",
+      "official_sha256": "3e30d9656aadaac433a8ee24194d5ed942436de4cb55441a0e2def0edaf2c948",
+      "match": true,
+      "bytes": 10653
+    },
+    {
+      "file": "BTCUSDT-4h-2022-03.zip",
+      "sha256": "af098485616a18b68008f8c104c4f2418cfa6ebbe2b5f087c101395e07eaba6c",
+      "official_sha256": "af098485616a18b68008f8c104c4f2418cfa6ebbe2b5f087c101395e07eaba6c",
+      "match": true,
+      "bytes": 11863
+    },
+    {
+      "file": "BTCUSDT-4h-2022-04.zip",
+      "sha256": "c902627fcebbf8a92ddb21bdc8fb01bb75e4877614737601f485e3eb3c93fca3",
+      "official_sha256": "c902627fcebbf8a92ddb21bdc8fb01bb75e4877614737601f485e3eb3c93fca3",
+      "match": true,
+      "bytes": 11433
+    },
+    {
+      "file": "BTCUSDT-4h-2022-05.zip",
+      "sha256": "6cee81ff92052815109fa3f4d670948acd67c76322c7b8031d7f060a1768509b",
+      "official_sha256": "6cee81ff92052815109fa3f4d670948acd67c76322c7b8031d7f060a1768509b",
+      "match": true,
+      "bytes": 11886
+    },
+    {
+      "file": "BTCUSDT-4h-2022-06.zip",
+      "sha256": "eae4b3df5b95c8bd7dbdcf965cf66c80cd3d162777a7d35500b48cc7b231858e",
+      "official_sha256": "eae4b3df5b95c8bd7dbdcf965cf66c80cd3d162777a7d35500b48cc7b231858e",
+      "match": true,
+      "bytes": 11512
+    },
+    {
+      "file": "BTCUSDT-4h-2022-07.zip",
+      "sha256": "a63b64228ec1a9fcc7c0b90b9e736735f51a572aaa073f4d8ce6e6d190f319d8",
+      "official_sha256": "a63b64228ec1a9fcc7c0b90b9e736735f51a572aaa073f4d8ce6e6d190f319d8",
+      "match": true,
+      "bytes": 12013
+    },
+    {
+      "file": "BTCUSDT-4h-2022-08.zip",
+      "sha256": "c6d5507737b9ac54a1983e7a7ab55ad6cfd3d33d64748146208f216ec0cd2af1",
+      "official_sha256": "c6d5507737b9ac54a1983e7a7ab55ad6cfd3d33d64748146208f216ec0cd2af1",
+      "match": true,
+      "bytes": 12055
+    },
+    {
+      "file": "BTCUSDT-4h-2022-09.zip",
+      "sha256": "ddf136ff881c76a52f973d2325e593e1c192309c59798f4b553bb44bf5e2eea3",
+      "official_sha256": "ddf136ff881c76a52f973d2325e593e1c192309c59798f4b553bb44bf5e2eea3",
+      "match": true,
+      "bytes": 11799
+    },
+    {
+      "file": "BTCUSDT-4h-2022-10.zip",
+      "sha256": "4877519eb232fc57b2b031ee5c433777b8462323088d8fad788e8839bd923c29",
+      "official_sha256": "4877519eb232fc57b2b031ee5c433777b8462323088d8fad788e8839bd923c29",
+      "match": true,
+      "bytes": 12037
+    },
+    {
+      "file": "BTCUSDT-4h-2022-11.zip",
+      "sha256": "1aa9cef40ae942df423b47ef2b6bc61ad3418fd30f3664e95013a124abba54f0",
+      "official_sha256": "1aa9cef40ae942df423b47ef2b6bc61ad3418fd30f3664e95013a124abba54f0",
+      "match": true,
+      "bytes": 11788
+    },
+    {
+      "file": "BTCUSDT-4h-2022-12.zip",
+      "sha256": "e365e7bcb44d0d35790a8b7f1a80977ece878a64ab71e2a9deaaca5620207969",
+      "official_sha256": "e365e7bcb44d0d35790a8b7f1a80977ece878a64ab71e2a9deaaca5620207969",
+      "match": true,
+      "bytes": 11891
+    },
+    {
+      "file": "BTCUSDT-4h-2023-01.zip",
+      "sha256": "9f995d87e5de9f26c5a2a2073943479388c5e3e2bdbaf57dc3b6e925564ab43e",
+      "official_sha256": "9f995d87e5de9f26c5a2a2073943479388c5e3e2bdbaf57dc3b6e925564ab43e",
+      "match": true,
+      "bytes": 12103
+    },
+    {
+      "file": "BTCUSDT-4h-2023-02.zip",
+      "sha256": "bef28416b5ecc05f7a0b8536ad1aa2b38f6a28fb6cf93de83bc079827c76a879",
+      "official_sha256": "bef28416b5ecc05f7a0b8536ad1aa2b38f6a28fb6cf93de83bc079827c76a879",
+      "match": true,
+      "bytes": 11076
+    },
+    {
+      "file": "BTCUSDT-4h-2023-03.zip",
+      "sha256": "717838cee19bf2448f8114430770e527e4f49b8448dab85dab81f30469fbfe48",
+      "official_sha256": "717838cee19bf2448f8114430770e527e4f49b8448dab85dab81f30469fbfe48",
+      "match": true,
+      "bytes": 12128
+    },
+    {
+      "file": "BTCUSDT-4h-2023-04.zip",
+      "sha256": "05af7d6318cfd578e7bbced1f3ac568f0fb281518f174365578b58fd27eb19d3",
+      "official_sha256": "05af7d6318cfd578e7bbced1f3ac568f0fb281518f174365578b58fd27eb19d3",
+      "match": true,
+      "bytes": 11337
+    },
+    {
+      "file": "BTCUSDT-4h-2023-05.zip",
+      "sha256": "4ffaf612de992ac4d43e8c1170c52192fb94f1fd0db227445b1d71c3d8345f18",
+      "official_sha256": "4ffaf612de992ac4d43e8c1170c52192fb94f1fd0db227445b1d71c3d8345f18",
+      "match": true,
+      "bytes": 11643
+    },
+    {
+      "file": "BTCUSDT-4h-2023-06.zip",
+      "sha256": "b12334aaac1aaa68fbc0ffd165cb04f56337644dc4e4ff5c44db61b5a6d30f49",
+      "official_sha256": "b12334aaac1aaa68fbc0ffd165cb04f56337644dc4e4ff5c44db61b5a6d30f49",
+      "match": true,
+      "bytes": 11263
+    },
+    {
+      "file": "BTCUSDT-4h-2023-07.zip",
+      "sha256": "d5299a068d3bd76164447e7dde9378caa03435db200145934fccc3c69e82a3a9",
+      "official_sha256": "d5299a068d3bd76164447e7dde9378caa03435db200145934fccc3c69e82a3a9",
+      "match": true,
+      "bytes": 11475
+    },
+    {
+      "file": "BTCUSDT-4h-2023-08.zip",
+      "sha256": "df3803780ba9cf57558e19b8f94eacf554ba0f45eb53ebe3edad8e0f7920b63e",
+      "official_sha256": "df3803780ba9cf57558e19b8f94eacf554ba0f45eb53ebe3edad8e0f7920b63e",
+      "match": true,
+      "bytes": 11420
+    },
+    {
+      "file": "BTCUSDT-4h-2023-09.zip",
+      "sha256": "c8365cc2810efed9b00a666edbb61976f8e428f789b6763748a04f74954dcb8d",
+      "official_sha256": "c8365cc2810efed9b00a666edbb61976f8e428f789b6763748a04f74954dcb8d",
+      "match": true,
+      "bytes": 11101
+    },
+    {
+      "file": "BTCUSDT-4h-2023-10.zip",
+      "sha256": "db1623dbcdd6f1ae3920c9cfc0bcffbc2852e281bda744aa42c0960ef48c2db2",
+      "official_sha256": "db1623dbcdd6f1ae3920c9cfc0bcffbc2852e281bda744aa42c0960ef48c2db2",
+      "match": true,
+      "bytes": 11599
+    },
+    {
+      "file": "BTCUSDT-4h-2023-11.zip",
+      "sha256": "6d4c95621fab4b82d8e3edce2e110257646ff9facd3f1f527302aa821e232243",
+      "official_sha256": "6d4c95621fab4b82d8e3edce2e110257646ff9facd3f1f527302aa821e232243",
+      "match": true,
+      "bytes": 11270
+    },
+    {
+      "file": "BTCUSDT-4h-2023-12.zip",
+      "sha256": "0bd4980aeef150995d746a768d99d590e92858fc0119ddb004c0b69329e6344c",
+      "official_sha256": "0bd4980aeef150995d746a768d99d590e92858fc0119ddb004c0b69329e6344c",
+      "match": true,
+      "bytes": 11700
+    },
+    {
+      "file": "BTCUSDT-4h-2024-01.zip",
+      "sha256": "87e793786cacd14285fe8a54c2a96bdb7f618861e30c63ba962b09e5500bc937",
+      "official_sha256": "87e793786cacd14285fe8a54c2a96bdb7f618861e30c63ba962b09e5500bc937",
+      "match": true,
+      "bytes": 11751
+    },
+    {
+      "file": "BTCUSDT-4h-2024-02.zip",
+      "sha256": "26a3131bf90b9697c8df77bca1ca4784cc33019cc9f01606951337c4f79d4651",
+      "official_sha256": "26a3131bf90b9697c8df77bca1ca4784cc33019cc9f01606951337c4f79d4651",
+      "match": true,
+      "bytes": 10973
+    },
+    {
+      "file": "BTCUSDT-4h-2024-03.zip",
+      "sha256": "d5a4624e4242675bb269b347102f74b8b60097d48b1b1c004195072cbfc4b676",
+      "official_sha256": "d5a4624e4242675bb269b347102f74b8b60097d48b1b1c004195072cbfc4b676",
+      "match": true,
+      "bytes": 11890
+    },
+    {
+      "file": "BTCUSDT-4h-2024-04.zip",
+      "sha256": "63b2d48021d7f12fdaf8029237ac64346af23f7b95a49c471d881288a73ffee7",
+      "official_sha256": "63b2d48021d7f12fdaf8029237ac64346af23f7b95a49c471d881288a73ffee7",
+      "match": true,
+      "bytes": 11461
+    },
+    {
+      "file": "BTCUSDT-4h-2024-05.zip",
+      "sha256": "b6d8088ebd2716ecdb04124a4af791de6a0e1fdf5c0b31c2391a1df9b5c8eada",
+      "official_sha256": "b6d8088ebd2716ecdb04124a4af791de6a0e1fdf5c0b31c2391a1df9b5c8eada",
+      "match": true,
+      "bytes": 11746
+    },
+    {
+      "file": "BTCUSDT-4h-2024-06.zip",
+      "sha256": "05996239fd3588ff8867b5386398b5576854d4dce6d3dc4ad0a9987951d38b2a",
+      "official_sha256": "05996239fd3588ff8867b5386398b5576854d4dce6d3dc4ad0a9987951d38b2a",
+      "match": true,
+      "bytes": 11269
+    },
+    {
+      "file": "BTCUSDT-4h-2024-07.zip",
+      "sha256": "dcd22aa66b00f95902b3c1f5a029726976623efea0cd58197d9b37df7e5be05b",
+      "official_sha256": "dcd22aa66b00f95902b3c1f5a029726976623efea0cd58197d9b37df7e5be05b",
+      "match": true,
+      "bytes": 11706
+    },
+    {
+      "file": "BTCUSDT-4h-2024-08.zip",
+      "sha256": "1d9601f4af9b0a8b3228e2fc993ac5f3b54343d7a8c12b5a9ad7896b3235f15c",
+      "official_sha256": "1d9601f4af9b0a8b3228e2fc993ac5f3b54343d7a8c12b5a9ad7896b3235f15c",
+      "match": true,
+      "bytes": 11770
+    },
+    {
+      "file": "BTCUSDT-4h-2024-09.zip",
+      "sha256": "1bde0d4857164c91a8e36a0b2797927daae0220f86ea399b842fa3b96ff5ac08",
+      "official_sha256": "1bde0d4857164c91a8e36a0b2797927daae0220f86ea399b842fa3b96ff5ac08",
+      "match": true,
+      "bytes": 11232
+    },
+    {
+      "file": "BTCUSDT-4h-2024-10.zip",
+      "sha256": "063ca82b5bd76f4aeb88b7b027a12dadcbb419f07e452da153fc329928c76e76",
+      "official_sha256": "063ca82b5bd76f4aeb88b7b027a12dadcbb419f07e452da153fc329928c76e76",
+      "match": true,
+      "bytes": 11697
+    },
+    {
+      "file": "BTCUSDT-4h-2024-11.zip",
+      "sha256": "1d4d448b72743a188008cd6d960e049268d0deeae13b2ea57c42b4ed7a9cadea",
+      "official_sha256": "1d4d448b72743a188008cd6d960e049268d0deeae13b2ea57c42b4ed7a9cadea",
+      "match": true,
+      "bytes": 11527
+    },
+    {
+      "file": "BTCUSDT-4h-2024-12.zip",
+      "sha256": "d5c3eab8b58c5791f10836645e7992d6627119ec224fd7b2345fdec39527d3fd",
+      "official_sha256": "d5c3eab8b58c5791f10836645e7992d6627119ec224fd7b2345fdec39527d3fd",
+      "match": true,
+      "bytes": 11931
+    },
+    {
+      "file": "BTCUSDT-4h-2025-01.zip",
+      "sha256": "a410122c029a07931b639bcd96a304ea81904ab4dfcf2d88c016158190102520",
+      "official_sha256": "a410122c029a07931b639bcd96a304ea81904ab4dfcf2d88c016158190102520",
+      "match": true,
+      "bytes": 12021
+    },
+    {
+      "file": "BTCUSDT-4h-2025-02.zip",
+      "sha256": "e6454bd1819f944bb05571ec8cc7bc92e8b6ff996c83f5642f3c8e044784f6a5",
+      "official_sha256": "e6454bd1819f944bb05571ec8cc7bc92e8b6ff996c83f5642f3c8e044784f6a5",
+      "match": true,
+      "bytes": 10819
+    },
+    {
+      "file": "BTCUSDT-4h-2025-03.zip",
+      "sha256": "3d6d47445370c9d502745795e71e6afffcfba828b7f86cf29124f35c53386b4d",
+      "official_sha256": "3d6d47445370c9d502745795e71e6afffcfba828b7f86cf29124f35c53386b4d",
+      "match": true,
+      "bytes": 12019
+    },
+    {
+      "file": "BTCUSDT-4h-2025-04.zip",
+      "sha256": "9f6e855ddc56c08ccac71d78013d0266bccac0fa90344390b14d0f39eb213c4d",
+      "official_sha256": "9f6e855ddc56c08ccac71d78013d0266bccac0fa90344390b14d0f39eb213c4d",
+      "match": true,
+      "bytes": 11610
+    },
+    {
+      "file": "BTCUSDT-4h-2025-05.zip",
+      "sha256": "06fac0288f73445a2a4712d0e894faf9e8b4432c1cd78784cd0029d42ad9db1d",
+      "official_sha256": "06fac0288f73445a2a4712d0e894faf9e8b4432c1cd78784cd0029d42ad9db1d",
+      "match": true,
+      "bytes": 12019
+    },
+    {
+      "file": "BTCUSDT-4h-2025-06.zip",
+      "sha256": "5cab49faa1bac414ebecdd05b205f0a83e166232bef1f188f705922b5cce215b",
+      "official_sha256": "5cab49faa1bac414ebecdd05b205f0a83e166232bef1f188f705922b5cce215b",
+      "match": true,
+      "bytes": 11528
+    },
+    {
+      "file": "BTCUSDT-4h-2025-07.zip",
+      "sha256": "33a477526f329218c72970ddf962b2b003e9412f04d9d2721e750491672cf36e",
+      "official_sha256": "33a477526f329218c72970ddf962b2b003e9412f04d9d2721e750491672cf36e",
+      "match": true,
+      "bytes": 11871
+    },
+    {
+      "file": "BTCUSDT-4h-2025-08.zip",
+      "sha256": "4b0ba1c3f774ae5ba147275f69df1ee6f81f8389072172a0b94e9a02d37f766f",
+      "official_sha256": "4b0ba1c3f774ae5ba147275f69df1ee6f81f8389072172a0b94e9a02d37f766f",
+      "match": true,
+      "bytes": 11880
+    },
+    {
+      "file": "BTCUSDT-4h-2025-09.zip",
+      "sha256": "4f54ff411513e4592b96b96969df40a087a827f526dddb2df3a58fd30dd7d7a4",
+      "official_sha256": "4f54ff411513e4592b96b96969df40a087a827f526dddb2df3a58fd30dd7d7a4",
+      "match": true,
+      "bytes": 11464
+    },
+    {
+      "file": "BTCUSDT-4h-2025-10.zip",
+      "sha256": "52fa43b08d5a311b58b08392e6eae3f47307735d47f674c4adffa668d7435be6",
+      "official_sha256": "52fa43b08d5a311b58b08392e6eae3f47307735d47f674c4adffa668d7435be6",
+      "match": true,
+      "bytes": 12110
+    },
+    {
+      "file": "BTCUSDT-4h-2025-11.zip",
+      "sha256": "8849aa7650fd23404eca0e4c94c4b35f9ec0cfc021d57343894fa3278a3dd924",
+      "official_sha256": "8849aa7650fd23404eca0e4c94c4b35f9ec0cfc021d57343894fa3278a3dd924",
+      "match": true,
+      "bytes": 11699
+    },
+    {
+      "file": "BTCUSDT-4h-2025-12.zip",
+      "sha256": "82cee38a000ec6ef86f5f3bfda696ba5699f9872113dc2d38f387a266ab3b8fd",
+      "official_sha256": "82cee38a000ec6ef86f5f3bfda696ba5699f9872113dc2d38f387a266ab3b8fd",
+      "match": true,
+      "bytes": 11929
+    },
+    {
+      "file": "BTCUSDT-4h-2026-01.zip",
+      "sha256": "c47144ee6a4480948998fafed8c93e65f6ee826725249da4c5ef595e563b803a",
+      "official_sha256": "c47144ee6a4480948998fafed8c93e65f6ee826725249da4c5ef595e563b803a",
+      "match": true,
+      "bytes": 11897
+    },
+    {
+      "file": "BTCUSDT-4h-2026-02.zip",
+      "sha256": "e9586ece8bda27088cf065d7e31371a958aada0e7d607a40bc94149014534730",
+      "official_sha256": "e9586ece8bda27088cf065d7e31371a958aada0e7d607a40bc94149014534730",
+      "match": true,
+      "bytes": 10881
+    },
+    {
+      "file": "BTCUSDT-4h-2026-03.zip",
+      "sha256": "961c94959dcba32999e17554e9c1ff30e6c9cded337d047c529ea6480f455e23",
+      "official_sha256": "961c94959dcba32999e17554e9c1ff30e6c9cded337d047c529ea6480f455e23",
+      "match": true,
+      "bytes": 12014
+    },
+    {
+      "file": "BTCUSDT-4h-2026-04.zip",
+      "sha256": "e0e1df46cd895c85e73c3206313a32129182b383839cb80f7f20f9b60dc5c587",
+      "official_sha256": "e0e1df46cd895c85e73c3206313a32129182b383839cb80f7f20f9b60dc5c587",
+      "match": true,
+      "bytes": 11495
+    },
+    {
+      "file": "BTCUSDT-4h-2026-05.zip",
+      "sha256": "d753d0afb14966cc871aed382750a043ab012ef05becfbf730668f28961b8403",
+      "official_sha256": "d753d0afb14966cc871aed382750a043ab012ef05becfbf730668f28961b8403",
+      "match": true,
+      "bytes": 11810
+    },
+    {
+      "file": "BTCUSDT-4h-2026-06.zip",
+      "sha256": "96057f68cb174c79a14d5bb142f8fb4a679698fabbfb861d89247b948493d292",
+      "official_sha256": "96057f68cb174c79a14d5bb142f8fb4a679698fabbfb861d89247b948493d292",
+      "match": true,
+      "bytes": 11462
+    },
+    {
+      "file": "BTCUSDT-4h-2026-07.zip",
+      "sha256": "2c2f2e3eab14ff8b1d692119e824c3bb20496e87bd2625cfef25a93f7be50d0f",
+      "official_sha256": "2c2f2e3eab14ff8b1d692119e824c3bb20496e87bd2625cfef25a93f7be50d0f",
+      "match": true,
+      "bytes": 11743
+    },
+    {
+      "file": "BTCUSDT-4h-2026-08.zip",
+      "sha256": "5779f1b751af187bcdb69fc3e901137dc57c1d2b16ff0ce85bcb350a254fdfe6",
+      "official_sha256": "5779f1b751af187bcdb69fc3e901137dc57c1d2b16ff0ce85bcb350a254fdfe6",
+      "match": true,
+      "bytes": 11659
+    },
+    {
+      "file": "BTCUSDT-4h-2026-09.zip",
+      "sha256": "4a34f62c260c90d2a77461c8b0adff6e7cd6e0b31dfe2397e5229c3f18e4f9af",
+      "official_sha256": "4a34f62c260c90d2a77461c8b0adff6e7cd6e0b31dfe2397e5229c3f18e4f9af",
+      "match": true,
+      "bytes": 11358
+    },
+    {
+      "file": "BTCUSDT-4h-2026-10.zip",
+      "sha256": "5db9ba6b00d5c602f45d7a4d86aa624f16e8144b9bf792695f6ff920abf34076",
+      "official_sha256": "5db9ba6b00d5c602f45d7a4d86aa624f16e8144b9bf792695f6ff920abf34076",
+      "match": true,
+      "bytes": 11730
+    },
+    {
+      "file": "BTCUSDT-4h-2026-11.zip",
+      "sha256": "b3db67160cad1a1ae702bd8ec7b3fb3ae9b9d7e34a46f4ea01d05a97b2dda4b0",
+      "official_sha256": "b3db67160cad1a1ae702bd8ec7b3fb3ae9b9d7e34a46f4ea01d05a97b2dda4b0",
+      "match": true,
+      "bytes": 11534
+    }
+  ]
+}

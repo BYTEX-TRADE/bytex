@@ -1,0 +1,209 @@
+{
+  "kind": "independent-python-mirror (NOT the Bytex engine result; engine run pending, see README)",
+  "strategy": "liquidity-sweep-reclaim",
+  "market": "BTCUSDT spot 4h (Binance public monthly klines, imported as SIM instrument for engine runs)",
+  "data_file": "data/BTCUSDT-4h-2022-01_2026-11.csv",
+  "data_sha256": "6cac107a4852da8589670253ab0484e6fa6786bd8a7e9bed7009a6083bac2992",
+  "bars": 10770,
+  "period_utc": [
+    "2022-01-01T00:00:00+00:00",
+    "2026-11-30T20:00:00+00:00"
+  ],
+  "signals": 66,
+  "params": {
+    "lookback": 36,
+    "ema_period": 50,
+    "ema_factor": 0.97,
+    "atr_period": 14,
+    "atr_pct_cap": 2.5,
+    "rsi_period": 14,
+    "close_pos_min": 0.5,
+    "sweep_depth_atr": 0.3,
+    "rsi_cap": 45.0,
+    "rsi_reclaim_level": 30.0,
+    "risk_pct": 0.75,
+    "max_notional_pct": 50.0,
+    "stop_atr_mult": 1.2,
+    "target_r": 2.5,
+    "trail_after_r": 1.0,
+    "time_stop_bars": 42,
+    "cooldown_bars": 6,
+    "fee_rate": 0.001,
+    "slippage_bps": 2.0,
+    "start_equity": 100000.0
+  },
+  "execution_model": "signal at bar close, entry next bar open +2bp slippage, 0.10% fee/side, resting stop/target intrabar (stop first if both touched), breakeven trail judged at bar close after 1R, 42-bar time stop, 6-bar cooldown after loss",
+  "full_sample": {
+    "start_equity": 100000.0,
+    "end_equity": 127162.82,
+    "net_pnl": 27162.82,
+    "total_return_pct": 27.163,
+    "cagr_pct": 5.012,
+    "max_drawdown_usdt": 7878.09,
+    "max_drawdown_pct": 6.058,
+    "trades": 56,
+    "wins": 28,
+    "losses": 28,
+    "win_rate_pct": 50.0,
+    "profit_factor": 2.268,
+    "avg_r": 0.673,
+    "total_r": 37.7,
+    "sharpe_4h_annualized": 1.439,
+    "exit_reasons": {
+      "target": 28,
+      "stop": 23,
+      "breakeven_stop": 5
+    },
+    "best_trade_pnl": 2267.26,
+    "worst_trade_pnl": -1080.99
+  },
+  "yearly": {
+    "2022": {
+      "trades": 7,
+      "pnl": 2413.0,
+      "win_rate_pct": 42.9
+    },
+    "2023": {
+      "trades": 17,
+      "pnl": 16450.16,
+      "win_rate_pct": 70.6
+    },
+    "2024": {
+      "trades": 6,
+      "pnl": 6140.37,
+      "win_rate_pct": 66.7
+    },
+    "2025": {
+      "trades": 16,
+      "pnl": 313.58,
+      "win_rate_pct": 31.2
+    },
+    "2026": {
+      "trades": 10,
+      "pnl": 1845.7,
+      "win_rate_pct": 40.0
+    }
+  },
+  "in_sample_2022_2024": {
+    "start_equity": 100000.0,
+    "end_equity": 125003.54,
+    "net_pnl": 25003.54,
+    "total_return_pct": 25.004,
+    "cagr_pct": 7.722,
+    "max_drawdown_usdt": 2045.39,
+    "max_drawdown_pct": 1.664,
+    "trades": 30,
+    "wins": 19,
+    "losses": 11,
+    "win_rate_pct": 63.33,
+    "profit_factor": 4.691,
+    "avg_r": 1.15,
+    "total_r": 34.49,
+    "sharpe_4h_annualized": 2.179,
+    "exit_reasons": {
+      "target": 19,
+      "stop": 8,
+      "breakeven_stop": 3
+    },
+    "best_trade_pnl": 2210.07,
+    "worst_trade_pnl": -1026.33
+  },
+  "out_of_sample_2025_2026": {
+    "start_equity": 100000.0,
+    "end_equity": 101727.38,
+    "net_pnl": 1727.38,
+    "total_return_pct": 1.727,
+    "cagr_pct": 0.899,
+    "max_drawdown_usdt": 6302.29,
+    "max_drawdown_pct": 6.058,
+    "trades": 26,
+    "wins": 9,
+    "losses": 17,
+    "win_rate_pct": 34.62,
+    "profit_factor": 1.147,
+    "avg_r": 0.124,
+    "total_r": 3.22,
+    "sharpe_4h_annualized": 0.278,
+    "exit_reasons": {
+      "stop": 15,
+      "breakeven_stop": 2,
+      "target": 9
+    },
+    "best_trade_pnl": 1813.76,
+    "worst_trade_pnl": -864.77
+  },
+  "sensitivity": {
+    "lookback30": {
+      "profit_factor": 1.928,
+      "total_return_pct": 22.964,
+      "max_drawdown_pct": 6.058,
+      "trades": 60
+    },
+    "lookback42": {
+      "profit_factor": 2.237,
+      "total_return_pct": 23.132,
+      "max_drawdown_pct": 4.524,
+      "trades": 52
+    },
+    "depth0.25": {
+      "profit_factor": 2.157,
+      "total_return_pct": 25.94,
+      "max_drawdown_pct": 6.058,
+      "trades": 58
+    },
+    "depth0.35": {
+      "profit_factor": 2.25,
+      "total_return_pct": 24.764,
+      "max_drawdown_pct": 5.258,
+      "trades": 52
+    },
+    "rsiCap40": {
+      "profit_factor": 2.088,
+      "total_return_pct": 20.013,
+      "max_drawdown_pct": 4.532,
+      "trades": 49
+    },
+    "rsiCap50": {
+      "profit_factor": 2.049,
+      "total_return_pct": 25.796,
+      "max_drawdown_pct": 6.058,
+      "trades": 63
+    },
+    "target2.25": {
+      "profit_factor": 2.04,
+      "total_return_pct": 21.636,
+      "max_drawdown_pct": 6.19,
+      "trades": 56
+    },
+    "target2.75": {
+      "profit_factor": 2.01,
+      "total_return_pct": 21.827,
+      "max_drawdown_pct": 6.484,
+      "trades": 56
+    },
+    "stop1.1": {
+      "profit_factor": 2.053,
+      "total_return_pct": 22.321,
+      "max_drawdown_pct": 5.899,
+      "trades": 56
+    },
+    "stop1.3": {
+      "profit_factor": 1.965,
+      "total_return_pct": 21.289,
+      "max_drawdown_pct": 6.137,
+      "trades": 55
+    },
+    "fee0.15pct": {
+      "profit_factor": 2.059,
+      "total_return_pct": 23.908,
+      "max_drawdown_pct": 6.555,
+      "trades": 56
+    },
+    "slippage5bp": {
+      "profit_factor": 2.202,
+      "total_return_pct": 26.17,
+      "max_drawdown_pct": 6.207,
+      "trades": 56
+    }
+  }
+}
