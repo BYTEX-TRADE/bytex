@@ -5,6 +5,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 using Microsoft.Extensions.Logging;
 
 namespace Bytex.Core.Trading;
@@ -57,6 +58,13 @@ public sealed class TwapSchedule : OrderSchedule
         : base(config ?? new TwapScheduleConfig())
     {
         Config = (TwapScheduleConfig)base.Config;
+        StateChanged += change =>
+        {
+            if (IsRunning && change.PreviousState == ComponentState.Starting)
+            {
+                ResumeTimers();
+            }
+        };
     }
 
     public new TwapScheduleConfig Config { get; }
@@ -114,11 +122,32 @@ public sealed class TwapSchedule : OrderSchedule
         Send(order, slicing);
         if (slicing.Remaining > 0 && _working.ContainsKey(order.ClientOrderId))
         {
-            SetTimer(TimerFor(order.ClientOrderId), interval, callback: _ => Continue(order.ClientOrderId));
+            UnixNanos start = Clock.Timestamp;
+            slicing.Pace = new TimerSchedule(start.Value, checked(interval.Ticks * UnixNanos.NanosPerTick));
+            SetTimer(TimerFor(order.ClientOrderId), interval, start, callback: _ => Continue(order.ClientOrderId));
         }
         else
         {
             _working.Remove(order.ClientOrderId);
+        }
+    }
+
+    private void ResumeTimers()
+    {
+        // Runtime.Stop clears the clock but retains the working instructions until Reset.
+        foreach (var (id, slicing) in _working.ToArray())
+        {
+            var (next, elapsed) = TimerResumption.NextFrom(slicing.Pace, Clock.Timestamp);
+            slicing.SkipElapsed(elapsed);
+            if (slicing.Remaining <= 0m || Cache.Order(id) is not { IsClosed: false } parent
+                || (parent.ExpireTime is { } expiry && next >= expiry))
+            {
+                Stop(id, "no future slices remain");
+                continue;
+            }
+
+            TimeSpan interval = TimeSpan.FromTicks(slicing.Pace.IntervalNanos / UnixNanos.NanosPerTick);
+            SetTimer(TimerFor(id), interval, start: next, callback: _ => Continue(id), fireImmediately: true);
         }
     }
 
@@ -206,6 +235,22 @@ public sealed class TwapSchedule : OrderSchedule
         public Quantity Slice { get; }
 
         public decimal Remaining { get; private set; }
+
+        internal TimerSchedule Pace { get; set; }
+
+        internal void SkipElapsed(long elapsed)
+        {
+            // The first, immediate slice is slot zero. Discard only slots missed during downtime.
+            int skipped = (int)Math.Min(Slices, elapsed) - (Slices - _left);
+            if (skipped > 0)
+            {
+                int extras = Math.Min(skipped, _extras);
+                _left -= skipped;
+                _extras -= extras;
+                // The final slot owns any sub-lot remainder too. Nothing can be scheduled after it.
+                Remaining = _left == 0 ? 0m : Remaining - (skipped * Slice.Value + extras * _increment);
+            }
+        }
 
         public static Slicing For(Order order, Instrument instrument, TimeSpan horizon, TimeSpan interval)
         {

@@ -2,6 +2,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Tests.Support;
@@ -236,6 +237,124 @@ public class OrderScheduleTests
         f.Algorithm.Reset();
         f.Algorithm.Start();
         Assert.Equal("P-E1", f.Algorithm.SpawnIdentifier(parent));
+    }
+
+    [Theory]
+    [InlineData(1500, 4)]
+    [InlineData(2500, 3)]
+    [InlineData(4500, 2)]
+    public void Restarting_the_runtime_resumes_only_future_twap_slots_on_the_original_clock(int restartMs, int expected)
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(4), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("0.011"),
+            orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        Assert.Equal(2, h.Client.Received<SubmitOrder>().Count());
+
+        h.TradingRuntime.Stop();
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromMilliseconds(restartMs));
+        h.TradingRuntime.Start();
+        Assert.Equal(2, h.Client.Received<SubmitOrder>().Count());
+        foreach (int second in new[] { 2, 3, 5 })
+        {
+            if (second * 1000 > restartMs)
+            {
+                h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(second));
+            }
+        }
+
+        var children = h.Client.Received<SubmitOrder>().Select(c => c.Order).ToArray();
+        Assert.Equal(expected, children.Length);
+        Assert.Equal(expected, children.Select(o => o.ClientOrderId).Distinct().Count());
+        Assert.Empty(schedule.Working);
+        if (expected > 2)
+        {
+            Assert.Equal(TestOrders.T0 + TimeSpan.FromSeconds(3), children[^1].CreatedTime);
+            Assert.Equal(0.002m, children[^1].Quantity.Value);
+        }
+    }
+
+    [Fact]
+    public void Skipping_the_last_uneven_lot_finishes_the_schedule_on_restart()
+    {
+        using TradingRuntimeHarness h = new();
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt(sizeIncrement: 15m));
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Market(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("525.000"),
+            orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        // 35 lots in three slots. The last 11 lots are missed, never sent on restart.
+        Assert.Equal([180m, 180m], h.Client.Received<SubmitOrder>().Select(c => c.Order.Quantity.Value));
+        h.TradingRuntime.Stop();
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        h.TradingRuntime.Start();
+
+        Assert.Empty(schedule.Working);
+        Assert.DoesNotContain(h.Clock.TimerNames, name => name.Contains("twap-", StringComparison.Ordinal));
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(10));
+        Assert.Equal(2, h.Client.Received<SubmitOrder>().Count());
+    }
+
+    [Theory]
+    [InlineData(1500, 3)]
+    [InlineData(2500, 2)]
+    public void The_last_inverse_quote_slot_takes_its_entire_remainder_with_it(int restartMs, int expected)
+    {
+        using TradingRuntimeHarness h = new();
+        CryptoPerpetual inverse = new(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-PERP"), TestIds.Binance),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD, SettlementCurrency = Currencies.BTC,
+            IsInverse = true, Multiplier = new Quantity(100m, 0),
+            PricePrecision = 2, PriceIncrement = new Price(.01m, 2),
+            SizePrecision = 0, SizeIncrement = new Quantity(1m, 0),
+        });
+        h.Cache.AddInstrument(inverse);
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        var parent = strategy.Factory.Limit(inverse.Id, OrderSide.Buy, Quantity.Parse("525.00"), Price.Parse("50000.00"),
+            quoteQuantity: true, orderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        var sent = h.Client.Received<SubmitOrder>().Select(c => c.Order.Quantity.Value).ToArray();
+        Assert.Equal(2, sent.Length);
+
+        h.TradingRuntime.Stop();
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromMilliseconds(restartMs));
+        h.TradingRuntime.Start();
+        Assert.Equal(expected == 3, schedule.Working.Contains(parent.ClientOrderId));
+        Assert.Equal(expected == 3, h.Clock.TimerNames.Any(name => name.Contains("twap-", StringComparison.Ordinal)));
+        if (restartMs < 2000)
+        {
+            h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        }
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(10));
+
+        // With a 100 USD face, the last slot can own 125, including a sub-contract remainder of 25.
+        var children = h.Client.Received<SubmitOrder>().Select(c => c.Order).ToArray();
+        Assert.Equal(expected, children.Length);
+        if (expected == 3)
+        {
+            Assert.Equal(525m - sent.Sum(), children[^1].Quantity.Value);
+            Assert.Equal(TestOrders.T0 + TimeSpan.FromSeconds(2), children[^1].CreatedTime);
+        }
+        else
+        {
+            Assert.Equal(sent, children.Select(c => c.Quantity.Value));
+        }
+
+        Assert.Empty(schedule.Working);
+        Assert.DoesNotContain(h.Clock.TimerNames, name => name.Contains("twap-", StringComparison.Ordinal));
     }
 
     [Fact]
