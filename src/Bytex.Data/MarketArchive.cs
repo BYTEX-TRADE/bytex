@@ -430,7 +430,7 @@ public sealed class MarketArchive
         };
     }
 
-    private async Task<IReadOnlyList<TData>> ReadAsync<TRow, TData>(string kind, string key, UnixNanos? start, UnixNanos? end, Func<TRow, TData> map, Func<TData, UnixNanos> ts, CancellationToken ct, bool useCreationIndex = true) where TRow : class, new()
+    private async Task<IReadOnlyList<TData>> ReadAsync<TRow, TData>(string kind, string key, UnixNanos? start, UnixNanos? end, Func<TRow, TData> map, Func<TData, UnixNanos> ts, CancellationToken ct, bool useCreationIndex = true) where TRow : class, new() where TData : IData
     {
         List<TData> result = new();
         foreach (ArchiveSegment segment in Published(kind, key))
@@ -462,7 +462,10 @@ public sealed class MarketArchive
 
         // A stable order, because records sharing a timestamp have a meaning in their sequence: the two hundred deltas
         // of one book snapshot are that snapshot, and List.Sort handed them back shuffled.
-        return result.OrderBy(ts).ToList();
+        // Consolidation stores rows in creation order. Use that same order to break
+        // exchange-time ties across commits, retaining publication order for exact ties.
+        var ordered = result.OrderBy(ts);
+        return useCreationIndex ? ordered.ToList() : ordered.ThenBy(item => item.CreatedTime).ToList();
     }
 
     /// <summary>Active segments in range order, preserving manifest order for equal timestamps.</summary>
