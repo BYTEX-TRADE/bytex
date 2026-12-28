@@ -34,6 +34,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Supertrend | `Supertrend(period, multiplier)` | `Value`, `Direction`, `Flipped`, `Upper`, `Lower` |
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
+| Williams %R | `WilliamsPercentR(period)` (factory `WILLR`) | `Value` −100–0; flat window reads −50, first value after `period` bars |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
