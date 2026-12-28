@@ -1,0 +1,19 @@
+{
+  "engine": { "runId": "chop-meter-final", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "start": "2023-12-26T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./data/chop-meter/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Fuenzer Chop Meter",
+      "payload": { "documentPath": "./examples/community/Yogs4R-chop-meter/strategy.json", "strategyId": "ChopMeter-001" }
+    }
+  ]
+}
