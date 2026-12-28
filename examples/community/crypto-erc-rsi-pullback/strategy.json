@@ -1,0 +1,266 @@
+{
+  "schemaVersion": "2.0",
+  "id": "crypto-erc-rsi-pullback",
+  "name": "Trend-filtered RSI pullback",
+  "description": "Buys an oversold RSI dip only while close is above a 60-bar EMA trend filter, then protects the position with a stop 1.5 ATR below that EMA, a 2R target, and a breakeven trail after 1R.",
+  "metadata": {
+    "tags": [
+      "mean-reversion",
+      "pullback",
+      "trend-filter",
+      "rsi"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "30",
+      "min": "10",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "label": "RSI period",
+      "value": "14",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "rsiBuy",
+      "type": "decimal",
+      "label": "Oversold RSI threshold",
+      "value": "50",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop offset below trend EMA (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "oversold",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiBuy"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "trend:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "trend:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "aboveTrend",
+        "oversold",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
