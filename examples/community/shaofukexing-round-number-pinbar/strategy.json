@@ -1,0 +1,556 @@
+{
+  "schemaVersion": "2.0",
+  "id": "round-number-pinbar",
+  "name": "Round-number sweep-and-reclaim pin bar",
+  "description": "Buys a bullish 2-hour pin bar that trades through a round-number level and closes back above it, only while price is above a rising 200-bar EMA, short-term volatility is calm and momentum is not overbought. Risks 0.5% of free balance to a stop below the level, trails by ATR once 1R in profit, and has no fixed target.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "round-numbers",
+      "pin-bar",
+      "liquidity-sweep",
+      "trend-filter",
+      "volatility-filter",
+      "community"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 2,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "computed"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "roundStep",
+      "type": "decimal",
+      "label": "Round-number grid step (USDT)",
+      "value": "500",
+      "min": "100",
+      "max": "5000",
+      "step": "100"
+    },
+    {
+      "name": "wickRatio",
+      "type": "decimal",
+      "label": "Min lower wick / bar range",
+      "value": "0.62",
+      "min": "0.4",
+      "max": "0.9",
+      "step": "0.02"
+    },
+    {
+      "name": "bodyMax",
+      "type": "decimal",
+      "label": "Max body / bar range",
+      "value": "0.3",
+      "min": "0.1",
+      "max": "0.5",
+      "step": "0.02"
+    },
+    {
+      "name": "fastAtrPeriod",
+      "type": "int",
+      "label": "Fast ATR period (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "slowAtrPeriod",
+      "type": "int",
+      "label": "Baseline ATR period (bars)",
+      "value": "50",
+      "min": "20",
+      "max": "200",
+      "step": "5"
+    },
+    {
+      "name": "maxVolRatio",
+      "type": "decimal",
+      "label": "Max fast/baseline ATR ratio",
+      "value": "1.15",
+      "min": "0.8",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "cmoPeriod",
+      "type": "int",
+      "label": "CMO period (bars)",
+      "value": "14",
+      "min": "5",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "maxCmo",
+      "type": "decimal",
+      "label": "Max CMO ceiling",
+      "value": "30",
+      "min": "-20",
+      "max": "80",
+      "step": "5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after losing trade (bars)",
+      "value": "3",
+      "min": "1",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.2",
+      "max": "3",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "decimal",
+      "label": "Max free balance share per order (%)",
+      "value": "25",
+      "min": "5",
+      "max": "50",
+      "step": "5"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop buffer below round support (ATR)",
+      "value": "3",
+      "min": "1",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Start trailing after (R)",
+      "value": "1",
+      "min": "0.5",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "180",
+      "min": "30",
+      "max": "1440",
+      "step": "30"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA (bars)",
+      "value": "200",
+      "min": "20",
+      "max": "5000",
+      "step": "10"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail distance (ATR)",
+      "value": "5",
+      "min": "1",
+      "max": "20",
+      "step": "0.5"
+    },
+    {
+      "name": "trendLookback",
+      "type": "int",
+      "label": "Trend slope lookback (bars)",
+      "value": "50",
+      "min": "5",
+      "max": "500",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "round",
+      "type": "level.round",
+      "params": {
+        "step": {
+          "$param": "roundStep"
+        }
+      }
+    },
+    {
+      "id": "atrFast",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "fastAtrPeriod"
+        }
+      }
+    },
+    {
+      "id": "atrSlow",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "slowAtrPeriod"
+        }
+      }
+    },
+    {
+      "id": "cmo",
+      "type": "ind.cmo",
+      "params": {
+        "period": {
+          "$param": "cmoPeriod"
+        }
+      }
+    },
+    {
+      "id": "volRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "stopBuf",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "sweptRound",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "pinBar",
+      "type": "cond.pattern.pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": {
+          "$param": "wickRatio"
+        },
+        "bodyMax": {
+          "$param": "bodyMax"
+        }
+      }
+    },
+    {
+      "id": "volCalm",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxVolRatio"
+        }
+      }
+    },
+    {
+      "id": "cmoOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxCmo"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "gate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalancePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    },
+    {
+      "id": "trendEma",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "trendSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "trendLookback"
+        }
+      }
+    },
+    {
+      "id": "trendUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "regime",
+      "type": "cond.all"
+    },
+    {
+      "id": "trendGate",
+      "type": "flow.gate"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:close",
+      "to": "round:price"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "cmo:bars"
+    },
+    {
+      "from": "atrFast:value",
+      "to": "volRatio:a"
+    },
+    {
+      "from": "atrSlow:value",
+      "to": "volRatio:b"
+    },
+    {
+      "from": "atrFast:value",
+      "to": "stopBuf:a"
+    },
+    {
+      "from": "round:below",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopBuf:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "bars:low",
+      "to": "sweptRound:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pinBar:bars"
+    },
+    {
+      "from": "volRatio:value",
+      "to": "volCalm:a"
+    },
+    {
+      "from": "cmo:value",
+      "to": "cmoOk:a"
+    },
+    {
+      "from": "sweptRound:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "pinBar:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "volCalm:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "cmoOk:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gate:enable"
+    },
+    {
+      "from": "gate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "round:below",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atrFast:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trendEma:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trendEma:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "trendEma:value",
+      "to": "trendSlope:value"
+    },
+    {
+      "from": "trendSlope:value",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "regime:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "regime:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "trendGate:in"
+    },
+    {
+      "from": "regime:out",
+      "to": "trendGate:enable"
+    },
+    {
+      "from": "round:below",
+      "to": "sweptRound:b"
+    },
+    {
+      "from": "trendGate:out",
+      "to": "gate:in"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}

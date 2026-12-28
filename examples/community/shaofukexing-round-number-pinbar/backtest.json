@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog/binance",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "shaofukexing-round-number-pinbar",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Round-number sweep-and-reclaim pin bar",
+      "payload": {
+        "documentPath": "./examples/community/shaofukexing-round-number-pinbar/strategy.json",
+        "strategyId": "RoundNumberPinbar-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
