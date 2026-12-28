@@ -90,7 +90,13 @@ internal sealed class MemoryRedisStore : IRedisStore
 
     public IReadOnlyDictionary<string, byte[]> HashGetAll(string key) => Hashes.TryGetValue(key, out Dictionary<string, byte[]>? hash) ? hash : new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
-    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields) => Hashes[key] = new Dictionary<string, byte[]>(fields, StringComparer.Ordinal);
+    internal Action? BeforeHashSet { get; set; }
+
+    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
+    {
+        BeforeHashSet?.Invoke();
+        Hashes[key] = new Dictionary<string, byte[]>(fields, StringComparer.Ordinal);
+    }
 
     public IEnumerable<string> Keys => Strings.Keys.Concat(Lists.Keys).Concat(Sets.Keys).Concat(Hashes.Keys);
 }

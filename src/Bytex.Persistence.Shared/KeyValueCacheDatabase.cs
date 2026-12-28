@@ -379,9 +379,9 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         }
 
         string key = Key("runtimeModules", runtimeModuleId.Value);
-        _db.KeyDelete(key);
         if (snapshot.Count == 0)
         {
+            _db.KeyDelete(key);
             _db.SetRemove(IndexKey("runtimeModules"), runtimeModuleId.Value);
             return;
         }

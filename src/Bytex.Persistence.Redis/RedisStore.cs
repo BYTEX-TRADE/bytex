@@ -70,8 +70,20 @@ internal sealed class RedisStore : IRedisStore
     public IReadOnlyDictionary<string, byte[]> HashGetAll(string key) =>
         _db.HashGetAll(key).ToDictionary(e => (string)e.Name!, e => (byte[])e.Value!, StringComparer.Ordinal);
 
-    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields) =>
-        _db.HashSet(key, fields.Select(kv => new HashEntry(kv.Key, kv.Value)).ToArray());
+    public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
+    {
+        HashEntry[] entries = [.. fields.Select(kv => new HashEntry(kv.Key, kv.Value))];
+        ITransaction transaction = _db.CreateTransaction();
+        Task<bool> removed = transaction.KeyDeleteAsync(key);
+        Task written = transaction.HashSetAsync(key, entries);
+        if (!transaction.Execute())
+        {
+            throw new InvalidOperationException("The runtime module snapshot was not committed.");
+        }
+
+        _ = removed.GetAwaiter().GetResult();
+        written.GetAwaiter().GetResult();
+    }
 
     public void StreamAdd(string key, IReadOnlyDictionary<string, byte[]> fields, int maxLength) =>
         _db.StreamAdd(
