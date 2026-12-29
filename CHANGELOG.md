@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Tardis history covers Kraken perpetuals and dated futures, from the `cryptofacilities` dataset.
+
 ## [1.0.1]
 
 ### Engine and SDK

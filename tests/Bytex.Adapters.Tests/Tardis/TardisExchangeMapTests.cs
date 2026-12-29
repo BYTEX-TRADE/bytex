@@ -81,7 +81,7 @@ public sealed class TardisExchangeMapTests
     public void A_market_this_vendor_is_not_set_up_for_answers_null_rather_than_a_guess()
     {
         Assert.Null(new TardisDataClientConfig().DatasetFor(Instrument("MEXC", "BTCUSDT", InstrumentClass.Swap)));
-        Assert.Null(new TardisDataClientConfig().DatasetFor(Instrument("KRAKEN", "BTCUSD", InstrumentClass.Swap)));
+        Assert.Null(new TardisDataClientConfig().DatasetFor(Instrument("KRAKEN", "BTCUSD", InstrumentClass.Option)));
 
         // Served venue, unserved family: still null, and not the venue's spot dataset by accident.
         Assert.Null(new TardisDataClientConfig().DatasetFor(Instrument("HYPERLIQUID", "BTCUSDT", InstrumentClass.Spot)));
@@ -143,15 +143,27 @@ public sealed class TardisExchangeMapTests
         Assert.Equal("gate-io", await RequestedExchangeAsync(Instrument("GATE", "BTC_USDT", InstrumentClass.Spot)));
     }
 
-    [Fact]
-    public async Task A_market_this_vendor_does_not_publish_is_refused_by_name()
+    [Theory]
+    [InlineData("PF_XBTUSD", InstrumentClass.Swap, false)]
+    [InlineData("PI_XBTUSD", InstrumentClass.Swap, true)]
+    [InlineData("FF_XBTUSD_270326", InstrumentClass.Future, false)]
+    public async Task Krakens_futures_are_read_from_the_dataset_the_vendor_names_after_the_old_platform(string symbol, InstrumentClass instrumentClass, bool inverse)
     {
-        // Kraken's futures have no dataset at all - a fact about the vendor, not a gap here - and the refusal says
-        // what is served rather than asking under a name nobody verified.
+        Instrument instrument = Instrument("KRAKEN", symbol, instrumentClass, inverse);
+
+        Assert.Equal("cryptofacilities", new TardisDataClientConfig().DatasetFor(instrument));
+        Assert.Equal("cryptofacilities", await RequestedExchangeAsync(instrument));
+    }
+
+    [Fact]
+    public async Task A_market_this_engine_has_no_dataset_name_for_is_refused_by_name()
+    {
+        // Hyperliquid's spot market is not in the map, and the refusal says what is served rather than asking under a
+        // name nobody verified.
         await using LoopbackServer server = new(_ => new StubResponse(404, "no such dataset"));
         TestTradingRuntime tradingRuntime = new();
-        Instrument krakenFuture = Instrument("KRAKEN", "PF_XBTUSD", InstrumentClass.Swap);
-        tradingRuntime.TradingRuntime.Cache.AddInstrument(krakenFuture);
+        Instrument unmapped = Instrument("HYPERLIQUID", "PURR/USDC", InstrumentClass.Spot);
+        tradingRuntime.TradingRuntime.Cache.AddInstrument(unmapped);
 
         TardisDataClient client = new(
             new ClientId("TARDIS"),
@@ -159,10 +171,10 @@ public sealed class TardisExchangeMapTests
             tradingRuntime.Services);
 
         InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => client.LoadTradesAsync(krakenFuture.Id, null, null, null, CancellationToken.None));
+            () => client.LoadTradesAsync(unmapped.Id, null, null, null, CancellationToken.None));
 
-        Assert.Contains("KRAKEN", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("KRAKEN:Spot", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("HYPERLIQUID's Spot market", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("HYPERLIQUID:Swap", refused.Message, StringComparison.Ordinal);
 
         // And nothing was asked of the vendor: a guessed name is answered with silence, which reads as the vendor
         // being empty rather than as us being wrong.
