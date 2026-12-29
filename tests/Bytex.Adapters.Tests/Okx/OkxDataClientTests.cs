@@ -26,7 +26,7 @@ namespace Bytex.Adapters.Tests.Okx;
 // So the same channel on the same socket means two different things depending on which market the instrument is in,
 // and reading a swap's sizes as base currency understates a quote by a factor of a hundred with nothing to say so.
 // Every conversion below is checked against a number that could not be produced any other way.
-public sealed class OkxDataClientTests
+public sealed partial class OkxDataClientTests
 {
     private const string InstrumentsPath = "/api/v5/public/instruments";
     private const string TiersPath = "/api/v5/public/position-tiers";

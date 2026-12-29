@@ -162,14 +162,9 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
     private void HandleOrderChange(JsonElement o)
     {
         string clientOid = o.Str("clientOid");
-        if (clientOid.Length == 0)
-        {
-            return;
-        }
-
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(EngineId(clientOid).Value, o.Str("orderId")) is not { } order)
+        if (OrderPlacedHere(clientOid.Length == 0 ? null : EngineId(clientOid).Value, o.Str("orderId")) is not { } order)
         {
             return;
         }
@@ -210,6 +205,12 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     private void HandleMatch(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
     {
+        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
+        if (instrument is null)
+        {
+            return;
+        }
+
         string tradeId = o.Str("tradeId");
         lock (_gate)
         {
@@ -217,12 +218,6 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             {
                 return;
             }
-        }
-
-        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
-        if (instrument is null)
-        {
-            return;
         }
 
         decimal price = o.Dec("matchPrice");
@@ -334,6 +329,18 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to KuCoin client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The KuCoin spot adapter cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only KuCoin order cannot use an immediate lifetime.", Clock.Timestamp);
             return;
         }
 
@@ -661,28 +668,6 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
-        }
-    }
-
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        Dictionary<string, string> symbol = new() { ["symbol"] = KucoinVenue.ToRawSymbol(command.MarketKey) };
-        foreach (string path in new[] { "/api/v1/hf/orders", "/api/v1/stop-order/cancel" })
-        {
-            try
-            {
-                await _http.DeleteSignedAsync(path, symbol, ct).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Log.LogError(e, "KuCoin cancel-all ({Path}) failed for {MarketKey}", path, command.MarketKey);
-            }
         }
     }
 

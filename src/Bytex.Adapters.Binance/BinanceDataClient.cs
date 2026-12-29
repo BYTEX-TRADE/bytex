@@ -21,13 +21,18 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly BinanceDataClientConfig _config;
     private readonly BinanceHttp _http;
     private readonly BinanceInstrumentProvider _instruments;
+    private sealed record DepthUpdate(ulong First, ulong Last, ulong? Previous, OrderBookDeltas? Batch);
+
     private sealed class DepthStream(int depth)
     {
         public int Depth { get; } = depth;
         public ulong? Sequence { get; set; }
-        public List<OrderBookDeltas> Pending { get; } = [];
-        public bool Overflow { get; set; }
+        public bool Bridged { get; set; }
+        public bool Recovering { get; set; }
+        public List<DepthUpdate> Pending { get; } = [];
     }
+
+    private CancellationTokenSource _bookLifetime = new();
 
     private readonly object _subscriptions = new();
     private readonly Dictionary<MarketKey, DepthStream> _books = new();
@@ -65,6 +70,11 @@ public sealed class BinanceDataClient : DataClientBase
         // mark price and depth - three times for twenty-five seconds each on 2026-09-25, and all six delivered on
         // every run. Splitting it anyway would open a second socket for nothing, and a second socket is a second
         // thing that can drop and leave a healthy client marked disconnected.
+        if (_bookLifetime.IsCancellationRequested)
+        {
+            _bookLifetime.Dispose();
+            _bookLifetime = new CancellationTokenSource();
+        }
         bool split = _config.AccountType == BinanceAccountType.UsdMFutures;
         string wsBase = BinanceVenue.WsBase(_config);
         _ws = CreateSocket(wsBase + (split ? "/public/stream" : "/stream"), market: false);
@@ -81,38 +91,27 @@ public sealed class BinanceDataClient : DataClientBase
     private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url) }, Log)
     {
         OnText = HandleMessageAsync,
-        OnConnected = async isReconnect =>
+        OnConnected = isReconnect =>
         {
-            if (isReconnect)
+            List<(MarketKey Id, DepthStream Book)> refresh = [];
+            lock (_subscriptions)
             {
-                List<(MarketKey Id, DepthStream Book)> refresh = [];
-                lock (_subscriptions)
+                List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
+                if (!market)
                 {
-                    List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
-                    if (!market)
+                    foreach (var (id, prior) in _books.ToArray())
                     {
-                        foreach (var (id, prior) in _books.ToArray())
-                        {
-                            var next = new DepthStream(prior.Depth);
-                            _books[id] = next;
-                            refresh.Add((id, next));
-                        }
+                        var next = new DepthStream(prior.Depth);
+                        _books[id] = next;
+                        refresh.Add((id, next));
                     }
-                    if (streams.Count > 0) { SendSubscribe(streams); }
                 }
+                if (streams.Count > 0) { SendSubscribe(streams); }
+            }
 
-                foreach (var (id, book) in refresh)
-                {
-                    try
-                    {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                        await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.LogWarning(ex, "Binance book {Market} remains paused until a fresh snapshot is available", id);
-                    }
-                }
+            lock (_subscriptions)
+            {
+                foreach (var (id, book) in refresh) { ScheduleRecovery(id, book); }
             }
 
             // A drop marks the client disconnected; the socket then reconnects by itself, and without this the client would
@@ -121,6 +120,7 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 NotifyConnected();
             }
+            return Task.CompletedTask;
         },
         OnDisconnected = reason =>
         {
@@ -130,10 +130,11 @@ public sealed class BinanceDataClient : DataClientBase
     };
 
     private bool IsMarketStream(string stream) =>
-        _wsMarket is not null && (stream.Contains("@kline_", StringComparison.Ordinal) || stream.Contains("@markPrice", StringComparison.Ordinal) || stream.Contains("@aggTrade", StringComparison.Ordinal));
+        _config.AccountType == BinanceAccountType.UsdMFutures && (stream.Contains("@kline_", StringComparison.Ordinal) || stream.Contains("@markPrice", StringComparison.Ordinal) || stream.Contains("@aggTrade", StringComparison.Ordinal));
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        _bookLifetime.Cancel();
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -151,6 +152,8 @@ public sealed class BinanceDataClient : DataClientBase
 
     protected override void OnDispose()
     {
+        _bookLifetime.Cancel();
+        _bookLifetime.Dispose();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _wsMarket?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
@@ -206,7 +209,31 @@ public sealed class BinanceDataClient : DataClientBase
                     _books[d.MarketKey] = book;
                     AddStream($"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}");
                 }
-                await SendBookSnapshotAsync(d.MarketKey, book, ct).ConfigureAwait(false);
+                try
+                {
+                    await SendBookSnapshotAsync(d.MarketKey, book, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    lock (_subscriptions)
+                    {
+                        if (_books.TryGetValue(d.MarketKey, out var current) && current == book)
+                        {
+                            _books.Remove(d.MarketKey);
+                            string stream = $"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}";
+                            if (_streams.Remove(stream))
+                            {
+                                Send(false, new { method = "UNSUBSCRIBE", @params = new[] { stream }, id = Interlocked.Increment(ref _requestId) });
+                            }
+                        }
+                    }
+                    throw;
+                }
+                catch
+                {
+                    lock (_subscriptions) { ScheduleRecovery(d.MarketKey, book); }
+                    throw;
+                }
                 break;
             // One stream carries all three on either futures family: measured on the coin-margined host, a
             // markPriceUpdate frame arrives each second with the mark price in p, the index price in i and the
@@ -420,27 +447,18 @@ public sealed class BinanceDataClient : DataClientBase
             deltas.Add(Delta(instrument, OrderSide.Sell, level, sequence, eventTime, ++orderId));
         }
 
-        if (deltas.Count > 0)
+        var update = new DepthUpdate((ulong)d.Long("U"), sequence, d.Has("pu") ? (ulong)d.Long("pu") : null,
+            deltas.Count == 0 ? null : new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp));
+        lock (_subscriptions)
         {
-            var update = new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Last, sequence, eventTime, Clock.Timestamp);
-            lock (_subscriptions)
-            {
-                if (!_books.TryGetValue(instrument.Id, out var book) || book.Overflow) { return; }
-                if (!book.Sequence.HasValue)
-                {
-                    // A snapshot request may race stream delivery. Only the portion newer
-                    // than the snapshot can be applied, and only to this subscription.
-                    if (book.Pending.Count >= 4096)
-                    {
-                        book.Pending.Clear();
-                        book.Overflow = true;
-                        Log.LogWarning("Binance book {Market} exceeded the pending depth limit", instrument.Id);
-                    }
-                    else { book.Pending.Add(update); }
-                    return;
-                }
-                ApplyIfNewer(book, update);
-            }
+            if (!_books.TryGetValue(instrument.Id, out var book)) { return; }
+            if (book.Sequence.HasValue && ApplyContiguous(book, update)) { return; }
+            bool gap = book.Sequence.HasValue;
+            book.Sequence = null;
+            // A pending book already has a seed request. Its result checks the retained sequence before replay.
+            if (book.Pending.Count == 4096) { book.Pending.Clear(); }
+            book.Pending.Add(update);
+            if (gap) { ScheduleRecovery(instrument.Id, book); }
         }
     }
 
@@ -474,11 +492,61 @@ public sealed class BinanceDataClient : DataClientBase
         }
     }
 
-    private void ApplyIfNewer(DepthStream book, OrderBookDeltas update)
+    private bool ApplyContiguous(DepthStream book, DepthUpdate update)
     {
-        if (update.Sequence <= book.Sequence) { return; }
-        book.Sequence = update.Sequence;
-        HandleData(update);
+        ulong sequence = book.Sequence!.Value;
+        bool futures = BinanceVenue.IsFutures(_config.AccountType);
+        if (update.Last < sequence || (update.Last == sequence && (!futures || book.Bridged))) { return true; }
+        if (!IsContiguous(sequence, book.Bridged, futures, update)) { return false; }
+        book.Bridged = true;
+        book.Sequence = update.Last;
+        if (update.Last > sequence && update.Batch is { } batch) { HandleData(batch); }
+        return true;
+    }
+
+    private static bool IsContiguous(ulong sequence, bool bridged, bool futures, DepthUpdate update) =>
+        futures ? (bridged ? update.Previous == sequence : update.First <= sequence && update.Last >= sequence)
+            : update.First <= sequence + 1 && update.Last >= sequence + 1;
+
+    // Called with _subscriptions held. A newer subscription or socket invalidates this generation.
+    private void ScheduleRecovery(MarketKey id, DepthStream book)
+    {
+        if (book.Recovering || _bookLifetime.IsCancellationRequested) { return; }
+        book.Recovering = true;
+        _ = RecoverAsync(id, book, _bookLifetime.Token);
+    }
+
+    private async Task RecoverAsync(MarketKey id, DepthStream book, CancellationToken ct)
+    {
+        await Task.Yield();
+        int delayMs = 250;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                lock (_subscriptions)
+                {
+                    if (!_books.TryGetValue(id, out var current) || current != book) { return; }
+                }
+                try
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                    await SendBookSnapshotAsync(id, book, timeout.Token).ConfigureAwait(false);
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    Log.LogWarning(e, "Binance book {Market} is waiting for a fresh snapshot", id);
+                }
+                lock (_subscriptions)
+                {
+                    if (book.Sequence.HasValue) { book.Recovering = false; return; }
+                }
+                await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                delayMs = Math.Min(5000, delayMs * 2);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     private async Task SendBookSnapshotAsync(MarketKey marketKey, DepthStream book, CancellationToken ct)
@@ -518,11 +586,30 @@ public sealed class BinanceDataClient : DataClientBase
 
         lock (_subscriptions)
         {
-            if (book.Overflow || !_books.TryGetValue(marketKey, out var active) || active != book) { return; }
+            if (!_books.TryGetValue(marketKey, out var active) || active != book || ct.IsCancellationRequested) { return; }
+            bool futures = BinanceVenue.IsFutures(_config.AccountType);
+            book.Pending.RemoveAll(update => futures ? update.Last < sequence : update.Last <= sequence);
+            if (book.Pending.Count > 0 && !IsContiguous(sequence, false, futures, book.Pending[0]))
+            {
+                book.Sequence = null;
+                ScheduleRecovery(marketKey, book);
+                return;
+            }
             book.Sequence = sequence;
+            book.Bridged = false;
             HandleData(new OrderBookDeltas(marketKey, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, now, now));
-            foreach (var queued in book.Pending) { ApplyIfNewer(book, queued); }
-            book.Pending.Clear();
+            int applied = 0;
+            foreach (var queued in book.Pending)
+            {
+                if (!ApplyContiguous(book, queued)) { break; }
+                applied++;
+            }
+            book.Pending.RemoveRange(0, applied);
+            if (book.Pending.Count > 0)
+            {
+                book.Sequence = null;
+                ScheduleRecovery(marketKey, book);
+            }
         }
     }
 

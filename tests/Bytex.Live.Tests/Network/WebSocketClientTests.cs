@@ -8,7 +8,7 @@ namespace Bytex.Live.Tests.Network;
 // Why: streams drop in production. The client must deliver whole messages in order, survive handler bugs,
 // reconnect by itself and tell the adapter it did so, so subscriptions can be restored.
 // The peer is a WebSocket stub on 127.0.0.1; nothing leaves the machine.
-public sealed class WebSocketClientTests
+public sealed partial class WebSocketClientTests
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(15);
 

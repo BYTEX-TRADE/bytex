@@ -70,22 +70,22 @@ public sealed class GateDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                // A reconnected socket carries no subscriptions, so they are asked for again; and the client was
+                // marked disconnected by the drop, so it has to be marked back or the mark stays for good while
+                // data flows.
+                List<(string Channel, IReadOnlyList<string> Payload)> again;
+                lock (_gate)
+                {
+                    again = _subscriptions.Values.ToList();
+                }
+
+                foreach ((string channel, IReadOnlyList<string> payload) in again)
+                {
+                    _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+                }
+
                 if (isReconnect)
                 {
-                    // A reconnected socket carries no subscriptions, so they are asked for again; and the client was
-                    // marked disconnected by the drop, so it has to be marked back or the mark stays for good while
-                    // data flows.
-                    List<(string Channel, IReadOnlyList<string> Payload)> again;
-                    lock (_gate)
-                    {
-                        again = _subscriptions.Values.ToList();
-                    }
-
-                    foreach ((string channel, IReadOnlyList<string> payload) in again)
-                    {
-                        _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
-                    }
-
                     NotifyConnected();
                 }
 

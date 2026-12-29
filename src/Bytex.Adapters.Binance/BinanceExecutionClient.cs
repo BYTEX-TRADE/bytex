@@ -555,6 +555,32 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null && (_futures || order.Type != OrderType.Limit))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Only a Binance spot limit order supports a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok) && !(_futures && order.TimeInForce == TimeInForce.Gtd))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "This Binance product cannot represent the requested lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && (order.TimeInForce != TimeInForce.Gtc || (!_futures && order.Type != OrderType.Limit)))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Binance cannot preserve post-only for this lifetime and order type.", Clock.Timestamp);
+            return;
+        }
+
+        if (_futures && order.Type is not (OrderType.Market or OrderType.Limit)
+            && (order.TriggerType == TriggerType.Default ? _config.DefaultTriggerType : order.TriggerType)
+                is not (TriggerType.Default or TriggerType.MarkPrice or TriggerType.LastPrice))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Binance futures supports only mark-price or last-price triggers.", Clock.Timestamp);
+            return;
+        }
+
         if (VenueOid(order.ClientOrderId).Length > BinanceVenue.MaxClientOrderIdLength)
         {
             // The broker id prefixes the client order id here, so a long id and a long prefix together can exceed
@@ -804,7 +830,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 Dictionary<string, string> q = new()
                 {
                     ["symbol"] = instrument.RawSymbol.Value,
-                    ["origClientOrderId"] = VenueOid(order.ClientOrderId),
+                    [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(order.ClientOrderId),
                     ["side"] = order.IsBuy ? "BUY" : "SELL",
                     ["quantity"] = Json.Fmt(quantity.Value),
                     ["price"] = Json.Fmt(price.Value),
@@ -820,7 +846,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["side"] = order.IsBuy ? "BUY" : "SELL",
                     ["type"] = order.IsPostOnly ? "LIMIT_MAKER" : "LIMIT",
                     ["cancelReplaceMode"] = "STOP_ON_FAILURE",
-                    ["cancelOrigClientOrderId"] = VenueOid(order.ClientOrderId),
+                    [command.VenueOrderId.HasValue ? "cancelOrderId" : "cancelOrigClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(order.ClientOrderId),
                     // Spot replaces the resting order. The engine and the futures amend endpoint use the total.
                     ["quantity"] = Json.Fmt(remaining),
                     ["price"] = Json.Fmt(price.Value),
@@ -885,7 +911,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
+            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(command.ClientOrderId) };
             using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
             // The cancel confirmation arrives on the user stream.
         }
@@ -944,17 +970,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
         Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(marketKey) };
-        if (clientOrderId is { } c)
-        {
-            // Through VenueOid, like the other six sites that put a client order id on this venue's wire. This one
-            // sent the engine's own id, so with a broker id configured it asked about an id the venue has never seen:
-            // the venue answers "no such order", and a host checking one order - because a fill is missing, or before
-            // a cancel - is told the order is gone when it is working.
-            q["origClientOrderId"] = VenueOid(c);
-        }
-        else if (venueOrderId is { } v)
+        if (venueOrderId is { } v)
         {
             q["orderId"] = v.Value;
+        }
+        else if (clientOrderId is { } c)
+        {
+            q["origClientOrderId"] = VenueOid(c);
         }
         else
         {
@@ -964,7 +986,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         try
         {
             using JsonDocument doc = await _http.GetSignedAsync(OrderPath, q, BinanceVenue.Weights.Order, ct).ConfigureAwait(false);
-            return ParseOrderReport(doc.RootElement);
+            var report = ParseOrderReport(doc.RootElement);
+            if (report is null || report.MarketKey != marketKey || (venueOrderId is { } requested && report.VenueOrderId != requested)) { return null; }
+            if (clientOrderId is { } local && venueOrderId is { } known && Services.Cache.Order(local) is { } cached
+                && cached.MarketKey == marketKey && cached.VenueOrderId == known)
+            {
+                return report with { ClientOrderId = local };
+            }
+            return report;
         }
         catch (VenueHttpException e)
         {

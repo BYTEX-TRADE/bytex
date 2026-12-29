@@ -142,11 +142,6 @@ public sealed class OkxDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
-                if (!isReconnect)
-                {
-                    return Task.CompletedTask;
-                }
-
                 List<(string Channel, string InstId)> replay;
                 lock (_gate)
                 {
@@ -163,7 +158,10 @@ public sealed class OkxDataClient : DataClientBase
                     Send(channel, instId, subscribe: true);
                 }
 
-                NotifyConnected();
+                if (isReconnect)
+                {
+                    NotifyConnected();
+                }
                 return Task.CompletedTask;
             },
             OnDisconnected = reason =>

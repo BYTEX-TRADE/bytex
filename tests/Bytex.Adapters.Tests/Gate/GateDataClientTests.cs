@@ -18,7 +18,7 @@ namespace Bytex.Adapters.Tests.Gate;
 //
 // Every one of those was recorded off the venue's own sockets, and every one of them produces a plausible wrong
 // number rather than an error. So each has a test, per market.
-public sealed class GateDataClientTests
+public sealed partial class GateDataClientTests
 {
     private static readonly SamplingRule _oneMinute = new(1, SamplingMethod.Minute, PriceType.Last);
 

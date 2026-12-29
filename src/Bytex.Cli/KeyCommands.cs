@@ -89,7 +89,7 @@ internal static class KeyCommands
                     case "KUCOIN":
                         RequireKey(supplied, KucoinVenue.EnvApiKey, KucoinVenue.EnvApiSecret);
                         RequireKey(supplied, KucoinVenue.EnvApiPassphrase, KucoinVenue.EnvApiPassphrase);
-                        await VerifyKucoinAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
+                        await VerifyKucoinAsync(parseResult.GetValue(baseUrl), supplied, loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "OKX":
                         RequireKey(supplied, OkxVenue.EnvApiKey, OkxVenue.EnvApiSecret);
@@ -109,7 +109,7 @@ internal static class KeyCommands
                         // private key, so RequireKey is asked for the same name twice rather than for a secret
                         // that does not exist.
                         RequireKey(supplied, HyperliquidVenue.EnvPrivateKey, HyperliquidVenue.EnvPrivateKey);
-                        await VerifyHyperliquidAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
+                        await VerifyHyperliquidAsync(parseResult.GetValue(baseUrl), supplied, loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     default:
                         report.Fail("venue", new Failure("venue_unknown", null, null, "expected one of BINANCE, BITGET, BYBIT, GATE, HYPERLIQUID, KRAKEN, KUCOIN or OKX"));
@@ -374,9 +374,9 @@ internal static class KeyCommands
     /// KuCoin: the key's own record says what it may do (permission list, IP whitelist); the trade account is then read to
     /// prove the key works on it. The key version is not something the file has to get right: 3 is tried, then 2.
     /// </summary>
-    private static async Task VerifyKucoinAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
+    private static async Task VerifyKucoinAsync(string? baseUrl, IReadOnlySet<string> supplied, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
     {
-        string? stated = Environment.GetEnvironmentVariable(KucoinVenue.EnvApiKeyVersion);
+        string? stated = supplied.Contains(KucoinVenue.EnvApiKeyVersion) ? Environment.GetEnvironmentVariable(KucoinVenue.EnvApiKeyVersion) : null;
         string[] versions = string.IsNullOrWhiteSpace(stated)
             ? [KucoinVenue.DefaultApiKeyVersion, KucoinVenue.FallbackApiKeyVersion]
             : [stated];
@@ -790,14 +790,17 @@ internal static class KeyCommands
     /// agrees.
     /// </para>
     /// </summary>
-    private static async Task VerifyHyperliquidAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
+    private static async Task VerifyHyperliquidAsync(string? baseUrl, IReadOnlySet<string> supplied, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
     {
-        HyperliquidExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
+        HyperliquidExecutionClientConfig config;
         HyperliquidCredentials credentials;
         string signer;
         try
         {
-            credentials = HyperliquidVenue.Credentials(config);
+            string? account = supplied.Contains(HyperliquidVenue.EnvAccountAddress) ? Environment.GetEnvironmentVariable(HyperliquidVenue.EnvAccountAddress) : null;
+            string key = Environment.GetEnvironmentVariable(HyperliquidVenue.EnvPrivateKey)!;
+            credentials = HyperliquidVenue.Credentials(key, account);
+            config = new() { BaseUrlHttp = baseUrl, PrivateKey = key, AccountAddress = credentials.Account };
             signer = credentials.Signer!;
         }
         catch (ArgumentException e)

@@ -176,15 +176,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
     /// </summary>
     private void HandleOrderChange(JsonElement o)
     {
-        if (GateVenue.FromOrderText(o.Str("text")) is not { } placed)
-        {
-            // An order this node did not place. Somebody else's, or one the venue raised itself.
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, o.Str("id")) is not { } order)
+        ClientOrderId? placed = GateVenue.FromOrderText(o.Str("text"));
+        if (OrderPlacedHere(placed?.Value, o.Str("id")) is not { } order)
         {
             return;
         }
@@ -235,14 +228,8 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     private void HandleUserTrade(JsonElement t)
     {
-        if (GateVenue.FromOrderText(t.Str("text")) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, t.Str("order_id")) is not { } order)
+        ClientOrderId? placed = GateVenue.FromOrderText(t.Str("text"));
+        if (OrderPlacedHere(placed?.Value, t.Str("order_id")) is not { } order)
         {
             return;
         }
@@ -354,6 +341,18 @@ public sealed class GateExecutionClient : ExecutionClientBase
         if (Find(order.MarketKey) is not { } instrument)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to the Gate spot client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Gate order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate cannot represent this order lifetime.", Clock.Timestamp);
             return;
         }
 
@@ -510,25 +509,6 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
     }
 
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        try
-        {
-            await _http.DeleteSignedAsync("/spot/orders", PairQuery(command.MarketKey), ct).ConfigureAwait(false);
-        }
-        catch (GateApiException e)
-        {
-            Log.LogWarning("Gate spot refused a cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Msg);
-        }
-    }
-
     // ----- reports -----
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
@@ -682,12 +662,22 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return null;
         }
 
-        Quantity size = instrument.MakeQuantity(o.Dec("amount"));
-        Quantity left = instrument.MakeQuantity(o.Dec("left"));
-        Quantity filled = instrument.MakeQuantity(Math.Max(0m, size.Value - left.Value));
+        decimal amount = o.Dec("amount");
+        decimal remaining = o.Dec("left");
         decimal price = o.Dec("price");
         decimal filledTotal = o.Dec("filled_total");
         bool limit = o.Str("type") == "limit";
+        bool quoteBuy = !limit && o.Str("side") == "buy";
+        decimal filledBase = o.Dec("filled_amount");
+        decimal average = o.Dec("avg_deal_price");
+        if (quoteBuy && filledBase == 0m && filledTotal > 0m)
+        {
+            // A quote spend by itself cannot establish a base fill.
+            if (average <= 0m) { return null; }
+            filledBase = filledTotal / average;
+        }
+        Quantity filled = instrument.MakeQuantity(quoteBuy ? filledBase : Math.Max(0m, amount - remaining));
+        Quantity size = quoteBuy ? filled : instrument.MakeQuantity(amount);
 
         OrderStatus status = o.Str("status") switch
         {
@@ -696,7 +686,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
             {
                 "filled" => OrderStatus.Filled,
                 "ioc" or "fok" or "poc" or "stp" or "cancelled" => OrderStatus.Canceled,
-                _ => left.Value > 0m ? OrderStatus.Canceled : OrderStatus.Filled,
+                _ => remaining > 0m ? OrderStatus.Canceled : OrderStatus.Filled,
             },
             "cancelled" => OrderStatus.Canceled,
             _ => filled.Value > 0m ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,

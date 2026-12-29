@@ -325,14 +325,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     /// </summary>
     private void HandleOrderChange(JsonElement o)
     {
-        if (GateVenue.FromOrderText(o.Str("text")) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, o.Str("id")) is not { } order)
+        ClientOrderId? placed = GateVenue.FromOrderText(o.Str("text"));
+        if (OrderPlacedHere(placed?.Value, o.Str("id")) is not { } order)
         {
             return;
         }
@@ -391,14 +385,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     private void HandleUserTrade(JsonElement t)
     {
-        if (GateVenue.FromOrderText(t.Str("text")) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, t.Str("order_id")) is not { } order)
+        ClientOrderId? placed = GateVenue.FromOrderText(t.Str("text"));
+        if (OrderPlacedHere(placed?.Value, t.Str("order_id")) is not { } order)
         {
             return;
         }
@@ -526,6 +514,24 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         if (Find(order.MarketKey) is not { } instrument)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to the Gate {Product} client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Gate derivatives order cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Gate order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Gate cannot represent this order lifetime.", Clock.Timestamp);
             return;
         }
 
@@ -713,30 +719,6 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         {
             string reason = e is GateApiException { Msg.Length: > 0 } venue ? venue.Msg : e.Message;
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
-        }
-    }
-
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        try
-        {
-            await _http
-                .DeleteSignedAsync(
-                    Prefix + "/orders",
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["contract"] = Raw(command.MarketKey) },
-                    ct)
-                .ConfigureAwait(false);
-        }
-        catch (GateApiException e)
-        {
-            Log.LogWarning("Gate {Product} refused a cancel-all for {Instrument}: {Reason}", Product, command.MarketKey, e.Msg);
         }
     }
 

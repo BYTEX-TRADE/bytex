@@ -89,16 +89,16 @@ public class GateFuturesDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                lock (_gate)
+                {
+                    foreach (var (channel, payload) in _subscriptions.Values)
+                    {
+                        _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
+                    }
+                }
+
                 if (isReconnect)
                 {
-                    lock (_gate)
-                    {
-                        foreach (var (channel, payload) in _subscriptions.Values)
-                        {
-                            _ws?.SendText(GateStream.Subscribe(channel, payload, _http.NowSeconds()));
-                        }
-                    }
-
                     NotifyConnected();
                 }
 

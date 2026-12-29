@@ -125,19 +125,19 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<(string Feed, string? ProductId)> again;
+                lock (_gate)
+                {
+                    again = _subscriptions.Values.ToList();
+                }
+
+                foreach ((string feed, string? productId) in again)
+                {
+                    _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId));
+                }
+
                 if (isReconnect)
                 {
-                    List<(string Feed, string? ProductId)> again;
-                    lock (_gate)
-                    {
-                        again = _subscriptions.Values.ToList();
-                    }
-
-                    foreach ((string feed, string? productId) in again)
-                    {
-                        _ws?.SendText(KrakenFuturesStream.Subscribe(feed, productId));
-                    }
-
                     NotifyConnected();
                 }
 
@@ -472,15 +472,30 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             return;
         }
 
+        UnixNanos time = d.Ms("timestamp");
+        UnixNanos received = Clock.Timestamp;
+        ulong sequence = (ulong)d.Long("seq");
+        Book book = new();
+        Fill(book.Bids, d, "bids");
+        Fill(book.Asks, d, "asks");
         lock (_gate)
         {
-            Book book = new();
-            Fill(book.Bids, d, "bids");
-            Fill(book.Asks, d, "asks");
+            if (!_subscriptions.ContainsKey(CandleKey(KrakenFuturesStream.BookFeed, d.Str("product_id")))) { return; }
             _books[instrument.Id] = book;
         }
 
-        PublishTop(instrument, d.Ms("timestamp"));
+        List<OrderBookDelta> changes = [OrderBookDelta.Clear(instrument.Id, sequence, time, received)];
+        foreach (var (side, levels) in new[] { (OrderSide.Buy, book.Bids), (OrderSide.Sell, book.Asks) })
+        {
+            foreach (var (price, quantity) in levels)
+            {
+                BookOrder level = new(side, instrument.MakePrice(price), instrument.MakeQuantity(quantity), (ulong)changes.Count);
+                changes.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, time, received));
+            }
+        }
+
+        PublishTop(instrument, time);
+        HandleData(new OrderBookDeltas(instrument.Id, changes, RecordFlags.Snapshot | RecordFlags.Last, sequence, time, received));
     }
 
     /// <summary>
@@ -494,29 +509,26 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             return;
         }
 
+        OrderSide direction = d.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
+        decimal price = d.Dec("price");
+        decimal quantity = d.Dec("qty");
         lock (_gate)
         {
-            if (!_books.TryGetValue(instrument.Id, out Book? book))
-            {
-                // A delta before the snapshot has nothing to be a delta of. Applying it would build a book out of
-                // whichever levels happened to move.
-                return;
-            }
-
-            SortedDictionary<decimal, decimal> side = d.Str("side") == "buy" ? book.Bids : book.Asks;
-            decimal price = d.Dec("price");
-            decimal qty = d.Dec("qty");
-            if (qty <= 0m)
-            {
-                side.Remove(price);
-            }
-            else
-            {
-                side[price] = qty;
-            }
+            if (!_subscriptions.ContainsKey(CandleKey(KrakenFuturesStream.BookFeed, d.Str("product_id")))
+                || !_books.TryGetValue(instrument.Id, out Book? book)) { return; }
+            SortedDictionary<decimal, decimal> side = direction == OrderSide.Buy ? book.Bids : book.Asks;
+            if (quantity == 0m) { side.Remove(price); }
+            else { side[price] = quantity; }
         }
 
-        PublishTop(instrument, d.Ms("timestamp"));
+        UnixNanos time = d.Ms("timestamp");
+        UnixNanos received = Clock.Timestamp;
+        ulong sequence = (ulong)d.Long("seq");
+        BookOrder level = new(direction, instrument.MakePrice(price), instrument.MakeQuantity(quantity), 1);
+        BookAction action = quantity == 0m ? BookAction.Delete : BookAction.Update;
+        OrderBookDelta delta = new(instrument.Id, action, level, RecordFlags.Last, sequence, time, received);
+        PublishTop(instrument, time);
+        HandleData(new OrderBookDeltas(instrument.Id, [delta], RecordFlags.Last, sequence, time, received));
     }
 
     private static void Fill(SortedDictionary<decimal, decimal> side, JsonElement d, string name)

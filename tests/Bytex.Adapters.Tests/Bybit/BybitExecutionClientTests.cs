@@ -18,7 +18,7 @@ namespace Bytex.Adapters.Tests.Bybit;
 // Why: the Bybit V5 order API is JSON-bodied, header-signed and reports errors inside HTTP 200 envelopes.
 // Orders must carry the documented fields, venue refusals must become rejection events with the venue's
 // message, and the private stream must turn order/execution/wallet topics into the right engine events.
-public sealed class BybitExecutionClientTests
+public sealed partial class BybitExecutionClientTests
 {
     private static readonly string _ok = BybitPayloads.Envelope("{\"orderId\":\"1321003749386327552\",\"orderLinkId\":\"x\"}");
 
@@ -186,16 +186,13 @@ public sealed class BybitExecutionClientTests
     }
 
     [Fact]
-    public async Task Cancel_all_uses_the_venue_endpoint_for_the_symbol()
+    public async Task An_empty_strategy_does_not_cancel_Bybit_orders()
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
-        rig.Routes.On("POST", "/v5/order/cancel-all", BybitPayloads.Envelope("{\"list\":[]}"));
 
         await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, BybitExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        Assert.Collection(rig.Server.Requests,
-            r => BybitExecRig.AssertBody(r, "category=spot;symbol=BTCUSDT", "orderFilter"),
-            r => BybitExecRig.AssertBody(r, "category=spot;symbol=BTCUSDT;orderFilter=StopOrder", string.Empty));
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/cancel-all"));
     }
 
     // ----- Private stream -----
