@@ -234,9 +234,10 @@ public sealed class OkxDataClient : DataClientBase
                 Add(ChannelTrades, Raw(t.MarketKey));
                 return;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && OkxVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    string channel = ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec);
+                    string channel = ChannelCandlePrefix + interval;
                     string instId = Raw(b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
@@ -313,7 +314,9 @@ public sealed class OkxDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (ChannelTickers, Raw(q.MarketKey)),
             UnsubscribeTradeTicks t => (ChannelTrades, Raw(t.MarketKey)),
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => (ChannelCandlePrefix + OkxVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && OkxVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (ChannelCandlePrefix + interval, Raw(b.CandleSeries.MarketKey)),
             UnsubscribeFundingRates f => (ChannelFundingRate, Raw(f.MarketKey)),
             UnsubscribeMarkPrices m => (ChannelMarkPrice, Raw(m.MarketKey)),
             _ => null,

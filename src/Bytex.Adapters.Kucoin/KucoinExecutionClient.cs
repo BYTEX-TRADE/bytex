@@ -418,7 +418,10 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                     _stopVenueIds[stopId] = order.ClientOrderId;
                 }
 
-                GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(stopId), Clock.Timestamp);
+                if (order.Status is OrderStatus.Initialized or OrderStatus.Released or OrderStatus.Submitted)
+                {
+                    GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(stopId), Clock.Timestamp);
+                }
             }
         }
         catch (KucoinApiException e)
@@ -934,6 +937,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, List<Order> candidates, CancellationToken ct)
     {
         List<FillReport> fills = [];
+        HashSet<(string Symbol, string Order, string Trade)> seen = [];
         var symbols = await SymbolsAsync(marketKey, ct).ConfigureAwait(false);
         foreach (string symbol in symbols.Concat(candidates.Select(o => KucoinVenue.ToRawSymbol(o.MarketKey))).Distinct(StringComparer.Ordinal))
         {
@@ -964,9 +968,12 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
                 UnixNanos time = x.Ms("createdAt");
                 if (time < start || time > end) { continue; }
+                decimal size = x.Dec("size");
+                decimal price = x.Dec("price");
+                if (size <= 0m || price <= 0m || !seen.Add((symbol, x.Str("orderId"), x.Str("tradeId")))) { continue; }
                 Currency feeCurrency = x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.QuoteCurrency;
                 fills.Add(new FillReport(AccountId, fillInstrument, new VenueOrderId(x.Str("orderId")), new TradeId(x.Str("tradeId")), x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                    instrument.MakeQuantity(x.Dec("size")), instrument.MakePrice(x.Dec("price")), new Money(x.Dec("fee"), feeCurrency),
+                    instrument.MakeQuantity(size), instrument.MakePrice(price), new Money(x.Dec("fee"), feeCurrency),
                     Json.Liquidity(x), time, Clock.Timestamp, Guid.NewGuid(), null));
             }
         }
@@ -978,7 +985,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         Dictionary<string, string> query, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         HashSet<string> cursors = new(StringComparer.Ordinal);
-        HashSet<(string Order, string Trade)> seen = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
         while (true)
         {
             JsonElement data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
@@ -989,7 +996,8 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
             foreach (JsonElement row in items.EnumerateArray())
             {
-                if (seen.Add(path == "/api/v1/hf/fills" ? (row.Str("orderId"), row.Str("tradeId")) : (row.Str("id"), "")))
+                // Fill identities are reserved only after validating their price and size.
+                if (path == "/api/v1/hf/fills" || seen.Add(row.Str("id")))
                 {
                     yield return row;
                 }

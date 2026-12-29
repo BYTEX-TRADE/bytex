@@ -171,6 +171,26 @@ public static class HyperliquidHistory
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             ct);
 
+    // The endpoint walks forward from a supplied lower bound. Start near the requested end
+    // and extend backwards in disjoint windows if an outage or listing gap left too few rows.
+    internal static async Task<IReadOnlyList<FundingRateUpdate>> FetchRecentFundingAsync(
+        HyperliquidHttp http, MarketKey marketKey, long through, int count, CancellationToken ct)
+    {
+        const long hourMs = 3_600_000;
+        long width = (count + 1L) * hourMs;
+        List<FundingRateUpdate> rates = [];
+        while (through >= 0 && rates.Count < count)
+        {
+            long from = Math.Max(0, through - width);
+            var page = await FetchFundingRatesAsync(http, marketKey, from, through, ct).ConfigureAwait(false);
+            rates.AddRange(page);
+            through = from - 1;
+            width = Math.Min(width * 2, through + 1);
+        }
+
+        return [.. rates.OrderBy(r => r.EventTime).TakeLast(count)];
+    }
+
     /// <inheritdoc cref="FetchFundingRatesAsync(HyperliquidHttp, MarketKey, DateTimeOffset, DateTimeOffset?, CancellationToken)"/>
     public static async Task<IReadOnlyList<FundingRateUpdate>> FetchFundingRatesAsync(
         HyperliquidHttp http,

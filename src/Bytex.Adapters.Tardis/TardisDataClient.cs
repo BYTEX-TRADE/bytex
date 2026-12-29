@@ -98,15 +98,19 @@ public sealed record TardisDataClientConfig : DataClientConfig
     public string? DatasetFor(Instrument instrument)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        if (ExchangeMap is null) { throw new InvalidOperationException("Tardis dataset resolution requires an ExchangeMap."); }
         string venue = instrument.Venue.Value;
         string clazz = instrument.InstrumentClass.ToString();
 
+        static string RequireDataset(string? name) => !string.IsNullOrWhiteSpace(name)
+            ? name : throw new InvalidOperationException("Tardis ExchangeMap contains an empty dataset name.");
+
         if (instrument.IsInverse && ExchangeMap.TryGetValue($"{venue}:{clazz}:INVERSE", out string? coin))
         {
-            return coin;
+            return RequireDataset(coin);
         }
 
-        return ExchangeMap.TryGetValue($"{venue}:{clazz}", out string? exchange) ? exchange : null;
+        return ExchangeMap.TryGetValue($"{venue}:{clazz}", out string? exchange) ? RequireDataset(exchange) : null;
     }
 
     /// <summary>Directory for downloaded files; null keeps them in memory only.</summary>
@@ -162,6 +166,12 @@ public sealed class TardisDataClient : DataClientBase
         : base(clientId, null, services)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        if (!Uri.TryCreate(config.BaseUrl, UriKind.Absolute, out var origin)
+            || origin.Scheme is not ("http" or "https") || origin.Host.Length == 0
+            || origin.Query.Length != 0 || origin.Fragment.Length != 0)
+        {
+            throw new ArgumentException("Tardis BaseUrl must be an absolute HTTP(S) URL without a query or fragment.", nameof(config));
+        }
 
         // OPTIONAL, not required. This vendor publishes the first day of every month with no authentication at all,
         // and requiring a key here made those datasets unreachable through a client that needs nothing to read them -
@@ -170,7 +180,7 @@ public sealed class TardisDataClient : DataClientBase
         // one, and a paid dataset without one fails at the request with the vendor's own answer rather than here with
         // a message about configuration.
         _apiKey = Secrets.Optional(config.ApiKey, EnvApiKey);
-        _http = new HttpClientWrapper(new Uri(config.BaseUrl.TrimEnd('/') + "/"), new RateLimiter(RequestsPerWindow, RequestWindow), new RetryPolicy(), Log, DownloadTimeout,
+        _http = new HttpClientWrapper(new Uri(origin.AbsoluteUri.TrimEnd('/') + "/"), new RateLimiter(RequestsPerWindow, RequestWindow), new RetryPolicy(), Log, DownloadTimeout,
             _apiKey is null ? null : new Dictionary<string, string> { ["Authorization"] = "Bearer " + _apiKey });
     }
 
@@ -537,7 +547,9 @@ public sealed class TardisDataClient : DataClientBase
     {
         string exchange = ExchangeFor(instrument);
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
-        DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
+        var through = end ?? Clock.Timestamp;
+        if (start > through) { yield break; }
+        DateOnly last = DateOnly.FromDateTime(through.ToDateTimeUtc());
         DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {

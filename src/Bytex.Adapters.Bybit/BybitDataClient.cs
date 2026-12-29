@@ -161,9 +161,10 @@ public sealed class BybitDataClient : DataClientBase
                 AddTopic($"publicTrade.{Raw(t.MarketKey)}");
                 break;
             case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
-                && BybitVenue.HasCandles(_config.ProductType):
+                && BybitVenue.HasCandles(_config.ProductType)
+                && BybitVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    string topic = $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}";
+                    string topic = $"kline.{interval}.{Raw(b.CandleSeries.MarketKey)}";
                     lock (_subscriptions)
                     {
                         _klineTopics[topic] = b.CandleSeries;
@@ -269,7 +270,9 @@ public sealed class BybitDataClient : DataClientBase
                 ? ReleaseTicker(q.MarketKey, typeof(SubscribeQuoteTicks))
                 : $"orderbook.{BybitVenue.TopOfBookDepth}.{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"publicTrade.{Raw(t.MarketKey)}",
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => $"kline.{BybitVenue.Interval(b.CandleSeries.Spec)}.{Raw(b.CandleSeries.MarketKey)}",
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BybitVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                $"kline.{interval}.{Raw(b.CandleSeries.MarketKey)}",
             UnsubscribeMarkPrices m => ReleaseTicker(m.MarketKey, typeof(SubscribeMarkPrices)),
             UnsubscribeIndexPrices i => ReleaseTicker(i.MarketKey, typeof(SubscribeIndexPrices)),
             UnsubscribeFundingRates f => ReleaseTicker(f.MarketKey, typeof(SubscribeFundingRates)),

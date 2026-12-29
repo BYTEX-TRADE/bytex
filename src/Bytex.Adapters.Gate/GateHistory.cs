@@ -155,7 +155,7 @@ public static class GateHistory
             throw new ArgumentException("Gate candlesticks use the last trade price.", nameof(candleSeries));
         }
 
-        long interval = candleSeries.Spec.IntervalNanos;
+        long interval = candleSeries.Spec.IsTimeAggregated ? candleSeries.Spec.IntervalNanos : 0;
         if (interval <= 0)
         {
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Gate history has time bars only.", nameof(candleSeries));

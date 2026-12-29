@@ -515,8 +515,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     }
 
                     decimal commissionAmount = o.Has("n") ? o.Dec("n") : 0m;
-                    string commissionAsset = o.StrOpt("N") ?? instrument.QuoteCurrency.Code;
-                    Money commission = new(commissionAmount, Currency.FromCode(commissionAsset));
+                    Money commission = new(commissionAmount, CommissionCurrency(o.StrOpt("N"), instrument));
                     bool maker = o.Bool("m");
                     OrderSide side = o.Str("S") == "BUY" ? OrderSide.Buy : OrderSide.Sell;
                     OrderType type = MapOrderType(o.Str("o"), _futures);
@@ -880,19 +879,22 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         Order? order = Services.Cache.Order(command.ClientOrderId);
         if (order is null)
         {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "No order with this client order ID is cached.", Clock.Timestamp);
             return;
         }
 
+        VenueOrderId? venueId = command.VenueOrderId ?? order.VenueOrderId;
         Instrument? instrument = _instruments.Find(order.MarketKey) ?? Services.Cache.Instrument(order.MarketKey);
         if (instrument is null || order.Type != OrderType.Limit)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "only limit orders can be modified", Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, "only limit orders can be modified", Clock.Timestamp);
             return;
         }
 
         if (command.TriggerPrice is not null || (command.Quantity is null && command.Price is null))
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "A limit amendment requires a quantity or price and cannot change a trigger.", Clock.Timestamp);
             return;
         }
@@ -903,13 +905,13 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         decimal remaining = quantity.Value - priorFilled;
         if (remaining <= 0m)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "The amended total must exceed the quantity already filled", Clock.Timestamp);
             return;
         }
 
         (VenueOrderId Leg, UnixNanos Time)? canceledLeg = null;
-        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
             Price price = command.Price ?? order.Price!.Value;
@@ -924,7 +926,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ["price"] = Json.Fmt(price.Value),
                 };
                 using JsonDocument doc = await _http.PutSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
-                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, quantity, price, null, Clock.Timestamp);
+                GenerateOrderUpdated(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, quantity, price, null, Clock.Timestamp);
             }
             else
             {
@@ -1009,17 +1011,17 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
         catch (OperationCanceledException)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "Modify outcome unconfirmed. Reconcile with Binance before retrying.", Clock.Timestamp);
             if (ct.IsCancellationRequested) { throw; }
         }
         catch (VenueHttpException e)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, ErrorMessage(e), Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, ErrorMessage(e), Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
         }
         finally
         {
@@ -1034,7 +1036,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
             Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(command.ClientOrderId) };
@@ -1043,17 +1046,17 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
         catch (OperationCanceledException)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "Cancel outcome unconfirmed. Reconcile with Binance before retrying.", Clock.Timestamp);
             if (ct.IsCancellationRequested) { throw; }
         }
         catch (VenueHttpException e)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, ErrorMessage(e), Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, ErrorMessage(e), Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
         }
     }
 
@@ -1295,7 +1298,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             if (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value) { continue; }
             bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
             bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
-            Currency commissionCurrency = Currency.FromCode(t.StrOpt("commissionAsset") ?? instrument.QuoteCurrency.Code);
+            Currency commissionCurrency = CommissionCurrency(t.StrOpt("commissionAsset"), instrument);
             fills.Add(new FillReport(AccountId, marketKey.Value, new VenueOrderId(t.Long("orderId").ToString(CultureInfo.InvariantCulture)), new TradeId(t.Long("id").ToString(CultureInfo.InvariantCulture)),
                 isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
                 isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, t.Ms("time"), Clock.Timestamp, Guid.NewGuid()));
@@ -1303,6 +1306,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         return fills;
     }
+
+    private static Currency CommissionCurrency(string? code, Instrument instrument) =>
+        string.IsNullOrWhiteSpace(code) ? instrument.QuoteCurrency : Currency.FromCode(code);
 
     private async IAsyncEnumerable<JsonElement> FillRows(string path, Dictionary<string, string> query,
         UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
@@ -1371,7 +1377,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             }
 
             reports.Add(new PositionStatusReport(AccountId, posId, amount > 0m ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(Math.Abs(amount)),
-                p.Has("updateTime") ? p.Ms("updateTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, p.Has("entryPrice") ? p.Dec("entryPrice") : null));
+                p.Has("updateTime") && p.Long("updateTime") > 0 ? p.Ms("updateTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null,
+                p.Has("entryPrice") && p.DecAny("entryPrice") is > 0m and var entry ? entry : null));
         }
 
         return reports;

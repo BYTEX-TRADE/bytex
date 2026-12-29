@@ -62,6 +62,7 @@ public static class BybitHistory
         {
             throw new NotSupportedException("Bybit trade klines require the last price.");
         }
+        if (start > now || start > end) { return []; }
         List<Bar> bars = new();
         // No limit and a start means "the window", not "a page of it": this venue answers newest first, so a
         // page cap with a start given returned the LAST thousand bars of the window and dropped the beginning.
@@ -159,6 +160,7 @@ public static class BybitHistory
                 $"Bybit charges no funding on its {http.Category} family, so there is no funding history to fetch.");
         }
 
+        if (limit is <= 0) { return []; }
         List<FundingRateUpdate> rates = new();
         long? until = endMs ?? (startMs.HasValue ? http.VenueTimeMs : null);
         HashSet<long> seen = [];

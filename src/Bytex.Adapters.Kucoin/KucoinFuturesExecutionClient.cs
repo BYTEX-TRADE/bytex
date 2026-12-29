@@ -505,7 +505,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                     _stopVenueIds[stopId] = order.ClientOrderId;
                 }
 
-                GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(stopId), Clock.Timestamp);
+                if (order.Status is OrderStatus.Initialized or OrderStatus.Released or OrderStatus.Submitted)
+                {
+                    GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(stopId), Clock.Timestamp);
+                }
             }
         }
         catch (KucoinApiException e)
@@ -594,10 +597,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         // stops. Saying so is the honest answer; a cancel-and-replace here would leave a perpetual position
         // unprotected for the length of two requests without the caller having asked for that.
         GenerateOrderModifyRejected(
-            Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? new StrategyId("EXTERNAL"),
+            Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? command.StrategyId,
             command.MarketKey,
             command.ClientOrderId,
-            null,
+            command.VenueOrderId,
             "KuCoin futures cannot change an order once it is placed; cancel it and submit a new one",
             Clock.Timestamp);
 
@@ -799,7 +802,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
             UnixNanos time = x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt");
-            if (instrument is null || time < start || time > end || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
+            decimal size = x.Dec("size");
+            decimal price = x.Dec("price");
+            if (instrument is null || time < start || time > end || size <= 0m || price <= 0m
+                || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
             {
                 continue;
             }
@@ -811,8 +817,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 new VenueOrderId(x.Str("orderId")),
                 new TradeId(x.Str("tradeId")),
                 x.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-                KucoinFuturesVenue.ToQuantity(instrument, x.Dec("size")),
-                instrument.MakePrice(x.Dec("price")),
+                KucoinFuturesVenue.ToQuantity(instrument, size),
+                instrument.MakePrice(price),
                 new Money(x.Dec("fee"), feeCurrency),
                 Json.Liquidity(x),
                 time,

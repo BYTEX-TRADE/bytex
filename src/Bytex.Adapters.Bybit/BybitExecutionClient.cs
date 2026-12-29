@@ -552,9 +552,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
+        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "An amendment requires a quantity, price or trigger price.", Clock.Timestamp);
+            return;
+        }
+
         if (Find(command.MarketKey) is { } instrument && !BybitVenue.IsValidPremium(instrument, command.Price))
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "Price outside the Bybit premium tick grid.", Clock.Timestamp);
             return;
         }
@@ -579,18 +587,18 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             body["triggerPrice"] = Json.Fmt(trigger.Value);
         }
 
-        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
             await _http.PostSignedAsync("/v5/order/amend", body, ct).ConfigureAwait(false);
         }
         catch (BybitApiException e)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.RetMsg, Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.RetMsg, Clock.Timestamp);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
         }
     }
 
@@ -600,7 +608,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
+        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
             var body = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -615,17 +624,17 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
         catch (BybitApiException e)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.RetMsg, Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.RetMsg, Clock.Timestamp);
         }
         catch (OperationCanceledException)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "Cancel acknowledgement unavailable. Reconcile with Bybit before retrying.", Clock.Timestamp);
             if (ct.IsCancellationRequested) { throw; }
         }
         catch (Exception e)
         {
-            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);
         }
     }
 
@@ -905,7 +914,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                     PositionSide side = size == 0m ? PositionSide.Flat :
                         p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short;
                     reports.Add(new PositionStatusReport(AccountId, id, side, instrument.MakeQuantity(size),
-                        p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
+                        p.Long("updatedTime") > 0 ? p.Ms("updatedTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
                 }
             }
         }

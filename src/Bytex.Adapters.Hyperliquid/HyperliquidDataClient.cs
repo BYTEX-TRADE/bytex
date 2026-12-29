@@ -194,12 +194,13 @@ public sealed class HyperliquidDataClient : DataClientBase
                 Subscribe(HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey));
                 break;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && HyperliquidVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
                     string message = HyperliquidChannels.Subscribe(
                         HyperliquidChannels.Candle,
                         HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey),
-                        HyperliquidVenue.Interval(b.CandleSeries.Spec));
+                        interval);
 
                     lock (_gate)
                     {
@@ -239,8 +240,9 @@ public sealed class HyperliquidDataClient : DataClientBase
             UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
-            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last =>
-                (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && HyperliquidVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), interval),
             _ => null,
         };
 
@@ -699,6 +701,13 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     private async Task<IReadOnlyList<IData>> FetchFundingAsync(RequestFundingRates request, CancellationToken ct)
     {
+        if (request.Limit is <= 0) { return []; }
+        if (request.Start is null && request.Limit is { } recent)
+        {
+            return [.. await HyperliquidHistory.FetchRecentFundingAsync(
+                _http, request.MarketKey, (request.End ?? Clock.Timestamp).ToMilliseconds(), recent, ct).ConfigureAwait(false)];
+        }
+
         IReadOnlyList<FundingRateUpdate> rates = await HyperliquidHistory
             .FetchFundingRatesAsync(
                 _http,

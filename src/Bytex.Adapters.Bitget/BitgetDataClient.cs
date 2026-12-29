@@ -192,9 +192,10 @@ public sealed class BitgetDataClient : DataClientBase
             case SubscribeTradeTicks t:
                 Add(Channel(TradeChannel, t.MarketKey));
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BitgetVenue.StreamGranularityOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    Subscription subscription = Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey);
+                    Subscription subscription = Channel(CandleChannelPrefix + interval, b.CandleSeries.MarketKey);
                     lock (_gate)
                     {
                         _candleSubscriptions[subscription] = b.CandleSeries;
@@ -262,8 +263,9 @@ public sealed class BitgetDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => Channel(TickerChannel, q.MarketKey),
             UnsubscribeTradeTicks t => Channel(TradeChannel, t.MarketKey),
-            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last =>
-                Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BitgetVenue.StreamGranularityOrNull(b.CandleSeries.Spec) is { } interval =>
+                Channel(CandleChannelPrefix + interval, b.CandleSeries.MarketKey),
             UnsubscribeMarkPrices m => Channel(TickerChannel, m.MarketKey),
             UnsubscribeIndexPrices i => Channel(TickerChannel, i.MarketKey),
             UnsubscribeFundingRates f => Channel(TickerChannel, f.MarketKey),

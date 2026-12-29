@@ -445,6 +445,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsClosed) { return; }
         switch (status)
         {
             case "live":
@@ -1200,12 +1201,13 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
 
             var time = x.Ms("cTime");
-            if (time < start || time > end || !seen.Add((instrument.Id, x.Str("orderId"), x.Str("tradeId")))) { continue; }
+            if (time < start || time > end) { continue; }
 
             // Spot reports a fill's price as an average and its size in base currency; the derivatives name the two
             // fields differently and mean the same thing.
             decimal price = x.Has("priceAvg") ? x.Dec("priceAvg") : x.Dec("price");
             decimal size = x.Has("baseVolume") ? x.Dec("baseVolume") : x.Dec("size");
+            if (size <= 0m || price <= 0m || !seen.Add((instrument.Id, x.Str("orderId"), x.Str("tradeId")))) { continue; }
             (decimal fee, Currency feeCurrency) = Fee(x, instrument);
 
             fills.Add(new FillReport(
@@ -1387,7 +1389,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private OrderStatusReport? ParseOrder(JsonElement o, bool openOnly = false)
     {
         Instrument? instrument = Find(_http.ToMarketKey(o.Str("symbol")));
-        if (instrument is null)
+        if (instrument is null || string.IsNullOrWhiteSpace(o.Str("orderId")))
         {
             return null;
         }
@@ -1406,6 +1408,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             size = filled;
         }
 
+        if (size <= 0m) { return null; }
         UnixNanos created = o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
         string force = o.Str("force");
