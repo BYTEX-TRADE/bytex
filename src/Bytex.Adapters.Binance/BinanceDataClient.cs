@@ -344,7 +344,7 @@ public sealed class BinanceDataClient : DataClientBase
                     if (ct.IsCancellationRequested || _controls.GetValueOrDefault(market) != window) { return; }
                     if (window.Pending.Count == 0) { window.Drain = null; return; }
                     long now = Environment.TickCount64;
-                    while (window.Sent.TryPeek(out long oldest) && now - oldest >= 1010) { window.Sent.Dequeue(); }
+                    while (window.Sent.TryPeek(out long oldest) && now - oldest >= 1100) { window.Sent.Dequeue(); }
                     if (window.Sent.Count < 4)
                     {
                         bool subscribe = window.Pending.First().Value;
@@ -358,7 +358,7 @@ public sealed class BinanceDataClient : DataClientBase
                         window.Sent.Enqueue(Environment.TickCount64);
                         continue;
                     }
-                    delay = (int)(1010 - (now - window.Sent.Peek()));
+                    delay = (int)(1100 - (now - window.Sent.Peek()));
                 }
                 await Task.Delay(delay, ct).ConfigureAwait(false);
             }

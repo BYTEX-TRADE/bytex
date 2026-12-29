@@ -303,6 +303,42 @@ public sealed partial class BinanceRecordedTests
         var report = await f.Client.GenerateOrderStatusReportAsync(f.Key, order.ClientOrderId, order.VenueOrderId, default);
         Assert.NotNull(report);
         Assert.Equal((10m, 5m, 5m), (report.Quantity.Value, report.FilledQuantity.Value, report.Quantity.Value - report.FilledQuantity.Value));
+
+        // A fresh leg is still part of the partially filled logical order.
+        f.Reply = _ => """
+            {"symbol":"BTCUSDT","orderId":29,"clientOrderId":"tracked","side":"BUY","type":"LIMIT","status":"NEW","price":"99","origQty":"7","executedQty":"0","timeInForce":"GTC"}
+            """;
+        var waiting = await f.Client.GenerateOrderStatusReportAsync(f.Key, order.ClientOrderId, order.VenueOrderId, default);
+        Assert.NotNull(waiting);
+        Assert.Equal(OrderStatus.PartiallyFilled, waiting.OrderStatus);
+        Assert.Equal(3m, waiting.FilledQuantity.Value);
+        await f.Account(Partial.Replace("\"t\":41", "\"t\":42", StringComparison.Ordinal)
+            .Replace("\"l\":\"3\"", "\"l\":\"1\"", StringComparison.Ordinal));
+        order.Apply(await f.Sink.NextOrderEventAsync<OrderFilled>());
+        var late = await f.Client.GenerateOrderStatusReportAsync(f.Key, order.ClientOrderId, order.VenueOrderId, default);
+        Assert.NotNull(late);
+        Assert.Equal((11m, 4m), (late.Quantity.Value, late.FilledQuantity.Value));
+    }
+
+    [Fact]
+    public async Task Issue3754_BatchTwo_Explicit_cancel_before_failed_replace_is_not_lost()
+    {
+        using Fixture f = new();
+        var order = f.Add();
+        await Admit(f);
+        f.Reply = _ =>
+        {
+            f.Account(Event("CANCELED", 28)).GetAwaiter().GetResult();
+            throw new TaskCanceledException("Synthetic timed-out response");
+        };
+        await f.Amend(order);
+        await f.Account(Event("CANCELED", 28));
+        Assert.Collection(f.Sink.AllOrderEvents,
+            e => Assert.IsType<OrderPendingUpdate>(e),
+            e => Assert.IsType<OrderModifyRejected>(e),
+            e => Assert.IsType<OrderCanceled>(e));
+        foreach (var e in f.Sink.AllOrderEvents) { order.Apply(e); }
+        Assert.Equal(OrderStatus.Canceled, order.Status);
     }
 
     [Fact]

@@ -27,11 +27,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     private readonly object _accountGate = new();
     private readonly Dictionary<Currency, decimal> _held = [];
     private readonly object _replaceGate = new();
-    private readonly HashSet<(ClientOrderId Client, VenueOrderId Venue)> _superseded = [];
     private sealed class StreamHistory
     {
         public HashSet<(VenueOrderId Leg, TradeId Trade)> Trades { get; } = [];
         public HashSet<VenueOrderId> Terminals { get; } = [];
+        public Dictionary<VenueOrderId, UnixNanos?> Replacing { get; } = [];
         public Dictionary<VenueOrderId, (decimal Filled, decimal? Average)> Previous { get; } = [];
     }
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Order, StreamHistory> _history = new();
@@ -472,7 +472,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         {
             lock (_replaceGate)
             {
-                if (_superseded.Contains((clientOrderId, venueOrderId)) || !history.Terminals.Add(venueOrderId)) { return; }
+                if (execType == "CANCELED" && history.Replacing.ContainsKey(venueOrderId))
+                {
+                    history.Replacing[venueOrderId] ??= ts;
+                    return;
+                }
+                if (!history.Terminals.Add(venueOrderId)) { return; }
             }
         }
         switch (execType)
@@ -903,6 +908,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
+        (VenueOrderId Leg, UnixNanos Time)? canceledLeg = null;
         GenerateOrderPendingUpdate(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
@@ -948,9 +954,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
                 // The old leg can be cancelled on the stream before the HTTP reply arrives.
                 VenueOrderId? previous = order.VenueOrderId ?? command.VenueOrderId;
+                var history = _history.GetValue(order, static _ => new StreamHistory());
                 if (previous is { } old)
                 {
-                    lock (_replaceGate) { _superseded.Add((order.ClientOrderId, old)); }
+                    lock (_replaceGate) { history.Replacing.Add(old, null); }
                 }
                 VenueOrderId? active = previous;
                 try
@@ -969,8 +976,16 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                         {
                             lock (_replaceGate)
                             {
-                                _history.GetValue(order, static _ => new StreamHistory()).Previous[active.Value] = (priorFilled, priorAverage);
+                                history.Previous[active.Value] = (priorFilled, priorAverage);
                             }
+                        }
+                    }
+                    if (previous is { } retired)
+                    {
+                        lock (_replaceGate)
+                        {
+                            history.Replacing.Remove(retired);
+                            history.Terminals.Add(retired);
                         }
                     }
                 }
@@ -978,7 +993,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 {
                     if (previous is { } failed)
                     {
-                        lock (_replaceGate) { _superseded.Remove((order.ClientOrderId, failed)); }
+                        lock (_replaceGate)
+                        {
+                            if (history.Replacing.Remove(failed, out var observed) && observed is { } canceledAt
+                                && history.Terminals.Add(failed))
+                            {
+                                canceledLeg = (failed, canceledAt);
+                            }
+                        }
                     }
                     throw;
                 }
@@ -998,6 +1020,15 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
+        }
+        finally
+        {
+            // A timeout alone proves nothing about cancellation. A matching stream
+            // event, however, confirms that the old venue leg is no longer working.
+            if (canceledLeg is { } confirmed)
+            {
+                GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, confirmed.Leg, confirmed.Time);
+            }
         }
     }
 
@@ -1177,6 +1208,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             avgPx = cumQuote / executed;
         }
 
+        var orderStatus = MapStatus(o.Str("status"));
         VenueOrderId venueId = new(o.Long("orderId").ToString(CultureInfo.InvariantCulture));
         decimal original = o.Dec("origQty");
         if (!_futures && original == 0m && executed > 0m) { original = executed; }
@@ -1190,11 +1222,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             {
                 if (_history.TryGetValue(order, out var saved)) { saved.Previous.TryGetValue(venueId, out previous); }
             }
-            if (previous.Filled == 0 && order.VenueOrderId == venueId && order.VenueOrderIds.Count > 1)
+            if (order.VenueOrderId == venueId && order.VenueOrderIds.Count > 1)
             {
                 var earlier = order.Events.OfType<OrderFilled>().Where(e => e.VenueOrderId is { } id && id != venueId).ToArray();
                 decimal volume = earlier.Sum(e => e.LastQty.Value);
-                if (volume > 0) { previous = (volume, earlier.Sum(e => e.LastQty.Value * e.LastPx.Value) / volume); }
+                // The old leg can receive one last fill while the request is in flight.
+                if (volume > previous.Filled) { previous = (volume, earlier.Sum(e => e.LastQty.Value * e.LastPx.Value) / volume); }
             }
             if (previous.Filled > 0)
             {
@@ -1202,6 +1235,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                     ? ((prior * previous.Filled) + (avgPx * executed)) / (previous.Filled + executed) : 0m;
                 original += previous.Filled;
                 executed += previous.Filled;
+                if (orderStatus == OrderStatus.Accepted) { orderStatus = OrderStatus.PartiallyFilled; }
             }
         }
 
@@ -1216,7 +1250,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             : null;
         return new OrderStatusReport(
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), venueId,
-            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, MapStatus(o.Str("status")),
+            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, orderStatus,
             instrument.MakeQuantity(original), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
             trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
