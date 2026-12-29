@@ -271,6 +271,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _emulated.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
+        _scheduledExitStates.Clear();
         _routed.Clear();
         _reconciledPositions = 0;
     }
@@ -344,6 +345,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private readonly HashSet<ClientOrderId> _cancelOnArrival = new();
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
+
+    private sealed record ScheduledExitState(
+        ClientId? ClientId,
+        Dictionary<ClientOrderId, Quantity> MaxQuantities,
+        Dictionary<ClientOrderId, decimal> LastSentTargets);
+
+    private readonly Dictionary<ClientOrderId, ScheduledExitState> _scheduledExitStates = new();
 
     private void HandleSubmitOrder(SubmitOrder command)
     {
@@ -933,6 +941,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             CancelHeldExits(order, e.EventTime);
         }
 
+        if (order.ParentOrderId is { } scheduledParent && _scheduledExitStates.TryGetValue(scheduledParent, out ScheduledExitState? exitState))
+        {
+            if (e is OrderAccepted or OrderUpdated && _cache.Instrument(order.MarketKey) is { } instrument)
+            {
+                SyncScheduledExits(scheduledParent, instrument, exitState, order.Quantity.Precision);
+            }
+            else if (order.IsClosed)
+            {
+                CleanupScheduledExitState(scheduledParent);
+            }
+        }
+
         if (retry && _cancelOnArrival.Remove(order.ClientOrderId) && order.IsOpen)
         {
             HandleCancelOrder(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
@@ -1119,14 +1139,39 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 _cache.BindPosition(parent, position.Id);
             }
 
+            decimal entryFilled = order.ExecSpawnId is null
+                ? 0m
+                : _cache.OrdersForExecSpawn(root).Sum(o => o.FilledQuantity.Value);
+            Dictionary<ClientOrderId, Quantity>? maxQuantities = null;
             foreach (Order exit in scheduled.OrderList.Orders)
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
                 {
+                    if (order.ExecSpawnId is not null && exit.IsReduceOnly && !exit.IsQuoteQuantity && entryFilled > 0m)
+                    {
+                        byte precision = Math.Min(instrument.SizePrecision, Math.Max(exit.Quantity.Precision, order.FilledQuantity.Precision));
+                        decimal target = FloorToPrecision(entryFilled, precision);
+                        if (target > 0m && target < exit.Quantity.Value)
+                        {
+                            maxQuantities ??= new Dictionary<ClientOrderId, Quantity>();
+                            maxQuantities[exit.ClientOrderId] = exit.Quantity;
+                            exit.TrimQuantity(new Quantity(target, precision));
+                        }
+                    }
+
                     HandleSubmitOrder(new SubmitOrder(exit.ModuleHostId, exit.StrategyId, exit, position.Id,
                         exit.OrderScheduleId, scheduled.ClientId, Guid.NewGuid(), Clock.Timestamp));
                 }
             }
+
+            if (maxQuantities is not null)
+            {
+                _scheduledExitStates[root] = new ScheduledExitState(scheduled.ClientId, maxQuantities, new Dictionary<ClientOrderId, decimal>());
+            }
+        }
+        else if (order.ExecSpawnId is not null && _scheduledExitStates.TryGetValue(root, out ScheduledExitState? exitState))
+        {
+            SyncScheduledExits(root, instrument, exitState, order.FilledQuantity.Precision);
         }
         else if (firstEntryFill)
         {
@@ -1153,7 +1198,77 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
+        if (order.IsClosed && order.ParentOrderId is { } closedParent)
+        {
+            CleanupScheduledExitState(closedParent);
+        }
+
         return true;
+    }
+
+    private void SyncScheduledExits(ClientOrderId root, Instrument instrument, ScheduledExitState state, byte fillPrecision)
+    {
+        if (_cache.Order(root) is not { Contingency: ContingencyType.Oto } parent || parent.LinkedOrderIds.Count == 0)
+        {
+            return;
+        }
+
+        decimal entryFilled = _cache.OrdersForExecSpawn(root).Sum(o => o.FilledQuantity.Value);
+        foreach (ClientOrderId id in parent.LinkedOrderIds)
+        {
+            if (!state.MaxQuantities.TryGetValue(id, out Quantity maxQty) ||
+                _cache.Order(id) is not { IsOpen: true, IsPending: false, IsReduceOnly: true, IsQuoteQuantity: false } exit ||
+                exit.ParentOrderId != root)
+            {
+                continue;
+            }
+
+            decimal siblingFilled = parent.LinkedOrderIds.Where(s => s != id).Sum(s => _cache.Order(s)?.FilledQuantity.Value ?? 0m);
+            decimal rawTarget = Math.Min(maxQty.Value, entryFilled - siblingFilled);
+            byte precision = Math.Min(instrument.SizePrecision, Math.Max(exit.Quantity.Precision, fillPrecision));
+            decimal target = FloorToPrecision(rawTarget, precision);
+            if (target <= exit.Quantity.Value ||
+                (state.LastSentTargets.TryGetValue(id, out decimal lastSent) && target == lastSent))
+            {
+                continue;
+            }
+
+            state.LastSentTargets[id] = target;
+            HandleModifyOrder(new ModifyOrder(exit.ModuleHostId, exit.StrategyId, exit.MarketKey, exit.ClientOrderId,
+                exit.VenueOrderId, new Quantity(target, precision), null, null, state.ClientId, Guid.NewGuid(), Clock.Timestamp));
+        }
+    }
+
+    private void CleanupScheduledExitState(ClientOrderId root)
+    {
+        if (_scheduledExitStates.ContainsKey(root) &&
+            _cache.Order(root) is { LinkedOrderIds.Count: > 0 } parent &&
+            parent.LinkedOrderIds.All(id => _cache.Order(id) is { IsClosed: true }))
+        {
+            _scheduledExitStates.Remove(root);
+        }
+    }
+
+    private static decimal FloorToPrecision(decimal value, byte precision)
+    {
+        if (value <= 0m)
+        {
+            return 0m;
+        }
+
+        decimal rounded = decimal.Round(value, precision, MidpointRounding.ToEven);
+        if (rounded <= value)
+        {
+            return rounded;
+        }
+
+        decimal step = 1m;
+        for (byte i = 0; i < precision; i++)
+        {
+            step /= 10m;
+        }
+
+        return Math.Max(0m, rounded - step);
     }
 
     private OmsType ResolveOms(StrategyId strategyId, Venue venue)

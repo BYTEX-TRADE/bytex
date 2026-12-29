@@ -376,4 +376,150 @@ public class OrderScheduleTests
         var prefix = order.ClientOrderId.Value + "E";
         Assert.Equal([prefix + "1", prefix + "2"], h.Client.Received<SubmitOrder>().Select(x => x.Order.ClientOrderId.Value));
     }
+
+    [Fact]
+    public void Scheduled_bracket_sizes_exits_to_filled_entry_quantity_and_grows_them_with_later_slices()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.500"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order slice1 = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(slice1);
+        h.Client.EmitFilled(slice1, "T1", "0.500", "50000.00");
+
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        Assert.Equal(0.5m, stopLoss.Quantity.Value);
+        Assert.Equal(0.5m, takeProfit.Quantity.Value);
+        h.Accept(stopLoss);
+        h.Accept(takeProfit);
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        Order slice2 = h.Client.Received<SubmitOrder>().Select(s => s.Order).Single(o => o.ClientOrderId.Value.EndsWith("E2", StringComparison.Ordinal));
+        h.Accept(slice2);
+        h.Client.EmitFilled(slice2, "T2", "0.500", "50100.00");
+
+        var afterSlice2 = h.Client.Received<ModifyOrder>().ToList();
+        Assert.Equal(2, afterSlice2.Count);
+        Assert.All(afterSlice2, m => Assert.Equal(1.0m, m.Quantity!.Value.Value));
+        h.TradingRuntime.OrderCoordinator.Process(new OrderUpdated(stopLoss.ModuleHostId, stopLoss.StrategyId, stopLoss.MarketKey,
+            stopLoss.ClientOrderId, stopLoss.VenueOrderId, stopLoss.AccountId, Quantity.Parse("1.000"), stopLoss.Price, stopLoss.TriggerPrice,
+            Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.TradingRuntime.OrderCoordinator.Process(new OrderUpdated(takeProfit.ModuleHostId, takeProfit.StrategyId, takeProfit.MarketKey,
+            takeProfit.ClientOrderId, takeProfit.VenueOrderId, takeProfit.AccountId, Quantity.Parse("1.000"), takeProfit.Price, takeProfit.TriggerPrice,
+            Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        Order slice3 = h.Client.Received<SubmitOrder>().Select(s => s.Order).Single(o => o.ClientOrderId.Value.EndsWith("E3", StringComparison.Ordinal));
+        h.Accept(slice3);
+        h.Client.EmitFilled(slice3, "T3", "0.500", "50200.00");
+
+        var afterSlice3 = h.Client.Received<ModifyOrder>().Skip(2).ToList();
+        Assert.Equal(2, afterSlice3.Count);
+        Assert.All(afterSlice3, m => Assert.Equal(1.5m, m.Quantity!.Value.Value));
+    }
+
+    [Fact]
+    public void Scheduled_bracket_caps_exit_growth_when_a_sibling_exit_has_already_partially_filled()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.500"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order slice1 = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(slice1);
+        h.Client.EmitFilled(slice1, "T1", "0.500", "50000.00");
+
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        h.Accept(stopLoss);
+        h.Accept(takeProfit);
+        h.Client.EmitFilled(takeProfit, "TP1", "0.200", "52000.00");
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        Order slice2 = h.Client.Received<SubmitOrder>().Select(s => s.Order).Single(o => o.ClientOrderId.Value.EndsWith("E2", StringComparison.Ordinal));
+        h.Accept(slice2);
+        h.Client.EmitFilled(slice2, "T2", "0.500", "50100.00");
+
+        var modifies = h.Client.Received<ModifyOrder>().ToDictionary(m => m.ClientOrderId, m => m.Quantity!.Value.Value);
+        Assert.Equal(0.8m, modifies[stopLoss.ClientOrderId]);
+        Assert.Equal(1.0m, modifies[takeProfit.ClientOrderId]);
+    }
+
+    [Fact]
+    public void Scheduled_bracket_leaves_reduce_only_exits_unchanged_when_first_slice_fills_whole_parent()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(1), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order slice1 = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(slice1);
+        h.Client.EmitFilled(slice1, "T1", "1.000", "50000.00");
+
+        Assert.Equal(1.0m, bracket.Orders[1].Quantity.Value);
+        Assert.Equal(1.0m, bracket.Orders[2].Quantity.Value);
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+    }
+
+    [Fact]
+    public void Scheduled_bracket_resyncs_exit_growth_after_pending_update_completes_when_later_slice_fills_in_flight()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.500"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order slice1 = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(slice1);
+        h.Client.EmitFilled(slice1, "T1", "0.500", "50000.00");
+
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        h.Accept(stopLoss);
+        h.Accept(takeProfit);
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        Order slice2 = h.Client.Received<SubmitOrder>().Select(s => s.Order).Single(o => o.ClientOrderId.Value.EndsWith("E2", StringComparison.Ordinal));
+        h.Accept(slice2);
+        h.Client.EmitFilled(slice2, "T2", "0.500", "50100.00");
+
+        h.TradingRuntime.OrderCoordinator.Process(new OrderPendingUpdate(stopLoss.ModuleHostId, stopLoss.StrategyId, stopLoss.MarketKey,
+            stopLoss.ClientOrderId, stopLoss.VenueOrderId, stopLoss.AccountId, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.TradingRuntime.OrderCoordinator.Process(new OrderPendingUpdate(takeProfit.ModuleHostId, takeProfit.StrategyId, takeProfit.MarketKey,
+            takeProfit.ClientOrderId, takeProfit.VenueOrderId, takeProfit.AccountId, Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        Order slice3 = h.Client.Received<SubmitOrder>().Select(s => s.Order).Single(o => o.ClientOrderId.Value.EndsWith("E3", StringComparison.Ordinal));
+        h.Accept(slice3);
+        h.Client.EmitFilled(slice3, "T3", "0.500", "50200.00");
+        Assert.Equal(2, h.Client.Received<ModifyOrder>().Count());
+
+        h.TradingRuntime.OrderCoordinator.Process(new OrderUpdated(stopLoss.ModuleHostId, stopLoss.StrategyId, stopLoss.MarketKey,
+            stopLoss.ClientOrderId, stopLoss.VenueOrderId, stopLoss.AccountId, Quantity.Parse("1.000"), stopLoss.Price, stopLoss.TriggerPrice,
+            Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+        h.TradingRuntime.OrderCoordinator.Process(new OrderUpdated(takeProfit.ModuleHostId, takeProfit.StrategyId, takeProfit.MarketKey,
+            takeProfit.ClientOrderId, takeProfit.VenueOrderId, takeProfit.AccountId, Quantity.Parse("1.000"), takeProfit.Price, takeProfit.TriggerPrice,
+            Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+
+        var afterUpdate = h.Client.Received<ModifyOrder>().Skip(2).ToList();
+        Assert.Equal(2, afterUpdate.Count);
+        Assert.All(afterUpdate, m => Assert.Equal(1.5m, m.Quantity!.Value.Value));
+    }
 }
