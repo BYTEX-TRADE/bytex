@@ -51,15 +51,36 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         return builder(parameters ?? new Dictionary<string, string>());
     }
 
+    // A parameter that is absent takes the conventional default; one that is present but unreadable is refused.
+    // Falling back on a misread value builds a different indicator from the one the configuration named - a period
+    // of "7.5" quietly becoming 20, a priceType of "bidd" becoming last - and nothing downstream can tell, because
+    // the indicator it got is a perfectly good one. It is just not the one that was asked for.
     private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback) =>
-        p.TryGetValue(key, out string? v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : fallback;
+        !p.TryGetValue(key, out string? v) ? fallback
+        : int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i
+        : throw new ArgumentException($"Indicator parameter '{key}' is '{v}', which is not a whole number.", key);
 
     private static bool Bool(IReadOnlyDictionary<string, string> p, string key, bool fallback) =>
-        p.TryGetValue(key, out string? v) && bool.TryParse(v, out bool b) ? b : fallback;
+        !p.TryGetValue(key, out string? v) ? fallback
+        : bool.TryParse(v, out bool b) ? b
+        : throw new ArgumentException($"Indicator parameter '{key}' is '{v}', which is not true or false.", key);
 
     private static decimal Dec(IReadOnlyDictionary<string, string> p, string key, decimal fallback) =>
-        p.TryGetValue(key, out string? v) && decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? d : fallback;
+        !p.TryGetValue(key, out string? v) ? fallback
+        : decimal.TryParse(v, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal d) ? d
+        : throw new ArgumentException($"Indicator parameter '{key}' is '{v}', which is not a number.", key);
 
-    private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p) =>
-        p.TryGetValue("priceType", out string? v) && Enum.TryParse(v, true, out PriceType t) ? t : PriceType.Last;
+    private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p)
+    {
+        if (!p.TryGetValue("priceType", out string? v))
+        {
+            return PriceType.Last;
+        }
+
+        // IsDefined as well as TryParse: the parse accepts any number, so "99" would otherwise become a price type
+        // no quote carries.
+        return Enum.TryParse(v, true, out PriceType t) && Enum.IsDefined(t)
+            ? t
+            : throw new ArgumentException($"Indicator parameter 'priceType' is '{v}', which is not a price type.", "priceType");
+    }
 }

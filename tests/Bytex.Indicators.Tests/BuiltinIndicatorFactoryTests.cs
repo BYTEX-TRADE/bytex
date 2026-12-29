@@ -159,6 +159,22 @@ public class BuiltinIndicatorFactoryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
     }
 
+    [Theory]
+    [InlineData("SMA", "period=abc", "period")]
+    [InlineData("SMA", "period=7.5", "period")]
+    [InlineData("BB", "k=two", "k")]
+    [InlineData("DC", "excludeCurrent=banana", "excludeCurrent")]
+    [InlineData("SMA", "period=7;priceType=bidd", "priceType")]
+    [InlineData("SMA", "period=7;priceType=99", "priceType")]
+    public void A_parameter_that_cannot_be_read_is_refused_rather_than_defaulted(string name, string parameters, string key)
+    {
+        // Absent takes the default, as the cases above show; present but unreadable must not, or the factory hands
+        // back a different indicator from the one the configuration named and says nothing about the swap.
+        ArgumentException error = Assert.Throws<ArgumentException>(() => _factory.Create(name, Parameters(parameters)));
+
+        Assert.Contains(key, error.Message, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, string> Parameters(string text) =>
         text.Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(pair => pair.Split('='))
