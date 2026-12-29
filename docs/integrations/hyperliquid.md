@@ -44,6 +44,12 @@ every account read, so the account is netting and there is no position id.
 } }
 ```
 
+To run a paper-trading node against live Hyperliquid market data without credentials, use `examples/configs/sandbox-hyperliquid-ema-cross.json`:
+
+```bash
+dotnet run --project src/Bytex.Cli -- run --config examples/configs/sandbox-hyperliquid-ema-cross.json
+```
+
 Credentials: `HYPERLIQUID_PRIVATE_KEY`, and optionally
 `HYPERLIQUID_ACCOUNT_ADDRESS`.
 
