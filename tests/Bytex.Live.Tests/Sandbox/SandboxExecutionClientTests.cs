@@ -812,6 +812,18 @@ public sealed partial class SandboxExecutionClientTests
         await valid.ConnectAsync();
         var state = await valid.Client.GenerateMassStatusAsync(null, default);
         Assert.Equal(2, state!.OrderReports.Count);
+        var coordinator = valid.TradingRuntime.OrderCoordinator;
+        coordinator.RegisterExternalOrderClaims(valid.Strategy.StrategyId, [valid.Instrument.Id]);
+        coordinator.ReconcileMassStatus(state);
+        valid.Quote(99m, 100m, 1);
+        Assert.Equal(2, valid.Client.Exchange.OpenOrderCount);
+        // Only O-A can trade at this ask. O-B must leave the book through the restored link.
+        valid.Quote(89.49m, 89.50m, 2);
+        Assert.Equal("O-A", Assert.Single(valid.Strategy.OrderEvents.OfType<OrderFilled>()).ClientOrderId.Value);
+        Assert.Equal("O-B", Assert.Single(valid.Strategy.OrderEvents.OfType<OrderCanceled>()).ClientOrderId.Value);
+        Assert.Equal(0, valid.Client.Exchange.OpenOrderCount);
+        Assert.Empty(valid.TradingRuntime.Cache.OrdersOpen());
+
         using Harness invalid = Build(fault switch
         {
             "post-only" => second with { Type = OrderType.StopMarket, Price = null, TriggerPrice = 120, PostOnly = true },

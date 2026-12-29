@@ -64,16 +64,44 @@ public sealed class BatchThreeStorageTests
     [InlineData("spool")]
     [InlineData("size")]
     [InlineData("page")]
-    public void Issue4890_Object_limits_are_validated_at_construction(string field)
+    public async Task Issue4890_Object_limits_are_validated_at_construction(string field)
     {
-        using var valid = new S3ObjectStore(Limits);
+        var wire = S3RequestTests.RecordResponse(field == "page"
+            ? "<ListBucketResult><Contents><Key>item</Key><Size>1</Size></Contents></ListBucketResult>"
+            : "x");
+        using var client = wire.Client;
+        S3Credentials credentials = new("fixture", "fixture");
         var invalid = field switch
         {
             "spool" => Limits with { SpoolThresholdBytes = -1 },
             "size" => Limits with { MaxObjectBytes = 0 },
             _ => Limits with { PageSize = 0 },
         };
-        Assert.Throws<ArgumentOutOfRangeException>(() => { using var unexpected = new S3ObjectStore(invalid); });
+        Assert.Throws<ArgumentOutOfRangeException>(() => { using var unexpected = new S3ObjectStore(invalid, credentials, client); });
+        Assert.Empty(wire.Requests);
+
+        using var valid = new S3ObjectStore(Limits, credentials, client);
+        if (field == "spool")
+        {
+            await using var stream = await valid.OpenReadAsync("item");
+            Assert.IsType<FileStream>(stream);
+            Assert.True(stream.CanSeek);
+            Assert.Equal(0, stream.Position);
+            Assert.Equal((int)'x', stream.ReadByte());
+        }
+        else if (field == "size")
+        {
+            await valid.WriteTextAsync("item", "x");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => valid.WriteTextAsync("larger", "xx"));
+            Assert.Equal(HttpMethod.Put, Assert.Single(wire.Requests).Method);
+            Assert.Equal("x"u8.ToArray(), Assert.Single(wire.Bodies));
+        }
+        else
+        {
+            Assert.Equal("item", Assert.Single(valid.List("")).Key);
+            var query = Assert.Single(wire.Requests).RequestUri!.Query;
+            Assert.Contains("max-keys=1", query.TrimStart('?').Split('&'));
+        }
     }
 
     [Fact]
@@ -213,5 +241,14 @@ public sealed class BatchThreeStorageTests
         Assert.Equal(123456789L, CsvLoader.ParseTimestamp("1970-01-01T00:00:00,123456789Z", "iso").Value);
         Assert.Throws<FormatException>(() => CsvLoader.ParseTimestamp("2024,01,02T10:00:00Z", "iso"));
         Assert.Throws<ArgumentNullException>(() => CsvLoader.ParseTimestamp(null!, "iso"));
+    }
+}
+
+public sealed partial class S3RequestTests
+{
+    internal static (HttpClient Client, List<HttpRequestMessage> Requests, List<byte[]> Bodies) RecordResponse(string response)
+    {
+        Recorder recorder = new() { Response = response };
+        return (new HttpClient(recorder), recorder.Requests, recorder.Bodies);
     }
 }
