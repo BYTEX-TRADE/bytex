@@ -662,6 +662,18 @@ public sealed class Cache : ICache
                     return quote.ExtractPrice(priceType);
                 }
 
+                if (OrderBook(id) is { } book)
+                {
+                    Price? touch = priceType switch
+                    {
+                        PriceType.Bid => book.BestBidPrice,
+                        PriceType.Ask => book.BestAskPrice,
+                        PriceType.Mid when book.MidPrice is { } mid => Bytex.Core.Model.Primitives.Price.FromDecimal(mid),
+                        _ => null,
+                    };
+                    if (touch.HasValue) { return touch; }
+                }
+
                 break;
         }
 
@@ -1315,9 +1327,15 @@ public sealed class Cache : ICache
 
     public Account? Account(AccountId id) => _accounts.GetValueOrDefault(id);
 
-    public Account? AccountForVenue(Venue venue) => _venueAccounts.TryGetValue(venue, out AccountId id) ? _accounts.GetValueOrDefault(id) : null;
+    internal Func<Venue, AccountId?>? RoutedAccount { get; set; }
 
-    public AccountId? AccountIdFor(Venue venue) => _venueAccounts.TryGetValue(venue, out AccountId id) ? id : null;
+    public Account? AccountForVenue(Venue venue) => AccountIdFor(venue) is { } id ? Account(id) : null;
+
+    public AccountId? AccountIdFor(Venue venue)
+    {
+        if (RoutedAccount?.Invoke(venue) is { } routed && _accounts.ContainsKey(routed)) { return routed; }
+        return _venueAccounts.TryGetValue(venue, out AccountId id) ? id : null;
+    }
 
     public IReadOnlyList<Account> Accounts() => _accounts.Values.ToList();
 
