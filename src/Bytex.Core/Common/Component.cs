@@ -189,9 +189,19 @@ public abstract class Component : IComponent
 
         if (State is ComponentState.Running or ComponentState.Degraded)
         {
-            Stop();
+            try { Stop(); }
+            catch (Exception stopFailure)
+            {
+                try { DisposeStopped(); }
+                catch (Exception cleanupFailure) { throw new AggregateException(stopFailure, cleanupFailure); }
+                throw;
+            }
         }
+        DisposeStopped();
+    }
 
+    private void DisposeStopped()
+    {
         Require("dispose", ComponentState.PreInitialized, ComponentState.Ready, ComponentState.Stopped, ComponentState.Faulted);
         Transition(ComponentState.Disposing);
         try

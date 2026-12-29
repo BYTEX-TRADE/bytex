@@ -145,6 +145,8 @@ public sealed class OrderBook
     public void Apply(QuoteTick quote)
     {
         RequireMarket(quote.MarketKey);
+        // A top quote has no venue order IDs and cannot update an order-by-order book.
+        if (BookType == BookType.L3) { return; }
         Clear();
         Add(new BookOrder(OrderSide.Buy, quote.Bid, quote.BidSize, 1));
         Add(new BookOrder(OrderSide.Sell, quote.Ask, quote.AskSize, 2));

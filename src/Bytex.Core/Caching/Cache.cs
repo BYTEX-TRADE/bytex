@@ -543,7 +543,8 @@ public sealed class Cache : ICache
         Merge(_quotes, data.OfType<QuoteTick>(), q => q.MarketKey, q => q, _config.TickCapacity);
         Merge(_trades, data.OfType<TradeTick>(), t => t.MarketKey, t => (t.EventTime, t.TradeId), _config.TickCapacity);
         Merge(_bars, data.OfType<Bar>(), b => b.CandleSeries,
-            b => b.CandleSeries.Spec.IsTimeAggregated ? (b.EventTime, (Bar?)null) : (b.EventTime, b), _config.BarCapacity);
+            b => b.CandleSeries.Spec.IsTimeAggregated ? (b.EventTime, (Bar?)null) : (b.EventTime, b), _config.BarCapacity,
+            preserveMultiplicity: series => !series.Spec.IsTimeAggregated);
         foreach (FundingRateUpdate funding in data.OfType<FundingRateUpdate>())
         {
             if (FundingRate(funding.MarketKey) is not { } latest || latest.EventTime < funding.EventTime)
@@ -554,7 +555,8 @@ public sealed class Cache : ICache
     }
 
     private static void Merge<TKey, T, TIdentity>(Dictionary<TKey, Window<T>> streams, IEnumerable<T> items,
-        Func<T, TKey> stream, Func<T, TIdentity> identity, int capacity) where TKey : notnull where T : IData
+        Func<T, TKey> stream, Func<T, TIdentity> identity, int capacity, Func<TKey, bool>? preserveMultiplicity = null)
+        where TKey : notnull where TIdentity : notnull where T : IData
     {
         foreach (var group in items.GroupBy(stream))
         {
@@ -564,11 +566,26 @@ public sealed class Cache : ICache
                 streams.Add(group.Key, window);
             }
 
-            var newest = window.ToList().Concat(group.Reverse())
-                .OrderByDescending(item => item.EventTime.Value)
-                .DistinctBy(identity)
-                .Take(Math.Max(1, capacity))
-                .ToArray();
+            List<T> live = window.ToList();
+            IEnumerable<T> ordered = live.Concat(group.Reverse()).OrderByDescending(item => item.EventTime.Value);
+            if (preserveMultiplicity?.Invoke(group.Key) == true)
+            {
+                // A volume boundary can emit multiple identical bars at once. Match overlap by occurrence.
+                var remaining = live.GroupBy(identity).ToDictionary(values => values.Key, values => values.Count());
+                var extra = new List<T>();
+                foreach (T item in group.Reverse())
+                {
+                    TIdentity key = identity(item);
+                    if (remaining.TryGetValue(key, out int count) && count > 0) { remaining[key] = count - 1; }
+                    else { extra.Add(item); }
+                }
+                ordered = live.Concat(extra).OrderByDescending(item => item.EventTime.Value);
+            }
+            else
+            {
+                ordered = ordered.DistinctBy(identity);
+            }
+            T[] newest = ordered.Take(Math.Max(1, capacity)).ToArray();
             window.Clear();
             for (int i = newest.Length - 1; i >= 0; i--)
             {
@@ -691,17 +708,12 @@ public sealed class Cache : ICache
             }
         }
 
-        if (newest is { } current)
-        {
-            return current.Close;
-        }
-
-        if (priceType != PriceType.Last && TradeTick(id) is { } lastTrade)
+        if (priceType != PriceType.Last && TradeTick(id) is { } lastTrade &&
+            (newest is null || lastTrade.EventTime > newest.Value.EventTime))
         {
             return lastTrade.Price;
         }
-
-        return null;
+        return newest?.Close;
     }
 
     public decimal? ExchangeRate(Currency from, Currency to, PriceType priceType = PriceType.Mid)
