@@ -46,6 +46,12 @@ public class GateFuturesExecutionClient : ExecutionClientBase
     private readonly HashSet<(MarketKey Market, string Order, string Trade)> _seenTrades = new();
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly object _gate = new();
+    private readonly Dictionary<MarketKey, decimal> _appliedLeverages = new();
+
+    private IReadOnlyDictionary<MarketKey, decimal> AppliedLeverages()
+    {
+        lock (_gate) { return new Dictionary<MarketKey, decimal>(_appliedLeverages); }
+    }
     private WebSocketClient? _ws;
 
     public GateFuturesExecutionClient(ClientId clientId, GateExecutionClientConfig config, TradingRuntimeServices services)
@@ -121,8 +127,8 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             }
         }
 
-        string? user = await PublishAccountStateAsync(ct).ConfigureAwait(false);
         await ApplyLeverageAsync(ct).ConfigureAwait(false);
+        string? user = await PublishAccountStateAsync(ct).ConfigureAwait(false);
 
         // The private channels here want the account's own numeric user id in front of the instrument, where spot
         // takes the instrument alone. It is not in the key and cannot be configured, so it comes off the account
@@ -201,6 +207,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     private async Task ApplyLeverageAsync(CancellationToken ct)
     {
+        lock (_gate) { _appliedLeverages.Clear(); }
         if (_config.Leverage is not { } leverage)
         {
             return;
@@ -242,6 +249,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                     null,
                     new Dictionary<string, string>(StringComparer.Ordinal) { [GateFuturesVenue.LeverageParameter] = value },
                     ct).ConfigureAwait(false);
+                lock (_gate) { _appliedLeverages[instrument.Id] = leverage; }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -344,7 +352,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         if (o.Str("status") == "open")
         {
-            if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered or OrderStatus.Released)
+            if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Released)
             {
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
             }
@@ -361,6 +369,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.IsClosed) { return; }
         switch (o.Str("finish_as"))
         {
             case "filled":
@@ -398,6 +407,12 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (t.Dec("price") <= 0m || t.Dec("size") == 0m) { return; }
+        // Signed contracts, as on every size this market reports: the sign is the side.
+        decimal contracts = t.Dec("size");
+        Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
+        Price price = instrument.MakePrice(t.Dec("price"));
+        if (filled.Value <= 0m || price.Value <= 0m) { return; }
         string tradeId = t.Str("id");
         lock (_gate)
         {
@@ -407,10 +422,6 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             }
         }
 
-        // Signed contracts, as on every size this market reports: the sign is the side.
-        decimal contracts = t.Dec("size");
-        Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
-        Price price = instrument.MakePrice(t.Dec("price"));
         LiquiditySide liquidity = t.Str("role") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker;
 
         GenerateOrderFilled(
@@ -429,7 +440,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             t.Str("fee").Length != 0 ? new Money(t.Dec("fee"), instrument.SettlementCurrency)
                 : instrument.CalculateCommission(filled, price, liquidity),
             liquidity,
-            t.FractionalSeconds("create_time"));
+            t.Has("create_time_ms") ? t.FractionalMilliseconds("create_time_ms") : t.FractionalSeconds("create_time"));
     }
 
     private void HandleBalance(JsonElement b)
@@ -452,7 +463,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             all = _balances.Values.ToList();
         }
 
-        GenerateAccountState(all, [], reported: true, b.Has("time_ms") ? b.Ms("time_ms") : Clock.Timestamp);
+        GenerateAccountState(all, [], reported: true, b.Has("time_ms") ? b.Ms("time_ms") : Clock.Timestamp, leverages: AppliedLeverages());
     }
 
     private void HandlePosition(JsonElement p)
@@ -495,7 +506,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
                 all = _balances.Values.ToList();
             }
 
-            GenerateAccountState(all, [], reported: true, Clock.Timestamp);
+            GenerateAccountState(all, [], reported: true, Clock.Timestamp, leverages: AppliedLeverages());
             return data.Str("user");
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -753,29 +764,24 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
-        Dictionary<string, string> query = new(StringComparer.Ordinal)
-        {
-            ["status"] = openOnly ? "open" : "finished",
-        };
+        Dictionary<string, string> query = new(StringComparer.Ordinal);
+        if (marketKey is { } id) { query["contract"] = Raw(id); }
 
-        if (marketKey is { } id)
+        Dictionary<(MarketKey, VenueOrderId), OrderStatusReport> reports = [];
+        foreach (string status in openOnly ? new[] { "open" } : new[] { "open", "finished" })
         {
-            query["contract"] = Raw(id);
-        }
-
-        List<OrderStatusReport> reports = new();
-        await foreach (JsonElement o in _http.PagesAsync(Prefix + "/orders", query, ct).ConfigureAwait(false))
-        {
-            if (ParseOrder(o) is { } report
-                && (marketKey is null || marketKey == report.MarketKey)
-                && (openOnly || ((start is not { } from || report.TsLast >= from)
-                    && (end is not { } to || report.TsLast <= to))))
+            query["status"] = status;
+            await foreach (JsonElement row in _http.PagesAsync(Prefix + "/orders", query, ct).ConfigureAwait(false))
             {
-                reports.Add(report);
+                if (ParseOrder(row) is { } report && (marketKey is null || marketKey == report.MarketKey)
+                    && (openOnly ? report.IsOpen : ((start is null || report.TsLast >= start) && (end is null || report.TsLast <= end))))
+                {
+                    reports[(report.MarketKey, report.VenueOrderId)] = report;
+                }
             }
         }
 
-        return reports;
+        return [.. reports.Values];
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
@@ -918,6 +924,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         }
 
         decimal contracts = o.Dec("size");
+        if (contracts == 0m) { return null; }
         decimal left = o.Dec("left");
         Quantity size = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
         Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Max(0m, Math.Abs(contracts) - Math.Abs(left)));

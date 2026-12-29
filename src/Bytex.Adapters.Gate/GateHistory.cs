@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -24,7 +25,7 @@ public static class GateHistory
     // whole outer seconds, then apply inclusive nanosecond bounds to the decoded rows.
     internal static async Task<IReadOnlyList<IData>> TradesAsync(
         GateHttp http, string path, string symbol, RequestTradeTicks request,
-        Func<JsonElement, TradeTick> decode, CancellationToken ct)
+        Func<JsonElement, TradeTick?> decode, CancellationToken ct)
     {
         const int pageSize = 1000;
         List<TradeTick> trades = [];
@@ -58,14 +59,22 @@ public static class GateHistory
             {
                 // There is no sub-second cursor. Split without overlapping and visit the newest half first.
                 long middle = first + ((stop - first) / 2);
-                windows.Push((first, middle));
-                windows.Push((middle, stop));
+                if (request.Start.HasValue)
+                {
+                    windows.Push((middle, stop));
+                    windows.Push((first, middle));
+                }
+                else
+                {
+                    windows.Push((first, middle));
+                    windows.Push((middle, stop));
+                }
                 continue;
             }
 
             foreach (JsonElement row in page.EnumerateArray())
             {
-                TradeTick trade = decode(row);
+                if (decode(row) is not { } trade) { continue; }
                 if ((request.Start is null || trade.EventTime >= request.Start) &&
                     (request.End is null || trade.EventTime <= request.End))
                 {
@@ -81,7 +90,9 @@ public static class GateHistory
 
         // Preserve the venue's sequence within equal timestamps when returning oldest first.
         trades.Reverse();
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        var ordered = trades.OrderBy(t => t.EventTime.Value);
+        int limit = request.Limit ?? trades.Count;
+        return [.. (request.Start.HasValue ? ordered.Take(limit) : ordered.TakeLast(limit)).Cast<IData>()];
     }
 
     /// <summary>
@@ -134,6 +145,16 @@ public static class GateHistory
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
 
+        if (instrument.Id != candleSeries.MarketKey)
+        {
+            throw new ArgumentException("The instrument must match the requested Gate candle series.", nameof(instrument));
+        }
+
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new ArgumentException("Gate candlesticks use the last trade price.", nameof(candleSeries));
+        }
+
         long interval = candleSeries.Spec.IntervalNanos;
         if (interval <= 0)
         {
@@ -158,17 +179,27 @@ public static class GateHistory
         List<Bar> bars = new();
         while (cursor <= lastOpenSeconds)
         {
-            long windowEnd = Math.Min(lastOpenSeconds, cursor + (span * intervalSeconds));
-            JsonElement data = await CandlesAsync(http, candleSeries, cursor, windowEnd, ct).ConfigureAwait(false);
+            // Derivative responses can truncate the last candle at the request's upper bound.
+            // Leave room inside the venue cap to request the full interval for that final open.
+            long windowEnd = Math.Min(lastOpenSeconds, cursor + ((spot ? span : span - 1) * intervalSeconds));
+            long through = spot ? windowEnd : Math.Min(now.Value / UnixNanos.NanosPerSecond, windowEnd + intervalSeconds);
+            JsonElement data = await CandlesAsync(http, candleSeries, cursor, through, ct).ConfigureAwait(false);
             foreach (JsonElement row in data.EnumerateArray())
             {
                 long openSeconds = spot ? row[0].LongValue() : row.Long("t");
                 UnixNanos close = new((openSeconds * UnixNanos.NanosPerSecond) + interval);
-                bars.Add(spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close));
+                if (openSeconds < cursor || openSeconds > windowEnd
+                    || (spot && row.GetArrayLength() > 7 && string.Equals(row[7].ToString(), "false", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                Bar bar = spot ? SpotBar(row, candleSeries, instrument, close) : DerivativeBar(row, candleSeries, instrument, close);
+                if (GateCandle.ValidRange(bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value)) { bars.Add(bar); }
             }
 
             // The walk is forward. An empty window can precede listing or a trading halt.
-            cursor = windowEnd + intervalSeconds;
+            cursor = windowEnd + 1;
         }
 
         IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);
