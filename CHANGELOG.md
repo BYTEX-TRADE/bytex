@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Vortex Indicator (`VortexIndicator`, factory key `VORTEX`): summed positive/negative directional movement over summed true range, initialized on bar period+1.
+
 ## [1.0.1]
 
 ### Engine and SDK
