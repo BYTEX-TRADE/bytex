@@ -18,6 +18,8 @@ using Bytex.Documents.Catalog;
 using Bytex.Documents.Schema;
 using Microsoft.Extensions.Logging;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Bytex.Documents.Tests")]
+
 namespace Bytex.Documents.Runtime;
 
 /// <summary>
@@ -118,27 +120,6 @@ public interface IStrategyServices
 
     void SubmitOrder(Order order);
 
-    /// <summary>Route an order to a specific hedge leg when the host supports position-directed execution.</summary>
-    void SubmitOrder(Order order, PositionId positionId)
-    {
-        if (Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: StrategyId).Count > 1)
-        {
-            throw new InvalidOperationException("The strategy host must route this order to its named hedge leg.");
-        }
-
-        SubmitOrder(order);
-    }
-
-    void ClosePosition(Position position)
-    {
-        if (Cache.PositionsOpen(marketKey: position.MarketKey, strategyId: StrategyId).Count > 1)
-        {
-            throw new InvalidOperationException("The strategy host must close this named hedge leg.");
-        }
-
-        CloseAllPositions(position.MarketKey);
-    }
-
     void SubmitOrderList(OrderList list);
 
     void ModifyOrder(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null);
@@ -157,6 +138,48 @@ public interface IStrategyServices
     void RequestStop(string reason);
 
     IReadOnlyList<Annotation> Annotations { get; }
+}
+
+internal interface IPositionStrategyServices : IStrategyServices
+{
+    void SubmitOrder(Order order, PositionId positionId);
+
+    void ClosePosition(Position position);
+}
+
+internal static class PositionStrategyServiceExtensions
+{
+    internal static void SubmitOrder(this IStrategyServices services, Order order, PositionId positionId)
+    {
+        if (services is IPositionStrategyServices directed)
+        {
+            directed.SubmitOrder(order, positionId);
+            return;
+        }
+
+        if (services.Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: services.StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must route this order to its named hedge leg.");
+        }
+
+        services.SubmitOrder(order);
+    }
+
+    internal static void ClosePosition(this IStrategyServices services, Position position)
+    {
+        if (services is IPositionStrategyServices directed)
+        {
+            directed.ClosePosition(position);
+            return;
+        }
+
+        if (services.Cache.PositionsOpen(marketKey: position.MarketKey, strategyId: services.StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must close this named hedge leg.");
+        }
+
+        services.CloseAllPositions(position.MarketKey);
+    }
 }
 
 /// <summary>Everything a factory needs to build a node's evaluator.</summary>
