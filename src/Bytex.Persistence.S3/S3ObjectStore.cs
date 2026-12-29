@@ -258,6 +258,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(prefix);
         string full = Qualify(prefix);
+        string directory = full.Length == 0 ? "" : full.TrimEnd('/') + "/";
         List<StoredObject> found = new();
         string? token = null;
         HashSet<string> seen = new(StringComparer.Ordinal);
@@ -267,7 +268,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             StringBuilder query = new("?list-type=2&max-keys=" + Math.Clamp(_config.PageSize, 1, 1_000).ToString(CultureInfo.InvariantCulture));
             if (full.Length > 0)
             {
-                query.Append("&prefix=").Append(SigV4.Encode(full.TrimEnd('/') + "/"));
+                query.Append("&prefix=").Append(SigV4.Encode(directory));
             }
 
             if (token is not null)
@@ -280,7 +281,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             await EnsureAsync(response, "LIST", full, ct).ConfigureAwait(false);
 
             string xml = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            XDocument document = XDocument.Parse(xml);
+            XDocument document = XDocument.Parse(xml.TrimStart());
             XElement root = document.Root ?? throw new InvalidDataException("Empty bucket listing.");
             if (root.Name.LocalName != "ListBucketResult")
             {
@@ -296,7 +297,16 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 {
                     throw new InvalidDataException("A listed object requires one key and one nonnegative size.");
                 }
+                if (!key.StartsWith(directory, StringComparison.Ordinal) || HasDotSegment(key))
+                {
+                    throw new InvalidDataException("A listed object is outside the requested directory or contains a dot segment.");
+                }
                 found.Add(new StoredObject(Relative(key), size));
+            }
+
+            if (root.Elements(ns + "IsTruncated").Skip(1).Any() || root.Elements(ns + "NextContinuationToken").Skip(1).Any())
+            {
+                throw new InvalidDataException("The bucket listing has conflicting pagination metadata.");
             }
 
             string? flag = root.Element(ns + "IsTruncated")?.Value;
@@ -436,7 +446,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         {
             if (body.Length > 0 && body.TrimStart().StartsWith('<'))
             {
-                XDocument document = XDocument.Parse(body);
+                XDocument document = XDocument.Parse(body.TrimStart());
                 if (document.Root is { Name.LocalName: "Error" } error
                     && error.Elements(error.Name.Namespace + "Code").ToArray() is [{ HasElements: false } value])
                 {
@@ -461,11 +471,13 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
 
     // ----- addresses and keys -----
 
+    private static bool HasDotSegment(string key) => key.Split('/').Any(segment => segment is "." or "..");
+
     private static void ValidatePath(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
         // Uri normalizes these segments after signing, which would change the addressed object.
-        if (key.Split('/').Any(segment => segment is "." or ".."))
+        if (HasDotSegment(key))
         {
             throw new ArgumentException("Object paths cannot contain dot segments.", nameof(key));
         }
