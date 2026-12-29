@@ -65,18 +65,15 @@ public sealed class ExponentialMovingAverage : MovingAverage
 
     public decimal Alpha { get; }
 
-    public override void UpdateRaw(decimal value)
-    {
-        if (!HasInputs)
-        {
-            Value = value;
-            HasInputs = true;
-        }
-        else if (value != Value)
-        {
-            Value = Alpha * value + (1m - Alpha) * Value;
-        }
+    public override void UpdateRaw(decimal value) => Commit(Preview(value));
 
+    internal decimal Preview(decimal value) =>
+        !HasInputs || value == Value ? value : Alpha * value + (1m - Alpha) * Value;
+
+    internal void Commit(decimal next)
+    {
+        Value = next;
+        HasInputs = true;
         Count++;
         IsInitialized = Count >= Period;
     }
@@ -93,18 +90,27 @@ public sealed class WeightedMovingAverage : MovingAverage
         _window = new RollingWindow(period);
     }
 
-    public override void UpdateRaw(decimal value)
+    public override void UpdateRaw(decimal value) => Commit(Preview(value));
+
+    internal readonly record struct Step(RollingWindow.Pending Window, WindowTotal Weighted, decimal Average);
+
+    internal Step Preview(decimal value)
     {
         // On eviction every old sample loses one weight, including the oldest.
         int weight = _window.IsFull ? Period : _window.Count + 1;
         long denominator = weight * (weight + 1L) / 2;
         WindowTotal next = _weighted.Replace(_window.IsFull ? _window.Total : default, value, weight);
         decimal average = next.Divide(denominator);
-        _window.Add(value);
-        _weighted = next.Compact(average, denominator);
+        return new Step(_window.Prepare(value), next.Compact(average, denominator), average);
+    }
+
+    internal void Commit(Step step)
+    {
+        step.Window.Commit();
+        _weighted = step.Weighted;
         HasInputs = true;
         Count = _window.Count;
-        Value = average;
+        Value = step.Average;
         IsInitialized = _window.IsFull;
     }
 
@@ -130,9 +136,12 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
 
     public override void UpdateRaw(decimal value)
     {
-        _ema1.UpdateRaw(value);
-        _ema2.UpdateRaw(_ema1.Value);
-        Value = _ema1.Value + (_ema1.Value - _ema2.Value);
+        decimal first = _ema1.Preview(value);
+        decimal second = _ema2.Preview(first);
+        decimal next = first + (first - second);
+        _ema1.Commit(first);
+        _ema2.Commit(second);
+        Value = next;
         HasInputs = true;
         Count++;
         IsInitialized = _ema2.IsInitialized;
@@ -162,15 +171,17 @@ public sealed class HullMovingAverage : MovingAverage
 
     public override void UpdateRaw(decimal value)
     {
-        _half.UpdateRaw(value);
-        _full.UpdateRaw(value);
-        if (_full.IsInitialized)
+        var half = _half.Preview(value);
+        var full = _full.Preview(value);
+        if (full.Window.IsFull)
         {
             // The composite 2 * WMA(N/2) - WMA(N) is only itself once both of those averages are over full windows;
             // smoothing the partial ones gave a value that read as initialized while it was still settling.
-            _sqrt.UpdateRaw(2m * _half.Value - _full.Value);
+            _sqrt.UpdateRaw(half.Average + (half.Average - full.Average));
             Value = _sqrt.Value;
         }
+        _half.Commit(half);
+        _full.Commit(full);
 
         HasInputs = true;
         Count++;
@@ -204,7 +215,7 @@ public sealed class VolumeWeightedAveragePrice : Indicator
 
     public override void Update(Bar bar)
     {
-        decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+        decimal typical = DecimalMath.Typical(bar);
         // A time candle's timestamp is its exclusive close. Tick and volume bars have event timestamps.
         DateTime time = bar.EventTime.ToDateTimeUtc();
         if (bar.CandleSeries.Spec.IsTimeAggregated && !bar.TimestampOnOpen &&
@@ -218,23 +229,21 @@ public sealed class VolumeWeightedAveragePrice : Indicator
 
     public override void Update(TradeTick tick) => UpdateRaw(tick.Price.Value, tick.Size.Value, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
 
-    public override void Update(QuoteTick tick) => UpdateRaw(tick.Mid.Value, (tick.BidSize.Value + tick.AskSize.Value) / 2m, DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
+    public override void Update(QuoteTick tick) => UpdateRaw(tick.Mid.Value, DecimalMath.Midpoint(tick.BidSize.Value, tick.AskSize.Value), DateOnly.FromDateTime(tick.EventTime.ToDateTimeUtc()));
 
     public override void UpdateRaw(decimal value) => UpdateRaw(value, 1m, _day);
 
     public void UpdateRaw(decimal price, decimal volume, DateOnly day)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
-        if (day != _day)
-        {
-            _day = day;
-            _priceVolume = 0m;
-            _volume = 0m;
-        }
+        decimal nextNotional = (day == _day ? _priceVolume : 0m) + price * volume;
+        decimal nextVolume = (day == _day ? _volume : 0m) + volume;
+        decimal next = nextVolume == 0m ? price : nextNotional / nextVolume;
 
-        _priceVolume += price * volume;
-        _volume += volume;
-        Value = _volume == 0m ? price : _priceVolume / _volume;
+        _day = day;
+        _priceVolume = nextNotional;
+        _volume = nextVolume;
+        Value = next;
         HasInputs = true;
         IsInitialized = true;
     }

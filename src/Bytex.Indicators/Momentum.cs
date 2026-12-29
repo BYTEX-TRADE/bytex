@@ -35,7 +35,7 @@ public sealed class CommodityChannelIndex : Indicator
 
     public override void Update(Bar bar)
     {
-        Add((bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m);
+        Add(DecimalMath.Typical(bar));
     }
 
     /// <summary>
@@ -53,33 +53,27 @@ public sealed class CommodityChannelIndex : Indicator
 
     private void Add(decimal typicalPrice)
     {
-        _typical.Add(typicalPrice);
-        HasInputs = true;
-        if (!_typical.IsFull)
+        var next = _typical.Prepare(typicalPrice);
+        if (!next.IsFull)
         {
+            next.Commit();
+            HasInputs = true;
             return;
         }
 
-        // Subtract a common origin before summing. Identical rounded thirds
-        // must have exactly zero deviation even when their sum rounds.
-        decimal offset = 0m;
-        for (int i = 0; i < _typical.Count; i++)
+        decimal average = next.Average;
+        WindowTotal distances = default;
+        for (int i = 0; i < next.Count; i++)
         {
-            offset += _typical[i] - typicalPrice;
+            distances = distances.Replace(default, Math.Abs(next[i] - average));
         }
-
-        decimal average = typicalPrice + offset / _typical.Count;
-        decimal deviation = 0m;
-        for (int i = 0; i < _typical.Count; i++)
-        {
-            deviation += Math.Abs(_typical[i] - average);
-        }
-
-        deviation /= _typical.Count;
+        decimal deviation = distances.Divide(next.Count);
 
         // A window with no deviation at all has no scale to measure against, so the index is zero rather than infinite:
         // a price that has not moved is not far from its average.
         Value = deviation == 0m ? 0m : (typicalPrice - average) / deviation / Constant;
+        next.Commit();
+        HasInputs = true;
         IsInitialized = true;
     }
 }
@@ -116,7 +110,7 @@ public sealed class MoneyFlowIndex : Indicator
 
     public override void Update(Bar bar)
     {
-        decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+        decimal typical = DecimalMath.Typical(bar);
         decimal flow = Math.Abs(typical) * bar.Volume.Value;
         HasInputs = true;
 
@@ -129,8 +123,10 @@ public sealed class MoneyFlowIndex : Indicator
 
         // A typical price that did not move belongs to neither side, which is the definition rather than a convenience:
         // counting it as positive would read a flat market as buying.
-        _positive.Add(typical > _previousTypical ? flow : 0m);
-        _negative.Add(typical < _previousTypical ? flow : 0m);
+        var positive = _positive.Prepare(typical > _previousTypical ? flow : 0m);
+        var negative = _negative.Prepare(typical < _previousTypical ? flow : 0m);
+        positive.Commit();
+        negative.Commit();
         _previousTypical = typical;
 
         if (!_positive.IsFull)
@@ -138,17 +134,7 @@ public sealed class MoneyFlowIndex : Indicator
             return;
         }
 
-        // Recompute from the active samples. Subtracting expired, rounded flows can
-        // otherwise leave a residual on a side with no current activity.
-        decimal positive = 0m;
-        decimal negative = 0m;
-        for (int i = 0; i < Period; i++)
-        {
-            positive += _positive[i];
-            negative += _negative[i];
-        }
-
-        Value = DecimalMath.Share(positive, negative, difference: false) * Scales.Percent;
+        Value = DecimalMath.Share(_positive.Sum, _negative.Sum, difference: false) * Scales.Percent;
         IsInitialized = true;
     }
 
@@ -213,9 +199,11 @@ public sealed class ChandeMomentumOscillator : Indicator
         }
 
         decimal change = value - _previous;
+        var up = _up.Prepare(change > 0m ? change : 0m);
+        var down = _down.Prepare(change < 0m ? -change : 0m);
+        up.Commit();
+        down.Commit();
         _previous = value;
-        _up.Add(change > 0m ? change : 0m);
-        _down.Add(change < 0m ? -change : 0m);
 
         if (!_up.IsFull)
         {
