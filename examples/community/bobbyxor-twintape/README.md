@@ -74,8 +74,6 @@ Across 14 deliberately selected paths each arm saw 42 candidates. Both ignore on
 
 In recovery the first sell fills at 00:02:01 without REF. The 00:03 entry is blocked and the 00:05 entry proceeds. Final value 9,987.99 USDT, fees 2.01 USDT, maximum drawdown 12.01 USDT (0.1201%). See comparison.csv for every pair and runs.json for shared candidates, decisions, fills and equity. The basis veto forfeits 2.986 USDT. These short scripted paths test behavior only. Most moves reverse by construction. Lower activity alone can reduce losses. No profitability claim follows. Common-mode errors can pass both checks.
 
-Developed with OpenAI Codex assistance for implementation, fixtures, validation and documentation. The automated checks above describe the verification procedure and its outputs.
-
 ## Historical study and random controls
 
 From the repository root run
@@ -149,3 +147,7 @@ Same week and parameters as above. Binance BTCUSDT spot daily one-minute klines 
 | Maximum drawdown USDT | 26.71900490 | 22.49656770 |
 
 One spread veto improved net by 4.22243720 USDT. Both arms lost money. Median matched net was -20.87412605 USDT. Fifteen controls did worse and one tied. Masks can repeat. This is a sensitivity check on reference choice. All Binance OHLCV values matched the archive numerically while all Bybit closes differed. These overlapping windows cannot count as independent evidence. Actual delivery delays and fault labels are unknown.
+
+## Authorship
+
+TwinTape by 0xBobby (@bobbyxor). OpenAI Codex provided substantial assistance with design, implementation, testing, experiments and documentation.
