@@ -343,8 +343,8 @@ public sealed class Cache : ICache
             return;
         }
 
-        _persistedCurrencies[currency.Code] = currency;
         _database?.AddCurrency(currency);
+        _persistedCurrencies[currency.Code] = currency;
     }
 
     /// <summary>
@@ -726,12 +726,12 @@ public sealed class Cache : ICache
                 continue;
             }
 
-            if (instrument.BaseCurrency.Equals(from) && instrument.QuoteCurrency.Equals(to) && Price(instrument.Id, priceType) is { } direct)
+            if (instrument.BaseCurrency.Equals(from) && instrument.QuoteCurrency.Equals(to) && Price(instrument.Id, priceType) is { Value: > 0m } direct)
             {
                 return direct.Value;
             }
 
-            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, inverseType) is { } inverse && inverse.Value != 0m)
+            if (instrument.BaseCurrency.Equals(to) && instrument.QuoteCurrency.Equals(from) && Price(instrument.Id, inverseType) is { Value: > 0m } inverse)
             {
                 return 1m / inverse.Value;
             }
@@ -754,7 +754,7 @@ public sealed class Cache : ICache
 
                 Price? pa = Price(a.Id, priceType);
                 Price? pb = Price(b.Id, inverseType);
-                if (pa is { } ra && pb is { } rb && rb.Value != 0m)
+                if (pa is { Value: > 0m } ra && pb is { Value: > 0m } rb)
                 {
                     return ra.Value / rb.Value;
                 }
@@ -1316,6 +1316,7 @@ public sealed class Cache : ICache
     {
         ArgumentNullException.ThrowIfNull(account);
         _accounts[account.Id] = account;
+        _venueAccounts.TryAdd(account.Id.Venue, account.Id);
         if (_config.Persist)
         {
             // A balance can arrive in a currency the account did not hold before, so the currencies are written on

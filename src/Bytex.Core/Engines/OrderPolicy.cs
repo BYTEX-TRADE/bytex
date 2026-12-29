@@ -694,7 +694,7 @@ public sealed class OrderPolicy : Component
 
             if (command.TriggerPrice is { } trigger)
             {
-                string? trReason = CheckPrice(instrument, trigger);
+                string? trReason = CheckTriggerPrice(instrument, order, trigger);
                 if (trReason is not null)
                 {
                     RejectModify(order, trReason);
@@ -744,6 +744,12 @@ public sealed class OrderPolicy : Component
         Forward(command);
     }
 
+    private string? CheckTriggerPrice(Instrument instrument, Order order, Price price)
+    {
+        if (order.TriggerMarketKey is not { } triggerMarket || triggerMarket == instrument.Id) { return CheckPrice(instrument, price); }
+        return _cache.Instrument(triggerMarket) is { } reference ? CheckPrice(reference, price) : $"Unknown trigger market {triggerMarket}.";
+    }
+
     private string? CheckOrder(Instrument instrument, Order order, Pending? pending = null, PositionId? target = null, ClientId? clientId = null)
     {
         // A quote-quantity order states its size in the quote currency: 1,000 means 1,000 USDT, not 1,000 BTC. Judging
@@ -751,6 +757,21 @@ public sealed class OrderPolicy : Component
         // fifty million USDT.
         // Permit an actual reduce-only exit below the opening notional floor.
         // The flag alone must not exempt a new position, a reversal or an unrelated leg.
+        if (order.DisplayQuantity is { } displayed && (displayed.IsZero || displayed.Value > order.Quantity.Value ||
+            (!order.IsQuoteQuantity && (displayed.Precision > instrument.SizePrecision || displayed.Value % instrument.SizeIncrement.Value != 0m))))
+        {
+            return "INVALID_DISPLAY_QUANTITY";
+        }
+        Price? activation = order switch
+        {
+            TrailingStopMarketOrder trailing => trailing.ActivationPrice,
+            TrailingStopLimitOrder trailing => trailing.ActivationPrice,
+            _ => null,
+        };
+        if (activation is { } threshold && CheckTriggerPrice(instrument, order, threshold) is { } activationReason)
+        {
+            return activationReason;
+        }
         bool close = order.IsReduceOnly && (target is { } id
             ? _cache.Position(id) is { IsOpen: true } position && position.MarketKey == order.MarketKey
                 && position.StrategyId == order.StrategyId && position.IsOppositeSide(order.Side)
@@ -773,7 +794,7 @@ public sealed class OrderPolicy : Component
 
         if (order.TriggerPrice is { } trigger)
         {
-            string? tp = CheckPrice(instrument, trigger);
+            string? tp = CheckTriggerPrice(instrument, order, trigger);
             if (tp is not null)
             {
                 return tp;
