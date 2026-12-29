@@ -5,6 +5,7 @@ using Bytex.Core.TradingRuntime;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
@@ -130,7 +131,11 @@ public sealed class TradingNode : IAsyncDisposable
     private readonly List<Strategy> _strategies = new();
     private readonly List<MarketKey> _displayPrices = new();
     private bool _built;
-    private bool _running;
+    private volatile bool _running;
+    private readonly object _lifecycle = new();
+    private Task? _starting;
+    private Task? _stopping;
+    private int _requestedShutdown;
     private bool _disposed;
 
     public TradingNode(TradingNodeConfig config, PluginRegistry? registry = null, ILoggerFactory? loggerFactory = null, ICacheDatabase? cacheDatabase = null)
@@ -155,8 +160,8 @@ public sealed class TradingNode : IAsyncDisposable
         _tradingRuntime = new TradingRuntime(config.TradingRuntime, _clock, _loggerFactory, cacheDatabase, _loop.Post);
         if (config.ReconciliationInterval > TimeSpan.Zero)
         {
-            _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, _ => Interlocked.Increment(ref _executionRevision));
-            _tradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, _ => Interlocked.Increment(ref _executionRevision));
+            _tradingRuntime.MessageBus.Subscribe(Topics.AllOrderEvents, TrackExecution);
+            _tradingRuntime.MessageBus.Subscribe(Topics.AllPositionEvents, TrackExecution);
         }
 
         if (config.PluginDirectory is { } pluginDir)
@@ -279,21 +284,50 @@ public sealed class TradingNode : IAsyncDisposable
         // On the tradingRuntime thread, like every other command a host sends: it reads the cache and submits orders.
         _loop.Post(() =>
         {
-            if (cancelOrders || closePositions)
+            try
             {
-                _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
-                foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+                if (cancelOrders || closePositions)
                 {
-                    var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().SingleOrDefault(client => client.RecoveryCloseOnly);
-                    ShutdownHelper.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, recovery);
+                    _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Reducing);
+                    FlattenOnLoop(cancelOrders, closePositions);
                 }
             }
-
-            _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+            finally
+            {
+                _tradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+            }
             _log.LogWarning("Trading node {ModuleHostId} halted{Reason} (cancelOrders={Cancel}, closePositions={Close})",
                 ModuleHostId, reason is null ? string.Empty : ": " + reason, cancelOrders, closePositions);
         });
     }
+
+    internal void FlattenOnLoop(bool cancelOrders, bool closePositions)
+    {
+        void Dispatch(SubmitOrder command, Action send)
+        {
+            var account = command.PositionId is { } id ? _tradingRuntime.Cache.Position(id)?.AccountId : null;
+            var recovery = _executionClients.OfType<Sandbox.SandboxExecutionClient>().FirstOrDefault(c =>
+                c.RecoveryCloseOnly && c.Venue == command.MarketKey.Venue && c.AccountId == account);
+            if (recovery is null)
+            {
+                send();
+            }
+            else
+            {
+                recovery.SendRecoveryReduction(command, send);
+            }
+        }
+
+        foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+        {
+            Backtest.PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, Dispatch);
+        }
+
+        Backtest.PaperShutdown.FlattenExternal(_tradingRuntime, cancelOrders, closePositions, Dispatch);
+    }
+
+    internal void RequestShutdownActions(bool cancelOrders, bool closePositions) =>
+        Interlocked.Or(ref _requestedShutdown, (cancelOrders ? 1 : 0) | (closePositions ? 2 : 0));
 
     /// <summary>Lets a halted node trade again. A node that was not halted is left as it is.</summary>
     public void Resume()
@@ -523,7 +557,20 @@ public sealed class TradingNode : IAsyncDisposable
 
     // ----- Lifecycle -----
 
-    public async Task StartAsync(CancellationToken ct = default)
+    public Task StartAsync(CancellationToken ct = default)
+    {
+        lock (_lifecycle)
+        {
+            if (_starting is { IsCompleted: false })
+            {
+                return _starting.WaitAsync(ct);
+            }
+
+            return _starting = StartCoreAsync(ct);
+        }
+    }
+
+    private async Task StartCoreAsync(CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_running)
@@ -718,10 +765,32 @@ public sealed class TradingNode : IAsyncDisposable
     /// <summary>Where the last check looked back to, so the next one carries on from there.</summary>
     private UnixNanos? _reconciledTo;
     private UnixNanos? _unverifiedFrom;
-    private long _executionRevision;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<AccountId, long> _executionRevisions = new();
 
-    private int RecentInflight(UnixNanos now) => _tradingRuntime.Cache.OrdersInflight()
-        .Count(order => order.TsLast.Add(_config.AcknowledgementTimeout) > now);
+    private void TrackExecution(object message)
+    {
+        var (venue, account) = message switch
+        {
+            OrderEvent e => (e.MarketKey.Venue, e.AccountId),
+            PositionEvent e => (e.MarketKey.Venue, e.AccountId),
+            _ => throw new ArgumentException("Expected an execution event.", nameof(message)),
+        };
+        if (account is { } id)
+        {
+            _executionRevisions.AddOrUpdate(id, 1, (_, value) => value + 1);
+            return;
+        }
+
+        foreach (var client in _executionClients.Where(c => c.Venue == venue))
+        {
+            _executionRevisions.AddOrUpdate(client.AccountId, 1, (_, value) => value + 1);
+        }
+    }
+
+    private bool RecentInflight(IExecutionClient client, UnixNanos now) =>
+        _tradingRuntime.Cache.OrdersInflight().Any(o =>
+            (o.AccountId is { } account ? account == client.AccountId : o.MarketKey.Venue == client.Venue) &&
+            o.TsLast.Add(_config.AcknowledgementTimeout) > now);
 
     /// <summary>
     /// The periodic check. It runs on the tradingRuntime thread, where the cache can be read, and does the venue calls on a
@@ -731,16 +800,6 @@ public sealed class TradingNode : IAsyncDisposable
     {
         if (!_running)
         {
-            return;
-        }
-
-        // An order the node has sent and not yet heard back about is not a disagreement with the venue, it is a
-        // conversation in progress. Reconciling over the top of it would adopt a position the fill already covers.
-        // A missing acknowledgement must eventually trigger a check, too.
-        int inflight = RecentInflight(_clock.Timestamp);
-        if (inflight > 0)
-        {
-            _log.LogDebug("Skipping the check against the venues: {Inflight} order(s) are in flight", inflight);
             return;
         }
 
@@ -790,7 +849,12 @@ public sealed class TradingNode : IAsyncDisposable
         {
             try
             {
-                long revision = Interlocked.Read(ref _executionRevision);
+                long revision = _executionRevisions.GetValueOrDefault(client.AccountId);
+                if (periodic && await _loop.InvokeAsync(() => RecentInflight(client, _clock.Timestamp)).ConfigureAwait(false))
+                {
+                    complete = false;
+                    continue;
+                }
                 ExecutionMassStatus? status = await client.GenerateMassStatusAsync(since, ct).ConfigureAwait(false);
                 if (status is null)
                 {
@@ -804,8 +868,8 @@ public sealed class TradingNode : IAsyncDisposable
 
                 bool applied = await _loop.InvokeAsync(() =>
                 {
-                    if (periodic && (!_running || revision != Interlocked.Read(ref _executionRevision)
-                        || RecentInflight(_clock.Timestamp) > 0))
+                    if (periodic && (!_running || revision != _executionRevisions.GetValueOrDefault(client.AccountId)
+                        || RecentInflight(client, _clock.Timestamp)))
                     {
                         _log.LogDebug("Discarding an outdated reconciliation report from {ClientId}", client.ClientId);
                         return false;
@@ -1004,7 +1068,10 @@ public sealed class TradingNode : IAsyncDisposable
             try
             {
                 _tradingRuntime.Cache.SaveRuntimeModuleState(runtimeModule.RuntimeModuleId, state);
-                runtimeModule.Load();
+                if (!_config.TradingRuntime.LoadState)
+                {
+                    runtimeModule.Load();
+                }
                 _log.LogInformation("Restored the saved state of {RuntimeModuleId}", runtimeModule.RuntimeModuleId);
             }
             catch (Exception e) when (e is InvalidOperationException or NotSupportedException or JsonException or FormatException)
@@ -1018,7 +1085,20 @@ public sealed class TradingNode : IAsyncDisposable
         _log.LogInformation("Heartbeat: queue {Pending} pending / {Processed} processed, orders open {Open}, positions open {Positions}, data {Data}, events {Events}",
             _loop.Pending, _loop.Processed, _tradingRuntime.Cache.OrdersOpenCount(), _tradingRuntime.Cache.PositionsOpenCount(), _tradingRuntime.MarketDataService.DataCount, _tradingRuntime.OrderCoordinator.EventCount);
 
-    public async Task StopAsync(CancellationToken ct = default)
+    public Task StopAsync(CancellationToken ct = default)
+    {
+        lock (_lifecycle)
+        {
+            if (_stopping is { IsCompleted: false })
+            {
+                return _stopping.WaitAsync(ct);
+            }
+
+            return _stopping = StopCoreAsync(ct);
+        }
+    }
+
+    private async Task StopCoreAsync(CancellationToken ct)
     {
         if (!_running)
         {
@@ -1030,18 +1110,24 @@ public sealed class TradingNode : IAsyncDisposable
         _clock.CancelTimer(ReconcileTimer);
         _clock.CancelTimer(SaveTimer);
 
-        if (_config.CancelOrdersOnStop || _config.ClosePositionsOnStop)
+        _tradingRuntime.OrderCoordinator.BeginShutdown();
+        int requested = Interlocked.Exchange(ref _requestedShutdown, 0);
+        bool cancel = _config.CancelOrdersOnStop || (requested & 1) != 0;
+        bool close = _config.ClosePositionsOnStop || (requested & 2) != 0;
+        if (cancel || close)
         {
+            await _loop.InvokeAsync(() => FlattenOnLoop(cancel, close)).ConfigureAwait(false);
+            // Keep the connection and the dispatch loop open for venue acknowledgements.
+            await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
             await _loop.InvokeAsync(() =>
             {
-                foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+                int positions = _tradingRuntime.Cache.PositionsOpenCount();
+                int orders = _tradingRuntime.Cache.Orders().Count(o => !o.IsClosed);
+                if ((cancel && orders != 0) || (close && positions != 0))
                 {
-                    ShutdownHelper.Flatten(strategy, _tradingRuntime, _config.CancelOrdersOnStop, _config.ClosePositionsOnStop);
+                    _log.LogError("Shutdown deadline reached with {Positions} open positions and {Orders} outstanding orders. Check venue state before restarting.", positions, orders);
                 }
             }).ConfigureAwait(false);
-
-            // Give venues a moment to acknowledge.
-            await Task.Delay(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
         }
 
         if (_displayPrices.Count > 0)

@@ -247,7 +247,7 @@ public sealed class NodeControlServer : IAsyncDisposable
     private readonly TradingNode _node;
     private readonly TimeSpan _heartbeat;
     private readonly ILogger _log;
-    private readonly Channel<ControlMessage> _outbox = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(OutboxCapacity) { FullMode = BoundedChannelFullMode.DropOldest });
+    private volatile Channel<ControlMessage>? _outbox;
     private readonly CancellationTokenSource _cts = new();
     private readonly ILoggerFactory _loggerFactory;
     private NodeController? _controller;
@@ -308,7 +308,7 @@ public sealed class NodeControlServer : IAsyncDisposable
 
     private void Relay(string kind, object message)
     {
-        _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Event, new { channel = kind, data = EventPayload(message) }, _node.TradingRuntime.Clock.Timestamp.Value));
+        _outbox?.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Event, new { channel = kind, data = EventPayload(message) }, _node.TradingRuntime.Clock.Timestamp.Value));
     }
 
     internal static object EventPayload(object message) => message switch
@@ -560,6 +560,12 @@ public sealed class NodeControlServer : IAsyncDisposable
         // Stop reading immediately at shutdown but give the single writer a bounded
         // chance to finish the final reply before closing this connection.
         using CancellationTokenSource session = new();
+        var outbox = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(OutboxCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+        });
+        _outbox = outbox;
         StreamWriter writer = new(stream, new UTF8Encoding(false)) { AutoFlush = true };
         StreamReader reader = new(stream, Encoding.UTF8);
         await writer.WriteLineAsync(ControlMessage.Of(ControlProtocol.Hello, new { version = ControlProtocol.Version, pid = System.Environment.ProcessId, moduleHostId = _node.ModuleHostId.Value, environment = _node.TradingRuntime.Environment.ToString() }, Now()).ToLine()).ConfigureAwait(false);
@@ -569,7 +575,7 @@ public sealed class NodeControlServer : IAsyncDisposable
             bool sentBye = false;
             using PeriodicTimer? timer = _heartbeat == TimeSpan.Zero ? null : new(_heartbeat);
             Task<bool>? tick = timer?.WaitForNextTickAsync(session.Token).AsTask();
-            Task<bool> next = _outbox.Reader.WaitToReadAsync(session.Token).AsTask();
+            Task<bool> next = outbox.Reader.WaitToReadAsync(session.Token).AsTask();
             while (!session.IsCancellationRequested)
             {
                 if (tick is not null && await Task.WhenAny(next, tick).ConfigureAwait(false) == tick)
@@ -581,13 +587,13 @@ public sealed class NodeControlServer : IAsyncDisposable
                 }
 
                 if (!await next.ConfigureAwait(false)) { break; }
-                while (_outbox.Reader.TryRead(out ControlMessage? message))
+                while (outbox.Reader.TryRead(out ControlMessage? message))
                 {
                     if (sentBye && message.Type == ControlProtocol.Bye) { continue; }
                     await writer.WriteLineAsync(message.ToLine().AsMemory(), session.Token).ConfigureAwait(false);
                     sentBye |= message.Type == ControlProtocol.Bye;
                 }
-                next = _outbox.Reader.WaitToReadAsync(session.Token).AsTask();
+                next = outbox.Reader.WaitToReadAsync(session.Token).AsTask();
             }
         }, session.Token);
 
@@ -620,6 +626,7 @@ public sealed class NodeControlServer : IAsyncDisposable
         }
         finally
         {
+            _outbox = null;
             if (ct.IsCancellationRequested) { session.CancelAfter(TimeSpan.FromSeconds(1)); }
             else { session.Cancel(); }
             try
@@ -756,24 +763,11 @@ public sealed class NodeControlServer : IAsyncDisposable
                 }
 
             case ControlProtocol.CmdCancelAll:
-                _node.Loop.Post(() =>
-                {
-                    foreach (Strategy strategy in _node.TradingRuntime.ModuleHost.Strategies)
-                    {
-                        ShutdownHelper.Flatten(strategy, _node.TradingRuntime, cancelOrders: true, closePositions: false);
-                    }
-                });
+                _node.Loop.Post(() => _node.FlattenOnLoop(true, false));
                 _log.LogWarning("Control channel: cancel-all requested");
                 break;
             case ControlProtocol.CmdFlatten:
-                _node.Loop.Post(() =>
-                {
-                    foreach (Strategy strategy in _node.TradingRuntime.ModuleHost.Strategies)
-                    {
-                        ShutdownHelper.Flatten(strategy, _node.TradingRuntime, cancelOrders: true, closePositions: true);
-                    }
-                    Backtest.PaperShutdown.FlattenExternal(_node.TradingRuntime);
-                });
+                _node.Loop.Post(() => _node.FlattenOnLoop(true, true));
                 _log.LogWarning("Control channel: flatten requested");
                 break;
             case ControlProtocol.CmdStop:
@@ -781,7 +775,8 @@ public sealed class NodeControlServer : IAsyncDisposable
                     bool cancel = Flag(command.Payload, "cancelOrders");
                     bool close = Flag(command.Payload, "closePositions");
                     _log.LogWarning("Control channel: stop requested (cancel={Cancel}, close={Close})", cancel, close);
-                    _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "stop requested" }, Now()));
+                    _outbox?.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "stop requested" }, Now()));
+                    _node.RequestShutdownActions(cancel, close);
                     StopRequested?.Invoke(cancel, close);
                     break;
                 }
@@ -801,6 +796,8 @@ public sealed class NodeControlServer : IAsyncDisposable
     /// </summary>
     private void SendFromLoop(string type, Func<object> payload)
     {
+        // The runtime can answer after a replacement controller has connected.
+        var reply = _outbox?.Writer;
         try
         {
             _node.Loop.Post(() =>
@@ -818,7 +815,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                     body = new { error = e.Message };
                 }
 
-                _outbox.Writer.TryWrite(ControlMessage.Of(type, body, Now()));
+                reply?.TryWrite(ControlMessage.Of(type, body, Now()));
             });
         }
         catch (ChannelClosedException)
@@ -844,6 +841,7 @@ public sealed class NodeControlServer : IAsyncDisposable
     /// </summary>
     private void Answer(Func<Task<ControllerOutcome>> work, string what)
     {
+        var reply = _outbox?.Writer;
         _ = Task.Run(async () =>
         {
             ControllerOutcome outcome;
@@ -859,7 +857,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                 outcome = ControllerOutcome.No(e.Message, []);
             }
 
-            _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(outcome), Now()));
+            reply?.TryWrite(ControlMessage.Of(ControlProtocol.Strategies, StrategiesPayload(outcome), Now()));
         });
     }
 
@@ -909,8 +907,8 @@ public sealed class NodeControlServer : IAsyncDisposable
         try
         {
             _cts.Cancel();
-            _outbox.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "node stopped" }, Now()));
-            _outbox.Writer.TryComplete();
+            _outbox?.Writer.TryWrite(ControlMessage.Of(ControlProtocol.Bye, new { reason = "node stopped" }, Now()));
+            _outbox?.Writer.TryComplete();
             if (_loop is not null) { await _loop.ConfigureAwait(false); }
         }
         finally
@@ -944,6 +942,7 @@ public sealed class NodeControlClient : IAsyncDisposable
     private readonly Stream _stream;
     private readonly StreamReader _reader;
     private readonly StreamWriter _writer;
+    private readonly SemaphoreSlim _writing = new(1, 1);
     private volatile bool _receivedBye;
     private int _disposed;
 
@@ -979,8 +978,20 @@ public sealed class NodeControlClient : IAsyncDisposable
         }
     }
 
-    public Task SendAsync(string command, object? payload = null) =>
-        _writer.WriteLineAsync(ControlMessage.Of(command, payload, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000L).ToLine());
+    public async Task SendAsync(string command, object? payload = null)
+    {
+        string line = ControlMessage.Of(command, payload, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000L).ToLine();
+        await _writing.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            await _writer.WriteLineAsync(line).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
 
     public Task StopAsync(bool cancelOrders = true, bool closePositions = false) => SendAsync(ControlProtocol.CmdStop, new { cancelOrders, closePositions });
 
@@ -1030,6 +1041,7 @@ public sealed class NodeControlClient : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
+        await _writing.WaitAsync().ConfigureAwait(false);
         try
         {
             using (_reader)
@@ -1044,6 +1056,7 @@ public sealed class NodeControlClient : IAsyncDisposable
         }
         finally
         {
+            _writing.Release();
             await _stream.DisposeAsync().ConfigureAwait(false);
         }
     }

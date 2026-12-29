@@ -490,21 +490,7 @@ internal static class Program
                 if (parseResult.GetValue(control) is { } controlName)
                 {
                     controlServer = new NodeControlServer(controlName, node, parseResult.GetValue(controlHeartbeat), loggerFactory);
-                    controlServer.StopRequested += (cancelOrders, closePositions) =>
-                    {
-                        if (cancelOrders || closePositions)
-                        {
-                            node.Loop.Post(() =>
-                            {
-                                foreach (Bytex.Core.Trading.Strategy strategy in node.TradingRuntime.ModuleHost.Strategies)
-                                {
-                                    ShutdownHelper.Flatten(strategy, node.TradingRuntime, cancelOrders, closePositions);
-                                }
-                            });
-                        }
-
-                        cts.Cancel();
-                    };
+                    controlServer.StopRequested += (_, _) => cts.Cancel();
                     controlServer.Start();
                 }
 
