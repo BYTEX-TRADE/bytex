@@ -261,4 +261,19 @@ public sealed class BatchTwoArchiveTests
         Assert.Equal((987UL, 55UL, 100.12m, 0.05m), (restored.Order.OrderId, restored.Sequence, restored.Order.Price.Value, restored.Order.Size.Value));
         Assert.Empty(archive.Check());
     }
+
+    [Fact]
+    public async Task Ordered_tie_bursts_can_be_consumed_before_opening_later_segments()
+    {
+        IObjectStore storage = new MemoryObjectStore();
+        MarketArchive archive = new(storage, 1);
+        await archive.WriteOrderBookDeltasAsync([Sample.Delta(4, 1), Sample.Delta(4, 2)]);
+        var segments = archive.Segments("book_deltas", Sample.Btc.Value);
+        Assert.Equal(2, segments.Count);
+        await storage.WriteTextAsync(segments[1].ObjectKey, "damage in the second file");
+        await using var cursor = archive.StreamOrderBookDeltasAsync(Sample.Btc).GetAsyncEnumerator();
+        Assert.True(await cursor.MoveNextAsync());
+        Assert.Equal(1UL, cursor.Current.Sequence);
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await cursor.MoveNextAsync());
+    }
 }

@@ -327,10 +327,9 @@ public sealed class MarketArchive
     /// The same data <see cref="ReadAsync"/> returns, yielded rather than collected.
     ///
     /// <para>
-    /// <b>What it holds.</b> One file at a time. Records are sorted within a file, because records sharing a
-    /// timestamp have a meaning in their order - the two hundred deltas of one book snapshot are that snapshot - and
-    /// that sort is bounded by a file rather than by the period asked for. Files are read in the order their names
-    /// put them, which is the order they cover.
+    /// <b>What it holds.</b> One segment at a time, plus rows at a shared boundary
+    /// only when range traversal would reverse their journal order. Already ordered
+    /// bursts can be consumed without reading later segments first.
     /// </para>
     ///
     /// <para>
@@ -347,19 +346,25 @@ public sealed class MarketArchive
         string highestFile = string.Empty;
         bool any = false;
 
-        // Buffer the boundary timestamp only. A shorter, later publication can
-        // end at the first timestamp of an earlier publication.
+        var segments = Published(kind, key)
+            .Select((s, index) => (Segment: s, Publication: index,
+                First: Math.Max(start?.Value ?? long.MinValue, s.Start), Last: Math.Min(end?.Value ?? long.MaxValue, s.End)))
+            .Where(x => x.First <= x.Last)
+            .OrderBy(x => x.First).ThenBy(x => x.Last).ToArray();
+        // An inversion between adjacent touching ranges is the only time
+        // chronological traversal can reverse publication order on a boundary.
+        HashSet<long> reordered = [];
+        for (int i = 1; i < segments.Length; i++)
+        {
+            if (segments[i - 1].Last == segments[i].First && segments[i - 1].Publication > segments[i].Publication)
+            {
+                reordered.Add(segments[i].First);
+            }
+        }
         List<(TData Item, int Publication)> ties = [];
-        foreach (var (segment, publication) in Published(kind, key)
-            .Select((s, index) => (Segment: s, Publication: index))
-            .OrderBy(x => Math.Max(start?.Value ?? long.MinValue, x.Segment.Start)))
+        foreach (var (segment, publication, _, _) in segments)
         {
             string file = segment.ObjectKey;
-            if (!Overlaps(segment, start, end))
-            {
-                continue;
-            }
-
             List<TData> inFile = new();
             await using (Stream stream = await _journal.OpenVerifiedAsync(segment, ct).ConfigureAwait(false))
             {
@@ -392,23 +397,20 @@ public sealed class MarketArchive
                         + "everything it has read.");
                 }
 
-                if (any && t > highest)
+                if (ties.Count != 0 && t > highest)
                 {
-                    if (ties.Count == 1) { yield return ties[0].Item; }
-                    else
+                    foreach (var entry in ties.OrderBy(x => x.Publication))
                     {
-                        foreach (var entry in ties.OrderBy(x => x.Publication))
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            yield return entry.Item;
-                        }
+                        ct.ThrowIfCancellationRequested();
+                        yield return entry.Item;
                     }
                     ties.Clear();
                 }
                 highest = t;
                 highestFile = file;
                 any = true;
-                ties.Add((item, publication));
+                if (reordered.Contains(t.Value)) { ties.Add((item, publication)); }
+                else { yield return item; }
             }
         }
         foreach (var entry in ties.OrderBy(x => x.Publication))
