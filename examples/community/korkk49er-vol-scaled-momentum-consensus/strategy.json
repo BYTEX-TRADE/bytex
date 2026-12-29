@@ -1,0 +1,575 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vol-scaled-momentum-consensus",
+  "name": "Volatility-scaled momentum consensus",
+  "description": "Long-only ETHUSDT spot on 4h bars. Scores the 3-, 9- and 27-day returns in units of ATR scaled by the square root of each horizon, averages them, and buys when all three are positive and the average clears the entry score. Exits when the average stays below a lower exit score; a fixed ATR stop rests at the venue.",
+  "metadata": {
+    "tags": [
+      "momentum",
+      "time-series",
+      "volatility-scaled",
+      "hysteresis",
+      "community"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period (bars)",
+      "value": "84",
+      "min": "20",
+      "max": "300",
+      "step": "1"
+    },
+    {
+      "name": "entryScore",
+      "type": "decimal",
+      "label": "Consensus score to enter",
+      "value": "0.6",
+      "min": "0",
+      "max": "3",
+      "step": "0.05"
+    },
+    {
+      "name": "exitScore",
+      "type": "decimal",
+      "label": "Consensus score to exit",
+      "value": "-0.2",
+      "min": "-2",
+      "max": "1",
+      "step": "0.05"
+    },
+    {
+      "name": "exitConfirm",
+      "type": "int",
+      "label": "Bars the exit score must hold",
+      "value": "2",
+      "min": "1",
+      "max": "12",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Initial stop (ATR)",
+      "value": "4",
+      "min": "1",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "maxExposurePct",
+      "type": "decimal",
+      "label": "Max position (% of free balance)",
+      "value": "50",
+      "min": "5",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a loss (bars)",
+      "value": "6",
+      "min": "1",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily loss limit (% of balance)",
+      "value": "5",
+      "min": "1",
+      "max": "20",
+      "step": "0.5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "atrRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "atrPct",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "100"
+      }
+    },
+    {
+      "id": "roc_short",
+      "type": "ind.roc",
+      "params": {
+        "period": 18
+      }
+    },
+    {
+      "id": "vol_short",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "4.242641"
+      }
+    },
+    {
+      "id": "score_short",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "roc_mid",
+      "type": "ind.roc",
+      "params": {
+        "period": 54
+      }
+    },
+    {
+      "id": "vol_mid",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "7.348469"
+      }
+    },
+    {
+      "id": "score_mid",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "roc_long",
+      "type": "ind.roc",
+      "params": {
+        "period": 162
+      }
+    },
+    {
+      "id": "vol_long",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "12.727922"
+      }
+    },
+    {
+      "id": "score_long",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "sum01",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "sum012",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "consensus",
+      "type": "ind.math",
+      "params": {
+        "op": "divide",
+        "value": "3"
+      }
+    },
+    {
+      "id": "up_short",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "up_mid",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "up_long",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "allUp",
+      "type": "cond.all"
+    },
+    {
+      "id": "strong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "entryScore"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "daily",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossPct"
+        },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDist",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxExposurePct"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "weak",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "exitScore"
+        }
+      }
+    },
+    {
+      "id": "faded",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "exitConfirm"
+        }
+      }
+    },
+    {
+      "id": "pos",
+      "type": "data.position"
+    },
+    {
+      "id": "leave",
+      "type": "cond.all"
+    },
+    {
+      "id": "close",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "atrPct:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc_short:bars"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "vol_short:a"
+    },
+    {
+      "from": "roc_short:value",
+      "to": "score_short:a"
+    },
+    {
+      "from": "vol_short:value",
+      "to": "score_short:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc_mid:bars"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "vol_mid:a"
+    },
+    {
+      "from": "roc_mid:value",
+      "to": "score_mid:a"
+    },
+    {
+      "from": "vol_mid:value",
+      "to": "score_mid:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "roc_long:bars"
+    },
+    {
+      "from": "atrPct:value",
+      "to": "vol_long:a"
+    },
+    {
+      "from": "roc_long:value",
+      "to": "score_long:a"
+    },
+    {
+      "from": "vol_long:value",
+      "to": "score_long:b"
+    },
+    {
+      "from": "score_short:value",
+      "to": "sum01:a"
+    },
+    {
+      "from": "score_mid:value",
+      "to": "sum01:b"
+    },
+    {
+      "from": "sum01:value",
+      "to": "sum012:a"
+    },
+    {
+      "from": "score_long:value",
+      "to": "sum012:b"
+    },
+    {
+      "from": "sum012:value",
+      "to": "consensus:a"
+    },
+    {
+      "from": "score_short:value",
+      "to": "up_short:a"
+    },
+    {
+      "from": "score_mid:value",
+      "to": "up_mid:a"
+    },
+    {
+      "from": "score_long:value",
+      "to": "up_long:a"
+    },
+    {
+      "from": "up_short:out",
+      "to": "allUp:a"
+    },
+    {
+      "from": "up_mid:out",
+      "to": "allUp:b"
+    },
+    {
+      "from": "up_long:out",
+      "to": "allUp:c"
+    },
+    {
+      "from": "consensus:value",
+      "to": "strong:a"
+    },
+    {
+      "from": "allUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "strong:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:c"
+    },
+    {
+      "from": "daily:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDist:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "stopDist:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "consensus:value",
+      "to": "weak:a"
+    },
+    {
+      "from": "weak:out",
+      "to": "faded:in"
+    },
+    {
+      "from": "faded:out",
+      "to": "leave:a"
+    },
+    {
+      "from": "pos:open",
+      "to": "leave:b"
+    },
+    {
+      "from": "leave:out",
+      "to": "close:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
