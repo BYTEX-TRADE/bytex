@@ -58,6 +58,7 @@ public abstract class Order
         IsPostOnly = init.PostOnly;
         IsReduceOnly = init.ReduceOnly;
         IsQuoteQuantity = init.QuoteQuantity;
+        QuantityInBase = !init.QuoteQuantity;
         EmulationTrigger = init.EmulationTrigger;
         TriggerMarketKey = init.TriggerMarketKey;
         Contingency = init.Contingency;
@@ -131,6 +132,13 @@ public abstract class Order
     public bool IsReduceOnly { get; }
 
     public bool IsQuoteQuantity { get; }
+
+    /// <summary>Whether Quantity and LeavesQuantity use the units of FilledQuantity.</summary>
+    public bool QuantityInBase { get; private set; }
+
+    private decimal _quoteSpent;
+
+    private decimal Consumed => QuantityInBase ? FilledQuantity.Value : _quoteSpent;
 
     public TriggerType EmulationTrigger { get; }
 
@@ -293,7 +301,7 @@ public abstract class Order
                 break;
         }
 
-        if (e.VenueOrderId is { } venueOrderId && (VenueOrderId is null || VenueOrderId.Value != venueOrderId))
+        if (e.VenueOrderId is { } venueOrderId && !_venueOrderIds.Contains(venueOrderId))
         {
             VenueOrderId = venueOrderId;
             _venueOrderIds.Add(venueOrderId);
@@ -343,7 +351,8 @@ public abstract class Order
         if (eventType == typeof(OrderFilled))
         {
             OrderFilled fill = (OrderFilled)e;
-            bool complete = FilledQuantity.Value + fill.LastQty.Value >= Quantity.Value;
+            decimal increment = QuantityInBase ? fill.LastQty.Value : fill.LastQty.Value * fill.LastPx.Value;
+            bool complete = Consumed + increment >= Quantity.Value;
             eventType = complete ? typeof(FilledMarker) : typeof(PartialFillMarker);
         }
 
@@ -367,7 +376,7 @@ public abstract class Order
             throw new InvalidOrderTransitionException(ClientOrderId, Status, nameof(OrderUpdated));
         }
 
-        if (updated.Quantity.Value < FilledQuantity.Value)
+        if (updated.Quantity.Value < (updated.QuantityInBase ? FilledQuantity.Value : Consumed))
         {
             throw new ArgumentException("Amended quantity is less than the quantity already filled.", nameof(updated));
         }
@@ -379,8 +388,9 @@ public abstract class Order
 
         if (updated.Quantity.Value > 0m)
         {
+            QuantityInBase |= updated.QuantityInBase;
             Quantity = updated.Quantity;
-            LeavesQuantity = new Quantity(Quantity.Value - FilledQuantity.Value, Math.Max(Quantity.Precision, FilledQuantity.Precision));
+            LeavesQuantity = new Quantity(Quantity.Value - Consumed, Math.Max(Quantity.Precision, FilledQuantity.Precision));
             if (LeavesQuantity.IsZero)
             {
                 Status = OrderStatus.Filled;
@@ -412,7 +422,12 @@ public abstract class Order
 
         byte precision = Math.Max(FilledQuantity.Precision, fill.LastQty.Precision);
         FilledQuantity = new Quantity(newFilled, precision);
-        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - newFilled), Math.Max(Quantity.Precision, precision));
+        if (!QuantityInBase)
+        {
+            _quoteSpent += fill.LastQty.Value * fill.LastPx.Value;
+        }
+
+        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - Consumed), Math.Max(Quantity.Precision, precision));
 
         if (_commissions.TryGetValue(fill.Commission.Currency, out Money existing))
         {

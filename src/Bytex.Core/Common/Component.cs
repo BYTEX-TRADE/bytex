@@ -120,8 +120,19 @@ public abstract class Component : IComponent
             throw;
         }
 
-        Transition(ComponentState.Running);
-        OnRunning();
+        CompleteStart(ComponentState.Starting);
+    }
+
+    private void CompleteStart(ComponentState expected)
+    {
+        if (State == expected)
+        {
+            Transition(ComponentState.Running);
+            if (IsRunning)
+            {
+                OnRunning();
+            }
+        }
     }
 
     public void Stop()
@@ -140,7 +151,10 @@ public abstract class Component : IComponent
             throw;
         }
 
-        Transition(ComponentState.Stopped);
+        if (State == ComponentState.Stopping)
+        {
+            Transition(ComponentState.Stopped);
+        }
     }
 
     public void Resume()
@@ -148,8 +162,7 @@ public abstract class Component : IComponent
         Require("resume", ComponentState.Stopped, ComponentState.Degraded);
         Transition(ComponentState.Resuming);
         InvokeTransitionHook(OnResume);
-        Transition(ComponentState.Running);
-        OnRunning();
+        CompleteStart(ComponentState.Resuming);
     }
 
     public void Reset()
@@ -161,7 +174,10 @@ public abstract class Component : IComponent
             ResetOwnedState();
             OnReset();
         });
-        Transition(ComponentState.Ready);
+        if (State == ComponentState.Resetting)
+        {
+            Transition(ComponentState.Ready);
+        }
     }
 
     public void Dispose()
@@ -213,7 +229,10 @@ public abstract class Component : IComponent
         Require("degrade", ComponentState.Running);
         Transition(ComponentState.Degrading);
         InvokeTransitionHook(OnDegrade);
-        Transition(ComponentState.Degraded);
+        if (State == ComponentState.Degrading)
+        {
+            Transition(ComponentState.Degraded);
+        }
     }
 
     public void Fault()

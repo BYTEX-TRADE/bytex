@@ -273,8 +273,8 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
             Log.LogInformation("Releasing {ClientOrderId} at {Venue}: {Parent} has filled", order.ClientOrderId, Venue, parent);
             Services.MessageBus.Send(
-                Endpoints.OrderCoordinatorExecute,
-                new SubmitOrder(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId, order.OrderScheduleId, list.ClientId, Guid.NewGuid(), ts));
+                Services.MessageBus.IsRegistered(Endpoints.OrderPolicyExecute) ? Endpoints.OrderPolicyExecute : Endpoints.OrderCoordinatorExecute,
+                new SubmitOrder(list.ModuleHostId, list.StrategyId, order, position ?? list.PositionId, order.OrderScheduleId, ClientId, Guid.NewGuid(), ts));
         }
     }
 

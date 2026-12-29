@@ -374,9 +374,8 @@ public sealed class ModuleHost : Component
     {
         foreach (RuntimeModule runtimeModule in AllComponents)
         {
-            // A strategy registered after startup can still be waiting for its first
-            // start. Shutdown must not replace its checkpoint with uninitialized state.
-            if (State == ComponentState.Stopped && runtimeModule is Strategy { State: ComponentState.Ready })
+            // A late registration may still be waiting for its first load and start.
+            if (State == ComponentState.Stopped && runtimeModule.State == ComponentState.Ready)
             {
                 continue;
             }

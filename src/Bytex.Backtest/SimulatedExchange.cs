@@ -1119,7 +1119,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         Quantity remaining = new(quantity.Value - order.FilledQuantity.Value, Math.Max(quantity.Precision, order.FilledQuantity.Precision));
         bool changed = Reserve(order, remaining, price, triggerPrice, converted);
-        Client.RaiseUpdated(order, quantity, price, triggerPrice, ts);
+        Client.RaiseUpdated(order, quantity, price, triggerPrice, ts, converted);
         PublishHolds(changed, ts);
     }
 
