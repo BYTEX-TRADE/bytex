@@ -637,6 +637,14 @@ public static class TearsheetWriter
 
         sb.Append("<svg class=\"chart underwater\" viewBox=\"0 0 ").Append(ChartWidth).Append(' ').Append(UnderwaterHeight)
           .Append("\" preserveAspectRatio=\"none\" role=\"img\"><title>Distance below the running peak, in percent</title>\n");
+        if (points.Count == 1)
+        {
+            sb.Append("<circle cx=\"").Append(ChartWidth / 2).Append("\" cy=\"").Append(UnderwaterHeight - 5)
+              .Append("\" r=\"4\" fill=\"#b43d43\"><title>Drawdown ")
+              .Append(worst.ToString("G29", CultureInfo.InvariantCulture)).Append("%</title></circle>\n</svg>\n");
+            return;
+        }
+
         sb.Append("<polyline class=\"line\" points=\"");
         for (int i = 0; i < points.Count; i++)
         {

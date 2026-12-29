@@ -394,6 +394,7 @@ public sealed class BacktestResult
             Leverages = orders
                 .Select(o => o.MarketKey)
                 .Distinct()
+                .Where(id => engine.Exchanges.TryGetValue(id.Venue, out var venue) && venue.Config.AccountType == AccountType.Margin)
                 .Select(id => (Id: id, Instrument: cache.Instrument(id)))
                 .Where(x => x.Instrument is not null)
                 .Select(x => LeverageReportRow.For(
@@ -717,7 +718,8 @@ public sealed record PositionReportRow(
             }
             if (tag.StartsWith("exit:", StringComparison.OrdinalIgnoreCase) && tag.Length > 5)
             {
-                return tag[5..].Trim().ToLowerInvariant();
+                string reason = tag[5..].Trim();
+                if (reason.Length > 0) { return reason.ToLowerInvariant(); }
             }
         }
 
