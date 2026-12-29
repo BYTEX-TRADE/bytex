@@ -745,9 +745,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                     void Expire()
                     {
                         if (_cache.Order(order.ClientOrderId) is { IsEmulated: true } current && current.ExpireTime == deadline)
-                    {
-                        Process(new OrderExpired(current.ModuleHostId, current.StrategyId, current.MarketKey, current.ClientOrderId,
-                            current.VenueOrderId, current.AccountId, Guid.NewGuid(), e.EventTime, Clock.Timestamp));
+                        {
+                            Process(new OrderExpired(current.ModuleHostId, current.StrategyId, current.MarketKey, current.ClientOrderId,
+                                current.VenueOrderId, current.AccountId, Guid.NewGuid(), e.EventTime, Clock.Timestamp));
                         }
                     }
                 });
@@ -891,7 +891,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     /// </summary>
     private void Release(Order held, Price at, ClientId? clientId)
     {
-        OrderReleased released = new(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, at, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp);
+        OrderReleased released = new(held.ModuleHostId, held.StrategyId, held.MarketKey, held.ClientOrderId, at, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp)
+        { OriginType = held.Type };
         Process(released);
         if (held.Status != OrderStatus.Released)
         {

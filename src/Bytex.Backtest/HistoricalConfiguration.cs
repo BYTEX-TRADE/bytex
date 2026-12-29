@@ -211,7 +211,7 @@ internal static class HistoricalConfiguration
             foreach (string name in names)
             {
                 if (obj[name] is JsonValue value && value.TryGetValue<string>(out string? text) &&
-                    decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal amount))
+                    decimal.TryParse(text, NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out decimal amount))
                 {
                     obj[name] = amount;
                 }

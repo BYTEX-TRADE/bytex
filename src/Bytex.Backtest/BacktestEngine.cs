@@ -422,7 +422,8 @@ public sealed class BacktestEngine : IDisposable
             {
                 PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: true);
             }
-            if (Cache.PositionsOpen().Count != 0 || Cache.OrdersOpen().Count != 0)
+            PaperShutdown.FlattenExternal(_tradingRuntime);
+            if (Cache.PositionsOpen().Count != 0 || _tradingRuntime.OrderPolicy.OrdersForFlatten().Any())
             {
                 throw new InvalidOperationException("Stop and close could not finish with the available prices and liquidity.");
             }

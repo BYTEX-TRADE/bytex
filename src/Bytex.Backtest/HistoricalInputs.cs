@@ -243,11 +243,13 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
             case TradeTick trade when trade.Price.Value > 0 && trade.Size.IsPositive &&
                 Enum.IsDefined(trade.Aggressor) && !string.IsNullOrWhiteSpace(trade.TradeId.Value):
                 return new(time, Kind.Tick, market, rank, Portion: Part.Trade);
-            case OrderBookDepth depth:
+            case OrderBookDepth depth when depth.Bids.All(level => level.Price.Value > 0m) &&
+                                          depth.Asks.All(level => level.Price.Value > 0m):
                 return new(time, Kind.Book, market, rank, depth.Sequence, Part.Depth);
             case OrderBookDelta delta when delta.Action == BookAction.Clear:
                 return new(time, Kind.Book, market, rank, delta.Sequence, Part.Clear);
-            case OrderBookDelta delta when Enum.IsDefined(delta.Action) && Enum.IsDefined(delta.Order.Side):
+            case OrderBookDelta delta when Enum.IsDefined(delta.Action) && Enum.IsDefined(delta.Order.Side) &&
+                (delta.Action == BookAction.Delete || delta.Order.Price.Value > 0m):
                 return new(time, Kind.Book, market, rank, delta.Sequence, Part.Update);
             default:
                 throw new InvalidDataException("Invalid or unsupported historical event.");

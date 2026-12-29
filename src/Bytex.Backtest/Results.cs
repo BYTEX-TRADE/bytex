@@ -103,6 +103,8 @@ public sealed class BacktestResult
     /// came true, and the two are indistinguishable from the numbers alone.
     /// </summary>
     public IReadOnlyList<string> FaultedStrategies { get; init; } = [];
+    internal IReadOnlyList<string> FaultedModules { get; init; } = [];
+    internal IReadOnlyList<string> AllFaults => FaultedModules.Count == 0 ? FaultedStrategies : [.. FaultedStrategies, .. FaultedModules];
 
     public required IReadOnlyList<CurrencyStatistics> Currencies { get; init; }
 
@@ -347,10 +349,13 @@ public sealed class BacktestResult
             TotalOrders = orders.Count,
             TotalPositions = positions.Count,
             FaultedStrategies = engine.TradingRuntime.ModuleHost.Strategies.Where(s => s.IsFaulted).Select(s => s.StrategyId.Value).ToList(),
+            FaultedModules = [.. engine.ModuleHost.RuntimeModules.Where(m => m.IsFaulted).Select(m => $"module {m.RuntimeModuleId}"),
+                .. engine.ModuleHost.OrderSchedules.Where(s => s.IsFaulted).Select(s => $"schedule {s.OrderScheduleId}")],
             Currencies = currencyStats,
             Trades = trades,
             EquityCurves = curves,
-            Orders = orders.Select(o => OrderReportRow.From(o, cache.Instrument(o.MarketKey))).ToList(),
+            Orders = orders.Select(o => OrderReportRow.From(o, cache.Instrument(o.MarketKey),
+                o.OrderScheduleId is not null && o.ExecSpawnId is null ? cache.OrdersForExecSpawn(o.ClientOrderId) : null)).ToList(),
             Fills = engine.Fills.OrderBy(f => f.EventTime).Select(FillReportRow.From).ToList(),
             Positions = positions.Select(p => PositionReportRow.From(p, cache)).ToList(),
             Accounts = accounts.SelectMany(a => a.Events.SelectMany(e => e.Balances.Select(b => new AccountReportRow(a.Id, e.EventTime, b.Currency, b.Total.Amount, b.Locked.Amount, b.Free.Amount)))).OrderBy(r => r.Timestamp).ToList(),
@@ -495,10 +500,16 @@ public sealed class BacktestResult
 
         List<double> returns = new();
         decimal previous = starting;
+        DateOnly? previousDay = null;
         foreach (IGrouping<DateOnly, EquityPoint> day in curve
             .GroupBy(p => DateOnly.FromDateTime(p.Timestamp.ToDateTimeUtc()))
             .OrderBy(g => g.Key))
         {
+            if (previousDay is { } prior)
+            {
+                for (int missing = day.Key.DayNumber - prior.DayNumber - 1; missing > 0; missing--) { returns.Add(0d); }
+            }
+            previousDay = day.Key;
             decimal close = day.Last().Equity;
             if (previous != 0m)
             {
@@ -594,10 +605,10 @@ public sealed class BacktestResult
     {
         StringBuilder sb = new();
         sb.AppendLine(CultureInfo.InvariantCulture, $"Backtest {RunId} ({ModuleHostId})");
-        if (FaultedStrategies.Count > 0)
+        if (AllFaults.Count > 0)
         {
             // First line after the name, because every number under it is the number of a run that stopped.
-            sb.AppendLine(CultureInfo.InvariantCulture, $"  STOPPED:     {string.Join(", ", FaultedStrategies)} faulted; the log says why");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"  STOPPED:     {string.Join(", ", AllFaults)} faulted; the log says why");
         }
 
         sb.AppendLine(CultureInfo.InvariantCulture, $"  Period:      {BacktestStart} -> {BacktestEnd}");
@@ -634,7 +645,9 @@ public sealed record OrderReportRow(
     public Money? ExecutedQuoteNotional { get; init; }
     public Money? QuoteCommission { get; init; }
 
-    internal static OrderReportRow From(Order o, Instrument? instrument)
+    internal static OrderReportRow From(Order o, Instrument? instrument) => From(o, instrument, null);
+
+    internal static OrderReportRow From(Order o, Instrument? instrument, IReadOnlyList<Order>? children)
     {
         OrderReportRow row = From(o);
         if (instrument is null)
@@ -643,17 +656,18 @@ public sealed record OrderReportRow(
         }
 
         decimal? reference = o.InitEvent.SizingReferencePrice;
-        Money? estimate = reference is > 0m
+        Money? estimate = o.IsQuoteQuantity ? new Money(o.InitEvent.Quantity.Value, instrument.QuoteCurrency) : reference is > 0m
             ? instrument.NotionalValue(o.InitEvent.Quantity, new Price(reference.Value, Core.Model.Primitives.Price.MaxPrecision), useQuoteForInverse: true)
             : null;
-        decimal executed = o.Events.OfType<OrderFilled>().Sum(f =>
+        IEnumerable<Order> executions = children is { Count: > 0 } ? children : [o];
+        decimal executed = executions.SelectMany(order => order.Events.OfType<OrderFilled>()).Sum(f =>
             instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
         Currency quote = instrument.QuoteCurrency;
         return row with
         {
             EstimatedQuoteNotional = estimate,
             ExecutedQuoteNotional = new Money(executed, quote),
-            QuoteCommission = o.Commissions.GetValueOrDefault(quote, Money.Zero(quote)),
+            QuoteCommission = new Money(executions.Sum(order => order.Commissions.GetValueOrDefault(quote, Money.Zero(quote)).Amount), quote),
         };
     }
 
@@ -707,12 +721,13 @@ public sealed record PositionReportRow(
             }
         }
 
-        return order.Type switch
+        OrderType kind = order.Events.OfType<OrderReleased>().LastOrDefault()?.OriginType ?? order.Type;
+        return kind switch
         {
             OrderType.StopMarket or OrderType.StopLimit => "stop",
             OrderType.Limit or OrderType.LimitIfTouched => "limit",
             OrderType.Market => "market",
-            _ => order.Type.ToString().ToLowerInvariant(),
+            _ => kind.ToString().ToLowerInvariant(),
         };
     }
 }
@@ -859,6 +874,15 @@ public sealed record LiquidationReportRow(UnixNanos Timestamp, MarketKey MarketK
 /// </summary>
 public static class ReportWriter
 {
+    internal static void ValidateOutputName(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name is "." or ".." || name.IndexOfAny(['/', '\\', ':']) >= 0 ||
+            name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Path.IsPathRooted(name) ||
+            (OperatingSystem.IsWindows() && (name.EndsWith('.') || name.EndsWith(' '))))
+        { throw new ArgumentException("A report name must be a single filename.", nameof(name)); }
+    }
+
     public static string ToCsv<T>(IEnumerable<T> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -911,6 +935,7 @@ public static class ReportWriter
             // so anywhere a program could read: the numbers were simply those of however much of the run happened
             // before it stopped trading. Found by the test that every field of a result reaches the file.
             result.FaultedStrategies,
+            result.FaultedModules,
             Currencies = result.Currencies.Select(c => new
             {
                 Currency = c.Currency.Code,
@@ -979,7 +1004,7 @@ public static class ReportWriter
     public static void WriteBatch(BacktestBatch batch, string directory, string name = "batch")
     {
         ArgumentNullException.ThrowIfNull(batch);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ValidateOutputName(name);
         Directory.CreateDirectory(directory);
         IReadOnlyList<Currency> currencies = [.. batch.Runs
             .Where(r => r.Result is not null)
