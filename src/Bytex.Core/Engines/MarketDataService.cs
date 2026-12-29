@@ -280,11 +280,31 @@ public sealed class MarketDataService : Component, IDataClientSink
             Log.LogDebug("Subscribe {Topic}", key);
         }
 
-        switch (command)
+        try
         {
-            case SubscribeBars bars when bars.CandleSeries.IsComputed:
+            if (command is SubscribeBars bars && bars.CandleSeries.IsComputed)
+            {
                 StartAggregator(bars);
                 return;
+            }
+            if (command is SubscribeOrderBookSnapshots snapshots)
+            {
+                StartSnapshotTimer(snapshots);
+                HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth,
+                    snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
+                return;
+            }
+        }
+        catch
+        {
+            _subscriptions.Remove(key);
+            _subscriptionCounts.Remove(key);
+            if (command is SubscribeOrderBookSnapshots failed) { StopSnapshotTimer(failed.MarketKey); }
+            throw;
+        }
+
+        switch (command)
+        {
             case SubscribeOrderBookDeltas deltas:
                 _bookTypes[deltas.MarketKey] = deltas.BookType;
                 if (_cache.OrderBook(deltas.MarketKey)?.BookType != deltas.BookType)
@@ -292,11 +312,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                     _cache.AddOrderBook(new OrderBook(deltas.MarketKey, deltas.BookType));
                 }
                 break;
-            case SubscribeOrderBookSnapshots snapshots:
-                StartSnapshotTimer(snapshots);
-                // Snapshots are produced locally from deltas; ensure a delta feed exists.
-                HandleSubscribe(new SubscribeOrderBookDeltas(snapshots.MarketKey, snapshots.BookType, snapshots.Depth, snapshots.ClientId, Guid.NewGuid(), snapshots.CreatedTime));
-                return;
+
         }
 
         IDataClient? client = ClientFor(command.ClientId, command.Venue);
@@ -306,7 +322,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"subscribe {key}");
+        Dispatch(() => client.SubscribeAsync(command, CancellationToken.None), $"subscribe {key}");
     }
 
     private void HandleUnsubscribe(UnsubscribeCommand command)
@@ -351,7 +367,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return;
         }
 
-        Dispatch(client.UnsubscribeAsync(command, CancellationToken.None), $"unsubscribe {key}");
+        Dispatch(() => client.UnsubscribeAsync(command, CancellationToken.None), $"unsubscribe {key}");
     }
 
     private void HandleRequest(RequestCommand request)
@@ -377,6 +393,14 @@ public sealed class MarketDataService : Component, IDataClientSink
 
         Dispatch(task, $"request {request.GetType().Name}",
             error => OnResponse(new DataResponse(request.CommandId, client.ClientId, request.Venue, typeof(IData), [], Clock.Timestamp, request.Requester, error)));
+    }
+
+    private void Dispatch(Func<Task> operation, string description)
+    {
+        Task task;
+        try { task = operation(); }
+        catch (Exception error) { task = Task.FromException(error); }
+        Dispatch(task, description);
     }
 
     private void Dispatch(Task task, string description, Action<string>? onFailure = null)
@@ -434,8 +458,6 @@ public sealed class MarketDataService : Component, IDataClientSink
             _ => throw new NotSupportedException($"Aggregation {candleSeries.Spec.Aggregation} is not supported."),
         };
 
-        _aggregators[candleSeries] = aggregator;
-        _activeAggregators = _aggregators.Values.ToArray();
         if (aggregator is TimeBarAggregator time)
         {
             time.Start();
@@ -448,7 +470,10 @@ public sealed class MarketDataService : Component, IDataClientSink
             PriceType.Mark => new SubscribeMarkPrices(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
             _ => new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
         };
-        HandleSubscribe(source);
+        try { HandleSubscribe(source); }
+        catch { aggregator.Stop(); throw; }
+        _aggregators[candleSeries] = aggregator;
+        _activeAggregators = _aggregators.Values.ToArray();
     }
 
     private void StopAggregator(CandleSeries candleSeries, ClientId? clientId)
@@ -470,7 +495,6 @@ public sealed class MarketDataService : Component, IDataClientSink
     private void StartSnapshotTimer(SubscribeOrderBookSnapshots command)
     {
         string name = $"book-snapshot-{command.MarketKey}";
-        _snapshotTimers[command.MarketKey] = name;
         MarketKey marketKey = command.MarketKey;
         Clock.SetTimer(name, command.Interval, null, null, _ =>
         {
@@ -480,6 +504,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 _bus.Publish(Topics.BookSnapshots(marketKey), book);
             }
         });
+        _snapshotTimers[command.MarketKey] = name;
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)
@@ -557,11 +582,13 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case OrderBookDelta delta:
+                if (!ValidateSequence(Topics.BookDeltas(delta.MarketKey), delta.EventTime)) { return; }
                 ApplyDelta(delta);
                 _bus.Publish(Topics.BookDeltas(delta.MarketKey), new OrderBookDeltas(delta.MarketKey, [delta], delta.Flags, delta.Sequence, delta.EventTime, delta.CreatedTime));
                 break;
 
             case OrderBookDeltas deltas:
+                if (!ValidateSequence(Topics.BookDeltas(deltas.MarketKey), deltas.EventTime)) { return; }
                 OrderBook updated = _cache.GetOrCreateOrderBook(deltas.MarketKey, _bookTypes.GetValueOrDefault(deltas.MarketKey, BookType.L2));
                 updated.Apply(deltas);
                 _cache.OwnOrders.Observe(updated);
@@ -571,6 +598,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             case OrderBookDepth depth:
                 {
+                    if (!ValidateSequence(Topics.BookSnapshots(depth.MarketKey), depth.EventTime)) { return; }
                     OrderBook book = _cache.GetOrCreateOrderBook(depth.MarketKey, _bookTypes.GetValueOrDefault(depth.MarketKey, BookType.L2));
                     book.Apply(depth);
                     _cache.OwnOrders.Observe(book);
@@ -579,6 +607,7 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
             case InstrumentStatus status:
+                if (!ValidateSequence(Topics.Status(status.MarketKey), status.EventTime)) { return; }
                 _bus.Publish(Topics.Status(status.MarketKey), status);
                 break;
 
@@ -644,6 +673,10 @@ public sealed class MarketDataService : Component, IDataClientSink
     {
         ArgumentNullException.ThrowIfNull(instrument);
         _cache.AddInstrument(instrument);
+        foreach (BarAggregator aggregator in _activeAggregators)
+        {
+            if (aggregator.CandleSeries.MarketKey == instrument.Id) { aggregator.UpdateInstrument(instrument); }
+        }
         _bus.Publish(Topics.Instrument(instrument.Id), instrument);
     }
 
@@ -752,7 +785,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             if (ReferenceEquals(ClientFor(command.ClientId, command.Venue), client))
             {
-                Dispatch(client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
+                Dispatch(() => client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
             }
         }
     }
