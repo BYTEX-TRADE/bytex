@@ -36,9 +36,11 @@ public sealed partial class BinanceRecordedTests
         try
         {
             request = http.GetSignedAsync("/api/v3/account");
-            await Task.Delay(100);
+            // Move the venue clock past the signing window while dispatch is blocked.
+            var clock = OfflineVenue.Read<VenueClock>(http, "_clock");
+            await clock.MeasureAsync(_ => Task.FromResult(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000L), default);
             Assert.Null(signed);
-            released = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            released = clock.NowMs();
         }
         finally { gate.Release(); }
 
@@ -376,7 +378,8 @@ public sealed partial class BinanceRecordedTests
         var stopping = rig.Client.DisconnectAsync(default);
         release.Set();
         await stopping.WaitAsync(Wait.Timeout);
-        await Task.Delay(250);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => rig.Server.NextSessionAsync(TimeSpan.FromMilliseconds(500)));
         Assert.Single(rig.Server.RequestsTo(path), r => r.Method == "POST");
         Assert.False(rig.Client.IsConnected);
     }
