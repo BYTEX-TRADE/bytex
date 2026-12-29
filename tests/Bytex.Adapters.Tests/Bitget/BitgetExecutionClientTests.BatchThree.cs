@@ -38,7 +38,7 @@ public sealed partial class BitgetExecutionClientTests
         Assert.True(order.IsClosed);
         using var replay = JsonDocument.Parse(OrderUpdate(order.ClientOrderId.Value, "1", status));
         push(replay.RootElement.GetProperty("data")[0]);
-        Assert.Single(rig.Sink.AllOrderEvents.Where(e => e is OrderCanceled or OrderRejected));
+        Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCanceled or OrderRejected);
     }
 
     [Theory]

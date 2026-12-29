@@ -18,53 +18,74 @@ public sealed class BatchThreeSubscriptions
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue4689_BatchThree_OkxRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new OkxDataClient(new("OKX"), new(), s.Services),
+    public async Task Issue4689_BatchThree_OkxRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new OkxDataClient(new("OKX"), new(), s.Services),
             "_businessTopics", "OKX/BTC-USDT", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue4928_BatchThree_BybitRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new BybitDataClient(new("BYBIT"), new(), s.Services),
+    public async Task Issue4928_BatchThree_BybitRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new BybitDataClient(new("BYBIT"), new(), s.Services),
             "_topics", "BYBIT/BTCUSDT", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue4930_BatchThree_BinanceRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new BinanceDataClient(new("BINANCE"), new(), s.Services),
+    public async Task Issue4930_BatchThree_BinanceRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new BinanceDataClient(new("BINANCE"), new(), s.Services),
             "_streams", "BINANCE/BTCUSDT", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue4932_BatchThree_HyperliquidRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new HyperliquidDataClient(new("HYPERLIQUID"), new(), s.Services),
+    public async Task Issue4932_BatchThree_HyperliquidRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new HyperliquidDataClient(new("HYPERLIQUID"), new(), s.Services),
             "_subscriptions", "HYPERLIQUID/BTC-PERP", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue5041_BatchThree_BitgetRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new BitgetDataClient(new("BITGET"), new(), s.Services),
+    public async Task Issue5041_BatchThree_BitgetRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new BitgetDataClient(new("BITGET"), new(), s.Services),
             "_subscriptions", "BITGET/BTCUSDT", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue5077_BatchThree_GateRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new GateDataClient(new("GATE"), new(), s.Services),
+    public async Task Issue5077_BatchThree_GateRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new GateDataClient(new("GATE"), new(), s.Services),
             "_subscriptions", "GATE/BTC_USDT", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task Issue5077_BatchThree_GateFuturesRejectsUnknownIntervalsAndKeepsWorking(bool subscribe) =>
-        Exercise(s => new GateFuturesDataClient(new("GATEFUTURES"), new() { ProductType = GateProductType.Futures }, s.Services),
+    public async Task Issue5077_BatchThree_GateFuturesRejectsUnknownIntervalsAndKeepsWorking(bool subscribe)
+    {
+        int failures = await Exercise(s => new GateFuturesDataClient(new("GATEFUTURES"), new() { ProductType = GateProductType.Futures }, s.Services),
             "_subscriptions", "GATE/BTC_USDT-PERP", subscribe);
+        Assert.Equal(subscribe ? 1 : 0, failures);
+    }
 
-    private static async Task Exercise(Func<TestTradingRuntime, IDataClient> create, string field, string market, bool subscribe)
+    private static async Task<int> Exercise(Func<TestTradingRuntime, IDataClient> create, string field, string market, bool subscribe)
     {
         using TestTradingRuntime runtime = new();
         IDataClient client = create(runtime);
@@ -99,7 +120,7 @@ public sealed class BatchThreeSubscriptions
             Assert.Equal(held, Assert.Single(topics));
             await Remove(good);
             Assert.Empty(topics);
-            Assert.Equal(subscribe ? 1 : 0, sink.SubscriptionFailures.Count);
+            return sink.SubscriptionFailures.Count;
         }
         finally
         {
