@@ -234,6 +234,120 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI (Chande &amp; Kroll): applies the stochastic oscillator formula to Wilder's RSI
+/// over a lookback window, followed by SMA smoothing for %K and %D.
+/// </summary>
+public sealed class StochasticRsi : Indicator
+{
+    /// <summary>The RSI period this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The stochastic lookback over RSI values this indicator is conventionally used with.</summary>
+    public const int DefaultStochPeriod = 14;
+
+    /// <summary>The %K smoothing period this indicator is conventionally used with.</summary>
+    public const int DefaultKPeriod = 3;
+
+    /// <summary>The %D smoothing period this indicator is conventionally used with.</summary>
+    public const int DefaultDPeriod = 3;
+
+    /// <summary>Raw StochRSI when the RSI window is flat: the current RSI is neither at a high nor at a low, so it reads as the midpoint.</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiWindow;
+    private readonly SimpleMovingAverage _k;
+    private readonly SimpleMovingAverage _d;
+
+    public StochasticRsi(
+        int rsiPeriod = DefaultRsiPeriod,
+        int stochPeriod = DefaultStochPeriod,
+        int kPeriod = DefaultKPeriod,
+        int dPeriod = DefaultDPeriod,
+        PriceType priceType = PriceType.Last)
+        : base(FormattableString.Invariant($"STOCHRSI({rsiPeriod},{stochPeriod},{kPeriod},{dPeriod})"), priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stochPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(kPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(dPeriod, 1);
+        RsiPeriod = rsiPeriod;
+        StochPeriod = stochPeriod;
+        KPeriod = kPeriod;
+        DPeriod = dPeriod;
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _rsiWindow = new RollingWindow(stochPeriod);
+        _k = new SimpleMovingAverage(kPeriod);
+        _d = new SimpleMovingAverage(dPeriod);
+    }
+
+    public int RsiPeriod { get; }
+
+    public int StochPeriod { get; }
+
+    public int KPeriod { get; }
+
+    public int DPeriod { get; }
+
+    /// <summary>Unsmoothed Stochastic RSI in the range 0–100.</summary>
+    public decimal RawValue { get; private set; }
+
+    /// <summary>Smoothed %K line in the range 0–100.</summary>
+    public decimal ValueK { get; private set; }
+
+    /// <summary>Smoothed %D signal line in the range 0–100.</summary>
+    public decimal ValueD { get; private set; }
+
+    /// <summary>Primary value (%K) in the range 0–100.</summary>
+    public decimal Value => ValueK;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _rsiWindow.Add(_rsi.Value);
+        if (!_rsiWindow.IsFull)
+        {
+            return;
+        }
+
+        decimal highest = _rsiWindow.Max();
+        decimal lowest = _rsiWindow.Min();
+        decimal range = highest - lowest;
+        RawValue = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+
+        _k.UpdateRaw(RawValue);
+        ValueK = _k.Value;
+
+        if (_k.IsInitialized)
+        {
+            _d.UpdateRaw(ValueK);
+            ValueD = _d.Value;
+        }
+
+        IsInitialized = _d.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiWindow.Clear();
+        _k.Reset();
+        _d.Reset();
+        RawValue = 0m;
+        ValueK = 0m;
+        ValueD = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator
