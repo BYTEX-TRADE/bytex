@@ -1081,8 +1081,9 @@ internal static class KeyCommands
     /// </summary>
     private static string? OkxCode(string code) => code switch
     {
-        // Measured: a request with no key header at all, and one with a key the venue does not have.
-        "50103" or "50111" => "bad_key",
+        // Measured: a request with no key header at all, one with a key that is not shaped like the venue's own, and
+        // one with a well-formed key the venue does not have, which is what a deleted key looks like.
+        "50103" or "50111" or "50119" => "bad_key",
 
         "50113" => "bad_signature",
         "50104" or "50105" => "bad_key",

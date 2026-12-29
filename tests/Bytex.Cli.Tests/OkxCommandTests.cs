@@ -287,6 +287,19 @@ public sealed class OkxCommandTests
     }
 
     [Fact]
+    public async Task A_well_formed_key_that_does_not_exist_is_reported_as_a_bad_key()
+    {
+        // Measured against the live venue with a made-up key in the venue's own UUID format: HTTP 401 and code 50119.
+        (CliResult cli, JsonElement json, _) = await VerifyAsync(
+            _ => StubResponse.Error(401, """{"msg":"API key doesn't exist","code":"50119"}"""));
+
+        Assert.Equal(1, cli.ExitCode);
+        Assert.Equal("bad_key", json.GetProperty("failure").GetProperty("code").GetString());
+        Assert.Equal("50119", json.GetProperty("failure").GetProperty("venueCode").GetString());
+        Assert.False(Fact(json, "keyAccepted"));
+    }
+
+    [Fact]
     public async Task A_live_key_used_against_the_demo_account_is_its_own_answer()
     {
         // Neither the key nor the account is wrong here - the key is in the wrong environment - so it gets a word of

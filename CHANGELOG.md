@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `bytex verify-keys` reports OKX 50119, a key that does not exist, as `bad_key` instead of `venue_error`.
+
 ## [1.0.1]
 
 ### Engine and SDK
