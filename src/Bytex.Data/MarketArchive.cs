@@ -656,6 +656,17 @@ public sealed class MarketArchive
         finally { reader.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 
+    private static long CheckDeltaRows(Stream stream, string file)
+    {
+        var rows = ParquetSerializer.DeserializeAsync<StoredDeltaRow>(stream).GetAwaiter().GetResult();
+        long count = 0;
+        foreach (var row in rows.Data)
+        {
+            row.Validate(file, ++count);
+        }
+        return count;
+    }
+
     // ----- Maintenance -----
 
     /// <summary>
@@ -717,7 +728,8 @@ public sealed class MarketArchive
                     try
                     {
                         using Stream stream = _journal.OpenVerifiedAsync(segment, CancellationToken.None).GetAwaiter().GetResult();
-                        if (RowsIn(stream) != segment.Rows)
+                        long count = kind == DeltasDir ? CheckDeltaRows(stream, name) : RowsIn(stream);
+                        if (count != segment.Rows)
                         {
                             problems.Add(new CatalogProblem(label, key, name, "Segment row count differs from its manifest."));
                         }
@@ -812,8 +824,10 @@ public sealed class MarketArchive
 
             await using Stream stream = await _journal.OpenVerifiedAsync(segment, ct).ConfigureAwait(false);
             DeserializationResult<TRow> rows = await ParquetSerializer.DeserializeAsync<TRow>(stream, cancellationToken: ct).ConfigureAwait(false);
+            long rowNumber = 0;
             foreach (TRow row in rows.Data)
             {
+                if (row is StoredDeltaRow delta) { delta.Validate(file, ++rowNumber); }
                 // A re-download repeats an earlier write. Repeated rows inside
                 // one publication, including across chunk boundaries, are real.
                 string identity = System.Text.Json.JsonSerializer.Serialize(row);
@@ -1032,6 +1046,8 @@ public sealed class MarketArchive
         internal static StoredDeltaRow From(OrderBookDelta d) => new() { _row = DeltaRow.From(d) };
 
         internal OrderBookDelta ToDelta(MarketKey id) => _row.ToDelta(id);
+
+        internal void Validate(string file, long rowNumber) => _row.Validate(file, rowNumber);
     }
 
     public sealed class DeltaRow
@@ -1078,15 +1094,24 @@ public sealed class MarketArchive
             SizePrecision = d.Order.Size.Precision,
         };
 
-        public OrderBookDelta ToDelta(MarketKey id)
+        internal void Validate(string source, long rowNumber)
         {
             if (!Enum.IsDefined((BookAction)Action)
-                || (!Enum.IsDefined((OrderSide)Side) && !(Action == (int)BookAction.Clear && Side == 0))
-                || UnsignedHighBits != ((OrderId < 0 ? 1 : 0) | (Sequence < 0 ? 2 : 0)))
+                || (!Enum.IsDefined((OrderSide)Side) && !(Action == (int)BookAction.Clear && Side == 0)))
             {
-                throw new InvalidDataException($"Invalid book delta action, side, order ID or sequence for {id}.");
+                throw new InvalidDataException($"Invalid book delta action {Action} or side {Side} in {Location()}.");
+            }
+            if (UnsignedHighBits != ((OrderId < 0 ? 1 : 0) | (Sequence < 0 ? 2 : 0)))
+            {
+                throw new InvalidDataException($"Missing or inconsistent unsigned marker for book delta order ID or sequence in {Location()}. Check the original identifiers before importing.");
             }
 
+            string Location() => rowNumber > 0 ? $"{source}, row {rowNumber}" : source;
+        }
+
+        public OrderBookDelta ToDelta(MarketKey id)
+        {
+            Validate(id.Value, 0);
             ulong orderId = unchecked((ulong)OrderId);
             ulong sequence = unchecked((ulong)Sequence);
             return new OrderBookDelta(id, (BookAction)Action, new BookOrder((OrderSide)Side,

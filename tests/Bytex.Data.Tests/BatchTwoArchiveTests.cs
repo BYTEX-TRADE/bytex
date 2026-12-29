@@ -286,7 +286,18 @@ public sealed class BatchTwoArchiveTests
         var segment = await journal.StageAsync(prefix, 30, 30, 1, 0,
             stream => ParquetSerializer.SerializeAsync(new[] { old }, stream), default);
         await journal.PublishAsync(prefix, [segment], [], default);
-        await Assert.ThrowsAsync<InvalidDataException>(() => new MarketArchive(unmarked).OrderBookDeltasAsync(Sample.Btc));
+        var damaged = new MarketArchive(unmarked);
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => damaged.OrderBookDeltasAsync(Sample.Btc));
+        Assert.Contains("unsigned marker", error.Message, StringComparison.Ordinal);
+
+        await damaged.WriteOrderBookDeltasAsync([delta]);
+        var before = damaged.Segments("book_deltas", Sample.Btc.Value);
+        Assert.Equal(2, before.Count);
+        var problem = Assert.Single(damaged.Check());
+        Assert.EndsWith(problem.File, segment.ObjectKey, StringComparison.Ordinal);
+        Assert.Contains("row 1", problem.Detail, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<InvalidDataException>(() => damaged.ConsolidateAsync("book_deltas", Sample.Btc.Value));
+        Assert.Equal(before.Select(s => s.ObjectKey), damaged.Segments("book_deltas", Sample.Btc.Value).Select(s => s.ObjectKey));
     }
 
     [Fact]
