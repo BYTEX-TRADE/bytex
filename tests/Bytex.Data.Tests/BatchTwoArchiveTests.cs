@@ -263,6 +263,33 @@ public sealed class BatchTwoArchiveTests
     }
 
     [Fact]
+    public async Task Book_identifiers_require_provenance_for_the_sign_bit()
+    {
+        IObjectStore storage = new MemoryObjectStore();
+        MarketArchive archive = new(storage);
+        var order = new BookOrder(OrderSide.Buy, new Price(1m, 0), new Quantity(1m, 0), ulong.MaxValue);
+        var delta = new OrderBookDelta(Sample.Btc, BookAction.Add, order, 0, 1UL << 63, Sample.At(3), Sample.At(3));
+        await archive.WriteOrderBookDeltasAsync([delta]);
+        Assert.Equal(delta, Assert.Single(await archive.OrderBookDeltasAsync(Sample.Btc)));
+
+        var signed = MarketArchive.DeltaRow.From(delta);
+        Assert.Equal(-1L, signed.OrderId);
+        Assert.Equal(long.MinValue, signed.Sequence);
+        var old = new EarlierDelta
+        {
+            EventTime = 20, CreatedTime = 30, Action = signed.Action, Side = signed.Side,
+            Price = 1, Size = 1, OrderId = signed.OrderId, Sequence = signed.Sequence,
+        };
+        IObjectStore unmarked = new MemoryObjectStore();
+        string prefix = "book_deltas/" + ObjectKeyCodec.Encode(Sample.Btc.Value);
+        ArchiveJournal journal = new(unmarked);
+        var segment = await journal.StageAsync(prefix, 30, 30, 1, 0,
+            stream => ParquetSerializer.SerializeAsync(new[] { old }, stream), default);
+        await journal.PublishAsync(prefix, [segment], [], default);
+        await Assert.ThrowsAsync<InvalidDataException>(() => new MarketArchive(unmarked).OrderBookDeltasAsync(Sample.Btc));
+    }
+
+    [Fact]
     public async Task Ordered_tie_bursts_can_be_consumed_before_opening_later_segments()
     {
         IObjectStore storage = new MemoryObjectStore();

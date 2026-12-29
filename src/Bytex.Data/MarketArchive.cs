@@ -150,7 +150,7 @@ public sealed class MarketArchive
         WriteGroupedAsync(bars, b => b.CandleSeries.ToString(), b => b.CreatedTime, BarsDir, BarRow.From, ct);
 
     public Task WriteOrderBookDeltasAsync(IEnumerable<OrderBookDelta> deltas, CancellationToken ct = default) =>
-        WriteGroupedAsync(deltas, d => d.MarketKey.Value, d => d.CreatedTime, DeltasDir, DeltaRow.From, ct);
+        WriteGroupedAsync(deltas, d => d.MarketKey.Value, d => d.CreatedTime, DeltasDir, StoredDeltaRow.From, ct);
 
     public Task WriteFundingRatesAsync(IEnumerable<FundingRateUpdate> rates, CancellationToken ct = default) =>
         WriteGroupedAsync(rates, r => r.MarketKey.Value, r => r.CreatedTime, FundingDir, FundingRow.From, ct);
@@ -280,7 +280,7 @@ public sealed class MarketArchive
         ReadAsync<BarRow, Bar>(BarsDir, candleSeries.ToString(), start, end, r => r.ToBar(candleSeries), b => b.CreatedTime, ct);
 
     public Task<IReadOnlyList<OrderBookDelta>> OrderBookDeltasAsync(MarketKey marketKey, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
-        ReadAsync<DeltaRow, OrderBookDelta>(DeltasDir, marketKey.Value, start, end, r => r.ToDelta(marketKey), d => d.CreatedTime, ct);
+        ReadAsync<StoredDeltaRow, OrderBookDelta>(DeltasDir, marketKey.Value, start, end, r => r.ToDelta(marketKey), d => d.CreatedTime, ct);
 
     public Task<IReadOnlyList<FundingRateUpdate>> FundingRatesAsync(MarketKey marketKey, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
         ReadAsync<FundingRow, FundingRateUpdate>(FundingDir, marketKey.Value, start, end, r => r.ToUpdate(marketKey), f => f.CreatedTime, ct);
@@ -313,7 +313,7 @@ public sealed class MarketArchive
 
     /// <inheritdoc cref="StreamQuoteTicksAsync"/>
     public IAsyncEnumerable<OrderBookDelta> StreamOrderBookDeltasAsync(MarketKey marketKey, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
-        StreamAsync<DeltaRow, OrderBookDelta>(DeltasDir, marketKey.Value, start, end, r => r.ToDelta(marketKey), d => d.CreatedTime, ct);
+        StreamAsync<StoredDeltaRow, OrderBookDelta>(DeltasDir, marketKey.Value, start, end, r => r.ToDelta(marketKey), d => d.CreatedTime, ct);
 
     /// <inheritdoc cref="StreamQuoteTicksAsync"/>
     public IAsyncEnumerable<FundingRateUpdate> StreamFundingRatesAsync(MarketKey marketKey, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
@@ -445,7 +445,7 @@ public sealed class MarketArchive
             BarsDir => Read<BarRow>(r => r.ToBar(series!.Value)),
             TradesDir => Read<TradeRow>(r => r.ToTick(marketKey)),
             QuotesDir => Read<QuoteRow>(r => r.ToTick(marketKey)),
-            DeltasDir => Read<DeltaRow>(r => r.ToDelta(marketKey)),
+            DeltasDir => Read<StoredDeltaRow>(r => r.ToDelta(marketKey)),
             DepthDir => Read<DepthRow>(r => r.ToDepth(marketKey)),
             FundingDir => Read<FundingRow>(r => r.ToUpdate(marketKey)),
             _ => throw new ArgumentException("Unsupported historical stream.", nameof(kind)),
@@ -779,7 +779,7 @@ public sealed class MarketArchive
         "quotes" => RewriteAsync<QuoteRow>(prefix, existing, r => r.CreatedTime, ct),
         "trades" => RewriteAsync<TradeRow>(prefix, existing, r => r.CreatedTime, ct),
         "bars" => RewriteAsync<BarRow>(prefix, existing, r => r.CreatedTime, ct),
-        "book_deltas" => RewriteAsync<DeltaRow>(prefix, existing, r => r.CreatedTime, ct),
+        "book_deltas" => RewriteAsync<StoredDeltaRow>(prefix, existing, r => r.CreatedTime, ct),
         "book_depth" => RewriteAsync<DepthRow>(prefix, existing, r => r.CreatedTime, ct),
         "funding" => RewriteAsync<FundingRow>(prefix, existing, r => r.CreatedTime, ct),
         _ => throw new ArgumentException($"'{label}' is not a kind this catalog holds.", nameof(label)),
@@ -1010,6 +1010,30 @@ public sealed class MarketArchive
             new(marketKey, Rate, NextFundingTime == 0L ? null : new UnixNanos(NextFundingTime), new UnixNanos(EventTime), new UnixNanos(CreatedTime));
     }
 
+    // Store provenance for unsigned values in an optional Parquet column. Keep the
+    // original signed columns intact so older readers still see all 64 bits.
+    internal sealed class StoredDeltaRow
+    {
+        private DeltaRow _row = new();
+
+        public long EventTime { get => _row.EventTime; set => _row.EventTime = value; }
+        public long CreatedTime { get => _row.CreatedTime; set => _row.CreatedTime = value; }
+        public int Action { get => _row.Action; set => _row.Action = value; }
+        public int Side { get => _row.Side; set => _row.Side = value; }
+        public decimal Price { get => _row.Price; set => _row.Price = value; }
+        public decimal Size { get => _row.Size; set => _row.Size = value; }
+        public long OrderId { get => _row.OrderId; set => _row.OrderId = value; }
+        public byte Flags { get => _row.Flags; set => _row.Flags = value; }
+        public long Sequence { get => _row.Sequence; set => _row.Sequence = value; }
+        public byte UnsignedHighBits { get => _row.UnsignedHighBits; set => _row.UnsignedHighBits = value; }
+        public byte PricePrecision { get => _row.PricePrecision; set => _row.PricePrecision = value; }
+        public byte SizePrecision { get => _row.SizePrecision; set => _row.SizePrecision = value; }
+
+        internal static StoredDeltaRow From(OrderBookDelta d) => new() { _row = DeltaRow.From(d) };
+
+        internal OrderBookDelta ToDelta(MarketKey id) => _row.ToDelta(id);
+    }
+
     public sealed class DeltaRow
     {
         public long EventTime { get; set; }
@@ -1032,7 +1056,7 @@ public sealed class MarketArchive
 
         // Legacy rows without this field use the nonnegative signed range.
         // Bit 0 carries the order ID's high bit and bit 1 the sequence's.
-        public byte UnsignedHighBits { get; set; }
+        internal byte UnsignedHighBits { get; set; }
 
         public byte PricePrecision { get; set; }
 
@@ -1046,9 +1070,9 @@ public sealed class MarketArchive
             Side = (int)d.Order.Side,
             Price = d.Order.Price.Value,
             Size = d.Order.Size.Value,
-            OrderId = (long)(d.Order.OrderId & long.MaxValue),
+            OrderId = unchecked((long)d.Order.OrderId),
             Flags = (byte)d.Flags,
-            Sequence = (long)(d.Sequence & long.MaxValue),
+            Sequence = unchecked((long)d.Sequence),
             UnsignedHighBits = (byte)((d.Order.OrderId >> 63) | ((d.Sequence >> 63) << 1)),
             PricePrecision = d.Order.Price.Precision,
             SizePrecision = d.Order.Size.Precision,
@@ -1058,13 +1082,13 @@ public sealed class MarketArchive
         {
             if (!Enum.IsDefined((BookAction)Action)
                 || (!Enum.IsDefined((OrderSide)Side) && !(Action == (int)BookAction.Clear && Side == 0))
-                || OrderId < 0 || Sequence < 0 || UnsignedHighBits > 3)
+                || UnsignedHighBits != ((OrderId < 0 ? 1 : 0) | (Sequence < 0 ? 2 : 0)))
             {
                 throw new InvalidDataException($"Invalid book delta action, side, order ID or sequence for {id}.");
             }
 
-            ulong orderId = (ulong)OrderId | ((ulong)(UnsignedHighBits & 1) << 63);
-            ulong sequence = (ulong)Sequence | ((ulong)(UnsignedHighBits >> 1) << 63);
+            ulong orderId = unchecked((ulong)OrderId);
+            ulong sequence = unchecked((ulong)Sequence);
             return new OrderBookDelta(id, (BookAction)Action, new BookOrder((OrderSide)Side,
                 new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), orderId),
                 (RecordFlags)Flags, sequence, new UnixNanos(EventTime), new UnixNanos(CreatedTime));

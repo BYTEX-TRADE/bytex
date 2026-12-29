@@ -135,8 +135,8 @@ public static class LegacyArchiveMigration
                             r => MarketArchive.BarRow.From(r.ToBar(series)), commitId, input.Hash, ct).ConfigureAwait(false);
                         break;
                     case "book_deltas":
-                        await ImportAsync<MarketArchive.DeltaRow>(journal, prefix, rows, r => r.CreatedTime,
-                            r => MarketArchive.DeltaRow.From(r.ToDelta(market)), commitId, input.Hash, ct).ConfigureAwait(false);
+                        await ImportAsync<MarketArchive.StoredDeltaRow>(journal, prefix, rows, r => r.CreatedTime,
+                            r => MarketArchive.StoredDeltaRow.From(r.ToDelta(market)), commitId, input.Hash, ct).ConfigureAwait(false);
                         break;
                     case "book_depth":
                         await ImportAsync<MarketArchive.DepthRow>(journal, prefix, rows, r => r.CreatedTime,
@@ -230,9 +230,9 @@ public static class LegacyArchiveMigration
         foreach (JsonObject item in source)
         {
             ct.ThrowIfCancellationRequested();
-            if (typeof(TRow) == typeof(MarketArchive.DeltaRow))
+            if (typeof(TRow) == typeof(MarketArchive.StoredDeltaRow))
             {
-                item.TryAdd(nameof(MarketArchive.DeltaRow.UnsignedHighBits), 0);
+                item.TryAdd(nameof(MarketArchive.StoredDeltaRow.UnsignedHighBits), 0);
             }
             foreach (string field in fields)
             {
