@@ -1,0 +1,153 @@
+{
+  "schemaVersion": "2.0",
+  "id": "squeeze-regime-breakout",
+  "name": "Volatility squeeze breakout with linear regression and risk guard",
+  "description": "Three-phase volatility compression-to-expansion strategy. Detects Bollinger-inside-Keltner squeezes held for N bars, arms for an upside Keltner breakout filtered by linear regression slope/R-squared, ADX directional strength, and CMO non-exhaustion, and enforces daily loss, post-loss cooldown, max-position, risk-percent sizing with balance cap, ATR stop, 2.5R target, ATR trailing stop, and time stop.",
+  "metadata": {
+    "tags": ["breakout", "volatility-squeeze", "keltner", "bollinger", "linear-regression", "risk-management"],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "bbPeriod", "type": "int", "label": "Bollinger period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "bbMult", "type": "decimal", "label": "Bollinger width (k)", "value": "2.0", "min": "1.0", "max": "4.0", "step": "0.1" },
+    { "name": "kcPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "10", "max": "100", "step": "1" },
+    { "name": "kcMult", "type": "decimal", "label": "Keltner ATR width (k)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR / ADX / CMO period", "value": "14", "min": "5", "max": "50", "step": "1" },
+    { "name": "squeezeBars", "type": "int", "label": "Min squeeze bars", "value": "3", "min": "1", "max": "20", "step": "1" },
+    { "name": "linregPeriod", "type": "int", "label": "Linear regression period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "minRSquared", "type": "decimal", "label": "Min regression R-squared", "value": "0.25", "min": "0.05", "max": "0.95", "step": "0.05" },
+    { "name": "minAdx", "type": "decimal", "label": "Min ADX strength", "value": "18", "min": "10", "max": "50", "step": "1" },
+    { "name": "maxCmo", "type": "decimal", "label": "Max CMO exhaustion cap", "value": "65", "min": "20", "max": "95", "step": "5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.75", "min": "0.1", "max": "3.0", "step": "0.05" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max balance share (%)", "value": "20", "min": "5", "max": "50", "step": "5" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner low (ATR)", "value": "0.5", "min": "0.1", "max": "3.0", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Take-profit target (R)", "value": "2.5", "min": "1.0", "max": "6.0", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Start ATR trail after (R)", "value": "1.0", "min": "0.5", "max": "3.0", "step": "0.25" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "240", "min": "30", "max": "2000", "step": "10" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realized loss cap (%)", "value": "2.0", "min": "0.5", "max": "10.0", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after loss (bars)", "value": "15", "min": "1", "max": "200", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "bb", "type": "ind.bbands", "params": { "period": { "$param": "bbPeriod" }, "k": { "$param": "bbMult" } } },
+    { "id": "kc", "type": "ind.keltner", "params": { "period": { "$param": "kcPeriod" }, "k": { "$param": "kcMult" }, "atrPeriod": { "$param": "atrPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "lr", "type": "ind.linreg", "params": { "period": { "$param": "linregPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "cmo", "type": "ind.cmo", "params": { "period": { "$param": "atrPeriod" } } },
+
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "maxPos", "type": "risk.maxPositions", "params": { "max": 1, "thisInstrumentOnly": true } },
+    { "id": "riskOk", "type": "cond.all" },
+
+    { "id": "sqUpper", "type": "cond.compare", "params": { "op": "lt" } },
+    { "id": "sqLower", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "inSqueeze", "type": "cond.all" },
+    { "id": "squeezeReady", "type": "cond.holdFor", "params": { "bars": { "$param": "squeezeBars" } } },
+
+    { "id": "breakUp", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "slopeUp", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "fitGood", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minRSquared" } } },
+    { "id": "diBull", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minAdx" } } },
+    { "id": "notExhausted", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "maxCmo" } } },
+    { "id": "trendOk", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "bearInvalidate", "type": "cond.compare", "params": { "op": "lt" } },
+
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "atr", "value": { "$param": "trailAtrMult" } },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "bb:bars" },
+    { "from": "bars:bars", "to": "kc:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "lr:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "cmo:bars" },
+
+    { "from": "dailyLoss:ok", "to": "riskOk:a" },
+    { "from": "cooldown:ok", "to": "riskOk:b" },
+    { "from": "maxPos:ok", "to": "riskOk:c" },
+
+    { "from": "bb:upper", "to": "sqUpper:a" },
+    { "from": "kc:upper", "to": "sqUpper:b" },
+    { "from": "bb:lower", "to": "sqLower:a" },
+    { "from": "kc:lower", "to": "sqLower:b" },
+    { "from": "sqUpper:out", "to": "inSqueeze:a" },
+    { "from": "sqLower:out", "to": "inSqueeze:b" },
+    { "from": "inSqueeze:out", "to": "squeezeReady:in" },
+
+    { "from": "bars:close", "to": "breakUp:value" },
+    { "from": "kc:upper", "to": "breakUp:reference" },
+    { "from": "lr:slope", "to": "slopeUp:a" },
+    { "from": "lr:rSquared", "to": "fitGood:a" },
+    { "from": "adx:plusDi", "to": "diBull:a" },
+    { "from": "adx:minusDi", "to": "diBull:b" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "cmo:value", "to": "notExhausted:a" },
+    { "from": "slopeUp:out", "to": "trendOk:a" },
+    { "from": "fitGood:out", "to": "trendOk:b" },
+    { "from": "diBull:out", "to": "trendOk:c" },
+    { "from": "adxStrong:out", "to": "trendOk:d" },
+    { "from": "breakUp:out", "to": "entryGate:a" },
+    { "from": "trendOk:out", "to": "entryGate:b" },
+    { "from": "notExhausted:out", "to": "entryGate:c" },
+    { "from": "riskOk:out", "to": "entryGate:d" },
+
+    { "from": "bars:close", "to": "bearInvalidate:a" },
+    { "from": "kc:lower", "to": "bearInvalidate:b" },
+
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "kc:lower", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "kc:lower", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "watch", "name": "Watch for squeeze", "nodes": ["sqUpper", "sqLower", "inSqueeze", "squeezeReady"], "initial": true },
+    { "id": "armed", "name": "Squeeze armed", "nodes": ["breakUp", "slopeUp", "fitGood", "diBull", "adxStrong", "notExhausted", "trendOk", "entryGate", "bearInvalidate"] },
+    { "id": "manage", "name": "Manage position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "watch", "to": "armed", "on": "squeezeReady:out" },
+    { "from": "armed", "to": "watch", "on": "bearInvalidate:out" },
+    { "from": "armed", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "watch", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
