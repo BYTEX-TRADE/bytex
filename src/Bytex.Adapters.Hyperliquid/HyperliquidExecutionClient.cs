@@ -261,6 +261,22 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             // splitting it across instruments would either double-count it or invent a division the venue does not
             // make. So the account carries one balance, and the two numbers the venue really publishes are recorded
             // where they can be read without being misread as per-instrument.
+            Dictionary<MarketKey, decimal> leverages = [];
+            if (state.TryGetProperty(AssetPositions, out var positions) && positions.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in positions.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty(PositionField, out var position)
+                        && position.ValueKind == JsonValueKind.Object && position.TryGetProperty("leverage", out var leverage)
+                        && leverage.ValueKind == JsonValueKind.Object && leverage.Dec("value") is > 0m and var value
+                        && FindByCoin(position.Str(HyperliquidChannels.Coin)) is { } instrument)
+                    {
+                        leverages[instrument.Id] = value;
+                    }
+                }
+            }
+
+
             GenerateAccountState(
                 [AccountBalance.Of(new Money(equity, currency), new Money(Math.Max(0m, used), currency))],
                 [],
@@ -271,6 +287,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     [TotalMarginUsed] = Json.Trim(used),
                     [CrossMaintenanceMarginUsed] = Json.Trim(maintenance),
                 },
+                leverages: leverages.Count == 0 ? null : leverages,
                 defaultLeverage: _config.Leverage);
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -407,7 +424,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         VenueOrderId venueOrderId = new(o.Str(HyperliquidChannels.Oid));
         if (OrderPlacedHere(Resolve(o.Str(HyperliquidChannels.Cloid))?.Value, venueOrderId.Value) is not { } order
-            || order.MarketKey != instrument.Id)
+            || order.MarketKey != instrument.Id || order.IsClosed)
         {
             return;
         }
@@ -427,11 +444,14 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         switch (status)
         {
             case HyperliquidChannels.StatusOpen:
-                GenerateOrderAccepted(strategyId, instrument.Id, id, venueOrderId, ts);
+                if (!order.IsOpen) { GenerateOrderAccepted(strategyId, instrument.Id, id, venueOrderId, ts); }
                 break;
 
             case HyperliquidChannels.StatusTriggered:
-                GenerateOrderTriggered(strategyId, instrument.Id, id, venueOrderId, ts);
+                if (order.Status is not (OrderStatus.Triggered or OrderStatus.PartiallyFilled))
+                {
+                    GenerateOrderTriggered(strategyId, instrument.Id, id, venueOrderId, ts);
+                }
                 break;
 
             case HyperliquidChannels.StatusRejected:
@@ -485,6 +505,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (!ValidFill(f)) { return; }
+        var quantity = instrument.MakeQuantity(f.Dec(HyperliquidChannels.Size));
+        var price = instrument.MakePrice(f.Dec(HyperliquidChannels.Price));
+        if (quantity.Value <= 0m || price.Value <= 0m) { return; }
+
+
         ClientOrderId id = order.ClientOrderId;
         string tradeId = f.Str(HyperliquidChannels.TradeId);
         if (tradeId.Length > 0)
@@ -510,13 +536,17 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             // The side is the ACCOUNT's, spelled with the venue's one letter: B is a buy.
             f.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             order?.Type ?? OrderType.Limit,
-            instrument.MakeQuantity(f.Dec(HyperliquidChannels.Size)),
-            instrument.MakePrice(f.Dec(HyperliquidChannels.Price)),
+            quantity,
+            price,
             instrument.QuoteCurrency,
             new Money(f.Dec(HyperliquidChannels.Fee), fee),
             f.Bool(HyperliquidChannels.Crossed) ? LiquiditySide.Taker : LiquiditySide.Maker,
             f.Ms(HyperliquidChannels.Time));
     }
+
+    private static bool ValidFill(JsonElement row) =>
+        row.Long(HyperliquidChannels.Time) > 0 && row.Dec(HyperliquidChannels.Size) > 0m
+        && row.Dec(HyperliquidChannels.Price) > 0m;
 
     // ----- commands -----
 
@@ -592,7 +622,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            CheckStatus(await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false));
+            var response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
+            if (CheckStatus(response) is { } venueId)
+            {
+                // A stream update racing the HTTP reply may already have advanced the mapping.
+                lock (_gate) { _venueIds.TryAdd(order.ClientOrderId, venueId); }
+            }
         }
         catch (HyperliquidApiException e)
         {
@@ -722,6 +757,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         }
 
         decimal touch = side[0].Dec(HyperliquidChannels.Price);
+        if (touch <= 0m) { throw new NotSupportedException($"Invalid top price for {asset.Coin}."); }
         return isBuy
             ? touch * (1m + HyperliquidVenue.MarketOrderSlippage)
             : touch * (1m - HyperliquidVenue.MarketOrderSlippage);
@@ -800,7 +836,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
 
             JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
-            CheckStatus(response);
+            CheckStatus(response, requireAcknowledgement: true);
             GenerateOrderUpdated(
                 strategyId,
                 command.MarketKey,
@@ -818,14 +854,21 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>The exchange can acknowledge transport while refusing one or more actions.</summary>
-    private static void CheckStatus(JsonElement response)
+    private static VenueOrderId? CheckStatus(JsonElement response, bool requireAcknowledgement = false)
     {
-        if (response.ValueKind != JsonValueKind.Object) { return; }
+        if (response.ValueKind != JsonValueKind.Object)
+        {
+            if (requireAcknowledgement) { throw new HyperliquidApiException("Missing amendment response.", 200); }
+            return null;
+        }
+
         if (response.Str("error") is { Length: > 0 } refusal)
         {
             throw new HyperliquidApiException(refusal, 200);
         }
 
+        bool acknowledged = false;
+        VenueOrderId? venueId = null;
         if (response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
             && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
         {
@@ -835,8 +878,28 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 {
                     throw new HyperliquidApiException(error, 200);
                 }
+
+                if (status.ValueKind == JsonValueKind.String && status.GetString() is "success" or "waitingForTrigger" or "waitingForFill")
+                {
+                    acknowledged = true;
+                }
+                else if (status.ValueKind == JsonValueKind.Object
+                    && (status.TryGetProperty("resting", out var accepted) || status.TryGetProperty("filled", out accepted))
+                    && accepted.ValueKind == JsonValueKind.Object
+                    && ulong.TryParse(accepted.Str(Oid), NumberStyles.None, CultureInfo.InvariantCulture, out var oid) && oid > 0)
+                {
+                    venueId = new VenueOrderId(accepted.Str(Oid));
+                    acknowledged = true;
+                }
             }
         }
+
+        if (requireAcknowledgement && !acknowledged)
+        {
+            throw new HyperliquidApiException("No acknowledgement for the amendment.", 200);
+        }
+
+        return venueId;
     }
 
     private VenueOrderId? VenueId(ClientOrderId id)
@@ -865,7 +928,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
             HyperliquidAction action = id is { } known
-                ? HyperliquidActions.Cancel(asset.Index, ulong.Parse(known.Value, CultureInfo.InvariantCulture))
+                && ulong.TryParse(known.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var oid) && oid != 0
+                ? HyperliquidActions.Cancel(asset.Index, oid)
                 : HyperliquidActions.CancelByCloid(asset.Index, HyperliquidVenue.CloidFor(command.ClientOrderId));
             CheckStatus(await _http.ExchangeAsync(action, _http.NextNonce(), ct).ConfigureAwait(false));
         }
@@ -942,6 +1006,27 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
         }
 
+        if (!openOnly)
+        {
+            JsonElement history = await _http.InfoAsync("historicalOrders",
+                new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
+                ct).ConfigureAwait(false);
+            if (history.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected Hyperliquid order history."); }
+            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
+            foreach (var entry in history.EnumerateArray())
+            {
+                if (entry.TryGetProperty(OrderField, out var order) && order.ValueKind == JsonValueKind.Object
+                    && entry.Str(HyperliquidChannels.Status) is { Length: > 0 } status
+                    && ParseOrder(order, status, entry.Has(HyperliquidChannels.StatusTimestamp)
+                        ? entry.Ms(HyperliquidChannels.StatusTimestamp) : null) is { } report
+                    && (marketKey is null || marketKey == report.MarketKey)
+                    && !(report.TsLast < start || report.TsLast > end) && known.Add(report.VenueOrderId))
+                {
+                    reports.Add(report);
+                }
+            }
+        }
+
         return reports;
     }
 
@@ -975,7 +1060,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             foreach (JsonElement row in data.EnumerateArray())
             {
                 newest = Math.Max(newest, row.Long(HyperliquidChannels.Time));
-                if (seen.Add((row.Str(HyperliquidChannels.Coin), row.Str(HyperliquidChannels.Oid), row.Str(HyperliquidChannels.TradeId))))
+                if (ValidFill(row) && seen.Add((row.Str(HyperliquidChannels.Coin), row.Str(HyperliquidChannels.Oid), row.Str(HyperliquidChannels.TradeId))))
                 {
                     yield return row;
                 }
@@ -1053,10 +1138,14 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return reports;
         }
 
+        bool complete = true;
         foreach (JsonElement wrapper in positions.EnumerateArray())
         {
-            if (!wrapper.TryGetProperty(PositionField, out JsonElement p))
+            if (wrapper.ValueKind != JsonValueKind.Object || !wrapper.TryGetProperty(PositionField, out JsonElement p)
+                || p.ValueKind != JsonValueKind.Object || p.Str(HyperliquidChannels.Coin).Length == 0
+                || !decimal.TryParse(p.Str(SignedSize), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal signed))
             {
+                complete = false;
                 continue;
             }
 
@@ -1066,7 +1155,6 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            decimal signed = p.Dec(SignedSize);
             reports.Add(new PositionStatusReport(
                 AccountId,
                 instrument.Id,
@@ -1079,12 +1167,25 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 p.Has(EntryPrice) ? p.Dec(EntryPrice) : null));
         }
 
+        if (complete)
+        {
+            var reported = reports.Select(r => r.MarketKey).ToHashSet();
+            foreach (var held in Services.Cache.PositionsOpen(Venue, marketKey))
+            {
+                if (held.AccountId == AccountId && reported.Add(held.MarketKey)
+                    && Find(held.MarketKey) is { } instrument)
+                {
+                    reports.Add(new PositionStatusReport(AccountId, held.MarketKey, PositionSide.Flat,
+                        instrument.MakeQuantity(0m), Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, null));
+                }
+            }
+        }
+
         return reports;
     }
 
     /// <summary>
-    /// One of the venue's resting orders as a report. The trigger fields are what make this read worth using: an
-    /// order with a trigger price is a stop or a take-profit, and one without is a plain limit.
+    /// The order type describes execution. Position-level protection may execute at a limit or at market.
     /// </summary>
     private OrderStatusReport? ParseOrder(JsonElement o, string status, UnixNanos? updated = null)
     {
@@ -1096,7 +1197,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         decimal trigger = o.Dec(TriggerPx);
         bool isTrigger = o.Bool(IsTrigger) || trigger > 0m;
-        bool isMarket = o.Bool(IsPositionTpsl) || o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
+        bool isMarket = o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
 
@@ -1107,6 +1208,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             (true, false) when takeProfit => OrderType.LimitIfTouched,
             (true, true) => OrderType.StopMarket,
             (true, false) => OrderType.StopLimit,
+            (false, true) => OrderType.Market,
             _ => OrderType.Limit,
         };
 
@@ -1119,9 +1221,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             o.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             type,
 
-            // A resting order is good till cancelled by definition: an immediate-or-cancel order never rests, and a
-            // post-only order that rested is indistinguishable from a plain one once it has.
-            o.Str("tif") == HyperliquidActions.Ioc ? TimeInForce.Ioc : TimeInForce.Gtc,
+            o.Str("tif") is HyperliquidActions.Ioc or "FrontendMarket" ? TimeInForce.Ioc : TimeInForce.Gtc,
             status switch
             {
                 HyperliquidChannels.StatusOpen => original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
@@ -1136,7 +1236,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             updated ?? created,
             Clock.Timestamp,
             Guid.NewGuid(),
-            o.Dec(LimitPx) > 0m ? instrument.MakePrice(o.Dec(LimitPx)) : null,
+            !isMarket && o.Dec(LimitPx) > 0m ? instrument.MakePrice(o.Dec(LimitPx)) : null,
             trigger > 0m ? instrument.MakePrice(trigger) : null,
             TriggerType.Default,
             null,
@@ -1172,7 +1272,6 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private const string LimitPx = "limitPx";
     private const string TriggerPx = "triggerPx";
     private const string IsTrigger = "isTrigger";
-    private const string IsPositionTpsl = "isPositionTpsl";
     private const string OrderTypeField = "orderType";
     private const string OriginalSize = "origSz";
     private const string ReduceOnly = "reduceOnly";

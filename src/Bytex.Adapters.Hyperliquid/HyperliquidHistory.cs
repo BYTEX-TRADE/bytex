@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -53,6 +54,13 @@ public static class HyperliquidHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+
+        if (candleSeries.Spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException("Hyperliquid snapshots contain only traded prices.");
+        }
+
+        if (limit is <= 0 || start > end || start > now) { return []; }
 
         // A tick, volume or value bar has no interval, and asking one for its length throws from the core rather
         // than answering zero. Translated here so the caller is told which ARGUMENT was wrong - this venue keeps
@@ -111,10 +119,12 @@ public static class HyperliquidHistory
             return bars;
         }
 
+        string coin = HyperliquidVenue.ToCoin(candleSeries.MarketKey);
+        string resolution = HyperliquidVenue.Interval(candleSeries.Spec);
         foreach (JsonElement row in data.EnumerateArray())
         {
             long openMs = row.Long(CandleOpen);
-            if (openMs <= 0)
+            if (openMs <= 0 || row.Str("s") != coin || row.Str("i") != resolution)
             {
                 continue;
             }
@@ -157,7 +167,7 @@ public static class HyperliquidHistory
         FetchFundingRatesAsync(
             http,
             marketKey,
-            UnixNanos.FromDateTimeOffset(start).ToMilliseconds(),
+            start.ToUnixTimeMilliseconds() + (start.Ticks % TimeSpan.TicksPerMillisecond == 0 ? 0 : 1),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             ct);
 
@@ -212,7 +222,7 @@ public static class HyperliquidHistory
             // hour - the venue writes it a few tens of milliseconds late, measured at .015 to .068 past - so the
             // cursor moves to one past the newest row rather than to a computed boundary, which would either skip a
             // settlement or fetch the same page for ever.
-            if (count < HyperliquidVenue.FundingPage || newest == long.MinValue)
+            if (count < HyperliquidVenue.FundingPage || newest < cursor || newest >= to)
             {
                 break;
             }
