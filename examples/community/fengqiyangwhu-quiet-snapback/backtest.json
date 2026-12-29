@@ -1,0 +1,39 @@
+{
+  "closePositionsAtEnd": true,
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+      "catalogPath": "./catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "fengqiyangwhu-quiet-snapback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Quiet snapback (document)",
+      "payload": {
+        "documentPath": "./examples/community/fengqiyangwhu-quiet-snapback/strategy.json",
+        "parameterOverrides": {},
+        "strategyId": "QuietSnapback-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "omsType": "netting",
+      "startingBalances": [
+        "1000000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}

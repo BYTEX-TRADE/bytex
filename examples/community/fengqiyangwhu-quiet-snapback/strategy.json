@@ -1,0 +1,510 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only RSI mean reversion that only buys the snapback out of oversold when the market is quiet: ADX says there is no strong trend, Bollinger bandwidth is not stretched versus its own recent history, and price is still below the band middle. Half the position is scaled out when RSI recovers through 55, the rest is closed when RSI crosses 68, and a protective ATR stop, a 2.5R target, a breakeven trail after 1R and a 180-bar time stop bound every trade. A 45-bar cooldown after a losing close keeps it from re-entering the same failed bounce.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "bands:bars"
+    },
+    {
+      "from": "bands:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "snapback:value"
+    },
+    {
+      "from": "oversoldLevel:price",
+      "to": "snapback:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "noTrend:a"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "quietVol:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "belowMiddle:a"
+    },
+    {
+      "from": "bands:middle",
+      "to": "belowMiddle:b"
+    },
+    {
+      "from": "snapback:out",
+      "to": "regimeOk:a"
+    },
+    {
+      "from": "noTrend:out",
+      "to": "regimeOk:b"
+    },
+    {
+      "from": "quietVol:out",
+      "to": "regimeOk:c"
+    },
+    {
+      "from": "belowMiddle:out",
+      "to": "regimeOk:d"
+    },
+    {
+      "from": "regimeOk:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "bands:ready",
+      "to": "entry:c"
+    },
+    {
+      "from": "widthZ:ready",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "rsi:value",
+      "to": "scaleCross:value"
+    },
+    {
+      "from": "scaleLevel:price",
+      "to": "scaleCross:reference"
+    },
+    {
+      "from": "scaleCross:out",
+      "to": "scaleWhenOpen:a"
+    },
+    {
+      "from": "position:open",
+      "to": "scaleWhenOpen:b"
+    },
+    {
+      "from": "scaleWhenOpen:out",
+      "to": "scaleOut:trigger"
+    },
+    {
+      "from": "rsi:value",
+      "to": "exitCross:value"
+    },
+    {
+      "from": "exitLevel:price",
+      "to": "exitCross:reference"
+    },
+    {
+      "from": "exitCross:out",
+      "to": "exitWhenOpen:a"
+    },
+    {
+      "from": "position:open",
+      "to": "exitWhenOpen:b"
+    },
+    {
+      "from": "exitWhenOpen:out",
+      "to": "closeRest:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "fengqiyangwhu-quiet-snapback",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "rsi",
+      "volatility-filter",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Quiet snapback",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "position",
+      "type": "data.position"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "bands",
+      "params": {
+        "k": 2,
+        "period": 20
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "widthZ",
+      "params": {
+        "period": 100
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "oversoldLevel",
+      "params": {
+        "price": {
+          "$param": "oversold"
+        }
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "scaleLevel",
+      "params": {
+        "price": {
+          "$param": "scaleOutRsi"
+        }
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "exitLevel",
+      "params": {
+        "price": {
+          "$param": "exitRsi"
+        }
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "snapback",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "noTrend",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "quietVol",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "widthZCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "belowMiddle",
+      "params": {
+        "op": "lt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "regimeOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrScaled",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "scaleCross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "scaleWhenOpen",
+      "type": "cond.all"
+    },
+    {
+      "id": "scaleOut",
+      "params": {
+        "fraction": 50
+      },
+      "type": "act.scaleOut"
+    },
+    {
+      "id": "exitCross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "exitWhenOpen",
+      "type": "cond.all"
+    },
+    {
+      "id": "closeRest",
+      "type": "act.close"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "RSI period (bars)",
+      "max": "50",
+      "min": "2",
+      "name": "rsiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "10"
+    },
+    {
+      "label": "Oversold RSI level crossed back up",
+      "max": "45",
+      "min": "10",
+      "name": "oversold",
+      "step": "1",
+      "type": "decimal",
+      "value": "32"
+    },
+    {
+      "label": "Maximum ADX for entry (no strong trend)",
+      "max": "60",
+      "min": "10",
+      "name": "adxCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "28"
+    },
+    {
+      "label": "Maximum Bollinger-width z-score for entry",
+      "max": "3",
+      "min": "-3",
+      "name": "widthZCap",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "RSI level that scales out half",
+      "max": "75",
+      "min": "45",
+      "name": "scaleOutRsi",
+      "step": "1",
+      "type": "decimal",
+      "value": "55"
+    },
+    {
+      "label": "RSI level that closes the rest",
+      "max": "90",
+      "min": "55",
+      "name": "exitRsi",
+      "step": "1",
+      "type": "decimal",
+      "value": "68"
+    },
+    {
+      "label": "Stop distance (ATR multiples)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.6"
+    },
+    {
+      "label": "Risk per trade (% of balance lost if the stop is hit)",
+      "max": "2",
+      "min": "0.01",
+      "name": "riskPct",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.05"
+    },
+    {
+      "label": "Time stop (bars)",
+      "max": "2000",
+      "min": "10",
+      "name": "timeStopBars",
+      "step": "10",
+      "type": "int",
+      "value": "180"
+    },
+    {
+      "label": "Cooldown after a losing close (bars)",
+      "max": "1000",
+      "min": "1",
+      "name": "cooldownBars",
+      "step": "1",
+      "type": "int",
+      "value": "45"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
