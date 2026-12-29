@@ -41,6 +41,10 @@ internal static class MigrationCommands
             string from = Path.GetFullPath(result.GetValue(source)!);
             string to = Path.GetFullPath(result.GetValue(destination)!);
             if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) { throw new ArgumentException("Source and destination must differ."); }
+            if (Directory.Exists(to) || Path.GetDirectoryName(to) is null || string.IsNullOrWhiteSpace(Path.GetFileName(to)))
+            {
+                throw new ArgumentException("Document destination must be a file path, not a directory or root.");
+            }
             string converted = LegacyDocumentMigration.Convert(await File.ReadAllTextAsync(from, ct).ConfigureAwait(false));
             if (File.Exists(to))
             {
