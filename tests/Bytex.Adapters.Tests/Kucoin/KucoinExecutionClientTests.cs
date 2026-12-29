@@ -756,8 +756,10 @@ public sealed class KucoinExecutionClientTests
         Assert.Equal(new VenueOrderId("venue-" + left.Key), rejected.VenueOrderId);
     }
 
-    [Fact]
-    public async Task When_the_venue_answers_nothing_about_the_new_stop_no_second_one_is_placed_and_a_later_cancel_reaches_it()
+    [Theory]
+    [InlineData(502, "Bad Gateway")]
+    [InlineData(429, """{"code":"429000","msg":"Too many requests"}""")]
+    public async Task When_the_venue_does_not_settle_the_new_stop_no_second_one_is_placed_and_a_later_cancel_reaches_it(int status, string answer)
     {
         await using Rig rig = await new Rig().ConnectAsync();
         StopMarketOrder stop = await PlacedStopAsync(rig);
@@ -768,7 +770,7 @@ public sealed class KucoinExecutionClientTests
         {
             if (down && r.Query("clientOid") == replacement)
             {
-                return StubResponse.Error(502, "Bad Gateway");
+                return StubResponse.Error(status, answer);
             }
 
             held.TryRemove(r.Query("clientOid")!, out _);

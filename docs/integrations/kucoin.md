@@ -289,9 +289,9 @@ new stop order with the new trigger, price or size:
   log line says that the position has no stop at the venue.
 - A placement that failed without a clear answer may still have reached the
   venue, so the new stop order is withdrawn by its client id before the previous
-  one is placed again. If the venue does not answer the withdrawal either,
-  nothing more is placed, the order goes on under the new client id and a
-  critical log line says that the position may have no stop at the venue.
+  one is placed again. If the withdrawal gets no clear answer either (a rate
+  limit, for one), nothing more is placed, the order goes on under the new client
+  id and a critical log line says that the position may have no stop at the venue.
 
 Plain orders are modified with `hf/orders/alter` (price and size) and cancelled
 by client order id. Cancel-all clears both lists for the symbol.

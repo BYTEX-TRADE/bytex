@@ -622,10 +622,14 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
     }
 
+    /// <summary>What the venue says to a cancel when it holds no such stop order.</summary>
+    private const string NoSuchOrder = "400100";
+
     /// <summary>
-    /// Cancels the stop order whose placement just failed. True when the venue has answered, so it does not hold that
-    /// order. Without an answer nothing more is placed, because a second stop could sell the position twice: the order
-    /// goes on under the new id, so that a later cancel, change or report still finds it.
+    /// Cancels the stop order whose placement just failed. True when the venue took the cancel or holds no such order.
+    /// Any other outcome, a rate limit included, leaves the question open, and then nothing more is placed, because a
+    /// second stop could sell the position twice: the order goes on under the new id, so that a later cancel, change or
+    /// report still finds it.
     /// </summary>
     private async Task<bool> WithdrawUnansweredStopAsync(ModifyOrder command, Instrument instrument, Exception failure, CancellationToken ct)
     {
@@ -641,7 +645,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", new Dictionary<string, string> { ["symbol"] = instrument.RawSymbol.Value, ["clientOid"] = clientOid }, ct).ConfigureAwait(false);
             return true;
         }
-        catch (KucoinApiException)
+        catch (KucoinApiException e) when (e.Code == NoSuchOrder)
         {
             return true;
         }
@@ -652,7 +656,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 _venueOids[command.ClientOrderId] = clientOid;
             }
 
-            Log.LogCritical(e, "KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced, and the venue answered neither the replacement ({Failure}) nor its cancel. THE POSITION MAY HAVE NO STOP AT THE VENUE.", command.ClientOrderId, command.MarketKey, Reason(failure));
+            Log.LogCritical(e, "KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced, and neither the replacement ({Failure}) nor its cancel got a clear answer. THE POSITION MAY HAVE NO STOP AT THE VENUE.", command.ClientOrderId, command.MarketKey, Reason(failure));
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"the venue did not say whether it holds the new stop order ({Reason(failure)}); the previous one was not placed again", Clock.Timestamp);
             return false;
         }
