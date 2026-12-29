@@ -41,9 +41,10 @@ public sealed class Batch1PersistenceTests
         try
         {
             await using var store = new NodeStore(new NodeStoreConfig { Directory = temp.FullName, JournalDays = 0 });
-            string day = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var timestamp = UnixNanos.FromSeconds(15);
+            string day = timestamp.ToDateTimeUtc().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             await File.WriteAllTextAsync(Path.Combine(store.JournalDirectory, day + ".jsonl"), "{\"kind\":");
-            store.Append(new JournalRecord(UnixNanos.FromSeconds(15), "orderEvent", Source: "OrderCanceled", Message: "survivor"));
+            store.Append(new JournalRecord(timestamp, "orderEvent", Source: "OrderCanceled", Message: "survivor"));
             await store.FlushAsync();
             var record = Assert.Single(store.Read());
             Assert.Equal("survivor", record.Message);

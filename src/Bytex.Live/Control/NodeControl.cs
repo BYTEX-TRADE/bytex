@@ -364,12 +364,29 @@ public sealed class NodeControlServer : IAsyncDisposable
             {
                 IReadOnlyList<Position> positions = cache.PositionsOpen(strategyId: s.StrategyId);
                 IReadOnlyList<Order> orders = cache.OrdersOpen(strategyId: s.StrategyId);
-                object? document = (s as IStrategyMonitorView)?.MonitorView();
+                object? document = null;
                 List<MarketKey> instruments = positions.Select(p => p.MarketKey).Concat(orders.Select(o => o.MarketKey)).ToList();
-                if (document is not null && document.GetType().GetProperty("MarketKey")?.GetValue(document) is string own && MarketKey.TryParse(own, out MarketKey ownId))
+                if (s is IStrategyMonitorView monitor)
                 {
-                    instruments.Insert(0, ownId);
+                    try
+                    {
+                        if (monitor.MonitorView() is { } view)
+                        {
+                            // Serialize inside the per-strategy guard. A non-finite metric cannot suppress another view.
+                            document = JsonSerializer.SerializeToElement(view, BytexJson.Options);
+                            if (view.GetType().GetProperty("MarketKey")?.GetValue(view) is string own && MarketKey.TryParse(own, out MarketKey ownId))
+                            {
+                                instruments.Insert(0, ownId);
+                            }
+                        }
+                    }
+                    catch (Exception error)
+                    {
+                        _log.LogWarning(error, "Control channel: unavailable monitor for {Strategy}", s.StrategyId);
+                        document = new { error = "Monitor data unavailable." };
+                    }
                 }
+
 
                 return new
                 {
@@ -693,8 +710,12 @@ public sealed class NodeControlServer : IAsyncDisposable
                         break;
                     }
 
-                    if (limits is null)
+                    if (limits is null || limits.LossPeriod <= TimeSpan.Zero || limits.LossReset < TimeSpan.Zero
+                        || limits.MaxOpenPositions < 0 || limits.MaxOpenPositionsPerInstrument < 0
+                        || limits.MaxWorkingOrders < 0 || limits.MaxWorkingOrdersPerInstrument < 0
+                        || limits.MaxPositionBase?.Values.Any(v => v < 0m) == true)
                     {
+                        _log.LogWarning("Control channel: invalid risk limits, nothing changed");
                         SendFromLoop(ControlProtocol.Status, StatusPayload);
                         break;
                     }
@@ -802,20 +823,20 @@ public sealed class NodeControlServer : IAsyncDisposable
         {
             _node.Loop.Post(() =>
             {
-                object body;
+                ControlMessage response;
                 try
                 {
-                    body = payload();
+                    response = ControlMessage.Of(type, payload(), Now());
                 }
 #pragma warning disable CA1031 // A monitor's question must never take the node's loop down, and it must always get an answer.
                 catch (Exception e)
 #pragma warning restore CA1031
                 {
                     _log.LogError(e, "Control channel: the {Type} could not be built", type);
-                    body = new { error = e.Message };
+                    response = ControlMessage.Of(type, new { error = e.Message }, Now());
                 }
 
-                reply?.TryWrite(ControlMessage.Of(type, body, Now()));
+                reply?.TryWrite(response);
             });
         }
         catch (ChannelClosedException)
@@ -885,7 +906,7 @@ public sealed class NodeControlServer : IAsyncDisposable
         && p.ValueKind == JsonValueKind.Object
         && p.TryGetProperty(name, out JsonElement value)
         && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
+        && value.GetString() is { } text && !string.IsNullOrWhiteSpace(text)
             ? text
             : null;
 

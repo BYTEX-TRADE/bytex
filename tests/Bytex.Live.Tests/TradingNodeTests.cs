@@ -20,7 +20,7 @@ namespace Bytex.Live.Tests;
 // Why: the node is the piece that turns a JSON file into a running trading system. The order of start-up
 // (connect, reconcile, only then start strategies) and of shutdown (flatten, stop, disconnect) is the
 // difference between a clean restart and orphaned orders at a venue. Clients here are hand-made fakes.
-public sealed class TradingNodeTests
+public sealed partial class TradingNodeTests
 {
     private sealed class StartupOrder(CurrencyPair instrument) : Strategy(new StrategyConfig { StrategyId = new StrategyId("Startup-001") })
     {
@@ -921,7 +921,7 @@ public sealed class TradingNodeTests
     }
 
     // Drive the session over a memory stream. No listener or hosted process is needed.
-    private sealed class Session(string request, string? reply) : MemoryStream
+    private sealed class Session(string request, string? reply, int expected = 1) : MemoryStream
     {
         private readonly byte[] _request = System.Text.Encoding.UTF8.GetBytes(request);
         private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -950,7 +950,7 @@ public sealed class TradingNodeTests
                 var message = Control.ControlMessage.Parse(line);
                 if (message is null) { continue; }
                 Output.Add(message);
-                if (message.Type == reply) { _answered.TrySetResult(); }
+                if (message.Type == reply && Output.Count(m => m.Type == reply) >= expected) { _answered.TrySetResult(); }
             }
             return ValueTask.CompletedTask;
         }
