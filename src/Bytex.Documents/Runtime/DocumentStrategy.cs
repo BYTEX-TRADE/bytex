@@ -9,6 +9,7 @@ using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -91,6 +92,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private long _tickFrames;
     private string? _stopReason;
     private bool _finished;
+    private bool _stopAfterFrame;
     private bool _hadPosition;
     private JsonElement? _pendingState;
     private readonly Dictionary<CandleSeries, List<IIndicator>> _indicators = new();
@@ -275,6 +277,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             return;
         }
 
+        bool allAccountsAvailable = true;
         foreach (InstrumentRef declared in Document.Instruments)
         {
             if (!MarketKey.TryParse(declared.MarketKey, out MarketKey id))
@@ -284,8 +287,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
             if (Cache.AccountForVenue(id.Venue) is not { } account)
             {
-                // Nothing to check against yet; a live node is still learning its account from the venue.
-                return;
+                // Check accounts that have arrived, and retry the others on the next live observation.
+                allAccountsAvailable = false;
+                continue;
             }
 
             decimal granted = account is Core.Model.Accounts.MarginAccount margin ? margin.Leverage(id) : 1m;
@@ -304,7 +308,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             return;
         }
 
-        _leverageChecked = true;
+        _leverageChecked = allAccountsAvailable;
     }
 
     /// <summary>
@@ -316,6 +320,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     protected override void OnStart()
     {
         _lastBar = null;
+        _stopAfterFrame = false;
         _leverageChecked = false;
         _services = new ServicesImpl(this);
         _plan = EvaluationPlan.Compile(Document, _catalog, Config.ParameterOverrides, _services);
@@ -433,6 +438,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         CancelTimer(WarmupTimer);
         _warmupScheduled = false;
         _warmupRequests.Clear();
+        _heldBack.Clear();
+        _warmupBars.Clear();
+        _earlyResponses.Clear();
         Emit("lifecycle", "strategy", "stopped" + (_stopReason is null ? string.Empty : $" ({_stopReason})"));
     }
 
@@ -817,6 +825,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _heldBack.Clear();
         foreach (Bar bar in held)
         {
+            if (!_leverageChecked)
+            {
+                CheckLeverage();
+                if (!IsRunning)
+                {
+                    break;
+                }
+            }
+
             ProcessBar(bar, warm: false);
         }
     }
@@ -1006,8 +1023,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             _lastFrame = WarmupPlan.Snapshot(plan, _frame, _phase);
         }
 
-        if (_stopReason is not null && !_finished)
+        if (_stopAfterFrame)
         {
+            _stopAfterFrame = false;
             ScheduleStop();
         }
     }
@@ -1176,6 +1194,22 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             }
         }
 
+        public void SubmitOrder(Order order, PositionId positionId)
+        {
+            if (!_s._warming)
+            {
+                _s.SubmitOrder(order, positionId);
+            }
+        }
+
+        public void ClosePosition(Position position)
+        {
+            if (!_s._warming)
+            {
+                _s.ClosePosition(position);
+            }
+        }
+
         public void SubmitOrderList(OrderList list)
         {
             if (!_s._warming)
@@ -1228,9 +1262,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         public void RequestStop(string reason)
         {
-            if (!_s._warming)
+            if (!_s._warming && !_s._finished)
             {
-                _s._stopReason ??= reason;
+                _s._stopReason = reason;
+                _s._finished = true;
+                _s._stopAfterFrame = true;
             }
         }
     }
