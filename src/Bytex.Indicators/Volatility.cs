@@ -424,3 +424,85 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index: 100 * log10(sum of true ranges / high-low range) / log10(period),
+/// over a rolling window of bars. 0 is a clean trend (the window travelled its whole
+/// range once), 100 is pure chop (every bar retraced the range). A window whose entire
+/// price range is zero reads 100: the price went nowhere, which is the choppy extreme.
+/// The value is 0 until the window fills.
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+
+        IsInitialized = _trueRanges.IsFull;
+        if (!IsInitialized)
+        {
+            Value = 0m;
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        if (range <= 0m)
+        {
+            Value = Scales.Percent;
+            return;
+        }
+
+        // The ratio lies in [1, period] for well-formed bars; clamp anyway so a
+        // close outside its bar's range cannot push the reading off the scale.
+        double ratio = (double)(_trueRanges.Sum / range);
+        double value = 100.0 * Math.Log10(ratio) / Math.Log10(_period);
+        Value = Math.Clamp((decimal)value, 0m, Scales.Percent);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
