@@ -72,6 +72,42 @@ public sealed class ExposureControlRegressionTests
         Assert.NotEmpty(risk.Denied);
     }
 
+    [Theory]
+    [InlineData(70, 701, true)]
+    [InlineData(69, 701, false)]
+    [InlineData(70, 699, false)]
+    public void ActiveReversalUsesOnlyTheNewSideForMarginAndExposure_Issue4474(int free, int exposureLimit, bool allowed)
+    {
+        var instrument = TestInstruments.BtcPerp();
+        var risk = new RiskHarness(new OrderPolicyConfig
+        {
+            Limits = new RiskLimits { MaxExposure = RiskLimit.Of(new Money(exposureLimit, Currencies.USDT)) },
+        });
+        risk.Cache.AddInstrument(instrument);
+        var account = new MarginAccount(TestEvents.MarginState(TestIds.BybitAccount, (Currencies.USDT, 1_000m, 1_000m - free)));
+        account.SetDefaultLeverage(10m);
+        risk.Cache.AddAccount(account);
+        risk.AddPosition(instrument, OrderSide.Buy, "5.000", "100.0");
+        Quote(risk, instrument.Id, 100m);
+
+        // Across three sells of four the original five close, then seven new contracts require 70 USDT.
+        risk.SubmitList(TestOrders.Limit("reduce-four", instrument.Id, OrderSide.Sell, "4.000", "100.0"),
+            TestOrders.Limit("cross-zero", instrument.Id, OrderSide.Sell, "4.000", "100.0"),
+            TestOrders.Limit("extend-new-side", instrument.Id, OrderSide.Sell, "4.000", "100.0"));
+
+        if (allowed)
+        {
+            Assert.Single(risk.Forwarded);
+            Assert.Empty(risk.Denied);
+        }
+        else
+        {
+            Assert.Empty(risk.Forwarded);
+            Assert.All(risk.Denied, denial => Assert.StartsWith(free < 70 ? "INSUFFICIENT_MARGIN" : "EXPOSURE_LIMIT", denial.Reason, StringComparison.Ordinal));
+            Assert.Equal(3, risk.Denied.Count);
+        }
+    }
+
     [Fact]
     public void Issue5949_AWorkingOrderReservesVenueExposureUntilCancelled()
     {

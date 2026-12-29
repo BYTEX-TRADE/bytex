@@ -553,31 +553,19 @@ public sealed class OrderPolicy : Component
         // A list is judged order by order against what the ones before it in the same list would already have added,
         // so a list cannot walk past a limit or a cap one small order at a time.
         Pending pending = new() { SharedExitInventory = SimulatedBacktest && IsExitPair(command.OrderList.Orders) };
-        Dictionary<(MarketKey, OrderSide), decimal> listReductions = new();
         foreach (Order order in command.OrderList.Orders)
         {
             Instrument? instrument = _cache.Instrument(order.MarketKey);
+            pending.Reversal = null;
             string? reason = instrument is null ? $"Instrument {order.MarketKey} not found in cache"
-                : CheckReduction(instrument, order, command.PositionId, command.ClientId);
-            if (reason is null && instrument is not null && !pending.SharedExitInventory && order.ParentOrderId is null && WouldReduce(order, command.ClientId))
-            {
-                var key = (order.MarketKey, order.Side);
-                decimal held = command.PositionId is { } target && _cache.Position(target) is { } position
-                    ? position.Quantity.Value : Math.Abs(Holding(instrument, command.ClientId));
-                decimal used = listReductions.GetValueOrDefault(key);
-                decimal quantity = order.IsQuoteQuantity && ReferencePrice(order) is { Value: > 0m } quotePrice && !instrument.Multiplier.IsZero
-                    ? order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : quotePrice.Value))
-                    : order.Quantity.Value;
-                if (used > 0m && used + quantity > held)
-                {
-                    reason = "LIST_REDUCTION_EXCEEDS_POSITION";
-                }
-                listReductions[key] = used + quantity;
-            }
-
-            reason ??= instrument is null ? null
-                : TrimToMaxPosition(instrument, order, command.ClientId) ?? CheckOrder(instrument, order, pending, command.PositionId, command.ClientId) ?? CheckLimits(instrument, order, pending, command.ClientId) ?? CheckCaps(instrument, order, pending, command.ClientId);
-            if (reason is null && instrument is not null && !order.IsReduceOnly && !WouldReduce(order, command.ClientId))
+                : CheckReduction(instrument, order, command.PositionId, command.ClientId)
+                    ?? ProjectListReduction(instrument, order, command, pending)
+                    ?? TrimToMaxPosition(instrument, order, command.ClientId, pending.Reversal)
+                    ?? CheckOrder(instrument, order, pending, command.PositionId, command.ClientId)
+                    ?? CheckLimits(instrument, order, pending, command.ClientId)
+                    ?? CheckCaps(instrument, order, pending, command.ClientId);
+            if (reason is null && instrument is not null && !order.IsReduceOnly &&
+                (pending.Reversal is not null || !WouldReduce(order, command.ClientId)))
             {
                 pending.Add(instrument.Id, ExposureChange(instrument, order, pending), _cache.PositionsOpenCount(marketKey: instrument.Id) == 0);
             }
@@ -604,6 +592,37 @@ public sealed class OrderPolicy : Component
         }
 
         Forward(command);
+    }
+
+    private string? ProjectListReduction(Instrument instrument, Order order, SubmitOrderList command, Pending pending)
+    {
+        if (pending.SharedExitInventory || order.ParentOrderId is not null) { return null; }
+
+        decimal held = command.PositionId is { } target && _cache.Position(target) is { } position
+            ? position.SignedQuantity : Holding(instrument, command.ClientId);
+        if (!Opposes(order, held)) { return null; }
+
+        decimal contracts = order.Quantity.Value;
+        if (order.IsQuoteQuantity)
+        {
+            if (ReferencePrice(order) is not { Value: > 0m } price || instrument.Multiplier.IsZero) { return null; }
+            contracts /= instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value);
+        }
+
+        // Independent reductions consume the same starting inventory. Only the excess opens the other side.
+        var key = (order.MarketKey, order.Side);
+        decimal used = pending.Reductions.GetValueOrDefault(key);
+        pending.Reductions[key] = used + contracts;
+        decimal totalOpening = used + contracts - Math.Abs(held);
+        if (used == 0m || totalOpening <= 0m) { return null; }
+        if (TradingState == TradingState.Reducing || order.IsReduceOnly) { return "LIST_REDUCTION_EXCEEDS_POSITION"; }
+        if (command.PositionId is null && ResolveOrderOms?.Invoke(order.StrategyId, command.ClientId, instrument.Id.Venue) == OmsType.Hedging)
+        {
+            return null;
+        }
+
+        pending.Reversal = new ReversingLeg(Math.Min(contracts, totalOpening), totalOpening, used <= Math.Abs(held));
+        return null;
     }
 
     private void HandleModifyOrder(ModifyOrder command)
@@ -838,7 +857,7 @@ public sealed class OrderPolicy : Component
             // reduces is let through, because closing a position gives margin back rather than asking for more.
             bool hedgeOpening = target is null && ResolveOrderOms?.Invoke(order.StrategyId, clientId, instrument.Id.Venue) == OmsType.Hedging;
             if (_config.CheckMargin && reference is { } refPx && AccountFor(order.MarketKey.Venue, clientId) is MarginAccount marginAccount
-                && !order.IsReduceOnly && (hedgeOpening || !WouldReduce(order, clientId)))
+                && !order.IsReduceOnly && (hedgeOpening || pending?.Reversal is not null || !WouldReduce(order, clientId)))
             {
                 Quantity size = Contracts(refPx);
                 Money required = AdditionalMargin(marginAccount, instrument, order, size, refPx, pending, hedgeOpening);
@@ -866,6 +885,11 @@ public sealed class OrderPolicy : Component
     private Money AdditionalMargin(MarginAccount account, Instrument instrument, Order order, Quantity size, Price price, Pending? pending, bool hedgeOpening)
     {
         decimal net = BookedPosition(instrument.Id, account);
+        if (!hedgeOpening && pending?.Reversal is { } reversal)
+        {
+            size = Quantity.FromDecimal(reversal.Opening);
+            net = 0m;
+        }
         if (!hedgeOpening && Opposes(order, net) && pending?.Orders(instrument.Id) is null or 0)
         {
             // Reserve margin for the new side without borrowing the margin
@@ -1001,7 +1025,7 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        if (order.IsReduceOnly || WouldReduce(order, clientId))
+        if (order.IsReduceOnly || (pending?.Reversal is null && WouldReduce(order, clientId)))
         {
             return null;
         }
@@ -1066,9 +1090,13 @@ public sealed class OrderPolicy : Component
         return exposure;
     }
 
+    private readonly record struct ReversingLeg(decimal Opening, decimal TotalOpening, bool FirstCrossing);
+
     private sealed class Pending
     {
         public bool SharedExitInventory { get; init; }
+        public Dictionary<(MarketKey, OrderSide), decimal> Reductions { get; } = new();
+        public ReversingLeg? Reversal { get; set; }
 
         private readonly Dictionary<(Venue, Currency), decimal> _reserved = new();
         private readonly Dictionary<Currency, decimal> _exposure = new();
@@ -1133,6 +1161,12 @@ public sealed class OrderPolicy : Component
     private Money? ExposureChange(Instrument instrument, Order order, Pending? pending)
     {
         Money? notional = Notional(instrument, order);
+        if (pending?.Reversal is { } reversal && ReferencePrice(order) is { } reference)
+        {
+            Money opening = instrument.NotionalValue(Quantity.FromDecimal(reversal.Opening), reference);
+            decimal replaced = reversal.FirstCrossing ? _portfolio.NetExposure(instrument.Id)?.Amount ?? 0m : 0m;
+            return new Money(opening.Amount - replaced, opening.Currency);
+        }
         decimal held = _portfolio.NetPosition(instrument.Id);
         if (notional is not { } value || !Opposes(order, held) || pending?.Orders(instrument.Id) > 0 ||
             ReferencePrice(order) is not { } px)
@@ -1344,7 +1378,7 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        if (order.IsReduceOnly || WouldReduce(order, clientId))
+        if (order.IsReduceOnly || (pending?.Reversal is null && WouldReduce(order, clientId)))
         {
             return null;
         }
@@ -1635,7 +1669,7 @@ public sealed class OrderPolicy : Component
     /// <summary>
     /// Denies an adding order that would pass the launch limit for this instrument. Reducing orders are left alone.
     /// </summary>
-    private string? TrimToMaxPosition(Instrument instrument, Order order, ClientId? clientId)
+    private string? TrimToMaxPosition(Instrument instrument, Order order, ClientId? clientId, ReversingLeg? reversal = null)
     {
         if (_limits.MaxPositionBase is null || order.IsQuoteQuantity || order.IsReduceOnly)
         {
@@ -1647,9 +1681,9 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        decimal held = Holding(instrument, clientId);
+        decimal held = reversal is null ? Holding(instrument, clientId) : 0m;
         bool reducingSide = (held > 0m && order.IsSell) || (held < 0m && order.IsBuy);
-        if (reducingSide || WouldReduce(order, clientId))
+        if (reversal is null && (reducingSide || WouldReduce(order, clientId)))
         {
             return null;
         }
@@ -1667,7 +1701,7 @@ public sealed class OrderPolicy : Component
             return $"MAX_POSITION: position {held} is already at the cap of {cap} {instrument.BaseCurrency?.Code ?? "base"}";
         }
 
-        if (order.Quantity.Value <= room)
+        if ((reversal?.TotalOpening ?? order.Quantity.Value) <= room)
         {
             return null;
         }
