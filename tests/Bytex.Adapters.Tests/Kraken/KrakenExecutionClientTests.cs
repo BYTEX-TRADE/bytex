@@ -1090,9 +1090,10 @@ public sealed partial class KrakenExecutionClientTests
         string[] spot = Commands.Overridden(typeof(KrakenExecutionClient));
         string[] futures = Commands.Overridden(typeof(KrakenFuturesExecutionClient));
 
+        // Futures retains its published cancellation override and delegates to scoped cancellation.
         // Only the futures account holds a position.
         Assert.Equal(
-            ["GeneratePositionStatusReportsAsync"],
+            ["CancelAllOrdersAsync", "GeneratePositionStatusReportsAsync"],
             futures.Except(spot, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
 
         Assert.Empty(spot.Except(futures, StringComparer.Ordinal));

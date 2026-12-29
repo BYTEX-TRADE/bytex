@@ -84,7 +84,7 @@ public sealed class AdapterParityTests
                 ["ModifyOrderAsync"] = Parity.Own,
 
                 ["CancelOrderAsync"] = Parity.Own,
-                ["CancelAllOrdersAsync"] = Parity.Base,
+                ["CancelAllOrdersAsync"] = Parity.Own,
                 ["BatchCancelOrdersAsync"] = Parity.Base,
 
                 // As Bybit and KuCoin: answered by the base out of this venue's own order report.
@@ -104,7 +104,7 @@ public sealed class AdapterParityTests
                 ["SubmitOrderListAsync"] = Parity.Base,
                 ["ModifyOrderAsync"] = Parity.Own,
                 ["CancelOrderAsync"] = Parity.Own,
-                ["CancelAllOrdersAsync"] = Parity.Base,
+                ["CancelAllOrdersAsync"] = Parity.Own,
                 ["BatchCancelOrdersAsync"] = Parity.Base,
 
                 // Answered by the base out of this venue's own order report, which is implemented below.
@@ -129,7 +129,7 @@ public sealed class AdapterParityTests
                 ["SubmitOrderListAsync"] = Parity.Base,
                 ["ModifyOrderAsync"] = Parity.Own,
                 ["CancelOrderAsync"] = Parity.Own,
-                ["CancelAllOrdersAsync"] = Parity.Base,
+                ["CancelAllOrdersAsync"] = Parity.Own,
                 ["BatchCancelOrdersAsync"] = Parity.Base,
 
                 // As Bybit and KuCoin: answered by the base out of this venue's own order report, which is below.
@@ -182,7 +182,7 @@ public sealed class AdapterParityTests
                 ["SubmitOrderListAsync"] = Parity.Base,
                 ["ModifyOrderAsync"] = Parity.Own,
                 ["CancelOrderAsync"] = Parity.Own,
-                ["CancelAllOrdersAsync"] = Parity.Base,
+                ["CancelAllOrdersAsync"] = Parity.Own,
                 ["BatchCancelOrdersAsync"] = Parity.Base,
 
                 // As Bybit: answered by the base out of this venue's own order report.
