@@ -185,6 +185,7 @@ internal static class RiskNodes
         private bool _trailing;
         private decimal? _requestedTrail;
         private bool _timeStopSent;
+        private bool _closingAfterRefusal;
         private decimal? _atr;
         private decimal? _stopLevel;
         private decimal? _targetLevel;
@@ -204,7 +205,7 @@ internal static class RiskNodes
                 _pendingClosed = true;
                 CancelExits();
             }
-            else if (e is PositionChanged change && change.PositionId == _managed &&
+            else if (!_closingAfterRefusal && e is PositionChanged change && change.PositionId == _managed &&
                 Services.Cache.Position(change.PositionId) is { IsOpen: true } position)
             {
                 // A scale-in and an exit can trade before another frame arrives. Amend on the fill,
@@ -263,8 +264,13 @@ internal static class RiskNodes
             {
                 _stopOrder = null;
                 _stop = null;
+                bool requestClose = !_closingAfterRefusal && !_timeStopSent;
+                _closingAfterRefusal = true;
                 Services.Emit(NodeId, "exit", "Protective stop refused; closing the unprotected position.");
-                Services.ClosePosition(exposed);
+                if (requestClose)
+                {
+                    Services.ClosePosition(exposed);
+                }
                 return;
             }
 
@@ -388,6 +394,7 @@ internal static class RiskNodes
             openedAt = _openedAt,
             trailing = _trailing,
             timeStopSent = _timeStopSent,
+            closingAfterRefusal = _closingAfterRefusal,
             awaitingTargetLevel = _awaitingTargetLevel,
         });
 
@@ -403,6 +410,7 @@ internal static class RiskNodes
             _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
             _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
             _timeStopSent = s.TryGetProperty("timeStopSent", out var sent) && sent.ValueKind == JsonValueKind.True;
+            _closingAfterRefusal = s.TryGetProperty("closingAfterRefusal", out var closing) && closing.ValueKind == JsonValueKind.True;
             _awaitingTargetLevel = s.TryGetProperty("awaitingTargetLevel", out var pending) && pending.ValueKind == JsonValueKind.True;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
@@ -442,7 +450,7 @@ internal static class RiskNodes
                 {
                     Release(ctx, instrument);
                 }
-                else
+                else if (!_closingAfterRefusal)
                 {
                     Manage(ctx, instrument, managed);
                     if (_pendingClosed || managed.IsClosed)
@@ -492,6 +500,19 @@ internal static class RiskNodes
                 _stop = null;
                 _target = null;
                 _trailing = false;
+                return;
+            }
+
+            // A close request belongs to one position. A replacement order or a due time stop
+            // must not request another close while that position is still being flattened.
+            if (position.Id != _managed)
+            {
+                _timeStopSent = false;
+                _closingAfterRefusal = false;
+            }
+            if (_closingAfterRefusal)
+            {
+                ctx.Emit("exit", $"Position {position.Id} is unprotected after a refused stop. Awaiting closure.");
                 return;
             }
 
@@ -572,6 +593,7 @@ internal static class RiskNodes
             _openedAt = ctx.Index;
             _requestedTrail = null;
             _timeStopSent = false;
+            _closingAfterRefusal = false;
             _trailing = false;
             Levels(instrument, position);
 
@@ -881,6 +903,7 @@ internal static class RiskNodes
             _trailing = false;
             _requestedTrail = null;
             _timeStopSent = false;
+            _closingAfterRefusal = false;
         }
     }
 

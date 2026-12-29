@@ -58,6 +58,42 @@ public sealed class Batch1ExitTests
     }
 
     [Fact]
+    public void RefusedStopAcrossRestartAndTimeLimitSendsOnlyOneClose()
+    {
+        using NodeHarness h = Venue();
+        var position = h.Open(2m, 100m);
+        var settings = new { timeStopBars = 2 };
+        var exit = h.Create("risk.exit", settings);
+        h.OnSubmit = order =>
+        {
+            if (order.Type != OrderType.StopMarket)
+            {
+                Batch1NodeServices.Accept(h, order);
+                return;
+            }
+
+            var denial = new OrderDenied(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, "local restriction", Guid.NewGuid(), default, default);
+            order.Apply(denial);
+            h.Store.UpdateOrder(order);
+            ((IOrderEventObserver)exit).OnOrderEvent(denial);
+        };
+        Attach(h, exit, position);
+        Assert.Equal(1, h.CloseRequests);
+
+        exit = h.Restart(exit, "risk.exit", settings);
+        var state = h.Eval(exit, 3, new() { ["position"] = position.Id });
+        Assert.Equal(false, state["managing"]);
+        Assert.False(state.ContainsKey("stop"));
+        Assert.Equal(1, h.CloseRequests);
+        Assert.Single(h.Orders);
+        h.Change(position, -2m, 98m, exit);
+        h.Eval(exit, 4);
+        Assert.True(position.IsClosed);
+        Assert.Equal(1, h.CloseRequests);
+    }
+
+    [Fact]
     public void Issue3821_Protective_orders_are_routed_to_the_selected_hedge_leg()
     {
         using NodeHarness h = Venue();

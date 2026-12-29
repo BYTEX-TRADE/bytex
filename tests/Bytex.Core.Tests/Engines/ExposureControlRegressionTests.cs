@@ -270,6 +270,30 @@ public sealed class ExposureControlRegressionTests
     }
 
     [Fact]
+    public void DelayedAccountDoesNotResetOrDoubleChargeARestoredLoss()
+    {
+        var risk = SpotRisk(LossLimits(LossLimitBreach.StopTrading));
+        risk.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "1.000", "100.00");
+        risk.Engine.Start();
+        Quote(risk, Btc, 80m);
+        risk.Engine.WatchOpenLoss();
+        Assert.Equal(TradingState.Active, risk.Engine.TradingState);
+        Quote(risk, Btc, 74m);
+        risk.Engine.WatchOpenLoss();
+        risk.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 200m, 0m))));
+        for (int repeat = 0; repeat < 3; repeat++)
+        {
+            Quote(risk, Btc, 74m);
+            risk.Engine.WatchOpenLoss();
+            Assert.Equal(TradingState.Active, risk.Engine.TradingState);
+        }
+
+        Quote(risk, Btc, 70m);
+        risk.Engine.WatchOpenLoss();
+        Assert.Equal(TradingState.Reducing, risk.Engine.TradingState);
+    }
+
+    [Fact]
     public void Issue5832_FirstPriceForRestoredPositionIsItsOpeningMark()
     {
         var risk = SpotRisk(LossLimits(LossLimitBreach.StopTrading));
