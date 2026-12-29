@@ -142,6 +142,11 @@ public sealed class BuiltinSimulationModuleFactory : ISimulationModuleFactory
                 + "a rollover time of day in UTC, and a daily rate for each side as a fraction of notional.");
 }
 
+internal interface IRolloverExposure
+{
+    IEnumerable<(MarketKey Market, decimal Signed, decimal? Notional)> Legs { get; }
+}
+
 public sealed class RolloverInterestModule : ISimulationModule
 {
     private readonly TimeSpan _rollover;
@@ -198,7 +203,9 @@ public sealed class RolloverInterestModule : ISimulationModule
 
     private void ChargeOnce(UnixNanos now, ISimulatedVenueState venue, DateOnly day)
     {
-        foreach ((MarketKey marketKey, decimal signed) in venue.OpenPositions)
+        var exposure = venue is IRolloverExposure source ? source.Legs :
+            venue.OpenPositions.Select(leg => (leg.MarketKey, leg.SignedQuantity, venue.Notional(leg.MarketKey)));
+        foreach ((MarketKey marketKey, decimal signed, decimal? value) in exposure)
         {
             if (signed == 0m)
             {
@@ -210,7 +217,7 @@ public sealed class RolloverInterestModule : ISimulationModule
                 continue;
             }
 
-            if (venue.Notional(marketKey) is not { } notional)
+            if (value is not { } notional)
             {
                 venue.Log.LogWarning(
                     "Rollover on {Day} for {MarketKey} found no price to value the position at, so no interest was charged",

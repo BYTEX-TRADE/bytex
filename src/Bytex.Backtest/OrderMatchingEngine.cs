@@ -39,6 +39,8 @@ internal interface IMatchingEngineHost
 
     void OnCancelRejected(Order order, string reason, UnixNanos ts);
 
+    bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
+
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
 
@@ -1061,7 +1063,7 @@ internal sealed class OrderMatchingEngine
         if (Deadline(order) is { } expiry && at >= expiry)
         {
             Close(order);
-            _host.OnExpired(order, interior.HasValue ? now : expiry);
+            _host.OnExpired(order, interior.HasValue || order.TsAccepted is null ? now : expiry);
             return true;
         }
 
@@ -1617,6 +1619,13 @@ internal sealed class OrderMatchingEngine
                 _orders.Add(order);
             }
 
+            return;
+        }
+
+        if (!_host.CanFundFill(order, fill, _instrument.MakePrice(price), liquiditySide))
+        {
+            Close(order);
+            Cancel(order);
             return;
         }
 

@@ -185,6 +185,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private readonly Dictionary<MarketKey, (ModuleHostId ModuleHostId, StrategyId StrategyId)> _owners = new();
     private readonly Dictionary<ClientOrderId, Order> _orders = new();
+    private readonly HashSet<ClientOrderId> _inserting = new();
+    private readonly HashSet<ClientOrderId> _withdrawn = new();
     private readonly Dictionary<ClientOrderId, IReadOnlyList<ClientOrderId>> _restoredLinks = new();
     private readonly PriorityQueue<Action<UnixNanos>, (long Due, long Seq)> _inflight = new();
     private readonly ILogger _log;
@@ -324,6 +326,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _positions.Clear();
         _hedges.Clear();
         _orders.Clear();
+        _inserting.Clear();
+        _withdrawn.Clear();
         _restoredLinks.Clear();
         _inflight.Clear();
         _venueOrderCount = 0;
@@ -876,10 +880,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     internal void Submit(SubmitOrder command)
     {
         Order order = command.Order;
+        _inserting.Add(order.ClientOrderId);
         _orders[order.ClientOrderId] = order;
         Enqueue(_latency.InsertLatency, ts =>
         {
+            _inserting.Remove(order.ClientOrderId);
             Client.RaiseSubmitted(order, ts);
+            if (_withdrawn.Remove(order.ClientOrderId))
+            {
+                OnCanceled(order, ts);
+                return;
+            }
             if (!_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
             {
                 OnRejected(order, $"instrument {order.MarketKey} not registered with simulated venue {Venue}", ts);
@@ -900,6 +911,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     {
         foreach (Order order in command.OrderList.Orders)
         {
+            _inserting.Add(order.ClientOrderId);
             _orders[order.ClientOrderId] = order;
         }
 
@@ -908,8 +920,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             Order first = command.OrderList.First;
             foreach (Order order in command.OrderList.Orders)
             {
+                _inserting.Remove(order.ClientOrderId);
                 Client.RaiseSubmitted(order, ts);
             }
+            bool withdrawList = first.Contingency == ContingencyType.Oto && _withdrawn.Contains(first.ClientOrderId);
+            foreach (Order order in command.OrderList.Orders)
+            {
+                if (_withdrawn.Remove(order.ClientOrderId) || withdrawList) { OnCanceled(order, ts); }
+            }
+            if (withdrawList) { return; }
 
             // Refuse the whole list before execution if a leg cannot be routed.
             foreach (Order leg in command.OrderList.Orders)
@@ -1117,29 +1136,20 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     internal void CancelAll(CancelAllOrders command)
     {
+        var targets = _orders.Values.Where(order => order.MarketKey == command.MarketKey &&
+            order.ModuleHostId == command.ModuleHostId && order.StrategyId == command.StrategyId &&
+            (command.OrderSide is null || order.Side == command.OrderSide) && !_forcedCloses.ContainsValue(order)).ToArray();
         Enqueue(_latency.CancelLatency, ts =>
         {
-            foreach (Order child in _pendingChildren.Where(c => c.MarketKey == command.MarketKey &&
-                c.StrategyId == command.StrategyId && (command.OrderSide is null || c.Side == command.OrderSide)).ToList())
+            foreach (Order order in targets)
             {
-                if (_pendingChildren.Remove(child))
+                if (!_orders.TryGetValue(order.ClientOrderId, out var current) || !ReferenceEquals(current, order)) { continue; }
+                if (_inserting.Contains(order.ClientOrderId)) { _withdrawn.Add(order.ClientOrderId); }
+                else if (_pendingChildren.Remove(order)) { OnCanceled(order, ts); }
+                else if (_engines.TryGetValue(order.MarketKey, out var engine) && engine.OpenOrders.Contains(order))
                 {
-                    OnCanceled(child, ts);
+                    engine.ProcessCancel(order, ts);
                 }
-            }
-
-            if (_engines.TryGetValue(command.MarketKey, out OrderMatchingEngine? engine))
-            {
-                if (_forcedCloses.Values.Any(forced => !forced.IsClosed && forced.MarketKey == command.MarketKey))
-                {
-                    foreach (Order working in _orders.Values.Where(order => order.MarketKey == command.MarketKey &&
-                        order.StrategyId == command.StrategyId && (command.OrderSide is null || order.Side == command.OrderSide) &&
-                        !_forcedCloses.ContainsValue(order)).ToArray())
-                    {
-                        if (_orders.ContainsKey(working.ClientOrderId)) { engine.ProcessCancel(working, ts); }
-                    }
-                }
-                else { engine.ProcessCancelAll(command.OrderSide, command.StrategyId, ts); }
             }
         });
     }
@@ -1230,6 +1240,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     public void OnModifyRejected(Order order, string reason, UnixNanos ts) => Client.RaiseModifyRejected(order, reason, ts);
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
+
+    bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
+    {
+        if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
+            _feeModel is not (FixedFeeModel or FixedQuoteFeeModel))
+        {
+            return true;
+        }
+
+        return Unaffordable(order, quantity, price, converted: true) is null;
+    }
 
     public void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts) =>
         OnFilled(order, lastQty, lastPx, liquiditySide, ts, null);
@@ -1486,6 +1507,32 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// same money as many times over as it can send orders. What closes a position asks for nothing, because closing
     /// gives margin back rather than wanting more.
     /// </summary>
+    private VenuePosition? ProjectedMarginPosition(Order order, Instrument instrument, Price price, VenuePosition? filled)
+    {
+        if (_config.MarginModel is not TieredMarginModel || (_config.OmsType == OmsType.Hedging && filled is null))
+        {
+            return filled;
+        }
+
+        var projection = new VenuePosition(filled?.SignedQuantity ?? 0m, filled?.AvgPx ?? 0m);
+        foreach (var id in _reserved.Keys)
+        {
+            if (id == order.ClientOrderId || !_orders.TryGetValue(id, out Order? other) || other.IsClosed ||
+                other.IsReduceOnly || other.MarketKey != order.MarketKey || other.Side != order.Side ||
+                (_config.OmsType == OmsType.Hedging && !ReferenceEquals(HedgeFor(other), filled)))
+            {
+                continue;
+            }
+
+            Price pendingPrice = other.Price ?? other.TriggerPrice ?? price;
+            decimal size = other.IsQuoteQuantity && !other.QuantityInBase
+                ? _engines[other.MarketKey].ContractsForQuote(other.LeavesQuantity.Value, pendingPrice.Value).Value
+                : other.LeavesQuantity.Value;
+            if (size > 0m) { projection.Apply(other.Side, size, pendingPrice.Value, instrument); }
+        }
+        return projection;
+    }
+
     private Dictionary<Currency, decimal>? MarginRequirement(Order order, Instrument instrument, Quantity quantity, Price price)
     {
         decimal leverage = Leverage(order.MarketKey);
@@ -1493,6 +1540,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         Money margin;
         VenuePosition? current = _config.OmsType == OmsType.Hedging
             ? HedgeFor(order) : _positions.GetValueOrDefault(order.MarketKey);
+        current = ProjectedMarginPosition(order, instrument, price, current);
         if (current is { SignedQuantity: not 0m })
         {
             decimal held = Math.Abs(current.SignedQuantity);
@@ -1555,9 +1603,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private decimal SharedHold(Order order, Currency currency) =>
         SharedExit(order) is { } other ? _reserved.GetValueOrDefault(other.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m : 0m;
 
-    private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null)
+    private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool? converted = null)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: order.QuantityInBase);
+        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted ?? order.QuantityInBase);
         if (required is null)
         {
             return null;
@@ -1937,7 +1985,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// notionals, and it can move money. There is no way from here to fill an order, cancel one or change a
     /// position, because a behaviour that needed to do those is the matching engine and belongs in it.
     /// </summary>
-    private sealed class ModuleState(SimulatedExchange exchange) : ISimulatedVenueState
+    private sealed class ModuleState(SimulatedExchange exchange) : ISimulatedVenueState, IRolloverExposure
     {
         public Venue Venue => exchange.Venue;
 
@@ -1948,6 +1996,17 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 .Where(p => p.Value.SignedQuantity != 0m)
                 .OrderBy(p => p.Key.Value, StringComparer.Ordinal)
                 .Select(p => (p.Key, p.Value.SignedQuantity))];
+
+        IEnumerable<(MarketKey Market, decimal Signed, decimal? Notional)> IRolloverExposure.Legs =>
+            exchange.Exposure().Select(row =>
+            {
+                Instrument instrument = exchange._instruments[row.Key];
+                decimal? price = Price(row.Key);
+                decimal size = Math.Abs(row.Position.SignedQuantity);
+                decimal? value = price is > 0m ? size * instrument.Multiplier.Value *
+                    (instrument.IsInverse ? 1m / price.Value : price.Value) : null;
+                return (row.Key, row.Position.SignedQuantity, value);
+            }).ToArray();
 
         public Instrument? Instrument(MarketKey marketKey) =>
             exchange._instruments.GetValueOrDefault(marketKey);

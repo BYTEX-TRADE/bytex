@@ -264,6 +264,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnStop()
     {
+        ClearHeldTimers();
         foreach (IExecutionClient client in _clients.Values)
         {
             if (client.State is ComponentState.Running or ComponentState.Degraded)
@@ -285,6 +286,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ReconciliationFailures = 0;
         LastReconciliationError = null;
         LastReconciliationFailure = null;
+        ClearHeldTimers();
         _emulated.Clear();
         _cancelOnArrival.Clear();
         _scheduledEntries.Clear();
@@ -293,8 +295,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         _reconciledPositions = 0;
     }
 
+    private void ClearHeldTimers()
+    {
+        foreach (Order held in _cache.OrdersEmulated())
+        {
+            string timer = HeldExpiryTimer(held);
+            if (Clock.TimerNames.Contains(timer)) { Clock.CancelTimer(timer); }
+        }
+    }
+
     internal override void DisposeOwnedState()
     {
+        ClearHeldTimers();
         foreach (string topic in EmulationTopics)
         {
             _bus.Unsubscribe(topic, OnPriceForEmulation);
@@ -638,7 +650,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
                 continue;
             }
 
-            if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
+            if (_routed.Contains(order.ClientOrderId) && !order.IsOpen && !order.IsClosed)
+            {
+                _cancelOnArrival.Add(order.ClientOrderId);
+            }
+            else if (order.IsActiveLocal && !_routed.Contains(order.ClientOrderId))
             {
                 Process(new OrderCanceled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, order.AccountId, Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
             }
@@ -717,10 +733,36 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         }
 
         held.Add(order.ClientOrderId);
+        if (order.TimeInForce == TimeInForce.Gtd && order.ExpireTime is { } deadline && deadline > Clock.Timestamp)
+        {
+            string timer = HeldExpiryTimer(order);
+            if (!Clock.TimerNames.Contains(timer))
+            {
+                Clock.SetTimeAlert(timer, deadline, e =>
+                {
+                    if (Post is { } enqueue) { enqueue(Expire); } else { Expire(); }
+
+                    void Expire()
+                    {
+                        if (_cache.Order(order.ClientOrderId) is { IsEmulated: true } current && current.ExpireTime == deadline)
+                    {
+                        Process(new OrderExpired(current.ModuleHostId, current.StrategyId, current.MarketKey, current.ClientOrderId,
+                            current.VenueOrderId, current.AccountId, Guid.NewGuid(), e.EventTime, Clock.Timestamp));
+                        }
+                    }
+                });
+            }
+        }
     }
+
+    private static string HeldExpiryTimer(Order order) => "emulated-expiry-" + order.ClientOrderId.Value;
 
     private void NoLongerHeld(Order order)
     {
+        if (order.TimeInForce == TimeInForce.Gtd && Clock.TimerNames.Contains(HeldExpiryTimer(order)))
+        {
+            Clock.CancelTimer(HeldExpiryTimer(order));
+        }
         MarketKey key = order.TriggerMarketKey ?? order.MarketKey;
         if (_emulated.TryGetValue(key, out HashSet<ClientOrderId>? held) && held.Remove(order.ClientOrderId) && held.Count == 0)
         {
@@ -1260,6 +1302,12 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cancelOnArrival.Remove(order.ClientOrderId);
         }
 
+        if (order.ExecSpawnId is { } spawn && _cache.Order(spawn) is { } instruction &&
+            instruction.StrategyId == order.StrategyId && instruction.MarketKey == order.MarketKey && !closingSplit)
+        {
+            _cache.BindPosition(instruction, position.Id);
+        }
+
         Publish(order, fill);
         _bus.Publish(Topics.PositionEvents(position.StrategyId), positionEvent);
         // A single reversal has two accounting legs. Only its new exposure needs the attached exits.
@@ -1271,11 +1319,6 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ClientOrderId root = order.ExecSpawnId ?? order.ClientOrderId;
         if (_scheduledEntries.Remove(root, out SubmitOrderList? scheduled))
         {
-            if (order.ExecSpawnId is not null && _cache.Order(root) is { } parent)
-            {
-                _cache.BindPosition(parent, position.Id);
-            }
-
             foreach (Order exit in scheduled.OrderList.Orders)
             {
                 if (exit.ParentOrderId == root && exit.Status == OrderStatus.Initialized)
@@ -1351,6 +1394,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         // The position an order was submitted against is kept by the cache until the first fill assigns it to the order.
         PositionId? assigned = order.PositionId ?? _cache.PositionIdFor(order.ClientOrderId);
+        if (oms == OmsType.Hedging && assigned is null && order.ExecSpawnId is { } root &&
+            _cache.Order(root) is { } instruction && instruction.StrategyId == order.StrategyId && instruction.MarketKey == order.MarketKey)
+        {
+            assigned = _cache.PositionIdFor(root);
+        }
         if (oms == OmsType.Hedging && assigned is null && order.ParentOrderId is { } parent &&
             _cache.Order(parent) is { Contingency: ContingencyType.Oto } entry &&
             entry.StrategyId == order.StrategyId && entry.MarketKey == order.MarketKey)
@@ -1820,6 +1868,19 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             if (report.VenuePositionId is not null && positions is [var named])
             {
                 strategy = named.StrategyId;
+                if (report.AvgPxOpen is > 0m && Math.Sign(named.SignedQuantity) == Math.Sign(difference))
+                {
+                    decimal total = Math.Abs(report.SignedQuantity), held = Math.Abs(named.SignedQuantity);
+                    decimal residual = instrument.IsInverse
+                        ? total / report.AvgPxOpen.Value - held / named.AvgPxOpen
+                        : total * report.AvgPxOpen.Value - held * named.AvgPxOpen;
+                    if (residual <= 0m)
+                    {
+                        RecordReconciliationFailure($"Reported cost basis for {named.Id} is incompatible with its open quantity.");
+                        return;
+                    }
+                    price = instrument.IsInverse ? Math.Abs(difference) / residual : residual / Math.Abs(difference);
+                }
             }
 
             if (!BookPositionDelta(report, instrument, price.Value, difference, strategy, report.VenuePositionId))
@@ -1860,7 +1921,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         Process(new OrderAccepted(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
         Process(new OrderFilled(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, report.AccountId,
-            new TradeId($"RECON-POS-{clientOrderId.Value}"), target, side, OrderType.Market, quantity, instrument.MakePrice(price),
+            new TradeId($"RECON-POS-{clientOrderId.Value}"), target, side, OrderType.Market, quantity,
+            new Price(price, Math.Max(instrument.PricePrecision, Price.InferPrecision(price))),
             instrument.QuoteCurrency, Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true,
             "Adopted from the venue's position report"));
         if (order.Status != OrderStatus.Filled)
