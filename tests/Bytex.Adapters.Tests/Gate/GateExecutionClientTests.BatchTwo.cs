@@ -34,7 +34,8 @@ public sealed partial class GateExecutionClientTests
         {
             await using Rig rig = await new Rig(GateProductType.Futures, leverage: 5m).ConnectAsync();
             var state = await rig.Sink.NextAccountStateAsync();
-            Assert.Equal(5m, state.Leverages![rig.Traded.Id]);
+            Assert.NotNull(state.Leverages);
+            Assert.Equal(5m, state.Leverages[rig.Traded.Id]);
         }
 
         [Fact]

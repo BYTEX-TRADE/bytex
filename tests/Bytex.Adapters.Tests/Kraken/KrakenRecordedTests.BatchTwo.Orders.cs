@@ -311,8 +311,9 @@ public sealed partial class KrakenRecordedTests
             f.Reply=(_,body)=>body.Contains("txid=venue-901",StringComparison.Ordinal)
                 ? KrakenPayloads.Envelope("{\"venue-901\":"+SpotOrder("limit","open")+"}") : KrakenPayloads.Error("EOrder:Unknown order");
             var row=await f.Client.GenerateOrderStatusReportAsync(_btc,o.ClientOrderId,null,default);
-            Assert.Equal("venue-901",row!.VenueOrderId.Value);
-            Assert.Contains("txid=venue-901",Assert.Single(f.Calls).Body,StringComparison.Ordinal);
+            Assert.Contains("txid=venue-901", Assert.Single(f.Calls).Body, StringComparison.Ordinal);
+            Assert.NotNull(row);
+            Assert.Equal("venue-901", row.VenueOrderId.Value);
         }
 
         [Fact]
@@ -323,7 +324,9 @@ public sealed partial class KrakenRecordedTests
             f.Reply=(_,_)=>"""{"result":"success"}""";
             await OfflineVenue.Delegate<Func<CancellationToken,Task>>(f.Client,"ApplyLeverageAsync")(default);
             await f.Account("""{"feed":"balances_snapshot","flex_futures":{"currencies":{"USD":{"quantity":10,"available":10}}}}""");
-            Assert.Equal(5m,(await f.Sink.NextAccountStateAsync()).Leverages![_perp]);
+            var state = await f.Sink.NextAccountStateAsync();
+            Assert.NotNull(state.Leverages);
+            Assert.Equal(5m, state.Leverages[_perp]);
         }
     }
 }

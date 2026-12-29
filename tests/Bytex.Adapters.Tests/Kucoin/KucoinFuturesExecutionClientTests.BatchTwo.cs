@@ -173,10 +173,13 @@ public sealed partial class KucoinFuturesExecutionClientTests
             await rig.SubmitAsync(rig.Track(rig.Orders.Market(rig.Contract.Id, OrderSide.Buy, rig.Qty(.01m))));
             var order = rig.Body("/api/v1/orders");
             Assert.Equal(5m, order.GetProperty("leverage").GetDecimal());
-            Assert.Equal(5m, initial.Leverages![rig.Contract.Id]);
+            Assert.NotNull(initial.Leverages);
+            Assert.Equal(5m, initial.Leverages[rig.Contract.Id]);
             OfflineVenue.Delegate<Action<string, JsonElement>>(rig.Client, "HandleWallet")("wallet",
                 JsonSerializer.Deserialize<JsonElement>("""{"currency":"USDT","walletBalance":125,"availableBalance":100}"""));
-            Assert.Equal(5m, (await rig.Sink.NextAccountStateAsync()).Leverages![rig.Contract.Id]);
+            var update = await rig.Sink.NextAccountStateAsync();
+            Assert.NotNull(update.Leverages);
+            Assert.Equal(5m, update.Leverages[rig.Contract.Id]);
         }
 
         [Fact]
