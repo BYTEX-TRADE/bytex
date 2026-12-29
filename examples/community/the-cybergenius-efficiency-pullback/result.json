@@ -1,0 +1,204 @@
+{
+  "strategy": "the-cybergenius-efficiency-pullback",
+  "source": "python-mirror (backtest.py) of strategy.json; NOT the Bytex engine result. Engine run pending a .NET SDK; the BYTEX team backtests community strategies itself.",
+  "engine_commit_reviewed": "0cc833dadc17d5e616a2109f1c7f184541184ab8",
+  "dataset": {
+    "source": "Binance Vision public archive (data.binance.vision)",
+    "market": "BTCUSDT spot, 1h klines",
+    "months": [
+      "2025-07",
+      "2025-08",
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11"
+    ],
+    "bars": 12432,
+    "from": "2025-07-01T00:00:00+00:00",
+    "to": "2026-11-30T23:00:00+00:00",
+    "files": [
+      {
+        "file": "BTCUSDT-1h-2025-07.zip",
+        "sha256": "487738ee596380eaad32a2a93c75d17e1ebdd165a9b544c0e44be36079f5c02e"
+      },
+      {
+        "file": "BTCUSDT-1h-2025-08.zip",
+        "sha256": "a99ec5bac64333fb521b2ab1bac5e8387eede6413cc7841656a02be95613c64f"
+      },
+      {
+        "file": "BTCUSDT-1h-2025-09.zip",
+        "sha256": "b0ad5b54097f6adb440d07204fd215dae9b224fb73569fd4309a55c9234d46b3"
+      },
+      {
+        "file": "BTCUSDT-1h-2025-10.zip",
+        "sha256": "5426b1b48905963d50e11d1243910b5fa05a89c9a2003bcd5082561d352a2123"
+      },
+      {
+        "file": "BTCUSDT-1h-2025-11.zip",
+        "sha256": "1f28f02e33e1f19e5163cd45b67c07b3b75870e78dbbf9f861d1348ca372d942"
+      },
+      {
+        "file": "BTCUSDT-1h-2025-12.zip",
+        "sha256": "d546c6e44b443e34cef5122043c5cdd3b9c76980e23cc408dafd9f6f76d65c05"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-01.zip",
+        "sha256": "a40e86beb4f1e6d4b19ca022c87b8b2f0e4e40874d349a5a75b27baa9634c858"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-02.zip",
+        "sha256": "0be4e5c92892495c5da5b371fe8755f2d508b28a58414b4171284480806ed6c4"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-03.zip",
+        "sha256": "44f383f9423f96cdc29e03b4ba8062296763dd740ab1d93f04b62c88bac30aa6"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-04.zip",
+        "sha256": "9f8e49b70978177414a005a6e84b1cf891f97b0196526cbd579535449c14b6f6"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-05.zip",
+        "sha256": "11b8537dc1769a7de9d6cb2e0354dd4a376018986a826c67d1078e25fbf8fb80"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-06.zip",
+        "sha256": "7c446aee297f382ee92b8d9b3300a1d7c21bed8166118f3bb261275bed5e308e"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-07.zip",
+        "sha256": "ec98553c10acdbf3f210c55045614e8d3daf616e407c36718269361b1e972b16"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-08.zip",
+        "sha256": "1fa85817e358f73e0dd9509f6f31c79bf9b23d9470971a882c8f814871a3fccf"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-09.zip",
+        "sha256": "39b31046d702bd7e482e03b125d6fbfd730147aa5d9ad03d8b04bf1961a8e9bd"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-10.zip",
+        "sha256": "da174c1563c8436f1700be3587800376f6edadfa12e28a142ac8a5dc53f2d1a3"
+      },
+      {
+        "file": "BTCUSDT-1h-2026-11.zip",
+        "sha256": "685950d060b6a819c8831d4f3064c7517237901d1e9190940031319c1228f9cc"
+      }
+    ]
+  },
+  "assumptions": {
+    "fee_pct_per_side": 0.1,
+    "slippage_pct_per_fill": 0.05,
+    "entry_fill": "next bar open after signal close",
+    "intrabar_exit": "stop checked before target when both touched",
+    "seed": null
+  },
+  "summary": {
+    "starting_balance_usdt": 10000.0,
+    "final_value_usdt": 9867.87,
+    "net_pnl_usdt": -132.13,
+    "net_return_pct": -1.321,
+    "buy_and_hold_final_usdt": 5551.72,
+    "fills": 16,
+    "closed_trades": 8,
+    "winning_trades": 2,
+    "win_rate_pct": 25.0,
+    "max_drawdown_usdt": 163.18,
+    "max_drawdown_pct": 1.628,
+    "fees_paid_usdt": 39.7,
+    "trades": [
+      {
+        "entry_time": "2025-09-30T12:00:00+00:00",
+        "exit_time": "2025-09-30T19:00:00+00:00",
+        "entry_price": 113111.53,
+        "exit_price": 114274.41,
+        "qty_btc": 0.02210208,
+        "pnl_usdt": 20.68,
+        "exit_reason": "target",
+        "bars_held": 7
+      },
+      {
+        "entry_time": "2025-12-05T01:00:00+00:00",
+        "exit_time": "2025-12-05T05:00:00+00:00",
+        "entry_price": 92345.24,
+        "exit_price": 91982.14,
+        "qty_btc": 0.0271283,
+        "pnl_usdt": -14.85,
+        "exit_reason": "trend_break",
+        "bars_held": 4
+      },
+      {
+        "entry_time": "2026-02-26T19:00:00+00:00",
+        "exit_time": "2026-02-27T11:00:00+00:00",
+        "entry_price": 67344.19,
+        "exit_price": 65980.78,
+        "qty_btc": 0.03714436,
+        "pnl_usdt": -55.59,
+        "exit_reason": "stop",
+        "bars_held": 16
+      },
+      {
+        "entry_time": "2026-04-07T04:00:00+00:00",
+        "exit_time": "2026-04-07T12:00:00+00:00",
+        "entry_price": 68813.59,
+        "exit_price": 68311.58,
+        "qty_btc": 0.03614922,
+        "pnl_usdt": -23.1,
+        "exit_reason": "trend_break",
+        "bars_held": 8
+      },
+      {
+        "entry_time": "2026-07-27T17:00:00+00:00",
+        "exit_time": "2026-07-27T22:00:00+00:00",
+        "entry_price": 64930.98,
+        "exit_price": 64231.67,
+        "qty_btc": 0.03822184,
+        "pnl_usdt": -31.67,
+        "exit_reason": "stop",
+        "bars_held": 5
+      },
+      {
+        "entry_time": "2026-08-25T23:00:00+00:00",
+        "exit_time": "2026-08-26T01:00:00+00:00",
+        "entry_price": 78928.95,
+        "exit_price": 78592.38,
+        "qty_btc": 0.03134294,
+        "pnl_usdt": -15.49,
+        "exit_reason": "trend_break",
+        "bars_held": 2
+      },
+      {
+        "entry_time": "2026-09-20T12:00:00+00:00",
+        "exit_time": "2026-09-20T16:00:00+00:00",
+        "entry_price": 80533.46,
+        "exit_price": 81405.72,
+        "qty_btc": 0.0306704,
+        "pnl_usdt": 21.79,
+        "exit_reason": "target",
+        "bars_held": 4
+      },
+      {
+        "entry_time": "2026-09-23T14:00:00+00:00",
+        "exit_time": "2026-09-23T15:00:00+00:00",
+        "entry_price": 85834.91,
+        "exit_price": 84830.32,
+        "qty_btc": 0.02883955,
+        "pnl_usdt": -33.89,
+        "exit_reason": "stop",
+        "bars_held": 1
+      }
+    ]
+  }
+}
