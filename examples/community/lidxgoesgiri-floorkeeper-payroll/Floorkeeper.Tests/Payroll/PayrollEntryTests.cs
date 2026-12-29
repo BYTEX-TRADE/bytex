@@ -12,6 +12,8 @@ public sealed class PayrollEntryTests
     /// <summary>The money at the start of every treasury.</summary>
     private const decimal _treasury = 150_000m;
 
+    private static readonly string[] _header = RunTable.Header(isCash: true).Split(',');
+
     /// <summary>The strategy saves up for the wages, the venue takes them. Nothing but this ties the two settings together.</summary>
     [Fact]
     public void Wage_and_months_match_the_module()
@@ -35,10 +37,11 @@ public sealed class PayrollEntryTests
     [InlineData("payrolls-150", "1.50")]
     [InlineData("payrolls-200", "2.00")]
     [InlineData("test-payrolls-125", "1.25")]
+    [InlineData("test-2017-payrolls-125", "1.25")]
     public void Tables_are_named_after_the_money_in_them(string name, string treasury)
     {
         decimal money = RunFile.Read($"{Folder()}/backtest.json").StartingBalance;
-        int charges = Array.IndexOf(RunTable.Header(isCash: true).Split(','), "charges");
+        int charges = Array.IndexOf(_header, "charges");
 
         Assert.All(File.ReadLines($"{Folder()}/tables/{name}.csv").Skip(1), row => Assert.Equal(treasury, Ratio(money, -Number(row.Split(',')[charges]))));
         string[] shown = [.. File.ReadLines($"{Folder()}/STUDY.md")
@@ -153,7 +156,7 @@ public sealed class PayrollEntryTests
         Assert.DoesNotContain(test, treasury => Money(treasury.Dollars) < 0m);
         AssertPageSays(
             "README.md",
-            $"It was tested on {TestCoins().Length} coins that its settings were not chosen on. Of the {test.Length} treasuries {test.Count(treasury => IsShort(treasury.Without))} ran out of money without it, and {missed.Length} with it.");
+            $"On {TestCoins().Length} other coins {test.Count(treasury => IsShort(treasury.Without))} of {test.Length} treasuries ran out of money without it, and {missed.Length} with it.");
         AssertPageSays("README.md", $"none of the {test.Length} ran out of money with it, and in {test.Count(treasury => Money(treasury.Dollars) > Money(treasury.With))} of them it left more than the guard.");
         AssertPageSays("README.md", $"held {Assert.Single(missed.Select(treasury => treasury.With[0]).Distinct())},");
     }
@@ -163,8 +166,6 @@ public sealed class PayrollEntryTests
     public void Pages_say_what_a_check_every_hour_does()
     {
         Dictionary<(string Coin, string Opened), string[]> daily = Rows("test-payrolls-125", "guard"), hourly = Rows("test-checks-hourly", "guard");
-        int column = Array.IndexOf(RunTable.Header(isCash: true).Split(','), "orders");
-        string Orders(Dictionary<(string, string), string[]> runs) => Middle(runs.Values.Select(row => Number(row[column]))).ToString("0", CultureInfo.InvariantCulture);
 
         Assert.DoesNotContain(hourly.Values, IsShort);
         AssertPageSays(
@@ -172,7 +173,7 @@ public sealed class PayrollEntryTests
             $"With a check every hour (`checkEveryHours: 1`) all {hourly.Count} paid every wage, and the median was {MedianLeft([.. hourly.Values])} instead of {MedianLeft([.. daily.Values])}.");
         AssertPageSays(
             "STUDY.md",
-            $"Then all {hourly.Count} treasuries paid every wage. It left less than one check a day in {hourly.Count(run => Money(run.Value) < Money(daily[run.Key]))} of them, and had {Orders(hourly)} orders in a treasury at the median, not {Orders(daily)}.");
+            $"Then all {hourly.Count} treasuries paid every wage. It left less than one check a day in {hourly.Count(run => Money(run.Value) < Money(daily[run.Key]))} of them, and had {MedianOrders(hourly)} orders in a treasury at the median, not {MedianOrders(daily)}.");
     }
 
     /// <summary>The coins of the test, and what came out for them.</summary>
@@ -195,14 +196,38 @@ public sealed class PayrollEntryTests
             $"With the wages not counted as a loss, the median drawdown was {Fall(Middle, treasury => treasury.Without)} without the guard, {Fall(Middle, treasury => treasury.With)} with it and {Fall(Middle, treasury => treasury.Dollars)} with the dollars, "
             + $"and the deepest {Fall(Enumerable.Max, treasury => treasury.Without)}, {Fall(Enumerable.Max, treasury => treasury.With)} and {Fall(Enumerable.Max, treasury => treasury.Dollars)}.");
 
-        // The coin was gone before the last payday: the last month with prices is not later than the eleventh after the first.
-        Dictionary<string, string> last = sheet.Where(row => row[^1].Length > 0).ToDictionary(row => row[0], row => row[^1]);
-        Treasury[] cut = [.. all.Where(treasury => last.TryGetValue($"{treasury.With[0]}USDT", out string? to) && string.CompareOrdinal(Later(treasury.Opened, 11), to) > 0)];
-        Assert.DoesNotContain(cut, treasury => IsShort(treasury.With));
-        AssertPageSays("STUDY.md", $"In {cut.Length} treasuries the coin left Binance before the year was over. None of them missed a wage with the guard, and {cut.Count(treasury => IsShort(treasury.Without))} did without it.");
+        AssertStudyCountsTheCutShort(all, sheet);
+        AssertPageSays("STUDY.md", $"In {all.Count(IsTooLarge)} of the {all.Length} treasuries the coin that was left at the end, with the guard or without it,");
+    }
 
-        int openAtEnd = Array.IndexOf(RunTable.Header(isCash: true).Split(','), "open_at_end");
-        AssertPageSays("STUDY.md", $"In {all.Count(treasury => treasury.With[openAtEnd] == "yes" || treasury.Without[openAtEnd] == "yes")} of the {all.Length} treasuries the coin that was left at the end, with the guard or without it,");
+    /// <summary>The second test, on the years before 2020, next to what its rules had expected.</summary>
+    [Fact]
+    public void Pages_say_how_the_test_on_2017_to_2019_went()
+    {
+        string sheet = $"{Folder()}/test-2017-coins.csv";
+        Treasury[] all = Treasuries("test-2017-payrolls-125", "test-2017-wages-in-dollars", "test-2017-no-wages");
+        Treasury[] rose = [.. all.Where(IsUpByHalf)], fell = [.. all.Where(IsDown)], ether = [.. all.Where(treasury => treasury.With[0] == "ETH")];
+        Dictionary<(string Coin, string Opened), string[]> daily = Rows("test-2017-payrolls-125", "guard"), hourly = Rows("test-2017-checks-hourly", "guard");
+        string Medians(Treasury[] some, params Func<Treasury, string[]>[] ways) => string.Join(" and ", ways.Select(way => MedianLeft([.. some.Select(way)])));
+        string more = $"left more than the guard in {fell.Count(treasury => Money(treasury.Dollars) > Money(treasury.With))} of {fell.Length}";
+
+        Assert.Equal(Openings(sheet, "2019-01"), all.Select(treasury => $"{treasury.With[0]},{treasury.Opened}"));
+        Assert.DoesNotContain(all, treasury => IsShort(treasury.With) || IsShort(treasury.Dollars) || IsShort(hourly[(treasury.With[0], treasury.Opened)]));
+        AssertPageSays("README.md", $"In the years 2017 to 2019 it was {all.Count(treasury => IsShort(treasury.Without))} of {all.Length} without it, and none with it.");
+        AssertPageSays(
+            "README.md",
+            $"With the guard all {all.Length} treasuries in {all.Select(treasury => treasury.With[0]).Distinct().Count()} coins paid every wage, and without it {all.Count(treasury => IsShort(treasury.Without))} did not. "
+            + $"The coin fell in {fell.Length} of them, and there dollars on day one left more than the guard: {Medians(fell, treasury => treasury.Dollars)} at the median, against {Medians(fell, treasury => treasury.With)}. "
+            + $"Where it rose by half or more ({rose.Length}), the guard left {Medians(rose, treasury => treasury.With)}, against {Medians(rose, treasury => treasury.Dollars)} with the dollars and {Medians(rose, treasury => treasury.Without)} without a guard.");
+
+        AssertPageSays("STUDY.md", $"Without it {all.Count(treasury => IsShort(treasury.Without))} of the {all.Length} treasuries ran out of money, {ether.Count(treasury => IsShort(treasury.Without))} of the {ether.Length} in ether among them.");
+        AssertPageSays("STUDY.md", $"**When the coin fell, dollars on day one {more} treasuries,** as expected. {fell.Count(treasury => IsShort(treasury.Without))} of the {fell.Length} ran out of money without a guard.");
+        AssertPageSays("STUDY.md", $"**When it rose by half or more, the guard left more than the dollars in {rose.Count(BeatsDollars)} of {rose.Length},** as expected, and more than no guard in {rose.Count(treasury => Money(treasury.With) > Money(treasury.Without))}.");
+        AssertPageSays(
+            "STUDY.md",
+            $"It left more than one check a day in {hourly.Count(run => Money(run.Value) > Money(daily[run.Key]))} treasuries and less in {hourly.Count(run => Money(run.Value) < Money(daily[run.Key]))}, with {MedianOrders(hourly)} orders in a treasury at the median, not {MedianOrders(daily)}.");
+        AssertStudyCountsTheCutShort(all, [.. File.ReadLines(sheet).Skip(1).Select(row => row.Split(','))]);
+        AssertPageSays("STUDY.md", $"In {all.Count(IsTooLarge)} of the {all.Length} the coin left at the end was too much for the last hour");
     }
 
     /// <summary>The Engine cannot close the largest treasuries, and they move every average they are in.</summary>
@@ -210,7 +235,7 @@ public sealed class PayrollEntryTests
     public void STUDY_says_how_much_of_the_money_is_in_a_few_treasuries()
     {
         string[][] rows = [.. File.ReadLines($"{Folder()}/tables/payrolls-125.csv").Skip(1).Select(row => row.Split(','))];
-        int openAtEnd = Array.IndexOf(RunTable.Header(isCash: true).Split(','), "open_at_end");
+        int openAtEnd = Array.IndexOf(_header, "open_at_end");
         // Too large without the guard or with it: both runs of the treasury count, or the two shares would be about different treasuries.
         HashSet<(string Coin, string Opened)> large = [.. rows.Where(row => row[openAtEnd] == "yes").Select(row => (row[0], row[1]))];
         string InLarge(string setting) => $"{100m * rows.Where(row => row[2] == setting && large.Contains((row[0], row[1]))).Sum(Money) / rows.Where(row => row[2] == setting).Sum(Money):0}%";
@@ -264,6 +289,16 @@ public sealed class PayrollEntryTests
         decimal deepest = Enumerable.Range(0, worth.Length).Max(i => 1m - (worth[i] / worth.Take(i + 1).Append(_treasury).Max()));
 
         Assert.Equal(Text(deepest * 100m), Text(DrawdownWithoutWages(Rows(table, setting)[("ETH", "2025-10")])));
+    }
+
+    /// <summary>The coin was gone before the last payday: the last month with prices is not later than the eleventh after the first.</summary>
+    private static void AssertStudyCountsTheCutShort(Treasury[] all, string[][] sheet)
+    {
+        Dictionary<string, string> last = sheet.Where(row => row[^1].Length > 0).ToDictionary(row => row[0], row => row[^1]);
+        Treasury[] cut = [.. all.Where(treasury => last.TryGetValue($"{treasury.With[0]}USDT", out string? to) && string.CompareOrdinal(Later(treasury.Opened, 11), to) > 0)];
+
+        Assert.DoesNotContain(cut, treasury => IsShort(treasury.With));
+        AssertPageSays("STUDY.md", $"In {cut.Length} treasuries the coin left Binance before the year was over. None of them missed a wage with the guard, and {cut.Count(treasury => IsShort(treasury.Without))} did without it.");
     }
 
     private static string Covered(string file)
@@ -324,6 +359,12 @@ public sealed class PayrollEntryTests
     private static decimal Share(string[] row) => Money(row) / _treasury;
 
     private static bool IsShort(string[] row) => row[4].Length > 0;
+
+    /// <summary>With the guard or without it, what was left at the end was more than the Engine could sell in the last hour.</summary>
+    private static bool IsTooLarge(Treasury treasury) => new[] { treasury.With, treasury.Without }.Any(row => row[Array.IndexOf(_header, "open_at_end")] == "yes");
+
+    private static string MedianOrders(Dictionary<(string, string), string[]> runs) =>
+        Middle(runs.Values.Select(row => Number(row[Array.IndexOf(_header, "orders")]))).ToString("0", CultureInfo.InvariantCulture);
 
     private static string All(int count, Treasury[] treasuries) => count == treasuries.Length ? $"all {count}" : $"{count} of {treasuries.Length}";
 

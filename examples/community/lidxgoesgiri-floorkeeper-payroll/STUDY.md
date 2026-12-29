@@ -84,6 +84,33 @@ The 20 coins went through the same years as the first ten. So the strategy also 
 
 That these coins rose steeply until January 2018 and lost most of it afterwards is known to everybody. What this strategy makes of the hours of those years was not. The price and size steps in `test-2017-coins.csv` are read from the files before the first run, in the way the [notes](#notes) describe.
 
+### The result of this test
+
+The rules above are in commit `cad2a77` of the pull request. The test ran after that, once.
+
+| Group | Setting | Runs | Below zero | Mean | Median | Worst tenth | File |
+|---|---|---|---|---|---|---|---|
+| ETH | 1.25 times the wages | 17 | 10 → 0 | -0.08 → 0.06 | -0.19 → 0.04 | -0.40 → 0.01 | `tables/test-2017-payrolls-125-summary.csv` |
+| ETH | dollars on day one | 17 | 0 | 0.11 | 0.12 | 0.03 | `tables/test-2017-wages-in-dollars-summary.csv` |
+| all 21 coins | 1.25 times the wages | 183 | 120 → 0 | -0.06 → 0.11 | -0.18 → 0.04 | -0.42 → 0.01 | `tables/test-2017-payrolls-125-summary.csv` |
+| all 21 coins | dollars on day one | 183 | 0 | 0.14 | 0.11 | 0.05 | `tables/test-2017-wages-in-dollars-summary.csv` |
+| all 21 coins | a check every hour | 183 | 120 → 0 | -0.06 → 0.11 | -0.18 → 0.04 | -0.42 → 0.01 | `tables/test-2017-checks-hourly-summary.csv` |
+
+- **With the guard no wage was missed, in ether or in any other coin.** Without it 120 of the 183 treasuries ran out of money, 10 of the 17 in ether among them. These years did not test the 50%: the deepest fall from one daily check to the next was 32%, BNB, on 16 January 2018.
+- **When the coin fell, dollars on day one left more than the guard in 144 of 145 treasuries,** as expected. 111 of the 145 ran out of money without a guard.
+- **When it rose by half or more, the guard left more than the dollars in 13 of 16,** as expected, and more than no guard in 8.
+- **A check every hour was no better.** No wage was missed with it either. It left more than one check a day in 89 treasuries and less in 94, with 94 orders in a treasury at the median, not 41. So one check a day stays, for the same money with fewer orders.
+- No run failed, and no order was refused. In 15 treasuries the coin left Binance before the year was over. None of them missed a wage with the guard, and 10 did without it. In 65 of the 183 the coin left at the end was too much for the last hour, with the guard or without it, and counts at the last price.
+
+These commands repeat the ether rows (28 files, 1 MB). Without `--symbols` they take all 21 coins (383 files, 14 MB):
+
+```sh
+entry=examples/community/lidxgoesgiri-floorkeeper-payroll
+dotnet run --project $entry/Floorkeeper.Tool -- data --config $entry/backtest.json --coins $entry/test-2017-coins.csv --table --to 2019-01 --symbols ETHUSDT
+dotnet run --project $entry/Floorkeeper.Tool -- table --config $entry/backtest.json --coins $entry/test-2017-coins.csv --to 2019-01 --symbols ETHUSDT --out ./reports/eth-2017.csv
+dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/tables/test-2017-payrolls-125.csv --actual ./reports/eth-2017.csv
+```
+
 ## Other settings
 
 The same 71 ether treasuries, with the guard set for other falls than 50%, with a check every hour, and with all wages in dollars on day one:
@@ -118,6 +145,12 @@ Without `--symbols` they take all ten coins (30 MB). For the other tables add on
 | `eth-checks-hourly`, `test-checks-hourly` | `--set strategy.checkEveryHours=1` |
 | `eth-wages-in-dollars`, `test-wages-in-dollars` | `--set strategy.worstDrop=1,strategy.safetyLine=1` |
 | `eth-no-wages`, `test-no-wages` | `--set strategy.wage=0.01,charge.amount=0.01`: the treasury without wages, which grows as its coin does |
+
+The tables of the second test have the options of the first: `test-2017-no-wages` that of `test-no-wages`, and so on. This works out the ether rows of all these tables a [second time](README.md#a-second-calculation), without the Engine:
+
+```sh
+python3 examples/community/lidxgoesgiri-floorkeeper-payroll/check.py --tables ETH
+```
 
 ## One treasury for every year
 

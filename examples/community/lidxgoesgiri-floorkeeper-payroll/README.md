@@ -2,7 +2,7 @@
 
 Your team keeps its money in ether and pays wages in dollars on the first of every month. If ether falls far enough, the money is gone before the year is over. This strategy, the guard, checks the treasury once a day. It holds just enough dollars that ether could fall by half before the next check and every wage still to come could be paid. When ether rises again, it buys some back.
 
-It was tested on 20 coins that its settings were not chosen on. Of the 1344 treasuries 555 ran out of money without it, and 2 with it.
+**It was tested twice on prices that its settings had not seen,** by rules that were published before those prices were downloaded. On 20 other coins 555 of 1344 treasuries ran out of money without it, and 2 with it. In the years 2017 to 2019 it was 120 of 183 without it, and none with it.
 
 **Why not put all the wages in dollars on day one?** That is safer: none of the 1344 ran out of money with it, and in 1029 of them it left more than the guard. But it sells most of the coin at once, so it misses a rise. When ether rose by half or more within the year, as in 30 of the 71 treasuries below, the guard left 0.51 of the starting money at the median, against 0.39. When ether fell, it left 0.06, against 0.12. So the guard is for a team that expects such a rise and must not miss a wage if it does not come.
 
@@ -34,7 +34,8 @@ The settings were chosen on these prices. So the strategy also ran once [on 20 o
 | Median when it rose by less (207) | 0.31 | 0.19 | 0.24 |
 | Median when it fell (776) | -0.10 | 0.03 | 0.10 |
 
-- **The two that the guard did not save** held FET, which lost 62% between two checks in March 2020. With a check every hour (`checkEveryHours: 1`) all 1344 paid every wage, and the median was 0.07 instead of 0.08. That was tried after the test, so the submitted setting is still one check a day. The two with dollars on day one were less than a cent short, with coin still in the treasury.
+- **The two that the guard did not save** held FET, which lost 62% between two checks in March 2020. With a check every hour (`checkEveryHours: 1`) all 1344 paid every wage, and the median was 0.07 instead of 0.08. That was tried after the test, so the submitted setting is still one check a day. In the second test the hourly check was no better. The two with dollars on day one were less than a cent short, with coin still in the treasury.
+- **The second test went back in time,** to treasuries opened from September 2017 to January 2019. With the guard all 183 treasuries in 21 coins paid every wage, and without it 120 did not. The coin fell in 145 of them, and there dollars on day one left more than the guard: 0.09 at the median, against 0.03. Where it rose by half or more (16), the guard left 0.48, against 0.38 with the dollars and 0.41 without a guard. [What was expected, and what came out](STUDY.md#the-result-of-this-test).
 - **What the guard costs.** It sells after a fall and buys back after a rise, and dollars do not rise with ether. In none of the 71 ether treasuries did it leave the most: it came second in 54 and last in 17. It left more than dollars on day one in 24 of the 30 in which ether rose by half or more, and in none of the 30 in which it fell.
 
 ## Run it
@@ -67,6 +68,14 @@ The last command prints `match`, or names the first difference. All four take ab
 | Trading fees | 295.65 USDT | `result.json` | `currencies[0].totalCommissions` |
 | No guard: money left | -33,737.45 USDT | `compare/eth-no-guard/result.json` | `currencies[0].endingBalance` |
 | Dollars on day one: money left | 19,326.27 USDT | `compare/eth-wages-in-dollars/result.json` | `currencies[0].endingBalance` |
+
+## A second calculation
+
+```sh
+python3 examples/community/lidxgoesgiri-floorkeeper-payroll/check.py
+```
+
+This works out the run above and the two it is compared with again, without the Engine and without .NET, and compares every order, wage, hourly balance and total with the `result.json` files. It is one file of plain Python, 3.9 or later. The account, the fills and the rule are written out in it a second time, and it shares no code with the Engine or the strategy. With `--tables` it does the same for all 17096 rows of the 16 tables, from 94 MB of prices, in about three minutes. It has the same author, so it can find a slip in the code or in a table, but not a mistake in the idea.
 
 ## The strategy
 
