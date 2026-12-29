@@ -55,7 +55,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private volatile bool _shuttingDown;
 
     /// <summary>Stops entry dispatch during shutdown, while permitting bounded position closes.</summary>
-    public void BeginShutdown() => _shuttingDown = true;
+    internal void BeginShutdown() => _shuttingDown = true;
 
     public OrderCoordinator(IMessageBus bus, Cache cache, OrderCoordinatorConfig? config = null)
         : base(new ComponentId("OrderCoordinator"))

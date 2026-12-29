@@ -9,6 +9,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
+using Bytex.Core.Serialization;
 using Bytex.Core.Tests.Support;
 using Bytex.Core.Trading;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,6 +18,16 @@ namespace Bytex.Core.Tests.Engines;
 
 public sealed class BatchOneInteraction
 {
+    [Fact]
+    public void QuoteConversionAndContractValueSurviveEventReplay()
+    {
+        var order = TestOrders.Market("budget-replay", TestIds.BtcUsdt, OrderSide.Buy, "100", quoteQuantity: true);
+        var update = TestEvents.Updated(order, "2.000") with { QuantityInBase = true };
+        var fill = TestEvents.Filled(order, "replay", "1.000", "50.00") with { QuotePerUnit = 12.5m };
+        Assert.Equal(update, BytexJson.Deserialize<OrderUpdated>(BytexJson.Serialize(update)));
+        Assert.Equal(fill, BytexJson.Deserialize<OrderFilled>(BytexJson.Serialize(fill)));
+    }
+
     [Fact]
     public void FractionalQuoteRemainderAndAlreadyConvertedFillStayInTheirOwnUnits()
     {

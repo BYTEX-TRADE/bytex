@@ -134,7 +134,7 @@ public abstract class Order
     public bool IsQuoteQuantity { get; }
 
     /// <summary>Whether Quantity and LeavesQuantity use the units of FilledQuantity.</summary>
-    public bool QuantityInBase { get; private set; }
+    internal bool QuantityInBase { get; private set; }
 
     private decimal _quoteSpent;
 
