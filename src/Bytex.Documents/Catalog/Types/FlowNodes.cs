@@ -233,9 +233,13 @@ internal static class FlowNodes
         public override void Evaluate(EvalContext ctx) => ctx.Set("out", ctx.Bool("in") && ctx.Bool("enable"));
     }
 
-    private sealed class DelayNode : NodeBase, IStatefulNode
+    private sealed class DelayNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private readonly Queue<long> _due = new();
+
+        public void OnPhaseEntered() => _due.Clear();
+
+        public void OnPhaseExited() => _due.Clear();
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_due);
 

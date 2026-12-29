@@ -149,6 +149,12 @@ internal static class DataNodes
         public PositionNode(NodeBuildContext ctx)
             : base(ctx)
         {
+            if (Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).FirstOrDefault() is { } adopted)
+            {
+                _tracked = adopted.Id;
+                _previousSize = adopted.Quantity.Value;
+                _adds = 1;
+            }
         }
 
         public void OnPositionEvent(PositionEvent e)
@@ -242,7 +248,7 @@ internal static class DataNodes
                 if (_openedAtIndex < 0)
                 {
                     // A position this node never saw open: adopted at start, or restored with the node's state gone.
-                    _openedAtIndex = ctx.Index;
+                    if (!ctx.Frame.IsWarmup) { _openedAtIndex = ctx.Index; }
                     _adds = Math.Max(_adds, 1);
                 }
 
@@ -253,7 +259,7 @@ internal static class DataNodes
                 ctx.Set("quantity", position.Quantity);
                 ctx.Set("avgEntry", RequireInstrument().MakePrice(entry));
                 ctx.Set("adds", (decimal)_adds);
-                ctx.Set("barsHeld", (decimal)(ctx.Index - _openedAtIndex));
+                ctx.Set("barsHeld", _openedAtIndex < 0 ? 0m : (decimal)(ctx.Index - _openedAtIndex));
                 if (entry != 0m && mark is { } last)
                 {
                     decimal move = (last - entry) / entry * Scales.Percent;

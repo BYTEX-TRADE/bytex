@@ -303,16 +303,11 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Dec("a") is not { } a)
+            decimal? operand = ctx.IsConnected("b") ? ctx.Dec("b") : P.Dec("value", 0m);
+            if (ctx.Dec("a") is not { } a || operand is not { } b)
             {
-                ctx.Set("out", false);
-                return;
-            }
-
-            decimal b = ctx.IsConnected("b") ? ctx.Dec("b") ?? decimal.MinValue : P.Dec("value", 0m);
-            if (b == decimal.MinValue)
-            {
-                ctx.Set("out", false);
+                // Missing data is not a negative signal. Keep it unavailable through negation.
+                ctx.Set("out", null);
                 return;
             }
 
@@ -412,7 +407,7 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class EngulfingNode : NodeBase, IBarObserver
+    private sealed class EngulfingNode : NodeBase, IBarObserver, IStatefulNode
     {
         private Bar? _previous;
         private Bar? _current;
@@ -422,8 +417,18 @@ internal static class ConditionNodes
         {
         }
 
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { previous = _previous, current = _current },
+            Bytex.Core.Serialization.BytexJson.Options);
+
+        public void LoadState(JsonElement state)
+        {
+            _current = state.TryGetProperty("current", out var current) ? current.Deserialize<Bar?>(Bytex.Core.Serialization.BytexJson.Options) : null;
+            _previous = state.TryGetProperty("previous", out var previous) ? previous.Deserialize<Bar?>(Bytex.Core.Serialization.BytexJson.Options) : null;
+        }
+
         public void OnBar(Bar bar)
         {
+            if (_current is { } current && bar.EventTime <= current.EventTime) { return; }
             _previous = _current;
             _current = bar;
         }
@@ -519,7 +524,7 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            DateTimeOffset t = BarMath.Time(ctx.Bar);
+            DateTimeOffset t = ctx.EventTime.ToDateTimeOffset();
             TimeOnly now = TimeOnly.FromDateTime(t.UtcDateTime);
             TimeOnly start = P.Time("start", new TimeOnly(0, 0));
             TimeOnly end = P.Time("end", new TimeOnly(23, 59));
@@ -545,7 +550,11 @@ internal static class ConditionNodes
             }
 
             TimeSpan sinceStart = now - start;
-            bool opening = barNanos > 0 ? sinceStart.Ticks * 100L < bars * (decimal)barNanos : _barsSinceStart <= bars;
+            bool opening = barNanos > 0
+                ? ctx.IsBarClose
+                    ? sinceStart.Ticks > 0 && sinceStart.Ticks * 100L <= bars * (decimal)barNanos
+                    : sinceStart.Ticks * 100L < bars * (decimal)barNanos
+                : _barsSinceStart <= bars;
             bool closing = inside && barNanos > 0 && toEnd.Ticks * 100L < bars * (decimal)barNanos;
             ctx.Set("out", P.Str("phase", "inside") switch
             {
@@ -557,9 +566,13 @@ internal static class ConditionNodes
         }
     }
 
-    private sealed class AfterBarsNode : NodeBase, IStatefulNode
+    private sealed class AfterBarsNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private long? _since;
+
+        public void OnPhaseEntered() => _since = null;
+
+        public void OnPhaseExited() => _since = null;
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_since);
 
@@ -615,7 +628,7 @@ internal static class ConditionNodes
         {
         }
 
-        public override void Evaluate(EvalContext ctx) => ctx.Set("out", !ctx.Bool("in"));
+        public override void Evaluate(EvalContext ctx) => ctx.Set("out", ctx.Input("in") is null ? null : !ctx.Bool("in"));
     }
 
     private sealed class OnceNode : NodeBase, IPhaseAware, IStatefulNode
@@ -645,6 +658,7 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
+            if (ctx.Frame.IsWarmup) { ctx.Set("out", false); return; }
             if (ctx.Bool("reset"))
             {
                 _fired = false;

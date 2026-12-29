@@ -762,8 +762,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         EvaluationPlan plan = _plan!;
         UnixNanos now = Clock.Timestamp;
+        long? firstLive = _heldBack.Min(b => (long?)b.EventTime.Value);
         List<Bar> history = _warmupBars
-            .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision)
+            .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision
+                && (firstLive is null || b.EventTime.Value < firstLive))
             .GroupBy(b => b.CandleSeries)
             .SelectMany(g => g.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))
             .OrderBy(b => b.EventTime).ThenBy(b => b.CandleSeries == plan.PrimaryCandleSeries ? 1 : 0)
@@ -847,6 +849,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         if (data is Annotation annotation)
         {
+            if (annotation.TsEnd is { } end && end < annotation.EventTime)
+            {
+                annotation = annotation with { TsEnd = annotation.EventTime };
+            }
+
+            _annotations.RemoveAll(a => a.Id == annotation.Id);
             _annotations.Add(annotation);
             long cutoff = Clock.Timestamp.Value - (long)Config.AnnotationWindow.TotalSeconds * UnixNanos.NanosPerSecond;
             _annotations.RemoveAll(a => (a.TsEnd ?? a.EventTime).Value < cutoff);
@@ -918,6 +926,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         EvaluationPlan plan = _plan!;
         _frame.Clear();
+        _frame.IsWarmup = warm;
         _frame.Bar = bar;
 
         // The index of the bar this frame belongs to: the one that just closed, or - inside a bar - the last one that
@@ -957,7 +966,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             {
                 var source = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
                 long? sample = _warmup.GetValueOrDefault(source)?.Last?.Value;
-                if (!ctx.IsBarClose || sample is null || sample == node.LastSample)
+                if (!ctx.IsBarClose || sample is null || sample <= node.LastSample)
                 {
                     if (node.Sample is { } cached)
                     {
@@ -995,7 +1004,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         HashSet<string>? used = null;
         while (!warm && _phase is { } current && plan.Transitions.TryGetValue(current, out IReadOnlyList<TransitionDef>? transitions))
         {
-            TransitionDef? next = transitions.FirstOrDefault(t => used?.Contains(t.On) != true && _frame.TryGet(t.On, out object? value) && value is true);
+            // Once the phase changes, the pre-action condition values may already be stale.
+            TransitionDef? next = transitions.FirstOrDefault(t =>
+                (used is null || (_frame.Pulses.Contains(t.On) && !used.Contains(t.On)))
+                && _frame.TryGet(t.On, out object? value) && value is true);
             if (next is null)
             {
                 break;
@@ -1112,7 +1124,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             }
         }
 
-        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, nodes };
+        // A hold counter is keyed to the close of its source stream, not to the primary frame index.
+        var samples = _plan.Nodes.Where(n => n.Node.Type == "cond.holdFor" && n.LastSample.HasValue)
+            .ToDictionary(n => n.Node.Id, n => n.LastSample, StringComparer.Ordinal);
+        var payload = new { phase = _phase, index = _index, hadPosition = _hadPosition, finished = _finished, nodes, samples };
         state["document"] = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         return state;
     }
@@ -1124,8 +1139,21 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             return;
         }
 
-        using JsonDocument doc = JsonDocument.Parse(bytes);
-        JsonElement root = doc.RootElement.Clone();
+        JsonElement root;
+        try
+        {
+            root = JsonSerializer.Deserialize<JsonElement>(bytes);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Invalid document checkpoint. Expected a JSON object.", ex);
+        }
+
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidDataException("Invalid document checkpoint. Expected a JSON object.");
+        }
+
         // OnStart replaces any plan left by a previous stopped run.
         if (_plan is null || !IsRunning)
         {
@@ -1140,9 +1168,15 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private void RestoreState(JsonElement root)
     {
         EvaluationPlan plan = _plan!;
+        string? phase = root.TryGetProperty("phase", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : plan.InitialPhase;
+        if (phase is not null && !Document.Phases.Any(candidate => candidate.Id == phase))
+        {
+            throw new InvalidDataException($"The document checkpoint refers to unknown phase '{phase}'.");
+        }
+
         _index = root.TryGetProperty("index", out JsonElement i) && i.ValueKind == JsonValueKind.Number ? i.GetInt64() : 0;
         _hadPosition = root.TryGetProperty("hadPosition", out JsonElement h) && h.ValueKind == JsonValueKind.True;
-        string? phase = root.TryGetProperty("phase", out JsonElement p) && p.ValueKind == JsonValueKind.String ? p.GetString() : plan.InitialPhase;
+        _finished = root.TryGetProperty("finished", out JsonElement finished) && finished.ValueKind == JsonValueKind.True;
         _phase = phase;
         if (root.TryGetProperty("nodes", out JsonElement nodes) && nodes.ValueKind == JsonValueKind.Object)
         {
@@ -1151,6 +1185,18 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 if (node.Evaluator is IStatefulNode stateful && nodes.TryGetProperty(node.Node.Id, out JsonElement s))
                 {
                     stateful.LoadState(s);
+                    if (node.Node.Type == "cond.holdFor" && root.TryGetProperty("samples", out var samples)
+                        && samples.TryGetProperty(node.Node.Id, out var stamp) && stamp.TryGetInt64(out long time))
+                    {
+                        node.LastSample = time;
+                        int count = s.GetInt32();
+                        NodeParams parameters = new(node.Node.Params, plan.Parameters, plan.TextParameters);
+                        node.Sample = new(StringComparer.Ordinal)
+                        {
+                            [node.Node.Id + ":count"] = (decimal)count,
+                            [node.Node.Id + ":out"] = count >= parameters.Int("bars", 3),
+                        };
+                    }
                 }
             }
         }
@@ -1160,8 +1206,10 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     // ----- Services -----
 
-    private sealed class ServicesImpl : IPositionStrategyServices
+    private sealed class ServicesImpl : IPositionStrategyServices, IBarProgress
     {
+        public long NextBarIndex => _s._index;
+
         private readonly DocumentStrategy _s;
 
         public ServicesImpl(DocumentStrategy strategy)

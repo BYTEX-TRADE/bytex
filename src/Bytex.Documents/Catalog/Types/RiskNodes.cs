@@ -395,6 +395,9 @@ internal static class RiskNodes
             trailing = _trailing,
             timeStopSent = _timeStopSent,
             closingAfterRefusal = _closingAfterRefusal,
+            stopLevel = _stopLevel,
+            targetLevel = _targetLevel,
+            atr = _atr,
             awaitingTargetLevel = _awaitingTargetLevel,
         });
 
@@ -412,6 +415,9 @@ internal static class RiskNodes
             _timeStopSent = s.TryGetProperty("timeStopSent", out var sent) && sent.ValueKind == JsonValueKind.True;
             _closingAfterRefusal = s.TryGetProperty("closingAfterRefusal", out var closing) && closing.ValueKind == JsonValueKind.True;
             _awaitingTargetLevel = s.TryGetProperty("awaitingTargetLevel", out var pending) && pending.ValueKind == JsonValueKind.True;
+            _atr = s.TryGetProperty("atr", out var atr) ? atr.Deserialize<decimal?>() : null;
+            _stopLevel = s.TryGetProperty("stopLevel", out var sl) ? sl.Deserialize<decimal?>() : _stop;
+            _targetLevel = s.TryGetProperty("targetLevel", out var tl) ? tl.Deserialize<decimal?>() : _target;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
         }
@@ -1098,7 +1104,15 @@ internal static class RiskNodes
         {
             if (e is PositionClosed closed && closed.MarketKey == Ctx.MarketKey && (P.Bool("afterAnyClose", false) || closed.RealizedPnl.Amount < 0m))
             {
-                _pendingTrigger = true;
+                if (Services is IBarProgress progress)
+                {
+                    _until = progress.NextBarIndex + P.Int("bars", 12);
+                    _pendingTrigger = false;
+                }
+                else
+                {
+                    _pendingTrigger = true;
+                }
             }
         }
 
@@ -1106,12 +1120,12 @@ internal static class RiskNodes
         {
             if (_pendingTrigger)
             {
-                _until = ctx.Index + P.Int("bars", 12);
+                _until = ctx.Index + (ctx.IsBarClose ? 0 : 1) + P.Int("bars", 12);
                 _pendingTrigger = false;
                 ctx.Emit("cooldown", $"cooling down for {P.Int("bars", 12)} bars");
             }
 
-            long left = _until is { } u ? Math.Max(0, u - ctx.Index) : 0;
+            long left = _until is { } u ? Math.Clamp(u - ctx.Index, 0, P.Int("bars", 12)) : 0;
             ctx.Set("barsLeft", (decimal)left);
             ctx.Set("ok", left == 0);
         }
@@ -1177,7 +1191,7 @@ internal static class RiskNodes
                 }
 
                 long start = a.EventTime.Value - before;
-                long end = (a.TsEnd?.Value ?? a.EventTime.Value) + after;
+                long end = Math.Max(a.TsEnd?.Value ?? a.EventTime.Value, a.EventTime.Value) + after;
                 if (now >= start && now <= end)
                 {
                     near = true;

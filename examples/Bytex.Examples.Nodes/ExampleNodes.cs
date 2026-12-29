@@ -120,8 +120,9 @@ internal sealed class BarRangeNode : INodeEvaluator
     public void Evaluate(EvalContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        decimal close = ctx.Bar.Close.Value;
-        decimal range = close == 0m ? 0m : (ctx.Bar.High.Value - ctx.Bar.Low.Value) / close;
+        if (ctx.Bars("bars") is not { } bar) { return; }
+        decimal close = bar.Close.Value;
+        decimal range = close == 0m ? 0m : (bar.High.Value - bar.Low.Value) / close;
 
         ctx.Set("value", range);
         ctx.Set("wide", range > _threshold);
