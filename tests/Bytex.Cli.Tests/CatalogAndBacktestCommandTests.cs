@@ -313,6 +313,34 @@ public sealed class CatalogAndBacktestCommandTests
     }
 
     [Fact]
+    public async Task Backtest_with_missing_configuration_file_reports_clean_error_without_stack_trace()
+    {
+        using TempDirectory temp = new();
+        string missing = temp.Combine("absent.json");
+
+        CliResult result = await CliRunner.RunAsync(["backtest", "-c", missing]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.StdOut), result.StdOut);
+        Assert.Contains("could not be read", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Backtest_with_invalid_json_configuration_reports_clean_error_without_stack_trace()
+    {
+        using TempDirectory temp = new();
+        string broken = temp.File("broken.json", "{ \"venues\": [ ");
+
+        CliResult result = await CliRunner.RunAsync(["backtest", "-c", broken]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.True(string.IsNullOrWhiteSpace(result.StdOut), result.StdOut);
+        Assert.Contains("not valid JSON", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.StdErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Batch_diagnostics_exclude_stopped_strategies_even_when_a_report_exists()
     {
         Assert.Null(DocumentDiagnostics.MemberFailure(null, []));
