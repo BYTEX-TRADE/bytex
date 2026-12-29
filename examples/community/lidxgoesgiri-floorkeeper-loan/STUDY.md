@@ -1,6 +1,6 @@
 # 687 loans: what the guard brings, what it costs, and where it fails
 
-The [README](README.md) shows three loans. Here the loan of `backtest.json` is opened in every month from February 2020 to December 2025, for ten coins, without the guard → with it. BNB starts in March 2020, DOGE in August, SOL and AVAX in October: the first whole month in which both of their markets have prices. Money left is a share of your own 10,000 USDT: at 1.00 you have it all back, below zero the coin no longer covers the loan.
+The [README](README.md) is about bitcoin. Here the loan of `backtest.json` is opened in every month from February 2020 to December 2025, for ten coins, without the guard → with it. BNB starts in March 2020, DOGE in August, SOL and AVAX in October: the first whole month in which both of their markets have prices. Money left is a share of your own 10,000 USDT: at 1.00 you have it all back, below zero the coin no longer covers the loan.
 
 | Group | Runs | Liquidated | Below zero | Mean | Median | Worst tenth | Better off percent |
 |---|---|---|---|---|---|---|---|
@@ -19,6 +19,8 @@ A tenth of the loans ended at or below the worst tenth. The last column is the s
 
 - **71 of them went in one hour on 10 October 2025,** when XRP, DOGE, ADA, LINK, LTC and AVAX fell by 53% to 68% from the last check: more than the 50% the guard was set for. Of the 72 loans that were open in these coins, one survived. All 71 ended below zero, and 60 of them with less than the same loan left without the guard. A guarded loan holds until a lower price, and is sold there.
 - **The other ten** (4 DOGE, 2 LINK, 2 ETH, 2 BNB) went in hours with a price spike. The Engine takes one market through its hour before the other, so the coin and its hedge do not move together inside that hour. The worst guarded loan of all is one of them: Ethereum from February 2020 ended 8,498 USDT below zero, and without the guard 1,075 USDT were left. When only the close of every hour counts, none of the 687 guarded loans is liquidated, against 358 without the guard (`tables/loans-close-only-summary.csv`).
+- **How far the coin alone may fall** is 1 - 1/cushion. In the main run that went from 37% at the opening to 28% on 1 September 2026.
+- **A guard that sells coin does better there:** 19 of the 687 were liquidated with it, and 9 ended below zero.
 
 ## A test on 2017 to 2019
 
@@ -48,10 +50,22 @@ The rules above are in commit `c422099` of the pull request. The test ran after 
 | all 6 coins | no loan | 78 | 0 | 0 | 0.96 | 0.76 | 0.22 | `tables/test-2017-no-loan-summary.csv` |
 | all 6 coins | only the close of every hour, after the test | 78 | 64 → 0 | 0 → 0 | 0.56 → 0.74 | 0.24 → 0.59 | 0.21 → 0.15 | `tables/test-2017-loans-close-only-summary.csv` |
 
+The same 17 Bitcoin loans by what bitcoin did in the year, next to a guard that sells coin and to no loan. The table shows what was left after a year, as a multiple of your own money:
+
+| 17 Bitcoin loans of the test | Without the guard | With the guard | A guard that sells coin | No loan, half the coin sold |
+|---|---|---|---|---|
+| Sold by the lender | 13 | 0 | 0 | 0 |
+| Median when bitcoin rose by half or more (4 loans) | 2.32 | 1.46 | 1.90 | 1.77 |
+| Median when it rose by less (6 loans) | 0.23 | 0.99 | 1.05 | 1.33 |
+| Median when it fell (7 loans) | 0.24 | 0.35 | 0.21 | 0.40 |
+| Median of all 17 | 0.24 | 0.82 | 0.97 | 1.24 |
+| The worst loan left | 0.18 | 0.22 | 0.09 | 0.26 |
+| Maximum drawdown, median (deepest) | 79.8% (92.3%) | 72.3% (87.0%) | 78.8% (94.5%) | 68.5% (81.9%) |
+
 - **With the guard no Bitcoin loan was liquidated,** as expected. Without it 13 of the 17 were, 7 of them between 19 and 24 November 2018.
-- **When bitcoin fell, the guard left more than no guard in 5 of 7 loans. The rules expected that in nearly all.** The loan from November 2017 stayed open without the guard as well, and there the short only cost money. The one from January 2018 was sold on 2 February without the guard, and left 0.24. With the guard it stayed open for the rest of the fall, and left 0.22. Next to selling coin the guard was ahead in 6 of the 7.
-- **When bitcoin rose by half or more, the guard left less than no guard in 3 of 4,** as expected. The fourth, from September 2017, was liquidated without the guard after two weeks.
-- **Three guarded loans in other coins were liquidated, for a reason that the rules name:** the Engine takes one market through an hour before the other. They are ETH from June 2018, BNB from August 2018 and LTC from June 2018, each in an hour of April or May 2019 in which the price rose by 7% to 10%. Coin and contract have the same prices here, so only this can part them. In the Ethereum loan the short was at 266.13 USDT, the high of that hour, while the coin still counted at 248.10, its close of the hour before. When only the close of every hour counts, none of the 78 is liquidated. None of the three ended below zero: they left 0.17, 0.60 and 0.23.
+- **When bitcoin fell, the guard left more than no guard in 5 of 7 loans. The rules expected that in nearly all.** The loan from November 2017 stayed open without the guard as well, and there the short only cost money. The one from January 2018 was sold on 2 February 2018 without the guard, and left 0.24. With the guard it stayed open for the rest of the fall, and left 0.22. Next to selling coin the guard was ahead in 6 of the 7.
+- **When bitcoin rose by half or more, the guard left less than no guard in 3 of 4,** as expected. The fourth, from July 2018, was liquidated without the guard on 24 November 2018.
+- **In the 5 other coins 3 of 61 guarded loans were liquidated, against 51 without the guard.** The rules name the reason: the Engine takes one market through an hour before the other. The three are ETH from June 2018, BNB from August 2018 and LTC from June 2018, each in an hour of April or May 2019 in which the price rose by 7% to 10%. Coin and contract have the same prices here, so only this can part them. In the Ethereum loan the short was at 266.13 USDT, the high of that hour, while the coin still counted at 248.10, its close of the hour before. When only the close of every hour counts, none of the 78 is liquidated. None of the three ended below zero: they left 0.17, 0.60 and 0.23.
 - **Selling half of the coin instead of borrowing left more** than the guarded loan in all 17 Bitcoin loans, and in 75 of all 78. In these years it did not pay to borrow.
 - **The rule that sells coin when no short is enough was needed.** It is the newest one, and came in before the rules of the test were published. An earlier version without it, which is not in this folder, ran through the same loans after the test. It lost 8 more of the 78, none of them in Bitcoin.
 - No run failed, and no order was refused. At the end 6 guarded loans were too large to be sold within a tenth of the last hour's volume. They count at the last price.
@@ -81,7 +95,9 @@ dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/tables/
 | BTC | no loan | 0 | 0 | 1.82 | 1.48 | 0.54 | `tables/no-loan-summary.csv` |
 | all coins | no loan | 2 | 2 | 3.55 | 1.06 | 0.35 | `tables/no-loan-summary.csv` |
 
-Without a loan you hold the same 10,000 USDT in the coin: what is left of it after half has been sold. Next to the guarded loan that left more in the middle and in the worst tenth, and less on average. The guard keeps a loan open; it does not make borrowing safer than not borrowing.
+**Next to selling coin.** In the 29 loans in which bitcoin fell, the short left more every time and no coin was sold. In the other 42 it left more in 14. Repaying a dollar lowers the liquidation price at once, so a guard that sells coin needs the smaller trade. It keeps more of the risk, which helps in a rise and hurts in a fall.
+
+**Next to no loan.** Without a loan you hold the same 10,000 USDT in the coin: what is left of it after half has been sold. When bitcoin rose by half or more, the guarded loan left more than that in 34 of 35 loans, and less than the loan without the guard in 33. When it fell, it left more than the loan without the guard in 28 of 29. Selling half left more than the guarded loan in all 36 loans without such a rise, and had the smaller drawdown in all 71. The guard keeps a loan open; it does not make borrowing safer than not borrowing. In many countries selling coin is taxed and borrowing against it is not; no tax is counted here.
 
 The two liquidations without a loan are LINK on 12 March 2020. Its spot price touched 0.0001 USDT for a moment. The coin had cost 18 and 65 USDT more than the 10,000 USDT, in fees and because the purchase filled above the close, and the Engine counts that as a debt.
 
@@ -106,15 +122,9 @@ Without `--symbols` they take all ten coins (58 MB). For the other tables add on
 | `no-loan` | `--set strategy.openingLtv=0,charge.amount=0` |
 | `loans-close-only` | `--set venue.barExecution=closeOnly` |
 
-This works out the Bitcoin rows of all these tables a [second time](README.md#a-second-calculation), without the Engine:
-
-```sh
-python3 examples/community/lidxgoesgiri-floorkeeper-loan/check.py --tables BTC
-```
-
 ## The other runs
 
-The five runs that the first table of the README compares with `backtest.json`, in a shell such as bash. The first two commands of "Run it" have to have run:
+The five other runs of this folder, in a shell such as bash. The first two commands of "Run it" in the README have to have run:
 
 ```sh
 entry=examples/community/lidxgoesgiri-floorkeeper-loan
@@ -145,7 +155,17 @@ done
 | The worst guarded loan, Ethereum 2020 | -8,498.00 USDT | `tables/loans.csv` | `ETH 2020-02 guard ending_balance` |
 | The same loan without the guard | 1,074.58 USDT | `tables/loans.csv` | `ETH 2020-02 none ending_balance` |
 
-The guarded Solana loan had sold almost half of its coin on 9 November 2022, because the short cost too much. Seven weeks later it was down to 1,296 USDT, less than the 2,057 left without the guard.
+The guarded Solana loan had sold almost half of its coin on 9 November 2022, because the short cost too much, and the strategy never buys coin back. Seven weeks later it was down to 1,296 USDT, less than the 2,057 left without the guard. In the Bitcoin loan of 2020 the short cost most of the difference to the loan without the guard. The rest is coin that was sold to free margin.
+
+## A second calculation
+
+`check.py` works out the six runs of this folder again, without the Engine and without .NET, and compares every order, payment, hourly balance and total with the `result.json` files. It is one file of plain Python, 3.9 or later. The account, the fills and the rule are written out in it a second time, and it shares no code with the Engine or the strategy. It has the same author, so it can find a slip in the code or in a table, but not a mistake in the idea.
+
+With `--tables` it does the same for all 6956 rows of the 14 tables, from 63 MB of prices, in about three minutes. This takes only the Bitcoin rows:
+
+```sh
+python3 examples/community/lidxgoesgiri-floorkeeper-loan/check.py --tables BTC
+```
 
 ## How the settings were chosen
 
@@ -155,16 +175,19 @@ The guarded Solana loan had sold almost half of its coin on 9 November 2022, bec
 - **The four coins** were grouped after October 2025. By the end of 2022 XRP, ADA, LTC and AVAX would have passed the same test, and all four failed later. The claim of this entry is Bitcoin; the other nine coins show where it breaks.
 - **The limit on funding** came after Solana loans in the table had been liquidated. Without it that happens to 14 of the 63 guarded ones, all opened before 2023. In the first model limits of 0.3%, 0.5% and 1% a day left equally few loans liquidated.
 - **Selling coin when no short is enough** is the last rule, from 29 December 2026. It came out of the table in which the short pays 0.01% every eight hours. There an earlier version lost two of the 71 Bitcoin loans, on 26 and 27 December 2020, while the price rose: it had less than the safety line left and was short on all of its coin. Then a rise brings the loan nothing, and the lender's margin grows with the price. With the rule none is lost. In the tables with real funding it changes two loans, both in the one without a limit on funding.
-- **The bands** of 1% and 9% were not compared with others.
+- **The bands** of 1% and 9% were not compared with others. Coin is sold only when that is more than 1% of the floor as well.
 
 ## Notes
 
 - If the backtest stops with `No venue behaviour called 'floorkeeper.monthlyCharge'`, the plugin has not been built: step 2 of the README.
 - The log shows the numbers behind every order: `check 2025-10-01T02:00Z coin 0.17507 owed 10025.91 cushion 1.6002 short 0 wanted 0.0657: sell 0.066 perp, buy 0 perp, sell 0 coin`.
-- After a restart the strategy does not count the funding that was paid while it was stopped.
+- With a cushion of 2.20 or more there is no short.
+- Leverage is 10 (`defaultLeverage`): every position ties up a tenth of its value as margin. That decides when the margin rule sells coin, not the size of the short.
+- After a restart the strategy knows about the loan from what it saved through the Engine, or else from the coin that the Engine still reports as its position. With neither it opens a new one. It does not count the funding that was paid while it was stopped.
 - The strategy takes every position and order in its two markets for its own. Trade nothing else there from the same account.
 - Twelve loans could not be sold in full within a tenth of the last hour's volume. They count at the last price and are marked `open_at_end`.
 - Every market has one price step and one size step for all years. The price step is the finest that its hourly candles show in these years, the size step that of the month with the coarsest. The spot market of BNB is the exception: its size step is 0.001, and was 0.01 until August 2020. A contract that trades at the prices of the coin has the price step of the coin and the size step of the real contract.
 - After a change of the coin, `start` or `end`, run the `data` command again with `--record`, which adds the checksums of the new files. A longer run without that step goes on after the last price, and does not say so.
+- If the Engine has changed since release 1.0.1, `git restore --source 0cc833dadc17d5e616a2109f1c7f184541184ab8 -- src` brings back the version of these results.
 - After a backtest that stopped, `verify` reads the report of an earlier run, if there is one.
 - `--plugins` wants the folder of one entry. With two of them in `./plugins`, the Engine finds the module twice and stops.

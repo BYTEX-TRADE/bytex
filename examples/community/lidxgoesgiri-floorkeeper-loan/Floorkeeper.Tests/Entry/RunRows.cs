@@ -23,9 +23,6 @@ internal static class RunRows
         return (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2m;
     }
 
-    /// <summary>A tenth of the values are at or below this one.</summary>
-    public static decimal WorstTenth(decimal[] values) => values.Order().ElementAt((values.Length - 1) / 10);
-
     public static string Text(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
 
     /// <summary>The drawdown in the middle of these runs and, in brackets, the deepest.</summary>
