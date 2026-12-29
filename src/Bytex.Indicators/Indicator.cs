@@ -140,7 +140,7 @@ public sealed class RollingWindow
 
     public bool IsFull => Count == _buffer.Length;
 
-    public decimal Sum { get; private set; }
+    public decimal Sum => Total.Divide(1);
 
     internal WindowTotal Total { get; private set; }
 
@@ -148,22 +148,24 @@ public sealed class RollingWindow
 
     // A composite indicator can inspect all of its next windows before publishing
     // any of them. Keep one incoming sample per window, without copying its history.
-    internal Pending Prepare(decimal value) => new(this, value);
+    internal Pending Prepare(decimal value) => new(this, value, requireSum: true);
+
+    // CCI only needs the average. Its private window may hold a wider numerator
+    // while the public Add operation still rejects unrepresentable sums.
+    internal Pending PrepareForAverage(decimal value) => new(this, value, requireSum: false);
 
     internal readonly struct Pending
     {
         private readonly RollingWindow _owner;
         private readonly decimal _incoming;
-        private readonly decimal _sum;
         private readonly WindowTotal _total;
 
-        internal Pending(RollingWindow owner, decimal value)
+        internal Pending(RollingWindow owner, decimal value, bool requireSum)
         {
             _owner = owner;
             _incoming = value;
             WindowTotal next = owner.Total.Replace(new WindowTotal(owner.IsFull ? owner.Oldest : 0m), value);
-            _sum = next.Divide(1);
-            _total = next.Compact(_sum);
+            _total = requireSum ? next.Compact(next.Divide(1)) : next;
         }
 
         internal int Count => _owner.IsFull ? _owner.Count : _owner.Count + 1;
@@ -189,7 +191,6 @@ public sealed class RollingWindow
         {
             _owner.Count = Count;
             _owner._buffer[_owner._head] = _incoming;
-            _owner.Sum = _sum;
             _owner.Total = _total;
             _owner._head = (_owner._head + 1) % _owner.Capacity;
         }
@@ -290,7 +291,6 @@ public sealed class RollingWindow
     {
         Count = 0;
         _head = 0;
-        Sum = 0m;
         Total = default;
         Array.Clear(_buffer);
     }

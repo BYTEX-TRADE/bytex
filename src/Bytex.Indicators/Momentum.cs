@@ -53,7 +53,7 @@ public sealed class CommodityChannelIndex : Indicator
 
     private void Add(decimal typicalPrice)
     {
-        var next = _typical.Prepare(typicalPrice);
+        var next = _typical.PrepareForAverage(typicalPrice);
         if (!next.IsFull)
         {
             next.Commit();
