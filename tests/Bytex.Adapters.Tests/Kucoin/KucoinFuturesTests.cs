@@ -27,6 +27,47 @@ public sealed class KucoinFuturesTests
 
     private static Routes Contracts() => new Routes().On("GET", "/api/v1/contracts/active", KucoinPayloads.FuturesContracts);
 
+    [Fact]
+    public async Task Midweek_start_uses_the_monday_grid()
+    {
+        DateTimeOffset monday = new(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
+        var weeks = CandleSeries.Parse("bx-candle:v2/KUCOIN/XBTUSDT-PERP/week/1/last/provider");
+        var routes = Contracts().On("GET", "/api/v1/kline/query", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(r.Query("to")!, System.Globalization.CultureInfo.InvariantCulture);
+            var rows = Enumerable.Range(-1, 4).Select(n => monday.AddDays(n * 7).ToUnixTimeMilliseconds())
+                .Where(t => t >= from && t <= to).Select(t => KucoinPayloads.FuturesCandle(t, "2", "3", "1", "2", "5"));
+            return StubResponse.Json(KucoinPayloads.FuturesCandles(rows.ToArray()));
+        });
+        await using LoopbackServer server = new(routes.Handle);
+        var provider = await LoadedAsync(server);
+        using var http = Http(server);
+        var bars = await KucoinHistory.FetchBarsAsync(http, provider.Find(weeks.MarketKey)!, weeks,
+            UnixNanos.FromDateTimeOffset(monday.AddDays(2)), null, null, UnixNanos.FromDateTimeOffset(monday.AddDays(21)));
+        Assert.Equal([monday.AddDays(7), monday.AddDays(14), monday.AddDays(21)], bars.Select(b => b.EventTime.ToDateTimeOffset()));
+        Assert.All(bars, b => Assert.True(b.Volume.Value > 0));
+    }
+
+    [Fact]
+    public async Task Funding_history_crosses_multiple_hundred_settlement_pages()
+    {
+        const long start = 1_700_000_000_000;
+        var routes = new Routes().On("GET", "/api/v1/contract/funding-rates", r =>
+        {
+            long to = long.Parse(r.Query("to")!, System.Globalization.CultureInfo.InvariantCulture);
+            var data = Enumerable.Range(0, 208).Select(n => start + n * 3_600_000L)
+                .Where(t => t <= to).Reverse().Take(100).Select(t => (t, "0.004")).ToArray();
+            return StubResponse.Json(KucoinPayloads.FundingRates(data));
+        });
+        await using LoopbackServer server = new(routes.Handle);
+        using var http = Http(server);
+        var rates = await KucoinHistory.FetchFundingRatesAsync(http, _candleSeries.MarketKey,
+            DateTimeOffset.FromUnixTimeMilliseconds(start), DateTimeOffset.FromUnixTimeMilliseconds(start + 208 * 3_600_000L));
+        Assert.Equal(208, rates.Count);
+        Assert.Equal(Enumerable.Range(0, 208).Select(n => start + n * 3_600_000L), rates.Select(r => r.EventTime.ToMilliseconds()));
+    }
+
     private static async Task<KucoinFuturesInstrumentProvider> LoadedAsync(LoopbackServer server)
     {
         KucoinFuturesInstrumentProvider provider = new(Http(server));
@@ -408,5 +449,26 @@ public sealed class KucoinFuturesTests
         Assert.Equal(
             "http://127.0.0.1:9",
             KucoinVenue.HttpBase(new KucoinDataClientConfig { ProductType = KucoinProductType.Futures, BaseUrlHttp = "http://127.0.0.1:9" }));
+    }
+
+    [Fact]
+    public async Task Latest_quiet_intervals_start_from_the_last_traded_close()
+    {
+        const long open = 1_758_441_600_000L;
+        Routes routes = Contracts().On("GET", "/api/v1/kline/query", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(r.Query("to")!, System.Globalization.CultureInfo.InvariantCulture);
+            return StubResponse.Json(from <= open && to >= open
+                ? KucoinPayloads.FuturesCandles(KucoinPayloads.FuturesCandle(open, "104", "106", "103", "105", "100"))
+                : KucoinPayloads.FuturesCandles());
+        });
+        await using LoopbackServer server = new(routes.Handle);
+        var btc = (await LoadedAsync(server)).Find(_candleSeries.MarketKey)!;
+        UnixNanos now = UnixNanos.FromMilliseconds(open + 660_000);
+        using KucoinHttp http = Http(server);
+        var bars = await KucoinHistory.FetchBarsAsync(http, btc, _candleSeries, null, null, 3, now);
+        Assert.Equal(new[] { now.Value - 2 * Minute, now.Value - Minute, now.Value }, bars.Select(b => b.EventTime.Value));
+        Assert.All(bars, bar => Assert.Equal((105m, 0m), (bar.Close.Value, bar.Volume.Value)));
     }
 }

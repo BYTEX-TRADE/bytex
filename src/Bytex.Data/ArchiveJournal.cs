@@ -14,6 +14,8 @@ internal sealed class ArchiveJournal(IObjectStore store)
     internal static readonly JsonSerializerOptions Json = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectRequiredConstructorParameters = true,
     };
 
     internal IReadOnlyList<(string Id, ArchiveCommit Commit)> Commits(string prefix)
@@ -23,7 +25,11 @@ internal sealed class ArchiveJournal(IObjectStore store)
         {
             if (!file.Key.EndsWith(".json", StringComparison.Ordinal)) { continue; }
             string id = Path.GetFileNameWithoutExtension(file.Key);
-            if (!Guid.TryParseExact(id, "N", out _)) { throw new InvalidDataException($"Invalid commit key: {file.Key}"); }
+            if (!Guid.TryParseExact(id, "N", out _) ||
+                !string.Equals(file.Key, $"{prefix}/commits/{id}.json", StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Invalid commit key: {file.Key}");
+            }
             ArchiveCommit commit = JsonSerializer.Deserialize<ArchiveCommit>(store.ReadText(file.Key), Json)
                 ?? throw new InvalidDataException($"Empty manifest: {file.Key}");
             if (commit.Format != 2 || commit.Sequence < 0 || commit.Segments is null || commit.Replaces is null
@@ -93,8 +99,7 @@ internal sealed class ArchiveJournal(IObjectStore store)
             }
         }
         return [.. commits.OrderBy(c => c.Commit.Sequence).ThenBy(c => c.Id, StringComparer.Ordinal)
-            .SelectMany(c => c.Commit.Segments).Where(s => !replaced.Contains(s.ObjectKey))
-            .OrderBy(s => s.Start)];
+            .SelectMany(c => c.Commit.Segments).Where(s => !replaced.Contains(s.ObjectKey))];
     }
 
     internal void RefuseLegacy(string prefix)

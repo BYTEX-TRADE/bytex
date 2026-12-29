@@ -338,7 +338,8 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
         Currency quote = Currency.FromCode(item.Str("quoteCcy"), 8);
         Currency baseCurrency = Currency.FromCode(item.Str("baseCcy"), 8);
         decimal maxLimitSize = item.Dec("maxLmtSz");
-        decimal maxLimitAmount = item.Dec("maxLmtAmt");
+        // maxLmtAmt is denominated in USD. Without a conversion rate it cannot be a cap in BTC, TRY, etc.
+        decimal maxLimitAmount = quote.Code is "USD" or "USDT" or "USDC" ? item.Dec("maxLmtAmt") : 0m;
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -451,6 +452,7 @@ public sealed class OkxInstrumentProvider : InstrumentProviderBase
                 [OkxVenue.ContractValueInfo] = (contractValue * multiplier).ToString(CultureInfo.InvariantCulture),
                 [OkxVenue.MaxLeverageInfo] = (margin?.MaxLeverage ?? item.Dec("lever")).ToString(CultureInfo.InvariantCulture),
                 [OkxVenue.UnderlyingInfo] = underlying,
+                ["ruleType"] = item.Str("ruleType"),
             },
             EventTime = now,
             CreatedTime = now,

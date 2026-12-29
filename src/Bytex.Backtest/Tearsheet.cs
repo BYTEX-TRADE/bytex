@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using static Bytex.Backtest.BacktestResult;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 
@@ -97,6 +98,9 @@ public static class TearsheetWriter
         sb.Append("<span data-field=\"ModuleHostId\">").Append(E(r.ModuleHostId.Value)).Append("</span>");
         sb.Append(" · <span data-field=\"BacktestStart\">").Append(Time(r.BacktestStart)).Append("</span>");
         sb.Append(" to <span data-field=\"BacktestEnd\">").Append(Time(r.BacktestEnd)).Append("</span>");
+        sb.Append(" · <span data-field=\"ClosePositionsAtEnd\">")
+            .Append(r.ClosePositionsAtEnd == true ? "Paper stop and close completed" : "No terminal close requested")
+            .Append("</span>");
         sb.Append("</p>\n<p class=\"sub\">");
         sb.Append("<span data-field=\"Iterations\">").Append(r.Iterations.ToString("N0", CultureInfo.InvariantCulture)).Append(" iterations</span>");
         sb.Append(" · <span data-field=\"TotalEvents\">").Append(r.TotalEvents.ToString("N0", CultureInfo.InvariantCulture)).Append(" events</span>");
@@ -137,14 +141,14 @@ public static class TearsheetWriter
         {
             sb.Append("<div class=\"cards\">\n");
             sb.Append("<h3>").Append(E(c.Currency.Code)).Append("</h3>\n");
-            Card(sb, "Total P&amp;L", Signed(c.TotalPnl), c.TotalPnl);
+            Card(sb, "Total P&amp;L", SignedAmount(c.TotalPnl), c.TotalPnl);
             Card(sb, "Return", Signed(c.ReturnPercent) + "%", c.ReturnPercent);
-            Card(sb, "Start", N(c.StartingBalance), null);
-            Card(sb, "End", N(c.EndingBalance), null);
-            Card(sb, "Realised", Signed(c.RealizedPnl), c.RealizedPnl);
-            Card(sb, "Unrealised", Signed(c.UnrealizedPnl), c.UnrealizedPnl);
-            Card(sb, "Fees", N(c.TotalCommissions), null);
-            Card(sb, "Max drawdown", N(c.MaxDrawdown) + " (" + N(c.MaxDrawdownPercent) + "%)", null);
+            Card(sb, "Start", Amount(c.StartingBalance), null);
+            Card(sb, "End", Amount(c.EndingBalance), null);
+            Card(sb, "Realised", SignedAmount(c.RealizedPnl), c.RealizedPnl);
+            Card(sb, "Unrealised", SignedAmount(c.UnrealizedPnl), c.UnrealizedPnl);
+            Card(sb, "Fees", Amount(c.TotalCommissions), null);
+            Card(sb, "Max drawdown", Amount(c.MaxDrawdown) + " (" + N(c.MaxDrawdownPercent) + "%)", null);
             Card(sb, "Sharpe", F(c.SharpeRatio), null);
             Card(sb, "Sortino", F(c.SortinoRatio), null);
 
@@ -156,7 +160,7 @@ public static class TearsheetWriter
             {
                 // A figure that was asked for and could not be worked out shows as what it is, not as a zero somebody
                 // might act on.
-                Card(sb, name, value is { } v ? v.ToString("N4", CultureInfo.InvariantCulture) : "not available", null);
+                Card(sb, E(name), value is { } v ? v.ToString("N4", CultureInfo.InvariantCulture) : "not available", null);
             }
 
             sb.Append("</div>\n");
@@ -185,7 +189,8 @@ public static class TearsheetWriter
 
             IReadOnlyList<EquityPoint> drawn = Reduce(curve);
             Equity(sb, drawn);
-            Underwater(sb, drawn);
+            decimal start = r.Currencies.FirstOrDefault(c => c.Currency.Equals(currency))?.StartingBalance ?? curve[0].Equity;
+            Underwater(sb, curve, start);
             sb.Append("<p class=\"caption\">")
               .Append(curve.Count.ToString("N0", CultureInfo.InvariantCulture))
               .Append(curve.Count == 1 ? " sample" : " samples");
@@ -215,8 +220,22 @@ public static class TearsheetWriter
         Row(sb, "Long / short", t.LongPositions.ToString("N0", CultureInfo.InvariantCulture) + " / " + t.ShortPositions.ToString("N0", CultureInfo.InvariantCulture));
         Row(sb, "Win rate", N(t.WinRate * Scales.Percent) + "% (" + t.Winners.ToString("N0", CultureInfo.InvariantCulture) + " won, "
             + t.Losers.ToString("N0", CultureInfo.InvariantCulture) + " lost, " + t.Breakeven.ToString("N0", CultureInfo.InvariantCulture) + " flat)");
-        Row(sb, "Average winner / loser", Signed(t.AverageWinner) + " / " + Signed(t.AverageLoser));
-        Row(sb, "Largest winner / loser", Signed(t.LargestWinner) + " / " + Signed(t.LargestLoser));
+        if (r.MixedTradeAmounts() is { } amounts)
+        {
+            Row(sb, "Mixed settlement currencies", "Aggregate trade amounts are unavailable");
+            foreach (var (currency, figures) in amounts.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                Row(sb, E(currency) + " average winner / loser", Amount(figures.AverageWinner) + " / " + Amount(figures.AverageLoser));
+                Row(sb, E(currency) + " largest winner / loser", Amount(figures.LargestWinner) + " / " + Amount(figures.LargestLoser));
+            }
+        }
+        else
+        {
+            Row(sb, "Average winner / loser", Signed(t.AverageWinner) + " / " + Signed(t.AverageLoser));
+            Row(sb, "Largest winner / loser", Signed(t.LargestWinner) + " / " + Signed(t.LargestLoser));
+        }
+
+        static string Amount(decimal amount) => amount.ToString("0.############################", CultureInfo.InvariantCulture);
         // A fraction in the model, like every other ...Return: only the fields named ...Percent are already percentages,
         // and printing one as the other is a hundredfold understatement that looks like a rounded zero.
         Row(sb, "Average return", Signed(t.AverageReturn * Scales.Percent) + "%");
@@ -248,6 +267,11 @@ public static class TearsheetWriter
         for (int i = 0; i < drawn.Count; i++)
         {
             decimal pnl = drawn[i].RealizedPnl.Amount;
+            if (pnl == 0m)
+            {
+                continue;
+            }
+
             double height = peak == 0m ? 0d : Math.Abs((double)(pnl / peak)) * (UnderwaterHeight / 2d - 2d);
             double x = i * width;
             double y = pnl >= 0m ? UnderwaterHeight / 2d - height : UnderwaterHeight / 2d;
@@ -263,7 +287,7 @@ public static class TearsheetWriter
               .Append(" of ").Append(closed.Count.ToString("N0", CultureInfo.InvariantCulture));
         }
 
-        sb.Append(". The scale is the largest of them, ").Append(N(peak)).Append(".</p>\n");
+        sb.Append(". The scale is the largest of them, ").Append(Amount(peak)).Append(".</p>\n");
     }
 
     private static void Accounted(StringBuilder sb, BacktestResult r)
@@ -394,7 +418,7 @@ public static class TearsheetWriter
             sb.Append(E(string.Join(", ", r.Funding
                 .GroupBy(f => f.Currency.Code, StringComparer.Ordinal)
                 .OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => Signed(g.Sum(f => f.Amount)) + " " + g.Key))));
+                .Select(g => SignedAmount(g.Sum(f => f.Amount)) + " " + g.Key))));
             sb.Append(" (negative is what the account paid).");
         }
 
@@ -403,7 +427,14 @@ public static class TearsheetWriter
         sb.Append("<p data-field=\"ModuleCharges\"><strong>Venue behaviours.</strong> ");
         if (r.ModuleCharges.Count == 0)
         {
-            sb.Append("The run added none, so nothing was charged by one.");
+            string[] modules = [.. r.Simulation.Where(name => name is not
+                (SimulationCapabilities.PartialFills or SimulationCapabilities.Funding or
+                 SimulationCapabilities.BookDepth or SimulationCapabilities.Liquidation or
+                 SimulationCapabilities.TickSizePath or SimulationCapabilities.BarWalkBounded or
+                 SimulationCapabilities.StatedBarOrder))];
+            sb.Append(modules.Length == 0
+                ? "The run added none, so nothing was charged by one."
+                : $"The run added {E(string.Join(", ", modules))}. None charged anything.");
         }
         else
         {
@@ -413,7 +444,7 @@ public static class TearsheetWriter
                 .Select(g => g.Key + ": " + string.Join(", ", g
                     .GroupBy(m => m.Currency.Code, StringComparer.Ordinal)
                     .OrderBy(c => c.Key, StringComparer.Ordinal)
-                    .Select(c => Signed(c.Sum(m => m.Amount)) + " " + c.Key))
+                    .Select(c => SignedAmount(c.Sum(m => m.Amount)) + " " + c.Key))
                     + " over " + g.Count().ToString("N0", CultureInfo.InvariantCulture) + " charges");
 
             sb.Append(E(string.Join("; ", byModule)));
@@ -452,11 +483,31 @@ public static class TearsheetWriter
                 .GroupBy(o => o.Status.ToString(), StringComparer.Ordinal)
                 .OrderBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => g.Count().ToString("N0", CultureInfo.InvariantCulture) + " " + g.Key.ToLowerInvariant()))));
-            sb.Append(". Slippage against their own reference price came to ")
-              .Append(Signed(r.Orders.Sum(o => o.Slippage))).Append('.');
+            foreach (var group in r.Orders.Where(o => o.FilledQuantity.Value > 0m).GroupBy(o => o.MarketKey))
+            {
+                decimal perUnit = group.Sum(o => o.Slippage * o.FilledQuantity.Value) / group.Sum(o => o.FilledQuantity.Value);
+                sb.Append(". Slippage for ").Append(E(group.Key.Value)).Append(" averaged ")
+                    .Append(Signed(perUnit)).Append(" per unit");
+            }
+            sb.Append('.');
         }
 
         sb.Append(" The whole table is in <code>orders.csv</code>.</p>\n");
+
+        if (r.Orders.Any(o => o.EstimatedQuoteNotional.HasValue))
+        {
+            sb.Append("<h3>Signal estimates and execution</h3><table><thead><tr><th>Order</th><th>Side</th><th>Sizing price</th><th>Estimated value</th><th>Executed value</th><th>Quote commission</th></tr></thead><tbody>");
+            foreach (OrderReportRow row in r.Orders.Where(o => o.EstimatedQuoteNotional.HasValue))
+            {
+                sb.Append("<tr><td>").Append(E(row.ClientOrderId.Value)).Append("</td><td>").Append(row.Side)
+                  .Append("</td><td>").Append(row.SizingReferencePrice?.ToString(CultureInfo.InvariantCulture))
+                  .Append("</td><td>").Append(E(row.EstimatedQuoteNotional.ToString()!))
+                  .Append("</td><td>").Append(E(row.ExecutedQuoteNotional.ToString()!))
+                  .Append("</td><td>").Append(E(row.QuoteCommission.ToString()!)).Append("</td></tr>");
+            }
+
+            sb.Append("</tbody></table><p>Executed value uses filled quantities. For spot buys, add the quote commission to obtain the spend in the quote currency. Fees in other currencies appear in the fills table.</p>");
+        }
 
         sb.Append("<p data-field=\"Fills\"><strong>Fills.</strong> ").Append(r.Fills.Count.ToString("N0", CultureInfo.InvariantCulture));
         if (r.Fills.Count > 0)
@@ -482,7 +533,7 @@ public static class TearsheetWriter
             // account and currency is the balance sheet; the history is a file away.
             List<AccountReportRow> ending = [.. r.Accounts
                 .GroupBy(a => (a.AccountId.Value, a.Currency.Code))
-                .Select(g => g.MaxBy(a => a.Timestamp.Value)!)
+                .Select(g => g.OrderBy(a => a.Timestamp.Value).Last())
                 .OrderBy(a => a.AccountId.Value, StringComparer.Ordinal)
                 .ThenBy(a => a.Currency.Code, StringComparer.Ordinal)];
 
@@ -490,8 +541,8 @@ public static class TearsheetWriter
             foreach (AccountReportRow row in ending)
             {
                 sb.Append("<tr><td>").Append(E(row.AccountId.Value)).Append("</td><td>").Append(E(row.Currency.Code))
-                  .Append("</td><td>").Append(N(row.Total)).Append("</td><td>").Append(N(row.Locked))
-                  .Append("</td><td>").Append(N(row.Free)).Append("</td></tr>\n");
+                  .Append("</td><td>").Append(Amount(row.Total)).Append("</td><td>").Append(Amount(row.Locked))
+                  .Append("</td><td>").Append(Amount(row.Free)).Append("</td></tr>\n");
             }
 
             sb.Append("</tbody>\n</table>\n<p class=\"caption\">The last of ")
@@ -511,7 +562,7 @@ public static class TearsheetWriter
             List<PositionReportRow> rows = [.. r.Positions.OrderBy(p => p.TsOpened.Value)];
             // The last of them rather than the first: somebody scanning a report wants where the strategy ended up.
             List<PositionReportRow> shown = rows.Count > MaxRows ? [.. rows.TakeLast(MaxRows)] : rows;
-            sb.Append("<table>\n<thead>\n<tr><th>Opened</th><th>Instrument</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Return</th><th>Held</th></tr>\n</thead>\n<tbody>\n");
+            sb.Append("<table>\n<thead>\n<tr><th>Opened</th><th>Instrument</th><th>Side</th><th>Quantity</th><th>Entry</th><th>Exit</th><th>Reason</th><th>P&amp;L</th><th>Return</th><th>Held</th></tr>\n</thead>\n<tbody>\n");
             foreach (PositionReportRow p in shown)
             {
                 decimal pnl = p.RealizedPnl.Amount + (p.UnrealizedPnl?.Amount ?? 0m);
@@ -520,9 +571,10 @@ public static class TearsheetWriter
                 sb.Append("<td>").Append(E(p.MarketKey.ToString())).Append("</td>");
                 sb.Append("<td>").Append(E(p.EntrySide.ToString())).Append("</td>");
                 sb.Append("<td>").Append(N(p.PeakQuantity.Value, 6)).Append("</td>");
-                sb.Append("<td>").Append(N(p.AvgPxOpen)).Append("</td>");
-                sb.Append("<td>").Append(p.AvgPxClose is { } exit ? N(exit) : "open").Append("</td>");
-                sb.Append("<td>").Append(Signed(pnl)).Append(' ').Append(E(p.RealizedPnl.Currency.Code)).Append("</td>");
+                sb.Append("<td>").Append(Amount(p.AvgPxOpen)).Append("</td>");
+                sb.Append("<td>").Append(p.AvgPxClose is { } exit ? Amount(exit) : "open").Append("</td>");
+                sb.Append("<td>").Append(E(p.ExitReason ?? string.Empty)).Append("</td>");
+                sb.Append("<td>").Append(SignedAmount(pnl)).Append(' ').Append(E(p.RealizedPnl.Currency.Code)).Append("</td>");
                 sb.Append("<td>").Append(Signed(p.RealizedReturn * Scales.Percent)).Append("%</td>");
                 sb.Append("<td>").Append(p.Duration is { } held ? E(held.ToString(null, CultureInfo.InvariantCulture)) : "open").Append("</td></tr>\n");
             }
@@ -548,24 +600,35 @@ public static class TearsheetWriter
         sb.Append("<svg class=\"chart\" viewBox=\"0 0 ").Append(ChartWidth).Append(' ').Append(ChartHeight)
           .Append("\" preserveAspectRatio=\"none\" role=\"img\"><title>Equity</title>\n");
         Grid(sb, ChartHeight);
-        sb.Append("<polyline class=\"line\" points=\"");
-        Points(sb, points, low, high, ChartHeight, p => p.Equity);
-        sb.Append("\" />\n</svg>\n");
-        sb.Append("<p class=\"caption\">Lowest ").Append(N(low)).Append(", highest ").Append(N(high)).Append(".</p>\n");
-    }
-
-    private static void Underwater(StringBuilder sb, IReadOnlyList<EquityPoint> points)
-    {
-        // Drawn from the same reduced points as the curve above, so the two charts agree with each other.
-        List<decimal> under = new(points.Count);
-        decimal peak = points[0].Equity;
-        foreach (EquityPoint point in points)
+        if (points.Count == 1)
         {
-            peak = Math.Max(peak, point.Equity);
-            under.Add(peak == 0m ? 0m : (point.Equity - peak) / Math.Abs(peak) * Scales.Percent);
+            sb.Append("<circle cx=\"").Append(ChartWidth / 2).Append("\" cy=\"").Append(ChartHeight / 2)
+              .Append("\" r=\"4\" fill=\"#2a6ebb\" />\n");
+        }
+        else
+        {
+            sb.Append("<polyline class=\"line\" points=\"");
+            Points(sb, points, low, high, ChartHeight, p => p.Equity);
+            sb.Append("\" />\n");
         }
 
-        decimal worst = under.Min();
+        sb.Append("</svg>\n");
+        sb.Append("<p class=\"caption\">Lowest ").Append(Amount(low)).Append(", highest ").Append(Amount(high)).Append(".</p>\n");
+    }
+
+    private static void Underwater(StringBuilder sb, IReadOnlyList<EquityPoint> full, decimal peak)
+    {
+        // Find drawdown before reducing the plot. A peak and subsequent dip can share one column.
+        List<EquityPoint> under = new(full.Count);
+        foreach (EquityPoint point in full)
+        {
+            peak = Math.Max(peak, point.Equity);
+            decimal distance = peak == 0m ? 0m : (point.Equity - peak) / Math.Abs(peak) * Scales.Percent;
+            under.Add(new EquityPoint(point.Timestamp, distance));
+        }
+
+        IReadOnlyList<EquityPoint> points = Reduce(under);
+        decimal worst = points.Min(point => point.Equity);
         if (worst == 0m)
         {
             sb.Append("<p class=\"caption\">Never below its running peak.</p>\n");
@@ -578,7 +641,7 @@ public static class TearsheetWriter
         for (int i = 0; i < points.Count; i++)
         {
             double x = X(points, i);
-            double y = worst == 0m ? 1d : (double)(under[i] / worst) * (UnderwaterHeight - 2d);
+            double y = worst == 0m ? 1d : (double)(points[i].Equity / worst) * (UnderwaterHeight - 2d);
             sb.Append(Num(x)).Append(',').Append(Num(y)).Append(i == points.Count - 1 ? string.Empty : " ");
         }
 
@@ -690,6 +753,8 @@ public static class TearsheetWriter
 
     private static string N(decimal value, int places = 2) =>
         value.ToString("N" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+    private static string SignedAmount(decimal value) => (value > 0m ? "+" : string.Empty) + Amount(value);
 
     private static string Signed(decimal value) => (value > 0m ? "+" : string.Empty) + N(value);
 

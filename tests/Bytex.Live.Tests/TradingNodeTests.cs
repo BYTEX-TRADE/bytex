@@ -11,6 +11,7 @@ using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Plugins;
 using Bytex.Core.Serialization;
+using Bytex.Core.Trading;
 using Bytex.Live.Sandbox;
 using Bytex.Live.Tests.Support;
 
@@ -21,6 +22,30 @@ namespace Bytex.Live.Tests;
 // difference between a clean restart and orphaned orders at a venue. Clients here are hand-made fakes.
 public sealed class TradingNodeTests
 {
+    private sealed class StartupOrder(CurrencyPair instrument) : Strategy(new StrategyConfig { StrategyId = new StrategyId("Startup-001") })
+    {
+        public Order? Entry { get; private set; }
+
+        protected override void OnStart()
+        {
+            Entry = OrderFactory.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(0.1m));
+            SubmitOrder(Entry);
+        }
+    }
+
+    [Fact]
+    public async Task Starting_halted_denies_the_strategys_first_callback()
+    {
+        Rig rig = new();
+        await using TradingNode node = rig.Node(Rig.Config() with { StartHalted = true });
+        StartupOrder strategy = new(rig.Instrument);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+        Assert.Equal(OrderStatus.Denied, strategy.Entry?.Status);
+        Assert.Empty(rig.Exec.Submitted);
+    }
+
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(15);
 
     private sealed class Rig
@@ -61,6 +86,88 @@ public sealed class TradingNodeTests
             node.AddInstrument(Instrument);
             return node;
         }
+    }
+
+    [Theory]
+    [InlineData("{\"tradingRuntime\":{\"moduleHostId\":\"TESTER-001\"}}")]
+    [InlineData("{\"tradingRuntime\":{\"environment\":\"backtest\"}}")]
+    [InlineData("{\"tradingRuntime\":null}")]
+    public void A_partial_runtime_must_not_silently_run_in_backtest_mode(string json)
+    {
+        var config = JsonSerializer.Deserialize<TradingNodeConfig>(json, BytexJson.Strict)!;
+        var error = Assert.Throws<ArgumentException>(() => new TradingNode(config));
+        Assert.Contains("tradingRuntime.environment", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Missing_client_configs_use_defaults_but_do_not_invent_required_settings()
+    {
+        const string json = """
+            {
+              "dataClients": [{"factory":"FAKE","clientId":"FAKE-DATA"}],
+              "executionClients": [{"factory":"FAKE","clientId":"FAKE-EXEC","config":null}]
+            }
+            """;
+        var config = JsonSerializer.Deserialize<TradingNodeConfig>(json, BytexJson.Strict)!;
+        Rig rig = new();
+        await using var node = rig.Node(config);
+        node.Build();
+        Assert.Equal(TradingEnvironment.Live, node.TradingRuntime.Environment);
+        Assert.Equal("default", Assert.Single(rig.DataFactory.Created).Config.Label);
+        Assert.Equal("default", Assert.Single(rig.ExecFactory.Created).Config.Label);
+
+        rig.Registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+        await using var invalid = rig.Node(config with
+        {
+            DataClients = [],
+            ExecutionClients = [new ClientEntry("SANDBOX", "TEST-PAPER", null!)],
+        });
+        var error = Assert.Throws<InvalidOperationException>(invalid.Build);
+        Assert.Contains("TEST-PAPER", error.Message, StringComparison.Ordinal);
+        Assert.Contains("venue", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Failed_reconciliation_detaches_the_journal_and_stops_clients_before_retry()
+    {
+        using CancellationTokenSource stop = new();
+        Rig rig = new(exec => exec.Answer = ct =>
+        {
+            stop.Cancel();
+            return Task.FromCanceled<ExecutionMassStatus?>(ct);
+        });
+        var dir = Directory.CreateTempSubdirectory("bytex-reconcile-");
+        try
+        {
+            await using var node = rig.Node(Rig.Config() with
+            {
+                Store = new Bytex.Live.Persistence.NodeStoreConfig { Directory = dir.FullName, SaveInterval = TimeSpan.Zero },
+            });
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => node.StartAsync(stop.Token).WaitAsync(_timeout));
+            Assert.Equal(ComponentState.Stopped, rig.Exec.State);
+            Assert.Equal(ComponentState.Stopped, rig.Data.State);
+            Assert.DoesNotContain("data.custom.*", node.TradingRuntime.MessageBus.Topics);
+            rig.Exec.Answer = null;
+            await node.StartAsync().WaitAsync(_timeout);
+            await node.Loop.InvokeAsync(() => node.TradingRuntime.MessageBus.Publish("data.custom.retry", "checked"));
+            await node.StopAsync().WaitAsync(_timeout);
+            Assert.Single(node.Store!.Read(), row => row.Kind == "strategyData" && row.Message == "checked");
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Failure_after_runtime_start_unsubscribes_display_prices_and_stops_every_component()
+    {
+        Rig rig = new();
+        await using var node = rig.Node(Rig.Config() with { DisplayPrices = true, HeartbeatInterval = TimeSpan.MaxValue });
+        await Assert.ThrowsAsync<OverflowException>(() => node.StartAsync().WaitAsync(_timeout));
+        Assert.False(node.IsRunning);
+        Assert.False(node.TradingRuntime.IsRunning);
+        Assert.Equal(ComponentState.Stopped, rig.Exec.State);
+        Assert.Equal(ComponentState.Stopped, rig.Data.State);
+        Assert.Single(rig.Data.Subscriptions);
+        Assert.Single(rig.Data.Unsubscriptions);
     }
 
     // ----- Building -----
@@ -524,6 +631,8 @@ public sealed class TradingNodeTests
 
         await Assert.ThrowsAsync<IOException>(() => node.StartAsync().WaitAsync(_timeout));
         Assert.False(node.IsRunning);
+        Assert.Equal(ComponentState.Stopped, rig.Exec.State);
+        Assert.Equal(ComponentState.Stopped, rig.Data.State);
         Assert.Equal(["data.connect", "exec.connect", "data.disconnect"], rig.Journal.Snapshot());
 
         await node.StartAsync().WaitAsync(_timeout);
@@ -715,5 +824,230 @@ public sealed class TradingNodeTests
         }
 
         Assert.Fail("the condition never came about");
+    }
+
+    [Fact]
+    public async Task Reconciliation_failures_keep_the_first_unchecked_window_until_success()
+    {
+        int calls = 0;
+        Rig rig = new(exec => exec.Answer = _ => Interlocked.Increment(ref calls) < 3
+            ? Task.FromException<ExecutionMassStatus?>(new IOException("venue unavailable"))
+            : Task.FromResult<ExecutionMassStatus?>(new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue,
+                [], [], [], UnixNanos.Zero, Guid.NewGuid())));
+        await using var node = rig.Node(Rig.Config() with { ReconciliationInterval = TimeSpan.FromMilliseconds(100) });
+        await node.StartAsync().WaitAsync(_timeout);
+        await WaitUntilAsync(() => Volatile.Read(ref calls) >= 4);
+        await node.StopAsync().WaitAsync(_timeout);
+        Assert.Equal(2, node.TradingRuntime.OrderCoordinator.ReconciliationFailures);
+        Assert.Contains("venue unavailable", node.TradingRuntime.OrderCoordinator.LastReconciliationError, StringComparison.Ordinal);
+        Assert.Equal(rig.Exec.MassStatusSince[0], rig.Exec.MassStatusSince[1]);
+        Assert.Equal(rig.Exec.MassStatusSince[0], rig.Exec.MassStatusSince[2]);
+        Assert.True(rig.Exec.MassStatusSince[3] > rig.Exec.MassStatusSince[2]);
+    }
+
+    [Fact]
+    public async Task A_venue_position_captured_before_a_local_fill_cannot_undo_that_fill()
+    {
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Rig rig = new(exec => exec.MarketFillPrice = 25000m);
+        await using var node = rig.Node(Rig.Config() with { ReconciliationInterval = TimeSpan.FromMilliseconds(100) });
+        ProbeStrategy strategy = new(claims: [rig.Instrument.Id]);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        int checks = 0;
+        rig.Exec.Answer = async ct =>
+        {
+            bool first = Interlocked.Increment(ref checks) == 1;
+            var time = node.TradingRuntime.Clock.Timestamp;
+            var reported = new PositionStatusReport(rig.Exec.AccountId, rig.Instrument.Id, first ? PositionSide.Flat : PositionSide.Long,
+                rig.Instrument.MakeQuantity(first ? 0m : .1m), time, time, Guid.NewGuid(), AvgPxOpen: 25000m);
+            if (first)
+            {
+                asked.TrySetResult();
+                await answer.Task.WaitAsync(_timeout, ct);
+            }
+            return new ExecutionMassStatus(rig.Exec.ClientId, rig.Exec.AccountId, rig.Exec.Venue, [], [], [reported], time, Guid.NewGuid());
+        };
+        try
+        {
+            await asked.Task.WaitAsync(_timeout);
+            await node.Loop.InvokeAsync(() => strategy.Submit(strategy.Orders.Market(rig.Instrument.Id,
+                OrderSide.Buy, rig.Instrument.MakeQuantity(.1m)))).WaitAsync(_timeout);
+            await WaitUntilAsync(() => node.TradingRuntime.Cache.PositionsOpen().Count > 0);
+        }
+        finally
+        {
+            answer.TrySetResult();
+        }
+        await WaitUntilAsync(() => Volatile.Read(ref checks) > 1 && node.TradingRuntime.OrderCoordinator.ReconciliationCount > 0);
+        await node.StopAsync().WaitAsync(_timeout);
+        Assert.Equal(0, node.TradingRuntime.OrderCoordinator.ReconciledDifferences);
+        Assert.Single(node.TradingRuntime.Cache.Orders());
+        Assert.Equal(.1m, Assert.Single(node.TradingRuntime.Cache.PositionsOpen()).Quantity.Value);
+    }
+
+    [Fact]
+    public async Task A_lost_acknowledgement_stops_deferring_the_check_and_the_real_fill_is_recovered()
+    {
+        Rig rig = new(exec => exec.AcceptNothing = true);
+        await using var node = rig.Node(Rig.Config() with
+        {
+            ConnectionTimeout = TimeSpan.FromSeconds(2), ReconciliationInterval = TimeSpan.FromMilliseconds(100),
+        });
+        ProbeStrategy strategy = new();
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        var order = await node.Loop.InvokeAsync(() =>
+        {
+            var buy = strategy.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(.1m));
+            strategy.Submit(buy);
+            return buy;
+        }).WaitAsync(_timeout);
+        await WaitUntilAsync(() => order.Status == OrderStatus.Submitted);
+        var time = order.TsLast;
+        VenueOrderId venueId = new("V-91");
+        OrderStatusReport report = new(rig.Exec.AccountId, rig.Instrument.Id, order.ClientOrderId, venueId,
+            OrderSide.Buy, OrderType.Market, TimeInForce.Gtc, OrderStatus.Filled, order.Quantity, order.Quantity,
+            time, time, time, Guid.NewGuid(), AvgPx: 25000m);
+        FillReport fill = new(rig.Exec.AccountId, rig.Instrument.Id, venueId, new TradeId("RECOVER-1"),
+            OrderSide.Buy, order.Quantity, rig.Instrument.MakePrice(25000m), Money.Zero(Currencies.USDT),
+            LiquiditySide.Taker, time, time, Guid.NewGuid(), order.ClientOrderId);
+        rig.Exec.MassStatus = new ExecutionMassStatus(rig.Exec.ClientId, rig.Exec.AccountId, rig.Exec.Venue, [report], [fill], [], time, Guid.NewGuid());
+        await WaitUntilAsync(() => order.Status == OrderStatus.Filled);
+        await node.StopAsync().WaitAsync(_timeout);
+        Assert.Equal(.1m, Assert.Single(node.TradingRuntime.Cache.PositionsOpen()).Quantity.Value);
+        Assert.Single(order.Events.OfType<Core.Model.Events.OrderFilled>());
+    }
+
+    // Drive the session over a memory stream. No listener or hosted process is needed.
+    private sealed class Session(string request, string? reply) : MemoryStream
+    {
+        private readonly byte[] _request = System.Text.Encoding.UTF8.GetBytes(request);
+        private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _sent;
+        public List<Control.ControlMessage> Output { get; } = [];
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_sent)
+            {
+                _sent = true;
+                _request.CopyTo(buffer);
+                return _request.Length;
+            }
+            if (reply is not null)
+            {
+                await _answered.Task.WaitAsync(_timeout, cancellationToken);
+            }
+            return 0;
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            foreach (string line in System.Text.Encoding.UTF8.GetString(buffer.Span).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var message = Control.ControlMessage.Parse(line);
+                if (message is null) { continue; }
+                Output.Add(message);
+                if (message.Type == reply) { _answered.TrySetResult(); }
+            }
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private static async Task<List<Control.ControlMessage>> SessionAsync(TradingNode node, TimeSpan heartbeat, string? reply, params string[] commands)
+    {
+        await using Control.NodeControlServer control = new("memory", node, heartbeat);
+        var serve = typeof(Control.NodeControlServer).GetMethod("ServeAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .CreateDelegate<Func<Stream, CancellationToken, Task>>(control);
+        string request = string.Concat(commands.Select(command => Control.ControlMessage.Of(command, null, 0).ToLine() + "\n"));
+        await using Session stream = new(request, reply);
+        await serve(stream, CancellationToken.None).WaitAsync(_timeout + TimeSpan.FromSeconds(1));
+        return stream.Output;
+    }
+
+    [Fact]
+    public async Task Control_disables_zero_heartbeats_without_suppressing_replies()
+    {
+        Rig rig = new();
+        await using var node = rig.Node();
+        await node.StartAsync().WaitAsync(_timeout);
+        var messages = await SessionAsync(node, TimeSpan.Zero, Control.ControlProtocol.Status, Control.ControlProtocol.CmdStatus);
+        Assert.Single(messages, message => message.Type == Control.ControlProtocol.Status);
+        Assert.DoesNotContain(messages, message => message.Type == Control.ControlProtocol.Heartbeat);
+    }
+
+    [Fact]
+    public async Task Control_rejects_negative_heartbeat_at_construction()
+    {
+        Rig rig = new();
+        await using var node = rig.Node();
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Control.NodeControlServer("memory", node, TimeSpan.FromSeconds(-1)));
+    }
+
+    [Fact]
+    public async Task Control_commands_received_after_stop_end_only_their_session()
+    {
+        Rig rig = new();
+        await using var node = rig.Node();
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.StopAsync().WaitAsync(_timeout);
+        var messages = await SessionAsync(node, TimeSpan.FromMinutes(1), null, Control.ControlProtocol.CmdFlatten);
+        Assert.Single(messages, m => m.Type == Control.ControlProtocol.Hello);
+        Assert.Empty(rig.Exec.Submitted);
+    }
+
+    [Theory]
+    [InlineData(Control.ControlProtocol.CmdStartStrategy)]
+    [InlineData(Control.ControlProtocol.CmdStopStrategy)]
+    [InlineData(Control.ControlProtocol.CmdRemoveStrategy)]
+    [InlineData(Control.ControlProtocol.CmdAddStrategy)]
+    public async Task Refusing_an_incomplete_command_preserves_the_active_strategy_view(string command)
+    {
+        Rig rig = new();
+        await using var node = rig.Node();
+        node.AddStrategy(new ProbeStrategy());
+        await node.StartAsync().WaitAsync(_timeout);
+        var messages = await SessionAsync(node, TimeSpan.FromMinutes(1), Control.ControlProtocol.Strategies, command);
+        var result = Assert.Single(messages, m => m.Type == Control.ControlProtocol.Strategies).Payload!.Value;
+        Assert.False(result.GetProperty("done").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("refused").GetString()));
+        var active = Assert.Single(result.GetProperty("strategies").EnumerateArray());
+        Assert.Equal("Probe-001", active.GetProperty("id").GetString());
+        Assert.Equal("Running", active.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task Explicit_flatten_includes_the_unclaimed_reconciled_position()
+    {
+        Rig rig = null!;
+        rig = new Rig(exec =>
+        {
+            var now = UnixNanos.FromSeconds(1700000000);
+            PositionStatusReport position = new(exec.AccountId, rig.Instrument.Id, PositionSide.Long,
+                rig.Instrument.MakeQuantity(.25m), now, now, Guid.NewGuid(), AvgPxOpen: 25000m);
+            exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [], [], [position], now, Guid.NewGuid());
+        });
+        await using var node = rig.Node();
+        node.AddStrategy(new ProbeStrategy());
+        await node.StartAsync().WaitAsync(_timeout);
+        Assert.Equal(StrategyId.External, Assert.Single(node.TradingRuntime.Cache.PositionsOpen()).StrategyId);
+        await SessionAsync(node, TimeSpan.FromMinutes(1), Control.ControlProtocol.Status,
+            Control.ControlProtocol.CmdFlatten, Control.ControlProtocol.CmdStatus);
+        var close = Assert.Single(rig.Exec.Submitted).Order;
+        Assert.True(close.IsReduceOnly);
+        Assert.Equal(StrategyId.External, close.StrategyId);
+        Assert.Equal(OrderSide.Sell, close.Side);
+        Assert.Equal(.25m, close.Quantity.Value);
+    }
+
+    [Fact]
+    public void Unlimited_connection_wait_cannot_disable_recovery_of_lost_replies()
+    {
+        TradingNodeConfig config = Rig.Config() with { ConnectionTimeout = Timeout.InfiniteTimeSpan };
+        Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
+        Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
     }
 }

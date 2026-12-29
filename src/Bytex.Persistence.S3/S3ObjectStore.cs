@@ -26,9 +26,8 @@ public sealed record S3ObjectStoreConfig
     /// Whether the bucket goes in the path (<c>host/bucket/key</c>) rather than in the host name.
     ///
     /// <para>
-    /// Unset means: path style for a named endpoint, host style for AWS. That is what each expects - AWS has retired
-    /// path style for new buckets, and most other implementations, including every one that runs on a developer's own
-    /// machine, only do path style.
+    /// Unset selects path style for custom endpoints and dotted AWS buckets. Other AWS buckets
+    /// use host style. An explicit setting takes precedence.
     /// </para>
     /// </summary>
     public bool? UsePathStyle { get; init; }
@@ -78,20 +77,42 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private readonly bool _ownsClient;
     private readonly string _prefix;
     private readonly bool _pathStyle;
+    private readonly string _origin;
+    private readonly string _basePath;
 
     public S3ObjectStore(S3ObjectStoreConfig config, S3Credentials? credentials = null, HttpClient? http = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         ArgumentException.ThrowIfNullOrWhiteSpace(config.Bucket);
+        ValidatePath(config.Bucket);
+        ValidatePath(config.Prefix);
         // Resolved when the first request is signed rather than here, so that naming a location is not the same as
         // having keys for it: a configuration is checked, printed and passed around in places that never read a byte.
         _credentials = credentials is null
             ? new Lazy<S3Credentials>(S3Credentials.FromEnvironment, LazyThreadSafetyMode.ExecutionAndPublication)
             : new Lazy<S3Credentials>(credentials);
+        _prefix = config.Prefix.Trim('/');
+        _pathStyle = config.UsePathStyle ?? (config.Endpoint is not null || config.Bucket.Contains('.'));
+        var endpoint = new Uri(config.Endpoint ?? $"https://s3.{config.Region}.amazonaws.com", UriKind.Absolute);
+        if (endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0
+            || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+        {
+            throw new ArgumentException("Expected an HTTP(S) endpoint with an optional base path.", nameof(config));
+        }
+        if (!_pathStyle)
+        {
+            string host = $"{config.Bucket}.{endpoint.Host}";
+            if (Uri.CheckHostName(host) != UriHostNameType.Dns)
+            {
+                throw new ArgumentException("A virtual-host bucket needs a valid DNS host.", nameof(config));
+            }
+            endpoint = new UriBuilder(endpoint) { Host = host }.Uri;
+        }
+        _origin = endpoint.GetLeftPart(UriPartial.Authority);
+        _basePath = string.Join('/', endpoint.AbsolutePath.TrimEnd('/').Split('/')
+            .Select(part => SigV4.Encode(Uri.UnescapeDataString(part))));
         _ownsClient = http is null;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-        _prefix = config.Prefix.Trim('/');
-        _pathStyle = config.UsePathStyle ?? config.Endpoint is not null;
     }
 
     public string Location => _prefix.Length == 0 ? $"s3://{_config.Bucket}" : $"s3://{_config.Bucket}/{_prefix}";
@@ -109,6 +130,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteTextAsync(string key, string text, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(text);
+        EnsureFits(key, Encoding.UTF8.GetByteCount(text));
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         using ByteArrayContent content = new(bytes);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
@@ -125,15 +147,38 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         using HttpResponseMessage response = await SendAsync(request, KeyPath(key), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
         await EnsureAsync(response, "GET", key, ct).ConfigureAwait(false);
 
-        long? length = response.Content.Headers.ContentLength;
-        Stream destination = length is { } size && size > _config.SpoolThresholdBytes ? TemporaryFile() : new MemoryStream();
-        await using (Stream body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
-        {
-            await body.CopyToAsync(destination, ct).ConfigureAwait(false);
-        }
+        return await BufferAsync(response.Content, _config.SpoolThresholdBytes, TemporaryFile, ct).ConfigureAwait(false);
+    }
 
-        destination.Position = 0;
-        return destination;
+    internal static async Task<Stream> BufferAsync(HttpContent content, int threshold, Func<Stream> spool, CancellationToken ct)
+    {
+        Stream destination = content.Headers.ContentLength > threshold ? spool() : new MemoryStream();
+        try
+        {
+            await using Stream body = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = await body.ReadAsync(buffer, ct).ConfigureAwait(false)) != 0)
+            {
+                if (destination is MemoryStream memory && memory.Length + read > threshold)
+                {
+                    destination = spool();
+                    using (memory)
+                    {
+                        memory.Position = 0;
+                        await memory.CopyToAsync(destination, ct).ConfigureAwait(false);
+                    }
+                }
+                await destination.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            }
+            destination.Position = 0;
+            return destination;
+        }
+        catch
+        {
+            await destination.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>
@@ -147,17 +192,12 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
+        ValidatePath(key);
         await using Stream buffer = TemporaryFile();
         await write(buffer).ConfigureAwait(false);
         await buffer.FlushAsync(ct).ConfigureAwait(false);
 
-        if (buffer.Length > _config.MaxObjectBytes)
-        {
-            throw new InvalidOperationException(
-                $"'{key}' is {buffer.Length} bytes, and this store sends an object in a single request, which cannot "
-                + $"carry more than {_config.MaxObjectBytes}. Write the data in more than one file - the catalog reads "
-                + "any number of them per key - or use storage that holds it in one piece.");
-        }
+        EnsureFits(key, buffer.Length);
 
         buffer.Position = 0;
         string hash = await SigV4.HexHashAsync(buffer, ct).ConfigureAwait(false);
@@ -167,6 +207,17 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         content.Headers.ContentLength = buffer.Length;
         content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         await PutAsync(key, content, hash, ct).ConfigureAwait(false);
+    }
+
+    private void EnsureFits(string key, long length)
+    {
+        if (length > _config.MaxObjectBytes)
+        {
+            throw new InvalidOperationException(
+                $"'{key}' is {length} bytes, and this store sends an object in a single request, which cannot "
+                + $"carry more than {_config.MaxObjectBytes}. Write the data in more than one file - the catalog reads "
+                + "any number of them per key - or use storage that holds it in one piece.");
+        }
     }
 
     /// <summary>
@@ -190,12 +241,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         request.Content.Headers.ContentLength = bytes.Length;
         using HttpResponseMessage response = await SendAsync(request, BucketPath(), SigV4.HexHash(bytes), ct).ConfigureAwait(false);
 
-        if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.OK or HttpStatusCode.NoContent)
-        {
-            return;
-        }
-
-        await EnsureAsync(response, "CREATE BUCKET", _config.Bucket, ct).ConfigureAwait(false);
+        await EnsureAsync(response, "CREATE BUCKET", _config.Bucket, ct, acceptOwnedBucket: true).ConfigureAwait(false);
     }
 
     public void Dispose()
@@ -214,6 +260,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         string full = Qualify(prefix);
         List<StoredObject> found = new();
         string? token = null;
+        HashSet<string> seen = new(StringComparer.Ordinal);
 
         do
         {
@@ -234,23 +281,39 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
 
             string xml = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             XDocument document = XDocument.Parse(xml);
-            XNamespace ns = document.Root?.GetDefaultNamespace() ?? XNamespace.None;
-
-            foreach (XElement item in document.Descendants(ns + "Contents"))
+            XElement root = document.Root ?? throw new InvalidDataException("Empty bucket listing.");
+            if (root.Name.LocalName != "ListBucketResult")
+            {
+                throw new InvalidDataException("Invalid bucket listing.");
+            }
+            XNamespace ns = root.Name.Namespace;
+            foreach (XElement item in root.Elements(ns + "Contents"))
             {
                 string? key = item.Element(ns + "Key")?.Value;
-                if (key is null)
+                if (string.IsNullOrWhiteSpace(key) || item.Elements(ns + "Key").Skip(1).Any()
+                    || item.Elements(ns + "Size").Skip(1).Any()
+                    || !long.TryParse(item.Element(ns + "Size")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out long size))
                 {
-                    continue;
+                    throw new InvalidDataException("A listed object requires one key and one nonnegative size.");
                 }
-
-                long size = long.TryParse(item.Element(ns + "Size")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) ? parsed : 0;
                 found.Add(new StoredObject(Relative(key), size));
             }
 
-            token = document.Root?.Element(ns + "IsTruncated")?.Value is "true"
-                ? document.Root?.Element(ns + "NextContinuationToken")?.Value
-                : null;
+            string? flag = root.Element(ns + "IsTruncated")?.Value;
+            bool truncated = false;
+            if (flag is not null && !bool.TryParse(flag, out truncated))
+            {
+                throw new InvalidDataException("Invalid bucket listing truncation flag.");
+            }
+            token = null;
+            if (truncated)
+            {
+                token = root.Element(ns + "NextContinuationToken")?.Value;
+                if (string.IsNullOrWhiteSpace(token) || !seen.Add(token))
+                {
+                    throw new InvalidOperationException("Truncated bucket listing has no new continuation token.");
+                }
+            }
         }
         while (token is not null);
 
@@ -290,10 +353,42 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// </summary>
     private async Task MoveAsync(string fromKey, string toKey, CancellationToken ct)
     {
+        string source = Qualify(fromKey);
+        if (source == Qualify(toKey))
+        {
+            if (!await ExistsAsync(fromKey, ct).ConfigureAwait(false))
+            {
+                throw new FileNotFoundException("The source object does not exist.", fromKey);
+            }
+
+            return;
+        }
+
         using HttpRequestMessage copy = new(HttpMethod.Put, Address(toKey));
-        copy.Headers.TryAddWithoutValidation("x-amz-copy-source", SigV4.EncodePath($"/{_config.Bucket}/{Qualify(fromKey)}"));
+        copy.Headers.TryAddWithoutValidation("x-amz-copy-source", SigV4.EncodePath($"/{_config.Bucket}/{source}"));
         using HttpResponseMessage response = await SendAsync(copy, KeyPath(toKey), SigV4.EmptyPayloadHash, ct).ConfigureAwait(false);
         await EnsureAsync(response, "COPY", toKey, ct).ConfigureAwait(false);
+        // The headers can precede the end of the copy. S3 also reports failures inside HTTP 200.
+        string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        XElement result;
+        try
+        {
+            // Some services send whitespace while the copy is pending, before the XML declaration.
+            result = XElement.Parse(body.TrimStart());
+        }
+        catch (System.Xml.XmlException error)
+        {
+            throw new InvalidOperationException("Object storage returned an invalid copy response.", error);
+        }
+
+        XElement? failure = result.DescendantsAndSelf().FirstOrDefault(element => element.Name.LocalName == "Error");
+        if (failure is not null || result.Name.LocalName != "CopyObjectResult"
+            || string.IsNullOrWhiteSpace(result.Element(result.Name.Namespace + "ETag")?.Value))
+        {
+            string? code = failure?.Elements().FirstOrDefault(element => element.Name.LocalName == "Code")?.Value;
+            throw new InvalidOperationException($"Object storage did not confirm COPY '{toKey}' ({code ?? "missing copy result"}).");
+        }
+
         await DeleteAsync(fromKey, ct).ConfigureAwait(false);
     }
 
@@ -322,8 +417,13 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     /// A failure carries the service's own error code, because that is the only part of it that says what to do:
     /// <c>NoSuchBucket</c>, <c>AccessDenied</c> and <c>SignatureDoesNotMatch</c> are three different jobs.
     /// </summary>
-    private static async Task EnsureAsync(HttpResponseMessage response, string what, string key, CancellationToken ct)
+    private static async Task EnsureAsync(HttpResponseMessage response, string what, string key, CancellationToken ct,
+        bool acceptOwnedBucket = false)
     {
+        if (response.StatusCode == HttpStatusCode.PartialContent || response.Content.Headers.ContentRange is not null)
+        {
+            throw new InvalidOperationException($"Object storage returned partial content for {what} '{key}' with {(int)response.StatusCode}.");
+        }
         if (response.IsSuccessStatusCode)
         {
             return;
@@ -336,8 +436,15 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
             if (body.Length > 0 && body.TrimStart().StartsWith('<'))
             {
                 XDocument document = XDocument.Parse(body);
-                XNamespace ns = document.Root?.GetDefaultNamespace() ?? XNamespace.None;
-                code = document.Descendants(ns + "Code").FirstOrDefault()?.Value ?? string.Empty;
+                if (document.Root is { Name.LocalName: "Error" } error
+                    && error.Elements(error.Name.Namespace + "Code").ToArray() is [{ HasElements: false } value])
+                {
+                    code = value.Value;
+                    if (acceptOwnedBucket && response.StatusCode == HttpStatusCode.Conflict && code == "BucketAlreadyOwnedByYou")
+                    {
+                        return;
+                    }
+                }
             }
         }
         catch (System.Xml.XmlException)
@@ -353,25 +460,36 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
 
     // ----- addresses and keys -----
 
-    private string Qualify(string key) => _prefix.Length == 0 ? key.TrimStart('/') : $"{_prefix}/{key.TrimStart('/')}";
+    private static void ValidatePath(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        // Uri normalizes these segments after signing, which would change the addressed object.
+        if (key.Split('/').Any(segment => segment is "." or ".."))
+        {
+            throw new ArgumentException("Object paths cannot contain dot segments.", nameof(key));
+        }
+    }
+
+    private string Qualify(string key)
+    {
+        ValidatePath(key);
+        string relative = key.TrimStart('/');
+        return _prefix.Length == 0 ? relative : $"{_prefix}/{relative}";
+    }
 
     private string Relative(string key) =>
         _prefix.Length > 0 && key.StartsWith(_prefix + "/", StringComparison.Ordinal) ? key[(_prefix.Length + 1)..] : key;
 
-    private string Host => _config.Endpoint?.TrimEnd('/')
-        ?? (_pathStyle ? $"https://s3.{_config.Region}.amazonaws.com" : $"https://{_config.Bucket}.s3.{_config.Region}.amazonaws.com");
+    // The exact escaped path in the request, including the proxy prefix, is signed once.
+    private string BucketPath() => _basePath + (_pathStyle ? SigV4.EncodePath($"/{_config.Bucket}") : "/");
 
-    /// <summary>The path a request is signed over: the bucket is part of it where the bucket is in the path.</summary>
-    private string BucketPath() => _pathStyle ? SigV4.EncodePath($"/{_config.Bucket}") : "/";
-
-    private string KeyPath(string key) => _pathStyle
+    private string KeyPath(string key) => _basePath + (_pathStyle
         ? SigV4.EncodePath($"/{_config.Bucket}/{Qualify(key)}")
-        : SigV4.EncodePath($"/{Qualify(key)}");
+        : SigV4.EncodePath($"/{Qualify(key)}"));
 
-    private string BucketAddress() => _pathStyle ? $"{Host}/{_config.Bucket}" : Host;
+    private string BucketAddress() => _origin + BucketPath();
 
-    /// <summary>The URI, whose path is the same encoded string the signature covers.</summary>
-    private string Address(string key) => Host + KeyPath(key);
+    private string Address(string key) => _origin + KeyPath(key);
 
     private Stream TemporaryFile() => new FileStream(
         Path.Combine(Path.GetTempPath(), "bytex-s3-" + Guid.NewGuid().ToString("N")),

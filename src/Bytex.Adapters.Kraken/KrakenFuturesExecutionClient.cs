@@ -190,7 +190,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         // nothing stopped. Refusing is the same knowledge acted on.
         LeverageGuard.EnsureGranted(
             leverage,
-            Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
+            Services.Cache.Instruments(Venue).Where(IsContract).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
             KrakenVenue.Venue.Value);
 
         foreach (Instrument instrument in _instruments.GetAll())
@@ -282,7 +282,10 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     private static string Raw(MarketKey id) => KrakenFuturesVenue.ToRawSymbol(id);
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private static bool IsContract(Instrument instrument) => instrument.InstrumentClass is InstrumentClass.Future or InstrumentClass.Swap;
+
+    private Instrument? Find(MarketKey id) =>
+        _instruments.Find(id) ?? (Services.Cache.Instrument(id) is { } cached && IsContract(cached) ? cached : null);
 
     private Instrument? FindByRaw(string rawSymbol) => Find(KrakenFuturesVenue.ToMarketKey(rawSymbol));
 
@@ -368,45 +371,50 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         {
             foreach (JsonElement order in orders.EnumerateArray())
             {
-                ReportOrder(order, accepted: true);
+                ReportOrder(order, string.Empty);
             }
 
             return;
         }
 
-        if (root.TryGetProperty("order", out JsonElement single))
+        string reason = root.Str("reason");
+        bool nested = root.TryGetProperty("order", out var single) && single.ValueKind == JsonValueKind.Object;
+        if (nested && !root.Bool("is_cancel"))
         {
-            ReportOrder(single, accepted: true);
+            ReportOrder(single, reason);
             return;
         }
 
-        // A removal carries the id and the reason and no order at all, which is what a cancel looks like here.
-        if (root.Str("order_id") is { Length: > 0 } venueId)
+        // Completion by execution belongs to the fills stream, never cancel it here.
+        JsonElement entry = nested ? single : root;
+        if (reason != "full_fill" && entry.Str("order_id") is { Length: > 0 } venueId &&
+            OrderPlacedHere(entry.Str("cli_ord_id"), venueId) is { IsClosed: false } owned)
         {
-            Log.LogInformation("Kraken futures dropped order {VenueOrderId}: {Reason}", venueId, root.Str("reason"));
+            GenerateOrderCanceled(owned.StrategyId, owned.MarketKey, owned.ClientOrderId,
+                new VenueOrderId(venueId), entry.Has("time") ? entry.Ms("time") : Clock.Timestamp);
         }
     }
 
-    private void ReportOrder(JsonElement o, bool accepted)
+    private void ReportOrder(JsonElement o, string reason)
     {
-        // An order this node never placed. There is nothing to report it against, and inventing an id would attach
-        // the venue's activity to an order that does not exist. Both ids are tried; see OrderPlacedHere.
-        if (OrderPlacedHere(o.Str("cli_ord_id"), o.Str("order_id")) is not { } order)
+        if (OrderPlacedHere(o.Str("cli_ord_id"), o.Str("order_id")) is not { IsClosed: false } order) { return; }
+        VenueOrderId id = new(o.Str("order_id"));
+        var ts = o.Has("time") ? o.Ms("time") : Clock.Timestamp;
+        if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.Triggered)
         {
+            GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, id, ts);
             return;
         }
 
-        if (!accepted)
+        if (Find(order.MarketKey) is not { } instrument) { return; }
+        Quantity quantity = o.Has("qty") ? instrument.MakeQuantity(o.Dec("qty") + o.Dec("filled")) : order.Quantity;
+        Price? price = o.Dec("limit_price") > 0m ? instrument.MakePrice(o.Dec("limit_price")) : order.Price;
+        Price? stop = o.Dec("stop_price") > 0m ? instrument.MakePrice(o.Dec("stop_price")) : order.TriggerPrice;
+        if (order.Status == OrderStatus.PendingUpdate || reason == "edited_by_user" || quantity != order.Quantity
+            || price != order.Price || stop != order.TriggerPrice)
         {
-            return;
+            GenerateOrderUpdated(order.StrategyId, order.MarketKey, order.ClientOrderId, id, quantity, price, stop, ts);
         }
-
-        GenerateOrderAccepted(
-            order.StrategyId,
-            order.MarketKey,
-            order.ClientOrderId,
-            new VenueOrderId(o.Str("order_id")),
-            o.Has("time") ? o.Ms("time") : Clock.Timestamp);
     }
 
     private void HandleFills(JsonElement root)
@@ -418,6 +426,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
         foreach (JsonElement f in fills.EnumerateArray())
         {
+            if (OrderPlacedHere(f.Str("cli_ord_id"), f.Str("order_id")) is not { } order
+                || Find(order.MarketKey) is not { } instrument)
+            {
+                continue;
+            }
+
             string fillId = f.Str("fill_id");
             if (fillId.Length > 0)
             {
@@ -428,12 +442,6 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                         continue;
                     }
                 }
-            }
-
-            if (OrderPlacedHere(f.Str("cli_ord_id"), f.Str("order_id")) is not { } order
-                || Find(order.MarketKey) is not { } instrument)
-            {
-                continue;
             }
 
             Quantity filled = instrument.MakeQuantity(f.Dec("qty"));
@@ -455,9 +463,10 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 price,
                 instrument.QuoteCurrency,
 
-                // The fills feed carries no fee, so the instrument's own rate stands in. A fill report read over
-                // REST carries the venue's figure and reconciliation replaces this with it.
-                instrument.CalculateCommission(filled, price, liquidity),
+                f.Has("fee_paid")
+                    ? new Money(f.Dec("fee_paid"), f.Str("fee_currency") is { Length: > 0 } code
+                        ? Currency.FromCode(KrakenVenue.Current(code)) : instrument.SettlementCurrency)
+                    : instrument.CalculateCommission(filled, price, liquidity),
                 liquidity,
                 f.Has("time") ? f.Ms("time") : Clock.Timestamp);
         }
@@ -597,6 +606,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
         // Post-only and immediate-or-cancel are TYPES on this venue rather than qualifiers of a limit order, so a
         // limit order that is either of those is sent as a different type and not as a limit with a flag.
+        bool plainLimit = order.Type == Core.Model.OrderType.Limit;
+        if ((order.IsPostOnly && (!plainLimit || order.TimeInForce != TimeInForce.Gtc))
+            || (order.TimeInForce != TimeInForce.Gtc && !(plainLimit && order.TimeInForce == TimeInForce.Ioc)))
+        {
+            throw new NotSupportedException($"Kraken futures cannot express {order.Type} with {order.TimeInForce} and post-only={order.IsPostOnly}.");
+        }
         if (limit && order.TriggerPrice is null)
         {
             if (order.IsPostOnly)
@@ -652,6 +667,13 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
         StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "The amendment contains no changes.", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, string> form = new(StringComparer.Ordinal);
         if (command.VenueOrderId is { } venueOrderId)
         {
@@ -708,13 +730,22 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             ? new(StringComparer.Ordinal) { ["order_id"] = venueOrderId.Value }
             : new(StringComparer.Ordinal) { ["cliOrdId"] = command.ClientOrderId.Value };
 
+        ct.ThrowIfCancellationRequested();
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(KrakenFuturesVenue.CancelOrderPath, form, ct).ConfigureAwait(false);
+            var data = await _http.PostSignedAsync(KrakenFuturesVenue.CancelOrderPath, form, ct).ConfigureAwait(false);
+            string outcome = data.TryGetProperty("cancelStatus", out var status) ? status.Str("status") : string.Empty;
+            if (outcome != "cancelled")
+            {
+                GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                    outcome.Length > 0 ? outcome : "No cancellation acknowledgement.", Clock.Timestamp);
+            }
         }
-        catch (KrakenApiException e)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            Log.LogWarning("Kraken futures refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Code);
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                e is KrakenApiException refusal ? refusal.Code : e.Message, Clock.Timestamp);
         }
     }
 
@@ -725,6 +756,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command.OrderSide is not null)
+        {
+            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
+            return;
+        }
+
         try
         {
             await _http.PostSignedAsync(
@@ -742,7 +779,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
-        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, since, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> orders = await GenerateOrderStatusReportsAsync(null, null, null, openOnly: true, ct).ConfigureAwait(false);
         IReadOnlyList<FillReport> fills = await GenerateFillReportsAsync(null, null, since, null, ct).ConfigureAwait(false);
         IReadOnlyList<PositionStatusReport> positions = await GeneratePositionStatusReportsAsync(null, null, null, ct).ConfigureAwait(false);
         return new ExecutionMassStatus(ClientId, AccountId, Venue, orders, fills, positions, Clock.Timestamp, Guid.NewGuid());
@@ -778,10 +815,9 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             }
 
             UnixNanos at = o.Iso("receivedTime");
-            if ((start is { } from && at < from) || (end is { } to && at > to))
-            {
-                continue;
-            }
+            UnixNanos updated = o.Iso("lastUpdateTime");
+            if (updated == default) { updated = at; }
+            if (!openOnly && ((start is { } from && updated < from) || (end is { } to && updated > to))) { continue; }
 
             decimal size = o.Dec("unfilledSize") + o.Dec("filledSize");
             reports.Add(new OrderStatusReport(
@@ -793,36 +829,65 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 o.Str("orderType") switch
                 {
                     "mkt" or "market" => Core.Model.OrderType.Market,
+                    "stp" or "stop" when o.Dec("limitPrice") > 0m => Core.Model.OrderType.StopLimit,
                     "stp" or "stop" => Core.Model.OrderType.StopMarket,
+                    "take_profit" when o.Dec("limitPrice") > 0m => Core.Model.OrderType.LimitIfTouched,
                     "take_profit" => Core.Model.OrderType.MarketIfTouched,
                     _ => Core.Model.OrderType.Limit,
                 },
-                Core.Model.TimeInForce.Gtc,
+                o.Str("orderType") == KrakenFuturesOrders.ImmediateOrCancel ? TimeInForce.Ioc : TimeInForce.Gtc,
                 KrakenFuturesOrders.Status(o.Str("status")),
                 instrument.MakeQuantity(size > 0m ? size : o.Dec("size")),
                 instrument.MakeQuantity(o.Dec("filledSize")),
                 at,
-                at,
+                updated,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 Price: o.Dec("limitPrice") > 0m ? instrument.MakePrice(o.Dec("limitPrice")) : null,
                 TriggerPrice: o.Dec("stopPrice") > 0m ? instrument.MakePrice(o.Dec("stopPrice")) : null,
+                PostOnly: o.Str("orderType") == KrakenFuturesOrders.PostOnly,
                 ReduceOnly: o.Bool("reduceOnly")));
         }
 
         return reports;
     }
 
+    private async IAsyncEnumerable<JsonElement> FillsAsync(UnixNanos? start,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        HashSet<string> ids = new(StringComparer.Ordinal);
+        Dictionary<string, string> query = new(StringComparer.Ordinal);
+        UnixNanos? before = null;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var data = await _http.GetSignedAsync(KrakenFuturesVenue.FillsPath, query, ct).ConfigureAwait(false);
+            if (!data.TryGetProperty("fills", out var page) || page.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidDataException("Missing Kraken futures fills.");
+            }
+            JsonElement oldest = default;
+            foreach (var fill in page.EnumerateArray())
+            {
+                if (oldest.ValueKind == JsonValueKind.Undefined || fill.Iso("fillTime") < oldest.Iso("fillTime")) { oldest = fill; }
+                if (ids.Add(fill.Str("fill_id"))) { yield return fill; }
+            }
+            if (page.GetArrayLength() < 100) { yield break; }
+            UnixNanos at = oldest.Iso("fillTime");
+            if (start.HasValue && at < start.Value) { yield break; }
+            if (at == default || (before.HasValue && at >= before.Value))
+            {
+                throw new InvalidDataException("Kraken futures fill cursor did not advance.");
+            }
+            before = at;
+            query["lastFillTime"] = oldest.Str("fillTime");
+        }
+    }
+
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
-        JsonElement data = await _http.GetSignedAsync(KrakenFuturesVenue.FillsPath, null, ct).ConfigureAwait(false);
         List<FillReport> reports = new();
-        if (!data.TryGetProperty("fills", out JsonElement fills) || fills.ValueKind != JsonValueKind.Array)
-        {
-            return reports;
-        }
-
-        foreach (JsonElement f in fills.EnumerateArray())
+        await foreach (var f in FillsAsync(start, ct).ConfigureAwait(false))
         {
             if (FindByRaw(f.Str("symbol")) is not { } instrument)
             {

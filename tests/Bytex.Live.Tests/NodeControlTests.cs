@@ -154,6 +154,123 @@ public sealed class NodeControlTests
     }
 
     [Fact]
+    public async Task Cancelling_an_accept_releases_the_name_and_nonpositive_connect_windows_expire()
+    {
+        string name = "ctl-" + Guid.NewGuid().ToString("N")[..12];
+        using CancellationTokenSource first = new(_timeout);
+        Task<Stream> pending = ControlTransport.AcceptAsync(name, first.Token);
+        first.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(_timeout));
+        using CancellationTokenSource deadline = new(_timeout);
+        Task<Stream> ready = ControlTransport.AcceptAsync(name, deadline.Token);
+        await using Stream client = await ControlTransport.ConnectAsync(name, _timeout, deadline.Token);
+        await using Stream server = await ready.WaitAsync(_timeout);
+        Assert.True(server.CanWrite);
+        foreach (int duration in new[] { -5, 0 })
+        {
+            await Assert.ThrowsAsync<TimeoutException>(() =>
+                ControlTransport.ConnectAsync(name, TimeSpan.FromMilliseconds(duration), deadline.Token));
+        }
+    }
+
+    [Fact]
+    public async Task Disposing_twice_detaches_exactly_the_servers_relays()
+    {
+        await using TradingNode node = new(new TradingNodeConfig());
+        var bus = node.TradingRuntime.MessageBus;
+        var before = bus.Topics.ToArray();
+        NodeControlServer server = new("ctl-" + Guid.NewGuid().ToString("N")[..12], node);
+        server.Start();
+        server.Start();
+        Assert.Contains("data.custom.StrategyEvent*", bus.Topics);
+        await Task.WhenAll(server.DisposeAsync().AsTask(), server.DisposeAsync().AsTask()).WaitAsync(_timeout);
+        await server.DisposeAsync();
+        Assert.Equal(before, bus.Topics);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_clean_stop_delivers_one_bye_with_or_without_a_host_stop(bool requested)
+    {
+        await using Rig rig = await StartAsync(heartbeat: TimeSpan.Zero);
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource deadline = new(_timeout);
+        await using var messages = client.ReadAsync(deadline.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        if (requested)
+        {
+            TaskCompletionSource observed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            rig.Server.StopRequested += (_, _) => observed.TrySetResult();
+            await client.StopAsync();
+            await observed.Task.WaitAsync(_timeout);
+        }
+        await rig.Node.StopAsync().WaitAsync(_timeout);
+        await rig.Server.DisposeAsync().AsTask().WaitAsync(_timeout);
+        List<string?> reasons = [];
+        while (await messages.MoveNextAsync())
+        {
+            if (messages.Current.Type == ControlProtocol.Bye)
+            {
+                reasons.Add(messages.Current.Payload!.Value.GetProperty("reason").GetString());
+            }
+        }
+        Assert.Equal(requested ? "stop requested" : "node stopped", Assert.Single(reasons));
+    }
+
+    [Fact]
+    public async Task A_view_and_status_agree_on_the_reconciliation_window_and_counts()
+    {
+        await using Rig rig = await StartAsync(reconcileInterval: TimeSpan.FromMinutes(7));
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource deadline = new(_timeout);
+        await using var messages = client.ReadAsync(deadline.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.RequestStatusAsync();
+        var expected = (await NextAsync(messages, ControlProtocol.Status)).GetProperty("reconciliation");
+        await client.RequestViewAsync();
+        var actual = (await NextAsync(messages, ControlProtocol.View)).GetProperty("reconciliation");
+        Assert.Equal("00:07:00", actual.GetProperty("interval").GetString());
+        Assert.Equal(0, actual.GetProperty("differences").GetInt64());
+        Assert.Equal(expected.GetRawText(), actual.GetRawText());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Invalid_or_absent_limits_reply_in_order_and_keep_the_listener_alive(bool malformed)
+    {
+        await using Rig rig = await StartAsync(heartbeat: TimeSpan.Zero);
+        using CancellationTokenSource deadline = new(_timeout);
+        await using (NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout))
+        {
+            await using var messages = client.ReadAsync(deadline.Token).GetAsyncEnumerator();
+            await NextAsync(messages, ControlProtocol.Hello);
+            await client.SetLimitsAsync(new RiskLimits { MaxWorkingOrders = 1 });
+            var expected = (await NextAsync(messages, ControlProtocol.Status)).GetProperty("limits").GetRawText();
+            object?[] invalid = malformed
+                ? [new { maxLossPerPeriod = "bad" }, new { maxLossPerPeriod = "0%" }, new { maxLossPerPeriod = "" },
+                    new { maxLossPerPeriod = new[] { 1 } }, new { maxLossPerPeriod = "999999999999999999999999999999999%" }]
+                : [null, "missing", Array.Empty<int>()];
+            foreach (var payload in invalid)
+            {
+                await client.SendAsync(ControlProtocol.CmdLimits, payload);
+                await client.RequestViewAsync();
+                do { Assert.True(await messages.MoveNextAsync()); }
+                while (messages.Current.Type == ControlProtocol.Event);
+                Assert.Equal(ControlProtocol.Status, messages.Current.Type);
+                Assert.Equal(expected, messages.Current.Payload!.Value.GetProperty("limits").GetRawText());
+                await NextAsync(messages, ControlProtocol.View);
+            }
+        }
+        await using NodeControlClient next = await NodeControlClient.ConnectAsync(rig.Channel, _timeout, deadline.Token);
+        await using var replies = next.ReadAsync(deadline.Token).GetAsyncEnumerator();
+        await NextAsync(replies, ControlProtocol.Hello);
+        await next.RequestStatusAsync();
+        Assert.Equal(1, (await NextAsync(replies, ControlProtocol.Status)).GetProperty("limits").GetProperty("maxWorkingOrders").GetInt32());
+    }
+
+    [Fact]
     public async Task A_client_is_greeted_with_the_protocol_version_and_the_node_it_reached()
     {
         await using Rig rig = await StartAsync();
@@ -700,6 +817,11 @@ public sealed class NodeControlTests
         Assert.Equal(new Money(1_000m, Currencies.USDT).ToString(), limits.GetProperty("maxLossPerPeriod").GetString());
         Assert.Equal("50%", limits.GetProperty("maxExposure").GetString());
         Assert.Equal(1, limits.GetProperty("maxWorkingOrders").GetInt32());
+
+        await client.SendAsync(ControlProtocol.CmdLimits, new { maxWorkingOrder = 5 });
+        JsonElement unchanged = (await NextAsync(messages, ControlProtocol.Status)).GetProperty("limits");
+        Assert.Equal(limits.GetRawText(), unchanged.GetRawText());
+        Assert.Equal(1, rig.Node.TradingRuntime.OrderPolicy.Limits.MaxWorkingOrders);
 
         // And the node enforces them: one order works, the next is over the cap it was just given.
         await BuyAsync(rig);

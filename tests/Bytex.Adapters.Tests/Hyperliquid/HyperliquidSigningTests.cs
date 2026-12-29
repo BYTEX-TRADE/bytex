@@ -417,4 +417,17 @@ public sealed class HyperliquidSigningTests
         Convert.ToHexStringLower(HyperliquidActions.Cancel(asset, 1UL).Packed);
 
     private static byte[] Digest(string text) => HyperliquidSigner.Hash(Encoding.UTF8.GetBytes(text));
+
+    [Theory]
+    [InlineData(15, "af")]
+    [InlineData(16, "b0")]
+    [InlineData(31, "bf")]
+    [InlineData(32, "d920")]
+    public void Packed_strings_use_the_five_bit_length_prefix(int length, string prefix)
+    {
+        string size = new('1', length);
+        var action = HyperliquidActions.Order([Limit() with { Size = size }]);
+        string field = "a173" + prefix + Convert.ToHexStringLower(Encoding.UTF8.GetBytes(size));
+        Assert.Contains(field, Convert.ToHexStringLower(action.Packed), StringComparison.Ordinal);
+    }
 }

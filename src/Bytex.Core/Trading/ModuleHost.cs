@@ -33,6 +33,7 @@ public sealed class ModuleHost : Component
     /// algorithm under the same id replaces one of these, so it does not matter which of the two was added first.
     /// </summary>
     private readonly HashSet<OrderScheduleId> _forStrategies = new();
+    private readonly Dictionary<StrategyId, HashSet<OrderScheduleId>> _dependencies = new();
 
     public ModuleHost(ModuleHostId moduleHostId, IClock clock, ICache cache, IMessageBus bus, IPortfolio portfolio, OrderCoordinator orderCoordinator, ILoggerFactory loggerFactory, Action<Action>? post = null, TradingEnvironment environment = TradingEnvironment.Backtest)
         : base(new ComponentId(moduleHostId.Value))
@@ -93,10 +94,19 @@ public sealed class ModuleHost : Component
         EnsureUnique(strategy.RuntimeModuleId);
         strategy.RunningIn = _environment;
         strategy.Register(ModuleHostId, _clock, _cache, _bus, _portfolio, _loggerFactory, _post);
-        _orderCoordinator.RegisterOmsType(strategy.StrategyId, strategy.OmsType);
-        if (strategy.ExternalOrderClaims.Count > 0)
+        try
         {
-            _orderCoordinator.RegisterExternalOrderClaims(strategy.StrategyId, strategy.ExternalOrderClaims);
+            if (strategy.ExternalOrderClaims.Count > 0)
+            {
+                _orderCoordinator.RegisterExternalOrderClaims(strategy.StrategyId, strategy.ExternalOrderClaims);
+            }
+
+            _orderCoordinator.RegisterOmsType(strategy.StrategyId, strategy.OmsType);
+        }
+        catch
+        {
+            strategy.Dispose();
+            throw;
         }
 
         _strategies.Add(strategy);
@@ -104,8 +114,11 @@ public sealed class ModuleHost : Component
 
         if (strategy is INeedsOrderSchedules needs)
         {
+            HashSet<OrderScheduleId> required = new();
+            _dependencies.Add(strategy.StrategyId, required);
             foreach (OrderSchedule algorithm in needs.RequiredOrderSchedules())
             {
+                required.Add(algorithm.OrderScheduleId);
                 if (_orderSchedules.Any(a => a.OrderScheduleId == algorithm.OrderScheduleId))
                 {
                     Log.LogInformation("{StrategyId} needs {OrderScheduleId}, which is already registered; that one is left in place",
@@ -136,9 +149,15 @@ public sealed class ModuleHost : Component
 
         EnsureUnique(algorithm.RuntimeModuleId);
         algorithm.RunningIn = _environment;
+        algorithm.StrategySettings = id => Strategy(id)?.Config;
         algorithm.Register(ModuleHostId, _clock, _cache, _bus, _portfolio, _loggerFactory, _post);
         _orderCoordinator.RegisterOrderSchedule(algorithm.OrderScheduleId, algorithm.HandleCommand);
         _orderSchedules.Add(algorithm);
+        if (IsRunning)
+        {
+            algorithm.Start();
+        }
+
         Log.LogInformation("Registered execution algorithm {OrderScheduleId}", algorithm.OrderScheduleId);
     }
 
@@ -198,10 +217,11 @@ public sealed class ModuleHost : Component
         _strategies.Remove(strategy);
         _orderCoordinator.DeregisterStrategy(id);
 
-        if (strategy is INeedsOrderSchedules needs)
+        if (_dependencies.Remove(id, out var required))
         {
             foreach (OrderSchedule algorithm in _orderSchedules
-                .Where(a => _forStrategies.Contains(a.OrderScheduleId) && needs.RequiredOrderSchedules().Any(r => r.OrderScheduleId == a.OrderScheduleId))
+                .Where(a => _forStrategies.Contains(a.OrderScheduleId) && required.Contains(a.OrderScheduleId) &&
+                    !_dependencies.Values.Any(ids => ids.Contains(a.OrderScheduleId)))
                 .ToList())
             {
                 RemoveOrderSchedule(algorithm);
@@ -307,10 +327,7 @@ public sealed class ModuleHost : Component
             runtimeModule.Dispose();
         }
 
-        _runtimeModules.Clear();
-        _strategies.Clear();
-        _orderSchedules.Clear();
-        _forStrategies.Clear();
+        ClearRegistrations();
     }
 
     /// <summary>
@@ -331,6 +348,17 @@ public sealed class ModuleHost : Component
             }
         }
 
+        ClearRegistrations();
+    }
+
+    private void ClearRegistrations()
+    {
+        _dependencies.Clear();
+        foreach (Strategy strategy in _strategies)
+        {
+            _orderCoordinator.DeregisterStrategy(strategy.StrategyId);
+        }
+
         foreach (OrderSchedule algorithm in _orderSchedules)
         {
             _orderCoordinator.DeregisterOrderSchedule(algorithm.OrderScheduleId);
@@ -346,6 +374,13 @@ public sealed class ModuleHost : Component
     {
         foreach (RuntimeModule runtimeModule in AllComponents)
         {
+            // A strategy registered after startup can still be waiting for its first
+            // start. Shutdown must not replace its checkpoint with uninitialized state.
+            if (State == ComponentState.Stopped && runtimeModule is Strategy { State: ComponentState.Ready })
+            {
+                continue;
+            }
+
             try
             {
                 runtimeModule.Save();

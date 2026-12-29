@@ -11,6 +11,14 @@ public class UnixNanosTests
     public const long Jan2024Nanos = Jan2024Seconds * 1_000_000_000L;
 
     [Fact]
+    public void Large_intervals_do_not_overflow_before_flooring()
+    {
+        Assert.Equal(0L, new UnixNanos(long.MaxValue - 1).FloorTo(long.MaxValue).Value);
+        Assert.Equal(-long.MaxValue, new UnixNanos(-1).FloorTo(long.MaxValue).Value);
+        Assert.Throws<OverflowException>(() => new UnixNanos(long.MinValue).FloorTo(long.MaxValue));
+    }
+
+    [Fact]
     public void Unit_factories_scale_to_nanoseconds()
     {
         Assert.Equal(3_000_000_000L, UnixNanos.FromSeconds(3).Value);

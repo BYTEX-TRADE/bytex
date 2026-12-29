@@ -26,6 +26,28 @@ public sealed class BarWindowTests
     private static long Minutes(long n) => n * Minute;
 
     [Fact]
+    public void A_revision_is_never_the_closed_observation()
+    {
+        var revision = At(1) with { IsRevision = true };
+        Assert.Empty(BarWindow.Closed([revision], _candleSeries, null, null, new UnixNanos(Minutes(3))));
+        Assert.Equal(At(1), Assert.Single(BarWindow.Closed([revision, At(1)], _candleSeries, null, null, new UnixNanos(Minutes(3)))));
+    }
+
+    [Fact]
+    public void A_candle_can_overlap_the_first_representable_instant()
+    {
+        UnixNanos first = new(long.MinValue);
+        var left = At(1) with { EventTime = first.AddNanos(16_854_775_808L) };
+        Assert.Equal(left, Assert.Single(BarWindow.Closed([left], _candleSeries, first, first, left.EventTime)));
+    }
+
+    [Fact]
+    public void An_inverted_window_cannot_select_an_overlapping_bar()
+    {
+        Assert.Empty(BarWindow.Closed([At(2)], _candleSeries, new UnixNanos(Minutes(2)), new UnixNanos(Minutes(1)), new UnixNanos(Minutes(3))));
+    }
+
+    [Fact]
     public void The_bar_that_closes_exactly_at_the_start_is_inside_the_window()
     {
         // It covers the window's first moment, so the period asked for is covered from its beginning. This is the one

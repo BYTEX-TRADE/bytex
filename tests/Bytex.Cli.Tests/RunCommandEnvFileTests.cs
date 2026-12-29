@@ -28,25 +28,46 @@ public sealed class RunCommandEnvFileTests
         string envFileContent,
         string[]? globalOptions = null,
         string configFlag = "--config",
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        string expectedKey = "key=with=equals-0005",
+        string expectedSecret = "double quoted secret 0002",
+        bool refuseStream = false)
     {
         for (int attempt = 0; ; attempt++)
         {
             StubVenues venues = new();
-            string config = temp.File("node.json", nodeConfig(venues));
-            string envFile = temp.File("keys.env", envFileContent);
-            CliResult result = await CliRunner.RunAsync(
-                [.. globalOptions ?? [], "run", configFlag, config, "--env-file", envFile, "--duration", RunTimes[attempt]],
-                environment: environment,
-                timeout: TimeSpan.FromMinutes(3));
-
-            bool cutShort = result.ExitCode != 0 && !result.StdOut.Contains("Trading node TESTER-001 running", StringComparison.Ordinal);
-            if (!cutShort || attempt == RunTimes.Length - 1)
+            bool retained = false;
+            try
             {
+                string config = temp.File("node.json", nodeConfig(venues));
+                string envFile = temp.File("keys.env", envFileContent);
+                Task<WsSession?> subscription = venues.AnswerSpotAsync(expectedKey, expectedSecret, refuseStream);
+                CliResult result = await CliRunner.RunAsync(
+                    [.. globalOptions ?? [], "run", configFlag, config, "--env-file", envFile, "--duration", RunTimes[attempt]],
+                    environment: environment,
+                    timeout: TimeSpan.FromMinutes(3));
+
+                bool cutShort = result.ExitCode != 0 && !result.StdOut.Contains("Trading node TESTER-001 running", StringComparison.Ordinal);
+                WsSession? session = await subscription;
+                if (cutShort && (!refuseStream || session is null) && attempt < RunTimes.Length - 1)
+                {
+                    continue;
+                }
+
+                Assert.NotNull(session);
+                await session.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.NotEmpty(venues.Server.RequestsTo("/api/v3/time"));
+                Assert.Empty(venues.Server.RequestsTo("/api/v3/userDataStream"));
+                retained = true;
                 return new NodeRun(venues, result);
             }
-
-            await venues.DisposeAsync();
+            finally
+            {
+                if (!retained)
+                {
+                    await venues.DisposeAsync();
+                }
+            }
         }
     }
 
@@ -63,11 +84,48 @@ public sealed class RunCommandEnvFileTests
         {
             "/api/v3/exchangeInfo" => StubResponse.Json("{\"symbols\":[]}"),
             "/api/v3/account" => StubResponse.Json("{\"balances\":[{\"asset\":\"USDT\",\"free\":\"100.0\",\"locked\":\"0.0\"}]}"),
-            "/api/v3/userDataStream" => StubResponse.Json("{\"listenKey\":\"stub-listen-key\"}"),
+            "/api/v3/time" => StubResponse.Json(JsonSerializer.Serialize(new { serverTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() })),
             "/api/v3/openOrders" => StubResponse.Json("[]"),
             _ when request.Path.StartsWith("/v5/", StringComparison.Ordinal) => StubResponse.Json("{\"retCode\":0,\"retMsg\":\"OK\",\"result\":{\"list\":[],\"nextPageCursor\":\"\"}}"),
             _ => StubResponse.Error(404, "{}"),
         };
+
+        public async Task<WsSession?> AnswerSpotAsync(string key, string secret, bool refuse)
+        {
+            try
+            {
+                WsSession socket;
+                do
+                {
+                    socket = await Server.NextSessionAsync();
+                }
+                while (socket.Path != "/ws-api/v3");
+
+                using JsonDocument doc = JsonDocument.Parse(await socket.ReceiveTextAsync());
+                var root = doc.RootElement;
+                long id = root.GetProperty("id").GetInt64();
+                Assert.True(id > 0);
+                Assert.Equal("userDataStream.subscribe.signature", root.GetProperty("method").GetString());
+                var args = root.GetProperty("params");
+                Assert.Equal(key, args.GetProperty("apiKey").GetString());
+                Assert.Equal(5000, args.GetProperty("recvWindow").GetInt32());
+                long timestamp = args.GetProperty("timestamp").GetInt64();
+                Assert.True(timestamp > 0);
+                string payload = FormattableString.Invariant($"apiKey={key}&recvWindow=5000&timestamp={timestamp}");
+                string signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(payload)));
+                Assert.Equal(signature, args.GetProperty("signature").GetString());
+                string reply = refuse
+                    ? JsonSerializer.Serialize(new { id, status = 403 })
+                    : JsonSerializer.Serialize(new { id, status = 200, result = new { subscriptionId = 7 } });
+                await socket.SendTextAsync(reply);
+                return socket;
+            }
+            catch (Exception ex) when (ex is System.Threading.Channels.ChannelClosedException or OperationCanceledException or System.Net.WebSockets.WebSocketException)
+            {
+                // A short --duration can stop the node during startup. A completed run always requires an acknowledgement.
+                return null;
+            }
+        }
 
         public string NodeConfig(string binanceExecExtra = "") => $$"""
             {
@@ -101,7 +159,9 @@ public sealed class RunCommandEnvFileTests
         "# venue credentials for the test node\n" +
         "\n" +
         "TARDIS_API_KEY=plain-key-0001\n" +
-        "export BINANCE_API_SECRET=\"double quoted secret 0002\"\n" +
+        "export\t=ignored\n" +
+        "export   \t  =ignored\n" +
+        "export\tBINANCE_API_SECRET=\"double quoted secret 0002\"\n" +
         "BYBIT_API_KEY='single-quoted-key-0003'\n" +
         "   BYBIT_API_SECRET  =   spaced-secret-0004   \n" +
         "BINANCE_API_KEY=key=with=equals-0005\n" +
@@ -163,7 +223,20 @@ public sealed class RunCommandEnvFileTests
         Assert.Contains("Trading node TESTER-001 stopped", result.StdOut);
         Assert.Single(venues.Server.RequestsTo("/api/v3/openOrders")); // reconciliation asked Binance for open orders
         Assert.Single(venues.Server.RequestsTo("/v5/order/realtime")); // and Bybit
-        Assert.Contains(venues.Server.RequestsTo("/api/v3/userDataStream"), r => r.Method == "DELETE"); // the listen key was closed on the way out
+    }
+
+    [Fact]
+    public async Task A_rejected_signed_spot_subscription_fails_startup_without_exposing_credentials()
+    {
+        using TempDirectory temp = new();
+        await using NodeRun run = await RunNodeAsync(temp, v => v.NodeConfig(), EnvFile, refuseStream: true);
+        Assert.Equal(1, run.Result.ExitCode);
+        Assert.DoesNotContain("Unhandled exception", run.Result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(" at Bytex.", run.Result.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Trading node TESTER-001 running", run.Result.StdOut);
+        Assert.Contains("Binance refused the spot user stream", run.Result.AllOutput);
+        Assert.DoesNotContain("equals-0005", run.Result.AllOutput);
+        Assert.DoesNotContain("double quoted secret 0002", run.Result.AllOutput);
     }
 
     [Fact]
@@ -177,7 +250,9 @@ public sealed class RunCommandEnvFileTests
             temp,
             v => v.NodeConfig(", \"apiKey\": \"config-key\", \"apiSecret\": \"config-secret\""),
             envFile,
-            environment: inherited);
+            environment: inherited,
+            expectedKey: "config-key",
+            expectedSecret: "config-secret");
         (StubVenues venues, CliResult result) = run;
 
         Assert.True(result.ExitCode == 0, result.AllOutput);
@@ -204,6 +279,43 @@ public sealed class RunCommandEnvFileTests
         Assert.Empty(venues.Server.Requests);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"moduleHostId":"TESTER-001"}""")]
+    [InlineData("""{"environment":"backtest"}""")]
+    [InlineData("""{"environment":null}""")]
+    [InlineData("""{"environment":"unknown"}""")]
+    [InlineData("""{"environment":99}""")]
+    public async Task An_invalid_runtime_is_refused_before_risk_overrides_and_node_start(string runtime)
+    {
+        using TempDirectory temp = new();
+        string config = temp.File("invalid-runtime.json", "{\"tradingRuntime\":" + runtime + "}");
+        CliResult result = await CliRunner.RunAsync(["run", "--config", config, "--max-loss", "a lot"]);
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("invalid-runtime.json", result.StdErr, StringComparison.Ordinal);
+        Assert.Contains("tradingRuntime.environment", result.StdErr, StringComparison.Ordinal);
+        Assert.Contains("sandbox or live", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Starting trading node", result.AllOutput, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"tradingRuntime":{"environment":"sandbox"}}""")]
+    [InlineData("""{"tradingRuntime":{"environment":"live"}}""")]
+    public async Task Omitted_or_valid_runtime_sections_reach_the_next_preflight_check(string json)
+    {
+        using TempDirectory temp = new();
+        // Force a later option check to refuse the command before any node is built or started.
+        string config = temp.File("runtime.json", json);
+        CliResult result = await CliRunner.RunAsync(["run", "--config", config, "--max-loss", "a lot"]);
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--max-loss", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("tradingRuntime.environment", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Starting trading node", result.AllOutput, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Without_credentials_anywhere_the_run_fails_naming_the_variable_to_set()
     {
@@ -213,8 +325,36 @@ public sealed class RunCommandEnvFileTests
 
         CliResult result = await CliRunner.RunAsync(["run", "--config", config, "--duration", "00:00:01"]);
 
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("BINANCE_API_KEY", result.AllOutput);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("BINANCE_API_KEY", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(" at Bytex.", result.AllOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_restricted_market_data_endpoint_is_reported_without_body_or_stack()
+    {
+        using TempDirectory temp = new();
+        await using LoopbackServer venue = new(_ => StubResponse.Error(451, "untrusted venue detail"));
+        string config = temp.File("node.json", $$"""
+            {
+              "tradingRuntime": { "moduleHostId": "TESTER-005", "environment": "sandbox" },
+              "dataClients": [
+                { "factory": "BINANCE", "clientId": "BINANCE-DATA", "config": { "accountType": "spot",
+                  "baseUrlHttp": "{{venue.HttpBase}}", "baseUrlWs": "{{venue.WsBase}}", "instrumentProvider": { "loadAll": true } } }
+              ],
+              "heartbeatInterval": "00:00:00"
+            }
+            """);
+
+        CliResult result = await CliRunner.RunAsync(["run", "--config", config, "--duration", "00:00:15"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("BINANCE", result.StdErr, StringComparison.Ordinal);
+        Assert.Contains("GET /api/v3/exchangeInfo returned 451", result.StdErr, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(" at Bytex.", result.AllOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("untrusted venue detail", result.AllOutput, StringComparison.Ordinal);
     }
 
     [Fact]

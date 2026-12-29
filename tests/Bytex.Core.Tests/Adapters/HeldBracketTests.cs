@@ -24,6 +24,25 @@ namespace Bytex.Core.Tests.Adapters;
 // or a key - it is base-class behaviour every adapter inherits, and this is what it has to do.
 public sealed class HeldBracketTests
 {
+    [Fact]
+    public async Task The_first_fill_can_arrive_while_submission_is_pending()
+    {
+        RecordingExecutionClient client = new(Services(out _, out MessageBus bus), TestIds.Binance);
+        client.AttachSink(new Sink());
+        List<SubmitOrder> released = WatchTheEngine(bus);
+        (MarketOrder entry, StopMarketOrder stop, LimitOrder target) = Bracket();
+        TaskCompletionSource accepted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.OnSubmit = _ => accepted.Task;
+        Task submission = client.SubmitOrderListAsync(Submit(List(entry, stop, target)), CancellationToken.None);
+        Assert.False(submission.IsCompleted);
+        client.EmitFilled(entry, "first", "0.400", "50000.00");
+        Assert.Equal([stop.ClientOrderId, target.ClientOrderId], released.Select(c => c.Order.ClientOrderId));
+        accepted.SetResult();
+        await submission;
+        client.EmitFilled(entry, "second", "0.600", "50000.00");
+        Assert.Equal(2, released.Count);
+    }
+
     private static TradingRuntimeServices Services(out TestClock clock, out MessageBus bus)
     {
         clock = new TestClock(TestOrders.T0);
@@ -253,5 +272,79 @@ public sealed class HeldBracketTests
         Assert.Equal(
             new[] { secondStop.ClientOrderId, secondTarget.ClientOrderId },
             released.Select(r => r.Order.ClientOrderId));
+    }
+
+    [Fact]
+    public async Task Exits_use_their_own_schedule_and_never_inherit_the_entry_schedule()
+    {
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        client.AttachSink(new Sink());
+        var released = WatchTheEngine(bus);
+        var (entry, stop, _) = Bracket();
+        var target = LimitOrder.Create(TestOrders.Params("EXIT", TestIds.BtcUsdt, OrderSide.Sell, "1.000",
+            parent: entry.ClientOrderId, orderScheduleId: new OrderScheduleId("EXIT-SCHEDULE")), Price.Parse("55000.00"));
+        await client.SubmitOrderListAsync(Submit(List(entry, stop, target)) with { OrderScheduleId = new OrderScheduleId("ENTRY") }, CancellationToken.None);
+        client.EmitFilled(entry, "T1", "1.000", "50000.00");
+        Assert.Equal(2, released.Count);
+        Assert.Null(released[0].OrderScheduleId);
+        Assert.Equal(target.OrderScheduleId, released[1].OrderScheduleId);
+    }
+
+    [Theory]
+    [MemberData(nameof(EndingsThatAreNotAFill))]
+    public async Task Each_held_exit_gets_a_terminal_event_when_the_entry_fails(string ending)
+    {
+        TradingRuntimeServices services = Services(out _, out _);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        Sink sink = new();
+        client.AttachSink(sink);
+        var (entry, stop, target) = Bracket();
+        await client.SubmitOrderListAsync(Submit(List(entry, stop, target)), CancellationToken.None);
+        switch (ending)
+        {
+            case "canceled":
+                client.EmitCanceled(entry);
+                break;
+            case "rejected":
+                client.EmitRejected(entry, "refused");
+                break;
+            default:
+                client.EmitExpired(entry);
+                break;
+        }
+
+        Assert.Equal([stop.ClientOrderId, target.ClientOrderId], sink.Events.OfType<OrderCanceled>()
+            .Where(e => e.ClientOrderId != entry.ClientOrderId).Select(e => e.ClientOrderId));
+    }
+
+    [Fact]
+    public void A_hedged_exit_belongs_to_the_position_created_by_its_entry()
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        var previous = h.FillMarket("PREV", OrderSide.Buy, "1.000", "50000.00");
+        var (entry, stop, target) = Bracket();
+        h.Engine.Execute(Submit(List(entry, stop, target)));
+        h.Engine.Process(TestEvents.Accepted(entry, "V-B-ENTRY"));
+        h.Engine.Process(TestEvents.Filled(entry, "T1", "1.000", "50000.00"));
+        Assert.NotEqual(previous.PositionId, entry.PositionId);
+        h.Engine.Process(TestEvents.Accepted(target, "V-B-TP"));
+        h.Engine.Process(TestEvents.Filled(target, "T2", "1.000", "52000.00"));
+
+        Assert.Equal(entry.PositionId, target.PositionId);
+        Assert.Equal(previous.PositionId, Assert.Single(h.Cache.PositionsOpen()).Id);
+        Assert.Equal(2000m, Assert.Single(h.Cache.PositionsClosed()).RealizedPnl.Amount);
+    }
+
+    [Fact]
+    public void Rejected_entry_closes_both_cached_exits_without_routing_them()
+    {
+        ExecHarness h = new();
+        var (entry, stop, target) = Bracket();
+        h.Engine.Execute(Submit(List(entry, stop, target)));
+        h.Engine.Process(TestEvents.Rejected(entry, "refused"));
+        Assert.Equal(OrderStatus.Canceled, stop.Status);
+        Assert.Equal(OrderStatus.Canceled, target.Status);
+        Assert.Single(h.Client.Commands);
     }
 }

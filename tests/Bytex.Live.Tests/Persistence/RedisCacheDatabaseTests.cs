@@ -58,6 +58,45 @@ public sealed class RedisCacheDatabaseTests
         new(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, new TradeId("T-1"), new PositionId("P-1"), OrderSide.Buy, OrderType.Market,
             instrument.MakeQuantity(0.5m), instrument.MakePrice(50_000m), Currencies.USDT, new Money(25m, Currencies.USDT), LiquiditySide.Taker, Guid.NewGuid(), _ts, _ts);
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"type\":null}")]
+    [InlineData("{\"type\":\"OrderCanceled\"}")]
+    [InlineData("{\"type\":\"AccountState\"}")]
+    [InlineData("{\"type\":\"AccountState\",\"payload\":null}")]
+    public void Incomplete_envelopes_do_not_decode(string json)
+    {
+        Assert.Null(EventSerializer.DeserializeOrderEvent(json));
+        Assert.Null(EventSerializer.DeserializeAccountState(json));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    public void An_invalid_tail_never_restores_a_prefix_or_hides_healthy_entities(string bad)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        Instrument instrument = Instrument();
+        Order order = FilledOrder(instrument);
+        Position position = new(instrument, Fill(instrument, order));
+        CashAccount account = new(new AccountState(_account, AccountType.Cash, Currencies.USDT, true,
+            [AccountBalance.Unlocked(new Money(5m, Currencies.USDT))], [],
+            new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts));
+
+        db.AddAccount(account);
+        db.AddOrder(order);
+        db.AddPosition(position);
+        foreach (var (kind, id) in new[] { ("accounts", account.Id.Value), ("orders", order.ClientOrderId.Value), ("positions", position.Id.Value) })
+        {
+            string key = $"bytex:TESTER-001:{kind}:!damaged";
+            store.SetAdd($"bytex:TESTER-001:index:{kind}", "!damaged");
+            store.Lists[key] = [.. store.Lists[$"bytex:TESTER-001:{kind}:{id}"], bad];
+        }
+        Assert.Equal(account.Id, Assert.Single(db.LoadAccounts()).Id);
+        Assert.Equal(order.ClientOrderId, Assert.Single(db.LoadOrders()).ClientOrderId);
+        Assert.Equal(position.Id, Assert.Single(db.LoadPositions(new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument })).Id);
+    }
+
     // ----- keys and indexes -----
 
     [Fact]
@@ -308,5 +347,122 @@ public sealed class RedisCacheDatabaseTests
         Assert.Null(db.LoadRuntimeModuleState(new RuntimeModuleId("Watcher-001")));
         Assert.Null(db.Get("counter"));
         Assert.Empty(db.LoadOrderLists(new Dictionary<ClientOrderId, Order>()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Updating_an_account_keeps_every_state_once_including_an_unwritten_prefix(bool add)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        AccountState first = new(_account, AccountType.Margin, Currencies.USDT, true,
+            [AccountBalance.Of(new Money(200m, Currencies.USDT), Money.Zero(Currencies.USDT))],
+            [], new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts, DefaultLeverage: 4m);
+        MarginAccount account = new(first);
+        if (add)
+        {
+            db.AddAccount(account);
+        }
+
+        for (int i = 1; i <= 2; i++)
+        {
+            account.Apply(first with
+            {
+                Balances = [AccountBalance.Of(new Money(i, Currencies.BTC), Money.Zero(Currencies.BTC))],
+                DefaultLeverage = null, EventTime = _ts.AddNanos(i), EventId = Guid.NewGuid(),
+            });
+        }
+        db.UpdateAccount(account);
+        db.UpdateAccount(account);
+        db.UpdateAccount(account);
+
+        Assert.Equal(3, store.ListLength("bytex:TESTER-001:accounts:SIM-001"));
+        MarginAccount restored = Assert.IsType<MarginAccount>(Assert.Single(db.LoadAccounts()));
+        Assert.Equal(account.Events.Select(e => e.EventId), restored.Events.Select(e => e.EventId));
+        Assert.Equal(4m, restored.DefaultLeverage);
+        Assert.Equal(200m, restored.Balance(Currencies.USDT)!.Total.Amount);
+        Assert.Equal(2m, restored.Balance(Currencies.BTC)!.Total.Amount);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_duplicated_persisted_fill_cannot_swallow_the_closing_fill(int duplicates)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        var instrument = Instrument();
+        var instruments = new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument };
+        OrderFilled first = Fill(instrument, Submitted(instrument));
+        Position position = new(instrument, first);
+        db.AddPosition(position);
+        string key = "bytex:TESTER-001:positions:" + position.Id.Value;
+        for (int i = 0; i < duplicates; i++)
+        {
+            store.ListRightPush(key, EventSerializer.Serialize(first));
+        }
+        Position restored = Assert.Single(db.LoadPositions(instruments));
+        Assert.Single(restored.Events);
+        restored.Apply(first with { TradeId = new TradeId("T-2"), OrderSide = OrderSide.Sell, EventId = Guid.NewGuid() });
+        db.UpdatePosition(restored);
+        db.UpdatePosition(restored);
+        Position closed = Assert.Single(db.LoadPositions(instruments));
+        Assert.True(closed.IsClosed);
+        Assert.Equal(restored.Events.Select(e => e.EventId), closed.Events.Select(e => e.EventId));
+        Assert.Equal(2, store.ListLength(key));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_duplicate_partial_fill_does_not_replace_a_later_cancellation(int duplicates)
+    {
+        (RedisCacheDatabase db, MemoryRedisStore store) = New();
+        var instrument = Instrument();
+        MarketOrder order = Submitted(instrument);
+        order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        OrderFilled partial = Fill(instrument, order) with { LastQty = instrument.MakeQuantity(.1m) };
+        order.Apply(partial);
+        db.AddOrder(order);
+        string key = "bytex:TESTER-001:orders:" + order.ClientOrderId.Value;
+        for (int i = 0; i < duplicates; i++)
+        {
+            store.ListRightPush(key, EventSerializer.Serialize(partial));
+        }
+        Order restored = Assert.Single(db.LoadOrders());
+        Assert.Equal(order.EventCount, restored.EventCount);
+        restored.Apply(new OrderCanceled(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        db.UpdateOrder(restored);
+        db.UpdateOrder(restored);
+        Order closed = Assert.Single(db.LoadOrders());
+        Assert.Equal(OrderStatus.Canceled, closed.Status);
+        Assert.Equal(restored.Events.Select(e => e.EventId), closed.Events.Select(e => e.EventId));
+        Assert.Equal(restored.EventCount, store.ListLength(key));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("a:b")]
+    [InlineData("a b")]
+    [InlineData("a\t")]
+    public void Invalid_cache_keys_are_rejected_before_connection_or_storage(string value)
+    {
+        var config = _config with { ConnectionString = "notAnOption=true" };
+        Assert.Throws<ArgumentException>(() => New(config with { KeyPrefix = value }));
+        Assert.Throws<ArgumentException>(() => New(config with { ModuleHostId = value }));
+    }
+
+    [Fact]
+    public void A_stale_order_cannot_replace_the_stored_history()
+    {
+        (RedisCacheDatabase db, _) = New();
+        var instrument = Instrument();
+        var order = Submitted(instrument);
+        db.AddOrder(order);
+        var stale = Assert.Single(db.LoadOrders());
+        order.Apply(new OrderAccepted(_moduleHost, _strategy, instrument.Id, order.ClientOrderId, _venueOrderId, _account, Guid.NewGuid(), _ts, _ts));
+        db.UpdateOrder(order);
+        Assert.Throws<InvalidDataException>(() => db.UpdateOrder(stale));
+        Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
     }
 }

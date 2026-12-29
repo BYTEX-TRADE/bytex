@@ -1,50 +1,102 @@
 # Installation
 
-BYTEX targets .NET 10 and runs on Linux, macOS, and Windows (x64 and ARM64).
-
-## Packages
-
-Every release attaches its packages to its
-[GitHub release](https://github.com/BYTEX-TRADE/bytex/releases) as `.nupkg`
-files: download them and point a local feed at the folder, or build from source
-and reference the projects directly. They are not on nuget.org yet; once they
-are, add the packages you need to a project:
-
-```bash
-dotnet add package Bytex.Core        # engine and Strategy SDK (always)
-dotnet add package Bytex.Indicators  # technical indicators
-dotnet add package Bytex.Backtest    # backtesting
-dotnet add package Bytex.Data        # Parquet catalog and CSV loaders
-dotnet add package Bytex.Live        # live trading node, sandbox execution
-dotnet add package Bytex.Adapters.Binance
-dotnet add package Bytex.Adapters.Bitget
-dotnet add package Bytex.Adapters.Bybit
-dotnet add package Bytex.Adapters.Gate
-dotnet add package Bytex.Adapters.Hyperliquid
-dotnet add package Bytex.Adapters.Kraken
-dotnet add package Bytex.Adapters.Kucoin
-dotnet add package Bytex.Adapters.Okx
-dotnet add package Bytex.Adapters.Databento
-dotnet add package Bytex.Adapters.Tardis
-dotnet add package Bytex.Persistence.Redis
-dotnet add package Bytex.Persistence.S3
-```
-
-## Command-line tool
-
-```bash
-dotnet tool install --global Bytex.Cli
-bytex --help
-```
+Use the **.NET 10 SDK** to build BYTEX or install the CLI. Check your SDK with
+`dotnet --version`. The [CI workflow](../../.github/workflows/ci.yml) runs
+on Ubuntu, Windows and macOS. For x64 or ARM64 deployments, test your
+particular operating system and CPU combination with the adapters and
+storage providers you use. Each CI job covers one runner architecture.
 
 ## From source
 
+To try an example without waiting for a package feed, clone the public
+repository and run a backtest on synthetic data.
+
 ```bash
-git clone <repository-url> bytex
+git clone https://github.com/BYTEX-TRADE/bytex.git
 cd bytex
 dotnet build
 dotnet run --project examples/Bytex.Examples -- backtest-ema-cross
 ```
+
+The default branch tracks development. For a reproducible build of a
+published release, check out its tag before building, for example
+`git checkout v1.0.1` for Engine 1.0.1.
+
+## Packages
+
+Check [GitHub Releases](https://github.com/BYTEX-TRADE/bytex/releases)
+for release artifacts and [NuGet.org](https://www.nuget.org/packages?q=Bytex)
+for registry availability. The examples below use **1.0.1** throughout.
+If your feed does not carry that version, build from source or use a
+local feed with the matching release packages.
+
+### Install from NuGet.org
+
+In a directory containing a .NET 10 project, add the libraries your
+strategy needs. For example, to write a backtest with technical indicators,
+run these commands.
+
+```bash
+dotnet add package Bytex.Backtest --version 1.0.1
+dotnet add package Bytex.Indicators --version 1.0.1
+```
+
+### Install from a local feed
+
+Download all the `.nupkg` files for the same version from GitHub Releases
+into an empty directory such as `./bytex-packages`. Keep NuGet.org enabled
+for third-party dependencies. Run these commands in a new project directory
+with no existing NuGet configuration. If the project already has a
+`NuGet.Config` file, skip the first command and use its actual filename
+in the second command.
+
+```bash
+dotnet new nugetconfig
+dotnet nuget add source ./bytex-packages --name bytex-local --configfile ./nuget.config
+dotnet add package Bytex.Backtest --version 1.0.1
+dotnet add package Bytex.Indicators --version 1.0.1
+```
+
+Keep the directory available for future restores. The companion `.snupkg`
+files contain debugging symbols and are optional for installation.
+
+### Library packages
+
+| Library | Purpose |
+|---|---|
+| `Bytex.Core` | Engine types, orders, risk and the strategy SDK |
+| `Bytex.Indicators` | Technical indicators |
+| `Bytex.Documents` | Validation and execution of strategy documents |
+| `Bytex.Backtest` | Historical simulation and performance reports |
+| `Bytex.Data` | Market archives, Parquet data and CSV loaders |
+| `Bytex.Live` | Trading nodes and sandbox execution |
+| `Bytex.Persistence.Postgres` | PostgreSQL state storage |
+| `Bytex.Persistence.Redis` | Redis state storage and message streams |
+| `Bytex.Persistence.S3` | S3-compatible archive storage |
+| `Bytex.Adapters.Binance` | [Binance](../integrations/binance.md) |
+| `Bytex.Adapters.Bitget` | [Bitget](../integrations/bitget.md) |
+| `Bytex.Adapters.Bybit` | [Bybit](../integrations/bybit.md) |
+| `Bytex.Adapters.Gate` | [Gate](../integrations/gate.md) |
+| `Bytex.Adapters.Hyperliquid` | [Hyperliquid](../integrations/hyperliquid.md) |
+| `Bytex.Adapters.Kraken` | [Kraken](../integrations/kraken.md) |
+| `Bytex.Adapters.Kucoin` | [KuCoin](../integrations/kucoin.md) |
+| `Bytex.Adapters.Okx` | [OKX](../integrations/okx.md) |
+| `Bytex.Adapters.Databento` | [Databento](../integrations/databento.md) historical data |
+| `Bytex.Adapters.Tardis` | [Tardis](../integrations/tardis.md) historical data |
+
+## Command-line tool
+
+Install `Bytex.Cli` as a .NET tool using the configured feeds.
+
+```bash
+dotnet tool install --global Bytex.Cli --version 1.0.1
+bytex version
+bytex --help
+```
+
+For an existing global installation, use
+`dotnet tool update --global Bytex.Cli --version 1.0.1`.
+Check the version before running the [CLI examples](cli.md).
 
 ## Docker
 
@@ -59,8 +111,11 @@ example configurations under `/app/configs`.
 
 ## Credentials
 
-Venue adapters read API keys from configuration or from environment
-variables and never log them:
+The synthetic backtest above needs no credentials. Venue adapters remain
+in beta. Review the [integration guide](../integrations/README.md) for your
+venue and account mode before enabling authenticated operations. Keep
+credentials out of source control. The adapters accept the following
+environment variables.
 
 | Venue | Variables |
 |---|---|

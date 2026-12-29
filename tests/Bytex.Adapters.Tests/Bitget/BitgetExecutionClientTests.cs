@@ -47,12 +47,299 @@ public sealed class BitgetExecutionClientTests
     private const string FuturesPlaceOrder = "/api/v2/mix/order/place-order";
     private const string FuturesModifyOrder = "/api/v2/mix/order/modify-order";
     private const string FuturesCancelOrder = "/api/v2/mix/order/cancel-order";
-    private const string FuturesCancelAll = "/api/v2/mix/order/cancel-all-orders";
+    private const string FuturesBatchCancel = "/api/v2/mix/order/batch-cancel-orders";
     private const string FuturesAccounts = "/api/v2/mix/account/accounts";
     private const string FuturesPositions = "/api/v2/mix/position/all-position";
     private const string FuturesFills = "/api/v2/mix/order/fills";
 
     private static readonly StrategyId _strategy = new("Probe-001");
+
+    [Theory]
+    [InlineData(TimeInForce.Day)]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public async Task Unsupported_session_durations_are_rejected_before_submission(TimeInForce duration)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.SubmitAsync(rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(1m), rig.At(90m), timeInForce: duration));
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo(SpotPlaceOrder));
+    }
+
+    [Theory]
+    [InlineData("filled", OrderStatus.Filled)]
+    [InlineData("partially_filled", OrderStatus.PartiallyFilled)]
+    [InlineData("cancelled", OrderStatus.Canceled)]
+    public async Task Futures_detail_reads_state(string state, OrderStatus expected)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", "/api/v2/mix/order/detail", BitgetPayloads.Envelope($$"""
+            {"symbol":"BTCUSDT","orderId":"4","size":"2","orderType":"limit","state":"{{state}}"}
+            """));
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, null, new VenueOrderId("4"), CancellationToken.None);
+        Assert.Equal(expected, report!.OrderStatus);
+    }
+
+    [Fact]
+    public async Task Completed_spot_buy_uses_base_quantity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v2/spot/trade/orderInfo", BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"5","size":"63","orderType":"market","side":"buy","status":"filled","baseVolume":"0.003"}]
+            """));
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, null, new VenueOrderId("5"), CancellationToken.None);
+        Assert.Equal(0.003m, report!.Quantity.Value);
+        Assert.Equal(report.Quantity, report.FilledQuantity);
+    }
+
+    [Fact]
+    public async Task Open_spot_order_separates_limit_and_average()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", SpotOpenOrders, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","orderId":"6","orderType":"limit","side":"buy","size":"1","status":"partially_filled",
+              "priceAvg":"3000","basePrice":"2900","baseVolume":"0.1"}]
+            """));
+        var report = Assert.Single(await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, true, CancellationToken.None));
+        Assert.Equal(3000m, report.Price!.Value.Value);
+        Assert.Equal(2900m, report.AvgPx);
+    }
+
+    private static StubResponse Page(RecordedRequest request, bool futures, bool fills)
+    {
+        string? cursor = request.Query("idLessThan");
+        int count = cursor is null ? 100 : 3;
+        var rows = Enumerable.Range(0, count).Select(i => new
+        {
+            orderId = fills ? "34" : (count - i + (cursor is null ? 3 : 0)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            tradeId = (count - i + (cursor is null ? 3 : 0)).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            symbol = "BTCUSDT",
+            orderType = "limit",
+            status = "live",
+            size = "1",
+            price = "33",
+            side = "buy",
+            cTime = "1700000000000",
+        }).ToArray();
+        string payload = JsonSerializer.Serialize(rows);
+        if (futures)
+        {
+            payload = "{\"" + (fills ? "fillList" : "entrustedList") + "\":" + payload + ",\"endId\":\"4\"}";
+        }
+
+        return StubResponse.Json(BitgetPayloads.Envelope(payload));
+    }
+
+    [Theory]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    [InlineData(BitgetProductType.Spot)]
+    public async Task Fills_page_by_trade_id_with_order_filter(BitgetProductType product)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+        string path = futures ? FuturesFills : SpotFills;
+        rig.Routes.On("GET", path, r => Page(r, futures, true));
+        var fills = await rig.Client.GenerateFillReportsAsync(null, new VenueOrderId("34"), null, null, CancellationToken.None);
+        Assert.Equal(103, fills.Count);
+        var second = rig.Server.RequestsTo(path)[1];
+        Assert.Equal("4", second.Query("idLessThan"));
+        Assert.Equal("34", second.Query("orderId"));
+    }
+
+    [Theory]
+    [InlineData(BitgetProductType.UsdtFutures, true)]
+    [InlineData(BitgetProductType.Spot, true)]
+    [InlineData(BitgetProductType.UsdtFutures, false)]
+    [InlineData(BitgetProductType.Spot, false)]
+    public async Task Order_pages_preserve_history_bounds_only(BitgetProductType product, bool open)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool futures = product == BitgetProductType.UsdtFutures;
+        string path = futures
+            ? open ? "/api/v2/mix/order/orders-pending" : "/api/v2/mix/order/orders-history"
+            : open ? SpotOpenOrders : "/api/v2/spot/trade/history-orders";
+        rig.Routes.On("GET", path, r => Page(r, futures, false));
+        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, UnixNanos.FromMilliseconds(20), UnixNanos.FromMilliseconds(60), open, CancellationToken.None);
+        var requests = rig.Server.RequestsTo(path);
+        Assert.All(requests, r =>
+        {
+            Assert.Equal(open ? null : "20", r.Query("startTime"));
+            Assert.Equal(open ? null : "60", r.Query("endTime"));
+            Assert.Equal("BTCUSDT", r.Query("symbol"));
+        });
+        Assert.Equal(103, orders.Count);
+        Assert.Equal("4", requests[1].Query("idLessThan"));
+    }
+
+    private static async Task<LimitOrder> WorkingOrder(Rig rig)
+    {
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(100m));
+        await rig.SubmitAsync(order);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", "live"));
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderAccepted>());
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        return order;
+    }
+
+    private static string OrderUpdate(string id, string venue, string status) => $$"""
+        {"action":"update","arg":{"instType":"SPOT","channel":"orders","instId":"default"},
+         "data":[{"instId":"BTCUSDT","orderId":"{{venue}}","clientOid":"{{id}}","price":"95","size":"0.09",
+         "side":"buy","orderType":"limit","baseVolume":"0","status":"{{status}}","uTime":"1790358274900"}]}
+        """;
+
+    private static async Task Amend(Rig rig, Order order, Quantity? size, Price? price)
+    {
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy,
+            rig.Instrument, order.ClientOrderId, order.VenueOrderId, size, price, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Spot_replacement_supplies_both_fields(bool priceOnly)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, priceOnly ? null : rig.Qty(0.09m), priceOnly ? rig.At(95m) : null);
+        using var request = rig.LastBody(SpotCancelReplace);
+        Assert.Equal(priceOnly ? "0.080000" : "0.090000", request.RootElement.GetProperty("size").GetString());
+        Assert.Equal(priceOnly ? "95.00" : "100.00", request.RootElement.GetProperty("price").GetString());
+    }
+
+    [Fact]
+    public async Task Spot_replacement_uses_current_id_for_status_and_cancel()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+        const string path = "/api/v2/spot/trade/orderInfo";
+        rig.Routes.On("GET", path, BitgetPayloads.Envelope("[]"));
+        await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, order.ClientOrderId, null, CancellationToken.None);
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, _strategy, rig.Instrument,
+            order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        string current = order.ClientOrderId.Value + "-R";
+        using var cancel = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(current, cancel.RootElement.GetProperty("clientOid").GetString());
+        Assert.Equal(current, Assert.Single(rig.Server.RequestsTo(path)).Query("clientOid"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Old_spot_cancel_cannot_close_a_replacement(bool originalFirst)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+        string id = order.ClientOrderId.Value;
+        if (originalFirst)
+        {
+            await rig.Session.SendTextAsync(OrderUpdate(id, "1", "cancelled"));
+        }
+
+        await rig.Session.SendTextAsync(OrderUpdate(id + "-R", "2", "live"));
+        await rig.Session.SendTextAsync(OrderUpdate(id, "1", "cancelled"));
+        await rig.Session.SendTextAsync(OrderUpdate(id + "-R", "2", "canceled"));
+        var update = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal(order.ClientOrderId, update.ClientOrderId);
+        Assert.Equal("2", update.VenueOrderId!.Value.Value);
+        Assert.Equal(0.09m, update.Quantity.Value);
+        order.Apply(update);
+        var canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
+        Assert.Equal("2", canceled.VenueOrderId!.Value.Value);
+    }
+
+    [Theory]
+    [InlineData("partially_filled")]
+    [InlineData("new")]
+    public async Task Derivative_amend_confirms_with_or_without_a_fill(string status)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+        using var request = rig.LastBody(FuturesModifyOrder);
+        Assert.Equal("USDT", request.RootElement.GetProperty("marginCoin").GetString());
+        await rig.Session.SendTextAsync(OrderUpdate(order.ClientOrderId.Value, "1", status));
+        var changed = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        order.Apply(changed);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(95m, order.Price!.Value.Value);
+        Assert.Equal(0.09m, order.Quantity.Value);
+    }
+
+    [Fact]
+    public async Task Private_maker_fill_uses_execution_time()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "tx", "0.01")
+            .Replace("maker", "M", StringComparison.Ordinal)
+            .Replace("\"uTime\"", "\"fillTime\":\"1790358274876\",\"uTime\"", StringComparison.Ordinal));
+        var fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_358_274_876), fill.EventTime);
+        Assert.Equal(LiquiditySide.Maker, fill.LiquiditySide);
+    }
+
+    [Fact]
+    public async Task Venue_identity_and_empty_increment_preserve_the_real_fill()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "first", "0"));
+        await rig.Session.SendTextAsync(Fill("", "first", "0.01"));
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "next", "0.02"));
+        Assert.Equal("first", (await rig.Sink.NextOrderEventAsync<OrderFilled>()).TradeId.Value);
+        Assert.Equal("next", (await rig.Sink.NextOrderEventAsync<OrderFilled>()).TradeId.Value);
+    }
+
+    private static Instrument OtherPerpetual(int index, Currency settlement)
+    {
+        string symbol = "ALT" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + settlement.Code;
+        return new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BITGET/" + symbol + "-PERP"),
+            RawSymbol = new Symbol(symbol),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            QuoteCurrency = settlement,
+            SettlementCurrency = settlement,
+            BaseCurrency = Currencies.BTC,
+            PricePrecision = 2,
+            PriceIncrement = new Price(0.01m, 2),
+            SizePrecision = 1,
+            SizeIncrement = new Quantity(0.1m, 1),
+        });
+    }
+
+    [Fact]
+    public async Task Cached_foreign_family_cannot_receive_orders_or_leverage()
+    {
+        await using Rig rig = new(BitgetProductType.UsdtFutures, leverage: 2);
+        var other = OtherPerpetual(7, Currency.FromCode("USDC", 8));
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(other);
+        await rig.ConnectAsync();
+        Assert.DoesNotContain(rig.Server.RequestsTo(BitgetVenue.LeveragePath), r => r.Body.Contains("USDC", StringComparison.Ordinal));
+        await rig.SubmitAsync(rig.Orders.Limit(other.Id, OrderSide.Buy, other.MakeQuantity(1), other.MakePrice(10)));
+        Assert.IsType<OrderRejected>(await rig.Sink.NextOrderEventAsync());
+        Assert.Empty(rig.Server.RequestsTo(FuturesPlaceOrder));
+    }
+
+    [Fact]
+    public async Task Excessive_leverage_fanout_uses_invariant_decimal_text()
+    {
+        using var culture = new CommaDecimalCulture();
+        await using Rig rig = new(BitgetProductType.UsdtFutures, leverage: 2.5m);
+        for (int i = 0; i <= BitgetVenue.RequestsPerWindow; i++)
+        {
+            rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(OtherPerpetual(i, Currencies.USDT));
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(rig.ConnectAsync);
+        Assert.Contains("2.5", error.Message, StringComparison.Ordinal);
+        Assert.Empty(rig.Server.RequestsTo(BitgetVenue.LeveragePath));
+    }
 
     private sealed class Rig : IAsyncDisposable
     {
@@ -83,7 +370,7 @@ public sealed class BitgetExecutionClientTests
                 .On("POST", FuturesPlaceOrder, BitgetPayloads.Envelope("""{"orderId":"1","clientOid":"c-1"}"""))
                 .On("POST", FuturesModifyOrder, BitgetPayloads.Envelope("""{"orderId":"1","clientOid":"c-1"}"""))
                 .On("POST", FuturesCancelOrder, BitgetPayloads.Envelope("""{"orderId":"1","clientOid":"c-1"}"""))
-                .On("POST", FuturesCancelAll, BitgetPayloads.Envelope("""{"successList":[],"failureList":[]}"""))
+                .On("POST", FuturesBatchCancel, BitgetPayloads.Envelope("""{"successList":[],"failureList":[]}"""))
                 .On("POST", BitgetVenue.LeveragePath, BitgetPayloads.Envelope("""{"symbol":"BTCUSDT","marginCoin":"USDT","longLeverage":"3","shortLeverage":"3","crossMarginLeverage":"3","marginMode":"crossed"}"""));
 
             Server = new LoopbackServer(r => Routes.Handle(r));
@@ -475,7 +762,9 @@ public sealed class BitgetExecutionClientTests
             new CancelAllOrders(futures.TradingRuntime.Services.ModuleHostId, _strategy, futures.Instrument, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        using JsonDocument body = futures.LastBody(FuturesCancelAll);
+        Assert.Empty(futures.Server.RequestsTo("/api/v2/mix/order/cancel-all-orders"));
+        using JsonDocument body = futures.LastBody(FuturesBatchCancel);
+        Assert.Equal("BTCUSDT", body.RootElement.GetProperty("symbol").GetString());
         Assert.Equal("USDT-FUTURES", body.RootElement.GetProperty("productType").GetString());
         Assert.Equal("USDT", body.RootElement.GetProperty("marginCoin").GetString());
     }

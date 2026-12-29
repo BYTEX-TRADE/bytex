@@ -2,6 +2,7 @@ using System.Text.Json;
 using Bytex.Adapters.Kucoin;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -197,11 +198,19 @@ public sealed class KucoinFuturesDataClientTests
     // ----- the unit every size arrives in -----
 
     [Fact]
-    public async Task A_quote_carries_its_sizes_in_base_currency_and_its_time_from_nanoseconds()
+    public async Task Book_and_ticker_share_a_connection_and_keep_distinct_sizes_and_time_units()
     {
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Quotes(_btc), CancellationToken.None);
         await rig.NextControlAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_btc), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/level2Depth50:XBTUSDTM","type":"message","subject":"level2","data":
+             {"sequence":1747887438793,"asks":[["84117",204],["84122.7",5]],
+              "bids":[["84116.9",3121],["84116.1",7]],"timestamp":1729177117878}}
+            """);
 
         await rig.Session.SendTextAsync("""
             {"topic":"/contractMarket/tickerV2:XBTUSDTM","type":"message","subject":"tickerV2","data":
@@ -209,6 +218,15 @@ public sealed class KucoinFuturesDataClientTests
               "bestAskPrice":"84117","bestAskSize":65,"ts":1729177117878000000}}
             """);
 
+        var book = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(1747887438793UL, book.Sequence);
+        Assert.Equal(UnixNanos.FromMilliseconds(1729177117878), book.EventTime);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, book.Flags);
+        Assert.Equal(BookAction.Clear, book.Deltas[0].Action);
+        Assert.Equal([3.121m, 0.007m, 0.204m, 0.005m], book.Deltas.Skip(1).Select(d => d.Order.Size.Value));
+        QuoteTick fromBook = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(book.EventTime, fromBook.EventTime);
+        Assert.Equal((3.121m, 0.204m), (fromBook.BidSize.Value, fromBook.AskSize.Value));
         QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(new Price(84116.9m, 1), quote.Bid);
         Assert.Equal(new Price(84117m, 1), quote.Ask);
@@ -244,6 +262,22 @@ public sealed class KucoinFuturesDataClientTests
     }
 
     [Fact]
+    public async Task Shared_instrument_topic_lasts_until_both_users_leave()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Mark(_btc), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("/contract/instrument:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        Assert.Equal("/contractMarket/execution:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        var last = await rig.NextControlAsync();
+        Assert.Equal("unsubscribe", last.GetProperty("type").GetString());
+        Assert.Equal("/contract/instrument:XBTUSDTM", last.GetProperty("topic").GetString());
+    }
+
+    [Fact]
     public async Task A_book_snapshot_becomes_a_quote_with_its_sizes_converted_and_its_time_from_milliseconds()
     {
         await using Rig rig = await new Rig().ConnectAsync();
@@ -256,6 +290,26 @@ public sealed class KucoinFuturesDataClientTests
               "bids":[["84116.9",3121],["84116.1",7]],"timestamp":1729177117878}}
             """);
 
+        var book = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(1747887438793UL, book.Sequence);
+        Assert.Equal(UnixNanos.FromMilliseconds(1729177117878), book.EventTime);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last, book.Flags);
+        Assert.Equal(BookAction.Clear, book.Deltas[0].Action);
+        Assert.Equal([3.121m, 0.007m, 0.204m, 0.005m], book.Deltas.Skip(1).Select(d => d.Order.Size.Value));
+        QuoteTick fromBook = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(book.EventTime, fromBook.EventTime);
+        Assert.Equal((3.121m, 0.204m), (fromBook.BidSize.Value, fromBook.AskSize.Value));
+
+        // A subsequent snapshot replaces every level, including the second tier.
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/level2Depth50:XBTUSDTM","type":"message","subject":"level2","data":
+             {"sequence":1747887438794,"asks":[["84117",204]],
+              "bids":[["84116.9",3121]],"timestamp":1729177117878}}
+            """);
+        var replacement = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.Equal(1747887438794UL, replacement.Sequence);
+        Assert.Equal(BookAction.Clear, replacement.Deltas[0].Action);
+        Assert.Equal([3.121m, 0.204m], replacement.Deltas.Skip(1).Select(d => d.Order.Size.Value));
         QuoteTick quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(new Price(84116.9m, 1), quote.Bid);
         Assert.Equal(new Price(84117m, 1), quote.Ask);
@@ -390,5 +444,45 @@ public sealed class KucoinFuturesDataClientTests
             missing.Length == 0,
             $"the KuCoin futures data client does not implement {string.Join(", ", missing)}, which the spot client "
             + "does. The base class would answer with a completed task and a caller would wait for nothing.");
+    }
+
+    [Fact]
+    public async Task Index_interest_holds_the_contract_channel_until_released()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("/contract/instrument:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+        await rig.Client.SubscribeAsync(Commands.Mark(_btc), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        Assert.Equal("/contractMarket/execution:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(_btc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe", (await rig.NextControlAsync()).GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task Six_hour_candles_are_refused_before_any_stream_or_seed_request()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var bars = Commands.Bars(CandleSeries.Parse("bx-candle:v2/KUCOIN/XBTUSDT-PERP/hour/6/last/provider"));
+        await Assert.ThrowsAsync<NotSupportedException>(() => rig.Client.SubscribeAsync(bars, CancellationToken.None));
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/kline/query"));
+        await rig.Client.SubscribeAsync(Commands.Trades(_btc), CancellationToken.None);
+        Assert.Equal("/contractMarket/execution:XBTUSDTM", (await rig.NextControlAsync()).GetProperty("topic").GetString());
+    }
+
+    [Fact]
+    public async Task Funding_request_filters_before_applying_the_anchored_limit()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = new Routes().On("GET", "/api/v1/contract/funding-rates", KucoinPayloads.Envelope("""
+            [{"timepoint":5000,"fundingRate":0.5},{"timepoint":4000,"fundingRate":0.4},{"timepoint":3000,"fundingRate":0.3},
+             {"timepoint":2000,"fundingRate":0.2},{"timepoint":1000,"fundingRate":0.1}]
+            """)).Handle;
+        var request = Commands.RequestFundingRates(_btc, UnixNanos.FromMilliseconds(2000), UnixNanos.FromMilliseconds(4000), 2);
+        await rig.Client.RequestAsync(request, CancellationToken.None);
+        DataResponse response = await rig.Sink.NextResponseAsync();
+        Assert.Null(response.Error);
+        Assert.Equal(new[] { 0.2m, 0.3m }, response.Data.Cast<FundingRateUpdate>().Select(t => t.Rate));
     }
 }

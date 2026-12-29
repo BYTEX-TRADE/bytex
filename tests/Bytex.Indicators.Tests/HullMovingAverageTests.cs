@@ -2,9 +2,9 @@ using Bytex.Indicators.Tests.Support;
 
 namespace Bytex.Indicators.Tests;
 
-// HMA (Alan Hull): WMA( 2 * WMA(x, N/2) - WMA(x, N), round(sqrt(N)) ), integer division for N/2.
-// The outer WMA needs round(sqrt(N)) values of the inner difference, each of which needs a full N-window,
-// so the first textbook value exists at input N + round(sqrt(N)) - 1.
+// HMA (Alan Hull): WMA( 2 * WMA(x, N/2) - WMA(x, N), floor(sqrt(N)) ), integer division for N/2.
+// The outer WMA needs floor(sqrt(N)) full values of the inner difference.
+// The first complete result exists at input N + floor(sqrt(N)) - 1.
 public class HullMovingAverageTests
 {
     [Fact]
@@ -30,6 +30,7 @@ public class HullMovingAverageTests
     [Theory]
     [InlineData(4)]
     [InlineData(9)]
+    [InlineData(14)]
     [InlineData(16)]
     public void From_the_first_textbook_value_on_it_matches_the_naive_reference(int period)
     {
@@ -48,7 +49,7 @@ public class HullMovingAverageTests
             }
         }
 
-        Assert.Equal(closes.Length - (period + (int)Math.Round(Math.Sqrt(period)) - 2), compared);
+        Assert.Equal(closes.Length - (period + (int)Math.Sqrt(period) - 2), compared);
     }
 
     [Fact]

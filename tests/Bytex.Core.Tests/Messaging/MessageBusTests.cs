@@ -385,4 +385,46 @@ public class MessageBusTests
         Assert.Equal(["*:1", "a.*:1", "a.?:1", "a.b:1", "*:2", "a.*:2", "a.?:2", "*:3"], first);
         Assert.Equal(first, second);
     }
+
+    [Fact]
+    public void Detaching_and_reattaching_during_dispatch_only_takes_effect_next_time()
+    {
+        MessageBus bus = NewBus();
+        int calls = 0;
+        Action<object> receive = _ => calls++;
+        bus.Subscribe("a.*", receive);
+        bus.Subscribe("a.b", _ =>
+        {
+            if (bus.PublishedCount == 1)
+            {
+                bus.Unsubscribe("a.*", receive);
+                bus.Subscribe("a.*", receive);
+            }
+        }, priority: 10);
+        bus.Publish("a.b", 1);
+        Assert.Equal(0, calls);
+        bus.Publish("a.b", 2);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void Missing_endpoints_do_not_retain_callbacks_and_ids_cannot_be_stolen()
+    {
+        MessageBus bus = NewBus();
+        Ping ping = new(Guid.NewGuid(), "client", UnixNanos.Zero);
+        Pong pong = new(ping.Id, UnixNanos.Zero, "ok");
+        List<int> calls = [];
+        bus.Request("missing", ping, _ => calls.Add(0));
+        bus.Respond(pong);
+        Assert.Empty(calls);
+
+        bus.Register("service", _ => { });
+        bus.Request("service", ping, _ => calls.Add(1));
+        Assert.Throws<InvalidOperationException>(() => bus.Request("service", ping, _ => calls.Add(2)));
+        Assert.Equal(1, bus.SentCount);
+        bus.Respond(pong);
+        bus.Request("service", ping, _ => calls.Add(3));
+        bus.Respond(pong);
+        Assert.Equal([1, 3], calls);
+    }
 }

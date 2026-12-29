@@ -57,10 +57,14 @@ public sealed class TradingRuntime : IDisposable
         Cache = new Cache(config.Cache, cacheDatabase, LoggerFactory);
         Portfolio = new Portfolio(Cache, MessageBus);
         MarketDataService = new MarketDataService(MessageBus, Cache, config.MarketDataService, post);
-        OrderPolicy = new OrderPolicy(MessageBus, Cache, Portfolio, config.OrderPolicy);
+        OrderPolicy = new OrderPolicy(MessageBus, Cache, Portfolio, config.OrderPolicy)
+        {
+            SimulatedBacktest = config.Environment == TradingEnvironment.Backtest,
+        };
         OrderCoordinator = new OrderCoordinator(MessageBus, Cache, config.OrderCoordinator);
         ModuleHost = new ModuleHost(config.ModuleHostId, clock, Cache, MessageBus, Portfolio, OrderCoordinator, LoggerFactory, post, config.Environment);
 
+        OrderPolicy.StrategySettings = id => ModuleHost.Strategy(id)?.Config;
         Portfolio.Initialize(clock, LoggerFactory);
         MarketDataService.Initialize(clock, LoggerFactory);
         OrderPolicy.Initialize(clock, LoggerFactory);

@@ -6,31 +6,40 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, test, pack and publish
+  build:
+    name: Verify the approved tag and build the release
+    if: github.event.created && !github.event.deleted
     runs-on: ubuntu-latest
-    env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    outputs:
+      bundle: ${{ steps.bundle.outputs.artifact-id }}
+      revision: ${{ steps.version.outputs.revision }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against the package version
+        id: version
+        run: |
+          version=$(grep -oP '(?<=<Version>)[^<]+' Directory.Build.props)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version" >&2
+            exit 1
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-
-      - name: Check the tag against the package version
-        run: |
-          version=$(grep -oP '(?<=<Version>)[^<]+' Directory.Build.props)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match <Version>$version</Version> in Directory.Build.props" >&2
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Restore
         run: dotnet restore
@@ -44,35 +53,109 @@ jobs:
       - name: Pack
         run: dotnet pack --no-build --configuration Release --output artifacts/packages
 
-      - name: Release notes from the changelog
-        run: |
-          awk -v v="$VERSION" '
-            $0 ~ "^## \\[" v "\\]" { found = 1; next }
-            found && /^## \[/ { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "CHANGELOG.md has no section for $VERSION" >&2
-            exit 1
-          fi
+      - name: Verify packages, symbols and release notes
+        uses: ./.github/actions/verify-packages
 
-      - name: Create the GitHub release
+      - name: Preserve the tested bundle
+        id: bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-${{ github.run_attempt }}
+          path: artifacts/packages/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to NuGet and GitHub
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages
+    env:
+      GH_REPO: ${{ github.repository }}
+      REVISION: ${{ needs.build.outputs.revision }}
+    steps:
+      - name: Download only the tested bundle
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.bundle }}
+          merge-multiple: true
+          path: packages
+
+      - name: Set up .NET for the NuGet client
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Refuse changed refs, existing releases or package collisions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prerelease="false"
-          case "$VERSION" in *-*) prerelease="true" ;; esac
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "BYTEX $VERSION" --notes-file release-notes.md --prerelease="$prerelease" --draft=false
-            gh release upload "$GITHUB_REF_NAME" artifacts/packages/*.nupkg artifacts/packages/*.snupkg --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" artifacts/packages/*.nupkg artifacts/packages/*.snupkg \
-              --title "BYTEX $VERSION" --notes-file release-notes.md --prerelease="$prerelease"
+          sha256sum --check --strict SHA256SUMS.txt
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$REVISION"
+          test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$REVISION"
+          releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$releases"; then
+            echo "Release or draft already exists. Review the previous attempt." >&2
+            exit 1
           fi
-          if [ "$prerelease" = "false" ]; then
-            gh release edit "$GITHUB_REF_NAME" --latest
-          fi
+          version=${GITHUB_REF_NAME#v}
+          for file in *.nupkg; do
+            id=${file%."$version".nupkg}
+            url="https://api.nuget.org/v3-flatcontainer/${id,,}/${version,,}/${file,,}"
+            status=$(curl -sS --max-time 30 --retry 2 -o /dev/null -w '%{http_code}' "$url")
+            if [ "$status" != 404 ]; then
+              echo "Expected an unused package version for $file, received HTTP $status" >&2
+              exit 1
+            fi
+          done
 
-      - name: Push the packages to NuGet
-        if: env.NUGET_API_KEY != ''
-        run: dotnet nuget push "artifacts/packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Authenticate to NuGet with Trusted Publishing
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: bytex-releases
+
+      - name: Verify that NuGet issued a temporary key
+        env:
+          KEY_ISSUED: ${{ steps.login.outputs.NUGET_API_KEY != '' }}
+        run: test "$KEY_ISSUED" = true
+
+      - name: Stage and verify the GitHub draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
+          gh release create "$GITHUB_REF_NAME" *.nupkg *.snupkg SHA256SUMS.txt \
+            --verify-tag --draft --prerelease="$prerelease" \
+            --title "BYTEX $version" --notes-file release-notes.md
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/verify"
+          cmp SHA256SUMS.txt "$RUNNER_TEMP/verify/SHA256SUMS.txt"
+          cd "$RUNNER_TEMP/verify"
+          sha256sum --check --strict SHA256SUMS.txt
+
+      # A failed submission may leave a partial publication. Inspect it before resuming manually.
+      - name: Submit each package with its matching symbol package
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          test -n "$NUGET_API_KEY"
+          for file in *.nupkg; do
+            dotnet nuget push "$file" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          done
+
+      - name: Publish the verified draft after all submissions succeed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$REVISION"
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          latest=true
+          case "$GITHUB_REF_NAME" in *-*) latest=false ;; esac
+          gh release edit "$GITHUB_REF_NAME" --tag "$GITHUB_REF_NAME" --verify-tag --draft=false --latest="$latest"

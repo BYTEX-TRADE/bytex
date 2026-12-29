@@ -440,7 +440,7 @@ public static class BitgetVenue
     /// What a family's symbols are quoted in. The demo markets prefix their currencies as well as their product types -
     /// a demo USDT perpetual is <c>SBTCSUSDT</c>, quoted in <c>SUSDT</c> - so the prefix belongs on both.
     /// </summary>
-    private static string Quote(BitgetProductType productType, BitgetTradingMode mode)
+    internal static string Quote(BitgetProductType productType, BitgetTradingMode mode)
     {
         string prefix = mode == BitgetTradingMode.Demo ? DemoPrefix : string.Empty;
         return prefix + (productType == BitgetProductType.UsdcFutures ? UsdcQuote : UsdtQuote);
@@ -464,7 +464,28 @@ public static class BitgetVenue
     /// </para>
     /// </summary>
     public static string RestGranularity(SamplingRule spec, BitgetProductType productType) =>
-        productType == BitgetProductType.Spot ? SpotRestGranularity(spec) : FuturesRestGranularity(spec);
+        UtcGranularity(spec) ?? (productType == BitgetProductType.Spot ? SpotRestGranularity(spec) : FuturesRestGranularity(spec));
+
+    // The plain long intervals begin at midnight in UTC+8. Both REST families and the stream
+    // use the same explicit UTC names. These endpoints only report executed trades.
+    private static string? UtcGranularity(SamplingRule spec)
+    {
+        if (spec.PriceType != PriceType.Last)
+        {
+            throw new NotSupportedException($"Bitget trade candles cannot supply {spec.PriceType} prices.");
+        }
+
+        return (spec.Aggregation, spec.Step) switch
+        {
+            (SamplingMethod.Hour, 6) => "6Hutc",
+            (SamplingMethod.Hour, 12) => "12Hutc",
+            (SamplingMethod.Day, 1) => "1Dutc",
+            (SamplingMethod.Day, 3) => "3Dutc",
+            (SamplingMethod.Week, 1) => "1Wutc",
+            (SamplingMethod.Month, 1) => "1Mutc",
+            _ => null,
+        };
+    }
 
     private static string SpotRestGranularity(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
@@ -475,12 +496,6 @@ public static class BitgetVenue
         (SamplingMethod.Minute, 30) => "30min",
         (SamplingMethod.Hour, 1) => "1h",
         (SamplingMethod.Hour, 4) => "4h",
-        (SamplingMethod.Hour, 6) => "6h",
-        (SamplingMethod.Hour, 12) => "12h",
-        (SamplingMethod.Day, 1) => "1day",
-        (SamplingMethod.Day, 3) => "3day",
-        (SamplingMethod.Week, 1) => "1week",
-        (SamplingMethod.Month, 1) => "1M",
         _ => throw new NotSupportedException(
             $"Bitget's spot candle endpoint does not keep {spec} candles. It keeps 1, 3, 5, 15 and 30 minutes, 1, 4, 6 "
             + "and 12 hours, 1 and 3 days, a week and a month. Two hours is kept on the derivative markets and not on "
@@ -497,12 +512,6 @@ public static class BitgetVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Day, 3) => "3D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
         _ => throw new NotSupportedException(
             $"Bitget's derivative candle endpoint does not keep {spec} candles. It keeps 1, 3, 5, 15 and 30 minutes, "
             + "1, 2, 4, 6 and 12 hours, 1 and 3 days, a week and a month. Eight hours is carried on the stream and not "
@@ -524,7 +533,7 @@ public static class BitgetVenue
     /// by <see cref="RestGranularity"/> rather than being refused a live subscription that works.
     /// </para>
     /// </summary>
-    public static string StreamGranularity(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string StreamGranularity(SamplingRule spec) => UtcGranularity(spec) ?? (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
@@ -534,13 +543,7 @@ public static class BitgetVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
         (SamplingMethod.Hour, 8) => "8H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Day, 3) => "3D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
         _ => throw new NotSupportedException(
             $"Bitget's stream does not publish {spec} candles. It publishes 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6, 8 "
             + "and 12 hours, 1 and 3 days, a week and a month."),
@@ -1109,7 +1112,7 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
 
     /// <summary>
     /// A spot pair. The venue states precision as a number of decimal places rather than as an increment, and states
-    /// the smallest order in quote currency (<c>minTradeUSDT</c>) as well as in base currency.
+    /// the smallest order in USDT (<c>minTradeUSDT</c>) as well as in base currency.
     /// </summary>
     private static Instrument? ParseSpot(JsonElement item)
     {
@@ -1124,17 +1127,15 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
             return null;
         }
 
-        (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePrecision"));
-        (byte sizePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("quantityPrecision"));
-        decimal tick = Json.Increment(pricePrecision);
-        decimal step = Json.Increment(sizePrecision);
+        (byte pricePrecision, decimal tick) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePrecision"));
+        (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("quantityPrecision"));
 
         // The venue spells a base currency in the case it is traded under - "rCVCO" - and the symbol in upper case, so
         // the currency code is taken as written and the symbol as written, and the two agree on every pair listed.
         Currency quote = Currency.FromCode(item.Str("quoteCoin"), 8);
         Currency baseCurrency = Currency.FromCode(item.Str("baseCoin"), 8);
         decimal minQty = item.Dec("minTradeAmount");
-        decimal minNotional = item.Dec("minTradeUSDT");
+        decimal minNotional = quote.Code == BitgetVenue.UsdtQuote ? item.Dec("minTradeUSDT") : 0m;
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -1189,9 +1190,9 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
 
         // A tick is the last-digit step at the stated number of places: BTCUSDT is one step at one place, so 0.1, and
         // a contract with priceEndStep 5 at one place moves in halves.
-        (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePlace"));
+        (byte pricePrecision, decimal increment) = VenuePrecision.FromDeclaredPlaces(item.Long("pricePlace"));
         decimal endStep = item.Dec("priceEndStep");
-        decimal tick = (endStep > 0m ? endStep : 1m) * Json.Increment(pricePrecision);
+        decimal tick = (endStep > 0m ? endStep : 1m) * increment;
         (byte sizePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("volumePlace"));
         decimal step = item.Dec("sizeMultiplier");
         if (tick <= 0m || step <= 0m)

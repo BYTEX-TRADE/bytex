@@ -38,6 +38,21 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     private string Category => _http.Category;
 
+    private bool Belongs(Instrument instrument) => _config.ProductType switch
+    {
+        BybitProductType.Spot => instrument.InstrumentClass == InstrumentClass.Spot,
+        BybitProductType.Option => instrument.InstrumentClass == InstrumentClass.Option,
+        BybitProductType.Linear => instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future && !instrument.IsInverse,
+        BybitProductType.Inverse => instrument.InstrumentClass is InstrumentClass.Swap or InstrumentClass.Future && instrument.IsInverse,
+        _ => false,
+    };
+
+    private Instrument? Find(MarketKey id) =>
+        (_instruments.Find(id) ?? Services.Cache.Instrument(id)) is { } instrument && Belongs(instrument) ? instrument : null;
+
+    private IReadOnlyList<Instrument> Contracts() =>
+        [.. _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).Where(Belongs).DistinctBy(i => i.Id)];
+
     public override async Task ConnectAsync(CancellationToken ct)
     {
         // The venue's clock, measured once here rather than on the first order: a signed request is
@@ -126,8 +141,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         // What this client will actually trade: what the node holds for this venue, plus anything its own provider
         // loaded. Either can be empty on its own.
-        IReadOnlyList<Instrument> tradable =
-            [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+        IReadOnlyList<Instrument> tradable = Contracts();
 
         // Before anything is sent. This venue publishes its ceiling per symbol in the same response the instruments
         // came from, so there is never a reason to find out by having a lower one silently granted instead.
@@ -252,14 +266,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         string linkId = o.Str("orderLinkId");
-        if (string.IsNullOrEmpty(linkId))
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(linkId, o.Str("orderId")) is not { } order)
+        if (OrderPlacedHere(linkId, o.Str("orderId")) is not { } order || Find(order.MarketKey) is not { } instrument)
         {
             return;
         }
@@ -274,9 +281,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             case "New":
             case "Untriggered":
+            case "PartiallyFilled":
                 if (order.Status is OrderStatus.Submitted or OrderStatus.Initialized or OrderStatus.PendingUpdate)
                 {
-                    if (order is { Status: OrderStatus.PendingUpdate } && _instruments.Find(marketKey) is { } instrument)
+                    if (order.Status == OrderStatus.PendingUpdate)
                     {
                         decimal px = o.Dec("price");
                         decimal tp = o.Dec("triggerPrice");
@@ -321,30 +329,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (OrderPlacedHere(x.Str("orderLinkId"), x.Str("orderId")) is not { } order
+            || Find(order.MarketKey) is not { } instrument) { return; }
         string execId = x.Str("execId");
-        if (!_seenExecutions.Add(execId))
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        // The client id used to be invented here - "O-" plus the venue's own id, for a row carrying no link id -
-        // which manufactured an order the cache had never seen. The venue id is an index the engine keeps, so it is
-        // asked rather than composed.
-        if (OrderPlacedHere(x.Str("orderLinkId"), x.Str("orderId")) is not { } order)
-        {
-            return;
-        }
-
+        if (execId.Length == 0 || !_seenExecutions.Add(execId)) { return; }
         ClientOrderId clientOrderId = order.ClientOrderId;
         MarketKey marketKey = order.MarketKey;
-        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
-        if (instrument is null)
-        {
-            return;
-        }
-
         StrategyId strategyId = order.StrategyId;
         Currency feeCurrency = x.Has("feeCurrency") && x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
         GenerateOrderFilled(strategyId, marketKey, clientOrderId, new VenueOrderId(x.Str("orderId")), null, new TradeId(execId),
@@ -364,7 +354,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             balances.Add(AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, locked), currency)));
         }
 
-        GenerateAccountState(balances, [], reported: true, ts);
+        GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: _config.Leverage);
     }
 
     private async Task PublishAccountStateAsync(CancellationToken ct)
@@ -388,7 +378,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     public override async Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
     {
         Order order = command.Order;
-        Instrument? instrument = _instruments.Find(order.MarketKey) ?? Services.Cache.Instrument(order.MarketKey);
+        Instrument? instrument = Find(order.MarketKey);
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to Bybit client", Clock.Timestamp);
@@ -405,6 +395,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         //
         // Refused by name, as Gate, Hyperliquid, Kraken, Bitget futures and KuCoin futures already do. Converting at a
         // price this client holds would be inventing a size the venue never agreed to fill at.
+        if (!BybitVenue.IsValidPremium(instrument, order.Price))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Price outside the Bybit premium tick grid.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity && (_config.ProductType != BybitProductType.Spot || order.Type != OrderType.Market))
         {
             GenerateOrderRejected(
@@ -437,11 +433,6 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             case OrderType.Market:
                 body["orderType"] = "Market";
-                if (order.IsQuoteQuantity && _config.ProductType == BybitProductType.Spot)
-                {
-                    body["marketUnit"] = "quoteCoin";
-                }
-
                 break;
             case OrderType.Limit:
                 body["orderType"] = "Limit";
@@ -463,6 +454,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             default:
                 GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"order type {order.Type} is not supported by Bybit", Clock.Timestamp);
                 return;
+        }
+
+        if (_config.ProductType == BybitProductType.Spot
+            && order.Type is OrderType.Market or OrderType.StopMarket or OrderType.MarketIfTouched)
+        {
+            // Spot buys default to quote value. Keep the requested units explicit, including after a trigger.
+            body["marketUnit"] = order.IsQuoteQuantity ? "quoteCoin" : "baseCoin";
         }
 
         // The two contract families take it; spot has no position to reduce. It is left off an option order
@@ -511,6 +509,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
+        if (Find(command.MarketKey) is { } instrument && !BybitVenue.IsValidPremium(instrument, command.Price))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Price outside the Bybit premium tick grid.", Clock.Timestamp);
+            return;
+        }
         Dictionary<string, object> body = new()
         {
             ["category"] = Category,
@@ -552,7 +556,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync("/v5/order/cancel", new { category = Category, symbol = BybitVenue.ToRawSymbol(command.MarketKey), orderLinkId = command.ClientOrderId.Value }, ct).ConfigureAwait(false);
+            var body = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey), ["orderLinkId"] = command.ClientOrderId.Value,
+            };
+            if (_config.ProductType == BybitProductType.Spot && Services.Cache.Order(command.ClientOrderId)?.TriggerPrice is not null)
+            {
+                body["orderFilter"] = "StopOrder";
+            }
+            await _http.PostSignedAsync("/v5/order/cancel", body, ct).ConfigureAwait(false);
         }
         catch (BybitApiException e)
         {
@@ -572,13 +584,19 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
-        try
+        string symbol = BybitVenue.ToRawSymbol(command.MarketKey);
+        async Task CancelGroupAsync(object args)
         {
-            await _http.PostSignedAsync("/v5/order/cancel-all", new { category = Category, symbol = BybitVenue.ToRawSymbol(command.MarketKey) }, ct).ConfigureAwait(false);
+            try { await _http.PostSignedAsync("/v5/order/cancel-all", args, ct).ConfigureAwait(false); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Log.LogError(e, "Bybit cancel-all failed for {MarketKey}", command.MarketKey);
+            }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        await CancelGroupAsync(new { category = Category, symbol }).ConfigureAwait(false);
+        if (_config.ProductType == BybitProductType.Spot)
         {
-            Log.LogError(e, "Bybit cancel-all failed for {MarketKey}", command.MarketKey);
+            await CancelGroupAsync(new { category = Category, symbol, orderFilter = "StopOrder" }).ConfigureAwait(false);
         }
     }
 
@@ -604,16 +622,20 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             q["orderId"] = v.Value;
         }
 
-        JsonElement result = await _http.GetSignedAsync("/v5/order/realtime", q, ct).ConfigureAwait(false);
-        foreach (JsonElement o in result.GetProperty("list").EnumerateArray())
+        else { return null; }
+
+        foreach (string path in new[] { "/v5/order/realtime", "/v5/order/history" })
         {
-            OrderStatusReport? report = ParseOrder(o);
-            if (report is not null)
+            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
             {
-                return report;
+                if (ParseOrder(o) is { } report && report.MarketKey == marketKey
+                    && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                    && (venueOrderId is null || report.VenueOrderId == venueOrderId))
+                {
+                    return report;
+                }
             }
         }
-
         return null;
     }
 
@@ -634,32 +656,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 q["openOnly"] = "0";
             }
 
-            if (start is { } s)
+            if (!openOnly)
             {
-                q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+                if (start is { } s) { q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
+                if (end is { } e) { q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
             }
-
-            string? cursor = null;
-            do
+            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
             {
-                if (cursor is not null)
-                {
-                    q["cursor"] = cursor;
-                }
-
-                JsonElement result = await _http.GetSignedAsync(path, q, ct).ConfigureAwait(false);
-                foreach (JsonElement o in result.GetProperty("list").EnumerateArray())
-                {
-                    OrderStatusReport? report = ParseOrder(o);
-                    if (report is not null)
-                    {
-                        reports.Add(report);
-                    }
-                }
-
-                cursor = result.Str("nextPageCursor");
+                if (ParseOrder(o) is { } report) { reports.Add(report); }
             }
-            while (!string.IsNullOrEmpty(cursor));
         }
 
         return reports;
@@ -699,7 +704,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         bool byUnderlying = _config.ProductType == BybitProductType.Option;
         string parameter = byUnderlying ? "baseCoin" : "settleCoin";
-        IReadOnlyList<Instrument> held = [.. Services.Cache.Instruments(Venue).Concat(_instruments.GetAll()).DistinctBy(i => i.Id)];
+        IReadOnlyList<Instrument> held = Contracts();
         string[] coins =
         [
             .. held
@@ -731,7 +736,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     private OrderStatusReport? ParseOrder(JsonElement o)
     {
         MarketKey marketKey = BybitVenue.ToMarketKey(o.Str("symbol"), _config.ProductType);
-        Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
+        Instrument? instrument = Find(marketKey);
         if (instrument is null)
         {
             return null;
@@ -742,10 +747,58 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         decimal trigger = o.Dec("triggerPrice");
         decimal avg = o.Dec("avgPrice");
         return new OrderStatusReport(AccountId, marketKey, string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId), new VenueOrderId(o.Str("orderId")),
-            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
+            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), o.Str("side"), o.Long("triggerDirection")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
             instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null, TriggerType.Default, null, TrailingOffsetType.Price, null,
+            price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null,
+            o.Str("triggerBy") switch
+            {
+                "MarkPrice" => TriggerType.MarkPrice,
+                "IndexPrice" => TriggerType.IndexPrice,
+                "LastPrice" => TriggerType.LastPrice,
+                _ => TriggerType.Default,
+            }, null, TrailingOffsetType.Price, null,
             avg > 0m ? avg : null, o.Str("timeInForce") == "PostOnly", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
+    }
+
+    private async IAsyncEnumerable<JsonElement> RowsAsync(string path, Dictionary<string, string> query,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        query.Remove("cursor");
+        HashSet<string> cursors = new(StringComparer.Ordinal);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var data = await _http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
+            foreach (var row in data.GetProperty("list").EnumerateArray()) { yield return row; }
+            string cursor = data.Str("nextPageCursor");
+            if (cursor.Length == 0) { yield break; }
+            if (!cursors.Add(cursor)) { throw new InvalidDataException($"Bybit repeated a cursor on {path}."); }
+            query["cursor"] = cursor;
+        }
+    }
+
+    private async IAsyncEnumerable<JsonElement> ExecutionsAsync(Dictionary<string, string> query, UnixNanos? start, UnixNanos? end,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const long weekMs = 7L * 24 * 60 * 60 * 1000;
+        long from = start?.ToMilliseconds() ?? 0;
+        long through = (end ?? Clock.Timestamp).ToMilliseconds();
+        do
+        {
+            long until = start is null ? through : Math.Min(through, from + weekMs - 1);
+            if (start.HasValue)
+            {
+                if (from > through) { yield break; }
+                query["startTime"] = from.ToString(CultureInfo.InvariantCulture);
+            }
+            if (start.HasValue || end.HasValue) { query["endTime"] = until.ToString(CultureInfo.InvariantCulture); }
+            await foreach (var row in RowsAsync("/v5/execution/list", query, ct).ConfigureAwait(false))
+            {
+                yield return row;
+            }
+            from = until + 1;
+        }
+        while (from <= through);
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
@@ -761,19 +814,9 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             q["orderId"] = v.Value;
         }
 
-        if (start is { } s)
-        {
-            q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } e)
-        {
-            q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
         List<FillReport> fills = new();
-        JsonElement result = await _http.GetSignedAsync("/v5/execution/list", q, ct).ConfigureAwait(false);
-        foreach (JsonElement x in result.GetProperty("list").EnumerateArray())
+        HashSet<string> ids = new(StringComparer.Ordinal);
+        await foreach (var x in ExecutionsAsync(q, start, end, ct).ConfigureAwait(false))
         {
             if (!BybitVenue.IsTradeExecution(x.Str("execType")))
             {
@@ -783,8 +826,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             }
 
             MarketKey fillInstrument = BybitVenue.ToMarketKey(x.Str("symbol"), _config.ProductType);
-            Instrument? instrument = _instruments.Find(fillInstrument) ?? Services.Cache.Instrument(fillInstrument);
-            if (instrument is null)
+            Instrument? instrument = Find(fillInstrument);
+            var time = x.Ms("execTime");
+            if (instrument is null || (marketKey.HasValue && fillInstrument != marketKey.Value)
+                || (venueOrderId.HasValue && x.Str("orderId") != venueOrderId.Value.Value)
+                || (start.HasValue && time < start.Value) || (end.HasValue && time > end.Value)
+                || !ids.Add(x.Str("execId")))
             {
                 continue;
             }
@@ -809,36 +856,49 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         List<PositionStatusReport> reports = new();
-        foreach (IReadOnlyDictionary<string, string> market in Markets(marketKey))
+        HashSet<MarketKey> reported = [];
+        async Task ReadAsync(MarketKey? target)
         {
-            Dictionary<string, string> q = new(market, StringComparer.Ordinal) { ["category"] = Category };
-            JsonElement result = await _http.GetSignedAsync("/v5/position/list", q, ct).ConfigureAwait(false);
-            foreach (JsonElement p in result.GetProperty("list").EnumerateArray())
+            foreach (var market in Markets(target))
             {
-                decimal size = p.Dec("size");
-                if (size == 0m)
+                Dictionary<string, string> q = new(market, StringComparer.Ordinal) { ["category"] = Category };
+                await foreach (var p in RowsAsync("/v5/position/list", q, ct).ConfigureAwait(false))
                 {
-                    continue;
-                }
+                    decimal size = p.Dec("size");
+                    MarketKey id = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
+                    if (target.HasValue && id != target.Value) { continue; }
+                    if (Find(id) is not { } instrument) { continue; }
 
-                MarketKey posId = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
-                Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
-                if (instrument is null)
-                {
-                    continue;
+                    reported.Add(id);
+                    PositionSide side = size == 0m ? PositionSide.Flat :
+                        p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short;
+                    reports.Add(new PositionStatusReport(AccountId, id, side, instrument.MakeQuantity(size),
+                        p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
                 }
+            }
+        }
 
-                reports.Add(new PositionStatusReport(AccountId, posId, p.Str("side") == "Buy" ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(size),
-                    p.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(), null, p.Dec("avgPrice") > 0m ? p.Dec("avgPrice") : null));
+        await ReadAsync(marketKey).ConfigureAwait(false);
+        if (!marketKey.HasValue)
+        {
+            // A settle-coin listing omits flat positions. Only an explicit symbol
+            // response can distinguish a venue close from an absent report.
+            foreach (var held in Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey).Distinct())
+            {
+                if (!reported.Contains(held) && Find(held) is not null) { await ReadAsync(held).ConfigureAwait(false); }
             }
         }
 
         return reports;
     }
 
-    private static OrderType MapOrderType(string orderType, string stopOrderType)
+    private static OrderType MapOrderType(string orderType, string stopOrderType, string? side = null, long direction = 0)
     {
-        bool conditional = !string.IsNullOrEmpty(stopOrderType) && stopOrderType != "UNKNOWN";
+        if ((side == "Buy" && direction == 2) || (side == "Sell" && direction == 1))
+        {
+            return orderType == "Limit" ? OrderType.LimitIfTouched : OrderType.MarketIfTouched;
+        }
+        bool conditional = direction is 1 or 2 || (!string.IsNullOrEmpty(stopOrderType) && stopOrderType != "UNKNOWN");
         return (orderType, conditional) switch
         {
             ("Market", false) => OrderType.Market,

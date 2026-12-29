@@ -55,53 +55,60 @@ internal static class KeyCommands
             Report report = new(venueName);
             double seconds = parseResult.GetValue(timeout);
             using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            if (seconds > 0)
-            {
-                limit.CancelAfter(TimeSpan.FromSeconds(seconds));
-            }
-
             try
             {
-                int loaded = EnvFile.Load(parseResult.GetValue(envFile)!);
+                if (!double.IsFinite(seconds) || seconds < 0 || seconds * 1000d > uint.MaxValue - 1d)
+                {
+                    report.Fail("timeout", new Failure("invalid_timeout", null, null,
+                        "--timeout must be a finite number from 0 to 4294967.294 seconds."));
+                    return Finish();
+                }
+
+                if (seconds > 0)
+                {
+                    limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+                }
+
+                int loaded = EnvFile.Load(parseResult.GetValue(envFile)!, out var supplied);
                 report.Checks.Add(new Check("ok", "env-file", $"{loaded} variables loaded"));
                 switch (venueName)
                 {
                     case "BYBIT":
-                        RequireKey(BybitVenue.EnvApiKey, BybitVenue.EnvApiSecret);
+                        RequireKey(supplied, BybitVenue.EnvApiKey, BybitVenue.EnvApiSecret);
                         await VerifyBybitAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "BINANCE":
-                        RequireKey(BinanceVenue.EnvApiKey, BinanceVenue.EnvApiSecret);
-                        await VerifyBinanceAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
+                        RequireKey(supplied, BinanceVenue.EnvApiKey, BinanceVenue.EnvApiSecret);
+                        await VerifyBinanceAsync(parseResult.GetValue(baseUrl), report, limit.Token).ConfigureAwait(false);
                         break;
                     case "BITGET":
-                        RequireKey(BitgetVenue.EnvApiKey, BitgetVenue.EnvApiSecret);
-                        RequireKey(BitgetVenue.EnvApiPassphrase, BitgetVenue.EnvApiPassphrase);
+                        RequireKey(supplied, BitgetVenue.EnvApiKey, BitgetVenue.EnvApiSecret);
+                        RequireKey(supplied, BitgetVenue.EnvApiPassphrase, BitgetVenue.EnvApiPassphrase);
                         await VerifyBitgetAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "KUCOIN":
-                        RequireKey(KucoinVenue.EnvApiKey, KucoinVenue.EnvApiSecret);
-                        RequireKey(KucoinVenue.EnvApiPassphrase, KucoinVenue.EnvApiPassphrase);
+                        RequireKey(supplied, KucoinVenue.EnvApiKey, KucoinVenue.EnvApiSecret);
+                        RequireKey(supplied, KucoinVenue.EnvApiPassphrase, KucoinVenue.EnvApiPassphrase);
                         await VerifyKucoinAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "OKX":
-                        RequireKey(OkxVenue.EnvApiKey, OkxVenue.EnvApiSecret);
-                        RequireKey(OkxVenue.EnvApiPassphrase, OkxVenue.EnvApiPassphrase);
+                        RequireKey(supplied, OkxVenue.EnvApiKey, OkxVenue.EnvApiSecret);
+                        RequireKey(supplied, OkxVenue.EnvApiPassphrase, OkxVenue.EnvApiPassphrase);
                         await VerifyOkxAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "KRAKEN":
-                        RequireKey(KrakenVenue.EnvApiKey, KrakenVenue.EnvApiSecret);
+                        RequireKey(supplied, KrakenVenue.EnvApiKey, KrakenVenue.EnvApiSecret);
                         await VerifyKrakenAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "GATE":
-                        RequireKey(GateVenue.EnvApiKey, GateVenue.EnvApiSecret);
+                        RequireKey(supplied, GateVenue.EnvApiKey, GateVenue.EnvApiSecret);
                         await VerifyGateAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     case "HYPERLIQUID":
                         // ONE variable, and it is not a key pair: this venue issues nothing. The credential is a
                         // private key, so RequireKey is asked for the same name twice rather than for a secret
                         // that does not exist.
-                        RequireKey(HyperliquidVenue.EnvPrivateKey, HyperliquidVenue.EnvPrivateKey);
+                        RequireKey(supplied, HyperliquidVenue.EnvPrivateKey, HyperliquidVenue.EnvPrivateKey);
                         await VerifyHyperliquidAsync(parseResult.GetValue(baseUrl), loggerFactory, report, limit.Token).ConfigureAwait(false);
                         break;
                     default:
@@ -125,22 +132,27 @@ internal static class KeyCommands
                 report.Fail("auth", failure);
             }
 
-            bool failed = report.Checks.Any(c => c.Status == "fail");
-            if (asJson)
+            return Finish();
+
+            int Finish()
             {
-                Console.WriteLine(JsonSerializer.Serialize(new { ok = !failed, venue = report.Venue, facts = report.Facts(), failure = report.Failure, checks = report.Checks }, _json));
-            }
-            else
-            {
-                foreach (Check c in report.Checks)
+                bool failed = report.Checks.Any(c => c.Status == "fail");
+                if (asJson)
                 {
-                    Console.WriteLine($"{c.Status,-4} {c.Name} · {c.Detail}");
+                    Console.WriteLine(JsonSerializer.Serialize(new { ok = !failed, venue = report.Venue, facts = report.Facts(), failure = report.Failure, checks = report.Checks }, _json));
+                }
+                else
+                {
+                    foreach (Check c in report.Checks)
+                    {
+                        Console.WriteLine($"{c.Status,-4} {c.Name} · {c.Detail}");
+                    }
+
+                    Console.WriteLine("no secret was printed");
                 }
 
-                Console.WriteLine("no secret was printed");
+                return failed ? 1 : 0;
             }
-
-            return failed ? 1 : 0;
         });
         return command;
     }
@@ -153,7 +165,7 @@ internal static class KeyCommands
 
     private sealed record Failure(string Code, int? HttpStatus, string? VenueCode, string Message);
 
-    private sealed class MissingKeyException(string message) : Exception(message);
+    internal sealed class MissingKeyException(string message) : Exception(message);
 
     private sealed class Report(string venue)
     {
@@ -188,11 +200,11 @@ internal static class KeyCommands
             KeyAccepted is null ? null : new KeyFacts(KeyAccepted.Value, CanTrade, CanWithdraw, IpRestricted, new Markets(Spot, Futures), KeyExpiresAt);
     }
 
-    private static void RequireKey(string keyVariable, string secretVariable)
+    internal static void RequireKey(IReadOnlySet<string> supplied, string keyVariable, string secretVariable)
     {
         foreach (string variable in new[] { keyVariable, secretVariable })
         {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)))
+            if (!supplied.Contains(variable) || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)))
             {
                 throw new MissingKeyException($"{variable} is not set in the environment file");
             }
@@ -284,10 +296,11 @@ internal static class KeyCommands
     /// and that reason is stronger here, because one permission covering two hosts looks like nothing to check.
     /// </para>
     /// </summary>
-    private static async Task VerifyBinanceAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
+    private static async Task VerifyBinanceAsync(string? baseUrl, Report report, CancellationToken ct)
     {
         BinanceDataClientConfig config = new() { AccountType = BinanceAccountType.Spot, BaseUrlHttp = baseUrl };
-        using BinanceHttp http = new(config, loggerFactory.CreateLogger("binance"), requireCredentials: true);
+        // Transport retry diagnostics include the signed URI. Only the structured checks belong in the CLI output.
+        using BinanceHttp http = new(config, requireCredentials: true);
         using JsonDocument account = await http.GetSignedAsync(BinanceVenue.BalancePath(BinanceAccountType.Spot), null, BinanceVenue.Weights.Account, ct).ConfigureAwait(false);
         JsonElement root = account.RootElement;
         report.KeyAccepted = true;
@@ -315,12 +328,13 @@ internal static class KeyCommands
             report.Checks.Add(new Check("ok", "trading", $"spot/margin {(trading ? "on" : "off")}, futures {(futures ? "on" : "off")}"));
             if (futures)
             {
-                await CheckBinanceCoinMarginedAsync(baseUrl, loggerFactory, report, ct).ConfigureAwait(false);
+                await CheckBinanceCoinMarginedAsync(baseUrl, report, ct).ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is VenueHttpException or HttpRequestException or InvalidOperationException or JsonException)
         {
-            report.Checks.Add(new Check("warn", "restrictions", "could not read API restrictions: " + e.Message));
+            // Exception messages can include the signed URL or a venue echo of its query.
+            report.Checks.Add(new Check("warn", "restrictions", "Could not read the API restrictions"));
         }
     }
 
@@ -330,11 +344,10 @@ internal static class KeyCommands
     /// then say the same thing twice. A refusal here is a warning rather than a failure, because the key is known
     /// good by this point and what is being reported is which of the venue's markets it reaches.
     /// </summary>
-    private static async Task CheckBinanceCoinMarginedAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
+    private static async Task CheckBinanceCoinMarginedAsync(string? baseUrl, Report report, CancellationToken ct)
     {
         using BinanceHttp coinM = new(
             new BinanceDataClientConfig { AccountType = BinanceAccountType.CoinMFutures, BaseUrlHttp = baseUrl },
-            loggerFactory.CreateLogger("binance"),
             requireCredentials: true);
 
         try
@@ -353,7 +366,7 @@ internal static class KeyCommands
             report.Checks.Add(new Check(
                 "warn",
                 "coinm-futures",
-                "futures are enabled and the coin-margined host refused this key: " + e.Message));
+                "Futures are enabled but the coin-margined balance could not be verified"));
         }
     }
 
@@ -628,31 +641,32 @@ internal static class KeyCommands
 
         List<string> authorities = BitgetAuthorities(info);
         bool withdraw = authorities.Exists(a => a.Contains("withdraw", StringComparison.OrdinalIgnoreCase));
-        bool readOnly = authorities.Count > 0 && authorities.TrueForAll(a => a.Contains("readonly", StringComparison.OrdinalIgnoreCase) || a.Contains("read_only", StringComparison.OrdinalIgnoreCase));
+        var rights = BitgetTradeRights(authorities);
+        bool readOnly = !rights.Spot && !rights.Futures;
         report.CanWithdraw = withdraw;
         report.Checks.Add(new Check("ok", "permissions", (readOnly ? "read-only" : "trade") + (authorities.Count > 0 ? " - " + string.Join(", ", authorities) : string.Empty)));
         report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-        string ips = Field(info, "ips");
+        string ips = IpList(info, "ips");
         bool restricted = ips.Length > 0;
         report.IpRestricted = restricted;
         report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
 
         bool spot = await BitgetMarketWorksAsync(http, BitgetSpotAssetsPath, null, ct).ConfigureAwait(false);
-        report.Spot = spot && !readOnly;
+        report.Spot = spot && rights.Spot;
         report.Checks.Add(new Check(spot ? "ok" : "warn", "spot", spot ? "spot account readable" : "spot account not readable with this key"));
 
         // Both perpetual families, because a node pointed at the one the key was not granted fails at its first
         // request rather than at its first order.
         bool usdt = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdtFuturesProduct, ct).ConfigureAwait(false);
         bool usdc = await BitgetMarketWorksAsync(http, BitgetMixAccountsPath, BitgetUsdcFuturesProduct, ct).ConfigureAwait(false);
-        report.Futures = (usdt || usdc) && !readOnly;
+        report.Futures = (usdt || usdc) && rights.Futures;
         report.Checks.Add(new Check(
             usdt || usdc ? "ok" : "warn",
             "futures",
             $"USDT-margined {(usdt ? "readable" : "not readable")}, USDC-margined {(usdc ? "readable" : "not readable")}"));
 
-        report.CanTrade = !readOnly && (spot || usdt || usdc);
+        report.CanTrade = report.Spot == true || report.Futures == true;
     }
 
     /// <summary>
@@ -660,19 +674,7 @@ internal static class KeyCommands
     /// comma-separated string on others, and a report that read only one of the two shapes would call a trading key
     /// read-only.
     /// </summary>
-    private static List<string> BitgetAuthorities(JsonElement info)
-    {
-        if (info.ValueKind == JsonValueKind.Object
-            && info.TryGetProperty("authorities", out JsonElement list)
-            && list.ValueKind == JsonValueKind.Array)
-        {
-            return list.EnumerateArray().Select(a => a.ToString()).Where(a => a.Length > 0).ToList();
-        }
-
-        return Field(info, "authorities")
-            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .ToList();
-    }
+    internal static List<string> BitgetAuthorities(JsonElement info) => Values(info, "authorities");
 
     /// <summary>Whether one Bitget market answers this key, which is the only way to tell what the key covers.</summary>
     private static async Task<bool> BitgetMarketWorksAsync(BitgetHttp http, string path, string? productType, CancellationToken ct)
@@ -724,8 +726,8 @@ internal static class KeyCommands
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"user {Mask(Field(detail, "user_id"))}"));
 
-        string allowList = Field(detail, "ip_whitelist");
-        bool restricted = allowList.Length > 0 && allowList != "[]";
+        string allowList = IpList(detail, "ip_whitelist");
+        bool restricted = allowList.Length > 0;
         report.IpRestricted = restricted;
         report.Checks.Add(new Check(
             restricted ? "ok" : "warn",
@@ -792,9 +794,11 @@ internal static class KeyCommands
     {
         HyperliquidExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         HyperliquidCredentials credentials;
+        string signer;
         try
         {
             credentials = HyperliquidVenue.Credentials(config);
+            signer = credentials.Signer!;
         }
         catch (ArgumentException e)
         {
@@ -803,12 +807,12 @@ internal static class KeyCommands
             // say nothing about which.
             // Without the parameter name the framework appends, which names an argument of a method the reader of
             // this report has never seen.
+            report.KeyAccepted = false;
             report.Fail("auth", new Failure("bad_key", null, null, e.Message.Split(" (Parameter", StringSplitOptions.None)[0]));
             return;
         }
 
         using HyperliquidHttp http = new(config, loggerFactory.CreateLogger("hyperliquid"), requireCredentials: true);
-        string signer = credentials.Signer!;
         bool isWalletKey = signer.Equals(credentials.Account, StringComparison.OrdinalIgnoreCase);
 
         // Accepted, in the only sense this venue has one: the key is a valid scalar and it controls this address.
@@ -868,6 +872,44 @@ internal static class KeyCommands
         {
             report.Checks.Add(new Check("ok", "fees", $"maker {maker}, taker {taker} on perpetuals"));
         }
+    }
+
+    private static List<string> Values(JsonElement info, string field)
+    {
+        if (info.ValueKind != JsonValueKind.Object || !info.TryGetProperty(field, out JsonElement value))
+        {
+            return [];
+        }
+
+        IEnumerable<JsonElement> items = value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : [value];
+        return items.Where(item => item.ValueKind == JsonValueKind.String)
+            .SelectMany(item => item.GetString()!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .ToList();
+    }
+
+    internal static string IpList(JsonElement info, string field)
+    {
+        List<string> addresses = Values(info, field);
+        return addresses.Exists(entry => entry is "*" or "[]") ? string.Empty : string.Join(", ", addresses);
+    }
+
+    internal static (bool Spot, bool Futures) BitgetTradeRights(List<string> authorities)
+    {
+        bool spot = false;
+        bool futures = false;
+        foreach (string authority in authorities)
+        {
+            switch (authority.ToUpperInvariant())
+            {
+                case "TRADE": return (true, true);
+                case "SPOT_TRADE": spot = true; break;
+                case "FUTURES_TRADE":
+                case "CONTRACT_TRADE":
+                case "MIX_TRADE": futures = true; break;
+            }
+        }
+
+        return (spot, futures);
     }
 
     private static string Field(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement p)

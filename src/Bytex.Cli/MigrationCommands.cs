@@ -6,6 +6,19 @@ namespace Bytex.Cli;
 
 internal static class MigrationCommands
 {
+    internal static IObjectStore OpenSource(string source)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        int colon = source.IndexOf("://", StringComparison.Ordinal);
+        bool registered = colon > 0 && ObjectStores.Registered().Contains(source[..colon], StringComparer.OrdinalIgnoreCase);
+        if (!registered && !Directory.Exists(source))
+        {
+            throw new DirectoryNotFoundException($"Archive source directory does not exist: {source}");
+        }
+
+        return ObjectStores.Open(source);
+    }
+
     internal static Command Build()
     {
         Command root = new("migrate", "Explicit conversion of legacy BYTEX data into separate destinations");
@@ -16,7 +29,7 @@ internal static class MigrationCommands
         archive.Options.Add(destination);
         archive.SetAction(async (result, ct) =>
         {
-            int count = await LegacyArchiveMigration.ConvertAsync(ObjectStores.Open(result.GetValue(source)!), ObjectStores.Open(result.GetValue(destination)!), ct).ConfigureAwait(false);
+            int count = await LegacyArchiveMigration.ConvertAsync(OpenSource(result.GetValue(source)!), ObjectStores.Open(result.GetValue(destination)!), ct).ConfigureAwait(false);
             Console.WriteLine($"Verified {count} source objects. Source preserved; destination checkpoint complete.");
             return 0;
         });

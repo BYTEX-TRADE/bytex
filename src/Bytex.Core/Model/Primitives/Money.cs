@@ -39,7 +39,8 @@ public readonly record struct Money : IComparable<Money>, IComparable
         }
 
         decimal amount = decimal.Parse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture);
-        return new Money(amount, Currency.FromCode(parts[1]));
+        string code = parts[1];
+        return new Money(amount, Currency.Find(code.ToUpperInvariant()) ?? Currency.FromCode(code));
     }
 
     public Money Negate() => new(-Amount, Currency);
@@ -65,14 +66,17 @@ public readonly record struct Money : IComparable<Money>, IComparable
     public static Money operator +(Money left, Money right)
     {
         left.EnsureSameCurrency(right);
-        return new Money(left.Amount + right.Amount, left.Currency);
+        return new Money(left.Amount + right.Amount, FinerCurrency(left, right));
     }
 
     public static Money operator -(Money left, Money right)
     {
         left.EnsureSameCurrency(right);
-        return new Money(left.Amount - right.Amount, left.Currency);
+        return new Money(left.Amount - right.Amount, FinerCurrency(left, right));
     }
+
+    private static Currency FinerCurrency(Money left, Money right) =>
+        left.Currency.Precision >= right.Currency.Precision ? left.Currency : right.Currency;
 
     public static Money operator -(Money value) => value.Negate();
 

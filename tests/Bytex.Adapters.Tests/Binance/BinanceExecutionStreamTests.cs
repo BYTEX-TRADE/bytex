@@ -27,14 +27,14 @@ public sealed class BinanceExecutionStreamTests
         """;
 
     [Fact]
-    public async Task Connecting_publishes_the_rest_account_snapshot_and_opens_the_listen_key_stream()
+    public async Task Connecting_publishes_the_rest_account_snapshot_and_opens_a_signed_spot_subscription()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.Spot);
 
         WsSession session = await rig.ConnectAsync(SpotAccount, "listen-key-1");
 
         AccountState state = await rig.Sink.NextAccountStateAsync();
-        Assert.Equal("/ws/listen-key-1", session.Path);
+        Assert.Equal("/ws-api/v3", session.Path);
         Assert.Equal(new AccountId("BINANCE-SPOT"), state.AccountId);
         Assert.True(state.Reported);
         Assert.Equal(["BTC", "USDT"], state.Balances.Select(b => b.Currency.Code)); // the all-zero LTC row is dropped
@@ -43,10 +43,7 @@ public sealed class BinanceExecutionStreamTests
         Assert.Equal(0.5m, btc.Locked.Amount);
         Assert.Equal(1.5m, btc.Free.Amount);
         BinanceExecRig.AssertSigned(Assert.Single(rig.Server.RequestsTo("/api/v3/account")));
-        RecordedRequest listenKey = Assert.Single(rig.Server.RequestsTo("/api/v3/userDataStream"));
-        Assert.Equal("POST", listenKey.Method);
-        Assert.Equal(BinanceExecRig.ApiKey, listenKey.Header("X-MBX-APIKEY"));
-        Assert.Null(listenKey.Query("signature")); // listen keys need the key header only
+        Assert.Empty(rig.Server.RequestsTo("/api/v3/userDataStream"));
         Assert.True(rig.Client.IsConnected);
     }
 
@@ -58,7 +55,7 @@ public sealed class BinanceExecutionStreamTests
         WsSession session = await rig.ConnectAsync(FuturesBalance, "futures-key");
 
         AccountState state = await rig.Sink.NextAccountStateAsync();
-        Assert.Equal("/ws/futures-key", session.Path);
+        Assert.Equal("/private/ws/futures-key", session.Path);
         AccountBalance usdt = Assert.Single(state.Balances);
         Assert.Equal(122_607.35137903m, usdt.Total.Amount);
         Assert.Equal(120_000.35137903m, usdt.Free.Amount);
@@ -74,7 +71,8 @@ public sealed class BinanceExecutionStreamTests
         LimitOrder order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(25_000.10m));
         rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
 
-        await session.SendTextAsync(ExecutionReport(order.ClientOrderId.Value, string.Empty, "NEW", "NEW"));
+        string frame = ExecutionReport(order.ClientOrderId.Value, string.Empty, "NEW", "NEW");
+        await session.SendTextAsync("{\"subscriptionId\":0,\"event\":" + frame + "}");
 
         OrderAccepted accepted = await rig.Sink.NextOrderEventAsync<OrderAccepted>();
         Assert.Equal(order.ClientOrderId, accepted.ClientOrderId);
@@ -262,28 +260,30 @@ public sealed class BinanceExecutionStreamTests
     }
 
     [Fact]
-    public async Task An_expired_listen_key_is_replaced_and_the_stream_is_reopened_on_the_new_key()
+    public async Task An_expired_futures_listen_key_is_replaced_and_the_stream_is_reopened_on_the_new_key()
     {
-        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
-        WsSession first = await rig.ConnectAsync(SpotAccount, "listen-key-1", "listen-key-2");
-
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        WsSession first = await rig.ConnectAsync(FuturesBalance, "listen-key-1", "listen-key-2");
         await first.SendTextAsync("""{"e":"listenKeyExpired","E":1576653824250,"listenKey":"listen-key-1"}""");
         WsSession second = await rig.Server.NextSessionAsync();
 
-        Assert.Equal("/ws/listen-key-1", first.Path);
-        Assert.Equal("/ws/listen-key-2", second.Path);
+        Assert.Equal("/private/ws/listen-key-1", first.Path);
+        Assert.Equal("/private/ws/listen-key-2", second.Path);
     }
 
-    [Fact]
-    public async Task Disconnect_closes_the_listen_key_at_the_venue()
+    [Theory]
+    [InlineData(BinanceAccountType.Spot)]
+    [InlineData(BinanceAccountType.UsdMFutures)]
+    public async Task Disconnect_closes_only_a_futures_listen_key(BinanceAccountType type)
     {
-        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
-        await rig.ConnectAsync(SpotAccount, "listen-key-1");
-
+        await using BinanceExecRig rig = new(type);
+        await rig.ConnectAsync(type == BinanceAccountType.Spot ? SpotAccount : FuturesBalance);
         await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
-
-        RecordedRequest close = Assert.Single(rig.Server.RequestsTo("/api/v3/userDataStream"), r => r.Method == "DELETE");
-        Assert.Equal("listen-key-1", close.Query("listenKey"));
+        Assert.Empty(rig.Server.RequestsTo("/api/v3/userDataStream"));
+        if (type != BinanceAccountType.Spot)
+        {
+            Assert.Single(rig.Server.RequestsTo("/fapi/v1/listenKey"), r => r.Method == "DELETE");
+        }
         Assert.False(rig.Client.IsConnected);
     }
 }

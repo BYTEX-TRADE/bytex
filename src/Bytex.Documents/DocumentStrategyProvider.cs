@@ -36,7 +36,7 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
         try
         {
             DocumentStrategyConfig config = ParsePayload(definition);
-            ValidationReport report = new DocumentValidator(_catalog).Validate(config.Document);
+            ValidationReport report = new DocumentValidator(_catalog).ValidateConfigured(config);
             return report.IsValid ? ValidationResult.Valid : ValidationResult.Invalid(report.Blocks.Select(b => b.ToString()).ToArray());
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)

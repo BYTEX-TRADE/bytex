@@ -40,7 +40,31 @@ public interface INeedsOrderSchedules
 /// </summary>
 public abstract class OrderSchedule : RuntimeModule
 {
-    private readonly Dictionary<ClientOrderId, int> _spawnCounts = new();
+    private readonly Dictionary<ClientOrderId, (int Count, bool Compact)> _spawnCounts = new();
+    private readonly Dictionary<ClientOrderId, ClientId> _clients = new();
+
+    internal override void ResetOwnedState()
+    {
+        base.ResetOwnedState();
+        _spawnCounts.Clear();
+        _clients.Clear();
+    }
+
+    private void Dispatch(Order order, ClientId? clientId)
+    {
+        if (clientId is { } client)
+        {
+            _clients[order.ClientOrderId] = client;
+        }
+
+        // A host-owned schedule can outlive the submitting strategy. Capture
+        // its ID format once, before the first or any deferred slice is sent.
+        _spawnCounts.TryAdd(order.ClientOrderId, (0, StrategySettings?.Invoke(order.StrategyId)?.UseHyphensInClientOrderIds == false));
+        OnOrder(order);
+    }
+
+    private ClientId? ClientFor(Order order) =>
+        _clients.TryGetValue(order.ExecSpawnId ?? order.ClientOrderId, out ClientId id) ? id : null;
 
     protected OrderSchedule(OrderScheduleConfig? config = null)
         : base(config ?? new OrderScheduleConfig())
@@ -66,13 +90,13 @@ public abstract class OrderSchedule : RuntimeModule
     {
         if (message is SubmitOrder submit)
         {
-            Guarded(() => OnOrder(submit.Order));
+            Guarded(() => Dispatch(submit.Order, submit.ClientId));
         }
         else if (message is SubmitOrderList list)
         {
             foreach (Order order in list.OrderList.Orders)
             {
-                Guarded(() => OnOrder(order));
+                Guarded(() => Dispatch(order, list.ClientId));
             }
         }
     }
@@ -83,11 +107,15 @@ public abstract class OrderSchedule : RuntimeModule
         OnEvent(e);
     });
 
+    internal Func<StrategyId, StrategyConfig?>? StrategySettings { get; set; }
+
     private ClientOrderId SpawnId(Order primary)
     {
-        int count = _spawnCounts.GetValueOrDefault(primary.ClientOrderId) + 1;
-        _spawnCounts[primary.ClientOrderId] = count;
-        return new ClientOrderId($"{primary.ClientOrderId}-E{count}");
+        var (previous, compact) = _spawnCounts.GetValueOrDefault(primary.ClientOrderId);
+        int count = checked(previous + 1);
+        _spawnCounts[primary.ClientOrderId] = (count, compact);
+        string separator = compact ? "" : "-";
+        return new ClientOrderId($"{primary.ClientOrderId}{separator}E{count}");
     }
 
     private OrderParams SpawnParams(Order primary, Quantity quantity, TimeInForce tif, bool reduceOnly, IReadOnlyList<string>? tags) => new()
@@ -100,6 +128,7 @@ public abstract class OrderSchedule : RuntimeModule
         Quantity = quantity,
         TimeInForce = tif,
         ReduceOnly = reduceOnly,
+        QuoteQuantity = primary.IsQuoteQuantity,
         OrderScheduleId = OrderScheduleId,
         ExecSpawnId = primary.ClientOrderId,
         Tags = tags ?? primary.Tags,
@@ -133,25 +162,25 @@ public abstract class OrderSchedule : RuntimeModule
             ((Cache)Cache).AddOrder(order, positionId);
         }
 
-        MessageBus.Send(Endpoints.OrderPolicyExecute, new SubmitOrder(order.ModuleHostId, order.StrategyId, order, positionId, null, clientId, Guid.NewGuid(), Clock.Timestamp));
+        MessageBus.Send(Endpoints.OrderPolicyExecute, new SubmitOrder(order.ModuleHostId, order.StrategyId, order, positionId, null, clientId ?? ClientFor(order), Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void ModifyOrder(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(order);
-        MessageBus.Send(Endpoints.OrderPolicyExecute, new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, quantity, price, triggerPrice, clientId, Guid.NewGuid(), Clock.Timestamp));
+        MessageBus.Send(Endpoints.OrderPolicyExecute, new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, quantity, price, triggerPrice, clientId ?? ClientFor(order), Guid.NewGuid(), Clock.Timestamp));
     }
 
     protected void CancelOrder(Order order, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(order);
-        MessageBus.Send(Endpoints.OrderPolicyExecute, new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, clientId, Guid.NewGuid(), Clock.Timestamp));
+        MessageBus.Send(Endpoints.OrderPolicyExecute, new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, order.VenueOrderId, clientId ?? ClientFor(order), Guid.NewGuid(), Clock.Timestamp));
     }
 
     public override void Register(ModuleHostId moduleHostId, IClock clock, ICache cache, IMessageBus bus, IPortfolio portfolio, ILoggerFactory loggerFactory, Action<Action>? post = null)
     {
         base.Register(moduleHostId, clock, cache, bus, portfolio, loggerFactory, post);
-        bus.Subscribe(Topics.AllOrderEvents, m =>
+        SubscribeTopic(Topics.AllOrderEvents, m =>
         {
             if (m is OrderEvent e && cache.Order(e.ClientOrderId) is { OrderScheduleId: { } alg } && alg == OrderScheduleId)
             {

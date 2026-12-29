@@ -44,6 +44,7 @@ public sealed class BitgetDataClient : DataClientBase
     private readonly BitgetHttp _http;
     private readonly BitgetInstrumentProvider _instruments;
     private readonly HashSet<Subscription> _subscriptions = [];
+    private readonly Dictionary<Subscription, HashSet<Type>> _tickerUsers = [];
     private readonly Dictionary<Subscription, CandleSeries> _candleSubscriptions = [];
     private readonly Dictionary<CandleSeries, Candle> _forming = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _bids = [];
@@ -179,12 +180,12 @@ public sealed class BitgetDataClient : DataClientBase
             // The ticker channel carries the best bid and ask with their sizes on every market, which is a quote and
             // nothing else. The trade channel is separate, so a quote here does not move on every trade.
             case SubscribeQuoteTicks q:
-                Add(Channel(TickerChannel, q.MarketKey));
+                Add(Channel(TickerChannel, q.MarketKey), typeof(SubscribeQuoteTicks));
                 break;
             case SubscribeTradeTicks t:
                 Add(Channel(TradeChannel, t.MarketKey));
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
                 {
                     Subscription subscription = Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey);
                     lock (_gate)
@@ -203,13 +204,13 @@ public sealed class BitgetDataClient : DataClientBase
             // The derivative ticker carries the mark price, the index price, the funding rate and the time of the next
             // settlement, so any of the three subscriptions asks for the same channel. Spot has none of them.
             case SubscribeMarkPrices m when BitgetVenue.IsFutures(_config):
-                Add(Channel(TickerChannel, m.MarketKey));
+                Add(Channel(TickerChannel, m.MarketKey), typeof(SubscribeMarkPrices));
                 break;
             case SubscribeIndexPrices i when BitgetVenue.IsFutures(_config):
-                Add(Channel(TickerChannel, i.MarketKey));
+                Add(Channel(TickerChannel, i.MarketKey), typeof(SubscribeIndexPrices));
                 break;
             case SubscribeFundingRates f when BitgetVenue.IsFutures(_config):
-                Add(Channel(TickerChannel, f.MarketKey));
+                Add(Channel(TickerChannel, f.MarketKey), typeof(SubscribeFundingRates));
                 break;
             default:
                 Sink.OnSubscriptionFailed(
@@ -252,7 +253,8 @@ public sealed class BitgetDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => Channel(TickerChannel, q.MarketKey),
             UnsubscribeTradeTicks t => Channel(TradeChannel, t.MarketKey),
-            UnsubscribeBars b => Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey),
+            UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last =>
+                Channel(CandleChannelPrefix + BitgetVenue.StreamGranularity(b.CandleSeries.Spec), b.CandleSeries.MarketKey),
             UnsubscribeMarkPrices m => Channel(TickerChannel, m.MarketKey),
             UnsubscribeIndexPrices i => Channel(TickerChannel, i.MarketKey),
             UnsubscribeFundingRates f => Channel(TickerChannel, f.MarketKey),
@@ -267,6 +269,24 @@ public sealed class BitgetDataClient : DataClientBase
         bool removed;
         lock (_gate)
         {
+            if (_tickerUsers.TryGetValue(subscription, out var users))
+            {
+                users.Remove(command switch
+                {
+                    UnsubscribeQuoteTicks => typeof(SubscribeQuoteTicks),
+                    UnsubscribeMarkPrices => typeof(SubscribeMarkPrices),
+                    UnsubscribeIndexPrices => typeof(SubscribeIndexPrices),
+                    UnsubscribeFundingRates => typeof(SubscribeFundingRates),
+                    _ => throw new InvalidOperationException("Unknown ticker subscription."),
+                });
+                if (users.Count != 0)
+                {
+                    return Task.CompletedTask;
+                }
+
+                _tickerUsers.Remove(subscription);
+            }
+
             removed = _subscriptions.Remove(subscription);
             if (_candleSubscriptions.Remove(subscription, out CandleSeries candleSeries))
             {
@@ -316,11 +336,21 @@ public sealed class BitgetDataClient : DataClientBase
 
     private Subscription Channel(string channel, MarketKey id) => new(_http.Market, channel, _http.ToRawSymbol(id));
 
-    private void Add(Subscription subscription)
+    private void Add(Subscription subscription, Type? user = null)
     {
         bool added;
         lock (_gate)
         {
+            if (user is not null)
+            {
+                if (!_tickerUsers.TryGetValue(subscription, out var users))
+                {
+                    _tickerUsers.Add(subscription, users = []);
+                }
+
+                users.Add(user);
+            }
+
             added = _subscriptions.Add(subscription);
         }
 
@@ -427,7 +457,7 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        UnixNanos ts = d.Has("ts") ? d.Ms("ts") : Clock.Timestamp;
+        UnixNanos ts = !string.IsNullOrWhiteSpace(d.Str("ts")) ? d.Ms("ts") : Clock.Timestamp;
         UnixNanos now = Clock.Timestamp;
         decimal bid = d.Dec("bidPr");
         decimal ask = d.Dec("askPr");
@@ -443,22 +473,22 @@ public sealed class BitgetDataClient : DataClientBase
                 now));
         }
 
-        if (d.Has("markPrice"))
+        if (!string.IsNullOrWhiteSpace(d.Str("markPrice")))
         {
             HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, now));
         }
 
-        if (d.Has("indexPrice"))
+        if (!string.IsNullOrWhiteSpace(d.Str("indexPrice")))
         {
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, now));
         }
 
-        if (d.Has("fundingRate"))
+        if (!string.IsNullOrWhiteSpace(d.Str("fundingRate")))
         {
             HandleData(new FundingRateUpdate(
                 instrument.Id,
                 d.Dec("fundingRate"),
-                d.Has("nextFundingTime") ? d.Ms("nextFundingTime") : null,
+                !string.IsNullOrWhiteSpace(d.Str("nextFundingTime")) ? d.Ms("nextFundingTime") : null,
                 ts,
                 now));
         }
@@ -476,7 +506,7 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        foreach (JsonElement t in data.EnumerateArray())
+        foreach (JsonElement t in data.EnumerateArray().Reverse().OrderBy(row => row.Long("ts")))
         {
             HandleData(new TradeTick(
                 instrument.Id,
@@ -670,11 +700,39 @@ public sealed class BitgetDataClient : DataClientBase
 
         if (snapshot)
         {
-            JsonElement last = data[length - 1];
-            Candle seed = Read(last);
+            Candle seed = Read(data[length - 1]);
+            Candle? completed = null;
             lock (_gate)
             {
+                if (_forming.TryGetValue(candleSeries, out Candle? current))
+                {
+                    if (seed.OpenMs < current.OpenMs)
+                    {
+                        return;
+                    }
+
+                    if (seed.OpenMs > current.OpenMs)
+                    {
+                        // Only finalize the subscribed candle. Earlier rows in a fresh snapshot
+                        // are history and must not be replayed as new market data.
+                        completed = current;
+                        foreach (JsonElement row in data.EnumerateArray())
+                        {
+                            if (row[0].LongValue() == current.OpenMs)
+                            {
+                                completed = Read(row);
+                                break;
+                            }
+                        }
+                    }
+                }
+
                 _forming[candleSeries] = seed;
+            }
+
+            if (completed is not null)
+            {
+                Publish(candleSeries, completed, revision: false);
             }
 
             return;
@@ -891,6 +949,7 @@ public sealed class BitgetDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
+        trades.Reverse();
         return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
     }
 

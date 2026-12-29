@@ -146,9 +146,9 @@ public sealed class VenueClock
                     (after - before).ToString(CultureInfo.InvariantCulture));
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            _log?.LogWarning(e, "Could not read {Venue}'s time; signing with this machine's clock unadjusted", _venue);
+            _log?.LogWarning(e, "Could not read {Venue}'s time; retaining the previous clock offset", _venue);
         }
         finally
         {

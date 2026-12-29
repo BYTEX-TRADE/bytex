@@ -4,7 +4,7 @@ using Npgsql;
 namespace Bytex.Persistence.Postgres;
 
 /// <summary>
-/// The ten key operations on PostgreSQL, over four tables.
+/// The key operations on PostgreSQL, over four tables.
 ///
 /// <para>
 /// <b>Four tables and not one.</b> A string, a set, a list and a hash are four shapes, and a single table of keys
@@ -39,12 +39,23 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     /// <param name="table">The prefix every table takes, so two engines can share a database without sharing rows.</param>
     public PostgresStore(NpgsqlDataSource source, string table)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        ValidateTablePrefix(table);
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _kv = table + "_kv";
         _set = table + "_set";
         _list = table + "_list";
         _hash = table + "_hash";
+    }
+
+    internal static void ValidateTablePrefix(string table)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        // All interpolated identifiers are unquoted. Reserve space for the longest index name.
+        if (table.Length > 63 - "_list_key_seq".Length || char.IsAsciiDigit(table[0])
+            || table.Any(c => c != '_' && !char.IsAsciiLetterOrDigit(c)))
+        {
+            throw new ArgumentException("Use an ASCII SQL identifier of at most 50 characters.", nameof(table));
+        }
     }
 
     /// <summary>
@@ -56,13 +67,25 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     /// Flushing is a decision the caller makes out loud, and it deletes rows rather than tables.
     /// </para>
     /// </summary>
-    public void EnsureSchema() =>
-        Execute(
+    public void EnsureSchema()
+    {
+        // Concurrent IF NOT EXISTS statements still race in PostgreSQL's type catalogue.
+        // Lock the folded table name until all four definitions and the index are committed.
+        using NpgsqlConnection connection = _source.OpenConnection();
+        using NpgsqlTransaction transaction = connection.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
+        using NpgsqlCommand gate = new("SELECT pg_advisory_xact_lock(hashtext(@table_name))", connection, transaction);
+        gate.Parameters.AddWithValue("table_name", _kv.ToLowerInvariant());
+        gate.ExecuteNonQuery();
+        using NpgsqlCommand schema = new(
             $"CREATE TABLE IF NOT EXISTS {_kv} (key text PRIMARY KEY, value bytea NOT NULL);"
             + $"CREATE TABLE IF NOT EXISTS {_set} (key text NOT NULL, member text NOT NULL, PRIMARY KEY (key, member));"
             + $"CREATE TABLE IF NOT EXISTS {_list} (key text NOT NULL, seq bigserial PRIMARY KEY, value text NOT NULL);"
             + $"CREATE INDEX IF NOT EXISTS {_list}_key_seq ON {_list} (key, seq);"
-            + $"CREATE TABLE IF NOT EXISTS {_hash} (key text NOT NULL, field text NOT NULL, value bytea NOT NULL, PRIMARY KEY (key, field));");
+            + $"CREATE TABLE IF NOT EXISTS {_hash} (key text NOT NULL, field text NOT NULL, value bytea NOT NULL, PRIMARY KEY (key, field));",
+            connection, transaction);
+        schema.ExecuteNonQuery();
+        transaction.Commit();
+    }
 
     public byte[]? StringGet(string key)
     {
@@ -87,6 +110,9 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
             ("key", key),
             ("member", member));
 
+    public void SetRemove(string key, string member) =>
+        Execute($"DELETE FROM {_set} WHERE key = @key AND member = @member", ("key", key), ("member", member));
+
     public IReadOnlyList<string> ListRange(string key) =>
         Strings($"SELECT value FROM {_list} WHERE key = @key ORDER BY seq", key);
 
@@ -96,6 +122,29 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
         using NpgsqlCommand command = new($"SELECT count(*) FROM {_list} WHERE key = @key", connection);
         command.Parameters.AddWithValue("key", key);
         return (long)(command.ExecuteScalar() ?? 0L);
+    }
+
+    public string? ListLast(string key) =>
+        Strings($"SELECT value FROM {_list} WHERE key = @key ORDER BY seq DESC LIMIT 1", key).SingleOrDefault();
+
+    public void ReplaceList(string key, int expectedCount, IReadOnlyList<string> values)
+    {
+        using NpgsqlConnection connection = _source.OpenConnection();
+        using NpgsqlTransaction transaction = connection.BeginTransaction();
+        using NpgsqlCommand remove = new($"DELETE FROM {_list} WHERE key = @key", connection, transaction);
+        remove.Parameters.AddWithValue("key", key);
+        if (remove.ExecuteNonQuery() != expectedCount)
+        {
+            throw new InvalidOperationException("The saved event stream changed during repair.");
+        }
+
+        using NpgsqlCommand insert = new(
+            $"INSERT INTO {_list} (key, value) SELECT @key, item FROM unnest(@items) WITH ORDINALITY AS entries(item, n) ORDER BY n",
+            connection, transaction);
+        insert.Parameters.AddWithValue("key", key);
+        insert.Parameters.AddWithValue("items", values.ToArray());
+        insert.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     public void ListRightPush(string key, string value) =>

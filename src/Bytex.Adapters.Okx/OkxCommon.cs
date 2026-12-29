@@ -422,6 +422,7 @@ public static class OkxVenue
     /// </summary>
     public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
+        _ when spec.PriceType != PriceType.Last => throw new NotSupportedException("OKX trade candles require the last price."),
         (SamplingMethod.Second, 1) => "1s",
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
@@ -431,11 +432,11 @@ public static class OkxVenue
         (SamplingMethod.Hour, 1) => "1H",
         (SamplingMethod.Hour, 2) => "2H",
         (SamplingMethod.Hour, 4) => "4H",
-        (SamplingMethod.Hour, 6) => "6H",
-        (SamplingMethod.Hour, 12) => "12H",
-        (SamplingMethod.Day, 1) => "1D",
-        (SamplingMethod.Week, 1) => "1W",
-        (SamplingMethod.Month, 1) => "1M",
+        (SamplingMethod.Hour, 6) => "6Hutc",
+        (SamplingMethod.Hour, 12) => "12Hutc",
+        (SamplingMethod.Day, 1) => "1Dutc",
+        (SamplingMethod.Week, 1) => "1Wutc",
+        (SamplingMethod.Month, 1) => "1Mutc",
         _ => throw new NotSupportedException(
             $"OKX does not keep {spec} candles. It keeps a second, 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 6 and 12 "
             + "hours, a day, a week and a month - and not 8 hours, which it refuses outright."),
@@ -699,10 +700,27 @@ public sealed class OkxHttp : IDisposable
         string code = root.Str("code");
         if (code.Length > 0 && code != OkxVenue.Ok)
         {
-            throw new OkxApiException(code, root.Str("msg"), (int)HttpStatusCode.OK);
+            var error = Reason(root, code);
+            throw new OkxApiException(error.Code, error.Message, (int)HttpStatusCode.OK);
         }
 
         return root.TryGetProperty("data", out JsonElement data) ? data.Clone() : root.Clone();
+    }
+
+    private static (string Code, string Message) Reason(JsonElement response, string code)
+    {
+        if (response.TryGetProperty("data", out var rows) && rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in rows.EnumerateArray())
+            {
+                if (row.ValueKind == JsonValueKind.Object && row.Filled("sCode") && row.Str("sCode") != OkxVenue.Ok)
+                {
+                    return (row.Str("sCode"), row.Filled("sMsg") ? row.Str("sMsg") : response.Str("msg"));
+                }
+            }
+        }
+
+        return (code, response.Str("msg"));
     }
 
     private static (string Code, string Message)? TryError(string body)
@@ -711,7 +729,7 @@ public sealed class OkxHttp : IDisposable
         {
             using JsonDocument doc = JsonDocument.Parse(body);
             string code = doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.Str("code") : string.Empty;
-            return code.Length > 0 ? (code, doc.RootElement.Str("msg")) : null;
+            return code.Length > 0 ? Reason(doc.RootElement, code) : null;
         }
         catch (JsonException)
         {

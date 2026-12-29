@@ -182,6 +182,38 @@ public sealed class DocumentValidator
         return new ValidationReport(findings, "context");
     }
 
+    internal ValidationReport ValidateConfigured(DocumentStrategyConfig config)
+    {
+        StrategyDocument doc = config.Document;
+        ValidationReport saved = Validate(doc);
+        if (!saved.IsValid || config.ParameterOverrides is not { Count: > 0 } overrides)
+        {
+            return saved;
+        }
+
+        foreach ((string key, decimal value) in overrides)
+        {
+            ParameterDef? parameter = doc.Parameters.FirstOrDefault(p => p.Name == key);
+            if (parameter is null || parameter.Type is not ("decimal" or "int" or "bool") ||
+                (parameter.Type == "int" && value != decimal.Truncate(value)) ||
+                (parameter.Type == "bool" && value is not (0m or 1m)))
+            {
+                return new ValidationReport([new Finding(FindingLevel.Block, Codes.ParameterInvalid,
+                    $"Invalid numeric override for parameter '{key}'.")], "structural");
+            }
+        }
+
+        return Validate(doc with
+        {
+            Parameters = doc.Parameters.Select(p => overrides.TryGetValue(p.Name, out decimal value)
+                ? p with { Value = DocumentJson.FormatDecimal(value) } : p).ToList(),
+        });
+    }
+
+    private static bool Named<T>(string text) where T : struct, Enum =>
+        Enum.TryParse(text, true, out T parsed) && Enum.IsDefined(parsed)
+        && parsed.ToString().Equals(text, StringComparison.OrdinalIgnoreCase);
+
     // ----- Structural -----
 
     private void Structural(StrategyDocument doc, List<Finding> f)
@@ -193,7 +225,7 @@ public sealed class DocumentValidator
 
         if (!string.Equals(doc.SchemaVersion, StrategyDocument.CurrentSchemaVersion, StringComparison.Ordinal) && !doc.SchemaVersion.StartsWith("2.", StringComparison.Ordinal))
         {
-            f.Add(new Finding(FindingLevel.Block, Codes.SchemaVersion, $"Schema version '{doc.SchemaVersion}' is not supported; this engine reads 1.x.", Fix: "Open the document in a newer host, or set schemaVersion to 1.0."));
+            f.Add(new Finding(FindingLevel.Block, Codes.SchemaVersion, $"Schema version '{doc.SchemaVersion}' is unsupported. Public Engine V2 reads 2.x.", Fix: doc.SchemaVersion == "1.0" ? "Convert a copy with bytex migrate document." : "Open the document with a compatible Engine."));
         }
 
         if (string.IsNullOrWhiteSpace(doc.Name))
@@ -211,12 +243,18 @@ public sealed class DocumentValidator
             f.Add(new Finding(
                 FindingLevel.Block,
                 Codes.LeverageInvalid,
-                $"Leverage {doc.Account.Leverage} is below 1, which is not leverage but a fraction of the account.",
+                $"Leverage {DocumentJson.FormatDecimal(doc.Account.Leverage)} is below 1, which is not leverage but a fraction of the account.",
                 Fix: "Set account.leverage to 1 for no leverage, or to the multiple the strategy is written for."));
         }
 
+        HashSet<string> instrumentRefs = new(StringComparer.Ordinal);
         foreach (InstrumentRef i in doc.Instruments)
         {
+            if (!instrumentRefs.Add(i.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, $"Instrument reference '{i.Ref}' is declared twice."));
+            }
+
             if (!TryParseInstrument(i.MarketKey))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, $"Instrument '{i.MarketKey}' is not a valid id (expected bx-market:v2/VENUE/SYMBOL)."));
@@ -249,14 +287,20 @@ public sealed class DocumentValidator
             f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesMissing, "The document declares no bar type; the strategy has nothing to evaluate on.", Fix: "Add a bar type, for example 15-minute last-price bars."));
         }
 
+        HashSet<string> seriesRefs = new(StringComparer.Ordinal);
         foreach (CandleSeriesRef b in doc.CandleSeriesDefinitions)
         {
+            if (!seriesRefs.Add(b.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type reference '{b.Ref}' is declared twice."));
+            }
+
             if (doc.Instrument(b.Instrument) is null)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));
             }
 
-            if (!Enum.TryParse<SamplingMethod>(b.Aggregation, true, out _) || !Enum.TryParse<PriceType>(b.PriceType, true, out _) || !Enum.TryParse<CandleOrigin>(b.Source, true, out _) || b.Step <= 0)
+            if (!Named<SamplingMethod>(b.Aggregation) || !Named<PriceType>(b.PriceType) || !Named<CandleOrigin>(b.Source) || b.Step <= 0)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' has an invalid step, aggregation, price type, or source."));
             }
@@ -361,6 +405,11 @@ public sealed class DocumentValidator
             if (!nodes.ContainsKey(fromNode) || !nodes.ContainsKey(toNode))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.EdgeDangling, $"Edge {e.From} → {e.To} refers to a node that does not exist."));
+                continue;
+            }
+
+            if (nodes[fromNode].Disabled || nodes[toNode].Disabled)
+            {
                 continue;
             }
 
@@ -533,7 +582,14 @@ public sealed class DocumentValidator
                             }
 
                             ParameterDef def = doc.Parameter(pv.Value.ParameterName!)!;
-                            resolved = TryDec(def.Value, out decimal dv) ? dv : null;
+                            if (def.Type is not ("int" or "decimal") || !TryDec(def.Value, out decimal dv))
+                            {
+                                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid,
+                                    $"Node '{nodeId}' parameter '{path}' needs a numeric parameter, but '{def.Name}' is {def.Type}.", nodeId));
+                                break;
+                            }
+
+                            resolved = dv;
                         }
 
                         if (resolved is { } r)
@@ -753,17 +809,35 @@ public sealed class DocumentValidator
         {
             (string fromNode, _) = EdgeDef.Split(e.From);
             (string toNode, string toPort) = EdgeDef.Split(e.To);
+            if (!nodes.ContainsKey(fromNode) || !nodes.ContainsKey(toNode))
+            {
+                continue;
+            }
+
             touched.Add(fromNode);
             touched.Add(toNode);
             (incoming.TryGetValue(toNode, out List<(string, string)>? list) ? list : incoming[toNode] = new List<(string, string)>()).Add((toPort, e.From));
         }
 
+        var numbers = ResolveParameters(doc, null);
+        var texts = ResolveTextParameters(doc);
+        var sources = EvaluationPlan.BarSources(doc, numbers, texts);
         foreach (NodeDef n in active)
         {
             NodeTypeDescriptor? d = _catalog.Find(n.Type);
             if (d is null)
             {
                 continue;
+            }
+
+            if (d.Kind == NodeKind.Indicator && d.Param("priceType") is not null &&
+                new NodeParams(n.Params, numbers, texts).StrOrNull("priceType") is { } requested &&
+                sources[n.Id] is { } series && doc.CandleSeries(series) is { } candles &&
+                !requested.Equals(candles.PriceType, StringComparison.OrdinalIgnoreCase))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid,
+                    $"Indicator '{n.Id}' requests {requested} but '{series}' provides {candles.PriceType} bars.", n.Id,
+                    Fix: "Connect a series with the requested price type or omit the indicator price type."));
             }
 
             if (!touched.Contains(n.Id) && d.Kind is not (NodeKind.Action or NodeKind.Risk or NodeKind.Flow))
@@ -796,7 +870,7 @@ public sealed class DocumentValidator
                 }
             }
 
-            if (n.Type is "act.order" or "act.ladder")
+            if (n.Type is "act.order" or "act.ladder" or "risk.sizing")
             {
                 NodeParams p = new(n.Params, ResolveParameters(doc, null), ResolveTextParameters(doc));
                 bool Wired(string port) => incoming.TryGetValue(n.Id, out List<(string Port, string From)>? ins) && ins.Any(i => i.Port == port);
@@ -833,6 +907,16 @@ public sealed class DocumentValidator
                 }
             }
 
+            if (n.Type == "ind.psar")
+            {
+                NodeParams sar = new(n.Params, numbers, texts);
+                if (sar.Dec("maximum", 0.2m) < sar.Dec("step", 0.02m))
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParamOutOfRange,
+                        $"Node '{n.Id}' requires maximum to be at least step.", n.Id));
+                }
+            }
+
             if (n.Type is "cond.all")
             {
                 CheckContradiction(doc, n, incoming, nodes, f);
@@ -846,10 +930,25 @@ public sealed class DocumentValidator
 
         if (doc.Phases.Count > 0)
         {
-            HashSet<string> reachable = doc.Transitions.Select(t => t.To).ToHashSet(StringComparer.Ordinal);
-            foreach (PhaseDef phase in doc.Phases.Where(p => !p.Initial && !reachable.Contains(p.Id)))
+            string start = doc.Phases.First(p => p.Initial).Id;
+            var outgoing = doc.Transitions.ToLookup(t => t.From, t => t.To, StringComparer.Ordinal);
+            HashSet<string> reachable = new(StringComparer.Ordinal) { start };
+            Queue<string> pending = new();
+            pending.Enqueue(start);
+            while (pending.TryDequeue(out string? current))
             {
-                f.Add(new Finding(FindingLevel.Warning, Codes.UnreachablePhase, $"Phase '{phase.Id}' has no transition leading into it.", Fix: "Add a transition, or remove the phase."));
+                foreach (string target in outgoing[current])
+                {
+                    if (reachable.Add(target))
+                    {
+                        pending.Enqueue(target);
+                    }
+                }
+            }
+
+            foreach (PhaseDef phase in doc.Phases.Where(p => !reachable.Contains(p.Id)))
+            {
+                f.Add(new Finding(FindingLevel.Warning, Codes.UnreachablePhase, $"Phase '{phase.Id}' cannot be reached from '{start}'.", Fix: "Add a transition, or remove the phase."));
             }
         }
     }
@@ -886,7 +985,8 @@ public sealed class DocumentValidator
         {
             decimal? lowerBound = group.Where(c => c.Op is "gt" or "gte").Select(c => (decimal?)c.Value).Max();
             decimal? upperBound = group.Where(c => c.Op is "lt" or "lte").Select(c => (decimal?)c.Value).Min();
-            if (lowerBound is { } lo && upperBound is { } hi && lo >= hi)
+            if (lowerBound is { } lo && upperBound is { } hi &&
+                (lo > hi || (lo == hi && group.Any(c => c.Value == lo && c.Op is "gt" or "lt"))))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.Contradiction, $"Node '{all.Id}' requires {group.Key} to be above {DocumentJson.FormatDecimal(lo)} and below {DocumentJson.FormatDecimal(hi)} at once; it can never fire.", all.Id, Fix: "Loosen one of the comparisons."));
             }
@@ -921,19 +1021,21 @@ public sealed class DocumentValidator
 
         IReadOnlyDictionary<string, decimal> parameters = ResolveParameters(doc, null);
         IReadOnlyDictionary<string, string> texts = ResolveTextParameters(doc);
-        Instrument primary = instruments[doc.Instruments[0].Ref]!;
-        int warmup = 0;
+        var sources = EvaluationPlan.BarSources(doc, parameters, texts);
+        Dictionary<string, Instrument> resolved = new(StringComparer.Ordinal);
+        var active = doc.Nodes.Where(n => !n.Disabled).Select(n => n.Id).ToHashSet(StringComparer.Ordinal);
+        var wired = doc.Edges.Where(e => active.Contains(EdgeDef.Split(e.From).NodeId))
+            .Select(e => e.To).ToHashSet(StringComparer.Ordinal);
+        Dictionary<string, int> lookbacks = new(StringComparer.Ordinal);
         foreach (NodeDef n in doc.Nodes.Where(n => !n.Disabled))
         {
             NodeParams p = new(n.Params, parameters, texts);
-            Instrument instrument = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? found) && found is not null ? found : primary;
-            foreach (string key in new[] { "lookback", "period", "slow", "k" })
-            {
-                if (p.Has(key) && p.DecOrNull(key) is { } v && v > warmup && v < 1_000_000m)
-                {
-                    warmup = (int)v;
-                }
-            }
+            string? source = sources[n.Id];
+            string instrumentRef = p.StrOrNull("instrument") ?? (source is null ? null : doc.CandleSeries(source)?.Instrument) ?? doc.Instruments[0].Ref;
+            Instrument instrument = resolved[n.Id] = instruments[instrumentRef]!;
+            string series = source ?? doc.CandleSeriesDefinitions[0].Ref;
+            int lookback = WarmupPlan.Lookback(_catalog.Find(n.Type)!, p);
+            lookbacks[series] = Math.Max(lookbacks.GetValueOrDefault(series), lookback);
 
             if (n.Type == "level.pinned" && p.Dec("price", 0m) is { } price && price > 0m)
             {
@@ -944,7 +1046,8 @@ public sealed class DocumentValidator
                 }
             }
 
-            if (n.Type is "act.order" or "act.bracket" or "act.ladder" or "risk.sizing")
+            if (n.Type == "risk.sizing" ||
+                (n.Type is "act.order" or "act.bracket" or "act.ladder" && !wired.Contains(n.Id + ":quantity")))
             {
                 NodeParams sizing = p.Obj("sizing");
                 string mode = sizing.Str("mode", "fixed");
@@ -968,7 +1071,7 @@ public sealed class DocumentValidator
             }
         }
 
-        ShortOnSpot(doc, instruments, parameters, texts, f);
+        ShortOnSpot(doc, resolved, parameters, texts, f);
 
         foreach (CandleSeriesRef b in doc.CandleSeriesDefinitions)
         {
@@ -981,11 +1084,12 @@ public sealed class DocumentValidator
             CandleSeries candleSeries = ToCandleSeries(b, MarketKey.Parse(iref.MarketKey));
             if (context.DataRange(candleSeries) is { } range && candleSeries.Spec.IsTimeAggregated)
             {
-                long available = range.End.Value - range.Start.Value;
-                long needed = (warmup + 1) * candleSeries.Spec.IntervalNanos;
+                int warmup = lookbacks.GetValueOrDefault(b.Ref);
+                decimal available = (decimal)range.End.Value - range.Start.Value;
+                decimal needed = (decimal)warmup * candleSeries.Spec.IntervalNanos;
                 if (available < needed)
                 {
-                    f.Add(new Finding(FindingLevel.Warning, Codes.DataRangeInsufficient, $"Bar type '{b.Ref}' has less data than the strategy's warm-up of {warmup} bars.", Fix: "Fetch more history or shorten the lookbacks."));
+                    f.Add(new Finding(FindingLevel.Warning, Codes.DataRangeInsufficient, $"Bar type '{b.Ref}' needs {warmup} warm-up bars and one further bar.", Fix: "Fetch more history or shorten the lookbacks."));
                 }
             }
         }
@@ -993,14 +1097,13 @@ public sealed class DocumentValidator
 
     // A spot market holds no short: a sell that opens a position is refused by the venue, and a simulated run that lets
     // it through reports trades the strategy can never make.
-    private static void ShortOnSpot(StrategyDocument doc, Dictionary<string, Instrument?> instruments, IReadOnlyDictionary<string, decimal> parameters, IReadOnlyDictionary<string, string> texts, List<Finding> f)
+    private static void ShortOnSpot(StrategyDocument doc, Dictionary<string, Instrument> resolved, IReadOnlyDictionary<string, decimal> parameters, IReadOnlyDictionary<string, string> texts, List<Finding> f)
     {
-        Instrument primary = instruments[doc.Instruments[0].Ref]!;
         List<(NodeDef Node, NodeParams Params, Instrument Instrument, string Side)> entries = new();
         foreach (NodeDef n in doc.Nodes.Where(n => !n.Disabled && EntryTypes.Contains(n.Type)))
         {
             NodeParams p = new(n.Params, parameters, texts);
-            Instrument instrument = p.StrOrNull("instrument") is { } r && instruments.TryGetValue(r, out Instrument? found) && found is not null ? found : primary;
+            Instrument instrument = resolved[n.Id];
             entries.Add((n, p, instrument, p.Str("side", "buy")));
         }
 
@@ -1011,7 +1114,7 @@ public sealed class DocumentValidator
                 continue;
             }
 
-            bool opensOnly = n.Type == "act.bracket" || (n.Type == "act.order" && p.Bool("onlyWhenFlat", true) && !p.Bool("reduceOnly", false));
+            bool opensOnly = n.Type is "act.bracket" or "act.grid" || (n.Type == "act.order" && p.Bool("onlyWhenFlat", true) && !p.Bool("reduceOnly", false));
             bool canHold = entries.Any(e => e.Side == "buy" && e.Instrument.Id == instrument.Id);
             if (opensOnly || !canHold)
             {
@@ -1092,7 +1195,7 @@ public sealed class DocumentValidator
         }
     }
 
-    private static bool TryDec(string? text, out decimal value) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+    private static bool TryDec(string? text, out decimal value) => DocumentJson.TryNumber(text, out value);
 
     /// <summary>
     /// The provider a document declared for a type, or null where it declared none. Matched on the prefix before the

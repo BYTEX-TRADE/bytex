@@ -7,8 +7,7 @@ with the rest of what a version number promises:
 [docs/versioning.md](docs/versioning.md#how-long-a-version-is-supported). It is
 there rather than here so that the two cannot drift apart.
 
-While the line is 0.x it is the short version: fixes are applied to the latest
-minor release, and nothing is back-ported.
+The 1.x line follows the major-version support policy linked above.
 
 ## Reporting a vulnerability
 

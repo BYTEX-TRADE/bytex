@@ -46,6 +46,8 @@ public sealed class RateLimiter
 
     public async Task WaitAsync(int weight = 1, CancellationToken ct = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(weight, _capacity);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -57,7 +59,7 @@ public sealed class RateLimiter
                     _timestamps.Dequeue();
                 }
 
-                if (_timestamps.Count + weight <= _capacity)
+                if (_timestamps.Count <= _capacity - weight)
                 {
                     for (int i = 0; i < weight; i++)
                     {
@@ -137,7 +139,11 @@ public sealed class HttpClientWrapper : IDisposable
 
     public HttpClientWrapper(Uri baseUrl, RateLimiter? limiter = null, RetryPolicy? retry = null, ILogger? logger = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? defaultHeaders = null)
     {
-        _http = new HttpClient { BaseAddress = baseUrl, Timeout = timeout ?? DefaultTimeout };
+        _http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
+        {
+            BaseAddress = baseUrl,
+            Timeout = timeout ?? DefaultTimeout,
+        };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("bytex", typeof(HttpClientWrapper).Assembly.GetName().Version?.ToString() ?? "0"));
         if (defaultHeaders is not null)
         {
@@ -202,6 +208,7 @@ public sealed class HttpClientWrapper : IDisposable
                 }
             }
 
+            TimeSpan minimumDelay = TimeSpan.Zero;
             try
             {
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
@@ -213,13 +220,10 @@ public sealed class HttpClientWrapper : IDisposable
 
                 string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 VenueHttpException error = new(response.StatusCode, text, $"GET {url} returned {(int)response.StatusCode}: {Truncate(text)}");
-                bool retryable = error.IsRateLimited || (int)response.StatusCode >= (int)HttpStatusCode.InternalServerError;
-                if (!retryable || attempt >= _retry.MaxAttempts)
-                {
-                    throw error;
-                }
+                minimumDelay = RetryDelay(response, error, attempt);
 
-                _log.LogWarning("GET {Url} failed with {Status}; retrying (attempt {Attempt})", url, (int)response.StatusCode, attempt);
+                _log.LogWarning("GET {Route} failed with {Status}, retrying (attempt {Attempt})",
+                    request.RequestUri!.AbsolutePath, (int)response.StatusCode, attempt);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
@@ -228,10 +232,12 @@ public sealed class HttpClientWrapper : IDisposable
                     throw;
                 }
 
-                _log.LogWarning("GET {Url} failed: {Message}; retrying (attempt {Attempt})", url, e.Message, attempt);
+                _log.LogWarning("GET {Route} failed with {Failure}, retrying (attempt {Attempt})",
+                    request.RequestUri!.AbsolutePath, e.GetType().Name, attempt);
             }
 
-            await Task.Delay(_retry.DelayFor(attempt), ct).ConfigureAwait(false);
+            TimeSpan backoff = _retry.DelayFor(attempt);
+            await Task.Delay(minimumDelay > backoff ? minimumDelay : backoff, ct).ConfigureAwait(false);
         }
     }
 
@@ -273,6 +279,7 @@ public sealed class HttpClientWrapper : IDisposable
                 }
             }
 
+            TimeSpan minimumDelay = TimeSpan.Zero;
             try
             {
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
@@ -283,13 +290,10 @@ public sealed class HttpClientWrapper : IDisposable
                 }
 
                 VenueHttpException error = new(response.StatusCode, text, $"{method} {url} returned {(int)response.StatusCode}: {Truncate(text)}");
-                bool retryable = error.IsRateLimited || (int)response.StatusCode >= (int)HttpStatusCode.InternalServerError;
-                if (!retryable || attempt >= _retry.MaxAttempts)
-                {
-                    throw error;
-                }
+                minimumDelay = RetryDelay(response, error, attempt);
 
-                _log.LogWarning("{Method} {Url} failed with {Status}; retrying (attempt {Attempt})", method, url, (int)response.StatusCode, attempt);
+                _log.LogWarning("{Method} {Route} failed with {Status}, retrying (attempt {Attempt})",
+                    method, request.RequestUri!.AbsolutePath, (int)response.StatusCode, attempt);
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
@@ -298,10 +302,12 @@ public sealed class HttpClientWrapper : IDisposable
                     throw;
                 }
 
-                _log.LogWarning("{Method} {Url} failed: {Message}; retrying (attempt {Attempt})", method, url, e.Message, attempt);
+                _log.LogWarning("{Method} {Route} failed with {Failure}, retrying (attempt {Attempt})",
+                    method, request.RequestUri!.AbsolutePath, e.GetType().Name, attempt);
             }
 
-            await Task.Delay(_retry.DelayFor(attempt), ct).ConfigureAwait(false);
+            TimeSpan backoff = _retry.DelayFor(attempt);
+            await Task.Delay(minimumDelay > backoff ? minimumDelay : backoff, ct).ConfigureAwait(false);
         }
     }
 
@@ -310,6 +316,24 @@ public sealed class HttpClientWrapper : IDisposable
     /// not the file it asked for. Null when nothing said.
     /// </summary>
     public string? ContentTypeOf => _lastContentType;
+
+    private TimeSpan RetryDelay(HttpResponseMessage response, VenueHttpException error, int attempt)
+    {
+        if (attempt >= _retry.MaxAttempts || (!error.IsRateLimited && (int)response.StatusCode < 500))
+        {
+            throw error;
+        }
+
+        RetryConditionHeaderValue? header = response.Headers.RetryAfter;
+        TimeSpan delay = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.Zero;
+        if (delay > _retry.Max)
+        {
+            // The caller can decide when to try again outside this policy's window.
+            throw error;
+        }
+
+        return delay;
+    }
 
     public static string BuildQuery(IReadOnlyDictionary<string, string> query) =>
         string.Join('&', query.Select(kv => Uri.EscapeDataString(kv.Key) + "=" + Uri.EscapeDataString(kv.Value)));

@@ -14,6 +14,33 @@ public class SchemaExportTests
     private static JsonObject Schema() => DocumentSchemaExporter.Export();
 
     [Fact]
+    public void Schema_matches_version_two_and_colon_qualified_node_ports()
+    {
+        var schema = Schema();
+        Assert.Equal("https://bytex.trade/schemas/strategy-document/2.0.json", schema["$id"]!.GetValue<string>());
+        var fields = schema["properties"]!;
+        string version = fields["schemaVersion"]!["pattern"]!.GetValue<string>();
+        Assert.Matches(version, StrategyDocument.CurrentSchemaVersion);
+        Assert.DoesNotMatch(version, "1.0");
+        string Pattern(string array, string name) =>
+            fields[array]!["items"]!["properties"]![name]!["pattern"]!.GetValue<string>();
+        string market = Pattern("instruments", "marketKey");
+        Assert.Matches(market, "bx-market:v2/SIM/BTCUSDT");
+        Assert.Matches(market, "bx-market:v2/TEST-1/BTC%2FUSD");
+        Assert.DoesNotMatch(market, "BTCUSDT.SIM");
+        Assert.DoesNotMatch(market, "bx-market:v2/SIM/BTC/USD");
+        Assert.DoesNotMatch(market, "bx-market:v2//BTC");
+        Assert.DoesNotMatch(market, "bx-market:v2/SIM/BTC%GG");
+        foreach (string pattern in new[] { Pattern("edges", "from"), Pattern("edges", "to"), Pattern("transitions", "on") })
+        {
+            Assert.Matches(pattern, "signals:fast:value");
+            Assert.DoesNotMatch(pattern, ":value");
+            Assert.DoesNotMatch(pattern, "fast:");
+            Assert.DoesNotMatch(pattern, "fast");
+        }
+    }
+
+    [Fact]
     public void The_schema_describes_every_member_of_the_document_it_validates()
     {
         JsonObject properties = Schema()["properties"]!.AsObject();
@@ -57,7 +84,7 @@ public class SchemaExportTests
         Assert.Equal("int", donchian["period"]!["x-bytex"]!["kind"]!.GetValue<string>());
         Assert.Equal("boolean", donchian["excludeCurrent"]!["type"]!.GetValue<string>());
         Assert.False(donchian["excludeCurrent"]!["default"]!.GetValue<bool>());
-        Assert.Equal(["last", "bid", "ask", "mid"], donchian["priceType"]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Equal(["last", "bid", "ask", "mid"], donchian["priceType"]!["oneOf"]![0]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
     [Fact]
@@ -92,7 +119,7 @@ public class SchemaExportTests
         JsonObject sizing = schema["$defs"]!["nodeParams"]!["act.order"]!["properties"]!["sizing"]!.AsObject();
 
         Assert.Equal(["fixed", "notional", "percentOfBalance", "riskPercent"],
-            sizing["properties"]!["mode"]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
+            sizing["properties"]!["mode"]!["oneOf"]![0]!["enum"]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
     [Fact]

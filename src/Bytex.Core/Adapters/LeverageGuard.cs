@@ -26,7 +26,7 @@ namespace Bytex.Core.Adapters;
 public static class LeverageGuard
 {
     /// <summary>
-    /// Throws when <paramref name="configured"/> is more than the venue grants on any of <paramref name="tradable"/>.
+    /// Throws when <paramref name="configured"/> is non-positive or more than the venue grants on any of <paramref name="tradable"/>.
     /// Does nothing when no leverage was configured, or where a venue publishes no ceiling to check against.
     /// </summary>
     /// <param name="configured">The leverage the run asked for; null means the venue's own setting is left alone.</param>
@@ -38,6 +38,11 @@ public static class LeverageGuard
         if (configured is not { } wanted)
         {
             return;
+        }
+
+        if (wanted <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(configured), wanted, "Configured leverage must be positive.");
         }
 
         foreach (Instrument instrument in tradable)

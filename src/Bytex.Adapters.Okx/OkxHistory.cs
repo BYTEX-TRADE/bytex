@@ -72,7 +72,9 @@ public static class OkxHistory
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; OKX history has time bars only.", nameof(candleSeries));
         }
 
-        long intervalMs = interval / UnixNanos.NanosPerMillisecond;
+        _ = OkxVenue.Interval(candleSeries.Spec);
+        long intervalMs = candleSeries.Spec.Aggregation == SamplingMethod.Month
+            ? 31L * 86_400_000 : interval / UnixNanos.NanosPerMillisecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
         int take = BarWindow.Wanted(limit, start, OkxVenue.CandlePage);
 
@@ -86,7 +88,9 @@ public static class OkxHistory
         long? beforeMs = start is { } s ? (s.Value / UnixNanos.NanosPerMillisecond) - intervalMs - 1 : null;
 
         List<Bar> bars = [];
-        while (bars.Count < take && cursor > 0)
+        if (start is { } first && first.Value > lastOpen) { return []; }
+        HashSet<long> seen = [];
+        while (take > 0 && (start.HasValue || bars.Count < take) && cursor > Math.Max(beforeMs ?? 0, 0))
         {
             JsonElement data = await CandlesAsync(http, candleSeries, cursor, beforeMs, ct).ConfigureAwait(false);
             int rows = 0;
@@ -105,7 +109,12 @@ public static class OkxHistory
                     continue;
                 }
 
-                bars.Add(ToBar(k, candleSeries, instrument, new UnixNanos(openMs * UnixNanos.NanosPerMillisecond + interval)));
+                UnixNanos close = Close(openMs, candleSeries.Spec);
+                if (openMs < cursor && openMs * UnixNanos.NanosPerMillisecond <= lastOpen && close <= now
+                    && (start is null || close >= start.Value) && seen.Add(openMs))
+                {
+                    bars.Add(ToBar(k, candleSeries, instrument, close));
+                }
             }
 
             // Nothing there, or a page that did not fill and so reached the end of what the venue holds in this
@@ -124,8 +133,7 @@ public static class OkxHistory
             cursor = oldest;
         }
 
-        IReadOnlyList<Bar> window = BarWindow.Closed(bars, candleSeries, start, end, now);
-        return BarWindow.Capped(window, start, take);
+        return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, take);
     }
 
     /// <summary>Which field of a candle row carries the venue's confirmation that the candle has closed.</summary>
@@ -162,6 +170,11 @@ public static class OkxHistory
     /// report a hundred times the volume on every derivative bar, with nothing anywhere to say so.
     /// </para>
     /// </summary>
+    internal static UnixNanos Close(long openMs, SamplingRule rule) =>
+        rule.Aggregation == SamplingMethod.Month
+            ? UnixNanos.FromDateTimeOffset(DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(rule.Step))
+            : new UnixNanos(checked(openMs * UnixNanos.NanosPerMillisecond + rule.IntervalNanos));
+
     private static Bar ToBar(JsonElement k, CandleSeries candleSeries, Instrument instrument, UnixNanos close) =>
         new(candleSeries,
             instrument.MakePrice(k[1].DecValue()),
@@ -222,7 +235,8 @@ public static class OkxHistory
         long cursor = (endMs ?? UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow).ToMilliseconds()) + 1;
         List<FundingRateUpdate> rates = [];
 
-        while (cursor > from)
+        HashSet<long> seen = [];
+        while (cursor > from && limit is null or > 0)
         {
             JsonElement data = await http.GetPublicAsync(
                 FundingPath,
@@ -244,7 +258,7 @@ public static class OkxHistory
                 rows++;
                 long at = row.Long("fundingTime");
                 oldest = Math.Min(oldest, at);
-                if (at < from)
+                if (at < from || at >= cursor || !seen.Add(at))
                 {
                     continue;
                 }
@@ -262,7 +276,7 @@ public static class OkxHistory
                 || oldest == long.MaxValue
                 || oldest <= from
                 || oldest >= cursor
-                || (limit is { } wanted && rates.Count >= wanted))
+                || (startMs is null && limit is { } wanted && rates.Count >= wanted))
             {
                 break;
             }
@@ -270,7 +284,9 @@ public static class OkxHistory
             cursor = oldest;
         }
 
-        return [.. rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value)];
+        var sorted = rates.OrderBy(r => r.EventTime.Value);
+        if (limit is not { } count) { return [.. sorted]; }
+        return startMs is null ? [.. sorted.TakeLast(count)] : [.. sorted.Take(count)];
     }
 
     private static IEnumerable<JsonElement> Items(JsonElement data) =>

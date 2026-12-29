@@ -22,6 +22,24 @@ public sealed class BarBuilder
     private decimal _volume;
     private decimal _lastClose;
 
+    internal bool HasLastClose { get; private set; }
+
+    internal void DiscardWindow(bool retainClose)
+    {
+        if (retainClose && IsInitialized)
+        {
+            _lastClose = _close;
+            HasLastClose = true;
+        }
+        else if (!retainClose)
+        {
+            HasLastClose = false;
+            _lastClose = 0m;
+        }
+
+        Reset();
+    }
+
     public BarBuilder(CandleSeries candleSeries, byte pricePrecision, byte sizePrecision)
     {
         _candleSeries = candleSeries;
@@ -35,7 +53,9 @@ public sealed class BarBuilder
 
     public UnixNanos TsLast { get; private set; }
 
-    public void Update(Price price, Quantity size, UnixNanos eventTime)
+    public void Update(Price price, Quantity size, UnixNanos eventTime) => Update(price, size.Value, eventTime);
+
+    internal void Update(Price price, decimal size, UnixNanos eventTime)
     {
         decimal p = price.Value;
         if (_open is null)
@@ -58,12 +78,14 @@ public sealed class BarBuilder
         }
 
         _close = p;
-        _volume += size.Value;
+        _volume += size;
         Count++;
         TsLast = eventTime;
     }
 
-    public void UpdateBar(Bar bar)
+    public void UpdateBar(Bar bar) => UpdateBar(bar, bar.Volume.Value);
+
+    internal void UpdateBar(Bar bar, decimal volume)
     {
         if (_open is null)
         {
@@ -78,7 +100,7 @@ public sealed class BarBuilder
         }
 
         _close = bar.Close.Value;
-        _volume += bar.Volume.Value;
+        _volume += volume;
         Count++;
         TsLast = bar.EventTime;
     }
@@ -93,19 +115,34 @@ public sealed class BarBuilder
         Count = 0;
     }
 
+    private Price OutputPrice(decimal value)
+    {
+        byte precision = _pricePrecision;
+        if (_candleSeries.Spec.PriceType == PriceType.Mid)
+        {
+            while (precision < Price.MaxPrecision && decimal.Round(value, precision) != value)
+            {
+                precision++;
+            }
+        }
+
+        return new Price(value, precision);
+    }
+
     public Bar Build(UnixNanos eventTime, UnixNanos createdTime)
     {
         decimal open = _open ?? _close;
         Bar bar = new(
             _candleSeries,
-            new Price(open, _pricePrecision),
-            new Price(_high, _pricePrecision),
-            new Price(_low, _pricePrecision),
-            new Price(_close, _pricePrecision),
+            OutputPrice(open),
+            OutputPrice(_high),
+            OutputPrice(_low),
+            OutputPrice(_close),
             new Quantity(_volume, _sizePrecision),
             eventTime,
             createdTime);
         _lastClose = _close;
+        HasLastClose = true;
         Reset();
         return bar;
     }
@@ -152,6 +189,9 @@ public abstract class BarAggregator
 
     protected BarBuilder Builder { get; }
 
+    internal void HandleMark(MarkPriceUpdate update) =>
+        ApplyUpdate(update.Value, Quantity.Zero(Instrument.SizePrecision), update.EventTime);
+
     public void HandleQuoteTick(QuoteTick tick)
     {
         Price price = tick.ExtractPrice(CandleSeries.Spec.PriceType);
@@ -165,13 +205,59 @@ public abstract class BarAggregator
     /// </summary>
     public virtual void HandleTradeTick(TradeTick tick) => ApplyUpdate(tick.Price, tick.Size, tick.EventTime);
 
-    public virtual void HandleBar(Bar bar)
+    public virtual void HandleBar(Bar bar) => HandleBarCore(bar);
+
+    internal virtual void HandleBarCore(Bar bar)
     {
         Builder.UpdateBar(bar);
         AfterUpdate(bar.EventTime);
     }
 
     protected abstract void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime);
+
+    internal void RequireRule(SamplingMethod method)
+    {
+        if (CandleSeries.Spec.Aggregation != method || CandleSeries.Spec.Step <= 0)
+        {
+            throw new ArgumentException($"Expected a positive {method} sampling rule.", nameof(CandleSeries));
+        }
+    }
+
+    internal void Split(Price price, decimal size, UnixNanos time, Bar? source, decimal unit, ref decimal progress)
+    {
+        // Keep split portions as decimals until the complete bar is rounded by the builder.
+        decimal remaining = size * unit;
+        if (unit == 0m)
+        {
+            AddPortion(size);
+            return;
+        }
+
+        while (remaining > 0m)
+        {
+            decimal take = Math.Min(CandleSeries.Spec.Step - progress, remaining);
+            AddPortion(take / unit);
+            progress += take;
+            remaining -= take;
+            if (progress >= CandleSeries.Spec.Step)
+            {
+                progress = 0m;
+                Emit(time);
+            }
+        }
+
+        void AddPortion(decimal portion)
+        {
+            if (source is { } bar)
+            {
+                Builder.UpdateBar(bar, portion);
+            }
+            else
+            {
+                Builder.Update(price, portion, time);
+            }
+        }
+    }
 
     protected virtual void AfterUpdate(UnixNanos eventTime)
     {
@@ -198,11 +284,23 @@ public sealed class TickBarAggregator : BarAggregator
     public TickBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        RequireRule(SamplingMethod.Tick);
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
     {
         Builder.Update(price, size, eventTime);
+        EmitIfComplete(eventTime);
+    }
+
+    internal override void HandleBarCore(Bar bar)
+    {
+        Builder.UpdateBar(bar);
+        EmitIfComplete(bar.EventTime);
+    }
+
+    private void EmitIfComplete(UnixNanos eventTime)
+    {
         if (Builder.Count >= CandleSeries.Spec.Step)
         {
             Emit(eventTime);
@@ -217,26 +315,14 @@ public sealed class VolumeBarAggregator : BarAggregator
     public VolumeBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        RequireRule(SamplingMethod.Volume);
     }
 
-    protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
-    {
-        decimal remaining = size.Value;
-        decimal step = CandleSeries.Spec.Step;
-        while (remaining > 0m)
-        {
-            decimal room = step - _cumulative;
-            decimal take = Math.Min(room, remaining);
-            Builder.Update(price, new Quantity(take, size.Precision), eventTime);
-            _cumulative += take;
-            remaining -= take;
-            if (_cumulative >= step)
-            {
-                Emit(eventTime);
-                _cumulative = 0m;
-            }
-        }
-    }
+    protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
+        Split(price, size.Value, eventTime, null, 1m, ref _cumulative);
+
+    internal override void HandleBarCore(Bar bar) =>
+        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, 1m, ref _cumulative);
 }
 
 public sealed class ValueBarAggregator : BarAggregator
@@ -246,27 +332,14 @@ public sealed class ValueBarAggregator : BarAggregator
     public ValueBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
+        RequireRule(SamplingMethod.Value);
     }
 
-    protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
-    {
-        decimal remainingValue = size.Value * price.Value;
-        decimal step = CandleSeries.Spec.Step;
-        while (remainingValue > 0m)
-        {
-            decimal room = step - _cumulative;
-            decimal takeValue = Math.Min(room, remainingValue);
-            decimal takeSize = price.Value == 0m ? 0m : takeValue / price.Value;
-            Builder.Update(price, new Quantity(takeSize, size.Precision), eventTime);
-            _cumulative += takeValue;
-            remainingValue -= takeValue;
-            if (_cumulative >= step)
-            {
-                Emit(eventTime);
-                _cumulative = 0m;
-            }
-        }
-    }
+    protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
+        Split(price, size.Value, eventTime, null, Math.Abs(price.Value), ref _cumulative);
+
+    internal override void HandleBarCore(Bar bar) =>
+        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, Math.Abs(bar.Close.Value), ref _cumulative);
 }
 
 /// <summary>
@@ -280,6 +353,8 @@ public sealed class TimeBarAggregator : BarAggregator
     private readonly bool _timestampOnClose;
     private UnixNanos _nextClose;
     private bool _started;
+    private long? _sourceInterval;
+    private TimeEvent? _awaitingClose;
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -293,7 +368,7 @@ public sealed class TimeBarAggregator : BarAggregator
     public TimeBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock, bool buildWithNoUpdates = false, bool timestampOnClose = true)
         : base(instrument, candleSeries, handler, clock)
     {
-        if (!candleSeries.Spec.IsTimeAggregated)
+        if (!candleSeries.Spec.IsTimeAggregated || candleSeries.Spec.Step <= 0)
         {
             throw new ArgumentException("TimeBarAggregator requires a time-based specification.", nameof(candleSeries));
         }
@@ -314,7 +389,9 @@ public sealed class TimeBarAggregator : BarAggregator
         _started = true;
         UnixNanos now = Clock.Timestamp;
         _watchingFrom = now;
-        _nextClose = now.FloorTo(_intervalNanos).AddNanos(_intervalNanos);
+        // The Unix epoch is Thursday. Anchor weeks to the Monday of the same UTC week.
+        long shift = CandleSeries.Spec.Aggregation == SamplingMethod.Week ? 3L * UnixNanos.NanosPerDay : 0L;
+        _nextClose = now.AddNanos(shift).FloorTo(_intervalNanos).AddNanos(_intervalNanos - shift);
         Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, OnTimer);
     }
 
@@ -324,6 +401,9 @@ public sealed class TimeBarAggregator : BarAggregator
         {
             Clock.CancelTimer(_timerName);
             _started = false;
+            _sourceInterval = null;
+            _awaitingClose = null;
+            Builder.DiscardWindow(retainClose: false);
         }
     }
 
@@ -334,7 +414,13 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
-        Builder.Update(price, size, eventTime);
+        // A target window consumes one source only. Zero denotes the underlying tick feed.
+        DiscardExpiredWindow(eventTime);
+        _sourceInterval ??= 0;
+        if (_sourceInterval == 0)
+        {
+            Builder.Update(price, size, eventTime);
+        }
     }
 
     public override void HandleBar(Bar bar)
@@ -344,39 +430,85 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
-        base.HandleBar(bar);
+        DiscardExpiredWindow(bar.EventTime);
+        if (_awaitingClose is { } pending)
+        {
+            if (pending.EventTime == bar.EventTime && _sourceInterval == bar.CandleSeries.Spec.IntervalNanos)
+            {
+                base.HandleBar(bar);
+                _awaitingClose = null;
+                Finish(pending.EventTime, bar.CreatedTime > pending.CreatedTime ? bar.CreatedTime : pending.CreatedTime);
+            }
+
+            return;
+        }
+
+        if (bar.EventTime <= _nextClose.AddNanos(-_intervalNanos))
+        {
+            return;
+        }
+
+        _sourceInterval ??= bar.CandleSeries.Spec.IntervalNanos;
+        if (_sourceInterval == bar.CandleSeries.Spec.IntervalNanos)
+        {
+            base.HandleBar(bar);
+        }
+    }
+
+    private void DiscardExpiredWindow(UnixNanos time)
+    {
+        if (_awaitingClose is { } pending && time > pending.EventTime)
+        {
+            Incomplete++;
+            Builder.DiscardWindow(retainClose: true);
+            _awaitingClose = null;
+            _sourceInterval = null;
+        }
     }
 
     private void OnTimer(TimeEvent e)
     {
-        UnixNanos closeTime = e.EventTime;
-        UnixNanos eventTime = _timestampOnClose ? closeTime : closeTime.AddNanos(-_intervalNanos);
-
-        // The window this bar would claim to cover. A bar is a contract - open, high, low, close and volume over
-        // exactly that span - so one built from part of it is not a smaller bar, it is a wrong one, and nothing
-        // downstream can tell. An indicator warms on it and a strategy's first decision is made on it.
-        if (closeTime.AddNanos(-_intervalNanos).Value < _watchingFrom.Value)
+        if (!_started)
         {
-            Incomplete++;
-            Builder.Reset();
-            _nextClose = closeTime.AddNanos(_intervalNanos);
             return;
         }
 
-        if (Builder.IsInitialized)
+        DiscardExpiredWindow(e.EventTime);
+        // The last representable close is still due even if another window cannot fit.
+        if (e.EventTime.Value <= long.MaxValue - _intervalNanos)
         {
-            Bar bar = Builder.Build(eventTime, Clock.Timestamp);
-            Handler(bar);
+            _nextClose = e.EventTime.AddNanos(_intervalNanos);
         }
-        else if (_buildWithNoUpdates && Builder.Count == 0)
+        // A provider names the final child by this exact close. The timer may run just before it arrives.
+        if (_sourceInterval is > 0 && Builder.IsInitialized &&
+            Builder.TsLast == e.EventTime.AddNanos(-_sourceInterval.Value))
         {
-            Bar bar = Builder.BuildFromLastClose(eventTime, Clock.Timestamp);
-            if (!bar.Close.IsZero)
-            {
-                Handler(bar);
-            }
+            _awaitingClose = e;
+            return;
         }
 
-        _nextClose = closeTime.AddNanos(_intervalNanos);
+        Finish(e.EventTime, e.CreatedTime);
+    }
+
+    private void Finish(UnixNanos closeTime, UnixNanos createdTime)
+    {
+        _sourceInterval = null;
+        UnixNanos openTime = closeTime.AddNanos(-_intervalNanos);
+        if (openTime < _watchingFrom)
+        {
+            Incomplete++;
+            Builder.DiscardWindow(retainClose: true);
+            return;
+        }
+
+        UnixNanos eventTime = _timestampOnClose ? closeTime : openTime;
+        if (Builder.IsInitialized)
+        {
+            Handler(Builder.Build(eventTime, createdTime));
+        }
+        else if (_buildWithNoUpdates && Builder.HasLastClose)
+        {
+            Handler(Builder.BuildFromLastClose(eventTime, createdTime));
+        }
     }
 }

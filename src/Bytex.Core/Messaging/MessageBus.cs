@@ -96,7 +96,17 @@ public sealed class MessageBus : IMessageBus
     {
         if (_subscriptions.TryGetValue(topicPattern, out List<Subscription>? list))
         {
-            list.RemoveAll(s => s.Handler.Equals(handler));
+            // A publish may still be iterating a previously resolved array. A new
+            // subscription, even to the same delegate, gets its own lifetime.
+            foreach (Subscription item in list)
+            {
+                if (item.Handler.Equals(handler))
+                {
+                    item.Active = false;
+                }
+            }
+
+            list.RemoveAll(static item => !item.Active);
             if (list.Count == 0)
             {
                 _subscriptions.Remove(topicPattern);
@@ -118,6 +128,11 @@ public sealed class MessageBus : IMessageBus
         for (int i = 0; i < handlers.Length; i++)
         {
             Subscription subscription = handlers[i];
+            if (!subscription.Active)
+            {
+                continue;
+            }
+
             try
             {
                 subscription.Handler(message);
@@ -138,6 +153,14 @@ public sealed class MessageBus : IMessageBus
     }
 
     public void Deregister(string endpoint) => _endpoints.Remove(endpoint);
+
+    internal void DeregisterIfCurrent(string endpoint, Action<object> handler)
+    {
+        if (_endpoints.TryGetValue(endpoint, out var current) && ReferenceEquals(handler, current))
+        {
+            Deregister(endpoint);
+        }
+    }
 
     public bool IsRegistered(string endpoint) => _endpoints.ContainsKey(endpoint);
 
@@ -166,7 +189,11 @@ public sealed class MessageBus : IMessageBus
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(callback);
-        _pending[request.Id] = callback;
+        if (IsRegistered(endpoint) && !_pending.TryAdd(request.Id, callback))
+        {
+            throw new InvalidOperationException($"Request {request.Id} is already pending.");
+        }
+
         Send(endpoint, request);
     }
 
@@ -239,6 +266,8 @@ public sealed class MessageBus : IMessageBus
             Matcher = matcher;
             Sequence = Interlocked.Increment(ref _counter);
         }
+
+        public bool Active { get; set; } = true;
 
         public string Pattern { get; }
 

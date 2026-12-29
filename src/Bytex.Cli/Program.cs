@@ -26,6 +26,7 @@ using Bytex.Documents;
 using Bytex.Indicators;
 using Bytex.Live;
 using Bytex.Live.Control;
+using Bytex.Live.Network;
 using Bytex.Live.Sandbox;
 using Microsoft.Extensions.Logging;
 
@@ -35,6 +36,22 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        // Machine consumers of either redirected stream read UTF-8, including paths and diagnostics on Windows.
+        if (Console.IsOutputRedirected)
+        {
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+        }
+        if (Console.IsErrorRedirected)
+        {
+            Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
+        }
+
+        if (args is ["vault", ..])
+        {
+            return await VaultHistoricalCommand.RunAsync(args).ConfigureAwait(false);
+        }
+
+
         // Every option that names a catalog accepts s3://bucket/prefix from here on, because this says so once.
         Persistence.S3.S3Location.Register();
 
@@ -59,17 +76,34 @@ internal static class Program
 
     // ----- backtest -----
 
+    private static (string Run, IReadOnlyList<string> Strategies) Faults(BacktestBatchRun run) =>
+        (run.RunId, run.Result?.FaultedStrategies ?? run.FaultedStrategies);
+
+    internal static bool ReportFaults(IEnumerable<(string Run, IReadOnlyList<string> Strategies)> runs, TextWriter errors)
+    {
+        var faults = runs.SelectMany(r => r.Strategies.Select(s => $"{r.Run}/{s}")).Distinct(StringComparer.Ordinal).ToList();
+        if (faults.Count == 0) { return false; }
+        errors.WriteLine($"Strategies that faulted and did not trade: {string.Join(", ", faults)}");
+        return true;
+    }
+
+    internal static decimal? ReportedFigure(BacktestSearchObjective objective, decimal? fitness) =>
+        objective.Minimize ? -fitness : fitness;
+
     private static Command BuildBacktestCommand(Option<string> logLevel, Option<string?> plugins)
     {
         Option<string> config = new("--config", "-c") { Description = "Path to a backtest run configuration (JSON)", Required = true };
         Option<string?> output = new("--output", "-o") { Description = "Directory for reports (overrides the configuration)" };
+        Option<bool> diagnostics = new("--document-diagnostics") { Description = "Write document diagnostics or the index of a parameter batch alongside its reports" };
         Command command = new("backtest", "Run one or more backtests, or a batch of them, from a configuration file");
         command.Options.Add(config);
         command.Options.Add(output);
+        command.Options.Add(diagnostics);
         command.SetAction(async (parseResult, ct) =>
         {
             using ILoggerFactory loggerFactory = CreateLogging(parseResult.GetValue(logLevel)!);
             PluginRegistry registry = CreateRegistry(parseResult.GetValue(plugins));
+            bool capture = parseResult.GetValue(diagnostics);
             string path = parseResult.GetValue(config)!;
             string json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
             string? outputDir = parseResult.GetValue(output);
@@ -80,6 +114,7 @@ internal static class Program
             // batch does.
             if (ParseSearch(json, path) is { } search)
             {
+                if (capture) { throw new InvalidOperationException("--document-diagnostics requires a single document backtest."); }
                 if (outputDir is not null)
                 {
                     search = search with { Run = search.Run with { OutputDirectory = outputDir } };
@@ -90,13 +125,14 @@ internal static class Program
                 Console.WriteLine(searched.Summary());
                 Console.WriteLine();
 
+                if (ReportFaults(searched.Candidates.Select(c => c.Run).Select(Faults), Console.Error)) { return 1; }
                 if (searched.Best is not { } best)
                 {
                     Console.Error.WriteLine($"None of the {searched.Candidates.Count} candidate(s) of the search produced a result.");
                     return 1;
                 }
 
-                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {best.Fitness}) in {best.Run.RunId}");
+                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {ReportedFigure(search.Objective, best.Fitness)}) in {best.Run.RunId}");
                 return 0;
             }
 
@@ -110,6 +146,20 @@ internal static class Program
                 }
 
                 BacktestBatch done = await node.RunBatchAsync(batch, ct).ConfigureAwait(false);
+                int completed = done.Completed;
+                if (capture)
+                {
+                    string directory = batch.Run.OutputDirectory ?? throw new InvalidOperationException("An output directory is required.");
+                    var rows = done.Runs.Select(r => new
+                    {
+                        r.RunId,
+                        instrument = r.Instrument?.Value,
+                        r.Parameters,
+                        failure = DocumentDiagnostics.MemberFailure(r.Failure, r.Result?.FaultedStrategies),
+                    }).ToArray();
+                    completed = rows.Count(row => row.failure is null);
+                    await File.WriteAllTextAsync(Path.Combine(directory, "members.json"), JsonSerializer.Serialize(rows, JsonSerializerOptions.Web), ct).ConfigureAwait(false);
+                }
                 Console.WriteLine();
                 foreach (Currency currency in done.Runs.Where(r => r.Result is not null).SelectMany(r => r.Result!.Currencies.Select(c => c.Currency)).Distinct().OrderBy(c => c.Code, StringComparer.Ordinal))
                 {
@@ -117,7 +167,8 @@ internal static class Program
                     Console.WriteLine();
                 }
 
-                if (done.Completed == 0)
+                if (ReportFaults(done.Runs.Select(Faults), Console.Error)) { return 1; }
+                if (completed == 0)
                 {
                     Console.Error.WriteLine($"None of the {done.Runs.Count} run(s) of the batch produced a result.");
                     return 1;
@@ -132,6 +183,8 @@ internal static class Program
                 runs = runs.Select(r => r with { OutputDirectory = outputDir }).ToList();
             }
 
+            DocumentDiagnostics? snapshot = capture ? DocumentDiagnostics.Attach(registry, runs) : null;
+            if (snapshot is not null) { node.BeforeReport = snapshot.CaptureNotionals; }
             IReadOnlyList<BacktestResult> results = await node.RunAsync(runs, ct).ConfigureAwait(false);
             foreach (BacktestResult result in results)
             {
@@ -141,13 +194,9 @@ internal static class Program
 
             // A strategy that refused to run is a failed run, however tidy its numbers look: exiting 0 with no orders
             // reads exactly like a strategy whose conditions never came true.
-            List<string> faulted = results.SelectMany(r => r.FaultedStrategies.Select(s => $"{r.RunId}/{s}")).ToList();
-            if (faulted.Count > 0)
-            {
-                Console.Error.WriteLine($"Strategies that faulted and did not trade: {string.Join(", ", faulted)}");
-                return 1;
-            }
+            if (ReportFaults(results.Select(r => (r.RunId, r.FaultedStrategies)), Console.Error)) { return 1; }
 
+            snapshot?.Write(results[0].RunId, ct);
             return 0;
         });
         return command;
@@ -157,18 +206,23 @@ internal static class Program
     /// The configuration as a search, or null when it is not one. A search is an object that names both the run to
     /// vary and the space to vary it in; without a space it is a batch or a run, as it always was.
     /// </summary>
-    private static BacktestSearchConfig? ParseSearch(string json, string path)
+    internal static BacktestSearchConfig? ParseSearch(string json, string path)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Object
-            || !doc.RootElement.TryGetProperty("run", out _)
-            || !doc.RootElement.TryGetProperty("space", out _))
+            || !HasProperty(doc.RootElement, "run")
+            || !HasProperty(doc.RootElement, "space"))
         {
             return null;
         }
 
         BacktestSearchConfig search = ReadConfig<BacktestSearchConfig>(json, path)
             ?? throw new InvalidOperationException("The search configuration could not be read.");
+
+        if (search.Run is null || search.Space is null)
+        {
+            throw new InvalidOperationException($"{path} requires a non-null run and search space.");
+        }
 
         // A file cannot carry a function, so a search described in one has to say which figure it is looking for.
         // Saying nothing would leave the engine to decide what better means, which is not its judgement to make.
@@ -182,17 +236,20 @@ internal static class Program
     /// The configuration as a batch, or null when it is not one. A batch is an object that names the run to vary -
     /// anything else is read as a run, or an array of runs, exactly as before.
     /// </summary>
-    private static BacktestBatchConfig? ParseBatch(string json, string path)
+    internal static BacktestBatchConfig? ParseBatch(string json, string path)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("run", out _))
+        if (doc.RootElement.ValueKind != JsonValueKind.Object || !HasProperty(doc.RootElement, "run"))
         {
             return null;
         }
 
-        return ReadConfig<BacktestBatchConfig>(json, path)
-            ?? throw new InvalidOperationException("The batch configuration could not be read.");
+        BacktestBatchConfig? batch = ReadConfig<BacktestBatchConfig>(json, path);
+        return batch?.Run is null ? throw new InvalidOperationException($"{path} requires a non-null batch run.") : batch;
     }
+
+    private static bool HasProperty(JsonElement obj, string name) =>
+        obj.EnumerateObject().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// A configuration file, read strictly: a member this engine does not know is refused by name rather than skipped.
@@ -268,18 +325,42 @@ internal static class Program
         command.Options.Add(maxOrdersPer);
         command.SetAction(async (parseResult, ct) =>
         {
-            using ILoggerFactory loggerFactory = CreateLogging(parseResult.GetValue(logLevel)!);
+            using ILoggerFactory loggerFactory = new RunLogging(CreateLogging(parseResult.GetValue(logLevel)!));
             if (parseResult.GetValue(envFile) is { } envPath)
             {
                 int loaded = EnvFile.Load(envPath);
                 loggerFactory.CreateLogger("bytex").LogInformation("Loaded {Count} variables from {Path}", loaded, envPath);
             }
 
-            PluginRegistry registry = CreateRegistry(parseResult.GetValue(plugins));
-            string json = await File.ReadAllTextAsync(parseResult.GetValue(config)!, ct).ConfigureAwait(false);
+            string configPath = parseResult.GetValue(config)!;
+            string json = await File.ReadAllTextAsync(configPath, ct).ConfigureAwait(false);
             // Strict: a member this engine does not know is a setting somebody believed they had made, and a node that
             // skips it starts anyway and does the opposite of what was asked. See BytexJson.Strict.
-            TradingNodeConfig nodeConfig = ReadConfig<TradingNodeConfig>(json, parseResult.GetValue(config)!) ?? throw new InvalidOperationException("Invalid node configuration.");
+            TradingNodeConfig? nodeConfig;
+            try
+            {
+                nodeConfig = ReadConfig<TradingNodeConfig>(json, configPath);
+            }
+            catch (InvalidOperationException e) when (e.InnerException is JsonException { Path: { } path } &&
+                (path.Equals("$.tradingRuntime.environment", StringComparison.OrdinalIgnoreCase) ||
+                 path.Equals("$.tradingRuntime", StringComparison.OrdinalIgnoreCase)))
+            {
+                return RefuseEnvironment();
+            }
+
+            // An omitted section retains TradingNodeConfig's default. A partial runtime can resolve to Backtest.
+            if (nodeConfig?.TradingRuntime?.Environment is not (Core.Model.TradingEnvironment.Sandbox or Core.Model.TradingEnvironment.Live))
+            {
+                return RefuseEnvironment();
+            }
+
+            int RefuseEnvironment()
+            {
+                Console.Error.WriteLine($"{configPath}: set tradingRuntime.environment to sandbox or live for a trading node.");
+                return 2;
+            }
+
+            PluginRegistry registry = CreateRegistry(parseResult.GetValue(plugins));
 
             // Adding a strategy to a running node (R5.10, control protocol 6) needs the node to know what a path means,
             // and the engine deliberately leaves that to the host: a path, not a strategy, is what crosses a control
@@ -402,47 +483,93 @@ internal static class Program
                 cts.CancelAfter(limit);
             }
 
-            await using TradingNode node = new(nodeConfig, registry, loggerFactory);
-            NodeControlServer? controlServer = null;
-            if (parseResult.GetValue(control) is { } controlName)
-            {
-                controlServer = new NodeControlServer(controlName, node, parseResult.GetValue(controlHeartbeat), loggerFactory);
-                controlServer.StopRequested += (cancelOrders, closePositions) =>
-                {
-                    if (cancelOrders || closePositions)
-                    {
-                        node.Loop.Post(() =>
-                        {
-                            foreach (Bytex.Core.Trading.Strategy strategy in node.TradingRuntime.ModuleHost.Strategies)
-                            {
-                                ShutdownHelper.Flatten(strategy, node.TradingRuntime, cancelOrders, closePositions);
-                            }
-                        });
-                    }
-
-                    cts.Cancel();
-                };
-                controlServer.Start();
-            }
-
             try
             {
-                await node.RunAsync(cts.Token).ConfigureAwait(false);
-            }
-            finally
-            {
-                if (controlServer is not null)
+                await using TradingNode node = new(nodeConfig, registry, loggerFactory);
+                NodeControlServer? controlServer = null;
+                if (parseResult.GetValue(control) is { } controlName)
                 {
-                    await controlServer.DisposeAsync().ConfigureAwait(false);
-                }
-            }
+                    controlServer = new NodeControlServer(controlName, node, parseResult.GetValue(controlHeartbeat), loggerFactory);
+                    controlServer.StopRequested += (cancelOrders, closePositions) =>
+                    {
+                        if (cancelOrders || closePositions)
+                        {
+                            node.Loop.Post(() =>
+                            {
+                                foreach (Bytex.Core.Trading.Strategy strategy in node.TradingRuntime.ModuleHost.Strategies)
+                                {
+                                    ShutdownHelper.Flatten(strategy, node.TradingRuntime, cancelOrders, closePositions);
+                                }
+                            });
+                        }
 
-            return 0;
+                        cts.Cancel();
+                    };
+                    controlServer.Start();
+                }
+
+                try
+                {
+                    await node.RunAsync(cts.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (controlServer is not null)
+                    {
+                        await controlServer.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+
+                return 0;
+            }
+            catch (Exception e) when (VenueFailure(e) is { } reason)
+            {
+                string factories = string.Join(", ", nodeConfig.DataClients.Concat(nodeConfig.ExecutionClients)
+                    .Select(c => c.Factory).Distinct(StringComparer.Ordinal));
+                Console.Error.WriteLine($"Run failed ({factories}): {reason}");
+                return 1;
+            }
         });
         return command;
     }
 
     // ----- catalog -----
+
+    internal static CandleSeries ImportSeries(string? name, MarketKey instrument)
+    {
+        CandleSeries series = CandleSeries.Parse(name ?? throw new InvalidOperationException("--candle-series is required for bars."));
+        return series.MarketKey == instrument ? series : throw new InvalidOperationException(
+            $"--candle-series is for {series.MarketKey}, which does not match --instrument {instrument}.");
+    }
+
+    internal static (BinanceAccountType Binance, OkxInstrumentType Okx) Markets(string venue, string? name, bool futures)
+    {
+        BinanceAccountType binance = futures ? BinanceAccountType.UsdMFutures : BinanceAccountType.Spot;
+        OkxInstrumentType okx = futures ? OkxInstrumentType.Swap : OkxInstrumentType.Spot;
+        if (name is null) { return (binance, okx); }
+
+        switch (venue)
+        {
+            case "BINANCE":
+                if (!Enum.GetNames<BinanceAccountType>().Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException("--instrument-type for BINANCE must be Spot, UsdMFutures or CoinMFutures.");
+                }
+                binance = Enum.Parse<BinanceAccountType>(name, true);
+                break;
+            case "OKX":
+                if (!Enum.GetNames<OkxInstrumentType>().Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException("--instrument-type for OKX must be Spot, Swap or Futures.");
+                }
+                okx = Enum.Parse<OkxInstrumentType>(name, true);
+                break;
+            case "BYBIT" or "KUCOIN":
+                throw new ArgumentException($"{venue} does not accept --instrument-type. Use --futures for derivatives.");
+        }
+
+        return (binance, okx);
+    }
 
     private static Command BuildCatalogCommand(Option<string> logLevel)
     {
@@ -621,7 +748,13 @@ internal static class Program
             {
                 case "bars":
                     {
-                        CandleSeries bt = CandleSeries.Parse(parseResult.GetValue(candleSeries) ?? throw new InvalidOperationException("--candle-series is required for bars."));
+                        CandleSeries bt;
+                        try { bt = ImportSeries(parseResult.GetValue(candleSeries), id); }
+                        catch (InvalidOperationException e)
+                        {
+                            Console.Error.WriteLine(e.Message);
+                            return 1;
+                        }
                         IReadOnlyList<Bar> bars = CsvLoader.LoadBars(input, instrument, bt, columns);
                         await cat.WriteBarsAsync(bars, ct).ConfigureAwait(false);
                         Console.WriteLine($"Imported {bars.Count} bars for {bt}");
@@ -683,78 +816,81 @@ internal static class Program
         fetchInstruments.Options.Add(fetchBaseUrl);
         fetchInstruments.SetAction(async (parseResult, ct) =>
         {
+            bool useFutures = parseResult.GetValue(futures);
+            string venueName = parseResult.GetValue(venue)!.ToUpperInvariant();
+            (BinanceAccountType Binance, OkxInstrumentType Okx) markets;
+            try
+            {
+                markets = Markets(venueName, parseResult.GetValue(instrumentType), useFutures);
+            }
+            catch (ArgumentException e)
+            {
+                Console.Error.WriteLine(e.Message);
+                return 1;
+            }
+
             using ILoggerFactory loggerFactory = CreateLogging(parseResult.GetValue(logLevel)!);
             MarketArchive cat = new(parseResult.GetValue(path)!);
             Dictionary<string, string>? filters = parseResult.GetValue(quote) is { } q ? new Dictionary<string, string> { ["quote"] = q } : null;
-            bool useFutures = parseResult.GetValue(futures);
             string? restBase = parseResult.GetValue(fetchBaseUrl);
             IReadOnlyList<Instrument> instruments;
-            switch (parseResult.GetValue(venue)!.ToUpperInvariant())
+            try
             {
-                case "BINANCE":
-                    {
-                        // Binance has three markets rather than two, so --futures cannot select between them on its
-                        // own. Its USD-margined contracts are what --futures means on every other venue here; its
-                        // coin-margined ones are asked for with --instrument-type, which names the venue's own word
-                        // for the market, exactly as OKX's third market is below.
-                        // IsDefined as well as TryParse: this parse accepts any number, so "--instrument-type 99"
-                        // would otherwise become an account type the adapter has no host for and fail somewhere
-                        // further in than the flag that caused it.
-                        BinanceAccountType account = Enum.TryParse(parseResult.GetValue(instrumentType), ignoreCase: true, out BinanceAccountType chosen)
-                            && Enum.IsDefined(chosen)
-                                ? chosen
-                                : useFutures ? BinanceAccountType.UsdMFutures : BinanceAccountType.Spot;
+                switch (venueName)
+                {
+                    case "BINANCE":
+                        {
+                            BinanceAccountType account = markets.Binance;
+                            BinanceDataClientConfig cfg = new() { AccountType = account, BaseUrlHttp = restBase };
+                            using BinanceHttp http = new(cfg, loggerFactory.CreateLogger("binance"));
+                            BinanceInstrumentProvider provider = new(http, cfg.AccountType, null, loggerFactory.CreateLogger("binance"));
+                            await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
+                            instruments = provider.GetAll();
+                            break;
+                        }
 
-                        BinanceDataClientConfig cfg = new() { AccountType = account, BaseUrlHttp = restBase };
-                        using BinanceHttp http = new(cfg, loggerFactory.CreateLogger("binance"));
-                        BinanceInstrumentProvider provider = new(http, cfg.AccountType, null, loggerFactory.CreateLogger("binance"));
-                        await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
-                        instruments = provider.GetAll();
-                        break;
-                    }
+                    case "BYBIT":
+                        {
+                            BybitDataClientConfig cfg = new() { ProductType = useFutures ? BybitProductType.Linear : BybitProductType.Spot, BaseUrlHttp = restBase };
+                            using BybitHttp http = new(cfg, loggerFactory.CreateLogger("bybit"));
+                            BybitInstrumentProvider provider = new(http, cfg.ProductType, null, loggerFactory.CreateLogger("bybit"));
+                            await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
+                            instruments = provider.GetAll();
+                            break;
+                        }
 
-                case "BYBIT":
-                    {
-                        BybitDataClientConfig cfg = new() { ProductType = useFutures ? BybitProductType.Linear : BybitProductType.Spot, BaseUrlHttp = restBase };
-                        using BybitHttp http = new(cfg, loggerFactory.CreateLogger("bybit"));
-                        BybitInstrumentProvider provider = new(http, cfg.ProductType, null, loggerFactory.CreateLogger("bybit"));
-                        await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
-                        instruments = provider.GetAll();
-                        break;
-                    }
+                    case "KUCOIN":
+                        {
+                            KucoinDataClientConfig cfg = new() { ProductType = useFutures ? KucoinProductType.Futures : KucoinProductType.Spot, BaseUrlHttp = restBase };
+                            using KucoinHttp http = new(cfg, loggerFactory.CreateLogger("kucoin"));
+                            InstrumentProviderBase provider = useFutures
+                                ? new KucoinFuturesInstrumentProvider(http, null, loggerFactory.CreateLogger("kucoin"))
+                                : new KucoinInstrumentProvider(http, null, loggerFactory.CreateLogger("kucoin"));
+                            await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
+                            instruments = provider.GetAll();
+                            break;
+                        }
 
-                case "KUCOIN":
-                    {
-                        KucoinDataClientConfig cfg = new() { ProductType = useFutures ? KucoinProductType.Futures : KucoinProductType.Spot, BaseUrlHttp = restBase };
-                        using KucoinHttp http = new(cfg, loggerFactory.CreateLogger("kucoin"));
-                        InstrumentProviderBase provider = useFutures
-                            ? new KucoinFuturesInstrumentProvider(http, null, loggerFactory.CreateLogger("kucoin"))
-                            : new KucoinInstrumentProvider(http, null, loggerFactory.CreateLogger("kucoin"));
-                        await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
-                        instruments = provider.GetAll();
-                        break;
-                    }
+                    case "OKX":
+                        {
+                            OkxInstrumentType type = markets.Okx;
+                            OkxDataClientConfig cfg = new() { InstrumentType = type, BaseUrlHttp = restBase };
+                            using OkxHttp http = new(cfg, loggerFactory.CreateLogger("okx"));
+                            OkxInstrumentProvider provider = new(http, type, null, loggerFactory.CreateLogger("okx"));
+                            await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
+                            instruments = provider.GetAll();
+                            break;
+                        }
 
-                case "OKX":
-                    {
-                        // OKX has three markets rather than two, so --futures cannot select between them on its own.
-                        // Its perpetuals are what --futures means on every other venue here; its dated contracts are
-                        // asked for with --instrument-type, which names the venue's own word for the market.
-                        OkxInstrumentType type = Enum.TryParse(parseResult.GetValue(instrumentType), ignoreCase: true, out OkxInstrumentType named)
-                            ? named
-                            : useFutures ? OkxInstrumentType.Swap : OkxInstrumentType.Spot;
-
-                        OkxDataClientConfig cfg = new() { InstrumentType = type, BaseUrlHttp = restBase };
-                        using OkxHttp http = new(cfg, loggerFactory.CreateLogger("okx"));
-                        OkxInstrumentProvider provider = new(http, type, null, loggerFactory.CreateLogger("okx"));
-                        await provider.LoadAllAsync(ct, filters).ConfigureAwait(false);
-                        instruments = provider.GetAll();
-                        break;
-                    }
-
-                default:
-                    Console.Error.WriteLine("Unknown venue; expected BINANCE, BYBIT, KUCOIN or OKX.");
-                    return 1;
+                    default:
+                        Console.Error.WriteLine("Unknown venue; expected BINANCE, BYBIT, KUCOIN or OKX.");
+                        return 1;
+                }
+            }
+            catch (Exception e) when (VenueFailure(e) is { } reason)
+            {
+                Console.Error.WriteLine($"{venueName} catalog fetch failed: {reason}");
+                return 1;
             }
 
             await cat.WriteInstrumentsAsync(instruments, ct).ConfigureAwait(false);
@@ -762,6 +898,18 @@ internal static class Program
             return 0;
         });
 
+        Option<string> destination = new("--destination") { Required = true, Description = "A fresh local directory for the verified V2 snapshot" };
+        Command snapshot = new("snapshot", "Pin a local archive revision for replay");
+        snapshot.Options.Add(path);
+        snapshot.Options.Add(destination);
+        snapshot.SetAction(async (result, ct) =>
+        {
+            string revision = await ArchiveSnapshot.CreateAsync(result.GetValue(path)!, result.GetValue(destination)!, ct).ConfigureAwait(false);
+            Console.WriteLine($"Snapshot revision {revision}");
+            return 0;
+        });
+        SnapshotCommands.AddTo(catalog, path);
+        catalog.Subcommands.Add(snapshot);
         catalog.Subcommands.Add(list);
         catalog.Subcommands.Add(info);
         catalog.Subcommands.Add(check);
@@ -793,6 +941,51 @@ internal static class Program
     }
 
     // ----- helpers -----
+
+    // Do not echo signed queries or venue response bodies. Unexpected faults keep their diagnostics.
+    private static string? VenueFailure(Exception error)
+    {
+        if (error is VenueHttpException http)
+        {
+            string[] parts = http.Message.Split(' ', 3);
+            string request = parts.Length == 3 && parts[0] is "GET" or "POST" or "PUT" or "DELETE" or "PATCH"
+                && parts[1].StartsWith('/') ? $"{parts[0]} {parts[1].Split('?')[0]}" : "Venue request";
+            string detail = (int)http.StatusCode switch
+            {
+                451 => " (restricted location)",
+                401 or 403 => " (check access and permissions)",
+                _ => string.Empty,
+            };
+            return $"{request} returned {(int)http.StatusCode}{detail}";
+        }
+
+        return error switch
+        {
+            InvalidOperationException when error.Message.StartsWith("Missing credential:", StringComparison.Ordinal)
+                || error.Message == "Binance refused the spot user stream." => error.Message,
+            BybitApiException or KrakenApiException or BitgetApiException or GateApiException or HyperliquidApiException
+                or KucoinApiException or OkxApiException => $"Venue refused the request ({error.GetType().Name}).",
+            _ => null,
+        };
+    }
+
+    // Startup logs a failure while disconnecting, before the CLI can present the same failure on stderr.
+    private sealed class RunLogging(ILoggerFactory inner) : ILoggerFactory
+    {
+        public ILogger CreateLogger(string categoryName) => new RunLogger(inner.CreateLogger(categoryName));
+        public void AddProvider(ILoggerProvider provider) => inner.AddProvider(provider);
+        public void Dispose() => inner.Dispose();
+
+        private sealed class RunLogger(ILogger logger) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => logger.BeginScope(state);
+            public bool IsEnabled(LogLevel logLevel) => logger.IsEnabled(logLevel);
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter) =>
+                logger.Log(logLevel, eventId, state, exception is not null && VenueFailure(exception) is not null ? null : exception, formatter);
+        }
+    }
 
     private static ILoggerFactory CreateLogging(string level)
     {
@@ -885,7 +1078,7 @@ internal static class Program
         }
     }
 
-    private static PluginRegistry CreateRegistry(string? pluginDirectory)
+    internal static PluginRegistry CreateRegistry(string? pluginDirectory)
     {
         PluginRegistry registry = new();
         registry.AddPlugin(new BinancePlugin());
@@ -901,11 +1094,21 @@ internal static class Program
         registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
         registry.AddIndicatorFactory(new BuiltinIndicatorFactory());
 
+        // Plugin builds normally include private copies of engine assemblies.
+        // Match the exact assembly build and type, never just a claimed plugin ID.
+        var builtIns = registry.Plugins.Select(p => p.GetType()).Append(typeof(DocumentsPlugin))
+            .Select(t => (t.Module.ModuleVersionId, t.FullName)).ToHashSet();
         List<IPlugin> loaded = [];
         if (pluginDirectory is not null)
         {
             foreach (IPlugin plugin in PluginLoader.LoadFromDirectory(pluginDirectory))
             {
+                Type type = plugin.GetType();
+                if (builtIns.Contains((type.Module.ModuleVersionId, type.FullName)))
+                {
+                    continue;
+                }
+
                 registry.AddPlugin(plugin);
                 loaded.Add(plugin);
             }

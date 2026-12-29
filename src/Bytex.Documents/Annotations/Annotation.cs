@@ -134,6 +134,12 @@ public static class ScopeResolver
             scopes.Add(AnnotationScope.ForCurrency(b.Code, CurrencyRole.Base));
         }
 
+        scopes.Add(AnnotationScope.ForCurrency(instrument.QuoteCurrency.Code));
+        if (instrument.BaseCurrency is { } currency && currency.Code != instrument.QuoteCurrency.Code)
+        {
+            scopes.Add(AnnotationScope.ForCurrency(currency.Code));
+        }
+
         return scopes;
     }
 }

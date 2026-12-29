@@ -26,6 +26,55 @@ public class CacheMarketDataTests
     private static CandleSeries BtcMinute => CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
 
     [Fact]
+    public void Fallback_selects_the_latest_close_across_intervals()
+    {
+        Cache cache = new();
+        cache.AddBar(MinuteBar(BtcMinute, "10.00", 60));
+        cache.AddBar(MinuteBar(CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"), "12.00", 300));
+        Assert.Equal(12m, cache.Price(TestIds.BtcUsdt, PriceType.Last)?.Value);
+    }
+
+    [Fact]
+    public void Closed_candle_replaces_the_final_revision_of_its_slot()
+    {
+        Cache cache = new();
+        cache.AddBar(MinuteBar(BtcMinute, "10", 60, revision: true));
+        cache.AddBar(MinuteBar(BtcMinute, "11", 60, revision: true));
+        cache.AddBar(MinuteBar(BtcMinute, "12", 60));
+        Assert.Equal(12m, Assert.Single(cache.Bars(BtcMinute)).Close.Value);
+    }
+
+    [Fact]
+    public void Inverted_and_bridge_legs_use_the_opposite_executable_side()
+    {
+        Cache cache = new();
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddInstrument(TestInstruments.EthUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49990", "50000"));
+        cache.AddQuoteTick(Quote(TestIds.EthUsdt, "2499", "2501"));
+        Assert.Equal(1m / 50000m, cache.ExchangeRate(Currencies.USDT, Currencies.BTC, PriceType.Bid));
+        Assert.Equal(1m / 49990m, cache.ExchangeRate(Currencies.USDT, Currencies.BTC, PriceType.Ask));
+        Assert.Equal(2499m / 50000m, cache.ExchangeRate(Currencies.ETH, Currencies.BTC, PriceType.Bid));
+        Assert.Equal(2501m / 49990m, cache.ExchangeRate(Currencies.ETH, Currencies.BTC, PriceType.Ask));
+    }
+
+    [Fact]
+    public void Option_premiums_cannot_price_direct_or_bridge_currencies()
+    {
+        Cache cache = new();
+        var spec = Model.ModelFixtures.BtcUsdtSpec() with { Id = MarketKey.Parse("bx-market:v2/BINANCE/BTC-CALL") };
+        cache.AddInstrument(new OptionContract(spec, "BTC", OptionKind.Call, Price.Parse("50000"), Sec(0), Sec(9999)));
+        cache.AddInstrument(TestInstruments.EthUsdt());
+        cache.AddQuoteTick(Quote(spec.Id, "995", "1005"));
+        cache.AddQuoteTick(Quote(TestIds.EthUsdt, "2499", "2501"));
+        Assert.Null(cache.ExchangeRate(Currencies.BTC, Currencies.USDT));
+        Assert.Null(cache.ExchangeRate(Currencies.ETH, Currencies.BTC));
+        cache.AddInstrument(TestInstruments.BtcUsdt());
+        cache.AddQuoteTick(Quote(TestIds.BtcUsdt, "49999", "50001"));
+        Assert.Equal(50000m, cache.ExchangeRate(Currencies.BTC, Currencies.USDT));
+    }
+
+    [Fact]
     public void Instruments_are_looked_up_by_id_and_listed_by_venue()
     {
         Cache cache = new();

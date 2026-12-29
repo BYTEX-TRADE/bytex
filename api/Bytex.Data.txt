@@ -26,6 +26,8 @@ class Bytex.Data.ArchiveSegment : System.IEquatable<Bytex.Data.ArchiveSegment>
     ToString() -> System.String
     op_Equality(Bytex.Data.ArchiveSegment left, Bytex.Data.ArchiveSegment right) -> System.Boolean
     op_Inequality(Bytex.Data.ArchiveSegment left, Bytex.Data.ArchiveSegment right) -> System.Boolean
+class Bytex.Data.ArchiveSnapshot
+    CreateAsync(System.String source, System.String destination, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.String>
 class Bytex.Data.CatalogEntry : System.IEquatable<Bytex.Data.CatalogEntry>
     .ctor(System.String Kind, System.String Key, System.Int32 FileCount, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> Start, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> End, System.Int64 SizeBytes)
     Deconstruct(System.String& Kind, System.String& Key, System.Int32& FileCount, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos>& Start, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos>& End, System.Int64& SizeBytes) -> System.Void
@@ -130,9 +132,11 @@ class Bytex.Data.MarketArchive
     OrderBookDepthInstruments() -> System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Identifiers.MarketKey>
     QuoteTickInstruments() -> System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Identifiers.MarketKey>
     QuoteTicksAsync(Bytex.Core.Model.Identifiers.MarketKey marketKey, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> start = null, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> end = null, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Data.QuoteTick>>
+    ReadByEventTimeAsync(System.String kind, Bytex.Core.Model.Identifiers.MarketKey marketKey, System.Nullable<Bytex.Core.Model.Data.CandleSeries> series, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> start, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> end, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Data.IData>>
     RecoveryObjects() -> System.Collections.Generic.IReadOnlyList<Bytex.Data.ArchiveRecoveryObject>
     RootPath : System.String { get; }
     Segments(System.String kind, System.String key) -> System.Collections.Generic.IReadOnlyList<Bytex.Data.ArchiveSegment>
+    SnapshotRevision : System.String { get; }
     Store : Bytex.Data.IObjectStore { get; }
     StreamBarsAsync(Bytex.Core.Model.Data.CandleSeries candleSeries, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> start = null, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> end = null, System.Threading.CancellationToken ct = null) -> System.Collections.Generic.IAsyncEnumerable<Bytex.Core.Model.Data.Bar>
     StreamFundingRatesAsync(Bytex.Core.Model.Identifiers.MarketKey marketKey, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> start = null, System.Nullable<Bytex.Core.Model.Primitives.UnixNanos> end = null, System.Threading.CancellationToken ct = null) -> System.Collections.Generic.IAsyncEnumerable<Bytex.Core.Model.Data.FundingRateUpdate>
@@ -242,3 +246,40 @@ struct Bytex.Data.StoredObject : System.IEquatable<Bytex.Data.StoredObject>
     ToString() -> System.String
     op_Equality(Bytex.Data.StoredObject left, Bytex.Data.StoredObject right) -> System.Boolean
     op_Inequality(Bytex.Data.StoredObject left, Bytex.Data.StoredObject right) -> System.Boolean
+class Bytex.Data.VaultArchiveGrant : System.IEquatable<Bytex.Data.VaultArchiveGrant>
+    .ctor(System.String Origin, System.String CertificateSha256, System.String Bearer, System.String Pin, System.String ExpectedRevision, System.String SourceDigest, System.String Generation, System.DateTimeOffset ExpiresAt)
+    Bearer : System.String { get; init; }
+    CertificateSha256 : System.String { get; init; }
+    Deconstruct(System.String& Origin, System.String& CertificateSha256, System.String& Bearer, System.String& Pin, System.String& ExpectedRevision, System.String& SourceDigest, System.String& Generation, System.DateTimeOffset& ExpiresAt) -> System.Void
+    Equals(Bytex.Data.VaultArchiveGrant other) -> System.Boolean
+    Equals(System.Object obj) -> System.Boolean
+    ExpectedRevision : System.String { get; init; }
+    ExpiresAt : System.DateTimeOffset { get; init; }
+    Generation : System.String { get; init; }
+    GetHashCode() -> System.Int32
+    Origin : System.String { get; init; }
+    Pin : System.String { get; init; }
+    SourceDigest : System.String { get; init; }
+    ToString() -> System.String
+    op_Equality(Bytex.Data.VaultArchiveGrant left, Bytex.Data.VaultArchiveGrant right) -> System.Boolean
+    op_Inequality(Bytex.Data.VaultArchiveGrant left, Bytex.Data.VaultArchiveGrant right) -> System.Boolean
+class Bytex.Data.VaultArchiveStore : Bytex.Data.IObjectStore, System.IDisposable
+    Delete(System.String key) -> System.Void
+    Dispose() -> System.Void
+    Exists(System.String key) -> System.Boolean
+    ExpectedRevision : System.String { get; }
+    ExpiresAt : System.DateTimeOffset { get; }
+    Generation : System.String { get; }
+    Lifetime : System.Threading.CancellationToken { get; }
+    List(System.String prefix) -> System.Collections.Generic.IReadOnlyList<Bytex.Data.StoredObject>
+    Location : System.String { get; }
+    Move(System.String fromKey, System.String toKey) -> System.Void
+    OpenAsync(Bytex.Data.VaultArchiveGrant grant, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<Bytex.Data.VaultArchiveStore>
+    OpenReadAsync(System.String key, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task<System.IO.Stream>
+    Pin : System.String { get; }
+    ReadText(System.String key) -> System.String
+    RevalidateAsync(System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task
+    SnapshotReceipt : System.ReadOnlyMemory<System.Byte> { get; }
+    SourceDigest : System.String { get; }
+    WriteAsync(System.String key, System.Func<System.IO.Stream, System.Threading.Tasks.Task> write, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task
+    WriteTextAsync(System.String key, System.String text, System.Threading.CancellationToken ct = null) -> System.Threading.Tasks.Task

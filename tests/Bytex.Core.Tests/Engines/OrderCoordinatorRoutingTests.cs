@@ -354,4 +354,152 @@ public class OrderCoordinatorRoutingTests
         Assert.Equal(ComponentState.Disposed, h.Client.State);
         Assert.Empty(h.Engine.RegisteredClients);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unroutable_lists_deny_every_leg_before_dispatch(bool unknown)
+    {
+        ExecHarness h = new(registerClient: unknown);
+        MarketKey key = unknown ? TestIds.BtcUsdtBybit : TestIds.BtcUsdt;
+        if (unknown)
+        {
+            h.Engine.RegisterVenueRouting(TestIds.Bybit, h.Client);
+        }
+
+        OrderList list = new(new OrderListId("OL"), [TestOrders.Market("A", key, OrderSide.Buy, "1.000"), TestOrders.Market("B", key, OrderSide.Buy, "2.000")]);
+        h.Engine.Execute(new SubmitOrderList(TestIds.ModuleHost, TestIds.Strategy, list, null, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Empty(h.Client.Commands);
+        Assert.All(list.Orders, o => Assert.Equal(OrderStatus.Denied, o.Status));
+    }
+
+    [Fact]
+    public void Mixed_cancel_batch_filters_locals_unknowns_and_pending_orders_and_groups_venues()
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient bybit = new(h.Services, TestIds.Bybit);
+        h.Engine.RegisterClient(bybit);
+        h.Cache.AddInstrument(TestInstruments.BtcUsdtOnBybit());
+        Order first = h.SubmitAndAccept(TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+        Order second = h.SubmitAndAccept(TestOrders.Market("B", TestIds.BtcUsdtBybit, OrderSide.Buy, "1.000"));
+        Order closed = h.FillMarket("C", OrderSide.Buy, "1.000", "50000.00");
+        Order unknown = TestOrders.Market("D", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        Order local = StopMarketOrder.Create(TestOrders.Params("E", TestIds.BtcUsdt, OrderSide.Sell, "1.000") with
+            { EmulationTrigger = TriggerType.LastPrice }, Price.Parse("45000.00"));
+        h.Submit(local);
+
+        CancelOrder Cancel(Order o) => new(o.ModuleHostId, o.StrategyId, o.MarketKey, o.ClientOrderId, o.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp);
+        BatchCancelOrders batch = new(TestIds.ModuleHost, TestIds.Strategy, first.MarketKey,
+            [Cancel(first), Cancel(second), Cancel(closed), Cancel(local), Cancel(unknown), Cancel(first)], null, Guid.NewGuid(), h.Clock.Timestamp);
+        h.Engine.Execute(batch);
+        h.Engine.Execute(batch);
+
+        Assert.Equal(OrderStatus.Canceled, local.Status);
+        Assert.Equal(0, h.Engine.OrdersHeldLocally);
+        Assert.Equal(first.ClientOrderId, Assert.Single(h.Client.Received<CancelOrder>()).ClientOrderId);
+        Assert.Equal(second.ClientOrderId, Assert.Single(bybit.Received<CancelOrder>()).ClientOrderId);
+        Assert.True(h.Cache.IsOrderPendingCancelLocal(second.ClientOrderId));
+    }
+
+    [Fact]
+    public void Venue_lookup_does_not_claim_a_different_venue_or_parse_blank_ids()
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient bybit = new(h.Services, TestIds.Bybit);
+        Order order = h.SubmitAndAccept(TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+        Assert.Null(bybit.Placed("A", null));
+        Assert.Null(bybit.Placed(null, "V-A"));
+        Assert.Same(order, h.Client.Placed("  ", "V-A"));
+        Assert.Null(h.Client.Placed("  ", "  "));
+    }
+
+    private static void TooEarly(ExecHarness h, Order order)
+    {
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+        h.Engine.Execute(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Engine.Process(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, null, order.AccountId, "not arrived", Guid.NewGuid(), h.Clock.Timestamp, h.Clock.Timestamp));
+    }
+
+    [Fact]
+    public void Retry_on_arrival_publishes_and_indexes_acceptance_before_a_synchronous_cancel()
+    {
+        ExecHarness h = new();
+        Order order = TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        TooEarly(h, order);
+        Order? indexed = null;
+        h.Client.OnCancel = _ =>
+        {
+            indexed = h.Cache.OrderForVenueId(new VenueOrderId("V"));
+            h.Engine.Process(TestEvents.Canceled(order));
+        };
+        h.Engine.Process(TestEvents.Accepted(order, "V"));
+
+        Assert.Same(order, indexed);
+        Assert.IsType<OrderAccepted>(order.Events[^2]);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(2, h.Client.Received<CancelOrder>().Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Early_cancel_debt_ends_with_the_order_or_coordinator_reset(bool closed)
+    {
+        ExecHarness h = new();
+        Order order = TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        TooEarly(h, order);
+        if (closed)
+        {
+            h.Engine.Process(TestEvents.Rejected(order, "refused"));
+        }
+        else
+        {
+            h.Engine.Reset();
+        }
+
+        h.Cache.Reset();
+        Order next = TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000");
+        h.Cache.AddOrder(next);
+        h.Engine.Process(TestEvents.Accepted(next, "V"));
+        Assert.Single(h.Client.Received<CancelOrder>());
+    }
+
+    [Fact]
+    public void Deregistering_the_default_releases_its_fallback_route()
+    {
+        ExecHarness h = new();
+        h.Engine.RegisterDefaultClient(h.Client);
+        Assert.Same(h.Client, h.Engine.ClientFor(null, TestIds.BtcUsdtBybit.Venue));
+        h.Engine.DeregisterClient(h.Client);
+        Assert.Null(h.Engine.ClientFor(null, TestIds.BtcUsdtBybit.Venue));
+        h.Engine.RegisterDefaultClient(h.Client);
+        Assert.Same(h.Client, h.Engine.ClientFor(null, TestIds.BtcUsdtBybit.Venue));
+    }
+
+    [Fact]
+    public async Task Cancel_all_includes_submitted_orders_and_obeys_both_scope_and_side()
+    {
+        ExecHarness h = new();
+        var submitted = TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        foreach (var order in new[]
+        {
+            submitted,
+            TestOrders.Limit("O-2", TestIds.BtcUsdt, OrderSide.Sell, "1.000", "51000.00"),
+            TestOrders.Limit("O-3", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "49000.00", TestIds.OtherStrategy),
+        })
+        {
+            h.Cache.AddOrder(order);
+            order.Apply(TestEvents.Submitted(order));
+            h.Cache.UpdateOrder(order);
+        }
+
+        h.Cache.AddOrder(TestOrders.Market("O-4", TestIds.BtcUsdt, OrderSide.Buy, "1.000"));
+        await h.Client.CancelAllOrdersAsync(new CancelAllOrders(TestIds.ModuleHost, submitted.StrategyId, TestIds.BtcUsdt,
+            OrderSide.Buy, h.Client.ClientId, Guid.NewGuid(), TestOrders.T0), CancellationToken.None);
+        var cancel = Assert.IsType<CancelOrder>(Assert.Single(h.Client.Commands));
+        Assert.Equal(submitted.ClientOrderId, cancel.ClientOrderId);
+        Assert.Null(cancel.VenueOrderId);
+    }
 }

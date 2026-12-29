@@ -38,10 +38,27 @@ public sealed record BacktestSearchParameter
             return Choices;
         }
 
+        if (Min is not { } value || Max is not { } max || Step <= 0m || max < value)
+        {
+            throw new InvalidOperationException($"'{Path}' needs an ordered range and a positive step.");
+        }
+
         List<string> values = new();
-        for (decimal value = Min!.Value; value <= Max!.Value; value += Step)
+        while (value <= max)
         {
             values.Add(value.ToString(CultureInfo.InvariantCulture));
+            if (value == max || value > decimal.MaxValue - Step)
+            {
+                break;
+            }
+
+            decimal next = value + Step;
+            if (next == value)
+            {
+                throw new InvalidOperationException($"The step for '{Path}' is too small to advance the range.");
+            }
+
+            value = next;
         }
 
         return values;
@@ -82,8 +99,10 @@ public sealed record BacktestSearchObjective
             ["totalPnl"] = row => row.TotalPnl,
             ["returnPercent"] = row => row.ReturnPercent,
             ["maxDrawdownPercent"] = row => row.MaxDrawdownPercent,
-            ["sharpeRatio"] = row => (decimal)row.SharpeRatio,
-            ["profitFactor"] = row => row.ProfitFactor ?? decimal.MaxValue,
+            ["sharpeRatio"] = row => double.IsNaN(row.SharpeRatio)
+                ? decimal.MinValue
+                : decimal.CreateSaturating(row.SharpeRatio),
+            ["profitFactor"] = row => row.Trades == 0 ? 0m : row.ProfitFactor ?? decimal.MaxValue,
             ["trades"] = row => row.Trades,
         };
 
@@ -99,7 +118,9 @@ public sealed record BacktestSearchObjective
         {
             // A candidate whose own statistic had nothing to say is the WORST candidate rather than a zero one: zero is a
             // real score, and a search reading "no answer" as zero would rank an unmeasurable run above every losing one.
-            figure = row => row.Custom.TryGetValue(Figure, out decimal? value) ? value ?? decimal.MinValue : decimal.MinValue;
+            return row => row.Custom.TryGetValue(Figure, out decimal? value) && value is { } measured
+                ? (Minimize ? -measured : measured)
+                : decimal.MinValue;
         }
         else
         {
@@ -107,6 +128,11 @@ public sealed record BacktestSearchObjective
                 $"'{Figure}' is not a figure a run reports. The ones there are: {string.Join(", ", Figures.Keys.Order(StringComparer.Ordinal))}."
                 + " A figure the runs work out themselves has to be named in Custom as well, so that a typo is refused here"
                 + " rather than scoring every candidate as unmeasurable.");
+        }
+
+        if (Minimize && Figure.Equals("sharpeRatio", StringComparison.OrdinalIgnoreCase))
+        {
+            return row => double.IsNaN(row.SharpeRatio) ? decimal.MinValue : -figure(row);
         }
 
         return Minimize ? row => -figure(row) : figure;
@@ -303,7 +329,7 @@ public static class BacktestSearchPlanner
             throw new InvalidOperationException("A tournament of one picks nobody; two candidates compete at the least.");
         }
 
-        if (search.MutationRate is < 0 or > 1 || search.CrossoverRate is < 0 or > 1)
+        if (!(search.MutationRate is >= 0 and <= 1 && search.CrossoverRate is >= 0 and <= 1))
         {
             throw new InvalidOperationException("A rate is a chance between 0 and 1.");
         }
@@ -396,7 +422,7 @@ public static class BacktestSearchPlanner
         }
 
         List<BacktestParameterSet> next = new(search.Population);
-        foreach (BacktestSearchCandidate elite in usable.Take(Math.Min(search.Elites, usable.Count)))
+        foreach (BacktestSearchCandidate elite in usable.DistinctBy(c => Key(c.Point), StringComparer.Ordinal).Take(search.Elites))
         {
             next.Add(elite.Point);
         }
@@ -471,5 +497,7 @@ public static class BacktestSearchPlanner
 
     /// <summary>What makes two points the same point, for a search that must not pay twice for one answer.</summary>
     internal static string Key(BacktestParameterSet point) =>
-        $"{point.Strategy}|" + string.Join("|", point.Values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key}={v.Value}"));
+        point.Strategy.ToString(CultureInfo.InvariantCulture) + "|" + string.Concat(
+            point.Values.OrderBy(v => v.Key, StringComparer.Ordinal)
+                .Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.Key.Length}:{v.Key}{v.Value.Length}:{v.Value}")));
 }

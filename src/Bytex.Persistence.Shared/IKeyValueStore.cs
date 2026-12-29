@@ -1,7 +1,7 @@
 namespace Bytex.Persistence.Shared;
 
 /// <summary>
-/// The whole of what a backing store has to do: ten operations over keys.
+/// The key operations a backing store provides.
 ///
 /// <para>
 /// <see cref="KeyValueCacheDatabase"/> talks to this rather than to a database, which is what makes a second
@@ -30,12 +30,19 @@ internal interface IKeyValueStore
     /// <summary>Adds a member to a set. Adding one twice leaves one.</summary>
     void SetAdd(string key, string member);
 
+    void SetRemove(string key, string member);
+
     /// <summary>A list in the order it was appended in, which is the order an order's events are replayed in.</summary>
     IReadOnlyList<string> ListRange(string key);
 
     long ListLength(string key);
 
     void ListRightPush(string key, string value);
+
+    string? ListLast(string key);
+
+    // Used only when a replay has removed duplicate persisted events.
+    void ReplaceList(string key, int expectedCount, IReadOnlyList<string> values);
 
     /// <summary>Removes a key of any kind. A key that was never there is not an error.</summary>
     void KeyDelete(string key);

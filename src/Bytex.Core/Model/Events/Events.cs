@@ -60,7 +60,12 @@ public sealed record OrderInitialized(
     UnixNanos EventTime,
     UnixNanos CreatedTime,
     bool Reconciliation = false)
-    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime, Reconciliation);
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime, Reconciliation)
+{
+    /// <summary>The price used to size this order, when supplied by its originator.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? SizingReferencePrice { get; init; }
+}
 
 public sealed record OrderDenied(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
@@ -70,7 +75,13 @@ public sealed record OrderDenied(
 public sealed record OrderEmulated(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
     Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime)
-    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime);
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime)
+{
+    // Null on older events and orders originally routed by venue.
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal ClientId? ExecutionClient { get; init; }
+}
 
 public sealed record OrderReleased(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
@@ -141,6 +152,10 @@ public sealed record OrderFilled(
     bool Reconciliation = false, string? Info = null)
     : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation)
 {
+    /// <summary>The candle close used to estimate this simulated market fill, when applicable.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? FillReferencePrice { get; init; }
+
     public bool IsBuy => OrderSide == OrderSide.Buy;
 
     public bool IsSell => OrderSide == OrderSide.Sell;
@@ -229,4 +244,14 @@ public sealed record AccountState(
     UnixNanos EventTime,
     UnixNanos CreatedTime,
     IReadOnlyDictionary<MarketKey, decimal>? Leverages = null,
-    decimal? DefaultLeverage = null) : Event(EventId, EventTime, CreatedTime);
+    decimal? DefaultLeverage = null) : Event(EventId, EventTime, CreatedTime)
+{
+    /// <summary>A complete holdings snapshot in instrument units. Null means the sender did not report holdings.</summary>
+    public IReadOnlyList<SecurityBalance>? Securities { get; init; }
+}
+
+/// <summary>Shares held and reserved for one market. An unknown reservation leaves free shares unknown.</summary>
+public sealed record SecurityBalance(MarketKey MarketKey, decimal Total, decimal? Locked)
+{
+    public decimal? Free => Locked is { } reserved ? Total - reserved : null;
+}

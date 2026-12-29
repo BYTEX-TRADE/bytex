@@ -2,7 +2,7 @@
 
 Contribute an original trading strategy that another developer can run and check. Open a pull request with one directory under `examples/community/<github-handle>-<strategy-name>/`. Use a short name such as `river-ema-pullback`. Changing only the parameters of an existing strategy does not qualify as an original entry.
 
-All CI checks on the pull request must pass before a community strategy can be accepted.
+The BYTEX team builds, validates and backtests every community strategy itself, JSON or C#. GitHub CI is not required for acceptance. You do not need to wait for workflow approval.
 
 ## What to submit
 

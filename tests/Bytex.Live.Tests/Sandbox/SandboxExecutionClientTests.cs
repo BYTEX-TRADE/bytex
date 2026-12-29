@@ -160,6 +160,119 @@ public sealed class SandboxExecutionClientTests
         public void Dispose() => TradingRuntime.Dispose();
     }
 
+    [Fact]
+    public async Task Resumed_paper_rebuilds_only_fresh_levels_even_when_the_shared_book_is_republished()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(97.29m, 97.30m, 1);
+        h.Book(97.29m, 10, 97.30m, 10, 2);
+        var cutoff = _t0.Add(TimeSpan.FromHours(1));
+        h.Clock.SetTime(cutoff);
+        h.Client.RequireFreshMarket();
+        var market = h.Instrument;
+        void Buy() => h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1)));
+        var data = h.TradingRuntime.MarketDataService;
+        data.OnData(TestInstruments.Quote(market, 97.29m, 97.30m, cutoff));
+        Assert.Equal(MatchingAgainst.Nothing, Assert.Single(h.Client.Matching()).Against);
+        Buy();
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        var ts = cutoff.Add(TimeSpan.FromSeconds(1));
+        h.Clock.SetTime(ts);
+        data.OnData(new OrderBookDelta(market.Id, BookAction.Update,
+            new BookOrder(OrderSide.Buy, market.MakePrice(99.99m), market.MakeQuantity(10), 1), RecordFlags.None, 4, ts, ts));
+        var shared = h.TradingRuntime.Cache.OrderBook(market.Id)!;
+        Assert.Equal(97.30m, shared.BestAskPrice!.Value.Value);
+        h.TradingRuntime.Services.MessageBus.Publish(Topics.BookSnapshots(market.Id), shared);
+        Buy();
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        ts = cutoff.Add(TimeSpan.FromSeconds(2));
+        h.Clock.SetTime(ts);
+        data.OnData(new OrderBookDepth(market.Id, [new BookLevel(market.MakePrice(99.99m), market.MakeQuantity(10))],
+            [new BookLevel(market.MakePrice(100m), market.MakeQuantity(10))], RecordFlags.Snapshot, 5, ts, ts));
+        Buy();
+        Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    [Fact]
+    public async Task Legacy_restore_keeps_balances_without_reusing_a_preexisting_cache_price()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["10000 USDT"], Restore = new SandboxRestoreConfig(),
+        });
+        h.Quote(97.29m, 97.30m, 1);
+        h.Book(97.29m, 10, 97.30m, 10, 2);
+        h.Clock.SetTime(_t0.Add(TimeSpan.FromHours(1)));
+        await h.ConnectAsync();
+        void Buy() => h.Strategy.Submit(h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1)));
+        Buy();
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(10000m, h.Total(Currencies.USDT));
+        h.Quote(99.99m, 100m, 3601);
+        Buy();
+        Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    [Fact]
+    public async Task Computed_time_bars_cannot_reintroduce_pre_pause_prices()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        CandleSeries series = new(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Computed);
+        h.Clock.SetTime(_t0.Add(TimeSpan.FromSeconds(30)));
+        h.Client.RequireFreshMarket();
+
+        void Publish(int minute, decimal volume)
+        {
+            var at = _t0.Add(TimeSpan.FromMinutes(minute));
+            h.Clock.SetTime(at);
+            var price = market.MakePrice(100m);
+            h.TradingRuntime.MarketDataService.OnData(new Bar(series, price, price, price, price, market.MakeQuantity(volume), at, at));
+        }
+
+        Publish(1, 5m); // The only trade may have arrived before the pause.
+        Assert.Equal(MatchingAgainst.Nothing, Assert.Single(h.Client.Matching()).Against);
+        Publish(2, 0m); // The aggregator can carry forward the previous close.
+        Assert.Equal(MatchingAgainst.Nothing, Assert.Single(h.Client.Matching()).Against);
+        h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1m)));
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Publish(3, 5m);
+        Assert.Equal(MatchingAgainst.Bars, Assert.Single(h.Client.Matching()).Against);
+        h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, market.MakeQuantity(1m)));
+        Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    [Fact]
+    public async Task Native_provider_candles_fill_only_on_the_exact_sandbox_venue()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = false,
+        });
+        var other = TestInstruments.BtcUsdt("BINANCE_US");
+        h.TradingRuntime.Cache.AddInstrument(other);
+        await h.ConnectAsync();
+        void Publish(CurrencyPair instrument, decimal value, int minute)
+        {
+            var time = _t0.Add(TimeSpan.FromMinutes(minute));
+            h.Clock.SetTime(time);
+            CandleSeries series = new(instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            var price = instrument.MakePrice(value);
+            h.TradingRuntime.MarketDataService.OnData(new Bar(series, price, price, price, price, instrument.MakeQuantity(2m), time, time));
+        }
+
+        Publish(other, 50m, 1);
+        Assert.Equal(MatchingAgainst.Nothing, Assert.Single(h.Client.Matching()).Against);
+        Publish(h.Instrument, 100m, 2);
+        Publish(other, 49m, 3);
+        h.Strategy.Submit(h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1m)));
+        var fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(h.Instrument.Id, fill.MarketKey);
+        Assert.Equal(100m, fill.LastPx.Value);
+    }
+
     // ----- The book (0.6 Depth) -----
 
     [Fact]
@@ -178,6 +291,40 @@ public sealed class SandboxExecutionClientTests
         OrderFilled fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
         Assert.Equal(30_000.00m, fill.LastPx.Value);
         Assert.Equal(0.5m, fill.LastQty.Value);
+    }
+
+    [Theory]
+    [InlineData(MatchingAgainst.Bars, 101.00, 1.00)]
+    [InlineData(MatchingAgainst.Quotes, 100.50, 0.00)]
+    [InlineData(MatchingAgainst.Book, 100.75, 0.00)]
+    public async Task A_paper_market_buy_on_a_published_candle_uses_the_available_market(
+        string source, decimal expectedPrice, decimal expectedSlippage)
+    {
+        using Harness h = new();
+        CandleSeries series = new(h.Instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        MarketOrder order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(0.5m));
+        h.TradingRuntime.Services.MessageBus.Subscribe(Topics.Bars(series), _ => h.Strategy.Submit(order));
+        await h.ConnectAsync();
+
+        if (source == MatchingAgainst.Quotes)
+        {
+            h.Quote(99.50m, 100.25m, 1);
+            h.Quote(99.50m, 100.50m, 2);
+        }
+        else if (source == MatchingAgainst.Book)
+        {
+            h.Book(99.50m, 2m, 100.75m, 2m, 1);
+        }
+
+        UnixNanos time = _t0.Add(TimeSpan.FromMinutes(1));
+        h.Clock.SetTime(time);
+        h.TradingRuntime.MarketDataService.OnData(new Bar(series,
+            h.Instrument.MakePrice(99m), h.Instrument.MakePrice(102m), h.Instrument.MakePrice(98m),
+            h.Instrument.MakePrice(100m), h.Instrument.MakeQuantity(5m), time, time));
+
+        OrderFilled fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(expectedPrice, fill.LastPx.Value);
+        Assert.Equal(expectedSlippage, order.Slippage);
     }
 
     [Fact]
@@ -424,5 +571,222 @@ public sealed class SandboxExecutionClientTests
         Assert.Equal(new AccountId("BYBIT-SANDBOX"), client.AccountId);
         Assert.Equal(AccountType.Margin, client.AccountType);
         Assert.Equal(OmsType.Hedging, client.OmsType);
+    }
+
+    [Fact]
+    public async Task Repeated_instrument_publication_preserves_a_resting_order_and_its_queue()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(99m, 100m, 1);
+        var order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1), h.Instrument.MakePrice(95m));
+        h.Strategy.Submit(order);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        h.TradingRuntime.MarketDataService.OnInstrument(TestInstruments.BtcUsdt());
+        Assert.Equal(1, h.Client.Exchange.OpenOrderCount);
+        h.Quote(94m, 95m, 2);
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Clearing_and_the_portfolio_use_the_client_leverage_or_the_legacy_default(bool specified)
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["10000 USDT"],
+            DefaultLeverage = 2m, Leverage = specified ? 5m : null,
+        });
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        var order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1m));
+        h.Strategy.Submit(order);
+        var account = Assert.IsType<MarginAccount>(h.TradingRuntime.Cache.Account(h.Client.AccountId));
+        Assert.Equal(specified ? 5m : 2m, account.DefaultLeverage);
+        Assert.Equal(specified ? OrderStatus.Filled : OrderStatus.Denied, order.Status);
+    }
+
+    [Fact]
+    public async Task Funding_is_applied_once_per_published_update_only_while_connected()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["10000 USDT"],
+        });
+        var swap = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP"),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USDT, SettlementCurrency = Currencies.USDT,
+            PricePrecision = 2, PriceIncrement = new Price(.01m, 2), SizePrecision = 3, SizeIncrement = new Quantity(.001m, 3),
+            MakerFee = 0m, TakerFee = 0m,
+        });
+        h.TradingRuntime.Cache.AddInstrument(swap);
+        await h.ConnectAsync();
+        await h.ConnectAsync();
+        h.Client.Exchange.RestorePosition(swap.Id, 1m, 100m);
+        void Publish(int seconds)
+        {
+            var when = _t0.Add(TimeSpan.FromSeconds(seconds));
+            h.Clock.SetTime(when);
+            h.TradingRuntime.MarketDataService.OnData(TestInstruments.Quote(swap, 99m, 101m, when));
+            h.TradingRuntime.MarketDataService.OnData(new FundingRateUpdate(swap.Id, .01m, null, when, when));
+        }
+        Publish(1);
+        Assert.Single(h.Client.Exchange.FundingPayments);
+        const decimal afterFunding = 10000m - (99m * .01m); // The venue values a quote at the bid.
+        Assert.Equal(afterFunding, h.Total(Currencies.USDT));
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        Publish(2);
+        Assert.Single(h.Client.Exchange.FundingPayments);
+        Assert.Equal(afterFunding, h.Total(Currencies.USDT));
+    }
+
+    [Fact]
+    public async Task A_failed_restore_is_unpublished_and_retry_recovers_the_whole_venue_once()
+    {
+        var btc = TestInstruments.BtcUsdt();
+        var eth = TestInstruments.Spot("BINANCE", "ETHUSDT");
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["100000 USDT"],
+            Restore = new SandboxRestoreConfig
+            {
+                Positions = [new() { MarketKey = btc.Id.Value, Side = PositionSide.Long, Quantity = .3m, AvgPx = 99m }],
+                Orders = [new() { MarketKey = eth.Id.Value, ClientOrderId = "O-ETH", Side = OrderSide.Buy,
+                    Type = OrderType.Limit, Price = 23m, Quantity = .5m }],
+            },
+        });
+        var topics = h.TradingRuntime.MessageBus.Topics.Order().ToArray();
+        await Assert.ThrowsAsync<InvalidOperationException>(h.ConnectAsync);
+        Assert.False(h.Client.IsConnected);
+        Assert.Equal(0m, h.Client.Exchange.NetPosition(btc.Id));
+        Assert.Equal(topics, h.TradingRuntime.MessageBus.Topics.Order());
+        h.TradingRuntime.Cache.AddInstrument(eth);
+        await h.ConnectAsync();
+        Assert.Equal(.3m, h.Client.Exchange.NetPosition(btc.Id));
+        ExecutionMassStatus restored = (await h.Client.GenerateMassStatusAsync(null, CancellationToken.None))!;
+        Assert.Single(restored.FillReports);
+        Assert.Equal(2, restored.OrderReports.Count);
+        Assert.Equal("V-1", Assert.Single(restored.OrderReports, r => r.MarketKey == eth.Id).VenueOrderId.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Venue_and_reconciliation_share_the_restored_lot_quantity(bool shortPosition)
+    {
+        var btc = TestInstruments.BtcUsdt();
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["100000 USDT"],
+            Restore = new SandboxRestoreConfig
+            {
+                Positions = [new() { MarketKey = btc.Id.Value, Side = shortPosition ? PositionSide.Short : PositionSide.Long,
+                    Quantity = .100005m, AvgPx = 99m }],
+            },
+        });
+        await h.ConnectAsync();
+        var mass = (await h.Client.GenerateMassStatusAsync(null, CancellationToken.None))!;
+        decimal quantity = Assert.Single(mass.FillReports).LastQty.Value;
+        Assert.Equal(.1m, quantity);
+        Assert.Equal(shortPosition ? -quantity : quantity, h.Client.Exchange.NetPosition(btc.Id));
+    }
+
+    [Fact]
+    public async Task Latency_fills_on_the_clock_before_the_next_market_publication()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], Latency = TimeSpan.FromMilliseconds(100),
+        });
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        var order = h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.5m));
+        h.Strategy.Submit(order);
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        UnixNanos due = h.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(100));
+        var pending = h.Clock.AdvanceTime(_t0.Add(TimeSpan.FromSeconds(2)), setTime: false);
+        foreach (var timer in pending)
+        {
+            h.Clock.SetTime(timer.Event.EventTime);
+            timer.Handle();
+        }
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        OrderFilled fill = Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Assert.Equal(due, fill.EventTime);
+        Assert.Equal(30000m, fill.LastPx.Value);
+        Assert.Null(h.Client.Exchange.NextDueTime);
+        h.Quote(30999m, 31000m, 60);
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+    }
+
+    [Fact]
+    public async Task A_delayed_clock_callback_preserves_each_command_due_time()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], Latency = TimeSpan.FromMilliseconds(100),
+        });
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        UnixNanos start = h.Clock.Timestamp;
+        void Submit() => h.Strategy.Submit(h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.1m)));
+        Submit();
+        h.Clock.SetTime(start.Add(TimeSpan.FromMilliseconds(50)));
+        Submit();
+        foreach (var timer in h.Clock.AdvanceTime(start.Add(TimeSpan.FromSeconds(1))))
+        {
+            timer.Handle();
+        }
+        var expected = new[] { start.Add(TimeSpan.FromMilliseconds(100)), start.Add(TimeSpan.FromMilliseconds(150)) };
+        Assert.Equal(expected, h.Strategy.OrderEvents.OfType<OrderFilled>().Select(e => e.EventTime));
+        Assert.Null(h.Client.Exchange.NextDueTime);
+    }
+
+    [Fact]
+    public async Task A_latency_timer_cancels_resting_orders_without_a_second_tick()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], Latency = TimeSpan.FromMilliseconds(100),
+        });
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        var order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(1), h.Instrument.MakePrice(29000m));
+        h.Strategy.Submit(order);
+        void Fire()
+        {
+            foreach (var timer in h.Clock.AdvanceTime(h.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(100))))
+            {
+                timer.Handle();
+            }
+        }
+        Fire();
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        await h.Client.CancelOrderAsync(new CancelOrder(h.TradingRuntime.ModuleHostId, h.Strategy.StrategyId, h.Instrument.Id,
+            order.ClientOrderId, order.VenueOrderId, null, Guid.NewGuid(), h.Clock.Timestamp), CancellationToken.None);
+        Fire();
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Null(h.Client.Exchange.NextDueTime);
+    }
+
+    [Fact]
+    public async Task Disconnect_invalidates_a_dispatched_but_unhandled_latency_timer()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], Latency = TimeSpan.FromMilliseconds(100),
+        });
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        h.Strategy.Submit(h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.5m)));
+        var callbacks = h.Clock.AdvanceTime(h.Clock.Timestamp.Add(TimeSpan.FromMilliseconds(100)));
+        Assert.NotEmpty(callbacks);
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        foreach (var timer in callbacks) { timer.Handle(); }
+        Assert.Empty(h.Strategy.OrderEvents.OfType<OrderFilled>());
     }
 }

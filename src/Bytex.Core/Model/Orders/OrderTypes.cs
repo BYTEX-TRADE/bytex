@@ -519,6 +519,11 @@ public static class OrderUnpacker
         for (int i = 1; i < events.Count; i++)
         {
             order.Apply(events[i]);
+            // A netting reversal persists a closing fill followed by the fill on the new leg.
+            if (events[i] is OrderFilled { PositionId: { } position } && ReferenceEquals(order.LastEvent, events[i]))
+            {
+                order.SetPosition(position);
+            }
         }
 
         return order;

@@ -250,6 +250,7 @@ public sealed class NodeStore : IAsyncDisposable
         string path = StatePath(runtimeModuleId);
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             Dictionary<string, string> encoded = state.ToDictionary(kv => kv.Key, kv => Convert.ToBase64String(kv.Value), StringComparer.Ordinal);
             string temp = path + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(encoded, Lines), Encoding.UTF8);
@@ -331,7 +332,16 @@ public sealed class NodeStore : IAsyncDisposable
         }
     }
 
-    private string StatePath(RuntimeModuleId runtimeModuleId) => Path.Combine(StateDirectory, Sanitize(runtimeModuleId.Value) + ".json");
+    private string StatePath(RuntimeModuleId runtimeModuleId)
+    {
+        // Keep existing module and component paths. The old node.* names
+        // belong to the node, even on a case-insensitive filesystem.
+        string name = Sanitize(runtimeModuleId.Value);
+        string file = name + ".json";
+        return name.StartsWith("node.", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(StateDirectory, "modules", file)
+            : Path.Combine(StateDirectory, file);
+    }
 
     private string ComponentPath(string component) => Path.Combine(StateDirectory, "node." + Sanitize(component) + ".json");
 

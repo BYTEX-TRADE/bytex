@@ -426,6 +426,11 @@ public sealed class BybitDataClientTests
 
         IReadOnlyList<FundingRateUpdate> rates = await BybitHistory.FetchFundingRatesAsync(http, _perp, DateTimeOffset.UnixEpoch);
 
+        Assert.All(rig.Server.RequestsTo("/v5/market/funding/history"), r =>
+        {
+            Assert.NotNull(r.Query("startTime"));
+            Assert.NotNull(r.Query("endTime"));
+        });
         Assert.Equal(450, rates.Count);
         Assert.Equal(rates.OrderBy(r => r.EventTime.Value).Select(r => r.EventTime), rates.Select(r => r.EventTime));
         DataResponse throughTheClient = await rig.RequestAsync(Commands.RequestFundingRates(_perp, null, null, null));
@@ -474,8 +479,10 @@ public sealed class BybitDataClientTests
 
         DataResponse response = await rig.RequestAsync(Commands.RequestBars(_candleSeries, start, UnixNanos.FromMilliseconds(OpenOf(2899)), 2500));
 
-        Assert.Equal(Enumerable.Range(400, 2500), response.Data.Cast<Bar>().Select(IndexOf));
-        Assert.Equal(["1000", "1000", "500"], rig.Server.RequestsTo("/v5/market/kline").Select(r => r.Query("limit")));
+        // A start bound includes the bar that closes exactly there, so the first
+        // qualifying open is 399. Without it, the most recent 2500 start at 400.
+        Assert.Equal(Enumerable.Range(withStart ? 399 : 400, 2500), response.Data.Cast<Bar>().Select(IndexOf));
+        Assert.Equal(["1000", "1000", withStart ? "1000" : "500"], rig.Server.RequestsTo("/v5/market/kline").Select(r => r.Query("limit")));
     }
 
     [Fact]
@@ -510,5 +517,88 @@ public sealed class BybitDataClientTests
         Assert.True(response.IsError);
         Assert.Equal(command.CommandId, response.CorrelationId);
         Assert.Contains("Illegal category", response.Error);
+    }
+
+    [Fact]
+    public async Task Book_and_ticker_subscribers_release_their_own_topics()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("subscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe orderbook.50.BTCUSDT", await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeOrderBookDeltas(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe orderbook.50.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe tickers.BTCUSDT", await rig.NextControlMessageAsync());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe orderbook.1.BTCUSDT", await rig.NextControlMessageAsync());
+    }
+
+    [Fact]
+    public async Task Spot_reconnect_limits_each_request_to_ten_topics()
+    {
+        await using Rig rig = await new Rig(type: BybitProductType.Spot).ConnectAsync();
+        List<string> expected = [];
+        for (int i = 0; i < 12; i++)
+        {
+            await rig.Client.SubscribeAsync(Commands.Trades(MarketKey.Parse($"bx-market:v2/BYBIT/TEST{i}USDT")), CancellationToken.None);
+            expected.Add((await rig.NextControlMessageAsync())["subscribe ".Length..]);
+        }
+
+        rig.Session.Drop();
+        WsSession retry = await rig.Server.NextSessionAsync();
+        List<string> restored = [];
+        for (int i = 0; i < 2; i++)
+        {
+            string control = await rig.NextControlMessageAsync(retry);
+            Assert.StartsWith("subscribe ", control, StringComparison.Ordinal);
+            string[] topics = control["subscribe ".Length..].Split(',');
+            Assert.InRange(topics.Length, 1, 10);
+            restored.AddRange(topics);
+        }
+
+        Assert.Equal(expected.Order(), restored.Order());
+    }
+
+    [Theory]
+    [InlineData(BybitProductType.Spot, null, "60")]
+    [InlineData(BybitProductType.Spot, 61, "60")]
+    [InlineData(BybitProductType.Spot, 12, "12")]
+    [InlineData(BybitProductType.Linear, null, "1000")]
+    public async Task Trade_requests_observe_the_market_page_limit(BybitProductType type, int? limit, string expected)
+    {
+        await using Rig rig = new(type: type);
+        var id = type == BybitProductType.Spot ? MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT") : _perp;
+        await rig.RequestAsync(Commands.RequestTrades(id, limit: limit));
+        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo("/v5/market/recent-trade")).Query("limit"));
+    }
+
+    [Fact]
+    public async Task Releasing_option_quotes_preserves_index_interest_and_drops_both_book_depths()
+    {
+        await using Rig rig = await new Rig(type: BybitProductType.Option, instrumentsAtVenue: BybitPayloads.OptionInstruments).ConnectAsync();
+        const string symbol = "BTC-25JUN27-106000-P-USDT";
+        var id = MarketKey.Parse("bx-market:v2/BYBIT/" + symbol);
+        await rig.Client.SubscribeAsync(Commands.Quotes(id), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(id, 25), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(id, 100), CancellationToken.None);
+        Assert.Equal("subscribe tickers." + symbol, await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe orderbook.25." + symbol, await rig.NextControlMessageAsync());
+        Assert.Equal("subscribe orderbook.100." + symbol, await rig.NextControlMessageAsync());
+
+        await rig.Client.UnsubscribeAsync(new UnsubscribeQuoteTicks(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeOrderBookDeltas(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe orderbook.25." + symbol, await rig.NextControlMessageAsync());
+        Assert.Equal("unsubscribe orderbook.100." + symbol, await rig.NextControlMessageAsync());
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("unsubscribe tickers." + symbol, await rig.NextControlMessageAsync());
     }
 }

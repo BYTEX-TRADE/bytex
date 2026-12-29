@@ -13,10 +13,12 @@ public sealed class Position
 {
     private readonly List<OrderFilled> _events = new();
     private readonly List<TradeId> _tradeIds = new();
+    private readonly HashSet<(ClientOrderId, TradeId)> _executions = new();
     private readonly List<ClientOrderId> _clientOrderIds = new();
     private readonly Dictionary<Currency, Money> _commissions = new();
     private decimal _signedQuantity;
     private decimal _closedQuantity;
+    private decimal _realized;
 
     public Position(Instrument instrument, OrderFilled fill)
     {
@@ -25,6 +27,11 @@ public sealed class Position
         if (fill.PositionId is null)
         {
             throw new ArgumentException("Fill must carry a position id.", nameof(fill));
+        }
+
+        if (instrument.Id != fill.MarketKey)
+        {
+            throw new ArgumentException("Opening fill does not belong to the supplied instrument.", nameof(fill));
         }
 
         Instrument = instrument;
@@ -130,12 +137,14 @@ public sealed class Position
     public void Apply(OrderFilled fill)
     {
         ArgumentNullException.ThrowIfNull(fill);
-        if (fill.MarketKey != MarketKey)
+        if (fill.MarketKey != MarketKey || fill.PositionId != Id || fill.StrategyId != StrategyId ||
+            fill.AccountId != AccountId || fill.LastQty.Value <= 0m)
         {
-            throw new ArgumentException($"Fill instrument {fill.MarketKey} does not match position {MarketKey}.", nameof(fill));
+            throw new ArgumentException("Fill must have positive size and match the position, market, strategy and account.", nameof(fill));
         }
 
-        if (_tradeIds.Contains(fill.TradeId))
+        // A self-match has one venue trade id and a fill on each of our two orders.
+        if (!_executions.Add((fill.ClientOrderId, fill.TradeId)))
         {
             return;
         }
@@ -159,23 +168,55 @@ public sealed class Position
         decimal lastQty = fill.LastQty.Value;
         decimal lastPx = fill.LastPx.Value;
 
-        if (fill.IsBuy)
+        byte precision = Math.Max(Quantity.Precision, fill.LastQty.Precision);
+        decimal previous = _signedQuantity;
+        decimal change = fill.IsBuy ? lastQty : -lastQty;
+        if (previous == 0m || Math.Sign(previous) == Math.Sign(change))
         {
-            HandleBuy(lastQty, lastPx, fill);
-            BuyQuantity = new Quantity(BuyQuantity.Value + lastQty, Quantity.Precision);
+            AvgPxOpen = WeightedAverage(AvgPxOpen, Math.Abs(previous), lastPx, lastQty);
         }
         else
         {
-            HandleSell(lastQty, lastPx, fill);
-            SellQuantity = new Quantity(SellQuantity.Value + lastQty, Quantity.Precision);
+            decimal closing = Math.Min(Math.Abs(previous), lastQty);
+            AvgPxClose = WeightedAverage(AvgPxClose ?? 0m, _closedQuantity, lastPx, closing);
+            _closedQuantity += closing;
+            _realized += CalculatePnl(AvgPxOpen, lastPx, closing, previous > 0m);
+            if (lastQty > closing)
+            {
+                AvgPxOpen = lastPx;
+            }
         }
 
-        Quantity = new Quantity(Math.Abs(_signedQuantity), Instrument.SizePrecision);
+        if (fill.Commission.Currency.Equals(SettlementCurrency))
+        {
+            _realized -= fill.Commission.Amount;
+        }
+
+        // Retain sub-unit amounts between partial closes. Only the reported balance rounds to currency scale.
+        RealizedPnl = new Money(_realized, SettlementCurrency);
+        _signedQuantity += change;
+        if (_signedQuantity != 0m && Math.Sign(previous) != Math.Sign(_signedQuantity))
+        {
+            AvgPxClose = null;
+            _closedQuantity = 0m;
+        }
+
+        if (fill.IsBuy)
+        {
+            BuyQuantity = new Quantity(BuyQuantity.Value + lastQty, precision);
+        }
+        else
+        {
+            SellQuantity = new Quantity(SellQuantity.Value + lastQty, precision);
+        }
+
+        Quantity = new Quantity(Math.Abs(_signedQuantity), precision);
         if (Quantity > PeakQuantity)
         {
             PeakQuantity = Quantity;
         }
 
+        RealizedReturn = CalculateReturn();
         Side = _signedQuantity > 0m ? PositionSide.Long : _signedQuantity < 0m ? PositionSide.Short : PositionSide.Flat;
         TsLast = fill.EventTime;
 
@@ -191,85 +232,14 @@ public sealed class Position
         }
     }
 
-    private void HandleBuy(decimal lastQty, decimal lastPx, OrderFilled fill)
-    {
-        if (_signedQuantity >= 0m)
-        {
-            // Opening or increasing a long.
-            AvgPxOpen = WeightedAverage(AvgPxOpen, _signedQuantity, lastPx, lastQty);
-            ApplyCommissionOnly(fill.Commission);
-        }
-        else
-        {
-            // Reducing (or flipping) a short.
-            decimal closeQty = Math.Min(lastQty, Math.Abs(_signedQuantity));
-            AvgPxClose = WeightedAverage(AvgPxClose ?? 0m, _closedQuantity, lastPx, closeQty);
-            _closedQuantity += closeQty;
-            RealizedPnl += CalculateRealizedPnl(closeQty, lastPx, fill.Commission, isLong: false);
-            decimal remainder = lastQty - closeQty;
-            if (remainder > 0m)
-            {
-                AvgPxOpen = lastPx;
-            }
-        }
-
-        _signedQuantity += lastQty;
-        RealizedReturn = CalculateReturn();
-    }
-
-    private void HandleSell(decimal lastQty, decimal lastPx, OrderFilled fill)
-    {
-        if (_signedQuantity <= 0m)
-        {
-            // Opening or increasing a short.
-            AvgPxOpen = WeightedAverage(AvgPxOpen, Math.Abs(_signedQuantity), lastPx, lastQty);
-            ApplyCommissionOnly(fill.Commission);
-        }
-        else
-        {
-            // Reducing (or flipping) a long.
-            decimal closeQty = Math.Min(lastQty, _signedQuantity);
-            AvgPxClose = WeightedAverage(AvgPxClose ?? 0m, _closedQuantity, lastPx, closeQty);
-            _closedQuantity += closeQty;
-            RealizedPnl += CalculateRealizedPnl(closeQty, lastPx, fill.Commission, isLong: true);
-            decimal remainder = lastQty - closeQty;
-            if (remainder > 0m)
-            {
-                AvgPxOpen = lastPx;
-            }
-        }
-
-        _signedQuantity -= lastQty;
-        RealizedReturn = CalculateReturn();
-    }
-
-    private void ApplyCommissionOnly(Money commission)
-    {
-        if (commission.Currency.Equals(SettlementCurrency))
-        {
-            RealizedPnl -= commission;
-        }
-    }
-
-    private Money CalculateRealizedPnl(decimal closeQty, decimal closePx, Money commission, bool isLong)
-    {
-        decimal pnl = CalculatePnl(AvgPxOpen, closePx, closeQty, isLong);
-        Money result = new(pnl, SettlementCurrency);
-        if (commission.Currency.Equals(SettlementCurrency))
-        {
-            result -= commission;
-        }
-
-        return result;
-    }
-
     private decimal CalculatePnl(decimal openPx, decimal closePx, decimal quantity, bool isLong)
     {
         decimal multiplier = Instrument.Multiplier.Value;
         decimal raw;
         if (Instrument.IsInverse)
         {
-            raw = ((1m / openPx) - (1m / closePx)) * quantity * multiplier;
+            decimal face = quantity * multiplier;
+            raw = (face / openPx) - (face / closePx);
         }
         else
         {
@@ -286,19 +256,23 @@ public sealed class Position
             return 0m;
         }
 
-        decimal notional = AvgPxOpen * PeakQuantity.Value * Instrument.Multiplier.Value;
+        decimal face = PeakQuantity.Value * Instrument.Multiplier.Value;
+        decimal notional = IsInverse ? face / Math.Abs(AvgPxOpen) : face * Math.Abs(AvgPxOpen);
         return notional == 0m ? 0m : RealizedPnl.Amount / notional;
     }
 
-    private static decimal WeightedAverage(decimal currentAvg, decimal currentQty, decimal newPx, decimal newQty)
+    private decimal WeightedAverage(decimal currentAvg, decimal currentQty, decimal newPx, decimal newQty)
     {
-        decimal total = Math.Abs(currentQty) + newQty;
-        if (total == 0m)
+        if (currentQty == 0m || currentAvg == newPx)
         {
             return newPx;
         }
 
-        return ((currentAvg * Math.Abs(currentQty)) + (newPx * newQty)) / total;
+        decimal total = currentQty + newQty;
+        // For inverse contracts, each execution contributes its face value divided by its price.
+        return IsInverse
+            ? total / ((currentQty / currentAvg) + (newQty / newPx))
+            : ((currentAvg * currentQty) + (newPx * newQty)) / total;
     }
 
     /// <summary>
@@ -311,27 +285,7 @@ public sealed class Position
             return Money.Zero(SettlementCurrency);
         }
 
-        decimal multiplier = Instrument.Multiplier.Value;
-        decimal pnl;
-        if (Instrument.IsInverse)
-        {
-            decimal inverseDiff = (1m / AvgPxOpen) - (1m / lastPrice.Value);
-            pnl = inverseDiff * Quantity.Value * multiplier;
-            if (Side == PositionSide.Short)
-            {
-                pnl = -pnl;
-            }
-        }
-        else
-        {
-            pnl = (lastPrice.Value - AvgPxOpen) * Quantity.Value * multiplier;
-            if (Side == PositionSide.Short)
-            {
-                pnl = -pnl;
-            }
-        }
-
-        return new Money(pnl, SettlementCurrency);
+        return new Money(CalculatePnl(AvgPxOpen, lastPrice.Value, Quantity.Value, IsLong), SettlementCurrency);
     }
 
     public Money TotalPnl(Price lastPrice) => RealizedPnl + UnrealizedPnl(lastPrice);

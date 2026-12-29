@@ -341,6 +341,8 @@ public sealed class BinanceDataClientStreamTests
 
         await rig.Client.SubscribeAsync(Commands.Book(_spotBtc, depth: 5000), CancellationToken.None);
         await rig.Session.SendTextAsync(BinancePayloads.DepthUpdate);
+        await rig.Session.SendTextAsync(BinancePayloads.DepthUpdate
+            .Replace("157,\"u\":160", "1027025,\"u\":1027028", StringComparison.Ordinal));
 
         Assert.Equal("SUBSCRIBE btcusdt@depth@100ms", await rig.NextControlMessageAsync());
         RecordedRequest depthRequest = Assert.Single(rig.Server.RequestsTo("/api/v3/depth"));
@@ -357,7 +359,7 @@ public sealed class BinanceDataClientStreamTests
 
         OrderBookDeltas update = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
         Assert.False(update.IsSnapshot);
-        Assert.Equal(160UL, update.Sequence); // final update id "u"
+        Assert.Equal(1_027_028UL, update.Sequence); // final update id "u"
         Assert.Equal(1_672_515_782_136_000_000L, update.EventTime.Value);
         Assert.Equal([BookAction.Update, BookAction.Delete, BookAction.Update], update.Deltas.Select(d => d.Action)); // zero size removes the level
         Assert.Equal([OrderSide.Buy, OrderSide.Buy, OrderSide.Sell], update.Deltas.Select(d => d.Order.Side));
@@ -492,5 +494,46 @@ public sealed class BinanceDataClientStreamTests
 
         QuoteTick first = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
         Assert.Equal(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT_250926"), first.MarketKey);
+    }
+
+    [Fact]
+    public async Task The_mark_stream_outlives_individual_subscribers()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.UsdMFutures);
+        await rig.Client.SubscribeAsync(Commands.Mark(_perpBtc), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("SUBSCRIBE btcusdt@markPrice@1s", await rig.NextControlMessageAsync(rig.Market));
+        await rig.Client.UnsubscribeAsync(new UnsubscribeMarkPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Bars(CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT-PERP/minute/1/last/provider")), CancellationToken.None);
+        Assert.Equal("SUBSCRIBE btcusdt@kline_1m", await rig.NextControlMessageAsync(rig.Market));
+        await rig.Client.UnsubscribeAsync(new UnsubscribeFundingRates(_perpBtc, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Equal("UNSUBSCRIBE btcusdt@markPrice@1s", await rig.NextControlMessageAsync(rig.Market));
+    }
+
+    [Theory]
+    [InlineData(BinanceAccountType.UsdMFutures, 25, "/fapi/v1/depth", "50")]
+    [InlineData(BinanceAccountType.UsdMFutures, 200, "/fapi/v1/depth", "500")]
+    [InlineData(BinanceAccountType.CoinMFutures, 25, "/dapi/v1/depth", "50")]
+    [InlineData(BinanceAccountType.Spot, 25, "/api/v3/depth", "25")]
+    public async Task Snapshot_sizes_follow_the_selected_family(BinanceAccountType type, int requested, string path, string expected)
+    {
+        await using Rig rig = await Rig.ConnectAsync(type);
+        MarketKey id = type == BinanceAccountType.Spot ? _spotBtc : type == BinanceAccountType.UsdMFutures ? _perpBtc : _coinMBtc;
+        await rig.Client.SubscribeAsync(Commands.Book(id, requested), CancellationToken.None);
+        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo(path)).Query("limit"));
+    }
+
+    [Theory]
+    [InlineData(BinanceAccountType.UsdMFutures)]
+    [InlineData(BinanceAccountType.CoinMFutures)]
+    public async Task Futures_refuse_one_second_candles(BinanceAccountType type)
+    {
+        await using Rig rig = await Rig.ConnectAsync(type);
+        var id = type == BinanceAccountType.UsdMFutures ? _perpBtc : _coinMBtc;
+        var command = Commands.Bars(new CandleSeries(id, new SamplingRule(1, SamplingMethod.Second, PriceType.Last)));
+        await rig.Client.SubscribeAsync(command, CancellationToken.None);
+        Assert.Same(command, Assert.Single(rig.Sink.SubscriptionFailures).Command);
     }
 }

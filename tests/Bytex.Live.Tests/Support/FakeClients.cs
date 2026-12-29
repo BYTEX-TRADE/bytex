@@ -153,6 +153,8 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
 
     public Exception? MassStatusFailure { get; set; }
 
+    public Func<CancellationToken, Task<ExecutionMassStatus?>>? Answer { get; set; }
+
     public List<UnixNanos?> MassStatusSince { get; } = new();
 
     public List<SubmitOrder> Submitted { get; } = new();
@@ -248,7 +250,7 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
             throw MassStatusFailure;
         }
 
-        return Task.FromResult(MassStatus);
+        return Answer?.Invoke(ct) ?? Task.FromResult(MassStatus);
     }
 }
 

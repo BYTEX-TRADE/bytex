@@ -74,6 +74,7 @@ class Bytex.Core.Adapters.ExecutionClientBase : Bytex.Core.Common.Component, Byt
     GenerateOrderCanceled(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, System.Nullable<Bytex.Core.Model.Identifiers.VenueOrderId> venueOrderId, Bytex.Core.Model.Primitives.UnixNanos eventTime, System.Boolean reconciliation = False) -> System.Void
     GenerateOrderExpired(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, System.Nullable<Bytex.Core.Model.Identifiers.VenueOrderId> venueOrderId, Bytex.Core.Model.Primitives.UnixNanos eventTime, System.Boolean reconciliation = False) -> System.Void
     GenerateOrderFilled(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, Bytex.Core.Model.Identifiers.VenueOrderId venueOrderId, System.Nullable<Bytex.Core.Model.Identifiers.PositionId> venuePositionId, Bytex.Core.Model.Identifiers.TradeId tradeId, Bytex.Core.Model.OrderSide orderSide, Bytex.Core.Model.OrderType orderType, Bytex.Core.Model.Primitives.Quantity lastQty, Bytex.Core.Model.Primitives.Price lastPx, Bytex.Core.Model.Primitives.Currency quoteCurrency, Bytex.Core.Model.Primitives.Money commission, Bytex.Core.Model.LiquiditySide liquiditySide, Bytex.Core.Model.Primitives.UnixNanos eventTime, System.Boolean reconciliation = False) -> System.Void
+    GenerateOrderFilled(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, Bytex.Core.Model.Identifiers.VenueOrderId venueOrderId, System.Nullable<Bytex.Core.Model.Identifiers.PositionId> venuePositionId, Bytex.Core.Model.Identifiers.TradeId tradeId, Bytex.Core.Model.OrderSide orderSide, Bytex.Core.Model.OrderType orderType, Bytex.Core.Model.Primitives.Quantity lastQty, Bytex.Core.Model.Primitives.Price lastPx, Bytex.Core.Model.Primitives.Currency quoteCurrency, Bytex.Core.Model.Primitives.Money commission, Bytex.Core.Model.LiquiditySide liquiditySide, Bytex.Core.Model.Primitives.UnixNanos eventTime, System.Boolean reconciliation, System.Nullable<System.Decimal> fillReferencePrice) -> System.Void
     GenerateOrderModifyRejected(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, System.Nullable<Bytex.Core.Model.Identifiers.VenueOrderId> venueOrderId, System.String reason, Bytex.Core.Model.Primitives.UnixNanos eventTime) -> System.Void
     GenerateOrderPendingCancel(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, System.Nullable<Bytex.Core.Model.Identifiers.VenueOrderId> venueOrderId, Bytex.Core.Model.Primitives.UnixNanos eventTime) -> System.Void
     GenerateOrderPendingUpdate(Bytex.Core.Model.Identifiers.StrategyId strategyId, Bytex.Core.Model.Identifiers.MarketKey marketKey, Bytex.Core.Model.Identifiers.ClientOrderId clientOrderId, System.Nullable<Bytex.Core.Model.Identifiers.VenueOrderId> venueOrderId, Bytex.Core.Model.Primitives.UnixNanos eventTime) -> System.Void
@@ -323,6 +324,7 @@ class Bytex.Core.Adapters.VenueFamily : System.IEquatable<Bytex.Core.Adapters.Ve
     DefaultFees : Bytex.Core.Adapters.VenueFees { get; init; }
     Equals(Bytex.Core.Adapters.VenueFamily other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
+    ExecutionWsBase : System.String { get; init; }
     FreeDatasets : System.Collections.Generic.IReadOnlyList<Bytex.Core.Adapters.VenueDataset> { get; init; }
     GetHashCode() -> System.Int32
     HttpBase : System.String { get; init; }
@@ -659,6 +661,11 @@ class Bytex.Core.Engines.BarBuilder
     TsLast : Bytex.Core.Model.Primitives.UnixNanos { get; }
     Update(Bytex.Core.Model.Primitives.Price price, Bytex.Core.Model.Primitives.Quantity size, Bytex.Core.Model.Primitives.UnixNanos eventTime) -> System.Void
     UpdateBar(Bytex.Core.Model.Data.Bar bar) -> System.Void
+enum Bytex.Core.Engines.DrawdownBaseline : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+    Day = 0 : Bytex.Core.Engines.DrawdownBaseline
+    SinceHigh = 2 : Bytex.Core.Engines.DrawdownBaseline
+    SinceStart = 1 : Bytex.Core.Engines.DrawdownBaseline
+    value__ : System.Int32
 class Bytex.Core.Engines.ImbalanceBarAggregator : Bytex.Core.Engines.InformationBarAggregator
     .ctor(Bytex.Core.Model.Instruments.Instrument instrument, Bytex.Core.Model.Data.CandleSeries candleSeries, System.Action<Bytex.Core.Model.Data.Bar> handler, Bytex.Core.Timing.IClock clock)
     Accumulate(System.Int32 sign, System.Decimal flow) -> System.Void
@@ -779,6 +786,7 @@ class Bytex.Core.Engines.OrderPolicy : Bytex.Core.Common.Component, Bytex.Core.C
     Execute(System.Object message) -> System.Void
     ExposureLimitDeniedCount : System.Int64 { get; }
     IsBypassed : System.Boolean { get; }
+    LastLossStopReason : System.String { get; }
     Limits : Bytex.Core.Engines.RiskLimits { get; }
     LossLimitDeniedCount : System.Int64 { get; }
     LossLimitFlattenedCount : System.Int64 { get; }
@@ -825,15 +833,19 @@ class Bytex.Core.Engines.RiskLimit : System.IEquatable<Bytex.Core.Engines.RiskLi
     op_Inequality(Bytex.Core.Engines.RiskLimit left, Bytex.Core.Engines.RiskLimit right) -> System.Boolean
 class Bytex.Core.Engines.RiskLimits : System.IEquatable<Bytex.Core.Engines.RiskLimits>
     .ctor()
+    DrawdownBaseline : Bytex.Core.Engines.DrawdownBaseline { get; init; }
     Equals(Bytex.Core.Engines.RiskLimits other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
     GetHashCode() -> System.Int32
     IsEmpty : System.Boolean { get; }
     LossPeriod : System.TimeSpan { get; init; }
+    LossReset : System.TimeSpan { get; init; }
+    MaxDrawdown : Bytex.Core.Engines.RiskLimit { get; init; }
     MaxExposure : Bytex.Core.Engines.RiskLimit { get; init; }
     MaxLossPerPeriod : Bytex.Core.Engines.RiskLimit { get; init; }
     MaxOpenPositions : System.Nullable<System.Int32> { get; init; }
     MaxOpenPositionsPerInstrument : System.Nullable<System.Int32> { get; init; }
+    MaxPositionBase : System.Collections.Generic.IReadOnlyDictionary<System.String, System.Decimal> { get; init; }
     MaxWorkingOrders : System.Nullable<System.Int32> { get; init; }
     MaxWorkingOrdersPerInstrument : System.Nullable<System.Int32> { get; init; }
     OnLossLimit : Bytex.Core.Engines.LossLimitBreach { get; init; }
@@ -963,6 +975,7 @@ class Bytex.Core.Model.Accounts.Account
     Id : Bytex.Core.Model.Identifiers.AccountId { get; }
     IsMultiCurrency : System.Boolean { get; }
     LastEvent : Bytex.Core.Model.Events.AccountState { get; }
+    Securities : System.Collections.Generic.IReadOnlyDictionary<Bytex.Core.Model.Identifiers.MarketKey, Bytex.Core.Model.Events.SecurityBalance> { get; }
     ToString() -> System.String
     Type : Bytex.Core.Model.AccountType { get; }
     UpdateBalance(Bytex.Core.Model.Events.AccountBalance balance) -> System.Void
@@ -2098,6 +2111,7 @@ class Bytex.Core.Model.Events.AccountState : Bytex.Core.Model.Events.Event, Syst
     Margins : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Events.MarginBalance> { get; init; }
     PrintMembers(System.Text.StringBuilder builder) -> System.Boolean
     Reported : System.Boolean { get; init; }
+    Securities : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Events.SecurityBalance> { get; init; }
     ToString() -> System.String
     op_Equality(Bytex.Core.Model.Events.AccountState left, Bytex.Core.Model.Events.AccountState right) -> System.Boolean
     op_Inequality(Bytex.Core.Model.Events.AccountState left, Bytex.Core.Model.Events.AccountState right) -> System.Boolean
@@ -2247,6 +2261,7 @@ class Bytex.Core.Model.Events.OrderFilled : Bytex.Core.Model.Events.OrderEvent, 
     Equals(Bytex.Core.Model.Events.OrderEvent other) -> System.Boolean
     Equals(Bytex.Core.Model.Events.OrderFilled other) -> System.Boolean
     Equals(System.Object obj) -> System.Boolean
+    FillReferencePrice : System.Nullable<System.Decimal> { get; init; }
     GetHashCode() -> System.Int32
     Info : System.String { get; init; }
     IsBuy : System.Boolean { get; }
@@ -2286,6 +2301,7 @@ class Bytex.Core.Model.Events.OrderInitialized : Bytex.Core.Model.Events.OrderEv
     Quantity : Bytex.Core.Model.Primitives.Quantity { get; init; }
     QuoteQuantity : System.Boolean { get; init; }
     ReduceOnly : System.Boolean { get; init; }
+    SizingReferencePrice : System.Nullable<System.Decimal> { get; init; }
     Tags : System.Collections.Generic.IReadOnlyList<System.String> { get; init; }
     TimeInForce : Bytex.Core.Model.TimeInForce { get; init; }
     ToString() -> System.String
@@ -2465,6 +2481,19 @@ class Bytex.Core.Model.Events.PositionOpened : Bytex.Core.Model.Events.PositionE
     ToString() -> System.String
     op_Equality(Bytex.Core.Model.Events.PositionOpened left, Bytex.Core.Model.Events.PositionOpened right) -> System.Boolean
     op_Inequality(Bytex.Core.Model.Events.PositionOpened left, Bytex.Core.Model.Events.PositionOpened right) -> System.Boolean
+class Bytex.Core.Model.Events.SecurityBalance : System.IEquatable<Bytex.Core.Model.Events.SecurityBalance>
+    .ctor(Bytex.Core.Model.Identifiers.MarketKey MarketKey, System.Decimal Total, System.Nullable<System.Decimal> Locked)
+    Deconstruct(Bytex.Core.Model.Identifiers.MarketKey& MarketKey, System.Decimal& Total, System.Nullable<System.Decimal>& Locked) -> System.Void
+    Equals(Bytex.Core.Model.Events.SecurityBalance other) -> System.Boolean
+    Equals(System.Object obj) -> System.Boolean
+    Free : System.Nullable<System.Decimal> { get; }
+    GetHashCode() -> System.Int32
+    Locked : System.Nullable<System.Decimal> { get; init; }
+    MarketKey : Bytex.Core.Model.Identifiers.MarketKey { get; init; }
+    ToString() -> System.String
+    Total : System.Decimal { get; init; }
+    op_Equality(Bytex.Core.Model.Events.SecurityBalance left, Bytex.Core.Model.Events.SecurityBalance right) -> System.Boolean
+    op_Inequality(Bytex.Core.Model.Events.SecurityBalance left, Bytex.Core.Model.Events.SecurityBalance right) -> System.Boolean
 class Bytex.Core.Model.Events.TimeEvent : Bytex.Core.Model.Events.Event, System.IEquatable<Bytex.Core.Model.Events.Event>, System.IEquatable<Bytex.Core.Model.Events.TimeEvent>
     .ctor(System.String Name, System.Guid EventId, Bytex.Core.Model.Primitives.UnixNanos EventTime, Bytex.Core.Model.Primitives.UnixNanos CreatedTime)
     Deconstruct(System.String& Name, System.Guid& EventId, Bytex.Core.Model.Primitives.UnixNanos& EventTime, Bytex.Core.Model.Primitives.UnixNanos& CreatedTime) -> System.Void
@@ -2907,6 +2936,7 @@ class Bytex.Core.Model.Orders.Order
     PositionId : System.Nullable<Bytex.Core.Model.Identifiers.PositionId> { get; }
     Price : System.Nullable<Bytex.Core.Model.Primitives.Price> { get; set; }
     Quantity : Bytex.Core.Model.Primitives.Quantity { get; }
+    SetSizingReferencePrice(System.Decimal price) -> System.Void
     Side : Bytex.Core.Model.OrderSide { get; }
     Slippage : System.Decimal { get; }
     Status : Bytex.Core.Model.OrderStatus { get; }
@@ -3722,6 +3752,11 @@ class Bytex.Core.Trading.ClientOrderIdGenerator
     Generate() -> Bytex.Core.Model.Identifiers.ClientOrderId
     Reset() -> System.Void
     SetCount(System.Int32 count) -> System.Void
+interface Bytex.Core.Trading.IHistoricalStreamOrder
+    Markets : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Identifiers.MarketKey> { get; }
+    Series : System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Data.CandleSeries> { get; }
+interface Bytex.Core.Trading.IHistoricalWarmup
+    Prepare(System.Collections.Generic.IReadOnlyList<Bytex.Core.Model.Data.Bar> candidates, System.Action<Bytex.Core.Model.Data.Bar> onConsumed) -> System.Void
 interface Bytex.Core.Trading.INeedsOrderSchedules
     RequiredOrderSchedules() -> System.Collections.Generic.IEnumerable<Bytex.Core.Trading.OrderSchedule>
 interface Bytex.Core.Trading.IStrategyMonitorView

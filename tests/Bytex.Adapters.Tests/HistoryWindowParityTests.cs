@@ -185,4 +185,22 @@ public sealed class HistoryWindowParityTests
             Assert.Contains($"{nameof(BarWindow)}.{nameof(BarWindow.Wanted)}", source, StringComparison.Ordinal);
         }
     }
+
+    [Theory]
+    [InlineData(2023, 2)]
+    [InlineData(2024, 2)]
+    [InlineData(2024, 1)]
+    [InlineData(2024, 12)]
+    public void The_end_of_a_native_month_window_is_bounded_by_its_actual_open(int year, int month)
+    {
+        var open = new DateTimeOffset(year, month, 1, 0, 0, 0, TimeSpan.Zero);
+        UnixNanos start = UnixNanos.FromDateTimeOffset(open);
+        UnixNanos close = UnixNanos.FromDateTimeOffset(open.AddMonths(1));
+        var series = new CandleSeries(_candleSeries.MarketKey, new SamplingRule(1, SamplingMethod.Month, PriceType.Last), CandleOrigin.Provider);
+        Price price = new(1m, 1);
+        Bar bar = new(series, price, price, price, price, new Quantity(1m, 3), close, close);
+        Assert.Equal(bar, Assert.Single(BarWindow.Closed([bar], series, null, start, close)));
+        Assert.Empty(BarWindow.Closed([bar], series, null, start.AddNanos(-1), close));
+        Assert.Empty(BarWindow.Closed([bar], series, null, start, close.AddNanos(-1)));
+    }
 }

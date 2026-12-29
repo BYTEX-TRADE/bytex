@@ -52,7 +52,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly HyperliquidCredentials _credentials;
     private readonly Dictionary<string, ClientOrderId> _byCloid = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
-    private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
+    private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -214,7 +214,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             }
         }
 
-        foreach (Order order in Services.Cache.OrdersOpen(Venue))
+        foreach (Order order in Services.Cache.Orders(Venue))
         {
             if (HyperliquidVenue.CloidFor(order.ClientOrderId).Equals(cloid, StringComparison.OrdinalIgnoreCase))
             {
@@ -312,7 +312,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             try
             {
                 await _http.ExchangeAsync(
-                    HyperliquidActions.UpdateLeverage(asset.Index, _config.CrossMargin, leverage),
+                    HyperliquidActions.UpdateLeverage(asset.Index, _config.CrossMargin && !asset.IsolatedOnly, leverage),
                     _http.NextNonce(),
                     ct).ConfigureAwait(false);
             }
@@ -325,7 +325,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
     // ----- the streams -----
 
-    private Task HandleMessageAsync(string text)
+    private async Task HandleMessageAsync(string text)
     {
         try
         {
@@ -333,13 +333,13 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             JsonElement root = doc.RootElement;
             if (!root.TryGetProperty(HyperliquidChannels.ChannelField, out JsonElement _))
             {
-                return Task.CompletedTask;
+                return;
             }
 
             string channel = root.Str(HyperliquidChannels.ChannelField);
             if (!root.TryGetProperty(HyperliquidChannels.DataField, out JsonElement data))
             {
-                return Task.CompletedTask;
+                return;
             }
 
             switch (channel)
@@ -367,6 +367,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                         }
                     }
 
+                    await PublishAccountStateAsync(CancellationToken.None).ConfigureAwait(false);
                     break;
 
                 case HyperliquidChannels.Error:
@@ -379,7 +380,6 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             Log.LogWarning(e, "Hyperliquid: unreadable private stream message");
         }
 
-        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -407,17 +407,9 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (Resolve(o.Str(HyperliquidChannels.Cloid)) is not { } placed)
-        {
-            // An order on this account that this node did not place. Nothing to report it against, and inventing a
-            // client order id would create an order the cache has never seen.
-            return;
-        }
-
         VenueOrderId venueOrderId = new(o.Str(HyperliquidChannels.Oid));
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, venueOrderId.Value) is not { } order)
+        if (OrderPlacedHere(Resolve(o.Str(HyperliquidChannels.Cloid))?.Value, venueOrderId.Value) is not { } order
+            || order.MarketKey != instrument.Id)
         {
             return;
         }
@@ -454,7 +446,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 break;
 
             default:
-                if (status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase))
+                if (status.EndsWith("Rejected", StringComparison.OrdinalIgnoreCase))
+                {
+                    GenerateOrderRejected(strategyId, instrument.Id, id, status, ts);
+                }
+                else if (status == "scheduledCancel" || status.Contains(HyperliquidChannels.CanceledMarker, StringComparison.OrdinalIgnoreCase))
                 {
                     Log.LogInformation("Hyperliquid closed {ClientOrderId} with the status {Status}", id, status);
                     GenerateOrderCanceled(strategyId, instrument.Id, id, venueOrderId, ts);
@@ -485,31 +481,22 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
-        string tradeId = f.Str(HyperliquidChannels.TradeId);
-        if (tradeId.Length > 0)
-        {
-            lock (_gate)
-            {
-                if (!_seenTrades.Add(tradeId))
-                {
-                    return;
-                }
-            }
-        }
-
-        if (Resolve(f.Str(HyperliquidChannels.Cloid)) is not { } placed)
-        {
-            return;
-        }
-
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(placed.Value, f.Str(HyperliquidChannels.Oid)) is not { } order)
+        if (OrderPlacedHere(Resolve(f.Str(HyperliquidChannels.Cloid))?.Value, f.Str(HyperliquidChannels.Oid)) is not { } order
+            || order.MarketKey != instrument.Id)
         {
             return;
         }
 
         ClientOrderId id = order.ClientOrderId;
+        string tradeId = f.Str(HyperliquidChannels.TradeId);
+        if (tradeId.Length > 0)
+        {
+            lock (_gate)
+            {
+                if (!_seenTrades.Add((id, tradeId))) { return; }
+            }
+        }
+
         Currency fee = f.Str(HyperliquidChannels.FeeToken) is { Length: > 0 } token
             ? Currency.FromCode(token, HyperliquidVenue.QuoteCurrencyPrecision)
             : instrument.QuoteCurrency;
@@ -582,7 +569,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
+            CheckStatus(await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false));
         }
         catch (HyperliquidApiException e)
         {
@@ -605,6 +592,10 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private async Task<HyperliquidOrderWire?> WireAsync(Order order, Instrument instrument, Quantity quantity, Price? price, Price? trigger, CancellationToken ct)
     {
         HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
+        if (order.TimeInForce == TimeInForce.Fok)
+        {
+            throw new NotSupportedException("Hyperliquid does not support fill-or-kill (Fok) orders.");
+        }
         bool isTrigger = order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched;
         if (order.Type is not (OrderType.Market or OrderType.Limit) && !isTrigger)
         {
@@ -744,14 +735,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
-        VenueOrderId? venueOrderId = command.VenueOrderId ?? order.VenueOrderId;
-        if (venueOrderId is null)
-        {
-            lock (_gate)
-            {
-                venueOrderId = _venueIds.GetValueOrDefault(command.ClientOrderId);
-            }
-        }
+        VenueOrderId? venueOrderId = command.VenueOrderId ?? order.VenueOrderId ?? VenueId(command.ClientOrderId);
 
         if (venueOrderId is not { } vid
             || !ulong.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong oid))
@@ -766,68 +750,108 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        Quantity total = command.Quantity ?? order.Quantity;
+        decimal remaining = total.Value - order.FilledQuantity.Value;
+        if (remaining <= 0m)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid,
+                "The amended total must exceed the quantity already filled", Clock.Timestamp);
+            return;
+        }
+
         GenerateOrderPendingUpdate(strategyId, command.MarketKey, command.ClientOrderId, vid, Clock.Timestamp);
         try
         {
             HyperliquidOrderWire? wire = await WireAsync(
                 order,
                 instrument,
-                command.Quantity ?? order.Quantity,
+                new Quantity(remaining, Math.Max(total.Precision, order.FilledQuantity.Precision)),
                 command.Price ?? order.Price,
                 command.TriggerPrice ?? order.TriggerPrice,
                 ct).ConfigureAwait(false);
 
             if (wire is null)
             {
+                GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, "No amendment was prepared.", Clock.Timestamp);
                 return;
             }
 
-            await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
+            JsonElement response = await _http.ExchangeAsync(HyperliquidActions.Modify(oid, wire), _http.NextNonce(), ct).ConfigureAwait(false);
+            CheckStatus(response);
             GenerateOrderUpdated(
                 strategyId,
                 command.MarketKey,
                 command.ClientOrderId,
                 vid,
-                command.Quantity ?? order.Quantity,
-                command.Price ?? order.Price,
-                command.TriggerPrice ?? order.TriggerPrice,
+                total,
+                wire.TriggerIsMarket ? null : instrument.MakePrice(decimal.Parse(wire.Price, CultureInfo.InvariantCulture)),
+                wire.TriggerPrice is { } trigger ? instrument.MakePrice(decimal.Parse(trigger, CultureInfo.InvariantCulture)) : null,
                 Clock.Timestamp);
         }
-        catch (Exception e) when (e is HyperliquidApiException or NotSupportedException)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, vid, e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
         }
     }
 
-    /// <summary>
-    /// A cancel by client order id, which this venue has as an action of its own - so an order can be cancelled
-    /// before the venue's id for it has come back over the stream.
-    /// </summary>
-    public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
+    /// <summary>The exchange can acknowledge transport while refusing one or more actions.</summary>
+    private static void CheckStatus(JsonElement response)
     {
-        ArgumentNullException.ThrowIfNull(command);
-        Instrument? instrument = Find(command.MarketKey);
-        if (instrument is null)
+        if (response.ValueKind != JsonValueKind.Object) { return; }
+        if (response.Str("error") is { Length: > 0 } refusal)
         {
-            Log.LogWarning("Hyperliquid cannot cancel {ClientOrderId}: {Instrument} is unknown to this client", command.ClientOrderId, command.MarketKey);
-            return;
+            throw new HyperliquidApiException(refusal, 200);
         }
 
-        HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
-        try
+        if (response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+            && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
         {
-            await _http.ExchangeAsync(
-                HyperliquidActions.CancelByCloid(asset.Index, HyperliquidVenue.CloidFor(command.ClientOrderId)),
-                _http.NextNonce(),
-                ct).ConfigureAwait(false);
-        }
-        catch (HyperliquidApiException e)
-        {
-            Log.LogWarning("Hyperliquid refused a cancel of {ClientOrderId}: {Reason}", command.ClientOrderId, e.Detail);
+            foreach (JsonElement status in statuses.EnumerateArray())
+            {
+                if (status.ValueKind == JsonValueKind.Object && status.Str("error") is { Length: > 0 } error)
+                {
+                    throw new HyperliquidApiException(error, 200);
+                }
+            }
         }
     }
 
-    // ----- reports -----
+    private VenueOrderId? VenueId(ClientOrderId id)
+    {
+        lock (_gate)
+        {
+            if (_venueIds.TryGetValue(id, out var venue)) { return venue; }
+        }
+        return Services.Cache.Order(id)?.VenueOrderId;
+    }
+
+    public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ct.ThrowIfCancellationRequested();
+        VenueOrderId? id = command.VenueOrderId ?? VenueId(command.ClientOrderId);
+        if (Find(command.MarketKey) is not { } instrument)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, id,
+                $"Unknown Hyperliquid instrument {command.MarketKey}.", Clock.Timestamp);
+            return;
+        }
+
+        GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, id, Clock.Timestamp);
+        try
+        {
+            HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
+            HyperliquidAction action = id is { } known
+                ? HyperliquidActions.Cancel(asset.Index, ulong.Parse(known.Value, CultureInfo.InvariantCulture))
+                : HyperliquidActions.CancelByCloid(asset.Index, HyperliquidVenue.CloidFor(command.ClientOrderId));
+            CheckStatus(await _http.ExchangeAsync(action, _http.NextNonce(), ct).ConfigureAwait(false));
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, id,
+                e is HyperliquidApiException api ? api.Detail : e.Message, Clock.Timestamp);
+        }
+    }
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
@@ -844,14 +868,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     /// </summary>
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
-        VenueOrderId? id = venueOrderId;
-        if (id is null && clientOrderId is { } c)
-        {
-            lock (_gate)
-            {
-                id = _venueIds.GetValueOrDefault(c);
-            }
-        }
+        VenueOrderId? id = venueOrderId ?? (clientOrderId is { } c ? VenueId(c) : null);
 
         if (id is not { } vid || !long.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long oid))
         {
@@ -868,7 +885,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             ct).ConfigureAwait(false);
 
         return answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
-            ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status))
+            ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
+                wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null)
             : null;
     }
 
@@ -894,8 +912,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         {
             if (ParseOrder(o, HyperliquidChannels.StatusOpen) is { } report
                 && (marketKey is not { } wanted || report.MarketKey == wanted)
-                && (start is not { } from || report.TsLast >= from)
-                && (end is not { } to || report.TsLast <= to))
+                && (openOnly || ((start is not { } from || report.TsLast >= from)
+                    && (end is not { } to || report.TsLast <= to))))
             {
                 reports.Add(report);
             }
@@ -913,20 +931,45 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     /// miss is not a warning.
     /// </para>
     /// </summary>
+    private async IAsyncEnumerable<JsonElement> FillHistoryAsync(UnixNanos? start, UnixNanos? end,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int pageSize = 2000;
+        var query = new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account };
+        bool bounded = start.HasValue || end.HasValue;
+        long cursor = start?.ToMilliseconds() ?? 0;
+        long last = end?.ToMilliseconds() ?? long.MaxValue;
+        if (end.HasValue) { query[HyperliquidReads.EndTime] = last; }
+        HashSet<(string Coin, string Order, string Trade)> seen = [];
+        while (cursor <= last)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (bounded) { query[HyperliquidReads.StartTime] = cursor; }
+            JsonElement data = await _http.InfoAsync(bounded ? HyperliquidReads.UserFillsByTime : HyperliquidReads.UserFills,
+                query, ct).ConfigureAwait(false);
+            if (data.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected a Hyperliquid fill history page."); }
+            long newest = cursor;
+            foreach (JsonElement row in data.EnumerateArray())
+            {
+                newest = Math.Max(newest, row.Long(HyperliquidChannels.Time));
+                if (seen.Add((row.Str(HyperliquidChannels.Coin), row.Str(HyperliquidChannels.Oid), row.Str(HyperliquidChannels.TradeId))))
+                {
+                    yield return row;
+                }
+            }
+
+            if (!bounded || data.GetArrayLength() < pageSize) { yield break; }
+            // The boundary millisecond can contain more fills. Overlap it and
+            // refuse an unpageable result instead of losing simultaneous executions.
+            if (newest <= cursor) { throw new InvalidDataException("Cannot advance past the Hyperliquid fill history boundary."); }
+            cursor = newest;
+        }
+    }
+
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
-        JsonElement data = await _http.InfoAsync(
-            HyperliquidReads.UserFills,
-            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
-            ct).ConfigureAwait(false);
-
         List<FillReport> fills = new();
-        if (data.ValueKind != JsonValueKind.Array)
-        {
-            return fills;
-        }
-
-        foreach (JsonElement f in data.EnumerateArray())
+        await foreach (JsonElement f in FillHistoryAsync(start, end, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByCoin(f.Str(HyperliquidChannels.Coin));
             if (instrument is null || (marketKey is { } wanted && instrument.Id != wanted))
@@ -963,7 +1006,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 ts,
                 Clock.Timestamp,
                 Guid.NewGuid(),
-                null));
+                Resolve(f.Str(HyperliquidChannels.Cloid)) ?? Services.Cache.OrderForVenueId(orderId)?.ClientOrderId));
         }
 
         return [.. fills.OrderBy(f => f.EventTime.Value)];
@@ -1020,7 +1063,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     /// One of the venue's resting orders as a report. The trigger fields are what make this read worth using: an
     /// order with a trigger price is a stop or a take-profit, and one without is a plain limit.
     /// </summary>
-    private OrderStatusReport? ParseOrder(JsonElement o, string status)
+    private OrderStatusReport? ParseOrder(JsonElement o, string status, UnixNanos? updated = null)
     {
         Instrument? instrument = FindByCoin(o.Str(HyperliquidChannels.Coin));
         if (instrument is null)
@@ -1034,8 +1077,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
 
-        OrderType type = (isTrigger, isMarket) switch
+        bool takeProfit = o.Str(OrderTypeField).Contains("Take Profit", StringComparison.OrdinalIgnoreCase);
+        OrderType type = (isTrigger || takeProfit, isMarket) switch
         {
+            (true, true) when takeProfit => OrderType.MarketIfTouched,
+            (true, false) when takeProfit => OrderType.LimitIfTouched,
             (true, true) => OrderType.StopMarket,
             (true, false) => OrderType.StopLimit,
             _ => OrderType.Limit,
@@ -1052,14 +1098,19 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
             // A resting order is good till cancelled by definition: an immediate-or-cancel order never rests, and a
             // post-only order that rested is indistinguishable from a plain one once it has.
-            TimeInForce.Gtc,
-            status == HyperliquidChannels.StatusOpen
-                ? (original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted)
-                : OrderStatus.Canceled,
+            o.Str("tif") == HyperliquidActions.Ioc ? TimeInForce.Ioc : TimeInForce.Gtc,
+            status switch
+            {
+                HyperliquidChannels.StatusOpen => original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
+                HyperliquidChannels.StatusFilled => OrderStatus.Filled,
+                HyperliquidChannels.StatusTriggered => OrderStatus.Triggered,
+                _ when status.EndsWith("Rejected", StringComparison.OrdinalIgnoreCase) => OrderStatus.Rejected,
+                _ => OrderStatus.Canceled,
+            },
             instrument.MakeQuantity(original),
             instrument.MakeQuantity(Math.Max(0m, original - size)),
             created,
-            created,
+            updated ?? created,
             Clock.Timestamp,
             Guid.NewGuid(),
             o.Dec(LimitPx) > 0m ? instrument.MakePrice(o.Dec(LimitPx)) : null,
@@ -1069,7 +1120,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             TrailingOffsetType.Price,
             null,
             null,
-            false,
+            o.Str("tif") == HyperliquidActions.Alo,
             o.Bool(ReduceOnly),
             null,
             null,

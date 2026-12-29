@@ -1,3 +1,4 @@
+using System.Numerics;
 using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
@@ -41,6 +42,84 @@ public abstract class Indicator : IIndicator
     public override string ToString() => Name;
 }
 
+// Retain the low digits of an inexact intermediate until the large sample leaves.
+// Each update still does a fixed amount of work, independent of the window length.
+internal readonly struct WindowTotal
+{
+    private readonly decimal _value;
+    private readonly BigInteger? _exact;
+
+    internal WindowTotal(decimal value) => _value = value;
+
+    private WindowTotal(BigInteger exact) => _exact = exact;
+
+    internal WindowTotal Replace(WindowTotal remove, decimal value, int weight = 1)
+    {
+        if (_exact is null && remove._exact is null)
+        {
+            try
+            {
+                decimal retained = _value - remove._value;
+                decimal added = weight == 1 ? value : weight * value;
+                decimal next = retained + added;
+                if (retained.Scale >= Math.Max(_value.Scale, remove._value.Scale) &&
+                    added.Scale >= value.Scale && next.Scale >= Math.Max(retained.Scale, added.Scale))
+                {
+                    return new WindowTotal(next);
+                }
+            }
+            catch (OverflowException)
+            {
+                // A later addition or the weight divisor can still make the result representable.
+            }
+        }
+
+        return new WindowTotal((_exact ?? Units(_value)) - (remove._exact ?? Units(remove._value)) + weight * Units(value));
+    }
+
+    private static BigInteger Units(decimal value)
+    {
+        decimal whole = decimal.Truncate(value);
+        return (BigInteger)whole * (BigInteger)1e28m + (BigInteger)((value - whole) * 1e28m);
+    }
+
+    internal decimal Divide(long divisor)
+    {
+        if (_exact is not { } exact)
+        {
+            return divisor == 1 ? _value : _value / divisor;
+        }
+
+        // Divide just once at the finest representable scale, rounding ties to even.
+        BigInteger amount = BigInteger.Abs(exact);
+        BigInteger denominator = divisor;
+        for (int scale = 28; scale >= 0; scale--, denominator *= 10)
+        {
+            BigInteger n = BigInteger.DivRem(amount, denominator, out BigInteger rest);
+            int half = (2 * rest).CompareTo(denominator);
+            if (half > 0 || (half == 0 && !n.IsEven)) { n++; }
+            if (n <= (BigInteger)decimal.MaxValue)
+            {
+                return new decimal(unchecked((int)(uint)(n & uint.MaxValue)), unchecked((int)(uint)((n >> 32) & uint.MaxValue)),
+                    unchecked((int)(uint)(n >> 64)), exact.Sign < 0, (byte)scale);
+            }
+        }
+
+        throw new OverflowException("The window total cannot be represented as a decimal.");
+    }
+
+    internal WindowTotal Compact(decimal result, long divisor = 1)
+    {
+        if (_exact is not { } exact || (divisor != 1 && Math.Abs(result) >= decimal.MaxValue / divisor))
+        {
+            return this;
+        }
+
+        decimal numerator = result * divisor;
+        return Units(numerator) == exact ? new WindowTotal(numerator) : this;
+    }
+}
+
 /// <summary>
 /// Fixed-capacity ring buffer of decimals, oldest first when enumerated.
 /// </summary>
@@ -63,19 +142,22 @@ public sealed class RollingWindow
 
     public decimal Sum { get; private set; }
 
+    internal WindowTotal Total { get; private set; }
+
     public void Add(decimal value)
     {
-        if (IsFull)
-        {
-            Sum -= _buffer[_head];
-        }
-        else
+        // Compute before committing, including the final representability check.
+        decimal evicted = IsFull ? _buffer[_head] : 0m;
+        WindowTotal next = Total.Replace(new WindowTotal(evicted), value);
+        decimal sum = next.Divide(1);
+        if (!IsFull)
         {
             Count++;
         }
 
         _buffer[_head] = value;
-        Sum += value;
+        Sum = sum;
+        Total = next.Compact(sum);
         _head = (_head + 1) % _buffer.Length;
     }
 
@@ -100,7 +182,7 @@ public sealed class RollingWindow
 
     public decimal Max()
     {
-        decimal max = decimal.MinValue;
+        decimal max = Oldest;
         for (int i = 0; i < Count; i++)
         {
             max = Math.Max(max, this[i]);
@@ -111,7 +193,7 @@ public sealed class RollingWindow
 
     public decimal Min()
     {
-        decimal min = decimal.MaxValue;
+        decimal min = Oldest;
         for (int i = 0; i < Count; i++)
         {
             min = Math.Min(min, this[i]);
@@ -129,15 +211,42 @@ public sealed class RollingWindow
             return 0m;
         }
 
-        decimal mean = Average;
+        decimal origin = Min();
+        decimal scale = Max() - origin;
+        if (scale == 0m)
+        {
+            return 0m;
+        }
+
+        // Keep ordinary spreads at their original precision. A power of ten shifts decimal
+        // places exactly and avoids introducing rounding just to undo it after taking the root.
+        decimal range = scale;
+        scale = 1m;
+        while (range / scale > 1e8m)
+        {
+            scale *= 10m;
+        }
+
+        while (range / scale < 1m)
+        {
+            scale /= 10m;
+        }
+
+        decimal mean = 0m;
+        for (int i = 0; i < Count; i++)
+        {
+            mean += (this[i] - origin) / scale;
+        }
+
+        mean /= Count;
         decimal variance = 0m;
         for (int i = 0; i < Count; i++)
         {
-            decimal d = this[i] - mean;
+            decimal d = (this[i] - origin) / scale - mean;
             variance += d * d;
         }
 
-        return DecimalMath.Sqrt(variance / Count);
+        return scale * DecimalMath.Sqrt(variance / Count);
     }
 
     public void Clear()
@@ -145,12 +254,28 @@ public sealed class RollingWindow
         Count = 0;
         _head = 0;
         Sum = 0m;
+        Total = default;
         Array.Clear(_buffer);
     }
 }
 
 public static class DecimalMath
 {
+    // Each side is non-negative. When both fit separately, scale before adding
+    // only if their sum is too large to represent.
+    internal static decimal Share(decimal positive, decimal negative, bool difference)
+    {
+        if (positive > decimal.MaxValue - negative)
+        {
+            positive /= 10m;
+            negative /= 10m;
+        }
+
+        decimal total = positive + negative;
+        return total == 0m ? (difference ? 0m : 0.5m)
+            : (difference ? positive - negative : positive) / total;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)

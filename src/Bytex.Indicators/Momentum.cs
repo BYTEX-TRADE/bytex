@@ -60,7 +60,15 @@ public sealed class CommodityChannelIndex : Indicator
             return;
         }
 
-        decimal average = _typical.Average;
+        // Subtract a common origin before summing. Identical rounded thirds
+        // must have exactly zero deviation even when their sum rounds.
+        decimal offset = 0m;
+        for (int i = 0; i < _typical.Count; i++)
+        {
+            offset += _typical[i] - typicalPrice;
+        }
+
+        decimal average = typicalPrice + offset / _typical.Count;
         decimal deviation = 0m;
         for (int i = 0; i < _typical.Count; i++)
         {
@@ -71,7 +79,7 @@ public sealed class CommodityChannelIndex : Indicator
 
         // A window with no deviation at all has no scale to measure against, so the index is zero rather than infinite:
         // a price that has not moved is not far from its average.
-        Value = deviation == 0m ? 0m : (typicalPrice - average) / (Constant * deviation);
+        Value = deviation == 0m ? 0m : (typicalPrice - average) / deviation / Constant;
         IsInitialized = true;
     }
 }
@@ -109,7 +117,7 @@ public sealed class MoneyFlowIndex : Indicator
     public override void Update(Bar bar)
     {
         decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
-        decimal flow = typical * bar.Volume.Value;
+        decimal flow = Math.Abs(typical) * bar.Volume.Value;
         HasInputs = true;
 
         if (!_hasPrevious)
@@ -130,8 +138,17 @@ public sealed class MoneyFlowIndex : Indicator
             return;
         }
 
-        decimal total = _positive.Sum + _negative.Sum;
-        Value = total == 0m ? Scales.Percent / 2m : Scales.Percent * _positive.Sum / total;
+        // Recompute from the active samples. Subtracting expired, rounded flows can
+        // otherwise leave a residual on a side with no current activity.
+        decimal positive = 0m;
+        decimal negative = 0m;
+        for (int i = 0; i < Period; i++)
+        {
+            positive += _positive[i];
+            negative += _negative[i];
+        }
+
+        Value = DecimalMath.Share(positive, negative, difference: false) * Scales.Percent;
         IsInitialized = true;
     }
 
@@ -205,10 +222,7 @@ public sealed class ChandeMomentumOscillator : Indicator
             return;
         }
 
-        decimal total = _up.Sum + _down.Sum;
-
-        // A period that did not move is neither up nor down, so zero rather than a division by nothing.
-        Value = total == 0m ? 0m : Scales.Percent * (_up.Sum - _down.Sum) / total;
+        Value = DecimalMath.Share(_up.Sum, _down.Sum, difference: true) * Scales.Percent;
         IsInitialized = true;
     }
 

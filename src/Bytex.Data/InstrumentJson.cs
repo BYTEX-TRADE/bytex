@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Bytex.Core.Model;
@@ -13,6 +14,16 @@ namespace Bytex.Data;
 /// </summary>
 public static class InstrumentJson
 {
+    private sealed record Definition(byte Precision, ushort IsoCode, string Name, CurrencyType Type);
+
+    // Registry contents are process-local. Only the shipped definitions are
+    // safe to elide from the persisted format, including on the writing host.
+    private static readonly Dictionary<string, Currency> Standard = typeof(Currencies)
+        .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+        .Where(f => f.FieldType == typeof(Currency))
+        .Select(f => (Currency)f.GetValue(null)!)
+        .ToDictionary(c => c.Code, StringComparer.Ordinal);
+
     private sealed class Dto
     {
         public string Kind { get; set; } = string.Empty;
@@ -26,6 +37,8 @@ public static class InstrumentJson
         public InstrumentClass InstrumentClass { get; set; }
 
         public string QuoteCurrency { get; set; } = string.Empty;
+
+        public Dictionary<string, Definition>? CurrencyDefinitions { get; set; }
 
         public string? BaseCurrency { get; set; }
 
@@ -162,21 +175,88 @@ public static class InstrumentJson
                 break;
         }
 
+        Dictionary<string, Currency> currencies = new(StringComparer.Ordinal);
+        void Include(Currency? currency)
+        {
+            if (currency is null)
+            {
+                return;
+            }
+
+            if (currencies.TryGetValue(currency.Code, out Currency? prior) && !currency.IsSameDefinition(prior))
+            {
+                throw new FormatException($"Conflicting definitions for {currency.Code}.");
+            }
+
+            currencies[currency.Code] = currency;
+        }
+
+        Include(instrument.QuoteCurrency);
+        Include(instrument.BaseCurrency);
+        Include(instrument.SettlementCurrency);
+        Include(instrument.MinNotional?.Currency);
+        Include(instrument.MaxNotional?.Currency);
+        Include((instrument as CryptoFuture)?.Underlying);
+        foreach (Currency value in currencies.Values)
+        {
+            if (!value.IsSameDefinition(Standard.GetValueOrDefault(value.Code)))
+            {
+                dto.CurrencyDefinitions ??= new(StringComparer.Ordinal);
+                dto.CurrencyDefinitions.Add(value.Code, new Definition(value.Precision, value.IsoCode, value.Name, value.Type));
+            }
+        }
+
         return JsonSerializer.Serialize(dto, Options);
     }
 
-    public static Instrument Deserialize(string json)
+    public static Instrument Deserialize(string json) => Decode(json, BytexJson.Strict);
+
+    internal static Instrument ReadStored(string json) => Decode(json, Options);
+
+    private static Instrument Decode(string json, JsonSerializerOptions options)
     {
-        Dto dto = JsonSerializer.Deserialize<Dto>(json, Options) ?? throw new FormatException("Invalid instrument JSON.");
+        Dto dto = JsonSerializer.Deserialize<Dto>(json, options) ?? throw new FormatException("Invalid instrument JSON.");
+        Currency Resolve(string code)
+        {
+            if (dto.CurrencyDefinitions is not null && dto.CurrencyDefinitions.TryGetValue(code, out Definition? definition))
+            {
+                if (definition is null || string.IsNullOrWhiteSpace(definition.Name) || !Enum.IsDefined(definition.Type))
+                {
+                    throw new FormatException($"Invalid currency definition for {code}.");
+                }
+
+                return new Currency(code, definition.Precision, definition.IsoCode, definition.Name, definition.Type);
+            }
+
+            return Currency.FromCode(code);
+        }
+
+        Money? Limit(string? text)
+        {
+            if (text is null)
+            {
+                return null;
+            }
+
+            string[] parts = text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2 || dto.CurrencyDefinitions?.ContainsKey(parts[1]) != true)
+            {
+                return Money.Parse(text);
+            }
+
+            decimal amount = decimal.Parse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture);
+            return new Money(amount, Resolve(parts[1]));
+        }
+
         InstrumentSpec spec = new()
         {
             Id = MarketKey.Parse(dto.Id),
             RawSymbol = dto.RawSymbol is null ? null : new Symbol(dto.RawSymbol),
             AssetClass = dto.AssetClass,
             InstrumentClass = dto.InstrumentClass,
-            QuoteCurrency = Currency.FromCode(dto.QuoteCurrency),
-            BaseCurrency = dto.BaseCurrency is null ? null : Currency.FromCode(dto.BaseCurrency),
-            SettlementCurrency = dto.SettlementCurrency is null ? null : Currency.FromCode(dto.SettlementCurrency),
+            QuoteCurrency = Resolve(dto.QuoteCurrency),
+            BaseCurrency = dto.BaseCurrency is null ? null : Resolve(dto.BaseCurrency),
+            SettlementCurrency = dto.SettlementCurrency is null ? null : Resolve(dto.SettlementCurrency),
             IsInverse = dto.IsInverse,
             PricePrecision = dto.PricePrecision,
             SizePrecision = dto.SizePrecision,
@@ -186,8 +266,8 @@ public static class InstrumentJson
             LotSize = dto.LotSize is null ? null : Quantity.Parse(dto.LotSize),
             MaxQuantity = dto.MaxQuantity is null ? null : Quantity.Parse(dto.MaxQuantity),
             MinQuantity = dto.MinQuantity is null ? null : Quantity.Parse(dto.MinQuantity),
-            MaxNotional = dto.MaxNotional is null ? null : Money.Parse(dto.MaxNotional),
-            MinNotional = dto.MinNotional is null ? null : Money.Parse(dto.MinNotional),
+            MaxNotional = Limit(dto.MaxNotional),
+            MinNotional = Limit(dto.MinNotional),
             MaxPrice = dto.MaxPrice is null ? null : Price.Parse(dto.MaxPrice),
             MinPrice = dto.MinPrice is null ? null : Price.Parse(dto.MinPrice),
             MarginInit = dto.MarginInit,
@@ -205,7 +285,7 @@ public static class InstrumentJson
         {
             nameof(CurrencyPair) => new CurrencyPair(spec),
             nameof(CryptoPerpetual) => new CryptoPerpetual(spec),
-            nameof(CryptoFuture) => new CryptoFuture(spec, Currency.FromCode(dto.Underlying ?? dto.BaseCurrency ?? dto.QuoteCurrency), new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0)),
+            nameof(CryptoFuture) => new CryptoFuture(spec, Resolve(dto.Underlying ?? dto.BaseCurrency ?? dto.QuoteCurrency), new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0)),
             nameof(Equity) => new Equity(spec, dto.Isin),
             nameof(FuturesContract) => new FuturesContract(spec, dto.Underlying ?? string.Empty, new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0), dto.Exchange),
             nameof(OptionContract) => new OptionContract(spec, dto.Underlying ?? string.Empty, dto.OptionKind ?? OptionKind.Call, Price.Parse(dto.StrikePrice ?? "0"), new UnixNanos(dto.Activation ?? 0), new UnixNanos(dto.Expiration ?? 0), dto.Exchange),

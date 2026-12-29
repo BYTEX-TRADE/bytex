@@ -1,4 +1,5 @@
 using Bytex.Core.Model;
+using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
@@ -26,6 +27,42 @@ internal abstract class NodeBase : INodeEvaluator
 
     protected Instrument RequireInstrument() => Instrument ?? throw new InvalidOperationException($"Node {NodeId}: instrument {Ctx.MarketKey} is not in the cache.");
 
+    // A secondary market never borrows the primary frame's price. Ignore future and forming bars.
+    protected decimal? MarketPrice(EvalContext ctx)
+    {
+        var key = Ctx.MarketKey;
+        if ((ctx.Trade?.MarketKey ?? ctx.Quote?.MarketKey ?? ctx.Bar.CandleSeries.MarketKey) == key)
+        {
+            return ctx.Last;
+        }
+
+        decimal? price = null;
+        UnixNanos time = default;
+        if (Services.Cache.TradeTick(key) is { } trade && trade.EventTime <= ctx.EventTime)
+        {
+            price = trade.Price.Value;
+            time = trade.EventTime;
+        }
+
+        if (Services.Cache.QuoteTick(key) is { } quote && quote.EventTime <= ctx.EventTime && (price is null || quote.EventTime > time))
+        {
+            price = (quote.Bid.Value + quote.Ask.Value) / 2m;
+            time = quote.EventTime;
+        }
+
+        foreach (var series in Services.Cache.CandleSeriesDefinitions(key))
+        {
+            if (Services.Cache.Bar(series) is { IsRevision: false } bar && bar.EventTime <= ctx.EventTime &&
+                (price is null || bar.EventTime > time))
+            {
+                price = bar.Close.Value;
+                time = bar.EventTime;
+            }
+        }
+
+        return price;
+    }
+
     public abstract void Evaluate(EvalContext ctx);
 
     /// <summary>Called instead of <see cref="Evaluate"/> for an action node on a warm-up bar: remember the trigger, do nothing.</summary>
@@ -41,6 +78,12 @@ internal sealed class Edge
 {
     private bool _previous;
 
+    public bool Rising(EvalContext ctx, string input)
+    {
+        bool level = ctx.Bool(input);
+        return ctx.IsPulse(input) ? level : Rising(level);
+    }
+
     public bool Rising(bool current)
     {
         bool rising = current && !_previous;
@@ -50,7 +93,21 @@ internal sealed class Edge
 
     public bool Previous => _previous;
 
-    public void Reset() => _previous = false;
+    public void Reset(bool previous = false) => _previous = previous;
+}
+
+/// <summary>An action's boolean edge is local to the time it is active. Each pulse is already an event.</summary>
+internal abstract class TriggeredNode(NodeBuildContext ctx) : NodeBase(ctx), IPhaseAware
+{
+    private readonly Edge _edge = new();
+
+    protected bool Triggered(EvalContext frame) => _edge.Rising(frame, "trigger");
+
+    public override void Prime(EvalContext frame) => Triggered(frame);
+
+    public void OnPhaseEntered() => _edge.Reset();
+
+    public void OnPhaseExited() => _edge.Reset();
 }
 
 /// <summary>Bounded history of decimals with the newest last; a thin wrapper over the engine's rolling window.</summary>
@@ -100,14 +157,18 @@ internal static class BarMath
     public static bool IsUp(Bar bar) => bar.Close.Value >= bar.Open.Value;
 
     public static DateTimeOffset Time(Bar bar) => bar.EventTime.ToDateTimeOffset();
+
+    // A close-stamped candle ends immediately before its timestamp for session membership.
+    public static DateTimeOffset SessionTime(Bar bar) =>
+        (bar.CandleSeries.Spec.IsTimeAggregated ? bar.EventTime.AddNanos(-1) : bar.EventTime).ToDateTimeOffset();
 }
 
 internal static class Sizing
 {
     /// <summary>
     /// Computes an order quantity from the whole sizing parameter: the mode and its number, and the ceiling that no
-    /// mode may take an order past. Modes: fixed (base units), notional (quote amount), percentOfBalance (free quote
-    /// balance), riskPercent (balance × pct / |entry − stop|). Returns null when the inputs cannot produce a positive
+    /// mode may take an order past. Notional limits are in quote currency. Risk budgets pay for the loss at the
+    /// stop in settlement currency. Returns null when the inputs cannot produce a positive
     /// quantity, which includes a ceiling that leaves less than the instrument's minimum.
     /// <para>
     /// The ceiling exists because a mode says how to size and cannot say how much of the account may be in one order.
@@ -117,11 +178,25 @@ internal static class Sizing
     /// is no ceiling at all - a document written before they existed sizes exactly as it did.
     /// </para>
     /// </summary>
-    public static Quantity? Compute(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice, decimal? stopPrice, Action<string>? onCapped = null)
+    public static Quantity? Compute(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice, decimal? stopPrice, Action<string>? onCapped = null,
+        OrderSide? side = null, bool reduceOnly = false)
     {
         ArgumentNullException.ThrowIfNull(sizing);
         string mode = sizing.Str("mode", "fixed");
         decimal value = sizing.Dec("value", 1m);
+        decimal multiplier = instrument.Multiplier.Value;
+        if (entryPrice <= 0m || multiplier <= 0m)
+        {
+            return null;
+        }
+
+        decimal unitCost = instrument.IsInverse ? multiplier : entryPrice * multiplier;
+        decimal settlementCost = instrument.IsInverse ? multiplier / entryPrice : unitCost;
+        if (settlementCost == 0m)
+        {
+            return null;
+        }
+
         decimal raw;
         switch (mode)
         {
@@ -129,24 +204,29 @@ internal static class Sizing
                 raw = value;
                 break;
             case "notional":
-                raw = entryPrice <= 0m ? 0m : value / entryPrice;
+                raw = value / unitCost;
                 break;
             case "percentOfBalance":
                 {
                     decimal? balance = FreeBalance(services, instrument);
-                    raw = balance is null || entryPrice <= 0m ? 0m : balance.Value * value / 100m / entryPrice;
+                    raw = balance is null ? 0m : balance.Value * value / 100m / settlementCost;
                     break;
                 }
 
             case "riskPercent":
                 {
                     decimal? balance = FreeBalance(services, instrument);
-                    if (balance is null || stopPrice is null)
+                    if (balance is null || stopPrice is null or <= 0m)
                     {
                         return null;
                     }
 
-                    decimal distance = Math.Abs(entryPrice - stopPrice.Value);
+                    decimal distance = Math.Abs(entryPrice - stopPrice.Value) * multiplier;
+                    if (instrument.IsInverse)
+                    {
+                        distance = distance / entryPrice / stopPrice.Value;
+                    }
+
                     raw = distance <= 0m ? 0m : balance.Value * value / 100m / distance;
                     break;
                 }
@@ -161,16 +241,10 @@ internal static class Sizing
             return null;
         }
 
-        if (Ceiling(services, instrument, sizing, entryPrice) is { } ceiling && raw > ceiling)
+        if (Ceiling(services, instrument, sizing, unitCost, settlementCost) is { } ceiling && raw > ceiling)
         {
             onCapped?.Invoke($"sizing capped: {mode} asked for {instrument.MakeQuantity(raw)}, the ceiling allows {instrument.MakeQuantity(ceiling)}");
             raw = ceiling;
-        }
-
-        // Never size beyond what the account could actually carry at the entry price.
-        if (entryPrice > 0m && BuyingPower(services, instrument) is { } affordable && affordable > 0m)
-        {
-            raw = Math.Min(raw, affordable * FeeHeadroom / entryPrice);
         }
 
         if (instrument.MaxQuantity is { } max && raw > max.Value)
@@ -178,6 +252,7 @@ internal static class Sizing
             raw = max.Value;
         }
 
+        raw = Affordable(services, instrument, entryPrice, settlementCost, raw, side, reduceOnly);
         Quantity quantity = instrument.MakeQuantity(raw);
         if (quantity.Value <= 0m || (instrument.MinQuantity is { } min && quantity.Value < min.Value))
         {
@@ -191,9 +266,9 @@ internal static class Sizing
     /// The most this order may be, in base units, or null when nothing was asked for. Two ceilings may be set and the
     /// smaller one holds: an amount in the quote currency, and a share of the free quote balance.
     /// </summary>
-    private static decimal? Ceiling(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal entryPrice)
+    private static decimal? Ceiling(IStrategyServices services, Instrument instrument, NodeParams sizing, decimal unitCost, decimal settlementCost)
     {
-        if (entryPrice <= 0m)
+        if (unitCost <= 0m)
         {
             return null;
         }
@@ -201,12 +276,12 @@ internal static class Sizing
         decimal? ceiling = null;
         if (sizing.DecOrNull("maxNotional") is { } notional && notional > 0m)
         {
-            ceiling = notional / entryPrice;
+            ceiling = notional / unitCost;
         }
 
-        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance && balance > 0m)
+        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance)
         {
-            decimal byBalance = balance * percent / 100m / entryPrice;
+            decimal byBalance = Math.Max(0m, balance) * percent / 100m / settlementCost;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 
@@ -219,30 +294,65 @@ internal static class Sizing
     /// </summary>
     private const decimal FeeHeadroom = 0.995m;
 
-    /// <summary>
-    /// The notional the account could carry at this venue: its free balance on a cash account, and on a margin
-    /// account that balance turned into a position by the leverage the account holds for the instrument. Without the
-    /// leverage a document could never ask for more than it could pay for outright, which made the setting mean
-    /// nothing and put liquidation out of reach of anything a document does.
-    /// </summary>
-    public static decimal? BuyingPower(IStrategyServices services, Instrument instrument)
+    private static decimal Affordable(IStrategyServices services, Instrument instrument, decimal price,
+        decimal settlementCost, decimal requested, OrderSide? side, bool reduceOnly)
     {
-        ArgumentNullException.ThrowIfNull(instrument);
-        if (FreeBalance(services, instrument) is not { } free)
+        Account? account = services.Cache.AccountForVenue(instrument.Venue);
+        if (account is null)
         {
-            return null;
+            return requested;
         }
 
-        if (services.Cache.AccountForVenue(instrument.Venue) is not Core.Model.Accounts.MarginAccount margin)
+        if (account is CashAccount && side == OrderSide.Sell && instrument.BaseCurrency is { } asset)
         {
-            return free;
+            return Math.Min(requested, (account.BalanceFree(asset)?.Amount ?? 0m) / instrument.Multiplier.Value);
         }
 
-        // What the venue will actually hold for the position, asked of the venue's own rule rather than guessed at:
-        // the notional this balance can carry is the balance divided by the share of it that has to be posted. At 1x
-        // that share is the whole notional and the answer is the balance itself; at 10x a tenth of it and ten times
-        // the balance; past the instrument's own floor, no further.
-        return free / instrument.InitialMarginRate(margin.Leverage(instrument.Id));
+        decimal budget = Math.Max(0m, FreeBalance(services, instrument) ?? 0m) * FeeHeadroom;
+        if (account is not MarginAccount margin)
+        {
+            return Math.Min(requested, budget / settlementCost);
+        }
+
+        decimal closing = 0m;
+        if (side.HasValue)
+        {
+            decimal net = services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: services.StrategyId)
+                .Sum(position => position.SignedQuantity);
+            closing = Math.Max(0m, side == OrderSide.Sell ? net : -net);
+            if (reduceOnly || requested <= closing || budget <= 0m)
+            {
+                return Math.Min(closing, requested);
+            }
+        }
+
+        if (margin.MarginModel is RateMarginModel)
+        {
+            decimal rate = instrument.InitialMarginRate(margin.Leverage(instrument.Id));
+            return Math.Min(requested, closing + (budget / rate / settlementCost));
+        }
+
+        // Tier thresholds can change the charge on the entire opening quantity. Test whole lots
+        // against the account's own model, keeping the closing portion out of the charge.
+        decimal step = instrument.SizeIncrement.Value;
+        Price entry = instrument.MakePrice(price);
+        decimal low = 0m;
+        decimal high = decimal.Floor((requested - closing) / step);
+        while (low < high)
+        {
+            decimal lots = low + decimal.Ceiling((high - low) / 2m);
+            Money cost = margin.CalculateInitialMargin(instrument, instrument.MakeQuantity(lots * step), entry);
+            if (cost.Amount <= budget)
+            {
+                low = lots;
+            }
+            else
+            {
+                high = lots - 1m;
+            }
+        }
+
+        return closing + (low * step);
     }
 
     public static decimal? FreeBalance(IStrategyServices services, Instrument instrument)
@@ -253,7 +363,7 @@ internal static class Sizing
             return null;
         }
 
-        Money? free = account.BalanceFree(instrument.QuoteCurrency) ?? account.BalanceFree(instrument.SettlementCurrency) ?? account.BalanceTotal(instrument.QuoteCurrency);
+        Money? free = account.BalanceFree(account is MarginAccount ? instrument.SettlementCurrency : instrument.QuoteCurrency);
         return free?.Amount;
     }
 }

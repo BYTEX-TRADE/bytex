@@ -70,7 +70,7 @@ public static class CsvLoader
             Price high = instrument.MakePrice(Dec(Get(row, columns.High)));
             Price low = instrument.MakePrice(Dec(Get(row, columns.Low)));
             Price close = instrument.MakePrice(Dec(Get(row, columns.Close)));
-            Quantity volume = new(Dec(GetOptional(row, columns.Volume) ?? "0"), instrument.SizePrecision);
+            Quantity volume = new(Dec(GetOptional(row, columns.Volume, Defaults.Volume) ?? "0"), instrument.SizePrecision);
             bars.Add(new Bar(candleSeries, open, high, low, close, volume, ts, ts));
         }
 
@@ -88,8 +88,8 @@ public static class CsvLoader
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price bid = instrument.MakePrice(Dec(Get(row, columns.Bid)));
             Price ask = instrument.MakePrice(Dec(Get(row, columns.Ask)));
-            Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize) ?? "1"), instrument.SizePrecision);
-            Quantity askSize = new(Dec(GetOptional(row, columns.AskSize) ?? "1"), instrument.SizePrecision);
+            Quantity bidSize = new(Dec(GetOptional(row, columns.BidSize, Defaults.BidSize) ?? "1"), instrument.SizePrecision);
+            Quantity askSize = new(Dec(GetOptional(row, columns.AskSize, Defaults.AskSize) ?? "1"), instrument.SizePrecision);
             ticks.Add(new QuoteTick(instrument.Id, bid, ask, bidSize, askSize, ts, ts));
         }
 
@@ -101,15 +101,40 @@ public static class CsvLoader
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
         List<TradeTick> ticks = new();
-        int counter = 0;
+        HashSet<string> supplied = new(StringComparer.Ordinal);
+        List<int> missing = new();
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
             Price price = instrument.MakePrice(Dec(Get(row, columns.Price)));
             Quantity size = new(Dec(Get(row, columns.Size)), instrument.SizePrecision);
-            AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side));
-            string tradeId = GetOptional(row, columns.TradeId) ?? (++counter).ToString(CultureInfo.InvariantCulture);
-            ticks.Add(new TradeTick(instrument.Id, price, size, aggressor, new TradeId(tradeId), ts, ts));
+            AggressorSide aggressor = ParseSide(GetOptional(row, columns.Side, Defaults.Side));
+            string? id = GetOptional(row, columns.TradeId, Defaults.TradeId);
+            if (id is null)
+            {
+                missing.Add(ticks.Count);
+            }
+            else
+            {
+                supplied.Add(id);
+            }
+
+            ticks.Add(new TradeTick(instrument.Id, price, size, aggressor, id is null ? default : new TradeId(id), ts, ts));
+        }
+
+        // A later row may already own the next number. Assign IDs in input
+        // order after reserving every explicit identifier, then sort by time.
+        long counter = 0;
+        foreach (int i in missing)
+        {
+            string id;
+            do
+            {
+                id = (++counter).ToString(CultureInfo.InvariantCulture);
+            }
+            while (supplied.Contains(id));
+
+            ticks[i] = ticks[i] with { TradeId = new TradeId(id) };
         }
 
         return ticks.OrderBy(t => t.CreatedTime).ToList();
@@ -119,26 +144,38 @@ public static class CsvLoader
     {
         using StreamReader reader = new(path);
         string[]? names = null;
+        string?[]? positions = null;
 
         if (hasHeader)
         {
-            if (reader.ReadLine() is not { } header)
+            names = ReadRecord(reader, separator);
+            if (names is null)
             {
                 yield break;
             }
 
-            names = [.. Split(header, separator).Select(h => h.ToLowerInvariant())];
+            HashSet<string> headers = new(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in names)
+            {
+                if (!headers.Add(name))
+                {
+                    throw new FormatException($"Duplicate CSV column '{name}'.");
+                }
+            }
+
+            // Preserve a literal numeric header, including in a ragged row where
+            // that named field is absent. Otherwise zero-based positions are aliases.
+            positions = [.. Enumerable.Range(0, names.Length)
+                .Select(i => i.ToString(CultureInfo.InvariantCulture))
+                .Select(index => headers.Contains(index) ? null : index)];
         }
 
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
+        while (ReadRecord(reader, separator) is { } values)
         {
-            if (string.IsNullOrWhiteSpace(line))
+            if (values is [""])
             {
                 continue;
             }
-
-            string[] values = Split(line, separator);
 
             // With no header the columns are their own positions, so a caller names them "0", "1" and so on. The
             // names are built per row rather than once, because a headerless file may have ragged rows and a column
@@ -149,57 +186,92 @@ public static class CsvLoader
             for (int i = 0; i < keys.Length && i < values.Length; i++)
             {
                 row[keys[i]] = values[i];
+                if (positions?[i] is { } position)
+                {
+                    row[position] = values[i];
+                }
             }
 
             yield return row;
         }
     }
 
-    /// <summary>
-    /// One CSV line as its fields, honouring quotes.
-    ///
-    /// <para>
-    /// Splitting on the separator was wrong for any file that quotes its fields, which is what quoting is for: a
-    /// value containing the separator shifted every column after it, and the row still parsed - into a price taken
-    /// from something that was never a price. A doubled quote inside a quoted field is one quote, as every writer of
-    /// these files means it.
-    /// </para>
-    /// </summary>
-    internal static string[] Split(string line, char separator)
+    // A quoted field can span physical lines. Treat CR/LF as record separators
+    // only outside quotes, preserving embedded line endings and doubled quotes.
+    private static string[]? ReadRecord(TextReader reader, char separator)
     {
+        if (reader.Peek() < 0)
+        {
+            return null;
+        }
+
         List<string> fields = new();
         System.Text.StringBuilder current = new();
         bool quoted = false;
-
-        for (int i = 0; i < line.Length; i++)
+        bool closed = false;
+        while (true)
         {
-            char c = line[i];
+            int value = reader.Read();
+            if (value < 0)
+            {
+                if (quoted)
+                {
+                    throw new FormatException("Unterminated quoted CSV field.");
+                }
+
+                break;
+            }
+
+            char c = (char)value;
             if (quoted)
             {
                 if (c != '"')
                 {
                     current.Append(c);
                 }
-                else if (i + 1 < line.Length && line[i + 1] == '"')
+                else if (reader.Peek() == '"')
                 {
+                    reader.Read();
                     current.Append('"');
-                    i++;
                 }
                 else
                 {
                     quoted = false;
+                    closed = true;
                 }
-            }
-            else if (c == '"')
-            {
-                quoted = true;
             }
             else if (c == separator)
             {
                 fields.Add(current.ToString().Trim());
                 current.Clear();
+                closed = false;
             }
-            else
+            else if (c is '\r' or '\n')
+            {
+                if (c == '\r' && reader.Peek() == '\n')
+                {
+                    reader.Read();
+                }
+
+                break;
+            }
+            else if (closed)
+            {
+                if (!char.IsWhiteSpace(c))
+                {
+                    throw new FormatException("Unexpected characters after a quoted CSV field.");
+                }
+            }
+            else if (c == '"')
+            {
+                if (current.Length != 0)
+                {
+                    throw new FormatException("Unexpected quote inside an unquoted CSV field.");
+                }
+
+                quoted = true;
+            }
+            else if (current.Length != 0 || !char.IsWhiteSpace(c))
             {
                 current.Append(c);
             }
@@ -212,7 +284,15 @@ public static class CsvLoader
     private static string Get(Dictionary<string, string> row, string column) =>
         row.TryGetValue(column, out string? value) ? value : throw new FormatException($"CSV is missing column '{column}'.");
 
-    private static string? GetOptional(Dictionary<string, string> row, string column) => row.TryGetValue(column, out string? value) ? value : null;
+    private static readonly CsvColumns Defaults = new();
+
+    private static string? GetOptional(Dictionary<string, string> row, string column, string fallback)
+    {
+        string? value = string.Equals(column, fallback, StringComparison.OrdinalIgnoreCase)
+            ? row.GetValueOrDefault(column)
+            : Get(row, column);
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
 
     private static decimal Dec(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
 
@@ -228,7 +308,13 @@ public static class CsvLoader
         switch (format)
         {
             case "iso":
-                return UnixNanos.Parse(text);
+                if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                {
+                    throw new FormatException("A numeric epoch requires an explicit Unix timestamp unit.");
+                }
+
+                // Preserve sub-tick digits for either ISO fractional separator.
+                return UnixNanos.Parse(text.Replace(',', '.'));
             case "unix_s":
                 return UnixNanos.FromSeconds(long.Parse(text, CultureInfo.InvariantCulture));
             case "unix_ms":

@@ -52,6 +52,14 @@ project is organized and what is expected of a contribution.
 
 ## Tests
 
+On macOS, resolve the temporary directory before running the suite. The system
+can return a path under the `/var` symlink. Archive snapshots require physical
+paths for both the source and destination, including each parent directory.
+
+```bash
+TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)" dotnet test
+```
+
 Each package under `src/` has a test project under `tests/` with the same name
 and a `.Tests` suffix. CI runs all of them on Linux, macOS and Windows for
 every pull request.

@@ -12,6 +12,23 @@ namespace Bytex.Core.Tests.Trading;
 // the bracket layout (OTO entry, OUO exits). Ids must be reproducible from the clock alone.
 public class OrderFactoryTests
 {
+    [Theory]
+    [InlineData(TimeInForce.Ioc, TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok, TimeInForce.Fok)]
+    [InlineData(TimeInForce.AtTheOpen, TimeInForce.Gtc)]
+    [InlineData(TimeInForce.AtTheClose, TimeInForce.Gtc)]
+    public void Immediate_or_auction_entries_leave_the_protective_orders_working(TimeInForce requested, TimeInForce marketTime)
+    {
+        OrderFactory factory = NewFactory(out _);
+        foreach (OrderType type in new[] { OrderType.Market, OrderType.Limit })
+        {
+            OrderList list = factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"),
+                Price.Parse("55000.00"), entryType: type, entryPrice: Price.Parse("50000.00"), timeInForce: requested);
+            Assert.Equal(type == OrderType.Market ? marketTime : requested, list.Orders[0].TimeInForce);
+            Assert.All(list.Orders.Skip(1), exit => Assert.Equal(TimeInForce.Gtc, exit.TimeInForce));
+        }
+    }
+
     private static readonly Quantity _one = Quantity.Parse("1.000");
 
     private static OrderFactory NewFactory(out TestClock clock, bool useHyphens = true)
@@ -313,5 +330,30 @@ public class OrderFactoryTests
         Assert.Equal(new Order[] { a, b }, list.Orders);
         Assert.Equal(1, factory.ListIdCount);
         Assert.Throws<ArgumentException>(() => factory.CreateList([]));
+    }
+
+    [Fact]
+    public void Rejected_constructions_leave_both_order_sequences_unchanged()
+    {
+        OrderFactory factory = NewFactory(out _);
+        factory.SetOrderIdCount(12);
+        factory.SetListIdCount(9);
+        Assert.Throws<ArgumentException>(() => factory.Market(TestIds.BtcUsdt, OrderSide.Buy, _one, TimeInForce.Gtd));
+        Assert.Throws<ArgumentException>(() => factory.Limit(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("50000.00"), TimeInForce.Gtd));
+        Assert.Throws<ArgumentException>(() => factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, _one,
+            Price.Parse("45000.00"), Price.Parse("55000.00"), takeProfitType: OrderType.Market));
+        Assert.Throws<ArgumentException>(() => factory.CreateList([]));
+        Assert.Equal(12, factory.OrderIdCount);
+        Assert.Equal(9, factory.ListIdCount);
+        var list = factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, _one, Price.Parse("45000.00"), Price.Parse("55000.00"));
+        Assert.EndsWith("-10", list.Id.Value, StringComparison.Ordinal);
+        Assert.EndsWith("-13", list.First.ClientOrderId.Value, StringComparison.Ordinal);
+
+        using TradingRuntimeHarness h = new();
+        var owner = h.StartWithStrategy().Factory;
+        Assert.Throws<ArgumentException>(() => owner.CreateList([]));
+        Assert.Throws<ArgumentException>(() => owner.Market(TestIds.BtcUsdt, OrderSide.Buy, _one, TimeInForce.Gtd));
+        Assert.EndsWith("-1", owner.GenerateOrderListId().Value, StringComparison.Ordinal);
+        Assert.EndsWith("-1", owner.GenerateClientOrderId().Value, StringComparison.Ordinal);
     }
 }

@@ -21,16 +21,18 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     /// <summary>How long a stop waits for the queue to drain before the loop is cancelled outright.</summary>
     public static readonly TimeSpan DefaultDrainTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly Channel<Action> _queue;
+    private readonly record struct Work(Action Run, Action? Cancel);
+    private readonly Channel<Work> _queue;
     private readonly ILogger _log;
     private readonly Thread _thread;
-    private readonly CancellationTokenSource _cts = new();
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private bool _started;
+    private volatile bool _aborted;
+    private int _started;
 
     public LiveTradingRuntimeLoop(int capacity = DefaultCapacity, ILoggerFactory? loggerFactory = null, string threadName = "bytex-tradingRuntime")
     {
-        _queue = Channel.CreateBounded<Action>(new BoundedChannelOptions(capacity) { SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait });
+        // Shutdown can take discarded work off the queue while the loop finishes an active callback.
+        _queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(capacity) { FullMode = BoundedChannelFullMode.Wait });
         _log = loggerFactory?.CreateLogger<LiveTradingRuntimeLoop>() ?? NullLogger<LiveTradingRuntimeLoop>.Instance;
         _thread = new Thread(Run) { Name = threadName, IsBackground = true };
     }
@@ -45,13 +47,7 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
 
     public void Start()
     {
-        if (_started)
-        {
-            return;
-        }
-
-        _started = true;
-        _thread.Start();
+        if (Interlocked.Exchange(ref _started, 1) == 0) { _thread.Start(); }
     }
 
     /// <summary>
@@ -66,9 +62,10 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
             return;
         }
 
-        if (!_queue.Writer.TryWrite(action))
+        Work work = new(action, null);
+        if (!_queue.Writer.TryWrite(work))
         {
-            _queue.Writer.WriteAsync(action).AsTask().GetAwaiter().GetResult();
+            _queue.Writer.WriteAsync(work).AsTask().GetAwaiter().GetResult();
         }
     }
 
@@ -78,33 +75,14 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     public Task InvokeAsync(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (IsOnLoopThread)
-        {
-            action();
-            return Task.CompletedTask;
-        }
-
-        TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Post(() =>
-        {
-            try
-            {
-                action();
-                tcs.TrySetResult();
-            }
-            catch (Exception e)
-            {
-                tcs.TrySetException(e);
-            }
-        });
-        return tcs.Task;
+        return InvokeAsync(() => { action(); return true; });
     }
 
     public Task<T> InvokeAsync<T>(Func<T> func)
     {
         ArgumentNullException.ThrowIfNull(func);
         TaskCompletionSource<T> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        Post(() =>
+        void Execute()
         {
             try
             {
@@ -114,37 +92,41 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
             {
                 tcs.TrySetException(e);
             }
-        });
+        }
+
+        if (_aborted) { tcs.TrySetCanceled(); }
+        else if (IsOnLoopThread) { Execute(); }
+        else
+        {
+            Work work = new(Execute, () => tcs.TrySetCanceled());
+            if (!_queue.Writer.TryWrite(work)) { return WaitForSpaceAsync(work, tcs); }
+        }
         return tcs.Task;
+    }
+
+    private async Task<T> WaitForSpaceAsync<T>(Work work, TaskCompletionSource<T> completion)
+    {
+        try { await _queue.Writer.WriteAsync(work).ConfigureAwait(false); }
+        catch (ChannelClosedException) { completion.TrySetCanceled(); }
+        return await completion.Task.ConfigureAwait(false);
     }
 
     private void Run()
     {
         try
         {
-            while (!_cts.IsCancellationRequested)
+            while (_queue.Reader.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
             {
-                Action action;
-                try
+                if (!_queue.Reader.TryRead(out Work work)) { continue; }
+                if (_aborted)
                 {
-                    if (!_queue.Reader.TryRead(out action!))
-                    {
-                        if (!_queue.Reader.WaitToReadAsync(_cts.Token).AsTask().GetAwaiter().GetResult())
-                        {
-                            break;
-                        }
-
-                        continue;
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
+                    work.Cancel?.Invoke();
+                    continue;
                 }
 
                 try
                 {
-                    action();
+                    work.Run();
                 }
                 catch (Exception e)
                 {
@@ -156,6 +138,7 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         }
         finally
         {
+            AbortPending();
             _stopped.TrySetResult();
         }
     }
@@ -165,8 +148,9 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     /// </summary>
     public async Task StopAsync(TimeSpan? timeout = null)
     {
-        if (!_started)
+        if (Volatile.Read(ref _started) == 0)
         {
+            AbortPending();
             return;
         }
 
@@ -175,17 +159,19 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         if (await Task.WhenAny(wait, Task.Delay(timeout ?? DefaultDrainTimeout)).ConfigureAwait(false) != wait)
         {
             _log.LogWarning("TradingRuntime loop did not drain in time; cancelling");
-            _cts.Cancel();
+            AbortPending();
             await wait.ConfigureAwait(false);
         }
     }
 
-    public void Dispose()
+    private void AbortPending()
     {
-        _cts.Cancel();
+        _aborted = true;
         _queue.Writer.TryComplete();
-        _cts.Dispose();
+        while (_queue.Reader.TryRead(out Work work)) { work.Cancel?.Invoke(); }
     }
+
+    public void Dispose() => AbortPending();
 }
 
 /// <summary>

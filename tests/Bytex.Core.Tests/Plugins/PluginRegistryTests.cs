@@ -337,6 +337,107 @@ public class PluginRegistryTests
         Assert.Equal(1, plugin.RegisterCalls);
     }
 
+    [Fact]
+    public void Strategy_and_module_payloads_refuse_unknown_parameters_by_name()
+    {
+        PluginRegistry registry = new();
+        StrategyDefinition strategy = new(ImportableStrategyProvider.ProviderId,
+            typeof(TypedProbeStrategy).AssemblyQualifiedName!, Json("""{"fasstPeriod":33}"""));
+        Assert.Contains("fasstPeriod", Assert.Throws<JsonException>(() => registry.CreateStrategy(strategy)).Message, StringComparison.Ordinal);
+
+        RuntimeModuleDefinition module = new(ImportableStrategyProvider.ProviderId,
+            typeof(ProbeRuntimeModule).AssemblyQualifiedName!, Json("""{"unknownSetting":true}"""));
+        Assert.Contains("unknownSetting", Assert.Throws<JsonException>(() => registry.CreateRuntimeModule(module)).Message, StringComparison.Ordinal);
+    }
+
+    private sealed record CustomDefaults : StrategyConfig
+    {
+        public CustomDefaults()
+        {
+            OmsType = OmsType.Hedging;
+            ManageGtdExpiry = true;
+            LogEvents = false;
+        }
+    }
+
+    private sealed record Positional(int Period) : StrategyConfig;
+
+    private sealed class DefaultsProbe(CustomDefaults config) : Strategy<CustomDefaults>(config)
+    {
+    }
+
+    private sealed class PositionalProbe(Positional config) : Strategy<Positional>(config)
+    {
+    }
+
+    [Fact]
+    public void Overlay_defaults_leave_configured_subclass_defaults_intact()
+    {
+        StrategyDefinition definition = new(ImportableStrategyProvider.ProviderId, typeof(DefaultsProbe).AssemblyQualifiedName!,
+            Json("""{"manageGtdExpiry":true}"""), new StrategyConfig { StrategyId = new StrategyId("Test-001") });
+        var strategy = new PluginRegistry().CreateStrategy(definition);
+        Assert.Equal("Test-001", strategy.StrategyId.Value);
+        Assert.Equal(OmsType.Hedging, strategy.Config.OmsType);
+        Assert.False(strategy.Config.LogEvents);
+        Assert.True(strategy.Config.ManageGtdExpiry);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Positional_strategy_config_accepts_explicit_overlays_only_for_omitted_fields(bool explicitValues)
+    {
+        var payload = explicitValues ? Json("""{"period":12,"manageGtdExpiry":false,"logEvents":true}""") : Json("""{"period":12}""");
+        StrategyDefinition definition = new(ImportableStrategyProvider.ProviderId, typeof(PositionalProbe).AssemblyQualifiedName!,
+            payload, new StrategyConfig { OmsType = OmsType.Hedging, ManageGtdExpiry = true, LogEvents = false, StrategyId = new StrategyId("Pos-001") });
+        var strategy = Assert.IsType<PositionalProbe>(new PluginRegistry().CreateStrategy(definition));
+        Assert.Equal(12, strategy.Config.Period);
+        Assert.Equal("Pos-001", strategy.StrategyId.Value);
+        Assert.Equal(OmsType.Hedging, strategy.Config.OmsType);
+        Assert.Equal(!explicitValues, strategy.Config.ManageGtdExpiry);
+        Assert.Equal(explicitValues, strategy.Config.LogEvents);
+    }
+
+    [Fact]
+    public void A_null_provider_is_refused_before_any_property_access()
+    {
+        PluginRegistry registry = new();
+        Assert.Throws<ArgumentNullException>("provider", () => registry.AddStrategyProvider(null!));
+        Assert.Throws<ArgumentNullException>("provider", () => registry.AddRuntimeModuleProvider(null!));
+        Assert.Throws<ArgumentNullException>("provider", () => registry.AddOrderScheduleProvider(null!));
+        Assert.Throws<ArgumentNullException>("factory", () => registry.AddDataClientFactory(null!));
+        Assert.Throws<ArgumentNullException>("factory", () => registry.AddExecutionClientFactory(null!));
+    }
+
+    private sealed class RefusingProvider : IRuntimeModuleProvider, IOrderScheduleProvider
+    {
+        public string Id => "refuse";
+        public IReadOnlyList<StrategyDescriptor> Describe() => [];
+        public ValidationResult Validate(RuntimeModuleDefinition definition) => ValidationResult.Invalid("bad module");
+        public ValidationResult Validate(OrderScheduleDefinition definition) => ValidationResult.Invalid("bad schedule");
+        public RuntimeModule Create(RuntimeModuleDefinition definition) => throw new NotSupportedException();
+        public OrderSchedule Create(OrderScheduleDefinition definition) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void Module_and_schedule_providers_cannot_run_after_validation_fails()
+    {
+        PluginRegistry registry = new();
+        RefusingProvider provider = new();
+        registry.AddRuntimeModuleProvider(provider);
+        registry.AddOrderScheduleProvider(provider);
+        Assert.Contains("bad module", Assert.Throws<InvalidOperationException>(
+            () => registry.CreateRuntimeModule(new(provider.Id, "bad", Json("{}")))).Message, StringComparison.Ordinal);
+        Assert.Contains("bad schedule", Assert.Throws<InvalidOperationException>(
+            () => registry.CreateOrderSchedule(new(provider.Id, "bad", Json("{}")))).Message, StringComparison.Ordinal);
+
+        ImportableRuntimeModuleProvider imported = new();
+        RuntimeModuleDefinition wrong = new(imported.Id, typeof(string).AssemblyQualifiedName!, Json("{}"));
+        Assert.False(imported.Validate(wrong).IsValid);
+        Assert.Throws<InvalidOperationException>(() => imported.Create(wrong));
+        Assert.True(imported.Validate(wrong with { Name = typeof(ProbeRuntimeModule).AssemblyQualifiedName! }).IsValid);
+    }
+
     private sealed class ParameterlessStrategy : Strategy
     {
         public ParameterlessStrategy()

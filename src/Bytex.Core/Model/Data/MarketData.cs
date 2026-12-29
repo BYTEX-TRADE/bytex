@@ -30,7 +30,7 @@ public readonly record struct QuoteTick(
 {
     MarketKey? IData.MarketKey => MarketKey;
 
-    public Price Mid => new((Bid.Value + Ask.Value) / 2m, (byte)Math.Min(Bid.Precision + 1, Price.MaxPrecision));
+    public Price Mid => new((Bid.Value + Ask.Value) / 2m, (byte)Math.Min(Math.Max(Bid.Precision, Ask.Precision) + 1, Price.MaxPrecision));
 
     public decimal Spread => Ask.Value - Bid.Value;
 
@@ -47,8 +47,20 @@ public readonly record struct QuoteTick(
     {
         PriceType.Bid => BidSize,
         PriceType.Ask => AskSize,
-        _ => new Quantity((BidSize.Value + AskSize.Value) / 2m, BidSize.Precision),
+        _ => MidSize(),
     };
+
+    private Quantity MidSize()
+    {
+        decimal value = (BidSize.Value + AskSize.Value) / 2m;
+        byte precision = Math.Max(BidSize.Precision, AskSize.Precision);
+        if (precision < Quantity.MaxPrecision && decimal.Round(value, precision) != value)
+        {
+            precision++;
+        }
+
+        return new Quantity(value, precision);
+    }
 
     public override string ToString() => $"{MarketKey},{Bid},{Ask},{BidSize},{AskSize},{EventTime}";
 }
@@ -81,7 +93,7 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
     public bool IsInformationBased() => Aggregation.IsInformationBased();
 
     /// <summary>Length of one bar in nanoseconds for time-based aggregations.</summary>
-    public long IntervalNanos => Aggregation switch
+    public long IntervalNanos => checked(Aggregation switch
     {
         SamplingMethod.Millisecond => Step * UnixNanos.NanosPerMillisecond,
         SamplingMethod.Second => Step * UnixNanos.NanosPerSecond,
@@ -91,7 +103,7 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
         SamplingMethod.Week => Step * 7L * UnixNanos.NanosPerDay,
         SamplingMethod.Month => Step * UnixNanos.DaysPerMonth * UnixNanos.NanosPerDay,
         _ => throw new InvalidOperationException($"{Aggregation} is not time based."),
-    };
+    });
 
     public TimeSpan Interval => TimeSpan.FromTicks(IntervalNanos / UnixNanos.NanosPerTick);
 
@@ -194,7 +206,7 @@ public readonly record struct Bar(
 {
     public MarketKey? MarketKey => CandleSeries.MarketKey;
 
-    public bool IsSinglePrice => Open == High && High == Low && Low == Close;
+    public bool IsSinglePrice => Open.Value == High.Value && High.Value == Low.Value && Low.Value == Close.Value;
 
     public override string ToString() => $"{CandleSeries},{Open},{High},{Low},{Close},{Volume},{EventTime}";
 }
@@ -354,7 +366,9 @@ public sealed class DataType : IEquatable<DataType>
     {
         ArgumentNullException.ThrowIfNull(type);
         Type = type;
-        Metadata = metadata ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        Metadata = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(metadata is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : new Dictionary<string, string>(metadata, StringComparer.Ordinal));
         Topic = BuildTopic(type, Metadata);
     }
 
@@ -374,7 +388,10 @@ public sealed class DataType : IEquatable<DataType>
             return type.Name;
         }
 
-        IEnumerable<string> pairs = metadata.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value);
+        static string Escape(string value) => Uri.EscapeDataString(value).Replace(".", "%2E", StringComparison.Ordinal);
+
+        IEnumerable<string> pairs = metadata.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => Escape(kv.Key) + "=" + Escape(kv.Value));
         return type.Name + "." + string.Join('.', pairs);
     }
 

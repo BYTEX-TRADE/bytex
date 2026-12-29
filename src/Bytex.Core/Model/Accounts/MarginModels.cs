@@ -23,7 +23,7 @@ public readonly record struct MarginRequest(
     bool UseQuoteForInverse = false)
 {
     /// <summary>What the position is worth, in the currency the requirement will be in.</summary>
-    public Money Notional => Instrument.NotionalValue(Quantity, Price, UseQuoteForInverse);
+    public Money Notional => Instrument.SettlementValue(Quantity, Price, UseQuoteForInverse);
 }
 
 /// <summary>
@@ -73,13 +73,20 @@ public sealed class RateMarginModel : IMarginModel
     public Money Initial(in MarginRequest request)
     {
         Money notional = request.Notional;
-        return new Money(notional.Amount * request.Instrument.InitialMarginRate(request.Leverage), notional.Currency);
+        return InitialRequirement(notional, request.Leverage, request.Instrument.MarginInit);
+    }
+
+    internal static Money InitialRequirement(Money notional, decimal leverage, decimal floor)
+    {
+        decimal amount = Math.Abs(notional.Amount);
+        decimal share = leverage <= 0m ? amount : amount / leverage;
+        return new Money(Math.Max(share, amount * floor), notional.Currency);
     }
 
     public Money Maintenance(in MarginRequest request)
     {
         Money notional = request.Notional;
-        return new Money(notional.Amount * request.Instrument.MaintenanceMarginRate, notional.Currency);
+        return new Money(Math.Abs(notional.Amount) * request.Instrument.MaintenanceMarginRate, notional.Currency);
     }
 }
 
@@ -178,13 +185,13 @@ public sealed class TieredMarginModel : IMarginModel
     {
         Money notional = request.Notional;
         decimal rate = TierFor(Math.Abs(notional.Amount)).InitialRate;
-        decimal fromLeverage = request.Leverage <= 0m ? 1m : 1m / request.Leverage;
-        return new Money(notional.Amount * Math.Max(rate, fromLeverage), notional.Currency);
+        return RateMarginModel.InitialRequirement(notional, request.Leverage, rate);
     }
 
     public Money Maintenance(in MarginRequest request)
     {
         Money notional = request.Notional;
-        return new Money(notional.Amount * TierFor(Math.Abs(notional.Amount)).MaintenanceRate, notional.Currency);
+        decimal amount = Math.Abs(notional.Amount);
+        return new Money(amount * TierFor(amount).MaintenanceRate, notional.Currency);
     }
 }

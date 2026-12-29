@@ -32,6 +32,34 @@ public sealed class GateExecutionClientTests
     private const string ApiKey = "cafebabe0123456789abcdef";
     private const string ApiSecret = "0123456789abcdef0123456789abcdef";
 
+    [Fact]
+    public async Task Excessive_leverage_fanout_uses_invariant_decimal_text()
+    {
+        using var culture = new CommaDecimalCulture();
+        await using Rig rig = new(GateProductType.Futures, leverage: 2.5m);
+        for (int i = 0; i <= GateVenue.RequestsPerWindow; i++)
+        {
+            string symbol = "ALT" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "_USDT";
+            rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+            {
+                Id = MarketKey.Parse("bx-market:v2/GATE/" + symbol),
+                RawSymbol = new Symbol(symbol),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Swap,
+                BaseCurrency = Currencies.BTC,
+                QuoteCurrency = Currencies.USDT,
+                SettlementCurrency = Currencies.USDT,
+                PricePrecision = 2,
+                PriceIncrement = new Price(0.01m, 2),
+                SizePrecision = 1,
+                SizeIncrement = new Quantity(0.1m, 1),
+            }));
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(rig.ConnectAsync);
+        Assert.Contains("2.5", error.Message, StringComparison.Ordinal);
+    }
+
     private sealed class Rig : IAsyncDisposable
     {
         public Rig(GateProductType product, decimal? leverage = null)
@@ -308,6 +336,45 @@ public sealed class GateExecutionClientTests
         Assert.True(rig.Body(rig.Prefix + "/orders").GetProperty("reduce_only").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Spot_market_buys_cannot_send_a_base_quantity_as_a_quote_amount(bool released)
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        MarketOrder order = rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.01m)));
+        if (released)
+        {
+            TrackedOrders.Release(order, rig.Px(80000m));
+        }
+
+        await rig.SubmitAsync(order);
+
+        OrderEvent refusal = Assert.Single(rig.Sink.AllOrderEvents);
+        if (released)
+        {
+            order.Apply(Assert.IsType<OrderDenied>(refusal));
+            Assert.Equal(OrderStatus.Denied, order.Status);
+        }
+        else
+        {
+            Assert.IsType<OrderRejected>(refusal);
+        }
+
+        Assert.Empty(rig.Server.RequestsTo(rig.Prefix + "/orders"));
+    }
+
+    [Fact]
+    public async Task A_spot_market_sale_still_sends_the_base_quantity()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        await rig.SubmitAsync(rig.Track(rig.Orders.Market(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.01m))));
+
+        JsonElement body = rig.Body(rig.Prefix + "/orders");
+        Assert.Equal("sell", body.GetProperty("side").GetString());
+        Assert.Equal(0.01m, decimal.Parse(body.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public async Task An_order_type_this_venue_does_not_take_is_refused_rather_than_approximated()
     {
@@ -474,6 +541,53 @@ public sealed class GateExecutionClientTests
         Assert.Equal("PUT", rig.Server.RequestsTo("/api/v4/futures/usdt/orders/900000001").Last().Method);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_futures_size_change_requires_a_known_side_even_when_only_the_venue_id_matches(bool known)
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        if (known)
+        {
+            LimitOrder order = rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85000m));
+            TrackedOrders.Accept(order, rig.Client.AccountId, "900000001");
+            rig.Track(order);
+        }
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Traded.Id, new ClientOrderId("uncached"),
+            new VenueOrderId("900000001"), rig.Qty(0.03m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        const string path = "/api/v4/futures/usdt/orders/900000001";
+        if (known)
+        {
+            Assert.Equal(-300, rig.Body(path).GetProperty("size").GetInt64());
+        }
+        else
+        {
+            Assert.Empty(rig.Server.RequestsTo(path));
+            Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+    }
+
+    [Fact]
+    public async Task A_futures_amendment_refuses_conflicting_client_and_venue_ids()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        LimitOrder bid = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(80000m)));
+        LimitOrder offer = rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85000m));
+        TrackedOrders.Accept(offer, rig.Client.AccountId, "900000001");
+        rig.Track(offer);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(
+            bid.ModuleHostId, bid.StrategyId, bid.MarketKey, bid.ClientOrderId, offer.VenueOrderId,
+            rig.Qty(0.03m), null, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+
+        Assert.Empty(rig.Server.RequestsTo("/api/v4/futures/usdt/orders/900000001"));
+        Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
     [Fact]
     public async Task A_spot_order_is_amended_with_a_patch_and_an_amount_in_base_currency()
     {
@@ -583,6 +697,27 @@ public sealed class GateExecutionClientTests
 
         RecordedRequest sent = Assert.Single(rig.Server.RequestsTo("/api/v4/futures/usdt/orders/900000001"));
         Assert.Equal("DELETE", sent.Method);
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "170000001")]
+    [InlineData(GateProductType.Futures, "900000001")]
+    public async Task Cancelling_bids_preserves_the_resting_offer(GateProductType product, string venueId)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        foreach (OrderSide side in new[] { OrderSide.Buy, OrderSide.Sell })
+        {
+            LimitOrder order = rig.Orders.Limit(rig.Traded.Id, side, rig.Qty(0.01m), rig.Px(80000m));
+            TrackedOrders.Accept(order, rig.Client.AccountId, side == OrderSide.Buy ? venueId : "991");
+            rig.Track(order);
+        }
+
+        await rig.Client.CancelAllOrdersAsync(
+            new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Traded.Id, OrderSide.Buy, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+
+        RecordedRequest only = Assert.Single(rig.Server.Requests, r => r.Method == "DELETE");
+        Assert.Equal(rig.Prefix + "/orders/" + venueId, only.Path);
     }
 
     [Fact]

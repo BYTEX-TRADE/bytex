@@ -120,7 +120,7 @@ public class OrderPolicyTradingStateTests
     [Theory]
     [InlineData(OrderSide.Sell, "0.500", true)] // partial reduction of the 1.000 long
     [InlineData(OrderSide.Sell, "1.000", true)] // full close
-    [InlineData(OrderSide.Sell, "1.001", false)] // would flip to short 0.001
+    [InlineData(OrderSide.Sell, "1.001", true)] // oversized close is trimmed to 1.000 (fee-dust / Live stop)
     [InlineData(OrderSide.Buy, "0.001", false)] // would increase the long
     public void Reducing_with_a_long_position_allows_only_sells_up_to_the_position_size(OrderSide side, string quantity, bool allowed)
     {
@@ -131,11 +131,15 @@ public class OrderPolicyTradingStateTests
         SubmitOrder command = h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, side, quantity));
 
         AssertReducingOutcome(h, command, allowed);
+        if (allowed && quantity == "1.001")
+        {
+            Assert.Equal(1.000m, command.Order.Quantity.Value);
+        }
     }
 
     [Theory]
     [InlineData(OrderSide.Buy, "2.000", true)] // full close of the 2.000 short
-    [InlineData(OrderSide.Buy, "2.001", false)]
+    [InlineData(OrderSide.Buy, "2.001", true)] // trimmed to 2.000
     [InlineData(OrderSide.Sell, "0.001", false)]
     public void Reducing_with_a_short_position_allows_only_buys_up_to_the_position_size(OrderSide side, string quantity, bool allowed)
     {
@@ -146,6 +150,10 @@ public class OrderPolicyTradingStateTests
         SubmitOrder command = h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, side, quantity));
 
         AssertReducingOutcome(h, command, allowed);
+        if (allowed && quantity == "2.001")
+        {
+            Assert.Equal(2.000m, command.Order.Quantity.Value);
+        }
     }
 
     [Fact]
@@ -158,10 +166,13 @@ public class OrderPolicyTradingStateTests
         h.Engine.SetTradingState(TradingState.Reducing);
 
         SubmitOrder ok = h.Submit(TestOrders.Market("O-1", TestIds.BtcUsdt, OrderSide.Sell, "0.600"));
-        h.Submit(TestOrders.Market("O-2", TestIds.BtcUsdt, OrderSide.Sell, "0.601"));
+        SubmitOrder trimmed = h.Submit(TestOrders.Market("O-2", TestIds.BtcUsdt, OrderSide.Sell, "0.601"));
 
-        Assert.Same(ok, Assert.Single(h.Forwarded));
-        Assert.Equal("O-2", Assert.Single(h.Denied).ClientOrderId.Value);
+        Assert.Equal(2, h.Forwarded.Count);
+        Assert.Same(ok, h.Forwarded[0]);
+        Assert.Same(trimmed, h.Forwarded[1]);
+        Assert.Equal(0.600m, trimmed.Order.Quantity.Value);
+        Assert.Empty(h.Denied);
     }
 
     [Fact]
