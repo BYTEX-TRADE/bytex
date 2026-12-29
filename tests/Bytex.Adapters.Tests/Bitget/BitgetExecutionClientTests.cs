@@ -159,12 +159,17 @@ public sealed partial class BitgetExecutionClientTests
             ? open ? "/api/v2/mix/order/orders-pending" : "/api/v2/mix/order/orders-history"
             : open ? SpotOpenOrders : "/api/v2/spot/trade/history-orders";
         rig.Routes.On("GET", path, r => Page(r, futures, false));
-        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, UnixNanos.FromMilliseconds(20), UnixNanos.FromMilliseconds(60), open, CancellationToken.None);
+        if (!open)
+        {
+            rig.Routes.On("GET", futures ? "/api/v2/mix/order/orders-pending" : SpotOpenOrders, BitgetPayloads.Envelope("[]"));
+        }
+        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument,
+            UnixNanos.FromMilliseconds(1699999999999), UnixNanos.FromMilliseconds(1700000000001), open, CancellationToken.None);
         var requests = rig.Server.RequestsTo(path);
         Assert.All(requests, r =>
         {
-            Assert.Equal(open ? null : "20", r.Query("startTime"));
-            Assert.Equal(open ? null : "60", r.Query("endTime"));
+            Assert.Equal(open ? null : "1699999999999", r.Query("startTime"));
+            Assert.Equal(open ? null : "1700000000001", r.Query("endTime"));
             Assert.Equal("BTCUSDT", r.Query("symbol"));
         });
         Assert.Equal(103, orders.Count);

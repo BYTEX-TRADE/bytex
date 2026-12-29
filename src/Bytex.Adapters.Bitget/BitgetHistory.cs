@@ -110,7 +110,7 @@ public static class BitgetHistory
                 long openMs = row[0].LongValue();
                 oldest = Math.Min(oldest, openMs);
                 UnixNanos close = UnixNanos.FromMilliseconds(openMs).AddNanos(interval);
-                if (close > now || close.Value - interval > lastOpen || !eligible.Add(openMs))
+                if (!ValidCandle(row) || close > now || close.Value - interval > lastOpen || !eligible.Add(openMs))
                 {
                     continue;
                 }
@@ -144,6 +144,13 @@ public static class BitgetHistory
         }
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, wanted);
+    }
+
+    internal static bool ValidCandle(JsonElement row)
+    {
+        if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 6) { return false; }
+        decimal open = row[1].DecValue(), high = row[2].DecValue(), low = row[3].DecValue(), close = row[4].DecValue();
+        return low > 0m && low <= Math.Min(open, close) && high >= Math.Max(open, close) && row[5].DecValue() >= 0m;
     }
 
     private static Task<JsonElement> CandlesAsync(BitgetHttp http, CandleSeries candleSeries, long endExclusiveMs, CancellationToken ct)
@@ -207,6 +214,7 @@ public static class BitgetHistory
         }
 
         List<FundingRateUpdate> rates = [];
+        HashSet<long> timestamps = [];
         for (int page = BitgetVenue.FirstPage; page < BitgetVenue.FirstPage + BitgetVenue.MaxFundingPages; page++)
         {
             Dictionary<string, string> query = http.Query(
@@ -227,7 +235,7 @@ public static class BitgetHistory
                 count++;
                 long ms = row.Long("fundingTime");
                 oldest = Math.Min(oldest, ms);
-                if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to))
+                if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to) || !timestamps.Add(ms))
                 {
                     continue;
                 }
@@ -245,7 +253,7 @@ public static class BitgetHistory
             }
         }
 
-        var ordered = rates.DistinctBy(r => r.EventTime).OrderBy(r => r.EventTime.Value);
+        var ordered = rates.OrderBy(r => r.EventTime.Value);
         return limit is not { } max
             ? [.. ordered]
             : [.. (startMs is null ? ordered.TakeLast(max) : ordered.Take(max))];
