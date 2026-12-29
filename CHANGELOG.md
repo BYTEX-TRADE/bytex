@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Indicators
+
+- Add the Williams %R indicator, available as `WilliamsPercentR` and under the `WILLR` factory key.
+
 ## [1.0.1]
 
 ### Engine and SDK
