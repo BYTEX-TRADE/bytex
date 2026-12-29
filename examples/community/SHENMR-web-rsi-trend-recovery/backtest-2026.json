@@ -1,0 +1,49 @@
+{
+  "engine": {
+    "runId": "rsi-trend-recovery-15m-real2026ytd",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT",
+        "0 BTC"
+      ],
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": "1",
+      "probSlippage": "0",
+      "fillModelSeed": 42,
+      "latency": "00:00:00",
+      "rejectStopOrdersAtMarket": true,
+      "feeModel": {
+        "kind": "percent",
+        "rate": "0.001"
+      }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/SHENMR-web-rsi-trend-recovery/catalog-2026",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/15/last/provider",
+      "start": "2026-01-01T00:15:00Z",
+      "end": "2026-12-28T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "RSI trend recovery",
+      "payload": {
+        "documentPath": "examples/community/SHENMR-web-rsi-trend-recovery/strategy.json",
+        "strategyId": "RsiTrendRecovery-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
