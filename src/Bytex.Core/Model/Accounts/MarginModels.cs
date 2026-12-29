@@ -179,6 +179,14 @@ public sealed class TieredMarginModel : IMarginModel
         Money notional = request.Notional;
         decimal rate = TierFor(Math.Abs(notional.Amount)).InitialRate;
         decimal fromLeverage = request.Leverage <= 0m ? 1m : 1m / request.Leverage;
+
+        // The venue's ceiling floors this model the same way it floors the flat one: a table whose first tier sits
+        // below the reciprocal of the ceiling would otherwise grant more leverage than the venue does.
+        if (request.Instrument.MaxLeverage is { } ceiling && ceiling > 0m)
+        {
+            rate = Math.Max(rate, 1m / ceiling);
+        }
+
         return new Money(notional.Amount * Math.Max(rate, fromLeverage), notional.Currency);
     }
 

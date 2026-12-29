@@ -248,6 +248,30 @@ public class InstrumentTests
     }
 
     [Fact]
+    public void Initial_margin_rate_never_grants_more_than_the_venue_ceiling()
+    {
+        // The figures a real venue publishes side by side: initial margin 0.0066 and a 150x ceiling, whose
+        // reciprocal is 0.00666... Clamping on the margin alone let a 200x request run at about 151.5x.
+        CryptoPerpetual capped = new(EthPerpSpec() with { MarginInit = 0.0066m, MarginMaint = 0.0033m, MaxLeverage = 150m });
+
+        Assert.Equal(1m / 150m, capped.InitialMarginRate(200m));
+        Assert.Equal(1m / 150m, capped.InitialMarginRate(150m));
+
+        // Below the ceiling nothing changes: the holder's own leverage is still what decides.
+        Assert.Equal(0.01m, capped.InitialMarginRate(100m));
+        Assert.Equal(0.02m, capped.InitialMarginRate(50m));
+    }
+
+    [Fact]
+    public void Initial_margin_rate_without_a_published_ceiling_is_unchanged()
+    {
+        // Null MaxLeverage means the venue did not say, so the margin floor is the only clamp there is.
+        CryptoPerpetual uncapped = new(EthPerpSpec() with { MarginInit = 0.0066m, MarginMaint = 0.0033m });
+
+        Assert.Equal(0.0066m, uncapped.InitialMarginRate(200m));
+    }
+
+    [Fact]
     public void Inverse_margins_are_in_base_currency()
     {
         // Notional 100 000 / 50 000 = 2 BTC; 1% initial = 0.02 BTC, 0.5% maintenance = 0.01 BTC.

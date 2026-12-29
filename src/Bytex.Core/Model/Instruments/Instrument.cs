@@ -152,8 +152,20 @@ public abstract class Instrument
     /// buys nothing further. Multiplying the two - which is what this engine used to do - meant leverage of 1 posting
     /// a twentieth of the notional on a 5% instrument, so an account with no leverage at all carried twenty times
     /// what it could pay for.
+    /// <para>
+    /// <see cref="MaxLeverage"/> is a floor of the same kind, and not always the weaker one: a venue's published
+    /// initial margin can sit below the reciprocal of its own ceiling (0.0066 against a 150x ceiling, whose
+    /// reciprocal is 0.00666...), so clamping on <see cref="MarginInit"/> alone still let a 200x request run at
+    /// about 151.5x - past what the venue grants, with a leverage report that read as capped. Where the venue
+    /// publishes no ceiling the rate is what it was, because null says the venue did not say, not that it grants
+    /// everything.
+    /// </para>
     /// </summary>
-    public decimal InitialMarginRate(decimal leverage) => Math.Max(leverage <= 0m ? 1m : 1m / leverage, MarginInit);
+    public decimal InitialMarginRate(decimal leverage)
+    {
+        decimal rate = Math.Max(leverage <= 0m ? 1m : 1m / leverage, MarginInit);
+        return MaxLeverage is { } ceiling && ceiling > 0m ? Math.Max(rate, 1m / ceiling) : rate;
+    }
 
     /// <summary>
     /// The share of a position's notional that has to stay covered to keep holding it. It does not depend on

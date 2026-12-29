@@ -117,6 +117,34 @@ public class MarginModelTests
     }
 
     [Fact]
+    public void A_tier_below_the_venue_ceiling_does_not_grant_past_it()
+    {
+        // A first tier of 0.0066 under a 150x ceiling: at 200x asked, the tier alone would margin 100,000 of
+        // notional at 660, which is about 151.5x - more than the venue grants. The ceiling floors it at 1/150.
+        CryptoPerpetual capped = new(new InstrumentSpec
+        {
+            Id = TestIds.BtcPerp,
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC,
+            QuoteCurrency = Currencies.USDT,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 1,
+            SizePrecision = 3,
+            PriceIncrement = new Price(0.1m, 1),
+            SizeIncrement = new Quantity(0.001m, 3),
+            MarginInit = 0.0066m,
+            MarginMaint = 0.0033m,
+            MaxLeverage = 150m,
+        });
+        TieredMarginModel model = new([new MarginTier(0m, 0.0066m, 0.0033m)]);
+
+        Money margin = model.Initial(new MarginRequest(capped, capped.MakeQuantity(2m), capped.MakePrice(50_000m), 200m));
+
+        Assert.Equal(new Money(100_000m / 150m, Currencies.USDT), margin);
+    }
+
+    [Fact]
     public void A_tiered_model_with_nothing_in_it_is_refused()
     {
         Assert.Throws<ArgumentException>(() => new TieredMarginModel([]));
