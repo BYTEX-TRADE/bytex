@@ -1,0 +1,29 @@
+{
+  "strategy": "RSI reversion with ranging-market filter",
+  "author": "darendrarp",
+  "command": "dotnet run --project src/Bytex.Cli -- backtest --config examples/community/darendrarp-rsi-reversion-ranging-filter/backtest.json",
+  "catalog": "sample catalog written by: dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000",
+  "periodUtc": "2025-01-01T00:01:00Z -> 2025-01-04T11:20:00Z",
+  "iterations": 5000,
+  "orders": 75,
+  "positionsClosed": 20,
+  "positionsOpen": 1,
+  "winRatePercent": 60.0,
+  "winners": 12,
+  "losers": 8,
+  "usdt": {
+    "start": 1000000.00,
+    "end": 994608.89274,
+    "pnl": 361.30374,
+    "pnlPercent": 0.04,
+    "realized": 364.95474,
+    "unrealized": -3.651,
+    "fees": 217.20126,
+    "maxDrawdown": 215.504873,
+    "sharpe": 6.02,
+    "sortino": 15.85,
+    "profitFactor": 2.38,
+    "expectancy": 18.54
+  },
+  "note": "Sample-catalog data is synthetic; numbers show the document runs end to end, not a profitability claim. One position was still open at the end of the window."
+}
