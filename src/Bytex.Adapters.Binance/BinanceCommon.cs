@@ -633,17 +633,20 @@ public sealed class BinanceHttp : IDisposable
         }
 
         query = query is null ? new Dictionary<string, string>() : new Dictionary<string, string>(query);
-        query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
-        query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
-        string queryString = HttpClientWrapper.BuildQuery(query);
-        string signature = HmacSigner.Sha256Hex(_apiSecret, queryString);
-        string url = $"{path}?{queryString}&signature={signature}";
+        HttpRequestMessage AtDispatch()
+        {
+            query["timestamp"] = _clock.NowMs().ToString(CultureInfo.InvariantCulture);
+            query["recvWindow"] = _recvWindow.ToString(CultureInfo.InvariantCulture);
+            string parameters = HttpClientWrapper.BuildQuery(query);
+            return new HttpRequestMessage(method, $"{path}?{parameters}&signature={HmacSigner.Sha256Hex(_apiSecret, parameters)}");
+        }
+
         HttpClientWrapper transport = method == HttpMethod.Post && (path == Prefix + "/order" || path == "/api/v3/order/cancelReplace")
             ? _placements
             : _http;
         try
         {
-            string text = await transport.SendAsync(method, url, null, null, null, weight, ct).ConfigureAwait(false);
+            string text = await transport.SendAsync(AtDispatch, weight, ct).ConfigureAwait(false);
             return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
         }
         catch (VenueHttpException e) when (IsTimestampRefusal(e.Body))
