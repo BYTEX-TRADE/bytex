@@ -203,19 +203,21 @@ public sealed class TradingRuntime : IDisposable
         }
 
         _disposed = true;
-        if (IsRunning)
-        {
-            Stop();
-        }
+        List<Exception> errors = [];
+        if (IsRunning) { Release(Stop); }
+        Release(ModuleHost.Dispose);
+        Release(OrderCoordinator.Dispose);
+        Release(OrderPolicy.Dispose);
+        Release(MarketDataService.Dispose);
+        Release(Portfolio.Dispose);
+        if (Clock is IDisposable disposable) { Release(disposable.Dispose); }
+        if (errors.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(errors[0]); }
+        if (errors.Count > 1) { throw new AggregateException(errors); }
 
-        ModuleHost.Dispose();
-        OrderCoordinator.Dispose();
-        OrderPolicy.Dispose();
-        MarketDataService.Dispose();
-        Portfolio.Dispose();
-        if (Clock is IDisposable disposableClock)
+        void Release(Action cleanup)
         {
-            disposableClock.Dispose();
+            try { cleanup(); }
+            catch (Exception error) { errors.Add(error); }
         }
     }
 }
