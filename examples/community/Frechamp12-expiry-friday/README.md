@@ -100,7 +100,7 @@ From the repository root, with the .NET 10 SDK and Python 3.10 or later. Prices 
 Every file is checked against its published SHA-256. The first four months only fill the trend average.
 
 ```sh
-E=examples/community/HANDLE-expiry-friday
+E=examples/community/Frechamp12-expiry-friday
 dotnet build src/Bytex.Cli -c Release
 dotnet build $E/strategy -c Release
 python3 $E/tool/study.py data
