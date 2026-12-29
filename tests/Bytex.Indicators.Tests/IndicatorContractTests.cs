@@ -19,6 +19,7 @@ public class IndicatorContractTests
     private static Dictionary<string, string> Small() => new(StringComparer.Ordinal)
     {
         ["period"] = "6",
+        ["range"] = "5",
         ["fast"] = "3",
         ["slow"] = "6",
         ["signal"] = "4",
@@ -145,6 +146,10 @@ public class IndicatorContractTests
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
+    // The first RSI reading is on bar N + 1 and the range needs M of them.
+    [InlineData("STOCHRSI", "period=5;range=3", 8)]
+    [InlineData("STOCHRSI", "period=3;range=5", 8)]
+    [InlineData("STOCHRSI", "period=5;range=1", 6)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
     [InlineData("OBV", "", 1)]
