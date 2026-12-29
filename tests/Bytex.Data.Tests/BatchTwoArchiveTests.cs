@@ -226,4 +226,39 @@ public sealed class BatchTwoArchiveTests
         Assert.StartsWith(damaged.ObjectKey + "/commits/", key);
         Assert.DoesNotContain(results, item => item.State == "uncommitted");
     }
+
+    public sealed class EarlierDelta
+    {
+        public long EventTime { get; set; }
+        public long CreatedTime { get; set; }
+        public int Action { get; set; }
+        public int Side { get; set; }
+        public decimal Price { get; set; }
+        public decimal Size { get; set; }
+        public long OrderId { get; set; }
+        public byte Flags { get; set; }
+        public long Sequence { get; set; }
+        public byte PricePrecision { get; set; }
+        public byte SizePrecision { get; set; }
+    }
+
+    [Fact]
+    public async Task Archive_accepts_existing_book_segments_without_unsigned_extension()
+    {
+        IObjectStore storage = new MemoryObjectStore();
+        string prefix = "book_deltas/" + ObjectKeyCodec.Encode(Sample.Btc.Value);
+        ArchiveJournal journal = new(storage);
+        var original = new EarlierDelta
+        {
+            EventTime = 20, CreatedTime = 30, Action = (int)BookAction.Add, Side = (int)OrderSide.Buy,
+            Price = 100.12m, Size = 0.05m, OrderId = 987, Sequence = 55, PricePrecision = 2, SizePrecision = 3,
+        };
+        var segment = await journal.StageAsync(prefix, 30, 30, 1, 0,
+            stream => ParquetSerializer.SerializeAsync(new[] { original }, stream), default);
+        await journal.PublishAsync(prefix, [segment], [], default);
+        var archive = new MarketArchive(storage);
+        var restored = Assert.Single(await archive.OrderBookDeltasAsync(Sample.Btc));
+        Assert.Equal((987UL, 55UL, 100.12m, 0.05m), (restored.Order.OrderId, restored.Sequence, restored.Order.Price.Value, restored.Order.Size.Value));
+        Assert.Empty(archive.Check());
+    }
 }
