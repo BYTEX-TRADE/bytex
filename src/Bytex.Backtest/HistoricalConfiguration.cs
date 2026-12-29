@@ -41,7 +41,7 @@ internal static class HistoricalConfiguration
             MarketDataService = runtime.MarketDataService with { LogCommands = false },
             OrderPolicy = runtime.OrderPolicy with { LogDenials = false },
             OrderCoordinator = runtime.OrderCoordinator with { LogEvents = false },
-            Venues = run.Venues.Select(VenueSettings),
+            Venues = run.Venues.Select(VenueSettings).ToArray(),
             Data = run.Data.Select(d => new
             {
                 DataKind = d.DataKind.ToLowerInvariant(),
@@ -75,13 +75,13 @@ internal static class HistoricalConfiguration
                 .OrderBy(group => group.Key.Code, StringComparer.Ordinal)
                 .Select(group => new Money(group.Sum(balance => balance.Amount), group.Key).ToString()).ToArray(),
             Fees = venue.Fees is { } fees ? fees with { Note = null, Mode = fees.Mode.ToLowerInvariant() } : null,
-            MarginModel = venue.MarginModel is { } margin ? margin with { Kind = margin.Kind.ToLowerInvariant() } : null,
+            MarginModel = venue.MarginModel is { } margin ? margin with { Kind = margin.NormalizedKind() } : null,
             Modules = venue.Modules.Select(module =>
                 module.Name.Equals(SimulationCapabilities.RolloverInterest, StringComparison.OrdinalIgnoreCase)
                     ? module with { Name = SimulationCapabilities.RolloverInterest } : module).ToArray(),
             FeeModel = venue.FeeModel is { } model ? model with
             {
-                Kind = model.Kind.ToLowerInvariant() switch
+                Kind = model.NormalizedKind() switch
                 {
                     "makertaker" => FeeModelConfig.MakerTaker,
                     "percontract" => FeeModelConfig.PerContract,

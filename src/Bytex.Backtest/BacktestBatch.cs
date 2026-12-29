@@ -272,6 +272,12 @@ public static class BacktestBatchPlanner
             throw new InvalidOperationException("A batch needs a complete run configuration.");
         }
 
+        if (batch.Run.Strategies.Any(strategy => strategy is null) || batch.Run.Data.Any(stream => stream is null) ||
+            batch.Run.Venues.Any(venue => venue is null) || batch.Run.RuntimeModules.Any(module => module is null))
+        {
+            throw new InvalidOperationException("Batch strategies, data streams, venues and runtime modules cannot contain null entries.");
+        }
+
         if (batch.Instruments is null || batch.InstrumentPaths is null || batch.CandleSeriesPaths is null ||
             batch.Periods is null || batch.Sweeps is null || batch.ParameterSets is null)
         {

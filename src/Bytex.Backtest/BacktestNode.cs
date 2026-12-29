@@ -290,7 +290,10 @@ public sealed record FeeModelConfig
     /// <summary>The maker amount for <see cref="PerContract"/>, when it differs from the taker one.</summary>
     public string? MakerAmount { get; init; }
 
-    public FeeModel Build() => Kind?.ToLowerInvariant() switch
+    internal string NormalizedKind() => Kind?.ToLowerInvariant()
+        ?? throw new InvalidOperationException("A fee model requires a kind.");
+
+    public FeeModel Build() => NormalizedKind() switch
     {
         "makertaker" => new MakerTakerFeeModel(),
         "percent" => new PercentFeeModel(Rate),
@@ -319,7 +322,10 @@ public sealed record MarginModelConfig
     /// <summary>The tiers, for a tiered model: from a notional, the fraction to open and the fraction to keep.</summary>
     public IReadOnlyList<MarginTierConfig> Tiers { get; init; } = [];
 
-    public IMarginModel Build() => Kind?.ToLowerInvariant() switch
+    internal string NormalizedKind() => Kind?.ToLowerInvariant()
+        ?? throw new ArgumentException("A margin model requires a kind.", nameof(Kind));
+
+    public IMarginModel Build() => NormalizedKind() switch
     {
         Rate when Tiers is { Count: > 0 } => throw new ArgumentException("Only a tiered margin model can specify tiers.", nameof(Tiers)),
         Rate => RateMarginModel.Default,
@@ -433,11 +439,11 @@ public sealed partial class BacktestNode
     public async Task<BacktestBatch> RunBatchAsync(BacktestBatchConfig batch, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        ValidateOutput(batch.Run.OutputDirectory, batch.ReportName);
 
         // Expanded before anything runs, so a path that cannot be followed or a sweep with no values is refused now
         // rather than after an hour of runs.
         IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> planned = BacktestBatchPlanner.Expand(batch);
+        ValidateOutput(batch.Run.OutputDirectory, batch.ReportName);
         BacktestBatchRun[] finished = new BacktestBatchRun[planned.Count];
         _log.LogInformation("Batch {RunId}: {Runs} run(s), {Parallel} at a time", batch.Run.Engine.RunId, planned.Count, batch.MaxParallel);
 

@@ -75,20 +75,31 @@ public sealed class BatchThreePlans : IDisposable
     }
 
     [Fact]
-    public void Issue5065_NullOverridesOrIncompleteBatchesStopBeforeExpansion()
+    public async Task Issue5065_NullOverridesOrIncompleteBatchesStopBeforeExpansion()
     {
         Assert.Throws<ArgumentNullException>(() => BacktestBatchPlanner.SetValue(Settings, "limits.step", null!));
-        var batch = Sweep("10");
+        var node = new BacktestNode();
+        string output = Path.Combine(_root.FullName, "batch");
+        var run = Plan with { OutputDirectory = output };
+        var batch = Sweep("10") with { Run = run };
         foreach (var invalid in new[]
         {
             batch with { Run = null! }, batch with { Sweeps = null! }, batch with { Sweeps = [null!] },
             batch with { Sweeps = [new() { Path = "limits.step", Values = null! }] },
             batch with { Run = Plan with { Data = null! } }, Sweep("4", null!),
+            batch with { Run = run with { Strategies = [null!] } },
+            batch with { Run = run with { Strategies = [.. run.Strategies, null!] } },
+            batch with { Run = run with { Data = [null!] } },
+            batch with { Run = run with { Venues = [null!] } },
+            batch with { Run = run with { RuntimeModules = [null!] } },
         })
         {
-            Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(invalid));
+            var planning = Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(invalid));
+            var execution = await Assert.ThrowsAsync<InvalidOperationException>(() => node.RunBatchAsync(invalid));
+            Assert.Equal(planning.Message, execution.Message);
         }
 
+        Assert.False(Directory.Exists(output));
         Assert.Equal(1, Settings.GetProperty("limits").GetProperty("step").GetInt32());
         Assert.Single(BacktestBatchPlanner.Expand(batch));
     }
@@ -107,15 +118,29 @@ public sealed class BatchThreePlans : IDisposable
     }
 
     [Fact]
-    public void Issue4795_NullModelKindsAndMissingAmountsProduceConfigErrors()
+    public async Task Issue4795_NullModelKindsAndMissingAmountsProduceConfigErrors()
     {
-        Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = null! }.Build());
-        Assert.Throws<ArgumentException>(() => new MarginModelConfig { Kind = null! }.Build());
+        var fee = new FeeModelConfig { Kind = null! };
+        var margin = new MarginModelConfig { Kind = null! };
+        var feeError = Assert.Throws<InvalidOperationException>(() => fee.Build());
+        var marginError = Assert.Throws<ArgumentException>(() => margin.Build());
         Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = "fixed", Amount = " " }.Build());
         Assert.Throws<InvalidOperationException>(() => new FeeModelConfig { Kind = "perContract", Amount = "\t" }.Build());
         Assert.Throws<InvalidOperationException>(() =>
             new FeeModelConfig { Kind = "perContract", Amount = "1 USDT", MakerAmount = " " }.Build());
         Assert.IsType<FixedFeeModel>(new FeeModelConfig { Kind = "fixed", Amount = "1 USDT" }.Build());
+
+        var source = await LocalRun();
+        var snapshot = Path.Combine(_root.FullName, "pinned");
+        var revision = await ArchiveSnapshot.CreateAsync(source.Data[0].CatalogPath, snapshot);
+        var run = source with { Data = [source.Data[0] with { CatalogPath = snapshot, CatalogRevision = revision }] };
+        var node = new BacktestNode();
+        var historicalFee = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            node.RunHistoricalAsync(run with { Venues = [Venue with { FeeModel = fee }] }));
+        var historicalMargin = await Assert.ThrowsAsync<ArgumentException>(() =>
+            node.RunHistoricalAsync(run with { Venues = [Venue with { MarginModel = margin }] }));
+        Assert.Equal(feeError.Message, historicalFee.Message);
+        Assert.Equal(marginError.Message, historicalMargin.Message);
     }
 
     [Fact]
@@ -144,6 +169,10 @@ public sealed class BatchThreePlans : IDisposable
             } }],
         };
         var expected = Hash(config);
+        Assert.Contains("fee model", Assert.Throws<InvalidOperationException>(() =>
+            Hash(config with { FeeModel = config.FeeModel with { Kind = null! } })).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(nameof(MarginModelConfig.Kind), Assert.Throws<ArgumentException>(() =>
+            Hash(config with { MarginModel = config.MarginModel with { Kind = null! } })).ParamName);
         Assert.Equal(expected, Hash(config with { StartingBalances = ["1 BTC", "20 USDT", "180 USDT"] }));
         Assert.Equal(expected, Hash(config with
         {
