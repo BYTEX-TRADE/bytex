@@ -327,9 +327,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// fill start from it. Balances are not touched: a margin position moves no money until it is closed, and what was
     /// realized before the restart belongs in <see cref="SimulatedVenueConfig.StartingBalances"/>.
     /// </summary>
-    public void RestorePosition(MarketKey marketKey, decimal signedQuantity, decimal avgPx)
+    public void RestorePosition(MarketKey marketKey, decimal signedQuantity, decimal avgPx) =>
+        RestorePosition(marketKey, signedQuantity, avgPx, null);
+
+    internal void RestorePosition(MarketKey marketKey, decimal signedQuantity, decimal avgPx, PositionId? positionId)
     {
-        if (!_instruments.ContainsKey(marketKey))
+        if (!_instruments.TryGetValue(marketKey, out Instrument? instrument))
         {
             throw new InvalidOperationException($"Cannot restore a position on {marketKey}: the instrument is not registered with simulated venue {Venue}.");
         }
@@ -346,15 +349,20 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 $"A restored position needs a quantity other than zero and an average price above zero (got {signedQuantity} at {avgPx})."));
         }
 
-        if (_positions.TryGetValue(marketKey, out VenuePosition? existing) && existing.SignedQuantity != 0m)
+        _hedges.TryGetValue(marketKey, out List<VenuePosition>? legs);
+        _positions.TryGetValue(marketKey, out VenuePosition? net);
+        if ((net?.SignedQuantity != 0m && net is not null || legs is { Count: > 0 }) &&
+            (_config.OmsType != OmsType.Hedging || positionId is null || legs is null ||
+             legs.Any(leg => leg.Id is null || leg.Id == positionId)))
         {
             throw new InvalidOperationException($"Venue {Venue} already holds a position on {marketKey}.");
         }
 
-        _positions[marketKey] = new VenuePosition(signedQuantity, avgPx);
+        net ??= GetPosition(marketKey);
+        net.Apply(signedQuantity > 0m ? OrderSide.Buy : OrderSide.Sell, Math.Abs(signedQuantity), avgPx, instrument);
         if (_config.OmsType == OmsType.Hedging)
         {
-            _hedges[marketKey] = [new VenuePosition(signedQuantity, avgPx)];
+            (_hedges[marketKey] = legs ?? []).Add(new VenuePosition(signedQuantity, avgPx) { RestoredId = positionId });
         }
     }
 
@@ -1591,10 +1599,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
             }
 
-            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
+            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Id == assigned));
             if (leg is null && (order.IsReduceOnly || assigned is not null))
             {
-                leg = legs.Find(p => p.Origin is null && (p.SignedQuantity > 0m) != order.IsBuy);
+                leg = legs.Find(p => p.Origin is null && p.Id is null && (p.SignedQuantity > 0m) != order.IsBuy);
             }
 
             if (leg is null)
@@ -1747,7 +1755,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             Instrument instrument = _instruments[id];
             positions.Add(new PositionStatusReport(AccountId, id, position.SignedQuantity > 0m ? PositionSide.Long : PositionSide.Short,
-                new Quantity(Math.Abs(position.SignedQuantity), instrument.SizePrecision), Now, Now, Guid.NewGuid(), position.Origin?.PositionId, position.AvgPx));
+                new Quantity(Math.Abs(position.SignedQuantity), instrument.SizePrecision), Now, Now, Guid.NewGuid(), position.Id, position.AvgPx));
         }
 
         return new ExecutionMassStatus(Client.ClientId, AccountId, Venue, orders, [], positions, Now, Guid.NewGuid());
@@ -1787,6 +1795,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         public Order? Origin { get; init; }
+
+        public PositionId? RestoredId { get; init; }
+
+        public PositionId? Id => RestoredId ?? Origin?.PositionId;
 
         public decimal SignedQuantity { get; private set; }
 
