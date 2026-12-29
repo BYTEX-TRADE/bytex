@@ -410,7 +410,7 @@ public static class HyperliquidVenue
     }
 
     /// <summary>Reads credentials from an explicitly scoped key and optional account.</summary>
-    public static HyperliquidCredentials Credentials(string key, string? account)
+    internal static HyperliquidCredentials Credentials(string key, string? account)
     {
         byte[] privateKey = Hex.Decode(key, Secp256k1.ScalarSize, "Hyperliquid private key");
         return new HyperliquidCredentials(privateKey, string.IsNullOrWhiteSpace(account) ? Secp256k1.AddressOf(privateKey) : AddressBytes(account));
