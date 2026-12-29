@@ -19,7 +19,7 @@ namespace Bytex.Live.Tests.Persistence;
 // server - so what matters is the key each entity lands under, the index that finds it again, that an update appends
 // only what is new, and that the rebuilt order is the order that was saved. A server is not needed to check any of
 // that, and is the only part of the picture that is not this engine's code.
-public sealed class RedisCacheDatabaseTests
+public sealed partial class RedisCacheDatabaseTests
 {
 
     private static readonly RedisCacheConfig _config = new() { ModuleHostId = "TESTER-001" };

@@ -522,6 +522,10 @@ public sealed class DocumentValidator
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} must fire on a pulse or condition port, not {port.Kind}.", onNode, onPort));
             }
+            else if (doc.Phases.Any(p => p.Nodes.Contains(onNode)) && !doc.Phases.Any(p => p.Id == t.From && p.Nodes.Contains(onNode)))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Trigger '{t.On}' is inactive in phase '{t.From}'.", onNode, onPort));
+            }
         }
     }
 
@@ -539,6 +543,18 @@ public sealed class DocumentValidator
 
     private void ValidateParamObject(StrategyDocument doc, string nodeId, IReadOnlyList<ParamSpec> specs, JsonElement? raw, HashSet<string> parameterNames, List<Finding> f, string prefix)
     {
+        if (raw is { ValueKind: JsonValueKind.Object } settings)
+        {
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonProperty property in settings.EnumerateObject())
+            {
+                if (!seen.Add(property.Name))
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParamInvalid, $"Node '{nodeId}' has a duplicate parameter '{prefix}{property.Name}'.", nodeId));
+                }
+            }
+        }
+
         foreach (ParamSpec spec in specs)
         {
             JsonElement? value = raw is { ValueKind: JsonValueKind.Object } o && o.TryGetProperty(spec.Name, out JsonElement v) && v.ValueKind != JsonValueKind.Null ? v : null;
@@ -793,7 +809,10 @@ public sealed class DocumentValidator
     private void Semantic(StrategyDocument doc, IValidationContext context, List<Finding> f)
     {
         List<NodeDef> active = doc.Nodes.Where(n => !n.Disabled).ToList();
-        if (!active.Any(n => EntryTypes.Contains(n.Type)))
+        // Extensions can declare the same submission pulse or position output as built-in entries.
+        if (!active.Any(n => EntryTypes.Contains(n.Type)
+            || (_catalog.Find(n.Type) is { Kind: NodeKind.Action, Factory: not null } action
+                && (action.Output("submitted")?.Kind == ValueKind.Pulse || action.Output("position")?.Kind == ValueKind.Position))))
         {
             f.Add(new Finding(FindingLevel.Block, Codes.NoEntry, "The strategy never places an order.", Fix: "Add a Place order, Bracket, Ladder, or Grid node."));
         }

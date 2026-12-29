@@ -88,7 +88,7 @@ internal static class Program
     }
 
     internal static decimal? ReportedFigure(BacktestSearchObjective objective, decimal? fitness) =>
-        objective.Minimize ? -fitness : fitness;
+        fitness == decimal.MinValue ? null : objective.Minimize ? -fitness : fitness;
 
     private static Command BuildBacktestCommand(Option<string> logLevel, Option<string?> plugins)
     {
@@ -126,13 +126,13 @@ internal static class Program
                 Console.WriteLine();
 
                 if (ReportFaults(searched.Candidates.Select(c => c.Run).Select(Faults), Console.Error)) { return 1; }
-                if (searched.Best is not { } best)
+                if (searched.Best is not { } best || ReportedFigure(search.Objective!, best.Fitness) is not { } figure)
                 {
                     Console.Error.WriteLine($"None of the {searched.Candidates.Count} candidate(s) of the search produced a result.");
                     return 1;
                 }
 
-                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {ReportedFigure(search.Objective, best.Fitness)}) in {best.Run.RunId}");
+                Console.WriteLine($"Best: {best.PointText} ({search.Objective!.Figure} {figure}) in {best.Run.RunId}");
                 return 0;
             }
 

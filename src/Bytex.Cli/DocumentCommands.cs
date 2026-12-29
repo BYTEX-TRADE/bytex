@@ -82,6 +82,8 @@ internal static class DocumentCommands
             StrategyDocument document;
             try
             {
+                using var members = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                RequireUniqueNames(members.RootElement);
                 document = DocumentJson.Deserialize(text);
             }
             catch (JsonException e)
@@ -267,7 +269,7 @@ internal static class DocumentCommands
         public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries)
         {
             string key = candleSeries.ToString();
-            CatalogEntry? entry = _entries.Value.FirstOrDefault(e => string.Equals(e.Kind, "bars", StringComparison.OrdinalIgnoreCase) && string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase));
+            CatalogEntry? entry = _entries.Value.FirstOrDefault(e => string.Equals(e.Kind, "bars", StringComparison.OrdinalIgnoreCase) && string.Equals(e.Key, key, StringComparison.Ordinal));
             return entry is { Start: { } start, End: { } end } ? (start, end) : null;
         }
     }

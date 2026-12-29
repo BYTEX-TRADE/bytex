@@ -76,7 +76,7 @@ public sealed class NodeStore : IAsyncDisposable
 
     private readonly NodeStoreConfig _config;
     private readonly ILogger _log;
-    private readonly BlockingCollection<string> _queue = new(new ConcurrentQueue<string>(), QueueCapacity);
+    private readonly BlockingCollection<(DateOnly Day, string Line)> _queue = new(QueueCapacity);
     private readonly Task _writer;
     private long _dropped;
     private long _enqueued;
@@ -85,6 +85,9 @@ public sealed class NodeStore : IAsyncDisposable
     public NodeStore(NodeStoreConfig config, ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(config);
+        ArgumentException.ThrowIfNullOrWhiteSpace(config.Directory);
+        ArgumentOutOfRangeException.ThrowIfNegative(config.JournalDays);
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.SaveInterval, TimeSpan.Zero);
         _config = config;
         _log = (loggerFactory ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger<NodeStore>();
         StateDirectory = Path.Combine(config.Directory, "state");
@@ -115,7 +118,7 @@ public sealed class NodeStore : IAsyncDisposable
         try
         {
             // The tradingRuntime thread must never wait on a disk write, so a journal that cannot keep up loses lines and says so.
-            if (_queue.TryAdd(JsonSerializer.Serialize(record, Lines)))
+            if (_queue.TryAdd((DateOnly.FromDateTime(record.Ts.ToDateTimeUtc()), JsonSerializer.Serialize(record, Lines))))
             {
                 Interlocked.Increment(ref _enqueued);
             }
@@ -132,12 +135,20 @@ public sealed class NodeStore : IAsyncDisposable
 
     private void WriteLoop()
     {
-        foreach (string line in _queue.GetConsumingEnumerable())
+        (DateOnly Day, string Line)? pending = null;
+        while (pending is not null || !_queue.IsCompleted)
         {
+            if (pending is null)
+            {
+                if (!_queue.TryTake(out var first, Timeout.Infinite)) { return; }
+                pending = first;
+            }
+            var (day, line) = pending.Value;
+            pending = null;
+            long count = 1;
             try
             {
-                string path = Path.Combine(JournalDirectory, DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jsonl");
-                long count = 1;
+                string path = Path.Combine(JournalDirectory, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".jsonl");
                 using (FileStream stream = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
                 {
                     if (stream.Length > 0)
@@ -151,10 +162,15 @@ public sealed class NodeStore : IAsyncDisposable
 
                     using StreamWriter writer = new(stream, Encoding.UTF8);
                     writer.WriteLine(line);
-                    while (_queue.TryTake(out string? next))
+                    while (_queue.TryTake(out var next))
                     {
-                        writer.WriteLine(next);
+                        if (next.Day != day)
+                        {
+                            pending = next;
+                            break;
+                        }
                         count++;
+                        writer.WriteLine(next.Line);
                     }
                 }
 
@@ -163,7 +179,7 @@ public sealed class NodeStore : IAsyncDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Interlocked.Increment(ref _dropped);
+                Interlocked.Add(ref _dropped, count);
                 _log.LogWarning(e, "Journal line could not be written to {Directory}", JournalDirectory);
             }
         }
@@ -235,7 +251,8 @@ public sealed class NodeStore : IAsyncDisposable
             return;
         }
 
-        DateOnly oldest = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-_config.JournalDays);
+        DateOnly today = DateOnly.FromDateTime(DateTime.UtcNow);
+        DateOnly oldest = today.AddDays(-Math.Min(today.DayNumber, _config.JournalDays));
         foreach (string path in System.IO.Directory.EnumerateFiles(JournalDirectory, "*.jsonl"))
         {
             if (DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(path), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day) && day < oldest)

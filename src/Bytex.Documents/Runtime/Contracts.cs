@@ -140,6 +140,11 @@ public interface IStrategyServices
     IReadOnlyList<Annotation> Annotations { get; }
 }
 
+internal interface IBarProgress
+{
+    long NextBarIndex { get; }
+}
+
 internal interface IPositionStrategyServices : IStrategyServices
 {
     void SubmitOrder(Order order, PositionId positionId);
@@ -228,6 +233,8 @@ public sealed class Frame
 {
     private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
     private readonly Dictionary<string, decimal> _sizingPrices = new(StringComparer.Ordinal);
+
+    internal bool IsWarmup { get; set; }
 
     /// <summary>
     /// The bar index: how many bars of the primary type this strategy has evaluated. It does NOT advance on a tick
