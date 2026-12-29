@@ -37,7 +37,7 @@ def strategy(asset, key, variant="plain"):
     params["excursion"]["value"] = str(-D(depth)/10)
     params["confirmBars"]["value"] = str(closes)
     nodes = {p["id"]: p["params"] for p in doc["nodes"] if "params" in p}
-    nodes["enter"]["sizing"]["value"] = {"BTC": "0.05", "ETH": "1", "SOL": "20"}[asset]
+    nodes["enter"]["sizing"]["value"] = {"BTC": "0.05", "ETH": "1", "SOL": "20", "BNB": "10"}[asset]
     nodes["protect"]["stop"]["offset"]["value"] = str(D(stop)/10)
     nodes["protect"]["target"]["value"] = str(D(stop)/5)
     if variant != "plain":
@@ -61,9 +61,16 @@ def prepare(work, cache, asset, year):
         for i, row in enumerate(history(year, cache, asset), 1):
             writer.writerow(row)
     require(i == count(asset, year), (asset, year, i))
+    import_market(folder, asset)
+
+
+def import_market(folder, asset, precision=None):
+    source = folder/"minutes.csv"
     market = json.loads((ENTRY/"spot.instrument").read_text().replace("BTC", asset))
     if asset == "SOL":
         market.update(pricePrecision=4, priceIncrement="0.0001")
+    if precision is not None:
+        market.update(pricePrecision=precision, priceIncrement=str(D(1).scaleb(-precision)))
     instrument = folder/"market.instrument"
     instrument.write_text(json.dumps(market))
     catalog = folder/"catalog"
@@ -72,7 +79,7 @@ def prepare(work, cache, asset, year):
         "--instrument", market["id"], "--timestamp-format", "unix_ms", "--candle-series",
         f"bx-candle:v2/SIM/{asset}USDT/minute/1/last/provider")
     run("catalog", "check", "--path", catalog)
-    print(asset, year, "catalog OK", flush=True)
+    print(asset, folder.name, "catalog OK", flush=True)
 
 
 def tag(key, variant):
@@ -123,12 +130,12 @@ def reconcile(acct, net, cash):
     require((cash+100000).quantize(D("1e-8")) == acct["endingBalance"], ("fills", cash, acct))
 
 
-def summary(path, year, asset="BTC"):
+def summary(path, year, asset="BTC", expected_bars=None):
     with (path/"result.json").open() as f:
         prefix = f.read(65536)
     require('"equityCurves":' in prefix, path)
     data = json.loads(prefix.split('"equityCurves":')[0].rstrip().removesuffix(",")+"}", parse_float=D)
-    require(not data["faultedStrategies"] and data["iterations"] == count(asset, year), path)
+    require(not data["faultedStrategies"] and data["iterations"] == (expected_bars or count(asset, year)), path)
     acct = next(a for a in data["currencies"] if a["currency"] == "USDT")
     trades = daily(read(path/"positions.csv"))
     fees = cash = inventory = D(0)

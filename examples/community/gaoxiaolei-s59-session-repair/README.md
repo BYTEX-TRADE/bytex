@@ -2,7 +2,9 @@
 
 Can a recovery above the UTC open pay for a round trip? [Run the default JSON](#reproduce) with the stock engine. The [optional C# node](#closed-equity-brake) reduces the actual order quantity or blocks an order after losses.
 
-**The filters reduce exposure. Average net loss per trade still rises from 5.03 to 5.14 USDT.** With independent 100,000 USDT starts in each of 15 market-year blocks, the default cut fees by 75.1% and reduced both loss and maximum drawdown in every block. Only SOL in 2023 finished positive (+2.06 USDT). These blocks reuse previously examined data.
+**New independent check.** Does the first recovery work better with a rising trend and above-average volume? The [standalone variant](confirmed.json) compares the 60-minute and one-day averages and checks the confirming minute's volume against its hourly mean. On six previously unused 2020–21 blocks, it lost 210.39 USDT over 88 trades versus 1,017.70 over 267 for the default. Only three blocks were positive. Average loss per trade improved there but worsened on 2022–26 data. The variant missed the [predefined threshold](signal-plan.md), so the default stays unchanged. [Results and commands](CONFIRMATION.md) · [105 engine runs](confirmation.csv)
+
+**The default filters reduce exposure. Average net loss per trade still rises from 5.03 to 5.14 USDT.** With independent 100,000 USDT starts in each of 15 market-year blocks, the default cut fees by 75.1% and reduced both loss and maximum drawdown in every block. Only SOL in 2023 finished positive (+2.06 USDT). These blocks reuse previously examined data.
 
 | 2022 through Nov 2026 | Trades | Fees, USDT | Gross, USDT | Net, USDT |
 |---|---:|---:|---:|---:|
@@ -99,6 +101,9 @@ dotnet build -c Release -m:1
 dotnet run -c Release --no-build --project examples/Bytex.Examples -- write-sample-catalog ./session-catalog 43200
 dotnet run -c Release --no-build --project src/Bytex.Cli -- documents validate --document "$entry/strategy.json" --catalog ./session-catalog
 dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest.json" --output ./sample
+# Optional trend + volume, same catalog and risk controls
+dotnet run -c Release --no-build --project src/Bytex.Cli -- backtest --config "$entry/backtest-confirmed.json" --output ./confirmed
+python3 -B "$entry/test_confirmation.py"
 python3 "$entry/study.py" --boundary --out ./edge-check
 python3 -B "$entry/test_controls.py"
 # Optional closed-equity node and simulated order tests

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 566" font-family="sans-serif">
+<title>Unseen years  /  net USDT per completed trade</title>
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<text x="25" y="34" font-size="21" fill="#213344" text-anchor="start">Unseen years  /  net USDT per completed trade</text>
+<text x="25" y="60" font-size="14" fill="#486581" text-anchor="start">Each cell is a separate engine run. All fills cost 10 bp except the last column. Positive values are green.</text>
+<text x="226" y="105" font-size="16" fill="#213344" text-anchor="middle">Reference</text>
+<text x="381" y="105" font-size="16" fill="#213344" text-anchor="middle">Trend</text>
+<text x="536" y="105" font-size="16" fill="#213344" text-anchor="middle">Volume</text>
+<text x="691" y="105" font-size="16" fill="#213344" text-anchor="middle">Both</text>
+<text x="846" y="105" font-size="16" fill="#213344" text-anchor="middle">Both at 20 bp</text>
+<text x="26" y="155" font-size="16" fill="#213344" text-anchor="start">BTC 2020</text>
+<rect x="153" y="120" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="226" y="146" font-size="18" fill="#83361e" text-anchor="middle">-1.06</text>
+<text x="226" y="167" font-size="13" fill="#405064" text-anchor="middle">63 trades</text>
+<rect x="308" y="120" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="381" y="146" font-size="18" fill="#83361e" text-anchor="middle">-0.14</text>
+<text x="381" y="167" font-size="13" fill="#405064" text-anchor="middle">37 trades</text>
+<rect x="463" y="120" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="536" y="146" font-size="18" fill="#83361e" text-anchor="middle">-0.65</text>
+<text x="536" y="167" font-size="13" fill="#405064" text-anchor="middle">37 trades</text>
+<rect x="618" y="120" width="146" height="64" rx="5" fill="#d4f1e8"/>
+<text x="691" y="146" font-size="18" fill="#085444" text-anchor="middle">+0.19</text>
+<text x="691" y="167" font-size="13" fill="#405064" text-anchor="middle">24 trades</text>
+<rect x="773" y="120" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="846" y="146" font-size="18" fill="#83361e" text-anchor="middle">-1.00</text>
+<text x="846" y="167" font-size="13" fill="#405064" text-anchor="middle">24 trades</text>
+<text x="26" y="226" font-size="16" fill="#213344" text-anchor="start">BTC 2021</text>
+<rect x="153" y="191" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="226" y="217" font-size="18" fill="#83361e" text-anchor="middle">-6.10</text>
+<text x="226" y="238" font-size="13" fill="#405064" text-anchor="middle">41 trades</text>
+<rect x="308" y="191" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="381" y="217" font-size="18" fill="#83361e" text-anchor="middle">-8.55</text>
+<text x="381" y="238" font-size="13" fill="#405064" text-anchor="middle">19 trades</text>
+<rect x="463" y="191" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="536" y="217" font-size="18" fill="#83361e" text-anchor="middle">-5.32</text>
+<text x="536" y="238" font-size="13" fill="#405064" text-anchor="middle">20 trades</text>
+<rect x="618" y="191" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="691" y="217" font-size="18" fill="#83361e" text-anchor="middle">-7.10</text>
+<text x="691" y="238" font-size="13" fill="#405064" text-anchor="middle">12 trades</text>
+<rect x="773" y="191" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="846" y="217" font-size="18" fill="#83361e" text-anchor="middle">-12.12</text>
+<text x="846" y="238" font-size="13" fill="#405064" text-anchor="middle">12 trades</text>
+<text x="26" y="297" font-size="16" fill="#213344" text-anchor="start">ETH 2020</text>
+<rect x="153" y="262" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="226" y="288" font-size="18" fill="#83361e" text-anchor="middle">-1.04</text>
+<text x="226" y="309" font-size="13" fill="#405064" text-anchor="middle">56 trades</text>
+<rect x="308" y="262" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="381" y="288" font-size="18" fill="#83361e" text-anchor="middle">-1.09</text>
+<text x="381" y="309" font-size="13" fill="#405064" text-anchor="middle">38 trades</text>
+<rect x="463" y="262" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="536" y="288" font-size="18" fill="#83361e" text-anchor="middle">-1.22</text>
+<text x="536" y="309" font-size="13" fill="#405064" text-anchor="middle">29 trades</text>
+<rect x="618" y="262" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="691" y="288" font-size="18" fill="#83361e" text-anchor="middle">-0.95</text>
+<text x="691" y="309" font-size="13" fill="#405064" text-anchor="middle">20 trades</text>
+<rect x="773" y="262" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="846" y="288" font-size="18" fill="#83361e" text-anchor="middle">-1.53</text>
+<text x="846" y="309" font-size="13" fill="#405064" text-anchor="middle">20 trades</text>
+<text x="26" y="368" font-size="16" fill="#213344" text-anchor="start">ETH 2021</text>
+<rect x="153" y="333" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="226" y="359" font-size="18" fill="#83361e" text-anchor="middle">-9.45</text>
+<text x="226" y="380" font-size="13" fill="#405064" text-anchor="middle">38 trades</text>
+<rect x="308" y="333" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="381" y="359" font-size="18" fill="#83361e" text-anchor="middle">-9.09</text>
+<text x="381" y="380" font-size="13" fill="#405064" text-anchor="middle">23 trades</text>
+<rect x="463" y="333" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="536" y="359" font-size="18" fill="#83361e" text-anchor="middle">-9.10</text>
+<text x="536" y="380" font-size="13" fill="#405064" text-anchor="middle">17 trades</text>
+<rect x="618" y="333" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="691" y="359" font-size="18" fill="#83361e" text-anchor="middle">-13.06</text>
+<text x="691" y="380" font-size="13" fill="#405064" text-anchor="middle">9 trades</text>
+<rect x="773" y="333" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="846" y="359" font-size="18" fill="#83361e" text-anchor="middle">-18.67</text>
+<text x="846" y="380" font-size="13" fill="#405064" text-anchor="middle">9 trades</text>
+<text x="26" y="439" font-size="16" fill="#213344" text-anchor="start">BNB 2020</text>
+<rect x="153" y="404" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="226" y="430" font-size="18" fill="#83361e" text-anchor="middle">-0.46</text>
+<text x="226" y="451" font-size="13" fill="#405064" text-anchor="middle">39 trades</text>
+<rect x="308" y="404" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="381" y="430" font-size="18" fill="#83361e" text-anchor="middle">-0.26</text>
+<text x="381" y="451" font-size="13" fill="#405064" text-anchor="middle">29 trades</text>
+<rect x="463" y="404" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="536" y="430" font-size="18" fill="#83361e" text-anchor="middle">-0.01</text>
+<text x="536" y="451" font-size="13" fill="#405064" text-anchor="middle">16 trades</text>
+<rect x="618" y="404" width="146" height="64" rx="5" fill="#d4f1e8"/>
+<text x="691" y="430" font-size="18" fill="#085444" text-anchor="middle">+0.33</text>
+<text x="691" y="451" font-size="13" fill="#405064" text-anchor="middle">11 trades</text>
+<rect x="773" y="404" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="846" y="430" font-size="18" fill="#83361e" text-anchor="middle">-0.03</text>
+<text x="846" y="451" font-size="13" fill="#405064" text-anchor="middle">11 trades</text>
+<text x="26" y="510" font-size="16" fill="#213344" text-anchor="start">BNB 2021</text>
+<rect x="153" y="475" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="226" y="501" font-size="18" fill="#83361e" text-anchor="middle">-8.86</text>
+<text x="226" y="522" font-size="13" fill="#405064" text-anchor="middle">30 trades</text>
+<rect x="308" y="475" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="381" y="501" font-size="18" fill="#83361e" text-anchor="middle">-14.06</text>
+<text x="381" y="522" font-size="13" fill="#405064" text-anchor="middle">21 trades</text>
+<rect x="463" y="475" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="536" y="501" font-size="18" fill="#83361e" text-anchor="middle">-0.61</text>
+<text x="536" y="522" font-size="13" fill="#405064" text-anchor="middle">20 trades</text>
+<rect x="618" y="475" width="146" height="64" rx="5" fill="#d4f1e8"/>
+<text x="691" y="501" font-size="18" fill="#085444" text-anchor="middle">+0.26</text>
+<text x="691" y="522" font-size="13" fill="#405064" text-anchor="middle">12 trades</text>
+<rect x="773" y="475" width="146" height="64" rx="5" fill="#f7eae3"/>
+<text x="846" y="501" font-size="18" fill="#83361e" text-anchor="middle">-7.54</text>
+<text x="846" y="522" font-size="13" fill="#405064" text-anchor="middle">12 trades</text>
+</svg>

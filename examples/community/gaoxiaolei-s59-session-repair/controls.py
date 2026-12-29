@@ -138,7 +138,7 @@ def audit(path, asset, arm, entries):
                 halved += 1
         require(actual[cursor:cursor+1]==[t], (path, cursor, t, actual[cursor:cursor+1]))
         p = trades[cursor]
-        cap = min({"BTC":D(".05"), "ETH":1, "SOL":20}[asset], equity*D(".05")/close, 5000/close)
+        cap = min({"BTC":D(".05"), "ETH":1, "SOL":20, "BNB":10}[asset], equity*D(".05")/close, 5000/close)
         size = (cap*scale).quantize(D(".000001"), rounding="ROUND_DOWN")
         require(D(orders[cursor]["Quantity"])==size, (path, cursor, size, orders[cursor]["Quantity"]))
         net = D(p["RealizedPnl"].split()[0])
