@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ema-pullback-reclaim",
+  "name": "EMA pullback reclaim",
+  "description": "In an uptrend (fast EMA above slow EMA), buys the first close back above the fast EMA after a dip below it, with a stop under the dip low, a 1.5R target, a breakeven trail after 1R, a time stop and a cooldown after every exit.",
+  "metadata": { "template": false, "tags": ["trend", "pullback", "community", "ema", "atr"], "createdWith": "bytex/0.1.0", "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "fastPeriod", "type": "int", "label": "Fast EMA period", "value": "20", "min": "5", "max": "100", "step": "1" },
+    { "name": "slowPeriod", "type": "int", "label": "Slow EMA period", "value": "200", "min": "50", "max": "500", "step": "10" },
+    { "name": "dipLookback", "type": "int", "label": "Dip low lookback (bars)", "value": "5", "min": "1", "max": "60", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop buffer under dip low (ATR)", "value": "0.5", "min": "0", "max": "3", "step": "0.1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "1.5", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "timeStop", "type": "int", "label": "Time stop (bars)", "value": "30", "min": "5", "max": "240", "step": "5" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "maxAlloc", "type": "decimal", "label": "Maximum share of balance in one trade (%)", "value": "25", "min": "5", "max": "100", "step": "5" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after an exit (bars)", "value": "15", "min": "0", "max": "240", "step": "1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "fast", "type": "ind.ema", "params": { "period": { "$param": "fastPeriod" } } },
+    { "id": "slow", "type": "ind.ema", "params": { "period": { "$param": "slowPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "dip", "type": "level.range", "params": { "lookback": { "$param": "dipLookback" }, "excludeCurrent": false } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendOk", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooled", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": true } },
+    { "id": "setup", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxAlloc" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStop" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "fast:bars" },
+    { "from": "bars:bars", "to": "slow:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "dip:bars" },
+    { "from": "bars:close", "to": "reclaim:value" },
+    { "from": "fast:value", "to": "reclaim:reference" },
+    { "from": "fast:value", "to": "trendOk:a" },
+    { "from": "slow:value", "to": "trendOk:b" },
+    { "from": "reclaim:out", "to": "setup:a" },
+    { "from": "trendOk:out", "to": "setup:b" },
+    { "from": "cooled:ok", "to": "setup:c" },
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "dip:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "dip:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["reclaim", "trendOk", "setup"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}

@@ -1,0 +1,34 @@
+{
+  "engine": { "runId": "community-ema-pullback-reclaim", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "1 BTC"],
+      "fillSizing": "wholeFills",
+      "barVolumeShare": null,
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA pullback reclaim (document)",
+      "payload": {
+        "documentPath": "examples/community/yongzheovo-ema-pullback-reclaim/strategy.json",
+        "strategyId": "EmaPullbackReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
