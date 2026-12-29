@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cdjohnel-covers-the-rent",
+  "name": "Covers the Rent",
+  "description": "Holds a perpetual only while the last month's price gain would have paid a month of funding at today's rate. Funding is treated as the rent on a leveraged long: when the gain no longer covers it, the position is given up.",
+  "metadata": { "template": false, "tags": ["funding", "trend", "perpetual"], "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/BINANCE/BTCUSDT-PERP" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 8, "aggregation": "hour", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "month", "type": "int", "label": "Lookback (8-hour bars, one funding payment each)", "value": "90", "min": "9", "max": "360", "step": "3" },
+    { "name": "payments", "type": "decimal", "label": "Payments the gain must cover", "value": "90", "min": "0", "max": "360", "step": "3" },
+    { "name": "stopAtr", "type": "decimal", "label": "Protective stop below the fill (ATR)", "value": "4", "min": "1", "max": "12", "step": "0.5" },
+    { "name": "riskPct", "type": "decimal", "label": "Balance lost if the stop is hit (percent)", "value": "2", "min": "0.1", "max": "5", "step": "0.1" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "funding", "type": "data.funding", "params": { "instrument": "primary" } },
+    { "id": "gain", "type": "ind.roc", "params": { "period": { "$param": "month" } } },
+    { "id": "rent", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "payments" } } },
+    { "id": "covered", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "short", "type": "cond.compare", "params": { "op": "lte" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 21 } },
+    { "id": "stopRoom", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract", "value": "0" } },
+    { "id": "moveIn", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "95" }, "onlyWhenFlat": true, "tag": "move-in" } },
+    { "id": "moveOut", "type": "act.close" },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } },
+        "target": { "unit": "none", "value": "0" },
+        "trail": { "enabled": false, "afterR": "1", "to": "breakeven", "value": "0" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "gain:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "funding:rate", "to": "rent:a" },
+    { "from": "gain:value", "to": "covered:a" },
+    { "from": "rent:value", "to": "covered:b" },
+    { "from": "gain:value", "to": "short:a" },
+    { "from": "rent:value", "to": "short:b" },
+    { "from": "atr:value", "to": "stopRoom:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopRoom:value", "to": "stopPrice:b" },
+    { "from": "covered:out", "to": "moveIn:trigger" },
+    { "from": "stopPrice:value", "to": "moveIn:stop" },
+    { "from": "short:out", "to": "moveOut:trigger" },
+    { "from": "moveIn:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
