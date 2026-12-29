@@ -255,14 +255,11 @@ public sealed class HttpClientWrapper : IDisposable
         // headers and give every attempt a content of its own; otherwise a retried POST has nothing left to send.
         byte[]? payload = body is null ? null : await body.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
         List<KeyValuePair<string, IEnumerable<string>>>? contentHeaders = body?.Headers.ToList();
-        for (int attempt = 1; ; attempt++)
-        {
-            if (_limiter is not null)
-            {
-                await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
-            }
+        return await SendAsync(BuildRequest, weight, ct, retry).ConfigureAwait(false);
 
-            using HttpRequestMessage request = new(method, url);
+        HttpRequestMessage BuildRequest()
+        {
+            HttpRequestMessage request = new(method, url);
             if (payload is not null)
             {
                 ByteArrayContent content = new(payload);
@@ -282,6 +279,24 @@ public sealed class HttpClientWrapper : IDisposable
                 }
             }
 
+            return request;
+        }
+    }
+
+    // A time-sensitive request has to be created after the local queue, on every attempt.
+    internal async Task<string> SendAsync(Func<HttpRequestMessage> createRequest, int weight, CancellationToken ct, bool retry = true)
+    {
+        ArgumentNullException.ThrowIfNull(createRequest);
+        for (int attempt = 1; ; attempt++)
+        {
+            if (_limiter is not null)
+            {
+                await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
+            }
+
+            ct.ThrowIfCancellationRequested();
+            using HttpRequestMessage request = createRequest();
+            HttpMethod method = request.Method;
             TimeSpan minimumDelay = TimeSpan.Zero;
             try
             {
@@ -292,7 +307,8 @@ public sealed class HttpClientWrapper : IDisposable
                     return text;
                 }
 
-                VenueHttpException error = new(response.StatusCode, text, $"{method} {url} returned {(int)response.StatusCode}: {Truncate(text)}");
+                VenueHttpException error = new(response.StatusCode, text,
+                    $"{method} {request.RequestUri!.AbsolutePath} returned {(int)response.StatusCode}: {Truncate(text)}");
                 if (!retry) { throw error; }
                 minimumDelay = RetryDelay(response, error, attempt);
 

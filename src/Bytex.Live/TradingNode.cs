@@ -53,7 +53,14 @@ public sealed record TradingNodeConfig
 
     public bool ReconcileOnStart { get; init; } = true;
 
-    public TimeSpan ReconciliationLookback { get; init; } = TimeSpan.FromDays(1);
+    private TimeSpan? _reconciliationLookback;
+
+    /// <summary>An explicit node lookback overrides the order coordinator's configured lookback.</summary>
+    public TimeSpan ReconciliationLookback
+    {
+        get => _reconciliationLookback ?? TradingRuntime.OrderCoordinator.ReconciliationLookback;
+        init => _reconciliationLookback = value;
+    }
 
     /// <summary>
     /// How often the node checks itself against its venues while it runs. Zero, the default, leaves it to the check at
