@@ -53,7 +53,7 @@ public sealed class MonthlyChargeTests
         Tick(charge, venue, "2025-10-01T01:00:00Z", "2025-11-15T00:00:00Z");
         Assert.Empty(venue.Charges);
 
-        // The skipped month still counts: a two-month loan does not grow a third month.
+        // The skipped month still counts: two months do not become three.
         venue.HasPosition = true;
         Tick(charge, venue, "2025-11-15T01:00:00Z", "2026-03-01T00:00:00Z");
         Assert.Equal(["2025-12-01T00:00:00.0000000Z -50 interest 2025-12"], venue.Charges);

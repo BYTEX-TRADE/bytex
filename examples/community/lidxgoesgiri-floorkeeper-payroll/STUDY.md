@@ -111,6 +111,18 @@ dotnet run --project $entry/Floorkeeper.Tool -- table --config $entry/backtest.j
 dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/tables/test-2017-payrolls-125.csv --actual ./reports/eth-2017.csv
 ```
 
+## How likely a rise must be
+
+In most treasuries the guard leaves more than dollars on day one when the coin rises by half or more, and less when it does not. This is the difference between the two in the same treasury, at the median and as a share of the starting money. The fourth column is the chance of such a rise at which gain and loss are even, the last one how often it came:
+
+| Treasuries | The guard left, with such a rise | Without it | Even at a chance of | It came in |
+|---|---|---|---|---|
+| 71 in ether | 0.16 more | 0.05 less | 24% | 42% |
+| 1344 in the first test | 0.17 more | 0.06 less | 25% | 27% |
+| 183 in the second test | 0.11 more | 0.06 less | 34% | 9% |
+
+By the averages a chance of 8% would do in the first test. But the 112 treasuries whose coin rose fivefold or more hold more than the whole lead of the guard there. The treasuries overlap, so one rise counts in up to twelve treasuries of its coin, and how often it came in the past is no forecast.
+
 ## Other settings
 
 The same 71 ether treasuries, with the guard set for other falls than 50%, with a check every hour, and with all wages in dollars on day one:

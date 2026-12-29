@@ -2,15 +2,20 @@
 
 Your team keeps its money in ether and pays wages in dollars on the first of every month. If ether falls far enough, the money is gone before the year is over. This strategy, the guard, checks the treasury once a day. It holds just enough dollars that ether could fall by half before the next check and every wage still to come could be paid. When ether rises again, it buys some back.
 
-**It was tested twice on prices that its settings had not seen,** by rules that were published before those prices were downloaded. On 20 other coins 555 of 1344 treasuries missed a wage without it, and 2 with it. In the years 2017 to 2019 it was 120 of 183 without it, and none with it.
+**It was tested twice on prices that its settings had not seen,** by rules that were published before those prices were downloaded:
 
-**Why not put all the wages in dollars on day one?** That is safer. In 1029 of the 1344 treasuries it left more than the guard, and the 2 wages it missed were short by less than a cent, with coin still in the treasury. But it sells most of the coin at once, so it misses a rise. When ether rose by half or more within the year, as in 30 of the 71 treasuries below, the guard left 0.51 of the starting money at the median, against 0.39. When ether fell, it left 0.06, against 0.12. So the guard is for a team that expects such a rise and must not miss a wage if it does not come.
+| Treasuries that missed a wage | No guard | Guard | Dollars on day one |
+|---|---|---|---|
+| 1344 in 20 other coins, opened 2020 to 2025 | 555 | 2 | 2 |
+| 183 in 21 coins, opened 2017 to 2019 | 120 | 0 | 0 |
+
+**Why not put all the wages in dollars on day one?** That is safer: the 2 that missed a wage were short by less than a cent, with coin still in the treasury. It also left more than the guard in 1029 of the 1344. But it sells about 80% of the coin at once and buys next to none back, so it misses most of a rise. The guard sells about 63% at first, and buys some back when the coin rises. It is for a team that sees more than about one chance in four of a rise by half or more within the year, and must not miss a wage if that does not come.
 
 ![150,000 USDT in ether from October 2025 to September 2026 at every midnight UTC, and the wages still to pay. Without the guard it is worth less than those wages for the first time on 14 November 2025, and empty on 1 July 2026. With the guard it covers them on every day. With all wages in dollars on day one it covers them too, and ends a little higher.](chart.svg)
 
-The picture is the run submitted here: 150,000 USDT in ether from October 2025, and twelve wages of 10,000 USDT. Ether lost 35% in that year. Without the guard the treasury paid 8 of 12 wages in full, with it 12 of 12. The Engine counts the wages as a loss, so its report says -91%.
+The picture is the run submitted here: 150,000 USDT in ether from October 2025, and twelve wages of 10,000 USDT. Ether lost 35% in that year. Without the guard the treasury paid 8 of 12 wages in full, with it 12 of 12. The Engine counts the wages as a loss, so its report says -91%. Without them the treasury lost 11%, with a maximum drawdown of 21%.
 
-When ether rises, the order turns round. Opened in October 2023, before ether rose by 54%, the same treasury ended with 116,076 USDT without the guard, 69,737 with it and 45,786 with dollars on day one.
+When ether rises, the order turns round. Opened in October 2023, before ether rose by 54%, the same treasury ended with 116,076 USDT without the guard, 69,737 with it and 45,786 with dollars on day one. Both pictures are drawn from `result.json` and the five results in `compare/`.
 
 ![The same treasury from October 2023 to September 2024. All three plans pay every wage, and the guard ends between the other two.](chart-2023.svg)
 
@@ -27,7 +32,7 @@ The same treasury, opened in every month from February 2020 to December 2025, on
 | Median drawdown, wages not counted as a loss | 49% | 26% | 16% |
 | Deepest drawdown, wages not counted as a loss | 67% | 56% | 50% |
 
-The settings were chosen on these prices. So the strategy also ran once [on 20 other coins](STUDY.md#a-test-on-20-other-coins), by rules that were published before the prices of those coins were downloaded:
+The settings were chosen on these prices. The first of the two tests was [on 20 other coins](STUDY.md#a-test-on-20-other-coins):
 
 | 1344 treasuries in 20 other coins | No guard | Guard | Dollars on day one |
 |---|---|---|---|
@@ -37,7 +42,8 @@ The settings were chosen on these prices. So the strategy also ran once [on 20 o
 | Median when it fell (776) | -0.10 | 0.03 | 0.10 |
 
 - **The guard saved all 555 that missed a wage without it, and made 2 others miss one.** Both held FET, which lost 62% between two checks in March 2020. The guard then sold all the coin that was left. Without it both would have paid all twelve wages, because FET rose again. With a check every hour (`checkEveryHours: 1`) all 1344 paid every wage, and the median was 0.07 instead of 0.08. That was tried after the test, so the submitted setting is still one check a day. In the second test the hourly check was no better.
-- **The second test went back in time,** to treasuries opened from September 2017 to January 2019. With the guard all 183 treasuries in 21 coins paid every wage, and without it 120 did not. The coin fell in 145 of them, and there dollars on day one left more than the guard: 0.09 at the median, against 0.03. Where it rose by half or more (16), the guard left 0.48, against 0.38 with the dollars and 0.41 without a guard. [What was expected, and what came out](STUDY.md#the-result-of-this-test).
+- **The second test went back in time,** to treasuries opened from September 2017 to January 2019. The coin fell in 145 of the 183, and there dollars on day one left more than the guard: 0.09 at the median, against 0.03. Where it rose by half or more (16), the guard left 0.48, against 0.38 with the dollars and 0.41 without a guard. [What was expected, and what came out](STUDY.md#the-result-of-this-test).
+- **When the guard pays off.** With a rise by half or more it left 0.17 of the starting money more than dollars on day one, at the median, and without one 0.06 less. So such a rise [needs a chance of about one in four](STUDY.md#how-likely-a-rise-must-be), and of one in three by the second test. It came in 27% of the 1344 treasuries, and in only 9% of the 183 in the second test.
 - **What the guard costs.** It sells after a fall and buys back after a rise, and dollars do not rise with ether. In none of the 71 ether treasuries did it leave the most: it came second in 54 and last in 17. It left more than dollars on day one in 24 of the 30 in which ether rose by half or more, and in none of the 30 in which it fell.
 
 ## Run it
@@ -116,7 +122,7 @@ The settings are in the `payload` of `backtest.json`. The wages stand in two pla
 - **It protects only while it runs,** and [leaves no order at the venue](STUDY.md#how-the-settings-were-chosen).
 - **Wages are due at 00:00 UTC on the first of the month.** In the backtest a venue module in this folder takes them. On a live venue you have to take each wage out yourself.
 - **Dollars earn nothing** while they wait for a payday, and 1 USDT counts as one dollar.
-- **Fees are 0.1%** and every order is a market order. A sale fills halfway between the close and the low of the hour that has just ended, a purchase halfway between the close and the high (`barExecution: ohlcPath`). An order takes at most a tenth of the hour's volume (`barVolumeShare: 0.10`).
+- **Fees are 0.1%** and every order is a market order. A sale fills halfway between the close and the low of the hour that has just ended, a purchase halfway between the close and the high (`barExecution: ohlcPath`). An order takes at most a tenth of the hour's volume (`barVolumeShare: 0.10`). At the end of 583 of the 1344 guarded treasuries that was too little to sell all the coin, and the rest counts at the last price.
 
 ## Tests
 

@@ -13,9 +13,6 @@ internal static class RunRows
     /// <summary>As the Engine reports it, with every charge as a loss.</summary>
     public static decimal Drawdown(string[] row) => Number(row[Array.IndexOf(_header, "max_drawdown_percent")]);
 
-    /// <summary>Without the wages, which only the table of a cash account has.</summary>
-    public static decimal DrawdownWithoutWages(string[] row) => Number(row[Array.IndexOf(_header, "drawdown_without_charges_percent")]);
-
     /// <summary>The value in the middle, or halfway between the two in the middle.</summary>
     public static decimal Middle(IEnumerable<decimal> values)
     {
