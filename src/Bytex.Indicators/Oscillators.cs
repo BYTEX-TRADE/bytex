@@ -298,3 +298,65 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Williams %R: where the close sits in the high–low range of the last <c>period</c> bars, from −100 at the lowest
+/// low to 0 at the highest high.
+///
+/// <para>
+/// The current bar is part of the window. A window whose highest high equals its lowest low has no range to measure
+/// against, so it reads −50, the middle of the scale.
+/// </para>
+/// </summary>
+public sealed class WilliamsPercentR : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>The reading of a flat window: the close is neither at a high nor at a low, so it is the middle of the scale.</summary>
+    private const decimal FlatWindowValue = -50m;
+
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+
+    public WilliamsPercentR(int period = DefaultPeriod)
+        : base($"WILLR({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    /// <summary>Value in the range −100 to 0.</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    /// <summary>A single value has no high–low range of its own, so it is treated as a bar whose high, low and close are all the value.</summary>
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        _highs.Add(high);
+        _lows.Add(low);
+        HasInputs = true;
+        if (!_highs.IsFull)
+        {
+            return;
+        }
+
+        decimal highest = _highs.Max();
+        decimal lowest = _lows.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? FlatWindowValue : -Scales.Percent * (highest - close) / range;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _highs.Clear();
+        _lows.Clear();
+        Value = 0m;
+    }
+}
