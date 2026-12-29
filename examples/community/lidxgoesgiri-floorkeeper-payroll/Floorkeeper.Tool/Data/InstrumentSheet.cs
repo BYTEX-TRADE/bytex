@@ -12,15 +12,17 @@ internal static class InstrumentSheet
     public const string FileName = "instruments.csv";
 
     private const string _header = "symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee";
-    private const string _toColumn = ",to";
+
+    /// <summary>A sheet with a coin that has left the venue, or with a contract that has no prices of its own, has one more column.</summary>
+    private const string _to = ",to", _funding = ",funding";
 
     public static IReadOnlyList<InstrumentRow> Read(string path)
     {
-        // A sheet with a coin that has left the venue has one more column.
-        string to = File.ReadLines(path).FirstOrDefault() == _header + _toColumn ? _toColumn : "";
+        string header = File.ReadLines(path).FirstOrDefault() ?? "";
+        string last = header == _header + _to ? _to : header == _header + _funding ? _funding : "";
         try
         {
-            return [.. CsvFile.Read(path, _header + to).Select(Parse)];
+            return [.. CsvFile.Read(path, _header + last).Select(row => Parse(row, last))];
         }
         catch (FormatException error)
         {
@@ -28,8 +30,9 @@ internal static class InstrumentSheet
         }
     }
 
-    private static InstrumentRow Parse(string[] row)
+    private static InstrumentRow Parse(string[] row, string last)
     {
+        string? extra = row.Length > 9 && row[9].Length > 0 ? row[9] : null;
         InstrumentRow parsed = new()
         {
             Symbol = row[0],
@@ -40,7 +43,8 @@ internal static class InstrumentSheet
                 _ => throw new FormatException($"the market is spot or perp, not '{row[1]}'."),
             },
             From = Month(row[2]),
-            To = row.Length > 9 && row[9].Length > 0 ? Month(row[9]) : null,
+            To = last == _to && extra is not null ? Month(extra) : null,
+            Funding = last == _funding && extra is not null ? decimal.Parse(extra, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) : null,
             PriceStep = Number(row[3]),
             SizeStep = Number(row[4]),
             MarginInit = Number(row[5]),
@@ -48,6 +52,11 @@ internal static class InstrumentSheet
             MakerFee = Number(row[7]),
             TakerFee = Number(row[8]),
         };
+        if (parsed.Funding is not null && !parsed.IsPerp)
+        {
+            throw new FormatException($"{parsed.Symbol} has a funding rate for the coin, and only a contract has funding.");
+        }
+
         return parsed.Symbol.EndsWith("USDT", StringComparison.Ordinal) && parsed.PriceStep > 0m && parsed.SizeStep > 0m
             ? parsed
             : throw new FormatException($"{parsed.Symbol} must be quoted in USDT and have steps above 0.");
@@ -70,6 +79,12 @@ internal sealed record InstrumentRow
 
     /// <summary>The last month with prices, if the coin has left the venue.</summary>
     public DateOnly? To { get; init; }
+
+    /// <summary>
+    /// The funding rate at 00:00, 08:00 and 16:00 of a contract that Binance publishes no prices for. Such a contract trades at the
+    /// prices of the coin, and within its volume. A short pays when the rate is negative.
+    /// </summary>
+    public decimal? Funding { get; init; }
 
     public required decimal PriceStep { get; init; }
 

@@ -32,5 +32,18 @@ internal static class RunRows
     public static string Drawdowns(string[][] rows) =>
         string.Create(CultureInfo.InvariantCulture, $"{Middle(rows.Select(Drawdown)):0.0}% ({rows.Max(Drawdown):0.0}%)");
 
+    /// <summary>The runs that a sheet of coins stands for: one in every month from the first of the coin to <paramref name="to"/>, or to its last with prices.</summary>
+    public static string[] Openings(string sheet, string to) =>
+        [.. from row in File.ReadLines(sheet).Skip(1).Select(line => line.Split(','))
+            where row[1] == "spot"
+            let last = row[9].Length > 0 && string.CompareOrdinal(row[9], to) < 0 ? row[9] : to
+            from month in Enumerable.Range(0, 99).Select(months => Later(row[2], months))
+            where string.CompareOrdinal(month, last) <= 0
+            select $"{row[0][..^"USDT".Length]},{month}"];
+
+    /// <summary>The month that comes so many months after this one.</summary>
+    public static string Later(string month, int months) =>
+        DateOnly.ParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture).AddMonths(months).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
     public static decimal Number(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
 }

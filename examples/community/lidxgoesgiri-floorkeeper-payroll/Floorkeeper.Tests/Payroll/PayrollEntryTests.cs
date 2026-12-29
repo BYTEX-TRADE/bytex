@@ -233,6 +233,17 @@ public sealed class PayrollEntryTests
         AssertPageSays("STUDY.md", $"ranks all {pairs.Length} pairs of that month. The 20 are {string.Join(", ", coins[..^1])} and {coins[^1]}.");
     }
 
+    /// <summary>The test on the years before 2020, by the sheet that was published before the prices were downloaded.</summary>
+    [Fact]
+    public void STUDY_counts_the_treasuries_of_the_years_before()
+    {
+        string[] treasuries = Openings($"{Folder()}/test-2017-coins.csv", "2019-01");
+
+        AssertPageSays(
+            "STUDY.md",
+            $"That makes {treasuries.Select(treasury => treasury.Split(',')[0]).Distinct().Count()} coins and {treasuries.Length} treasuries, {treasuries.Count(treasury => treasury.StartsWith("ETH,", StringComparison.Ordinal))} of them in ether.");
+    }
+
     /// <summary>Added up from the trades, so the count does not rest on the balance the Engine reports.</summary>
     [Fact]
     public void README_counts_the_wages_the_cash_covered() => AssertPageSays(
@@ -309,9 +320,6 @@ public sealed class PayrollEntryTests
     private static string MedianLeft(string[][] rows) => Text(Middle(rows.Select(Share)));
 
     private static string Percent(decimal value) => string.Create(CultureInfo.InvariantCulture, $"{value:0}%");
-
-    private static string Later(string month, int months) =>
-        DateOnly.ParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture).AddMonths(months).ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     private static decimal Share(string[] row) => Money(row) / _treasury;
 

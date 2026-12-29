@@ -137,9 +137,13 @@ internal sealed class CommandLine
         await Out.WriteLineAsync("match");
     }
 
-    /// <summary>One archive per coin, long enough to start the run in every month up to <c>--to</c>.</summary>
+    /// <summary>
+    /// One archive per coin, long enough to start the run in every month up to <c>--to</c>. The coins of another sheet have archives of
+    /// their own, because the same coin can be in both.
+    /// </summary>
     private static IEnumerable<RunFile> TableArchives(RunFile run, IReadOnlyList<InstrumentRow> instruments, Options options)
     {
+        string name = options.Find("--coins") is { } sheet ? Path.GetFileNameWithoutExtension(sheet) : "table";
         DateOnly to = ParseMonth(options.Require("--to"));
         string[] symbols = options.Find("--symbols")?.Split(',') ?? [.. instruments.Select(row => row.Symbol).Distinct()];
         foreach (string symbol in symbols)
@@ -148,7 +152,7 @@ internal sealed class CommandLine
             DateOnly from = coin.From, last = to.AddMonths(run.Months.Count() - 1);
             last = coin.To < last ? coin.To.Value : last;
             yield return from <= to
-                ? run.ForMonths(symbol, from, ((last.Year - from.Year) * 12) + last.Month - from.Month + 1, Path.Join(Path.GetDirectoryName(run.Archive), $"table-{symbol}").Replace('\\', '/'))
+                ? run.ForMonths(symbol, from, ((last.Year - from.Year) * 12) + last.Month - from.Month + 1, Path.Join(Path.GetDirectoryName(run.Archive), $"{name}-{symbol}").Replace('\\', '/'))
                 : throw new UsageException($"The table of {symbol} starts in {from:yyyy-MM}.");
         }
     }

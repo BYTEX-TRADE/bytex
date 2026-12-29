@@ -17,6 +17,7 @@ internal sealed class CatalogBuilder
     private const string _markerFile = "floorkeeper.json";
 
     private const int _hoursOfFall = 4;
+    private const int _hoursOfFunding = 8;
 
     private readonly BinanceArchive _binance;
     private readonly IReadOnlyList<InstrumentRow> _instruments;
@@ -51,15 +52,25 @@ internal sealed class CatalogBuilder
         foreach ((Feed feed, string[] paths) in needed)
         {
             ArchiveFile[] files = await _binance.FetchAsync([.. paths.Select(path => (path, _manifest.Sha256(path)!))]);
-            data.AddRange(feed.Bars is { } series ? await ReadBarsAsync(files, feed, series, run) : await ReadFundingAsync(files, feed));
+            data.AddRange(feed.Bars is { } series ? await ReadBarsAsync(files, feed, series, run) : await ReadFundingAsync(files, feed, run));
         }
 
-        await ReplaceArchiveAsync(run, needed.Sum(part => part.Paths.Length), data);
+        await ReplaceArchiveAsync(run, needed.SelectMany(part => part.Paths).Distinct().Count(), data);
     }
 
-    /// <summary>A file per month, and one for every day the manifest names because the month lacks it.</summary>
-    private IEnumerable<string> FilesOf(Feed feed, RunFile run) =>
-        run.Months.Select(feed.MonthlyFile).Concat(run.Months.SelectMany(DaysOf).Select(feed.DailyFile).Where(path => _manifest.Sha256(path) is not null));
+    /// <summary>
+    /// A file per month, and one for every day the manifest names because the month lacks it. A contract without prices of its own has
+    /// the files of the coin, and none for its funding.
+    /// </summary>
+    private IEnumerable<string> FilesOf(Feed feed, RunFile run)
+    {
+        if (TermsOf(feed).Funding is not null)
+        {
+            return feed.Bars is null ? [] : FilesOf(run.Feeds.First(other => !other.IsPerp), run);
+        }
+
+        return run.Months.Select(feed.MonthlyFile).Concat(run.Months.SelectMany(DaysOf).Select(feed.DailyFile).Where(path => _manifest.Sha256(path) is not null));
+    }
 
     /// <summary>
     /// Takes the checksums Binance publishes for the files of a run into the manifest. Where a monthly file has no bar at
@@ -67,7 +78,7 @@ internal sealed class CatalogBuilder
     /// </summary>
     private async Task RecordAsync(RunFile run)
     {
-        foreach (Feed feed in run.Feeds)
+        foreach (Feed feed in run.Feeds.Where(feed => TermsOf(feed).Funding is null))
         {
             ArchiveFile[] months = await RecordAsync([.. run.Months.Select(feed.MonthlyFile)], areRequired: true);
             if (feed.Bars is { } series)
@@ -137,9 +148,19 @@ internal sealed class CatalogBuilder
         return bars.Cast<IData>();
     }
 
-    private async Task<IEnumerable<IData>> ReadFundingAsync(ArchiveFile[] files, Feed feed)
+    private async Task<IEnumerable<IData>> ReadFundingAsync(ArchiveFile[] files, Feed feed, RunFile run)
     {
         List<FundingRateUpdate> rates = [.. files.SelectMany(file => BinanceArchive.ReadFunding(file, feed.Market))];
+        if (TermsOf(feed).Funding is { } rate)
+        {
+            const long pause = _hoursOfFunding * UnixNanos.NanosPerHour;
+            // The first price closes at 01:00, an hour after the first payment.
+            for (UnixNanos time = run.Start.AddNanos(-UnixNanos.NanosPerHour); time <= run.End; time = time.AddNanos(pause))
+            {
+                rates.Add(new FundingRateUpdate(feed.Market, rate, time.AddNanos(pause), time, time));
+            }
+        }
+
         await _output.WriteLineAsync($"{feed.Market}: {rates.Count} funding rates, {Text(rates[0].EventTime)} to {Text(rates[^1].EventTime)}");
         return rates.Cast<IData>();
     }

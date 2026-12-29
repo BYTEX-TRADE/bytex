@@ -243,6 +243,7 @@ public sealed class TableCommandTests : IAsyncLifetime
         string sheet = await File.ReadAllTextAsync($"{_market.Root}/instruments.csv");
         await File.WriteAllTextAsync($"{_market.Root}/others.csv", sheet);
         await File.WriteAllTextAsync($"{_market.Root}/instruments.csv", sheet.Replace("BTC", "ETH", StringComparison.Ordinal));
+        Directory.Move(_market.Archive, $"{_market.Root}/others-BTCUSDT");
 
         Assert.Equal((0, ""), await TableAsync("--to", "2025-10", "--coins", $"{_market.Root}/others.csv"));
 

@@ -394,6 +394,60 @@ public sealed class DataCommandTests : IDisposable
         Assert.Equal(3, (await BarsAsync(SyntheticMarket.SpotBars)).Count);
     }
 
+    [Fact]
+    public async Task A_table_of_another_sheet_has_archives_of_its_own()
+    {
+        // The same coin can be in two sheets, with other months or other terms.
+        WriteRun("2025-10-01T01:00:00Z", "2025-11-01T00:00:00Z");
+        File.Copy($"{Entry}/instruments.csv", $"{Entry}/others.csv");
+        _binance.Add(_spotFile, Hour("2025-10-01T00"), Hour("2025-10-31T23"));
+        _binance.Add(_perpFile, Hour("2025-10-01T00"), Hour("2025-10-31T23"));
+
+        Assert.Equal((0, ""), await DataAsync(arguments: ["--table", "--to", "2025-10", "--coins", $"{Entry}/others.csv", "--record"]));
+
+        Assert.True(Directory.Exists($"{Entry}/others-BTCUSDT"));
+        Assert.False(Directory.Exists($"{Entry}/table-BTCUSDT"));
+    }
+
+    [Fact]
+    public async Task A_contract_with_a_funding_rate_in_the_sheet_has_the_prices_of_the_coin()
+    {
+        // 25 hours, so the rate comes up at 00:00, 08:00 and 16:00 of the first day and at 00:00 of the second.
+        WriteRun("2025-10-01T01:00:00Z", "2025-10-02T01:00:00Z");
+        await File.WriteAllTextAsync($"{Entry}/instruments.csv", """
+            symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee,funding
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001,
+            BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005,-0.0001
+            """);
+        _binance.Add(_spotFile, [Hour("2025-10-01T00", close: "100.50", volume: "7.123456"), .. Day("2025-10-01").Skip(1), Hour("2025-10-02T00")]);
+
+        Assert.Equal((0, ""), await DataAsync(arguments: ["--record"]));
+
+        IReadOnlyList<Bar> perp = await BarsAsync(SyntheticMarket.PerpBars);
+        Assert.Equal((25, 100.50m, 7.123m), (perp.Count, perp[0].Close.Value, perp[0].Volume.Value));
+        IReadOnlyList<FundingRateUpdate> funding = await new MarketArchive(Archive).FundingRatesAsync(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP"));
+        Assert.Equal(
+            [(-0.0001m, UnixNanos.Parse("2025-10-01T00:00:00Z")), (-0.0001m, UnixNanos.Parse("2025-10-01T08:00:00Z")), (-0.0001m, UnixNanos.Parse("2025-10-01T16:00:00Z")), (-0.0001m, UnixNanos.Parse("2025-10-02T00:00:00Z"))],
+            funding.Select(row => (row.Rate, row.EventTime)));
+        Assert.Equal([$"{_spotFile},{_binance.Sha256(_spotFile)},25"], (await File.ReadAllLinesAsync(Checksums)).Where(line => line.EndsWith(",25", StringComparison.Ordinal)));
+        Assert.DoesNotContain(_binance.Requests, path => path.StartsWith("futures/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_funding_rate_for_the_coin_itself_is_refused()
+    {
+        await File.WriteAllTextAsync($"{Entry}/instruments.csv", """
+            symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee,funding
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001,-0.0001
+            BTCUSDT,perp,2025-10,0.01,0.001,0.01,0.01,0.0002,0.0005,-0.0001
+            """);
+
+        (int code, string errors) = await DataAsync();
+
+        Assert.Equal(1, code);
+        Assert.Contains("only a contract has funding", errors, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("--table")]
     [InlineData("--table", "--to", "December")]
