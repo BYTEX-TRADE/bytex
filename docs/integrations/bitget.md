@@ -57,6 +57,8 @@ The family is selected by `productType` on the client configuration, and a **mar
 choice — because this venue makes `marginMode` a required field on every derivative
 order. A client that did not know it could not place one at all.
 
+Use the sandbox execution client with the Bitget data client for paper trading: `examples/configs/sandbox-bitget-ema-cross.json` streams Bitget spot BTC/USDT public data into the EMA-cross example strategy (fast 5 / slow 13, 0.01 BTC) and executes against the sandbox venue only (100000 USDT + 1 BTC simulated balances) — no API key, no real orders. It is ready to run with `bytex run --config`.
+
 ## Hosts
 
 | | Address |
