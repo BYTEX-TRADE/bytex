@@ -1050,7 +1050,9 @@ internal sealed class OrderMatchingEngine
 
     internal void ExpireResting(UnixNanos time)
     {
-        foreach (Order order in _orders.ToArray())
+        var due = _orders.Where(order => Deadline(order) is { } deadline && deadline <= time).ToArray();
+        if (due.Length == 0) { return; }
+        foreach (Order order in due)
         {
             if (_orders.Contains(order)) { ExpireIfDue(order, time); }
         }

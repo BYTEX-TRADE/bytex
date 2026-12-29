@@ -392,7 +392,7 @@ public static class BacktestBatchPlanner
     {
         List<BacktestDataConfig> data = run.Data.Select(d => d with
         {
-            MarketKey = d.MarketKey is null ? null : instrument,
+            MarketKey = instrument,
             CandleSeries = d.CandleSeries is { } candleSeries ? candleSeries with { MarketKey = instrument } : null,
         }).ToList();
 
