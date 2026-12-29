@@ -376,4 +376,92 @@ public class OrderScheduleTests
         var prefix = order.ClientOrderId.Value + "E";
         Assert.Equal([prefix + "1", prefix + "2"], h.Client.Received<SubmitOrder>().Select(x => x.Order.ClientOrderId.Value));
     }
+
+    [Fact]
+    public void Scheduled_bracket_cancels_remaining_entry_slices_once_its_exits_close_with_a_fill()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.500"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        Assert.Equal(0.5m, first.Quantity.Value);
+        h.Accept(first);
+        h.Client.EmitFilled(first, "T1", "0.500", "50000.00");
+
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        h.Accept(stopLoss);
+        h.Accept(takeProfit);
+        h.Client.EmitFilled(stopLoss, "T2", "0.500", "44900.00");
+        h.Client.EmitCanceled(stopLoss);
+        h.Client.EmitCanceled(takeProfit);
+
+        Assert.Equal(OrderStatus.Canceled, bracket.First.Status);
+        Assert.Empty(schedule.Working);
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(3));
+        Assert.Single(h.Cache.OrdersForExecSpawn(bracket.First.ClientOrderId));
+    }
+
+    [Fact]
+    public void Scheduled_bracket_keeps_working_remaining_slices_when_exits_cancel_without_a_fill()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(first);
+        h.Client.EmitFilled(first, "T1", "0.500", "50000.00");
+
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        h.Accept(stopLoss);
+        h.Accept(takeProfit);
+        h.Client.EmitCanceled(stopLoss);
+        h.Client.EmitCanceled(takeProfit);
+
+        Assert.Equal(OrderStatus.Initialized, bracket.First.Status);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(2));
+        Assert.Equal(2, h.Cache.OrdersForExecSpawn(bracket.First.ClientOrderId).Count);
+    }
+
+    [Fact]
+    public void Scheduled_bracket_cancels_remaining_entry_slices_when_final_exit_closes_by_fill()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(3), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.500"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(first);
+        h.Client.EmitFilled(first, "T1", "0.500", "50000.00");
+
+        Order stopLoss = bracket.Orders[1];
+        Order takeProfit = bracket.Orders[2];
+        h.Accept(stopLoss);
+        h.Accept(takeProfit);
+        h.Client.EmitCanceled(takeProfit);
+        h.Client.EmitFilled(stopLoss, "T2", "1.500", "44900.00");
+
+        Assert.Equal(OrderStatus.Filled, stopLoss.Status);
+        Assert.Equal(OrderStatus.Canceled, bracket.First.Status);
+        Assert.Empty(schedule.Working);
+
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(3));
+        Assert.Single(h.Cache.OrdersForExecSpawn(bracket.First.ClientOrderId));
+    }
 }
