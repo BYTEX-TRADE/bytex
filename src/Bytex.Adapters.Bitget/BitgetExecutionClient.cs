@@ -62,7 +62,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private const string SpotPlaceOrderPath = "/api/v2/spot/trade/place-order";
     private const string SpotCancelOrderPath = "/api/v2/spot/trade/cancel-order";
     private const string SpotCancelReplacePath = "/api/v2/spot/trade/cancel-replace-order";
-    private const string SpotCancelSymbolOrdersPath = "/api/v2/spot/trade/cancel-symbol-order";
     private const string SpotOrderInfoPath = "/api/v2/spot/trade/orderInfo";
     private const string SpotOpenOrdersPath = "/api/v2/spot/trade/unfilled-orders";
     private const string SpotOrderHistoryPath = "/api/v2/spot/trade/history-orders";
@@ -72,8 +71,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private const string FuturesPlaceOrderPath = "/api/v2/mix/order/place-order";
     private const string FuturesModifyOrderPath = "/api/v2/mix/order/modify-order";
     private const string FuturesCancelOrderPath = "/api/v2/mix/order/cancel-order";
-    // The futures cancel-all endpoint ignores the symbol and cancels the entire product family.
-    private const string FuturesBatchCancelPath = "/api/v2/mix/order/batch-cancel-orders";
     private const string FuturesOrderDetailPath = "/api/v2/mix/order/detail";
     private const string FuturesOpenOrdersPath = "/api/v2/mix/order/orders-pending";
     private const string FuturesOrderHistoryPath = "/api/v2/mix/order/orders-history";

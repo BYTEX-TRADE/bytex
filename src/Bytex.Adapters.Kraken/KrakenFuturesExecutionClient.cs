@@ -760,10 +760,6 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         }
     }
 
-    /// <summary>
-    /// Cancels every open order on one contract. Unlike the spot platform this one takes a symbol, so the request a
-    /// caller made is the request the venue receives rather than a loop over what this node happens to hold.
-    /// </summary>
     // ----- reports -----
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
