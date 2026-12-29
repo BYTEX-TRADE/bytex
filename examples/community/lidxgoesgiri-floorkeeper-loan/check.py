@@ -2,7 +2,7 @@
 """Works out the results of this entry a second time, without the Engine and without .NET.
 
     python3 check.py                 result.json and the five results in compare/
-    python3 check.py --tables        every row of every table, for all coins (58 MB of prices)
+    python3 check.py --tables        every row of every table, for all coins (63 MB of prices)
     python3 check.py --tables BTC    only the rows of these coins
 
 The prices are the files of the data command, from ./data/floorkeeper/raw or else from data.binance.vision. Each has to match its
@@ -44,6 +44,10 @@ TABLES = {
     'btc-worst-drop-60': ('instruments.csv', {'worstDrop': '0.60'}),
     'btc-stand-in': ('stand-in-coins.csv', {}),
     'btc-short-pays': ('short-pays-coins.csv', {}),
+    'test-2017-loans': ('test-2017-coins.csv', {}),
+    'test-2017-loans-close-only': ('test-2017-coins.csv', {'barExecution': 'closeOnly'}),
+    'test-2017-sell-coin': ('test-2017-coins.csv', {'maxFundingPerDay': '0'}),
+    'test-2017-no-loan': ('test-2017-coins.csv', {'openingLtv': '0', 'amount': '0'}),
 }
 
 
@@ -400,12 +404,15 @@ def plain(number):
 def worked_out(run, rules):
     """What this file finds for a run, one fact a line."""
     for order in run.account.orders:
-        side, filled = 'buy' if order['amount'] > 0 else 'sell', plain(abs(order['amount']) - order['left'])
-        yield f"order {clock(order['time'])} {side} {filled} {order['market']} for {money(order['value'])}, fee {order['fee']}"
+        side, asked = 'buy' if order['amount'] > 0 else 'sell', abs(order['amount'])
+        filled = f"{plain(asked - order['left'])} for {money(order['value'])}, fee {order['fee']}"
+        yield f"order {clock(order['time'])} {side} {plain(asked)} {order['market']}, filled {filled}"
     yield from (f'funding {clock(time)} {amount}' for time, amount in run.funding)
     yield from (f'interest {clock(time)} {money(amount)}' for time, amount in run.charges)
     yield from (f'liquidation {clock(time)} {plain(held)} {market}' for time, market, held in run.account.calls)
     yield from (f'equity {clock(time)} {equity}' for time, equity in run.curve)
+    fees = sum((order['fee'] for order in run.account.orders), D(0))
+    yield f"from {money(rules['startingBalance'])} to {run.curve[-1][1]}, {len(run.account.orders)} orders, fees {money(fees)}"
     yield f"maximum drawdown {run.deepest_fall(rules['startingBalance']):.8f}%"
 
 
@@ -419,12 +426,16 @@ def submitted(result):
 
     for row in result['orders']:
         value, fee = row['executedQuoteNotional'].split()[0], row['quoteCommission'].split()[0]
-        yield f"order {when(row, 'createdTime')} {row['side']} {plain(row['filledQuantity'])} {market(row)} for {value}, fee {fee}"
+        filled = f"{plain(row['filledQuantity'])} for {value}, fee {fee}"
+        yield f"order {when(row, 'createdTime')} {row['side']} {plain(row['quantity'])} {market(row)}, filled {filled}"
     yield from (f"funding {when(row)} {money(D(row['amount']))}" for row in result['funding'])
     yield from (f"interest {when(row)} {money(D(row['amount']))}" for row in result['moduleCharges'])
     yield from (f"liquidation {when(row)} {plain(row['quantity'])} {market(row)}" for row in result['liquidations'])
     yield from (f"equity {when(row)} {money(D(row['equity']))}" for row in result['equityCurves']['USDT'])
-    yield f"maximum drawdown {result['currencies'][0]['maxDrawdownPercent']:.8f}%"
+    total = result['currencies'][0]
+    start, end, fees = (money(D(total[name])) for name in ('startingBalance', 'endingBalance', 'totalCommissions'))
+    yield f"from {start} to {end}, {result['totalOrders']} orders, fees {fees}"
+    yield f"maximum drawdown {total['maxDrawdownPercent']:.8f}%"
 
 
 def check_result(folder):
@@ -471,7 +482,7 @@ def main():
     with ProcessPoolExecutor() as pool:
         for title, answer in [(title, pool.submit(*check)) for title, check in checks.items()]:
             wrong, size = answer.result()
-            print(f'{title:<40} {len(wrong)} of {size} differ' if wrong else f'{title:<40} match ({size})', flush=True)
+            print(f'{title:<45} {len(wrong)} of {size} differ' if wrong else f'{title:<45} match ({size})', flush=True)
             for here, there in wrong[:1]:
                 print(f'  here: {here}\n  file: {there}', flush=True)
             all_match = all_match and not wrong

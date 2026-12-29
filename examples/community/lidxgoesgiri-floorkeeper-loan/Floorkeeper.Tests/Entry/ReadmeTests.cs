@@ -71,6 +71,18 @@ public sealed partial class ReadmeTests
         }
     }
 
+    /// <summary>check.py has to know every table, and the page says how much that is.</summary>
+    [Theory]
+    [MemberData(nameof(EntryFiles.Readmes), MemberType = typeof(EntryFiles))]
+    public void README_counts_the_rows_that_are_worked_out_a_second_time(string path)
+    {
+        string folder = Path.GetDirectoryName($"{EntryFiles.Root}/{path}")!, checker = File.ReadAllText($"{folder}/check.py");
+        string[] tables = [.. Directory.GetFiles($"{folder}/tables", "*-summary.csv").Select(summary => summary.Replace("-summary.csv", ".csv", StringComparison.Ordinal))];
+
+        Assert.All(tables, table => Assert.Contains($"    '{Path.GetFileNameWithoutExtension(table)}': (", checker, StringComparison.Ordinal));
+        Assert.Contains($"all {tables.Sum(table => File.ReadLines(table).Count() - 1)} rows of the {tables.Length} tables", EntryFiles.Read(path), StringComparison.Ordinal);
+    }
+
     /// <summary>The tables of a page: the header, then the rows, as cells without the marks around code.</summary>
     private static IEnumerable<string[][]> Tables(string text) =>
         from block in text.Split("\n\n")

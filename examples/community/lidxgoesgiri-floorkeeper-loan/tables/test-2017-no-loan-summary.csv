@@ -1,0 +1,15 @@
+group,setting,runs,liquidated,below_zero,mean,median,worst_tenth,better_off_percent
+BTC,guard,17,0,0,1.09,1.24,0.33,0.0
+BTC,none,17,0,0,1.09,1.24,0.33,0.0
+ETH,guard,17,0,0,0.56,0.60,0.16,0.0
+ETH,none,17,0,0,0.56,0.60,0.16,0.0
+BNB,guard,14,0,0,1.81,1.93,0.71,0.0
+BNB,none,14,0,0,1.81,1.93,0.71,0.0
+XRP,guard,8,0,0,0.66,0.68,0.42,0.0
+XRP,none,8,0,0,0.66,0.68,0.42,0.0
+ADA,guard,9,0,0,0.54,0.44,0.18,0.0
+ADA,none,9,0,0,0.54,0.44,0.18,11.1
+LTC,guard,13,0,0,0.86,0.95,0.18,0.0
+LTC,none,13,0,0,0.86,0.95,0.18,0.0
+all 6 coins,guard,78,0,0,0.96,0.76,0.22,0.0
+all 6 coins,none,78,0,0,0.96,0.76,0.22,1.3
