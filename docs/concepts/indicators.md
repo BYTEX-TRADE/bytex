@@ -28,6 +28,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
+| CHOP | `ChoppinessIndex(period)` | `Value` 0–100; period ≥ 2; a completely flat window reports 0 |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
 | CMO | `ChandeMomentumOscillator(period)` | `Value` −100–100 |
 | Linear regression | `LinearRegression(period)` | `Value`, `Slope`, `Intercept`, `RSquared` |
