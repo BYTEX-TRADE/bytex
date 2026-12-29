@@ -933,6 +933,8 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             CancelHeldExits(order, e.EventTime);
         }
 
+        CancelScheduledParentIfExitsClosed(order, e.EventTime);
+
         if (retry && _cancelOnArrival.Remove(order.ClientOrderId) && order.IsOpen)
         {
             HandleCancelOrder(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId,
@@ -961,6 +963,22 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Log.LogError(ex, "{EventType} could not be applied to {ClientOrderId}", e.GetType().Name, order.ClientOrderId);
             return false;
         }
+    }
+
+    private void CancelScheduledParentIfExitsClosed(Order order, UnixNanos ts)
+    {
+        if (!order.IsClosed || order.ParentOrderId is not { } parentId ||
+            _cache.Order(parentId) is not { Contingency: ContingencyType.Oto, OrderScheduleId: not null, Status: OrderStatus.Initialized } parent ||
+            _routed.Contains(parentId) ||
+            parent.LinkedOrderIds.Count == 0 ||
+            !parent.LinkedOrderIds.All(id => _cache.Order(id) is { IsClosed: true }) ||
+            !parent.LinkedOrderIds.Any(id => _cache.Order(id) is { FilledQuantity.Value: > 0m }))
+        {
+            return;
+        }
+
+        Process(new OrderCanceled(parent.ModuleHostId, parent.StrategyId, parent.MarketKey, parent.ClientOrderId,
+            null, null, Guid.NewGuid(), ts, Clock.Timestamp));
     }
 
     private void CancelHeldExits(Order entry, UnixNanos ts)
@@ -1153,6 +1171,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
         }
 
+        CancelScheduledParentIfExitsClosed(order, fill.EventTime);
         return true;
     }
 
