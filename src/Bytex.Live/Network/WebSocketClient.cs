@@ -39,10 +39,6 @@ public sealed class WebSocketClient : IAsyncDisposable
 {
     /// <summary>How long to let a close handshake settle before the socket is dropped.</summary>
     private static readonly TimeSpan CloseSettle = TimeSpan.FromMilliseconds(200);
-
-    /// <summary>How long to wait for the receive loop to notice a cancellation before moving on.</summary>
-    private static readonly TimeSpan DrainSettle = TimeSpan.FromMilliseconds(100);
-
     private readonly WebSocketClientConfig _config;
     private readonly ILogger _log;
     private readonly Channel<(byte[] Payload, WebSocketMessageType Type)> _outbound = Channel.CreateUnbounded<(byte[], WebSocketMessageType)>();
@@ -163,7 +159,11 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     public void SendText(string text) => _outbound.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text));
 
-    public void SendBinary(byte[] payload) => _outbound.Writer.TryWrite((payload, WebSocketMessageType.Binary));
+    public void SendBinary(byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        _outbound.Writer.TryWrite(((byte[])payload.Clone(), WebSocketMessageType.Binary));
+    }
 
     private Task SendLoopAsync(CancellationToken ct) => DrainAsync(_outbound.Reader, SendFrameAsync, ct);
 
@@ -239,8 +239,8 @@ public sealed class WebSocketClient : IAsyncDisposable
             ClientWebSocket? socket = _socket;
             if (socket is null)
             {
-                await Task.Delay(DrainSettle, ct).ConfigureAwait(false);
-                continue;
+                // Reconnect runs inline. No socket here means the attempt budget ran out.
+                return;
             }
 
             try
@@ -285,6 +285,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
             catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException)
             {
+                if (ct.IsCancellationRequested) { return; }
                 _log.LogWarning("WebSocket {Url} disconnected ({Failure})", LogUrl(_config.Url), e.GetType().Name);
                 if (OnDisconnected is { } onDisconnected)
                 {

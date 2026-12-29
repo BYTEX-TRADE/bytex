@@ -136,6 +136,9 @@ public sealed class HttpClientWrapper : IDisposable
     private readonly RateLimiter? _limiter;
     private readonly RetryPolicy _retry;
     private readonly ILogger _log;
+    private readonly object _cooldownGate = new();
+    private long _cooldownUntil;
+    private HttpStatusCode _cooldownStatus;
 
     public HttpClientWrapper(Uri baseUrl, RateLimiter? limiter = null, RetryPolicy? retry = null, ILogger? logger = null, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? defaultHeaders = null)
     {
@@ -194,11 +197,13 @@ public sealed class HttpClientWrapper : IDisposable
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
         for (int attempt = 1; ; attempt++)
         {
+            CheckCooldown(ct);
             if (_limiter is not null)
             {
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
             }
 
+            CheckCooldown(ct);
             using HttpRequestMessage request = new(HttpMethod.Get, url);
             if (headers is not null)
             {
@@ -211,6 +216,7 @@ public sealed class HttpClientWrapper : IDisposable
             TimeSpan minimumDelay = TimeSpan.Zero;
             try
             {
+                VenueClock.RecordDispatch();
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
@@ -289,17 +295,19 @@ public sealed class HttpClientWrapper : IDisposable
         ArgumentNullException.ThrowIfNull(createRequest);
         for (int attempt = 1; ; attempt++)
         {
+            CheckCooldown(ct);
             if (_limiter is not null)
             {
                 await _limiter.WaitAsync(weight, ct).ConfigureAwait(false);
             }
 
-            ct.ThrowIfCancellationRequested();
+            CheckCooldown(ct);
             using HttpRequestMessage request = createRequest();
             HttpMethod method = request.Method;
             TimeSpan minimumDelay = TimeSpan.Zero;
             try
             {
+                VenueClock.RecordDispatch();
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
                 string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
@@ -309,8 +317,7 @@ public sealed class HttpClientWrapper : IDisposable
 
                 VenueHttpException error = new(response.StatusCode, text,
                     $"{method} {request.RequestUri!.AbsolutePath} returned {(int)response.StatusCode}: {Truncate(text)}");
-                if (!retry) { throw error; }
-                minimumDelay = RetryDelay(response, error, attempt);
+                minimumDelay = RetryDelay(response, error, retry ? attempt : _retry.MaxAttempts);
 
                 _log.LogWarning("{Method} {Route} failed with {Status}, retrying (attempt {Attempt})",
                     method, request.RequestUri!.AbsolutePath, (int)response.StatusCode, attempt);
@@ -337,18 +344,37 @@ public sealed class HttpClientWrapper : IDisposable
     /// </summary>
     public string? ContentTypeOf => _lastContentType;
 
+    private void CheckCooldown(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        lock (_cooldownGate)
+        {
+            if (_cooldownUntil > Environment.TickCount64)
+            {
+                throw new VenueHttpException(_cooldownStatus, string.Empty, "Venue Retry-After cooldown is still active.");
+            }
+        }
+    }
+
     private TimeSpan RetryDelay(HttpResponseMessage response, VenueHttpException error, int attempt)
     {
-        if (attempt >= _retry.MaxAttempts || (!error.IsRateLimited && (int)response.StatusCode < 500))
-        {
-            throw error;
-        }
-
         RetryConditionHeaderValue? header = response.Headers.RetryAfter;
         TimeSpan delay = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.Zero;
-        if (delay > _retry.Max)
+        if (error.IsRateLimited && delay > _retry.Max)
         {
-            // The caller can decide when to try again outside this policy's window.
+            long until = Environment.TickCount64 + (long)Math.Ceiling(delay.TotalMilliseconds);
+            lock (_cooldownGate)
+            {
+                if (until > _cooldownUntil)
+                {
+                    _cooldownUntil = until;
+                    _cooldownStatus = response.StatusCode;
+                }
+            }
+        }
+
+        if (attempt >= _retry.MaxAttempts || (!error.IsRateLimited && (int)response.StatusCode < 500) || delay > _retry.Max)
+        {
             throw error;
         }
 
