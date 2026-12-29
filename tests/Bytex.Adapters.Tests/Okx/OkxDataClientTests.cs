@@ -650,6 +650,7 @@ public sealed partial class OkxDataClientTests
         rig.Routes.On("GET", InstrumentsPath, OkxPayloads.FuturesInstruments
             .Replace("BTC-USD_UM-261030", symbol, StringComparison.Ordinal)
             .Replace("\"ruleType\":\"normal\"", "\"ruleType\":\"" + rule + "\"", StringComparison.Ordinal));
+        rig.Routes.On("GET", FundingPath, OkxPayloads.FundingHistory.Replace("BTC-USDT-SWAP", symbol, StringComparison.Ordinal));
         await rig.ConnectAsync();
         Assert.NotNull(rig.Client.Instruments.Find(id));
         await rig.Client.RequestAsync(Commands.RequestFundingRates(id, null, null, null), CancellationToken.None);

@@ -256,6 +256,7 @@ public static class OkxHistory
             foreach (JsonElement row in Items(data))
             {
                 rows++;
+                if (row.Str("instId") != OkxVenue.ToRawSymbol(marketKey)) { continue; }
                 long at = row.Long("fundingTime");
                 oldest = Math.Min(oldest, at);
                 if (at < from || at >= cursor || !seen.Add(at))

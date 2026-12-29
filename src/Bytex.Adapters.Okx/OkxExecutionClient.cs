@@ -332,15 +332,14 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (!string.Equals(e, OkxStream.OpLogin, StringComparison.Ordinal))
+        if (!string.Equals(e, OkxStream.OpLogin, StringComparison.Ordinal) || root.Str("code") != OkxVenue.Ok)
         {
             return;
         }
 
-        // The orders and positions channels are per market and the balance channel is account-wide, which is why one
-        // of the three subscriptions carries no instType at all.
+        // Only derivative products have positions. Balances are account-wide.
         _ws?.SendText(OkxStream.SubscribePrivate(ChannelOrders, _http.InstType));
-        _ws?.SendText(OkxStream.SubscribePrivate(ChannelPositions, _http.InstType));
+        if (!IsSpot) { _ws?.SendText(OkxStream.SubscribePrivate(ChannelPositions, _http.InstType)); }
         _ws?.SendText(OkxStream.SubscribePrivate(ChannelAccount, null));
     }
 
@@ -379,7 +378,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         switch (state)
         {
-            case "live" when !o.Filled("amendResult"):
+            case "live" when !o.Filled("amendResult") && !order.IsOpen && !order.IsClosed:
                 GenerateOrderAccepted(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
 
@@ -614,14 +613,10 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             // order was taken. Reading only the envelope would report every refused order as accepted.
             foreach (JsonElement row in Rows(data))
             {
-                string code = row.Str("sCode");
-                if (code.Length > 0 && code != OkxVenue.Ok)
-                {
-                    GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, row.Str("sMsg").Length > 0 ? row.Str("sMsg") : "OKX refused the order with code " + code, Clock.Timestamp);
-                }
-
+                VerifyAction(row);
                 return;
             }
+            throw new InvalidDataException("OKX did not acknowledge the order. Reconcile before resubmitting.");
         }
         catch (OkxApiException e)
         {
@@ -708,11 +703,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     {
         ArgumentNullException.ThrowIfNull(command);
         Order? order = Services.Cache.Order(command.ClientOrderId);
-        StrategyId strategyId = order?.StrategyId ?? new StrategyId("EXTERNAL");
+        StrategyId strategyId = order?.StrategyId ?? command.StrategyId;
         Instrument? instrument = Find(command.MarketKey);
         if (instrument is null)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"instrument {command.MarketKey} unknown to the OKX client", Clock.Timestamp);
+            return;
+        }
+
+        if (command.TriggerPrice is not null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "The OKX regular-order endpoint cannot amend a trigger price.", Clock.Timestamp);
             return;
         }
 
@@ -828,13 +830,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            if (report.ClientOrderId is { } clientOrderId)
+            if (OrderIdentity(report.ClientOrderId, report.VenueOrderId) is { } identity)
             {
-                pending.Add(new { instId = Raw(report.MarketKey), clOrdId = clientOrderId.Value });
-            }
-            else
-            {
-                pending.Add(new { instId = Raw(report.MarketKey), ordId = report.VenueOrderId.Value });
+                pending.Add(new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["instId"] = Raw(report.MarketKey),
+                    [identity.Key] = identity.Value,
+                });
             }
         }
 
@@ -923,10 +925,20 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         await foreach (JsonElement o in ReportRows(path, query, "ordId", ct).ConfigureAwait(false))
         {
             string mode = o.Str("tdMode");
-            if ((mode == TradeMode || (!requireMode && mode.Length == 0)) && ParseOrder(o) is { } report)
+            if ((mode == TradeMode || (!requireMode && mode.Length == 0)) && ParseOrder(o) is { } report
+                && (openOnly || !(report.TsAccepted < start || report.TsAccepted > end)))
             {
                 reports.Add(report);
             }
+        }
+
+        if (!openOnly)
+        {
+            // The archive contains terminal orders. A pending order can overlap that read during a transition.
+            var known = reports.Select(r => r.VenueOrderId).ToHashSet();
+            var active = await ReadOrderReportsAsync(marketKey, null, null, true, requireMode, ct).ConfigureAwait(false);
+            reports.AddRange(active.Where(r => r.IsOpen && !(r.TsAccepted < start || r.TsAccepted > end)
+                && known.Add(r.VenueOrderId)));
         }
 
         return reports;
