@@ -254,8 +254,9 @@ public sealed class ModuleHost : Component
         return true;
     }
 
-    private void RemoveOrderSchedule(OrderSchedule algorithm)
+    internal void RemoveOrderSchedule(OrderSchedule algorithm)
     {
+        if (!_orderSchedules.Contains(algorithm)) { return; }
         if (algorithm.State is ComponentState.Running or ComponentState.Degraded)
         {
             algorithm.Stop();
