@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Chaikin money flow (`ChaikinMoneyFlow`, factory key `CMF`, document node `ind.cmf`): each bar's volume signed by the close's position in its range, summed over the window and divided by the window's total volume. A zero-range bar contributes zero signed volume while its volume still counts in the denominator, and a zero-volume window reads 0.
+
 ## [1.0.1]
 
 ### Engine and SDK
