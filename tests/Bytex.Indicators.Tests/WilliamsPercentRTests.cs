@@ -123,4 +123,110 @@ public class WilliamsPercentRTests
         Assert.Equal(21, typed.Period);
         Assert.Equal("WILLR(21)", typed.Name);
     }
+
+    [Fact]
+    public void Starter_example_gives_minus_seventy_five_on_the_first_complete_bar()
+    {
+        // The example from the Williams %R starter issue, period 3:
+        // (10, 8, 9), (12, 9, 10), (11, 8, 9). Highest high 12, lowest low 8, close 9.
+        // %R = -100 * (12 - 9) / (12 - 8) = -75.
+        WilliamsPercentR willr = new(3);
+        willr.Update(Make.Bar(10m, 8m, 9m));
+        willr.Update(Make.Bar(12m, 9m, 10m));
+        Assert.False(willr.IsInitialized);
+
+        willr.Update(Make.Bar(11m, 8m, 9m));
+        Assert.True(willr.IsInitialized);
+        Assert.Equal(-75m, willr.Value);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(14)]
+    [InlineData(21)]
+    public void Every_value_matches_a_reference_computed_directly_from_the_window(int period)
+    {
+        // Reference: scan the last period bars for the highest high and lowest low,
+        // written separately from the rolling windows the indicator keeps.
+        WilliamsPercentR willr = new(period);
+        Ohlcv[] bars = Series.Bars;
+
+        for (int i = 0; i < bars.Length; i++)
+        {
+            willr.Update(Make.Bar(bars[i]));
+            if (i < period - 1)
+            {
+                Assert.False(willr.IsInitialized);
+                continue;
+            }
+
+            decimal highest = bars[i].High;
+            decimal lowest = bars[i].Low;
+            for (int j = i - period + 1; j < i; j++)
+            {
+                highest = Math.Max(highest, bars[j].High);
+                lowest = Math.Min(lowest, bars[j].Low);
+            }
+
+            decimal range = highest - lowest;
+            decimal expected = range == 0m ? -50m : -100m * (highest - bars[i].Close) / range;
+            Assert.True(willr.IsInitialized);
+            Check.Close(expected, willr.Value, because: $"period {period}, bar {i}");
+            Assert.InRange(willr.Value, -100m, 0m);
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(14)]
+    public void It_is_the_fast_stochastic_percent_k_shifted_down_by_one_hundred(int period)
+    {
+        // %K = 100 * (close - LL) / (HH - LL), so %R = %K - 100 when both windows are the same length.
+        WilliamsPercentR willr = new(period);
+        Stochastics stoch = new(period, 1);
+
+        foreach (Ohlcv bar in Series.Bars)
+        {
+            willr.Update(Make.Bar(bar));
+            stoch.Update(Make.Bar(bar));
+            if (willr.IsInitialized)
+            {
+                Check.Close(stoch.ValueK - 100m, willr.Value);
+            }
+        }
+    }
+
+    [Fact]
+    public void UpdateRaw_uses_the_value_as_high_low_and_close()
+    {
+        // 10, 20, 15: highest 20, lowest 10, close 15 -> -100 * 5 / 10 = -50.
+        WilliamsPercentR willr = new(3);
+        willr.UpdateRaw(10m);
+        willr.UpdateRaw(20m);
+        willr.UpdateRaw(15m);
+        Assert.True(willr.IsInitialized);
+        Check.Close(-50m, willr.Value);
+
+        // 20, 15, 20: close at the highest value -> 0.
+        willr.UpdateRaw(20m);
+        Check.Close(0m, willr.Value);
+    }
+
+    [Fact]
+    public void A_window_that_goes_flat_after_moving_reads_minus_fifty_and_recovers()
+    {
+        WilliamsPercentR willr = new(2);
+        willr.Update(12m, 8m, 12m);
+        willr.Update(12m, 8m, 8m);
+        Check.Close(-100m, willr.Value);
+
+        willr.Update(5m, 5m, 5m);
+        willr.Update(5m, 5m, 5m);
+        Assert.Equal(-50m, willr.Value);
+
+        // The flat bars leave the window: (5,5,5) and (9,6,9) -> highest 9, lowest 5, close 9 -> 0.
+        willr.Update(9m, 6m, 9m);
+        Check.Close(0m, willr.Value);
+    }
 }
