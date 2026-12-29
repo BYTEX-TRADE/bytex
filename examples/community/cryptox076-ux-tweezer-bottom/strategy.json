@@ -1,0 +1,462 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cryptox076-ux-tweezer-bottom",
+  "name": "Tweezer bottom reversal",
+  "description": "Buys a bullish tweezer bottom after a decline. The previous hourly bar is bearish and the current bar is bullish, and the two bars print lows within a small tolerance of each other, so the same low held twice. The matched low must sit a minimum percentage below the highest high of the preceding bars. The current close must be above the previous bar's open. The stop sits just under the matched low.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "tweezer",
+      "candlestick",
+      "reversal"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "reversal",
+    "author": "cryptox076-ux"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lowTolerancePct",
+      "type": "decimal",
+      "label": "Maximum gap between the two lows (%)",
+      "value": "0.05",
+      "min": "0",
+      "max": "1",
+      "step": "0.01"
+    },
+    {
+      "name": "minDeclinePct",
+      "type": "decimal",
+      "label": "Minimum drop from the prior high to the matched low (%)",
+      "value": "1.0",
+      "min": "0",
+      "max": "20",
+      "step": "0.1"
+    },
+    {
+      "name": "declineLookback",
+      "type": "int",
+      "label": "Prior-high lookback (bars)",
+      "value": "12",
+      "min": "3",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.00001",
+      "max": "5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopBufferPct",
+      "type": "decimal",
+      "label": "Stop buffer beyond the pattern low (%)",
+      "value": "0.05",
+      "min": "0",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily realized loss limit (USDT)",
+      "value": "400",
+      "min": "0",
+      "max": "100000",
+      "step": "50"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "prev",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "lowGap",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "lowsMatch",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "lowTolerancePct"
+        }
+      }
+    },
+    {
+      "id": "lowsMatchLo",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "lowTolerancePct"
+        }
+      }
+    },
+    {
+      "id": "negTol",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": -1
+      }
+    },
+    {
+      "id": "prevBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "bullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "closeAbovePrevOpen",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "priorHigh",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "declineLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "dropPct",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "declined",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minDeclinePct"
+        }
+      }
+    },
+    {
+      "id": "negDrop",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": -1
+      }
+    },
+    {
+      "id": "pair",
+      "type": "cond.all"
+    },
+    {
+      "id": "shape",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "coolGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "posGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "dailyGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopBufferPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1.0,
+          "to": "breakeven",
+          "value": 0.0
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "prev:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "priorHigh:bars"
+    },
+    {
+      "from": "bars:low",
+      "to": "lowGap:value"
+    },
+    {
+      "from": "prev:low",
+      "to": "lowGap:reference"
+    },
+    {
+      "from": "lowGap:value",
+      "to": "lowsMatch:a"
+    },
+    {
+      "from": "lowGap:value",
+      "to": "negTol:a"
+    },
+    {
+      "from": "negTol:value",
+      "to": "lowsMatchLo:a"
+    },
+    {
+      "from": "prev:close",
+      "to": "prevBear:a"
+    },
+    {
+      "from": "prev:open",
+      "to": "prevBear:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "bullish:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "bullish:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeAbovePrevOpen:a"
+    },
+    {
+      "from": "prev:open",
+      "to": "closeAbovePrevOpen:b"
+    },
+    {
+      "from": "prev:low",
+      "to": "dropPct:value"
+    },
+    {
+      "from": "priorHigh:high",
+      "to": "dropPct:reference"
+    },
+    {
+      "from": "dropPct:value",
+      "to": "negDrop:a"
+    },
+    {
+      "from": "negDrop:value",
+      "to": "declined:a"
+    },
+    {
+      "from": "lowsMatch:out",
+      "to": "pair:a"
+    },
+    {
+      "from": "lowsMatchLo:out",
+      "to": "pair:b"
+    },
+    {
+      "from": "prevBear:out",
+      "to": "pair:c"
+    },
+    {
+      "from": "bullish:out",
+      "to": "pair:d"
+    },
+    {
+      "from": "pair:out",
+      "to": "shape:a"
+    },
+    {
+      "from": "closeAbovePrevOpen:out",
+      "to": "shape:b"
+    },
+    {
+      "from": "declined:out",
+      "to": "shape:c"
+    },
+    {
+      "from": "shape:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "setup:out",
+      "to": "coolGate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "coolGate:enable"
+    },
+    {
+      "from": "coolGate:out",
+      "to": "posGate:in"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "posGate:enable"
+    },
+    {
+      "from": "posGate:out",
+      "to": "dailyGate:in"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "dailyGate:enable"
+    },
+    {
+      "from": "dailyGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "prev:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
