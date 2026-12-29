@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../../src/Bytex.Backtest/Bytex.Backtest.csproj" />
     <ProjectReference Include="../strategy/ExpiryFriday.csproj" />
   </ItemGroup>
 

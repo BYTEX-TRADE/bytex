@@ -1,0 +1,2 @@
+# The engine writes result.json on one line; it is evidence, not text to review.
+result.json -diff linguist-generated

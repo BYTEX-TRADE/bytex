@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" font-family="sans-serif" font-size="13">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="70" y="26" font-size="15" font-weight="bold" fill="#222">BTC: advantage over plain, % a year (idea was found on this coin)</text>
+<text x="62" y="44.0" text-anchor="end" fill="#555">+4.0</text>
+<text x="62" y="106.4" text-anchor="end" fill="#555">+0.0</text>
+<text x="62" y="274.0" text-anchor="end" fill="#555">-10.8</text>
+<line x1="70" x2="880" y1="102.4" y2="102.4" stroke="#888"/>
+<rect x="73.0" y="40.0" width="22.9" height="62.4" fill="#d9601a"/>
+<text x="84.5" y="290" text-anchor="middle" fill="#555">expiry</text>
+<rect x="101.9" y="100.7" width="22.9" height="1.7" fill="#9db4c8"/>
+<rect x="130.9" y="102.4" width="22.9" height="1.0" fill="#9db4c8"/>
+<rect x="159.8" y="102.4" width="22.9" height="7.6" fill="#9db4c8"/>
+<rect x="188.7" y="102.4" width="22.9" height="57.1" fill="#9db4c8"/>
+<rect x="217.6" y="102.4" width="22.9" height="125.3" fill="#9db4c8"/>
+<rect x="246.6" y="102.4" width="22.9" height="69.6" fill="#9db4c8"/>
+<rect x="275.5" y="102.4" width="22.9" height="55.7" fill="#9db4c8"/>
+<text x="287.0" y="290" text-anchor="middle" fill="#555">7 days earlier</text>
+<rect x="304.4" y="102.4" width="22.9" height="118.4" fill="#9db4c8"/>
+<rect x="333.4" y="102.4" width="22.9" height="42.3" fill="#9db4c8"/>
+<rect x="362.3" y="102.4" width="22.9" height="47.8" fill="#9db4c8"/>
+<rect x="391.2" y="102.4" width="22.9" height="48.0" fill="#9db4c8"/>
+<rect x="420.1" y="102.4" width="22.9" height="63.2" fill="#9db4c8"/>
+<rect x="449.1" y="102.4" width="22.9" height="66.8" fill="#9db4c8"/>
+<rect x="478.0" y="102.4" width="22.9" height="24.8" fill="#9db4c8"/>
+<text x="489.5" y="290" text-anchor="middle" fill="#555">14 days earlier</text>
+<rect x="506.9" y="62.8" width="22.9" height="39.6" fill="#9db4c8"/>
+<rect x="535.9" y="102.4" width="22.9" height="104.2" fill="#9db4c8"/>
+<rect x="564.8" y="102.4" width="22.9" height="155.0" fill="#9db4c8"/>
+<rect x="593.7" y="102.4" width="22.9" height="33.3" fill="#9db4c8"/>
+<rect x="622.6" y="102.4" width="22.9" height="84.0" fill="#9db4c8"/>
+<rect x="651.6" y="102.4" width="22.9" height="68.4" fill="#9db4c8"/>
+<rect x="680.5" y="102.4" width="22.9" height="111.1" fill="#9db4c8"/>
+<text x="692.0" y="290" text-anchor="middle" fill="#555">21 days earlier</text>
+<rect x="709.4" y="102.4" width="22.9" height="167.6" fill="#9db4c8"/>
+<rect x="738.4" y="102.4" width="22.9" height="128.4" fill="#9db4c8"/>
+<rect x="767.3" y="102.4" width="22.9" height="62.0" fill="#9db4c8"/>
+<rect x="796.2" y="102.4" width="22.9" height="39.7" fill="#9db4c8"/>
+<rect x="825.1" y="102.4" width="22.9" height="127.9" fill="#9db4c8"/>
+<rect x="854.1" y="102.4" width="22.9" height="55.6" fill="#9db4c8"/>
+<text x="70" y="336" font-size="15" font-weight="bold" fill="#222">Mean of five coins not looked at before: advantage over plain, % a year</text>
+<text x="62" y="354.0" text-anchor="end" fill="#555">+8.1</text>
+<text x="62" y="442.8" text-anchor="end" fill="#555">+0.0</text>
+<text x="62" y="584.0" text-anchor="end" fill="#555">-12.9</text>
+<line x1="70" x2="880" y1="438.8" y2="438.8" stroke="#888"/>
+<rect x="73.0" y="359.9" width="22.9" height="78.9" fill="#d9601a"/>
+<text x="84.5" y="600" text-anchor="middle" fill="#555">expiry</text>
+<rect x="101.9" y="350.0" width="22.9" height="88.8" fill="#9db4c8"/>
+<rect x="130.9" y="418.4" width="22.9" height="20.4" fill="#9db4c8"/>
+<rect x="159.8" y="438.8" width="22.9" height="15.4" fill="#9db4c8"/>
+<rect x="188.7" y="438.8" width="22.9" height="22.8" fill="#9db4c8"/>
+<rect x="217.6" y="438.8" width="22.9" height="100.6" fill="#9db4c8"/>
+<rect x="246.6" y="438.8" width="22.9" height="73.3" fill="#9db4c8"/>
+<rect x="275.5" y="430.5" width="22.9" height="8.3" fill="#9db4c8"/>
+<text x="287.0" y="600" text-anchor="middle" fill="#555">7 days earlier</text>
+<rect x="304.4" y="420.4" width="22.9" height="18.4" fill="#9db4c8"/>
+<rect x="333.4" y="411.9" width="22.9" height="26.9" fill="#9db4c8"/>
+<rect x="362.3" y="383.6" width="22.9" height="55.2" fill="#9db4c8"/>
+<rect x="391.2" y="400.6" width="22.9" height="38.2" fill="#9db4c8"/>
+<rect x="420.1" y="438.8" width="22.9" height="52.0" fill="#9db4c8"/>
+<rect x="449.1" y="438.8" width="22.9" height="36.0" fill="#9db4c8"/>
+<rect x="478.0" y="438.8" width="22.9" height="11.6" fill="#9db4c8"/>
+<text x="489.5" y="600" text-anchor="middle" fill="#555">14 days earlier</text>
+<rect x="506.9" y="438.8" width="22.9" height="64.5" fill="#9db4c8"/>
+<rect x="535.9" y="438.8" width="22.9" height="56.2" fill="#9db4c8"/>
+<rect x="564.8" y="438.8" width="22.9" height="6.3" fill="#9db4c8"/>
+<rect x="593.7" y="438.8" width="22.9" height="26.9" fill="#9db4c8"/>
+<rect x="622.6" y="438.8" width="22.9" height="74.3" fill="#9db4c8"/>
+<rect x="651.6" y="438.8" width="22.9" height="17.0" fill="#9db4c8"/>
+<rect x="680.5" y="438.8" width="22.9" height="25.5" fill="#9db4c8"/>
+<text x="692.0" y="600" text-anchor="middle" fill="#555">21 days earlier</text>
+<rect x="709.4" y="438.8" width="22.9" height="85.1" fill="#9db4c8"/>
+<rect x="738.4" y="438.8" width="22.9" height="81.6" fill="#9db4c8"/>
+<rect x="767.3" y="438.8" width="22.9" height="38.3" fill="#9db4c8"/>
+<rect x="796.2" y="438.8" width="22.9" height="49.2" fill="#9db4c8"/>
+<rect x="825.1" y="438.8" width="22.9" height="141.2" fill="#9db4c8"/>
+<rect x="854.1" y="438.8" width="22.9" height="80.4" fill="#9db4c8"/>
+</svg>

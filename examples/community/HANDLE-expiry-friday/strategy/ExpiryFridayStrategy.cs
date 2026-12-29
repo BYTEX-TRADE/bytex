@@ -136,7 +136,7 @@ public sealed class ExpiryFridayStrategy : Strategy<ExpiryFridayConfig>
             return;
         }
 
-        _order = OrderFactory.Market(Config.MarketKey, side, quantity, TimeInForce.AtTheOpen, tags: [reason]);
+        _order = OrderFactory.MarketToLimit(Config.MarketKey, side, quantity, TimeInForce.AtTheOpen, tags: [reason]);
         SubmitOrder(_order);
     }
 
