@@ -555,11 +555,11 @@ public sealed class TimeBarAggregator : BarAggregator
         UnixNanos eventTime = _timestampOnClose ? closeTime : openTime;
         if (Builder.IsInitialized)
         {
-            Handler(Builder.Build(eventTime, createdTime));
+            Handler(Builder.Build(eventTime, createdTime) with { TimestampOnOpen = !_timestampOnClose });
         }
         else if (_buildWithNoUpdates && Builder.HasLastClose)
         {
-            Handler(Builder.BuildFromLastClose(eventTime, createdTime));
+            Handler(Builder.BuildFromLastClose(eventTime, createdTime) with { TimestampOnOpen = !_timestampOnClose });
         }
     }
 }

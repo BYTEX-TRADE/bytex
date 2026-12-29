@@ -207,7 +207,8 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         decimal typical = (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
         // A time candle's timestamp is its exclusive close. Tick and volume bars have event timestamps.
         DateTime time = bar.EventTime.ToDateTimeUtc();
-        if (bar.CandleSeries.Spec.IsTimeAggregated && bar.EventTime.Value % Bytex.Core.Model.Primitives.UnixNanos.NanosPerDay == 0)
+        if (bar.CandleSeries.Spec.IsTimeAggregated && !bar.TimestampOnOpen &&
+            bar.EventTime.Value % Bytex.Core.Model.Primitives.UnixNanos.NanosPerDay == 0)
         {
             time = time.AddDays(-1);
         }

@@ -204,6 +204,10 @@ public readonly record struct Bar(
     UnixNanos CreatedTime,
     bool IsRevision = false) : IData
 {
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool TimestampOnOpen { get; init; }
+
     public MarketKey? MarketKey => CandleSeries.MarketKey;
 
     public bool IsSinglePrice => Open.Value == High.Value && High.Value == Low.Value && Low.Value == Close.Value;
