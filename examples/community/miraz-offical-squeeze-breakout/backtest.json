@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "miraz-offical-squeeze-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BYBIT",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["10000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze breakout (BYBIT BTC/USDT 4h)",
+      "payload": {
+        "documentPath": "./examples/community/miraz-offical-squeeze-breakout/strategy.json",
+        "strategyId": "SqueezeBreakout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
