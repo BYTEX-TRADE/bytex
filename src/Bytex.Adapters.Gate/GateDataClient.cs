@@ -161,9 +161,10 @@ public sealed class GateDataClient : DataClientBase
             case SubscribeBars b when b.CandleSeries.Spec.PriceType != PriceType.Last:
                 Sink.OnSubscriptionFailed(ClientId, command, "Gate candlesticks use the last trade price.");
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider:
-                _candles.Track(GateVenue.Interval(b.CandleSeries.Spec) + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
-                Add(GateStream.SpotPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]);
+            case SubscribeBars b when b.CandleSeries.IsProvider
+                && GateVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
+                _candles.Track(interval + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
+                Add(GateStream.SpotPrefix + GateStream.Candlesticks, [interval, Raw(b.CandleSeries.MarketKey)]);
                 break;
 
             case SubscribeOrderBookDeltas d:
@@ -184,7 +185,9 @@ public sealed class GateDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (GateStream.SpotPrefix + GateStream.BookTicker, (IReadOnlyList<string>)[Raw(q.MarketKey)]),
             UnsubscribeTradeTicks t => (GateStream.SpotPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
-            UnsubscribeBars b => (GateStream.SpotPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && GateVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (GateStream.SpotPrefix + GateStream.Candlesticks, [interval, Raw(b.CandleSeries.MarketKey)]),
             UnsubscribeOrderBookDeltas d => (GateStream.SpotPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.SpotDepthInterval]),
             _ => null,
         };

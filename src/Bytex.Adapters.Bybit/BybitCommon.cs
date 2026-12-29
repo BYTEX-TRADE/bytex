@@ -431,7 +431,10 @@ public static class BybitVenue
         return s.EndsWith(PerpSuffix, StringComparison.Ordinal) ? s.Substring(0, s.Length - PerpSuffix.Length) : s;
     }
 
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException($"Bybit does not support bar specification {spec}.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1",
         (SamplingMethod.Minute, 3) => "3",
@@ -446,7 +449,7 @@ public static class BybitVenue
         (SamplingMethod.Day, 1) => "D",
         (SamplingMethod.Week, 1) => "W",
         (SamplingMethod.Month, 1) => "M",
-        _ => throw new NotSupportedException($"Bybit does not support bar specification {spec}."),
+        _ => null,
     };
 
     public static (string Key, string Secret) Credentials(IBybitSettings s) =>

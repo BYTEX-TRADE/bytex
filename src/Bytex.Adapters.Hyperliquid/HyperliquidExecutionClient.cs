@@ -436,7 +436,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             _venueIds[id] = venueOrderId;
         }
 
-        UnixNanos ts = update.Has(HyperliquidChannels.StatusTimestamp)
+        UnixNanos ts = update.Long(HyperliquidChannels.StatusTimestamp) > 0
             ? update.Ms(HyperliquidChannels.StatusTimestamp)
             : Clock.Timestamp;
 
@@ -796,6 +796,13 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         VenueOrderId? venueOrderId = command.VenueOrderId ?? order.VenueOrderId ?? VenueId(command.ClientOrderId);
 
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueOrderId,
+                "An amendment requires a quantity, price or trigger price.", Clock.Timestamp);
+            return;
+        }
+
         if (venueOrderId is not { } vid
             || !ulong.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong oid))
         {
@@ -1132,6 +1139,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = _credentials.Account },
             ct).ConfigureAwait(false);
 
+        UnixNanos observed = state.Long(Time) > 0 ? state.Ms(Time) : Clock.Timestamp;
         List<PositionStatusReport> reports = new();
         if (!state.TryGetProperty(AssetPositions, out JsonElement positions) || positions.ValueKind != JsonValueKind.Array)
         {
@@ -1160,11 +1168,11 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 instrument.Id,
                 signed > 0m ? PositionSide.Long : signed < 0m ? PositionSide.Short : PositionSide.Flat,
                 instrument.MakeQuantity(Math.Abs(signed)),
-                Clock.Timestamp,
+                observed,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null,
-                p.Has(EntryPrice) ? p.Dec(EntryPrice) : null));
+                p.Dec(EntryPrice) is > 0m and var entry ? entry : null));
         }
 
         if (complete)
@@ -1176,7 +1184,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     && Find(held.MarketKey) is { } instrument)
                 {
                     reports.Add(new PositionStatusReport(AccountId, held.MarketKey, PositionSide.Flat,
-                        instrument.MakeQuantity(0m), Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, null));
+                        instrument.MakeQuantity(0m), observed, Clock.Timestamp, Guid.NewGuid(), null, null));
                 }
             }
         }
@@ -1212,7 +1220,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             _ => OrderType.Limit,
         };
 
-        UnixNanos created = o.Has(HyperliquidChannels.Timestamp) ? o.Ms(HyperliquidChannels.Timestamp) : Clock.Timestamp;
+        UnixNanos created = o.Long(HyperliquidChannels.Timestamp) > 0 ? o.Ms(HyperliquidChannels.Timestamp) : Clock.Timestamp;
         return new OrderStatusReport(
             AccountId,
             instrument.Id,
@@ -1233,7 +1241,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             instrument.MakeQuantity(original),
             instrument.MakeQuantity(Math.Max(0m, original - size)),
             created,
-            updated ?? created,
+            updated > UnixNanos.Zero ? updated.Value : created,
             Clock.Timestamp,
             Guid.NewGuid(),
             !isMarket && o.Dec(LimitPx) > 0m ? instrument.MakePrice(o.Dec(LimitPx)) : null,

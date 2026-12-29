@@ -203,9 +203,10 @@ public sealed class BinanceDataClient : DataClientBase
                 && seconds.CandleSeries.Spec.Aggregation == SamplingMethod.Second:
                 Sink.OnSubscriptionFailed(ClientId, command, "Binance one-second candles are available on spot only.");
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && BinanceVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
-                    string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}";
+                    string stream = $"{Lower(b.CandleSeries.MarketKey)}@kline_{interval}";
                     lock (_subscriptions) { _klineStreams[stream] = b.CandleSeries; }
                     AddStream(stream);
                     break;
@@ -283,7 +284,9 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 UnsubscribeQuoteTicks q => $"{Lower(q.MarketKey)}@bookTicker",
                 UnsubscribeTradeTicks t => $"{Lower(t.MarketKey)}@trade",
-                UnsubscribeBars b when b.CandleSeries.Spec.PriceType == PriceType.Last => $"{Lower(b.CandleSeries.MarketKey)}@kline_{BinanceVenue.Interval(b.CandleSeries.Spec)}",
+                UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                    && BinanceVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                    $"{Lower(b.CandleSeries.MarketKey)}@kline_{interval}",
                 UnsubscribeOrderBookDeltas d => $"{Lower(d.MarketKey)}@depth@{BinanceVenue.BookStreamInterval}",
                 UnsubscribeMarkPrices m => ReleaseMarkConsumer(m.MarketKey, typeof(SubscribeMarkPrices)),
                 UnsubscribeIndexPrices i => ReleaseMarkConsumer(i.MarketKey, typeof(SubscribeIndexPrices)),

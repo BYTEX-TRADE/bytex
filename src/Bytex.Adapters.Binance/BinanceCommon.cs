@@ -479,7 +479,10 @@ public static class BinanceVenue
     /// <summary>Which asset a futures contract is margined and settled in; the base coin on the coin-margined family.</summary>
     public const string MarginAssetField = "marginAsset";
 
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException($"Binance does not support bar specification {spec}.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Second, 1) => "1s",
         (SamplingMethod.Minute, 1) => "1m",
@@ -497,7 +500,7 @@ public static class BinanceVenue
         (SamplingMethod.Day, 3) => "3d",
         (SamplingMethod.Week, 1) => "1w",
         (SamplingMethod.Month, 1) => "1M",
-        _ => throw new NotSupportedException($"Binance does not support bar specification {spec}."),
+        _ => null,
     };
 
     public static (string Key, string Secret) Credentials(IBinanceSettings s)

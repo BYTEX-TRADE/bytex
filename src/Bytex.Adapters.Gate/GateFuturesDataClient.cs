@@ -172,21 +172,22 @@ public class GateFuturesDataClient : DataClientBase
             case SubscribeBars b when b.CandleSeries.Spec.PriceType != PriceType.Last:
                 Sink.OnSubscriptionFailed(ClientId, command, "Gate candlesticks use the last trade price.");
                 break;
-            case SubscribeBars b when b.CandleSeries.IsProvider:
-                if (Product == GateProductType.Delivery && GateVenue.Interval(b.CandleSeries.Spec) is "3m" or "3d")
+            case SubscribeBars b when b.CandleSeries.IsProvider
+                && GateVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
+                if (Product == GateProductType.Delivery && interval is "3m" or "3d")
                 {
                     Sink.OnSubscriptionFailed(ClientId, command, "Gate delivery does not provide three-minute or three-day candles.");
                     break;
                 }
 
-                _candles.Track(GateVenue.Interval(b.CandleSeries.Spec) + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
+                _candles.Track(interval + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
 
                 // Two elements, an interval and a contract. The venue's documentation shows the joined
                 // "1m_BTC_USDT" form that its messages come back under, and sending that as a single element is
                 // refused with "request payload does not follow json schema".
                 Add(
                     GateStream.FuturesPrefix + GateStream.Candlesticks,
-                    [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]);
+                    [interval, Raw(b.CandleSeries.MarketKey)]);
                 break;
 
             case SubscribeOrderBookDeltas d:
@@ -220,7 +221,9 @@ public class GateFuturesDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => (GateStream.FuturesPrefix + GateStream.BookTicker, (IReadOnlyList<string>)[Raw(q.MarketKey)]),
             UnsubscribeTradeTicks t => (GateStream.FuturesPrefix + GateStream.Trades, [Raw(t.MarketKey)]),
-            UnsubscribeBars b => (GateStream.FuturesPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && GateVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (GateStream.FuturesPrefix + GateStream.Candlesticks, [interval, Raw(b.CandleSeries.MarketKey)]),
             UnsubscribeOrderBookDeltas d => (GateStream.FuturesPrefix + GateStream.OrderBook, [Raw(d.MarketKey), GateStream.DepthLevels, GateStream.FuturesDepthInterval]),
             UnsubscribeIndexPrices i => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(i.MarketKey)]),
             UnsubscribeMarkPrices m => (GateStream.FuturesPrefix + GateStream.Tickers, [Raw(m.MarketKey)]),
