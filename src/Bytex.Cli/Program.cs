@@ -107,6 +107,14 @@ internal static class Program
             string path = parseResult.GetValue(config)!;
             string json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
             string? outputDir = parseResult.GetValue(output);
+            static void CheckOutput(string? directory)
+            {
+                if (directory is not null && string.IsNullOrWhiteSpace(directory))
+                {
+                    throw new InvalidOperationException("The backtest output directory cannot be blank.");
+                }
+            }
+            CheckOutput(outputDir);
             BacktestNode node = new(registry, loggerFactory);
 
             // A configuration that names a run and a space to search in is a search: generations of candidates, each
@@ -115,6 +123,7 @@ internal static class Program
             if (ParseSearch(json, path) is { } search)
             {
                 if (capture) { throw new InvalidOperationException("--document-diagnostics requires a single document backtest."); }
+                CheckOutput(outputDir ?? search.Run.OutputDirectory);
                 if (outputDir is not null)
                 {
                     search = search with { Run = search.Run with { OutputDirectory = outputDir } };
@@ -140,6 +149,7 @@ internal static class Program
             // reported as one table. Anything else is the run, or runs, it has always been.
             if (ParseBatch(json, path) is { } batch)
             {
+                CheckOutput(outputDir ?? batch.Run.OutputDirectory);
                 if (outputDir is not null)
                 {
                     batch = batch with { Run = batch.Run with { OutputDirectory = outputDir } };
@@ -183,6 +193,7 @@ internal static class Program
                 runs = runs.Select(r => r with { OutputDirectory = outputDir }).ToList();
             }
 
+            foreach (var run in runs) { CheckOutput(run.OutputDirectory); }
             DocumentDiagnostics? snapshot = capture ? DocumentDiagnostics.Attach(registry, runs) : null;
             if (snapshot is not null) { node.BeforeReport = snapshot.CaptureNotionals; }
             IReadOnlyList<BacktestResult> results = await node.RunAsync(runs, ct).ConfigureAwait(false);
@@ -278,12 +289,16 @@ internal static class Program
     private static List<BacktestRunConfig> ParseRuns(string json, string path)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind == JsonValueKind.Array)
-        {
-            return doc.RootElement.EnumerateArray().Select(e => ReadConfig<BacktestRunConfig>(e.GetRawText(), path)!).ToList();
-        }
+        BacktestRunConfig Parse(JsonElement element, int index) =>
+            ReadConfig<BacktestRunConfig>(element.GetRawText(), path)
+                ?? throw new InvalidOperationException($"{path}: backtest run {index + 1} cannot be null.");
 
-        return [ReadConfig<BacktestRunConfig>(json, path)!];
+        if (doc.RootElement.ValueKind != JsonValueKind.Array) { return [Parse(doc.RootElement, 0)]; }
+        if (doc.RootElement.GetArrayLength() == 0)
+        {
+            throw new InvalidOperationException($"{path}: expected at least one backtest run.");
+        }
+        return doc.RootElement.EnumerateArray().Select(Parse).ToList();
     }
 
     // ----- run -----

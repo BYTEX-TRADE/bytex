@@ -145,6 +145,18 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         : base(config)
     {
         ArgumentNullException.ThrowIfNull(config.Document);
+        if (config.WarmupBars < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), "WarmupBars cannot be negative.");
+        }
+        if (config.WarmupTimeout <= TimeSpan.Zero || config.WarmupTimeout.Ticks > (long.MaxValue - WarmupStartDelayNanos) / UnixNanos.NanosPerTick)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), "WarmupTimeout must be a positive, representable duration.");
+        }
+        if (config.AnnotationWindow < TimeSpan.Zero || config.AnnotationWindow.Ticks > long.MaxValue / UnixNanos.NanosPerTick)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), "AnnotationWindow must be a nonnegative, representable duration.");
+        }
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         ValidationReport report = new DocumentValidator(_catalog).ValidateConfigured(config);
         if (!report.IsValid)
@@ -638,6 +650,12 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     private void StartWarmup()
     {
         EvaluationPlan plan = _plan!;
+        long delay = WarmupStartDelayNanos + Config.WarmupTimeout.Ticks * UnixNanos.NanosPerTick;
+        UnixNanos now = Clock.Timestamp;
+        if (Mode != TradingEnvironment.Backtest && (_historicalWarmup ?? Config.WarmupHistory) is null && now.Value > long.MaxValue - delay)
+        {
+            throw new ArgumentOutOfRangeException(nameof(Config.WarmupTimeout), "Warm-up deadline exceeds the clock range.");
+        }
         _warmup.Clear();
         foreach ((CandleSeries candleSeries, int needed) in WarmupPlan.Needed(plan))
         {
@@ -667,8 +685,8 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         // The request therefore goes out a moment after the start, or with the first live bar if that comes sooner, and the
         // give-up timer is set now, so that whatever happens the strategy goes on live after the timeout.
         _warmupScheduled = true;
-        SetTimeAlert(WarmupStartTimer, Clock.Timestamp.AddNanos(WarmupStartDelayNanos), _ => RequestWarmup(null));
-        SetTimeAlert(WarmupTimer, Clock.Timestamp.AddNanos(WarmupStartDelayNanos + (long)Config.WarmupTimeout.TotalMilliseconds * 1_000_000L), _ => OnWarmupTimeout());
+        SetTimeAlert(WarmupStartTimer, now.AddNanos(WarmupStartDelayNanos), _ => RequestWarmup(null));
+        SetTimeAlert(WarmupTimer, now.AddNanos(delay), _ => OnWarmupTimeout());
     }
 
     private void RequestWarmup(Bar? firstLive = null)
@@ -856,7 +874,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
             _annotations.RemoveAll(a => a.Id == annotation.Id);
             _annotations.Add(annotation);
-            long cutoff = Clock.Timestamp.Value - (long)Config.AnnotationWindow.TotalSeconds * UnixNanos.NanosPerSecond;
+            long now = Clock.Timestamp.Value;
+            long retention = Config.AnnotationWindow.Ticks * UnixNanos.NanosPerTick;
+            long cutoff = now < long.MinValue + retention ? long.MinValue : now - retention;
             _annotations.RemoveAll(a => (a.TsEnd ?? a.EventTime).Value < cutoff);
             foreach (IAnnotationObserver observer in _annotationObservers)
             {

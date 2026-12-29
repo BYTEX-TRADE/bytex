@@ -216,12 +216,19 @@ internal static class KeyCommands
         BybitExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         using BybitHttp http = new(config, loggerFactory.CreateLogger("bybit"), requireCredentials: true);
         JsonElement response = await http.GetSignedAsync("/v5/user/query-api", null, ct).ConfigureAwait(false);
-        JsonElement result = response.TryGetProperty("result", out JsonElement r) ? r : response;
+        JsonElement result = response.ValueKind == JsonValueKind.Object && response.TryGetProperty("result", out var r) ? r : response;
+        if (!UsableMetadata(result, report)) { return; }
+        if (!result.TryGetProperty("readOnly", out var ro) || ro.ValueKind != JsonValueKind.Number ||
+            !ro.TryGetInt32(out int flag) || flag is not (0 or 1))
+        {
+            report.Fail("permissions", new Failure("invalid_metadata", null, null, "Bybit key metadata requires readOnly to be 0 or 1."));
+            return;
+        }
         string id = result.TryGetProperty("id", out JsonElement idEl) ? idEl.ToString() : "?";
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"key id {Mask(id)}"));
 
-        bool readOnly = result.TryGetProperty("readOnly", out JsonElement ro) && ro.ValueKind == JsonValueKind.Number && ro.GetInt32() == 1;
+        bool readOnly = flag == 1;
         List<string> groups = new();
         bool withdraw = false;
         bool spot = false;
@@ -301,6 +308,7 @@ internal static class KeyCommands
         using BinanceHttp http = new(config, requireCredentials: true);
         using JsonDocument account = await http.GetSignedAsync(BinanceVenue.BalancePath(BinanceAccountType.Spot), null, BinanceVenue.Weights.Account, ct).ConfigureAwait(false);
         JsonElement root = account.RootElement;
+        if (!UsableMetadata(root, report)) { return; }
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", "account readable"));
         if (root.TryGetProperty("permissions", out JsonElement perms) && perms.ValueKind == JsonValueKind.Array)
@@ -717,7 +725,7 @@ internal static class KeyCommands
             await http.GetSignedAsync(path, query, ct).ConfigureAwait(false);
             return true;
         }
-        catch (BitgetApiException)
+        catch (Exception error) when (error is BitgetApiException || SecondaryFailure(error))
         {
             return false;
         }
@@ -1032,7 +1040,7 @@ internal static class KeyCommands
                 (HttpStatusCode)BinanceTeapot => "rate_limited",
                 HttpStatusCode.UnavailableForLegalReasons => "geo_blocked",
                 HttpStatusCode.Forbidden when restrictedPlace => "geo_blocked",
-                HttpStatusCode.Unauthorized when venueCode is null => "bad_key",
+                HttpStatusCode.Unauthorized => "bad_key",
                 _ => "venue_error",
             };
         }

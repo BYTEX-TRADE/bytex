@@ -184,7 +184,7 @@ internal static class FlowNodes
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { on = _on });
 
-        public void LoadState(JsonElement state) => _on = state.TryGetProperty("on", out JsonElement o) && o.ValueKind == JsonValueKind.True;
+        public void LoadState(JsonElement state) => _on = new NodeCheckpoint(state).Flag("on");
 
         public override void Evaluate(EvalContext ctx)
         {

@@ -117,11 +117,15 @@ internal static class DocumentCommands
             ValidationReport report;
             try
             {
-                IObjectStore? store = parseResult.GetValue(catalog) is { } location ? ObjectStores.Open(location) : null;
+                IObjectStore? store = parseResult.GetValue(catalog) is { } location ? MigrationCommands.OpenSource(location) : null;
                 using IDisposable? lease = store as IDisposable;
                 IValidationContext context = store is null
                     ? new EmptyValidationContext(env) : new CatalogValidationContext(new MarketArchive(store), env);
                 report = new DocumentValidator(nodes).Validate(document, context);
+            }
+            catch (DirectoryNotFoundException e) when (!ct.IsCancellationRequested)
+            {
+                return Refused("VALIDATION_FAILED", $"Catalog not found. {e.Message}", "Check the --catalog path.");
             }
             catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
             {
@@ -155,18 +159,19 @@ internal static class DocumentCommands
             {
                 string input = await File.ReadAllTextAsync(result.GetValue(normalizeFile)!, ct).ConfigureAwait(false);
                 using var members = JsonDocument.Parse(input, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                if (members.RootElement.ValueKind != JsonValueKind.Object || !members.RootElement.TryGetProperty("id", out var id) ||
-                    id.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(id.GetString()))
+                RequireUniqueNames(members.RootElement);
+                if (members.RootElement.ValueKind != JsonValueKind.Object || !members.RootElement.EnumerateObject().Any(p =>
+                    p.Name.Equals("id", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(p.Value.GetString())))
                 {
                     Console.Error.WriteLine("Add a stable document id before normalizing the V2 document.");
                     return 1;
                 }
 
-                RequireUniqueNames(members.RootElement);
                 StrategyDocument strategy = DocumentJson.Deserialize(input);
-                if (strategy.SchemaVersion != StrategyDocument.CurrentSchemaVersion)
+                if (!DocumentValidator.SupportsVersion(strategy.SchemaVersion))
                 {
-                    Console.Error.WriteLine($"Expected schema version {StrategyDocument.CurrentSchemaVersion}.");
+                    Console.Error.WriteLine("Expected a supported schema version (2.x).");
                     return 1;
                 }
 

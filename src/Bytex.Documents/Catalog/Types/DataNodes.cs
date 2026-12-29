@@ -358,7 +358,7 @@ internal static class DataNodes
             decimal bid = q.Value.Bid.Value, ask = q.Value.Ask.Value;
             ctx.Set("bid", bid);
             ctx.Set("ask", ask);
-            ctx.Set("mid", (bid + ask) / 2m);
+            ctx.Set("mid", BarMath.Midpoint(bid, ask));
             ctx.Set("spread", ask - bid);
         }
     }
@@ -410,8 +410,14 @@ internal static class DataNodes
 
             if (book.BestBidSize is { } bidSize && book.BestAskSize is { } askSize)
             {
-                decimal total = bidSize.Value + askSize.Value;
-                ctx.Set("imbalance", total == 0m ? 0m : (bidSize.Value - askSize.Value) / total);
+                decimal bidVolume = bidSize.Value, askVolume = askSize.Value;
+                if (bidVolume > decimal.MaxValue - askVolume)
+                {
+                    bidVolume /= 2m;
+                    askVolume /= 2m;
+                }
+                decimal total = bidVolume + askVolume;
+                ctx.Set("imbalance", total == 0m ? 0m : (bidVolume - askVolume) / total);
             }
         }
     }
