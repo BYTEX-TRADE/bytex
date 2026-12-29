@@ -71,12 +71,14 @@ internal sealed class SandboxDurableStore : IDisposable
     internal void Save(SandboxDurableDocument document)
     {
         if (_failed) { throw new IOException("Sandbox durable owner requires recovery."); }
+        if (document.Scope != _scope || document.Version != 1 || document.HostOrders.Count > 100000 || document.HostPositions.Count > 100000)
+        { throw new InvalidDataException("Sandbox checkpoint scope/version/bounds mismatch."); }
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document with { ContentSha256 = Digest(document) }, BytexJson.Options);
+        if (bytes.Length > MaximumBytes)
+        { throw new InvalidDataException("Sandbox checkpoint exceeds its exact scope or bounds."); }
         string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document with { ContentSha256 = Digest(document) }, BytexJson.Options);
-            if (bytes.Length > MaximumBytes || document.Scope != _scope || document.Version != 1)
-            { throw new InvalidDataException("Sandbox checkpoint exceeds its exact scope or bounds."); }
             using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
             { stream.Write(bytes); stream.Flush(flushToDisk: true); }
             for (int attempt = 0; ; attempt++)

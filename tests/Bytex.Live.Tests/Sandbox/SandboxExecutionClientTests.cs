@@ -20,7 +20,7 @@ namespace Bytex.Live.Tests.Sandbox;
 // flows through the tradingRuntime, at the prices that data implies, and balances must move accordingly - and the venue must
 // be able to say which of that data a fill came out of, because a fill measured against a book, a quote and a bar
 // are three different claims.
-public sealed class SandboxExecutionClientTests
+public sealed partial class SandboxExecutionClientTests
 {
     [Fact]
     public async Task A_paper_venue_asks_for_the_book_of_an_instrument_it_already_had()
