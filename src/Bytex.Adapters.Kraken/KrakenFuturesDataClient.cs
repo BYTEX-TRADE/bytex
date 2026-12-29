@@ -145,6 +145,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_gate) { _books.Clear(); _forming.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -152,13 +153,14 @@ public sealed class KrakenFuturesDataClient : DataClientBase
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
         _closer = new CancellationTokenSource();
-        _ = Task.Run(() => CloseCandlesLoopAsync(_closer.Token), CancellationToken.None);
+        _ = CloseCandlesLoopAsync(_closer.Token);
         NotifyConnected();
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
         _closer?.Cancel();
+        lock (_gate) { _forming.Clear(); }
         _closer = null;
         if (_ws is not null)
         {
@@ -225,6 +227,9 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                 Add(KrakenFuturesStream.BookFeed, Raw(d.MarketKey));
                 break;
 
+            case SubscribeBars b when b.CandleSeries.Spec.PriceType != PriceType.Last:
+                Sink.OnSubscriptionFailed(ClientId, command, "Kraken trade candles require a last-price series.");
+                break;
             case SubscribeBars b when b.CandleSeries.IsProvider:
                 {
                     string feed = KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec);
@@ -415,7 +420,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         }
 
         UnixNanos ts = d.Ms("time");
-        if (d.Has("bid") && d.Has("ask"))
+        if (d.Dec("bid") > 0m && d.Dec("ask") > 0m && d.Dec("bid_size") > 0m && d.Dec("ask_size") > 0m)
         {
             HandleData(new QuoteTick(
                 instrument.Id,
@@ -427,12 +432,12 @@ public sealed class KrakenFuturesDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
-        if (d.Has("markPrice"))
+        if (d.Dec("markPrice") > 0m)
         {
             HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, Clock.Timestamp));
         }
 
-        if (d.Has("index"))
+        if (d.Dec("index") > 0m)
         {
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("index")), ts, Clock.Timestamp));
         }
@@ -455,6 +460,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             return;
         }
 
+        if (d.Dec("price") <= 0m || d.Dec("qty") <= 0m) { return; }
         HandleData(new TradeTick(
             instrument.Id,
             instrument.MakePrice(d.Dec("price")),
@@ -512,6 +518,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         OrderSide direction = d.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
         decimal price = d.Dec("price");
         decimal quantity = d.Dec("qty");
+        if (price <= 0m || quantity < 0m) { return; }
         lock (_gate)
         {
             if (!_subscriptions.ContainsKey(CandleKey(KrakenFuturesStream.BookFeed, d.Str("product_id")))
@@ -541,9 +548,10 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         foreach (JsonElement level in levels.EnumerateArray())
         {
             decimal qty = level.Dec("qty");
-            if (qty > 0m)
+            decimal price = level.Dec("price");
+            if (qty > 0m && price > 0m)
             {
-                side[level.Dec("price")] = qty;
+                side[price] = qty;
             }
         }
     }
@@ -606,6 +614,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         }
 
         Candle update = new(c.Long("time"), c.Dec("open"), c.Dec("high"), c.Dec("low"), c.Dec("close"), c.Dec("volume"));
+        if (!KrakenHistory.ValidRange(update.Open, update.High, update.Low, update.Close) || update.Volume < 0m) { return; }
         Candle? closed = null;
         lock (_gate)
         {
