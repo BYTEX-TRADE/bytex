@@ -491,6 +491,9 @@ public sealed class GateExecutionClient : ExecutionClientBase
         }
     }
 
+    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+        => base.CancelAllOrdersAsync(command, ct);
+
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);

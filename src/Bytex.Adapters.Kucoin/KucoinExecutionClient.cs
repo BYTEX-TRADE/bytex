@@ -644,6 +644,9 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
     private static string Reason(Exception e) => e is KucoinApiException { Msg.Length: > 0 } api ? api.Msg : e.Message;
 
+    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+        => base.CancelAllOrdersAsync(command, ct);
+
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
