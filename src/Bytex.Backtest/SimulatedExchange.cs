@@ -1117,10 +1117,29 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private void UpdateReservation(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts, bool converted)
     {
+        Quantity previousQuantity = order.Quantity;
         Quantity remaining = new(quantity.Value - order.FilledQuantity.Value, Math.Max(quantity.Precision, order.FilledQuantity.Precision));
         bool changed = Reserve(order, remaining, price, triggerPrice, converted);
         Client.RaiseUpdated(order, quantity, price, triggerPrice, ts);
         PublishHolds(changed, ts);
+
+        if (order.Contingency == ContingencyType.Oto && !order.IsQuoteQuantity && order.Quantity.Value != previousQuantity.Value && order.IsOpen)
+        {
+            Quantity target = order.Quantity;
+            foreach (Order child in _pendingChildren
+                .Where(c => c.ParentOrderId == order.ClientOrderId && c.IsReduceOnly && !c.IsQuoteQuantity &&
+                    !c.IsClosed && c.FilledQuantity.IsZero && c.Quantity.Value == previousQuantity.Value)
+                .ToList())
+            {
+                if (!_pendingChildren.Contains(child) || child.IsClosed || !child.FilledQuantity.IsZero ||
+                    (child.ExpireTime is { } deadline && ts >= deadline))
+                {
+                    continue;
+                }
+
+                OnUpdated(child, target, child.Price, child.TriggerPrice, ts);
+            }
+        }
     }
 
     public void OnModifyRejected(Order order, string reason, UnixNanos ts) => Client.RaiseModifyRejected(order, reason, ts);
