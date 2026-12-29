@@ -21,6 +21,27 @@ public sealed partial class SandboxExecutionClientTests
 {
     public sealed class BatchTwoSandboxTests
     {
+        [Fact]
+        public async Task Issue5992_NamedJsonLegUsesTheSameIdentityForVenueAndReconciliation()
+        {
+            var id = new PositionId("hedge-7");
+            var json = JsonSerializer.Serialize(new
+            {
+                marketKey = TestInstruments.BtcUsdt().Id.Value, side = PositionSide.Long,
+                quantity = 1m, avgPx = 100m, positionId = id,
+            }, BytexJson.Options);
+            var position = JsonSerializer.Deserialize<SandboxRestoredPosition>(json, BytexJson.Options)!;
+            using Harness h = new(new SandboxExecutionClientConfig
+            {
+                Venue = "BINANCE", OmsType = OmsType.Hedging, AccountType = AccountType.Margin,
+                StartingBalances = ["10000 USDT"], Restore = new SandboxRestoreConfig { Positions = [position] },
+            });
+            await h.ConnectAsync();
+            var mass = (await h.Client.GenerateMassStatusAsync(null, CancellationToken.None))!;
+            Assert.Equal(id, Assert.Single(mass.FillReports).VenuePositionId);
+            Assert.Equal(id, Assert.Single(mass.PositionReports).VenuePositionId);
+        }
+
         private static SandboxRestoredOrder Limit => new()
         {
             MarketKey = TestInstruments.BtcUsdt().Id.Value, ClientOrderId = "restored",

@@ -88,6 +88,9 @@ public sealed record SandboxRestoredPosition
     public required decimal Quantity { get; init; }
 
     public required decimal AvgPx { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal PositionId? PositionId { get; init; }
 }
 
 public sealed record SandboxRestoredOrder
@@ -322,6 +325,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         List<(OrderStatusReport Order, FillReport Fill)> fills = [];
         List<RestoredOrder> orders = [];
         HashSet<MarketKey> markets = [];
+        HashSet<PositionId> legIds = [];
         HashSet<ClientOrderId> ids = [];
         UnixNanos now = Services.Clock.Timestamp;
         foreach (SandboxRestoredPosition p in _restore.Positions)
@@ -330,6 +334,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (p.Side is not (PositionSide.Long or PositionSide.Short) || p.Quantity <= 0m)
             {
                 throw new InvalidOperationException($"Restored position on {p.MarketKey} needs side Long or Short and a quantity above zero.");
+            }
+
+            if (p.PositionId is { } leg && (_config.OmsType != OmsType.Hedging || !legIds.Add(leg)))
+            {
+                throw new InvalidOperationException("A named sandbox position requires a unique hedge leg identity.");
             }
 
             OrderSide side = p.Side == PositionSide.Long ? OrderSide.Buy : OrderSide.Sell;
@@ -349,7 +358,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
                 OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: price.Value);
             FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, price,
-                Money.Zero(instrument.SettlementCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
+                Money.Zero(instrument.SettlementCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId, p.PositionId);
             fills.Add((order, fill));
         }
 
@@ -404,7 +413,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         foreach (var (_, fill) in fills)
         {
             decimal size = fill.OrderSide == OrderSide.Buy ? fill.LastQty.Value : -fill.LastQty.Value;
-            _exchange.RestorePosition(fill.MarketKey, size, fill.LastPx.Value);
+            _exchange.RestorePosition(fill.MarketKey, size, fill.LastPx.Value, fill.VenuePositionId);
         }
         _openingFills.AddRange(fills);
         foreach (RestoredOrder order in orders)
