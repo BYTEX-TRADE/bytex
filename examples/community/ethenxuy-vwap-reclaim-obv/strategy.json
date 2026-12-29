@@ -6,10 +6,10 @@
       "priceType": "last",
       "ref": "main",
       "source": "provider",
-      "step": 1
+      "step": 15
     }
   ],
-  "description": "Long only. Buys after price has held above the daily VWAP for several bars (a reclaim, not a wick through it), only while on-balance volume is rising and +DI is above -DI, and only while price is still inside the +1 sigma VWAP band so the entry is not chasing an extended move. ATR stop, 2R target, breakeven trail after 1R, time stop, loss cooldown and a daily loss cap.",
+  "description": "Long only, 15-minute bars. Buys a held VWAP reclaim (close above the daily VWAP for 24 consecutive bars) only while OBV slope (60 bars) is positive, ADX(14) is at least 20 with +DI above -DI, price is above the 96-bar EMA (one trading day) and still inside the +1 sigma VWAP band. Stop 1.5 ATR below VWAP, 1.5R target, breakeven trail after 1R, 480-bar time stop, 192-bar cooldown after a losing close, 1%-of-balance daily loss cap. Parameters were chosen on the first 60% of six months of real Binance BTCUSDT 15m data and checked on the held-out last 40%; see README for the honest, roughly-breakeven-after-fees result.",
   "edges": [
     {
       "from": "bars:bars",
@@ -84,14 +84,6 @@
       "to": "entry:a"
     },
     {
-      "from": "cooldown:ok",
-      "to": "entry:b"
-    },
-    {
-      "from": "dailyLoss:ok",
-      "to": "entry:c"
-    },
-    {
       "from": "entry:out",
       "to": "buy:trigger"
     },
@@ -114,6 +106,42 @@
     {
       "from": "bands:vwap",
       "to": "protect:stopLevel"
+    },
+    {
+      "from": "entryB:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryB:c"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryB:d"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "entryB:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxOk:a"
+    },
+    {
+      "from": "adxOk:out",
+      "to": "entryB:b"
     }
   ],
   "id": "ethenxuy-vwap-reclaim-obv",
@@ -130,6 +158,7 @@
       "vwap",
       "obv",
       "reclaim",
+      "trend-gate",
       "community"
     ]
   },
@@ -226,7 +255,7 @@
       "id": "cooldown",
       "params": {
         "afterAnyClose": false,
-        "bars": 60
+        "bars": 192
       },
       "type": "risk.cooldown"
     },
@@ -289,6 +318,36 @@
         }
       },
       "type": "risk.exit"
+    },
+    {
+      "id": "entryB",
+      "type": "cond.all"
+    },
+    {
+      "id": "emaTrend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "adxOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
     }
   ],
   "parameters": [
@@ -299,7 +358,7 @@
       "name": "holdBars",
       "step": "1",
       "type": "int",
-      "value": "5"
+      "value": "24"
     },
     {
       "label": "VWAP band width (sigma) - entry must stay inside",
@@ -317,7 +376,7 @@
       "name": "obvLookback",
       "step": "1",
       "type": "int",
-      "value": "20"
+      "value": "60"
     },
     {
       "label": "Stop buffer below VWAP (ATR)",
@@ -326,7 +385,7 @@
       "name": "atrMult",
       "step": "0.1",
       "type": "decimal",
-      "value": "0.5"
+      "value": "1.5"
     },
     {
       "label": "Target (R multiple)",
@@ -335,7 +394,7 @@
       "name": "targetR",
       "step": "0.5",
       "type": "decimal",
-      "value": "2"
+      "value": "1.5"
     },
     {
       "label": "Risk per trade (%)",
@@ -345,6 +404,24 @@
       "step": "0.1",
       "type": "decimal",
       "value": "0.25"
+    },
+    {
+      "label": "Trend EMA period (bars) - close must be above",
+      "max": "384",
+      "min": "24",
+      "name": "trendEma",
+      "step": "24",
+      "type": "int",
+      "value": "96"
+    },
+    {
+      "label": "Minimum ADX(14) for entry",
+      "max": "40",
+      "min": "0",
+      "name": "adxMin",
+      "step": "5",
+      "type": "decimal",
+      "value": "20"
     }
   ],
   "phases": [
@@ -359,7 +436,11 @@
         "volumeOk",
         "diOk",
         "entryA",
-        "entry"
+        "entry",
+        "entryB",
+        "emaTrend",
+        "trendOk",
+        "adxOk"
       ]
     },
     {
