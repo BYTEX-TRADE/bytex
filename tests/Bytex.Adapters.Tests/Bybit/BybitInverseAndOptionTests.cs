@@ -734,12 +734,15 @@ public sealed class BybitInverseAndOptionTests
     [Fact]
     public async Task An_option_order_carries_the_option_category_and_no_reduce_only_flag()
     {
-        // reduceOnly is left off deliberately: this venue documents the field for its option market and that could
-        // not be confirmed without a key, and a flag the venue might reject would fail the whole order.
         await using BybitExecRig rig = new(BybitProductType.Option);
         rig.Routes.On("POST", "/v5/order/create", BybitPayloads.Envelope("""{"orderId":"1","orderLinkId":"x"}"""));
 
-        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m), reduceOnly: true);
+        var restricted = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m), reduceOnly: true);
+        await rig.SubmitAsync(restricted);
+        Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == restricted.ClientOrderId);
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/create"));
+
+        MarketOrder order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.1m));
         await rig.SubmitAsync(order);
 
         RecordedRequest sent = Assert.Single(rig.Server.RequestsTo("/v5/order/create"));

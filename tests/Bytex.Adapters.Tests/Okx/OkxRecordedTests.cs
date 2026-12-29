@@ -481,13 +481,25 @@ public sealed class OkxRecordedTests
     {
         using Fixture f = new();
         await f.Client.Instruments.LoadAllAsync(default);
+        static string CashPage(int first, int count) => Page(false, first, count)
+            .Replace("\"instId\":", "\"tdMode\":\"cash\",\"instId\":", StringComparison.Ordinal);
+        for (int i = 0; i < 101; ++i)
+        {
+            var order = f.Orders.Limit(_btc, OrderSide.Buy, Quantity.Parse("1"), Price.Parse("100"),
+                clientOrderId: new ClientOrderId("C" + i));
+            TrackedOrders.Accept(order, f.Client.AccountId, (9000 - i).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            f.Runtime.TradingRuntime.Cache.AddOrder(order);
+        }
         f.Reply = uri => uri.AbsolutePath.EndsWith("cancel-batch-orders", StringComparison.Ordinal)
-            ? OkxPayloads.Envelope("[]") : uri.Query.Contains("after=", StringComparison.Ordinal) ? Page(false, 100, 1) : Page(false, 0, 100);
+            ? OkxPayloads.Envelope("[]") : uri.Query.Contains("after=", StringComparison.Ordinal) ? CashPage(100, 2) : CashPage(0, 100);
         await f.Client.CancelAllOrdersAsync(new CancelAllOrders(f.Runtime.Services.ModuleHostId, _strategy, _btc,
             null, null, Guid.NewGuid(), _now), default);
+        Assert.Equal(2, f.Calls.Count(call => call.Uri.AbsolutePath.EndsWith("/orders-pending", StringComparison.Ordinal)));
         var groups = f.Calls.Where(r => r.Body.Length > 0).Select(r => JsonSerializer.Deserialize<JsonElement[]>(r.Body)!).ToArray();
         Assert.Equal(new[] { 20, 20, 20, 20, 20, 1 }, groups.Select(g => g.Length));
-        Assert.Equal(101, groups.SelectMany(g => g).Select(e => e.GetProperty("clOrdId").GetString()).Distinct().Count());
+        var ids = groups.SelectMany(g => g).Select(e => e.GetProperty("clOrdId").GetString()!).ToHashSet(StringComparer.Ordinal);
+        Assert.True(ids.SetEquals(Enumerable.Range(0, 101).Select(i => "C" + i)));
+        Assert.DoesNotContain("C101", ids);
     }
 
     [Theory]

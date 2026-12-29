@@ -91,9 +91,9 @@ public sealed class BinanceDataClient : DataClientBase
     private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url) }, Log)
     {
         OnText = HandleMessageAsync,
-        OnConnected = isReconnect =>
+        OnConnected = async isReconnect =>
         {
-            List<(MarketKey Id, DepthStream Book)> refresh = [];
+            List<Task> refresh = [];
             lock (_subscriptions)
             {
                 List<string> streams = _streams.Where(s => IsMarketStream(s) == market).ToList();
@@ -103,16 +103,17 @@ public sealed class BinanceDataClient : DataClientBase
                     {
                         var next = new DepthStream(prior.Depth);
                         _books[id] = next;
-                        refresh.Add((id, next));
+                        var attempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        ScheduleRecovery(id, next, attempt);
+                        refresh.Add(attempt.Task);
                     }
                 }
                 if (streams.Count > 0) { SendSubscribe(streams); }
             }
 
-            lock (_subscriptions)
-            {
-                foreach (var (id, book) in refresh) { ScheduleRecovery(id, book); }
-            }
+            // Reconnect waits for one bounded snapshot attempt per book. A failed
+            // attempt leaves the receiver free to collect updates during retries.
+            await Task.WhenAll(refresh).ConfigureAwait(false);
 
             // A drop marks the client disconnected; the socket then reconnects by itself, and without this the client would
             // stay marked disconnected for the rest of its life while data flows. On futures both routes have to be up.
@@ -120,7 +121,6 @@ public sealed class BinanceDataClient : DataClientBase
             {
                 NotifyConnected();
             }
-            return Task.CompletedTask;
         },
         OnDisconnected = reason =>
         {
@@ -509,14 +509,18 @@ public sealed class BinanceDataClient : DataClientBase
             : update.First <= sequence + 1 && update.Last >= sequence + 1;
 
     // Called with _subscriptions held. A newer subscription or socket invalidates this generation.
-    private void ScheduleRecovery(MarketKey id, DepthStream book)
+    private void ScheduleRecovery(MarketKey id, DepthStream book, TaskCompletionSource? firstAttempt = null)
     {
-        if (book.Recovering || _bookLifetime.IsCancellationRequested) { return; }
+        if (book.Recovering || _bookLifetime.IsCancellationRequested)
+        {
+            firstAttempt?.TrySetResult();
+            return;
+        }
         book.Recovering = true;
-        _ = RecoverAsync(id, book, _bookLifetime.Token);
+        _ = RecoverAsync(id, book, _bookLifetime.Token, firstAttempt);
     }
 
-    private async Task RecoverAsync(MarketKey id, DepthStream book, CancellationToken ct)
+    private async Task RecoverAsync(MarketKey id, DepthStream book, CancellationToken ct, TaskCompletionSource? firstAttempt)
     {
         await Task.Yield();
         int delayMs = 250;
@@ -542,11 +546,17 @@ public sealed class BinanceDataClient : DataClientBase
                 {
                     if (book.Sequence.HasValue) { book.Recovering = false; return; }
                 }
+                firstAttempt?.TrySetResult();
+                firstAttempt = null;
                 await Task.Delay(delayMs, ct).ConfigureAwait(false);
                 delayMs = Math.Min(5000, delayMs * 2);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally
+        {
+            firstAttempt?.TrySetResult();
+        }
     }
 
     private async Task SendBookSnapshotAsync(MarketKey marketKey, DepthStream book, CancellationToken ct)

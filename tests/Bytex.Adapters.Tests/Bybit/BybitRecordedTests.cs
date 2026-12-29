@@ -360,11 +360,26 @@ public sealed class BybitRecordedTests
     public async Task A_spot_cancel_all_includes_the_separate_stop_group()
     {
         using Fixture f = new(BybitProductType.Spot);
+        var command = new CancelAllOrders(f.Runtime.Services.ModuleHostId, _strategy, f.Key,
+            null, null, Guid.NewGuid(), _now);
+        await f.Exec.CancelAllOrdersAsync(command, CancellationToken.None);
+        Assert.Empty(f.Calls);
+
+        var qty = f.Instrument.MakeQuantity(.5m);
+        var ordinary = f.Orders.Limit(f.Key, OrderSide.Buy, qty, f.Instrument.MakePrice(45000));
+        var stop = f.Orders.StopMarket(f.Key, OrderSide.Buy, qty, f.Instrument.MakePrice(51000));
+        TrackedOrders.Accept(ordinary, f.Exec.AccountId, "101");
+        TrackedOrders.Accept(stop, f.Exec.AccountId, "102");
+        f.Runtime.TradingRuntime.Cache.AddOrder(ordinary);
+        f.Runtime.TradingRuntime.Cache.AddOrder(stop);
         await f.Exec.CancelAllOrdersAsync(new CancelAllOrders(f.Runtime.Services.ModuleHostId, _strategy, f.Key,
             null, null, Guid.NewGuid(), _now), CancellationToken.None);
         Assert.Equal(2, f.Calls.Count);
-        Assert.DoesNotContain("StopOrder", f.Calls[0].Body, StringComparison.Ordinal);
-        Assert.Contains("\"orderFilter\":\"StopOrder\"", f.Calls[1].Body, StringComparison.Ordinal);
+        Assert.All(f.Calls, call => Assert.Equal("/v5/order/cancel", call.Uri.AbsolutePath));
+        var bodies = f.Calls.Select(call => JsonSerializer.Deserialize<JsonElement>(call.Body))
+            .ToDictionary(body => body.GetProperty("orderLinkId").GetString()!, StringComparer.Ordinal);
+        Assert.False(bodies[ordinary.ClientOrderId.Value].TryGetProperty("orderFilter", out _));
+        Assert.Equal("StopOrder", bodies[stop.ClientOrderId.Value].GetProperty("orderFilter").GetString());
     }
 
     [Fact]
