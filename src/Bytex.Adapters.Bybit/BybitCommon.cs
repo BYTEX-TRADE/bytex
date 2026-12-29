@@ -689,6 +689,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
         int loaded = 0;
         foreach (string? underlying in Underlyings(filters))
         {
+            HashSet<string> cursors = new(StringComparer.Ordinal);
             string? cursor = null;
             do
             {
@@ -727,6 +728,10 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
                 }
 
                 cursor = result.Str("nextPageCursor");
+                if (!string.IsNullOrEmpty(cursor) && !cursors.Add(cursor))
+                {
+                    throw new InvalidDataException("Bybit repeated an instrument cursor.");
+                }
             }
             while (!string.IsNullOrEmpty(cursor));
         }
@@ -823,6 +828,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             return limits;
         }
 
+        HashSet<string> cursors = new(StringComparer.Ordinal);
         string? cursor = null;
         do
         {
@@ -866,6 +872,10 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             }
 
             cursor = result.TryGetProperty("nextPageCursor", out JsonElement next) ? next.GetString() : null;
+            if (!string.IsNullOrEmpty(cursor) && !cursors.Add(cursor))
+            {
+                throw new InvalidDataException("Bybit repeated a risk-limit cursor.");
+            }
         }
         while (symbol is null && cursor is { Length: > 0 });
 

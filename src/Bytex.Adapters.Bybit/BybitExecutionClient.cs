@@ -266,7 +266,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         string linkId = o.Str("orderLinkId");
-        if (OrderPlacedHere(linkId, o.Str("orderId")) is not { } order || Find(order.MarketKey) is not { } instrument)
+        if (OrderPlacedHere(linkId, o.Str("orderId")) is not { } order || order.IsClosed || Find(order.MarketKey) is not { } instrument)
         {
             return;
         }
@@ -298,7 +298,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
                 break;
             case "Triggered":
-                GenerateOrderTriggered(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                if (order.Status is not (OrderStatus.Triggered or OrderStatus.PartiallyFilled))
+                {
+                    GenerateOrderTriggered(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                }
                 break;
             case "Cancelled":
             case "Deactivated":
@@ -338,7 +341,9 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         StrategyId strategyId = order.StrategyId;
         Currency feeCurrency = x.Has("feeCurrency") && x.Str("feeCurrency").Length > 0 ? Currency.FromCode(x.Str("feeCurrency")) : instrument.SettlementCurrency;
         GenerateOrderFilled(strategyId, marketKey, clientOrderId, new VenueOrderId(x.Str("orderId")), null, new TradeId(execId),
-            x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(x.Str("orderType"), x.Str("stopOrderType")),
+            x.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell,
+            order.Type is OrderType.MarketIfTouched or OrderType.LimitIfTouched ? order.Type
+                : MapOrderType(x.Str("orderType"), x.Str("stopOrderType"), x.Str("side"), x.Long("triggerDirection")),
             instrument.MakeQuantity(x.Dec("execQty")), instrument.MakePrice(x.Dec("execPrice")), instrument.QuoteCurrency, new Money(x.Dec("execFee"), feeCurrency),
             x.Bool("isMaker") ? LiquiditySide.Maker : LiquiditySide.Taker, x.Ms("execTime"));
     }
@@ -594,6 +599,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
         try
         {
@@ -611,7 +617,13 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.RetMsg, Clock.Timestamp);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "Cancel acknowledgement unavailable. Reconcile with Bybit before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
+        }
+        catch (Exception e)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
@@ -680,7 +692,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             }
             await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
             {
-                if (ParseOrder(o) is { } report) { reports.Add(report); }
+                if (ParseOrder(o) is { } report && (openOnly || !(report.TsLast < start || report.TsLast > end)))
+                {
+                    reports.Add(report);
+                }
             }
         }
 

@@ -524,7 +524,7 @@ public sealed partial class BybitDataClientTests
     {
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
-        await rig.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(_perp, depth: 50), CancellationToken.None);
         await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
         await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
         await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);

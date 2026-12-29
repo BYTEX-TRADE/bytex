@@ -677,6 +677,8 @@ public sealed class BybitInverseAndOptionTests
 
         await rig.Client.SubscribeAsync(Commands.Book(_put, depth: 10), CancellationToken.None);
         await rig.Client.SubscribeAsync(Commands.Book(_call, depth: 200), CancellationToken.None);
+        Assert.Single(rig.Sink.SubscriptionFailures);
+        await rig.Client.SubscribeAsync(Commands.Book(_call, depth: 100), CancellationToken.None);
 
         // 25 and 100, not the 50 and 200 of the other three families - which the option socket accepts, reports as
         // successes and never delivers.
