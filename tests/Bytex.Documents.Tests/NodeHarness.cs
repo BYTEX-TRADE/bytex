@@ -76,7 +76,9 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
         OnClose?.Invoke();
     }
     public void PublishSignal(string name, decimal value) => Signals.Add(value);
-    public void Emit(string nodeId, string kind, string message, IReadOnlyDictionary<string, string>? values = null) { }
+    internal List<(string Kind, string Message)> Decisions { get; } = [];
+    public void Emit(string nodeId, string kind, string message, IReadOnlyDictionary<string, string>? values = null) =>
+        Decisions.Add((kind, message));
     public void RequestStop(string reason) => throw new InvalidOperationException();
     public void Dispose() => _engine.Dispose();
 

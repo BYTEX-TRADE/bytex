@@ -959,7 +959,8 @@ internal static class RiskNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            int count = Services.Cache.OrdersOpenCount(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+            int count = Services.Cache.Orders(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId)
+                .Count(o => o.IsOpen || o.Status == OrderStatus.Submitted);
             ctx.Set("count", (decimal)count);
             ctx.Set("ok", count < P.Int("max", 2));
         }

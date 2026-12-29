@@ -268,6 +268,16 @@ internal static class Sizing
         {
             raw = max.Value;
         }
+        if (instrument.MaxNotional is { } cap)
+        {
+            if (cap.Currency.Equals(instrument.QuoteCurrency)) { raw = Math.Min(raw, cap.Amount / unitCost); }
+            else if (cap.Currency.Equals(instrument.SettlementCurrency)) { raw = Math.Min(raw, cap.Amount / settlementCost); }
+            else { return null; }
+
+            // Venue rounding may round up to the nearest lot. Never round past a hard ceiling.
+            decimal step = instrument.SizeIncrement.Value;
+            raw = decimal.Floor(raw / step) * step;
+        }
 
         raw = Affordable(services, instrument, entryPrice, settlementCost, raw, side, reduceOnly);
         Quantity quantity = instrument.MakeQuantity(raw);
