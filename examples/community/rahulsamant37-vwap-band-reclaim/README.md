@@ -5,10 +5,9 @@
 This is a long-only mean-reversion setup on BTC/USD spot data from Bitstamp. It
 waits for a completed one-minute close to cross back above the lower band of
 the current UTC day's volume-weighted average price (VWAP). It closes when
-price crosses back above VWAP. This is not the support-level bounce or
-moving-average cross in the shipped examples: the entry and exit are defined
-relative to an intraday, volume-weighted reference and its rolling deviation
-band.
+price crosses back above VWAP. A move below the band alone cannot trigger
+an entry. The close must first reclaim it, which filters out some continuing
+declines at the cost of a later entry.
 
 ## Market, timeframe, and risk
 
@@ -26,7 +25,10 @@ The VWAP resets at 00:00 UTC. The band deviation lookback is 50 bars.
 
 ## Reproduce
 
-Run from the repository root. Python 3 and the .NET 10 SDK are required. The
+Use Engine 1.0.1 (upstream commit `0cc833dadc17d5e616a2109f1c7f184541184ab8`),
+Python 3 and the .NET 10 SDK. Run from the repository root with a fresh
+`./catalog/rahulsamant37-vwap-band-reclaim` directory. The simulator starts
+with 10,000 USD and no BTC. No seed or parameter overrides are needed. The
 data preparation script downloads a pinned source snapshot, verifies its
 SHA-256, selects February 2025, and checks that all 40,320 one-minute bars are
 present and contiguous. Its filtered file is kept locally under the ignored
@@ -34,10 +36,11 @@ present and contiguous. Its filtered file is kept locally under the ignored
 
 ```sh
 python3 examples/community/rahulsamant37-vwap-band-reclaim/prepare_data.py
-dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file examples/community/rahulsamant37-vwap-band-reclaim/instrument.json
-dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file examples/community/rahulsamant37-vwap-band-reclaim/data/bitstamp-btcusd-1m-2025-02.csv --kind bars --instrument bx-market:v2/SIM/BTCUSD --candle-series bx-candle:v2/SIM/BTCUSD/minute/1/last/provider --timestamp-format unix_s
-dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/rahulsamant37-vwap-band-reclaim/strategy.json --catalog ./catalog
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog/rahulsamant37-vwap-band-reclaim --file examples/community/rahulsamant37-vwap-band-reclaim/instrument.json
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog/rahulsamant37-vwap-band-reclaim --file examples/community/rahulsamant37-vwap-band-reclaim/data/bitstamp-btcusd-1m-2025-02.csv --kind bars --instrument bx-market:v2/SIM/BTCUSD --candle-series bx-candle:v2/SIM/BTCUSD/minute/1/last/provider --timestamp-format unix_s
+dotnet run --project src/Bytex.Cli -- documents validate --document examples/community/rahulsamant37-vwap-band-reclaim/strategy.json --catalog ./catalog/rahulsamant37-vwap-band-reclaim
 dotnet run --project src/Bytex.Cli -- backtest --config examples/community/rahulsamant37-vwap-band-reclaim/backtest.json
+python3 examples/community/rahulsamant37-vwap-band-reclaim/verify_result.py
 ```
 
 The source is
@@ -62,14 +65,35 @@ each side. This is a simplified fee assumption, not Bitstamp's historical fee
 tier or a spread/slippage estimate. The backtest is a historical simulation,
 not evidence of future performance.
 
-The checked-in [`result.json`](./result.json) is the result emitted by this
-configuration with Bytex Engine 0.11.0 at source commit
-`ed4badf8f83fa5b3b210ce28157db6440fcd5759`. On the fixed interval, it
-processed 40,320 bars and recorded
-1,553 orders and 358 closed positions. The account ended at 9,337.02 USD, for
-a loss of 663.03 USD (-6.63%); commissions were 678.99 USD and maximum
-drawdown was 664.81 USD (6.65%). There were 35 winning and 323 losing
-positions. This strategy lost money on the tested interval; the result is
-reported as measured, not presented as a profitable or production-ready
-strategy. Re-running the commands writes a fresh result under
-`reports/community-vwap-band-reclaim/`.
+## Replaying the result
+
+The CLI writes `reports/community-vwap-band-reclaim/result.json`. The final
+command compares that file with the [saved run](./result.json), skipping
+only the wall-clock fields `runStarted`, `runFinished` and `elapsedSeconds`.
+To repeat the comparison after the initial import, rerun only the backtest
+and verification commands. Two local runs agreed on every other field.
+
+| February 2025 metric | Engine 1.0.1 |
+| --- | ---: |
+| One-minute bars | 40,320 |
+| Orders / fills | 1,589 / 1,592 |
+| Closed / open positions | 403 / 0 |
+| Winners / losers | 39 / 364 |
+| Ending balance | 9,076.90 USD |
+| Reported net P&L | −923.07 USD |
+| Return | −9.23% |
+| Commissions | 770.37 USD |
+| Maximum drawdown | 923.07 USD (9.23%) |
+
+Both the ending balance and P&L above come directly from the USD record.
+The balance change differs from reported P&L by three cents. Commissions
+alone account for about 83% of the reported loss. Even adding those fees
+back to the observed P&L leaves a loss of 152.70 USD. A reclaim can occur
+very close to VWAP, leaving little room to cover two fees. The fixed size
+and exits limit exposure per trade but do little to prevent repeated entries.
+
+The [original 0.11.0 run](https://github.com/rahulsamant37/bytex/tree/0e825816bc017420d7323936c8b2de5d0617aa8f/examples/community/rahulsamant37-vwap-band-reclaim)
+recorded 358 closed positions and −663.03 USD P&L on the same bars. The
+[1.0.1 release notes](../../../CHANGELOG.md) describe changes to simulated
+fills, hold counters and rounding. Use the matching Engine version for
+each result. The trading rules and fees have stayed the same.

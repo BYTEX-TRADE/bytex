@@ -21,7 +21,7 @@
   ],
   "data": [
     {
-      "catalogPath": "./catalog",
+      "catalogPath": "./catalog/rahulsamant37-vwap-band-reclaim",
       "dataKind": "bars",
       "candleSeries": "bx-candle:v2/SIM/BTCUSD/minute/1/last/provider"
     }
