@@ -71,6 +71,10 @@ internal sealed class OrderMatchingEngine
     private decimal? _bid;
     private decimal? _ask;
     private decimal? _last;
+    private decimal? _quotedBid;
+    private decimal? _quotedAsk;
+    private readonly Dictionary<ClientOrderId, decimal> _quoteBudgets = new();
+
     private decimal? _mark;
     private decimal? _index;
     private bool _quoted;
@@ -177,7 +181,7 @@ internal sealed class OrderMatchingEngine
     // Pausing preserves orders and balances, never the liquidity that could execute them.
     internal void ForgetMarket()
     {
-        LatestPrice = _bid = _ask = _last = _print = _mark = _index = null;
+        LatestPrice = _bid = _ask = _last = _print = _mark = _index = _quotedBid = _quotedAsk = null;
         _bidSize = _askSize = _printSize = _barBudget = null;
         _quoted = _fromBar = _continuousMove = _bookFromQuote = false;
         _barInterior = null;
@@ -207,8 +211,8 @@ internal sealed class OrderMatchingEngine
     public void ProcessQuote(QuoteTick quote)
     {
         _now = quote.EventTime;
-        LatestPrice = _bid = quote.Bid.Value;
-        _ask = quote.Ask.Value;
+        LatestPrice = _bid = _quotedBid = quote.Bid.Value;
+        _ask = _quotedAsk = quote.Ask.Value;
         _bidSize = quote.BidSize.Value;
         _askSize = quote.AskSize.Value;
         _barBudget = null;
@@ -228,6 +232,7 @@ internal sealed class OrderMatchingEngine
             _book ??= new OrderBook(quote.MarketKey, BookType.L1);
             _book.Apply(quote);
             _bookFromQuote = true;
+            _queue.Observe(_book);
         }
 
         NewTouch();
@@ -443,8 +448,8 @@ internal sealed class OrderMatchingEngine
     public void ProcessBook(OrderBook book, UnixNanos ts)
     {
         _now = ts;
-        _bid = book.BestBidPrice?.Value;
-        _ask = book.BestAskPrice?.Value;
+        _bid = _quotedBid = book.BestBidPrice?.Value;
+        _ask = _quotedAsk = book.BestAskPrice?.Value;
         LatestPrice = _bid ?? _ask;
         _bidSize = book.BestBidSize?.Value;
         _askSize = book.BestAskSize?.Value;
@@ -504,6 +509,10 @@ internal sealed class OrderMatchingEngine
 
         foreach (BookLevel level in order.IsBuy ? _book.Asks() : _book.Bids())
         {
+            if (order.IsBuy ? level.Price.Value < _ask : level.Price.Value > _bid)
+            {
+                continue;
+            }
             if (limit is { } bound && (order.IsBuy ? level.Price.Value > bound : level.Price.Value < bound))
             {
                 yield break;
@@ -655,7 +664,14 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (!Auction(order) && order.IsPostOnly && order.Type == OrderType.Limit && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
+        if (order is TrailingStopMarketOrder { TrailingOffsetType: not (TrailingOffsetType.Price or TrailingOffsetType.Ticks or TrailingOffsetType.BasisPoints) }
+            or TrailingStopLimitOrder { TrailingOffsetType: not (TrailingOffsetType.Price or TrailingOffsetType.Ticks or TrailingOffsetType.BasisPoints) })
+        {
+            _host.OnRejected(order, "unsupported simulated trailing offset unit", ts);
+            return;
+        }
+
+        if (announcedAs is null && !Auction(order) && order.IsPostOnly && order.Type == OrderType.Limit && order.Price is { } postPrice && Crosses(order.Side, postPrice.Value))
         {
             _host.OnRejected(order, "post-only order would have crossed the book", ts);
             return;
@@ -663,7 +679,8 @@ internal sealed class OrderMatchingEngine
 
         // A held bracket leg has already passed admission. Crossing its trigger during the entry
         // move should execute the stop, using the gap/continuous pricing rules below.
-        if (announcedAs is null && _rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && order.Type is OrderType.StopMarket or OrderType.StopLimit && IsStopTriggered(order.Side, trigger.Value, order.TriggerType))
+        if (announcedAs is null && _rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.TrailingStopMarket or OrderType.TrailingStopLimit &&
+            (ActivationPriceOf(order) is not { } activation || IsTouched(order.Side, activation, order.TriggerType)) && IsStopTriggered(order.Side, trigger.Value, order.TriggerType))
         {
             // The trigger is a Price and formats itself; the two sides of the market are bare decimals.
             _host.OnRejected(
@@ -716,7 +733,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        MatchOrder(order, aggressive: true);
+        MatchOrder(order, aggressive: announcedAs is null || !order.IsPostOnly);
     }
 
     /// <summary>
@@ -724,11 +741,19 @@ internal sealed class OrderMatchingEngine
     /// accepted once already, and its owner knows it as accepted. A trailing order keeps trailing from the trigger it had
     /// reached, so it is never reset to a trigger measured from today's price.
     /// </summary>
-    public void RestoreOrder(Order order, VenueOrderId venueOrderId)
+    internal SimulatedMatchingSnapshot CaptureMatching(Order order) => new(
+        _displayLeft.TryGetValue(order.ClientOrderId, out var visible) ? visible : null,
+        _takingLimits.Contains(order.ClientOrderId), order.Type == OrderType.Market && !Auction(order) && _barVolumeShare is not null,
+        _quoteBudgets.TryGetValue(order.ClientOrderId, out var budget) ? budget : null);
+
+    public void RestoreOrder(Order order, VenueOrderId venueOrderId) => RestoreOrder(order, venueOrderId, null);
+
+    internal void RestoreOrder(Order order, VenueOrderId venueOrderId, SimulatedMatchingSnapshot? state)
     {
         try
         {
-            PutBack(order, venueOrderId);
+            ValidateRecovery(order, state);
+            PutBack(order, venueOrderId, state);
         }
         finally
         {
@@ -736,11 +761,13 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    private void PutBack(Order order, VenueOrderId venueOrderId)
+    internal void ValidateRecovery(Order order, SimulatedMatchingSnapshot? state)
     {
         ArgumentNullException.ThrowIfNull(order);
         bool trailing = order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit;
-        if ((order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null)) && order.TimeInForce is not (TimeInForce.AtTheOpen or TimeInForce.AtTheClose))
+        bool participating = order.Type == OrderType.Market && _barVolumeShare is not null &&
+            (state?.Participating == true || (state is null && !order.FilledQuantity.IsZero));
+        if ((order.Type == OrderType.Market || (order.Type == OrderType.MarketToLimit && order.Price is null)) && !Auction(order) && !participating)
         {
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
         }
@@ -750,6 +777,13 @@ internal sealed class OrderMatchingEngine
             throw new ArgumentException($"A {order.Type} order can only be restored with the trigger price it had reached; without it the trail would start again from today's price.", nameof(order));
         }
 
+        if (state?.DisplayLeft is { } visible && (order.DisplayQuantity is not { } display || visible <= 0m || visible > display.Value) ||
+            state?.QuoteBudget is { } budget && (!order.IsQuoteQuantity || budget < Spent(order)))
+        { throw new InvalidDataException("Recovered matching state is inconsistent with its order."); }
+    }
+
+    private void PutBack(Order order, VenueOrderId venueOrderId, SimulatedMatchingSnapshot? state)
+    {
         if (_venueIds.ContainsKey(order.ClientOrderId))
         {
             throw new InvalidOperationException($"Order {order.ClientOrderId} is already at the venue.");
@@ -763,7 +797,10 @@ internal sealed class OrderMatchingEngine
             _triggered.Add(order.ClientOrderId);
         }
 
-        if (trailing)
+        if (state?.DisplayLeft is { } visible) { _displayLeft[order.ClientOrderId] = visible; }
+        if (state?.Taking == true) { _takingLimits.Add(order.ClientOrderId); }
+        if (state?.QuoteBudget is { } quoteBudget) { _quoteBudgets[order.ClientOrderId] = quoteBudget; }
+        if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
         {
             _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;
         }
@@ -802,6 +839,19 @@ internal sealed class OrderMatchingEngine
         }
 
         Quantity newQuantity = quantity ?? order.Quantity;
+        if (order.IsQuoteQuantity && quantity is { } amendedBudget)
+        {
+            decimal remaining = amendedBudget.Value - Spent(order);
+            if (remaining <= 0m)
+            {
+                _host.OnModifyRejected(order, "amended quote budget does not exceed the executed value", ts);
+                return;
+            }
+            if (order.QuantityInBase && (price ?? order.Price)?.Value is { } basis)
+            {
+                newQuantity = _instrument.MakeQuantity(order.FilledQuantity.Value + ContractsForQuote(remaining, basis).Value);
+            }
+        }
         if (newQuantity <= order.FilledQuantity)
         {
             _host.OnModifyRejected(order, "new quantity does not exceed filled quantity", ts);
@@ -810,9 +860,10 @@ internal sealed class OrderMatchingEngine
 
         if (newQuantity > order.Quantity || (price is { } amended && amended != order.Price))
         {
-            RejoinQueue(order);
+            RejoinQueue(order, price?.Value);
         }
 
+        if (order.IsQuoteQuantity && quantity is { } newBudget) { _quoteBudgets[order.ClientOrderId] = newBudget.Value; }
         _host.OnUpdated(order, newQuantity, price ?? order.Price, triggerPrice ?? order.TriggerPrice, ts);
         if (order.IsClosed || !_orders.Contains(order) || _pendingActivation.ContainsKey(order.ClientOrderId))
         {
@@ -873,14 +924,15 @@ internal sealed class OrderMatchingEngine
         }
     }
 
-    private void RejoinQueue(Order order)
+    private void RejoinQueue(Order order, decimal? amendedPrice = null)
     {
         if (_queue.PriceOf(order.ClientOrderId) is not null && _orders.Remove(order))
         {
             _orders.Add(order);
             _queue.Left(order.ClientOrderId);
             _displayLeft.Remove(order.ClientOrderId);
-            ReconcileQueue();
+            if (amendedPrice is { } price) { _queue.Joined(order, price, _book, _now); }
+            else { ReconcileQueue(); }
         }
     }
 
@@ -908,7 +960,7 @@ internal sealed class OrderMatchingEngine
             resting.Add(order.ClientOrderId);
             if (_queue.PriceOf(order.ClientOrderId) != price)
             {
-                _queue.Joined(order, price, _bookFromQuote ? null : _book, _now);
+                _queue.Joined(order, price, _book, _now);
             }
         }
 
@@ -987,14 +1039,29 @@ internal sealed class OrderMatchingEngine
 
     private static bool Auction(Order order) => order.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
 
+    internal UnixNanos? Deadline(Order order) => order.TimeInForce switch
+    {
+        TimeInForce.Gtd => order.ExpireTime,
+        TimeInForce.Day => _session.NextEnd(order.TsAccepted ?? order.CreatedTime),
+        _ => null,
+    };
+
+    internal void ExpireResting(UnixNanos time)
+    {
+        foreach (Order order in _orders.ToArray())
+        {
+            if (_orders.Contains(order)) { ExpireIfDue(order, time); }
+        }
+        ReconcileQueue();
+    }
+
     private bool ExpireIfDue(Order order, UnixNanos now, UnixNanos? interior = null)
     {
         UnixNanos at = interior ?? now;
-        if ((order.ExpireTime is { } expiry && at >= expiry) ||
-            (order.TimeInForce == TimeInForce.Day && _session.HasEnded(order.TsAccepted ?? order.CreatedTime, at)))
+        if (Deadline(order) is { } expiry && at >= expiry)
         {
             Close(order);
-            _host.OnExpired(order, now);
+            _host.OnExpired(order, interior.HasValue ? now : expiry);
             return true;
         }
 
@@ -1016,11 +1083,6 @@ internal sealed class OrderMatchingEngine
             {
                 return;
             }
-        }
-
-        if (_bid is null && _ask is null && order.Type != OrderType.Limit)
-        {
-            return;
         }
 
         bool triggered = _triggered.Contains(order.ClientOrderId);
@@ -1129,6 +1191,7 @@ internal sealed class OrderMatchingEngine
                 return;
             }
 
+            _takingLimits.Add(order.ClientOrderId);
             Take(order, trigger, price);
         }
         else if (order.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok)
@@ -1195,7 +1258,11 @@ internal sealed class OrderMatchingEngine
 
         if (!aggressive && (through || (touch && _fillModel.IsLimitFilled())))
         {
-            Fill(order, limitPrice, LiquiditySide.Maker);
+            if (_book is not null && !_bookFromQuote && _fillSizing != FillSizing.WholeFills && (_liveBook || !_fromBar))
+            {
+                Take(order, opposite.Value, limitPrice, maker: true);
+            }
+            else { Fill(order, limitPrice, LiquiditySide.Maker); }
             return;
         }
 
@@ -1214,6 +1281,24 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private void FillAtTheBell(Order order)
     {
+        if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
+        {
+            InitializeTrailing(order);
+        }
+        bool eligible = order.Type switch
+        {
+            OrderType.StopLimit or OrderType.StopMarket or OrderType.TrailingStopMarket or OrderType.TrailingStopLimit =>
+                !_pendingActivation.ContainsKey(order.ClientOrderId) && IsStopTriggered(order.Side, CurrentTrigger(order), order.TriggerType),
+            OrderType.LimitIfTouched or OrderType.MarketIfTouched => IsTouched(order.Side, CurrentTrigger(order), order.TriggerType),
+            _ => true,
+        };
+        if (!eligible)
+        {
+            Close(order);
+            _host.OnExpired(order, _now);
+            return;
+        }
+        if (order.TriggerPrice.HasValue && !Trigger(order)) { return; }
         decimal? opposite = order.IsBuy ? _ask : _bid;
         if (order.Price is { } limit)
         {
@@ -1239,8 +1324,10 @@ internal sealed class OrderMatchingEngine
         decimal? opposite = order.IsBuy ? _ask : _bid;
         if (opposite is null)
         {
-            _orders.Remove(order);
-            _host.OnRejected(order, "no market price available", _now);
+            if (_triggered.Contains(order.ClientOrderId)) { return; }
+            Close(order);
+            if (order.FilledQuantity.IsZero) { _host.OnRejected(order, "no market price available", _now); }
+            else { Cancel(order); }
             return;
         }
 
@@ -1297,7 +1384,7 @@ internal sealed class OrderMatchingEngine
     /// costs - a size larger than the touch pays for the depth it takes rather than waiting for it, which is the
     /// difference between the touch and a book. Without a book it fills at the touch as it did before.
     /// </summary>
-    private void Take(Order order, decimal touchPrice, decimal? limit, decimal adjustment = 0m)
+    private void Take(Order order, decimal touchPrice, decimal? limit, decimal adjustment = 0m, bool maker = false)
     {
         bool useBook = _book is not null && _fillSizing != FillSizing.WholeFills && (_liveBook || !_fromBar);
         if (!useBook)
@@ -1321,6 +1408,16 @@ internal sealed class OrderMatchingEngine
         decimal planned = 0m;
         bool reduce = order.IsReduceOnly && !_hedging;
         decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
+        if (reduce && capacity == 0m)
+        {
+            Close(order);
+            Cancel(order);
+            return;
+        }
+        if (maker && order.DisplayQuantity is { } display)
+        {
+            target = Math.Min(target, _displayLeft.GetValueOrDefault(order.ClientOrderId, display.Value));
+        }
         List<(decimal Price, decimal Size)> plan = new();
         foreach ((decimal price, decimal size) in Reachable(order, limit))
         {
@@ -1330,7 +1427,7 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
-            decimal executionPrice = price + adjustment;
+            decimal executionPrice = maker ? limit!.Value : price + adjustment;
             if (budget is { } funds)
             {
                 target = planned + ContractsForQuote(funds, executionPrice).Value;
@@ -1380,13 +1477,14 @@ internal sealed class OrderMatchingEngine
 
             foreach ((decimal price, decimal size) in plan)
             {
-                if (order.IsClosed || revision != _bookRevision)
+                if (order.IsClosed || revision != _bookRevision ||
+                    (limit.HasValue && order.Price is { } current && (order.IsBuy ? price > current.Value : price < current.Value)))
                 {
                     break;
                 }
 
                 decimal before = order.FilledQuantity.Value;
-                Fill(order, price + adjustment, LiquiditySide.Taker, size, walking: true);
+                Fill(order, maker ? limit!.Value : price + adjustment, maker ? LiquiditySide.Maker : LiquiditySide.Taker, size, walking: true);
                 decimal filled = order.FilledQuantity.Value - before;
                 if (filled < size && revision == _bookRevision)
                 {
@@ -1597,9 +1695,11 @@ internal sealed class OrderMatchingEngine
         return _instrument.MakeQuantity((budget - (budget % step)) / unit);
     }
 
-    private decimal RemainingBudget(Order order) => order.FilledQuantity.IsZero
-        ? order.Quantity.Value
-        : order.InitEvent.Quantity.Value - order.Events.OfType<OrderFilled>().Sum(f => f.LastQty.Value * QuoteCost(f.LastPx.Value));
+    private decimal Spent(Order order) =>
+        order.Events.OfType<OrderFilled>().Sum(fill => fill.LastQty.Value * QuoteCost(fill.LastPx.Value));
+
+    private decimal RemainingBudget(Order order) =>
+        _quoteBudgets.GetValueOrDefault(order.ClientOrderId, order.QuantityInBase ? order.InitEvent.Quantity.Value : order.Quantity.Value) - Spent(order);
 
     private bool ApplyConversion(Order order, decimal remaining, decimal price)
     {
@@ -1640,6 +1740,7 @@ internal sealed class OrderMatchingEngine
 
     private void Cleanup(Order order)
     {
+        _quoteBudgets.Remove(order.ClientOrderId);
         _takingLimits.Remove(order.ClientOrderId);
         _displayLeft.Remove(order.ClientOrderId);
         _triggered.Remove(order.ClientOrderId);
@@ -1665,6 +1766,7 @@ internal sealed class OrderMatchingEngine
         TriggerType.MarkPrice => _mark,
         TriggerType.IndexPrice => _index,
         TriggerType.LastPrice => _last,
+        TriggerType.BidAsk => side == OrderSide.Buy ? _quotedAsk : _quotedBid,
         _ => side == OrderSide.Buy ? _ask ?? _last : _bid ?? _last,
     };
 
@@ -1724,6 +1826,8 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
+        if (order is TrailingStopMarketOrder market) { market.Activate(); }
+        if (order is TrailingStopLimitOrder trailingLimit) { trailingLimit.Activate(); }
         trigger = _instrument.MakePrice(trigger).Value;
         _trailingTriggers[order.ClientOrderId] = trigger;
         if (order.TriggerPrice is null || (order is TrailingStopLimitOrder && order.Price is null))

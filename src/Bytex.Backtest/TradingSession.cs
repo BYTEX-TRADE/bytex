@@ -56,6 +56,15 @@ public readonly record struct TradingSession(TimeSpan End)
         return IsContinuous || moment.TimeOfDay < End ? date : date.AddDays(1);
     }
 
+    internal UnixNanos? NextEnd(UnixNanos placed)
+    {
+        long day = UnixNanos.NanosPerDay;
+        long withinDay = (placed.Value % day + day) % day;
+        long end = End.Ticks % TimeSpan.TicksPerDay * UnixNanos.NanosPerTick;
+        long delay = end > withinDay ? end - withinDay : day + end - withinDay;
+        return placed.Value <= long.MaxValue - delay ? placed.AddNanos(delay) : null;
+    }
+
     /// <summary>Whether a session boundary lies between when an order was accepted and now.</summary>
     public bool HasEnded(UnixNanos placed, UnixNanos now) => SessionOf(now) > SessionOf(placed);
 }

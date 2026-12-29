@@ -328,7 +328,10 @@ public sealed class BacktestEngine : IDisposable
                 break;
             }
 
-            Advance(ts);
+            MarketKey? closingMarket = element is Bar closing && closing.EventTime == ts &&
+                closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark
+                ? closing.CandleSeries.MarketKey : null;
+            Advance(ts, closingMarket);
             if (StoppedOnFault)
             {
                 break;
@@ -432,7 +435,7 @@ public sealed class BacktestEngine : IDisposable
         }
     }
 
-    private void Advance(UnixNanos to)
+    private void Advance(UnixNanos to, MarketKey? closingMarket = null)
     {
         // A callback can create or cancel the next timer or send an order with latency. Recompute the
         // next boundary after each instant instead of removing every future timer in one advance.
@@ -452,7 +455,7 @@ public sealed class BacktestEngine : IDisposable
 
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                if (exchange.NextDueTime is { } due && due < at)
+                if (exchange.NextDue(closingMarket, to) is { } due && due < at)
                 {
                     at = due < _clock.Timestamp ? _clock.Timestamp : due;
                 }
@@ -461,7 +464,7 @@ public sealed class BacktestEngine : IDisposable
             IReadOnlyList<TimeEventHandler> handlers = _clock.AdvanceTime(at);
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                exchange.ProcessDueCommands(at);
+                exchange.ProcessDueCommands(at, at == to ? closingMarket : null);
             }
 
             foreach (TimeEventHandler handler in handlers)
@@ -473,7 +476,9 @@ public sealed class BacktestEngine : IDisposable
                 handler.Handle();
             }
 
-            if (at == to && handlers.Count == 0)
+            if (at == to && handlers.Count == 0 &&
+                !_clock.TimerNames.Any(name => _clock.NextTime(name) is { } next && next <= to) &&
+                !_exchanges.Values.Any(exchange => exchange.NextDue(closingMarket, to) is { } due && due <= to))
             {
                 return;
             }

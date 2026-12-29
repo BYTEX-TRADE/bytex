@@ -213,6 +213,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
         }
 
+        if (config.BarVolumeShare is < 0m or > 1m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), "Bar volume participation must be between zero and one.");
+        }
+        if (config.LatencyModel is { } latency &&
+            (latency.Base < TimeSpan.Zero || latency.Insert < TimeSpan.Zero || latency.Update < TimeSpan.Zero || latency.Cancel < TimeSpan.Zero))
+        {
+            throw new ArgumentOutOfRangeException(nameof(config), "Venue command latency components must be nonnegative.");
+        }
+
         _config = config;
         _services = services;
         _fillModel = config.FillModel ?? new FillModel();
@@ -372,7 +382,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// cancel when this one fills (the other leg of a stop and target pair); an order rebuilt from a status report no longer
     /// carries them itself.
     /// </summary>
-    public void RestoreOrder(Order order, VenueOrderId venueOrderId, IReadOnlyList<ClientOrderId>? linkedOrderIds = null)
+    public void RestoreOrder(Order order, VenueOrderId venueOrderId, IReadOnlyList<ClientOrderId>? linkedOrderIds = null) =>
+        RestoreOrder(order, venueOrderId, linkedOrderIds, null);
+
+    private void RestoreOrder(Order order, VenueOrderId venueOrderId, IReadOnlyList<ClientOrderId>? linkedOrderIds, SimulatedMatchingSnapshot? state)
     {
         ArgumentNullException.ThrowIfNull(order);
         if (!_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
@@ -380,17 +393,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             throw new InvalidOperationException($"Cannot restore order {order.ClientOrderId}: instrument {order.MarketKey} is not registered with simulated venue {Venue}.");
         }
 
-        engine.RestoreOrder(order, venueOrderId);
-        ObserveId(venueOrderId.Value, 'V', ref _venueOrderCount);
-        foreach (VenueOrderId prior in order.VenueOrderIds)
-        {
-            ObserveId(prior.Value, 'V', ref _venueOrderCount);
-        }
-
-        foreach (TradeId prior in order.TradeIds)
-        {
-            ObserveId(prior.Value, 'T', ref _tradeCount);
-        }
+        engine.RestoreOrder(order, venueOrderId, state);
+        ReseedOrderIds(order, venueOrderId);
 
         _orders[order.ClientOrderId] = order;
         Reserve(order, order.LeavesQuantity, converted: order.QuantityInBase);
@@ -443,11 +447,20 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void ProcessBar(Bar bar)
     {
-        ProcessDueCommands(bar.EventTime);
+        MarketKey? closing = bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark
+            ? bar.CandleSeries.MarketKey : null;
+        ProcessDueCommands(bar.EventTime, closing);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
+            if (bar.CandleSeries.Spec.PriceType == PriceType.Mark)
+            {
+                engine.ProcessReference(TriggerType.MarkPrice, bar.Close, bar.EventTime);
+                return;
+            }
+
             engine.ProcessBar(bar, _config.AccountType == AccountType.Margin && _config.Liquidate ? CheckMargin : null);
         }
+        if (closing.HasValue) { ExpireOrders(bar.EventTime, null); }
     }
 
     /// <summary>
@@ -759,21 +772,59 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     }
 
     /// <summary>When the next command in flight comes due, or null when none is waiting.</summary>
-    public UnixNanos? NextDueTime => _inflight.TryPeek(out _, out (long Due, long Seq) priority) ? new UnixNanos(priority.Due) : null;
+    public UnixNanos? NextDueTime => NextDue(null, default);
+
+    internal UnixNanos? NextDue(MarketKey? closingMarket, UnixNanos close)
+    {
+        UnixNanos? next = _inflight.TryPeek(out _, out var priority) ? new UnixNanos(priority.Due) : null;
+        foreach (var engine in _engines.Values)
+        {
+            foreach (Order order in engine.OpenOrders) { Consider(order, engine.Deadline(order)); }
+        }
+        foreach (Order order in _pendingChildren) { Consider(order, _engines[order.MarketKey].Deadline(order)); }
+        return next;
+
+        void Consider(Order order, UnixNanos? value)
+        {
+            if (value is { } time && (closingMarket != order.MarketKey || time != close) &&
+                (next is null || time < next.Value)) { next = time; }
+        }
+    }
+
+    private void ExpireOrders(UnixNanos now, MarketKey? closing)
+    {
+        foreach (var (market, engine) in _engines)
+        {
+            engine.ExpireResting(market == closing && now.Value > long.MinValue ? now.AddNanos(-1) : now);
+        }
+        foreach (Order child in _pendingChildren.ToArray())
+        {
+            if (_engines[child.MarketKey].Deadline(child) is { } expiry &&
+                (now > expiry || (now == expiry && child.MarketKey != closing)) && _pendingChildren.Remove(child))
+            {
+                OnExpired(child, expiry);
+            }
+        }
+    }
 
     /// <summary>
     /// Executes every queued command whose latency has elapsed at <paramref name="now"/>. Commands retain their
     /// scheduled event times even if a single clock callback drains more than one of them.
     /// </summary>
-    public void ProcessDueCommands(UnixNanos now)
+    public void ProcessDueCommands(UnixNanos now) => ProcessDueCommands(now, null);
+
+    internal void ProcessDueCommands(UnixNanos now, MarketKey? closing)
     {
         // Charge obligations on the holdings carried into this instant, before orders change them.
         RunModules(now);
         while (_inflight.TryPeek(out Action<UnixNanos>? action, out (long Due, long Seq) priority) && priority.Due <= now.Value)
         {
             _inflight.Dequeue();
-            action(new UnixNanos(priority.Due));
+            UnixNanos due = new(priority.Due);
+            ExpireOrders(due, due == now ? closing : null);
+            action(due);
         }
+        ExpireOrders(now, closing);
     }
 
     /// <summary>
@@ -800,14 +851,24 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private void Enqueue(TimeSpan latency, Action<UnixNanos> action)
     {
+        void Execute(UnixNanos time)
+        {
+            long tradesBefore = _tradeCount;
+            action(time);
+            if (_tradeCount != tradesBefore)
+            {
+                CheckMargin(time);
+            }
+        }
+
         if (_latency.IsZero || latency == TimeSpan.Zero)
         {
-            action(Now);
+            Execute(Now);
             return;
         }
 
         long due = Now.Add(latency).Value;
-        _inflight.Enqueue(action, (due, _inflightSeq++));
+        _inflight.Enqueue(Execute, (due, _inflightSeq++));
     }
 
     // ----- Commands (called by the execution client) -----
@@ -821,13 +882,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             Client.RaiseSubmitted(order, ts);
             if (!_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
             {
-                Client.RaiseRejected(order, $"instrument {order.MarketKey} not registered with simulated venue {Venue}", ts);
+                OnRejected(order, $"instrument {order.MarketKey} not registered with simulated venue {Venue}", ts);
                 return;
             }
 
             if (Unaffordable(order) is { } why)
             {
-                Client.RaiseRejected(order, why, ts);
+                OnRejected(order, why, ts);
                 return;
             }
 
@@ -899,7 +960,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                         continue;
                     }
 
-                    if (child.ExpireTime is { } deadline && ts >= deadline)
+                    if (_engines[child.MarketKey].Deadline(child) is { } deadline && ts >= deadline)
                     {
                         OnExpired(child, ts);
                         continue;
@@ -979,7 +1040,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
-            if (order.ExpireTime is { } deadline && ts >= deadline)
+            if (engine.Deadline(order) is { } deadline && ts >= deadline)
             {
                 if (_pendingChildren.Remove(order))
                 {
@@ -1085,6 +1146,20 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     // ----- IMatchingEngineHost -----
 
+    private void ReseedOrderIds(Order order, VenueOrderId venueOrderId)
+    {
+        ObserveId(venueOrderId.Value, 'V', ref _venueOrderCount);
+        foreach (VenueOrderId prior in order.VenueOrderIds)
+        {
+            ObserveId(prior.Value, 'V', ref _venueOrderCount);
+        }
+
+        foreach (TradeId prior in order.TradeIds)
+        {
+            ObserveId(prior.Value, 'T', ref _tradeCount);
+        }
+    }
+
     // Only IDs issued in the simulator's namespace advance its counters.
     private static void ObserveId(string id, char prefix, ref long sequence)
     {
@@ -1187,7 +1262,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         // A partial execution spends some of the inventory shared by a native exit
         // pair. Protect that quantity before the first fill callback can re-enter.
-        if (remaining > 0m && SharedExit(order) is { } sibling && sibling.LeavesQuantity.Value > remaining)
+        if (remaining > 0m && LinkedExit(order) is { } sibling && sibling.LeavesQuantity.Value > remaining)
         {
             Quantity adjusted = new(sibling.FilledQuantity.Value + remaining, sibling.Quantity.Precision);
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
@@ -1233,7 +1308,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     // The child was accepted when the list arrived and has been waiting here since; it starts working
                     // under the venue order id its owner already knows, and is not announced as accepted a second time.
                     VenueOrderId? announced = _announcedChildren.Remove(child.ClientOrderId, out VenueOrderId known) ? known : null;
-                    engine.ProcessOrder(child, ts, announced);
+                    PublishHolds(Reserve(child, child.LeavesQuantity, converted: child.QuantityInBase), ts);
+                    if (!child.IsClosed)
+                    {
+                        engine.ProcessOrder(child, ts, announced);
+                    }
                 }
             }
         }
@@ -1286,7 +1365,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             if (_pendingChildren.Remove(linked) || linked.Status == OrderStatus.Submitted)
             {
-                if (linked.ExpireTime is { } deadline && ts >= deadline)
+                if (_engines[linked.MarketKey].Deadline(linked) is { } deadline && ts >= deadline)
                 {
                     OnExpired(linked, ts);
                 }
@@ -1387,7 +1466,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
             // below zero when the commission was charged.
-            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx), LiquiditySide.Taker);
+            Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx),
+                order.IsPostOnly ? LiquiditySide.Maker : LiquiditySide.Taker);
             decimal proceeds = commission.Currency.Equals(received)
                 ? qty.Value * instrument.Multiplier.Value * (order.IsBuy ? 1m : commissionPx)
                 : 0m;
@@ -1411,8 +1491,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         decimal leverage = Leverage(order.MarketKey);
         Money Initial(Quantity size, Price entry) => _config.MarginModel.Initial(new MarginRequest(instrument, size, entry, leverage));
         Money margin;
-        if (_config.OmsType != OmsType.Hedging && _positions.TryGetValue(order.MarketKey, out VenuePosition? current)
-            && current.SignedQuantity != 0m)
+        VenuePosition? current = _config.OmsType == OmsType.Hedging
+            ? HedgeFor(order) : _positions.GetValueOrDefault(order.MarketKey);
+        if (current is { SignedQuantity: not 0m })
         {
             decimal held = Math.Abs(current.SignedQuantity);
             if ((current.SignedQuantity > 0m) != order.IsBuy)
@@ -1450,17 +1531,21 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// <summary>Why the account cannot carry the order, or null when it can.</summary>
     // Only reciprocal, venue-managed cash exits against the same asset can
     // share a hold. Independent orders and strategy-managed legs reserve in full.
-    private Order? SharedExit(Order order)
+    private Order? SharedExit(Order order) =>
+        _config.AccountType == AccountType.Cash && order.IsSell ? LinkedExit(order) : null;
+
+    private Order? LinkedExit(Order order)
     {
-        if (!_config.SupportContingentOrders || _config.AccountType != AccountType.Cash ||
-            !order.IsSell || order.IsQuoteQuantity || order.Contingency is not (ContingencyType.Oco or ContingencyType.Ouo) ||
+        bool updateTogether = _config.AccountType == AccountType.Cash && order.IsSell || order.Contingency == ContingencyType.Ouo;
+        if (!_config.SupportContingentOrders || !updateTogether ||
+            order.IsQuoteQuantity || order.Contingency is not (ContingencyType.Oco or ContingencyType.Ouo) ||
             order.OrderListId is null || order.LinkedOrderIds.Count != 1 ||
             !_orders.TryGetValue(order.LinkedOrderIds[0], out Order? other))
         {
             return null;
         }
 
-        return other.ClientOrderId != order.ClientOrderId && other.IsSell && !other.IsQuoteQuantity &&
+        return other.ClientOrderId != order.ClientOrderId && other.Side == order.Side && !other.IsQuoteQuantity &&
             other.ModuleHostId == order.ModuleHostId && other.StrategyId == order.StrategyId &&
             other.OrderListId == order.OrderListId && other.MarketKey == order.MarketKey &&
             other.Contingency == order.Contingency && other.LinkedOrderIds.Count == 1 &&
@@ -1575,6 +1660,23 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         return equity - claimed;
     }
 
+    private VenuePosition? HedgeFor(Order order)
+    {
+        if (!_hedges.TryGetValue(order.MarketKey, out List<VenuePosition>? legs)) { return null; }
+        PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
+        if (assigned is null && order.ParentOrderId is { } parent &&
+            _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
+            entry.MarketKey == order.MarketKey && entry.Contingency == ContingencyType.Oto)
+        {
+            assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
+        }
+
+        return legs.Find(leg => leg.Origin == order || (assigned is not null && leg.Id == assigned))
+            ?? (order.IsReduceOnly || assigned is not null
+                ? legs.Find(leg => leg.Origin is null && leg.Id is null && (leg.SignedQuantity > 0m) != order.IsBuy)
+                : null);
+    }
+
     private void ApplyFillToAccount(Instrument instrument, Order order, Quantity lastQty, Price lastPx, Money commission)
     {
         decimal qty = lastQty.Value;
@@ -1591,19 +1693,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 _hedges.Add(instrument.Id, legs);
             }
 
-            PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
-            if (assigned is null && order.ParentOrderId is { } parent &&
-                _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
-                entry.MarketKey == instrument.Id && entry.Contingency == ContingencyType.Oto)
-            {
-                assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
-            }
-
-            VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Id == assigned));
-            if (leg is null && (order.IsReduceOnly || assigned is not null))
-            {
-                leg = legs.Find(p => p.Origin is null && p.Id is null && (p.SignedQuantity > 0m) != order.IsBuy);
-            }
+            VenuePosition? leg = HedgeFor(order);
 
             if (leg is null)
             {
