@@ -23,6 +23,32 @@ public sealed partial class BinanceExecutionCommandTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue4301_Spot_display_quantity_is_limited_to_plain_limits(bool plainLimit)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        var size = rig.Qty(10m);
+        var visible = rig.Qty(2m);
+        var price = rig.Px(85000m);
+        Order order = plainLimit
+            ? rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, size, price, displayQuantity: visible)
+            : rig.Orders.StopLimit(rig.Instrument.Id, OrderSide.Sell, size, price, rig.Px(86000m), displayQuantity: visible);
+        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        await rig.SubmitAsync(order);
+        if (plainLimit)
+        {
+            var request = Assert.Single(rig.Server.RequestsTo(rig.OrderPath));
+            Assert.Equal(visible.Value, decimal.Parse(request.Query("icebergQty")!, System.Globalization.CultureInfo.InvariantCulture));
+        }
+        else
+        {
+            Assert.Empty(rig.Server.RequestsTo(rig.OrderPath));
+            Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == order.ClientOrderId);
+        }
+    }
+
+    [Theory]
     [InlineData(BinanceAccountType.UsdMFutures, "maker-gtd")]
     [InlineData(BinanceAccountType.Spot, "maker-stop")]
     [InlineData(BinanceAccountType.Spot, "day-limit")]
@@ -55,5 +81,17 @@ public sealed partial class BinanceExecutionCommandTests
 
         Assert.Empty(rig.Server.RequestsTo("/fapi/v1/order"));
         Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == order.ClientOrderId);
+    }
+
+    [Theory]
+    [InlineData(TriggerType.LastPrice, "CONTRACT_PRICE")]
+    [InlineData(TriggerType.MarkPrice, "MARK_PRICE")]
+    public async Task Issue3674_Supported_futures_reference_reaches_the_stop(TriggerType reference, string expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        var order = rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.1m), rig.Px(24000m), reference);
+        await rig.SubmitAsync(order);
+        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo(rig.OrderPath)).Query("workingType"));
     }
 }
