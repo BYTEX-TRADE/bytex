@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- KuCoin spot: a stop order whose replacement got no clear answer is withdrawn before the previous stop is placed again, so moving a stop cannot leave two at the venue.
+
 ## [1.0.1]
 
 ### Engine and SDK

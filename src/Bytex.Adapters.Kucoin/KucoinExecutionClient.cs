@@ -602,6 +602,13 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         }
         catch (Exception refused) when (refused is not OperationCanceledException)
         {
+            // A failed request does not say that the venue placed nothing, and neither does a refusal: it can be the
+            // answer to a retry whose first attempt was taken. The new stop is withdrawn before the old one goes back.
+            if (!await WithdrawUnansweredStopAsync(command, instrument, refused, ct).ConfigureAwait(false))
+            {
+                return;
+            }
+
             try
             {
                 VenueOrderId restored = await PlaceStopAsync(order, instrument, order.Quantity, order.Price, order.TriggerPrice, ct).ConfigureAwait(false);
@@ -612,6 +619,42 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 Log.LogCritical(e, "KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced, the venue refused the replacement ({Refusal}) and the previous stop could not be placed again. THE POSITION HAS NO STOP AT THE VENUE.", command.ClientOrderId, command.MarketKey, Reason(refused));
                 GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
             }
+        }
+    }
+
+    /// <summary>
+    /// Cancels the stop order whose placement just failed. True when the venue has answered, so it does not hold that
+    /// order. Without an answer nothing more is placed, because a second stop could sell the position twice: the order
+    /// goes on under the new id, so that a later cancel, change or report still finds it.
+    /// </summary>
+    private async Task<bool> WithdrawUnansweredStopAsync(ModifyOrder command, Instrument instrument, Exception failure, CancellationToken ct)
+    {
+        string clientOid;
+        lock (_gate)
+        {
+            string suffix = "-r" + _replacements[command.ClientOrderId].ToString(CultureInfo.InvariantCulture);
+            clientOid = _engineIds.First(kv => kv.Value == command.ClientOrderId && kv.Key.EndsWith(suffix, StringComparison.Ordinal)).Key;
+        }
+
+        try
+        {
+            await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", new Dictionary<string, string> { ["symbol"] = instrument.RawSymbol.Value, ["clientOid"] = clientOid }, ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (KucoinApiException)
+        {
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            lock (_gate)
+            {
+                _venueOids[command.ClientOrderId] = clientOid;
+            }
+
+            Log.LogCritical(e, "KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced, and the venue answered neither the replacement ({Failure}) nor its cancel. THE POSITION MAY HAVE NO STOP AT THE VENUE.", command.ClientOrderId, command.MarketKey, Reason(failure));
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, $"the venue did not say whether it holds the new stop order ({Reason(failure)}); the previous one was not placed again", Clock.Timestamp);
+            return false;
         }
     }
 
