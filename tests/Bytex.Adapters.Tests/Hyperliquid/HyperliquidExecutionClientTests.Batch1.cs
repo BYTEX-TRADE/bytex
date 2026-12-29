@@ -32,10 +32,13 @@ public sealed partial class HyperliquidExecutionClientTests
     [InlineData(TimeInForce.Ioc)]
     [InlineData(TimeInForce.Fok)]
     [InlineData(TimeInForce.Day)]
+    [InlineData(TimeInForce.Gtd)]
     public async Task Issue3711_Limit_instructions_cannot_be_weakened(TimeInForce lifetime)
     {
         await using Rig rig = await new Rig().ConnectAsync();
-        var order = rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.05m), rig.Btc.MakePrice(85000m), timeInForce: lifetime, postOnly: true);
+        var order = rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.05m), rig.Btc.MakePrice(85000m), timeInForce: lifetime,
+            expireTime: lifetime == TimeInForce.Gtd ? UnixNanos.FromMilliseconds(1_700_003_600_000) : null,
+            postOnly: lifetime is TimeInForce.Ioc or TimeInForce.Fok);
 
         await rig.SubmitAsync(rig.Track(order));
 

@@ -32,10 +32,13 @@ public sealed partial class BybitExecutionClientTests
     [InlineData(TimeInForce.Ioc)]
     [InlineData(TimeInForce.Fok)]
     [InlineData(TimeInForce.Day)]
+    [InlineData(TimeInForce.Gtd)]
     public async Task Issue4242_Limit_instructions_cannot_be_weakened(TimeInForce lifetime)
     {
         await using BybitExecRig rig = new(BybitProductType.Linear);
-        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85000m), timeInForce: lifetime, postOnly: true);
+        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.05m), rig.Px(85000m), timeInForce: lifetime,
+            expireTime: lifetime == TimeInForce.Gtd ? UnixNanos.FromMilliseconds(1_700_003_600_000) : null,
+            postOnly: lifetime is TimeInForce.Ioc or TimeInForce.Fok);
 
         await rig.SubmitAsync(order);
 

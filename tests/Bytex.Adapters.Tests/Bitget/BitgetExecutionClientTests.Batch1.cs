@@ -31,16 +31,18 @@ public sealed partial class BitgetExecutionClientTests
     }
 
     [Theory]
-    [InlineData(TimeInForce.Ioc)]
-    [InlineData(TimeInForce.Fok)]
-    public async Task Issue4252_Limit_instructions_cannot_be_weakened(TimeInForce lifetime)
+    [InlineData(BitgetProductType.Spot, TimeInForce.Ioc)]
+    [InlineData(BitgetProductType.Spot, TimeInForce.Fok)]
+    [InlineData(BitgetProductType.UsdtFutures, TimeInForce.Ioc)]
+    [InlineData(BitgetProductType.UsdtFutures, TimeInForce.Fok)]
+    public async Task Issue4252_Limit_instructions_cannot_be_weakened(BitgetProductType product, TimeInForce lifetime)
     {
-        await using Rig rig = await new Rig(BitgetProductType.Spot).ConnectAsync();
+        await using Rig rig = await new Rig(product).ConnectAsync();
         var order = rig.Orders.Limit(rig.Instrument, OrderSide.Sell, rig.Qty(0.05m), rig.At(85000m), timeInForce: lifetime, postOnly: true);
 
         await rig.SubmitAsync(order);
 
-        Assert.Empty(rig.Server.RequestsTo(SpotPlaceOrder));
+        Assert.Empty(rig.Server.RequestsTo(product == BitgetProductType.Spot ? SpotPlaceOrder : FuturesPlaceOrder));
         Assert.Contains(rig.Sink.AllOrderEvents, e => e is OrderRejected && e.ClientOrderId == order.ClientOrderId);
     }
 }
