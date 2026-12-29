@@ -171,17 +171,23 @@ public sealed class Position
         byte precision = Math.Max(Quantity.Precision, fill.LastQty.Precision);
         decimal previous = _signedQuantity;
         decimal change = fill.IsBuy ? lastQty : -lastQty;
+        if (Instrument is CurrencyPair && Instrument.BaseCurrency == fill.Commission.Currency && !Instrument.Multiplier.IsZero)
+        {
+            change -= fill.Commission.Amount / Instrument.Multiplier.Value;
+            precision = Math.Max(precision, Quantity.FromDecimal(Math.Abs(change)).Precision);
+        }
+        decimal positionQty = Math.Abs(change);
         if (previous == 0m || Math.Sign(previous) == Math.Sign(change))
         {
-            AvgPxOpen = WeightedAverage(AvgPxOpen, Math.Abs(previous), lastPx, lastQty);
+            AvgPxOpen = WeightedAverage(AvgPxOpen, Math.Abs(previous), lastPx, positionQty);
         }
         else
         {
-            decimal closing = Math.Min(Math.Abs(previous), lastQty);
+            decimal closing = Math.Min(Math.Abs(previous), positionQty);
             AvgPxClose = WeightedAverage(AvgPxClose ?? 0m, _closedQuantity, lastPx, closing);
             _closedQuantity += closing;
             _realized += CalculatePnl(AvgPxOpen, lastPx, closing, previous > 0m);
-            if (lastQty > closing)
+            if (positionQty > closing)
             {
                 AvgPxOpen = lastPx;
             }
@@ -278,6 +284,9 @@ public sealed class Position
     /// <summary>
     /// Unrealized P&amp;L at the given price, in the settlement currency.
     /// </summary>
+    internal Money UnrealizedAt(decimal entry, decimal signed, Price lastPrice) =>
+        new(CalculatePnl(entry, lastPrice.Value, Math.Abs(signed), signed > 0m), SettlementCurrency);
+
     public Money UnrealizedPnl(Price lastPrice)
     {
         if (Side == PositionSide.Flat)

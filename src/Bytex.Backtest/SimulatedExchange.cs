@@ -965,6 +965,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            if (_forcedCloses.ContainsValue(order))
+            {
+                OnModifyRejected(order, "liquidation order is controlled by the venue", ts);
+                return;
+            }
+
             if (order.ExpireTime is { } deadline && ts >= deadline)
             {
                 if (_pendingChildren.Remove(order))
@@ -1024,6 +1030,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 return;
             }
 
+            if (_forcedCloses.ContainsValue(order))
+            {
+                OnCancelRejected(order, "liquidation order is controlled by the venue", ts);
+                return;
+            }
+
             if (_pendingChildren.Remove(order))
             {
                 OnCanceled(order, ts);
@@ -1049,7 +1061,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             if (_engines.TryGetValue(command.MarketKey, out OrderMatchingEngine? engine))
             {
-                engine.ProcessCancelAll(command.OrderSide, command.StrategyId, ts);
+                if (_forcedCloses.Values.Any(forced => !forced.IsClosed && forced.MarketKey == command.MarketKey))
+                {
+                    foreach (Order working in _orders.Values.Where(order => order.MarketKey == command.MarketKey &&
+                        order.StrategyId == command.StrategyId && (command.OrderSide is null || order.Side == command.OrderSide) &&
+                        !_forcedCloses.ContainsValue(order)).ToArray())
+                    {
+                        if (_orders.ContainsKey(working.ClientOrderId)) { engine.ProcessCancel(working, ts); }
+                    }
+                }
+                else { engine.ProcessCancelAll(command.OrderSide, command.StrategyId, ts); }
             }
         });
     }
@@ -1164,8 +1185,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
         }
 
-        Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
+        if (remaining <= 0m && _config.SupportContingentOrders && IsLinked(order))
+        {
+            CancelLinked(order, ts);
+        }
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
+        Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
 
         if (remaining <= 0m)
         {
@@ -1237,7 +1262,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     }
 
     private bool IsLinked(Order order) =>
-        order.Contingency is ContingencyType.Oco or ContingencyType.Ouo || _restoredLinks.ContainsKey(order.ClientOrderId);
+        order.Contingency is ContingencyType.Oco or ContingencyType.Ouo ||
+        (order.Contingency != ContingencyType.Oto && _restoredLinks.ContainsKey(order.ClientOrderId));
 
     private void CancelLinked(Order order, UnixNanos ts)
     {
@@ -1523,12 +1549,21 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private decimal Free(Currency currency)
     {
         decimal claimed = _locked.GetValueOrDefault(currency);
+        decimal equity = _balances.GetValueOrDefault(currency);
         if (_config.AccountType == AccountType.Margin)
         {
             claimed += TotalInitialMargin(currency);
+            foreach (var (market, position) in Exposure())
+            {
+                if (position.SignedQuantity != 0m && _instruments.TryGetValue(market, out Instrument? instrument) &&
+                    instrument.SettlementCurrency == currency && MarkPrice(market) is { } price)
+                {
+                    equity += Unrealized(instrument, position, price);
+                }
+            }
         }
 
-        return _balances.GetValueOrDefault(currency) - claimed;
+        return equity - claimed;
     }
 
     private void ApplyFillToAccount(Instrument instrument, Order order, Quantity lastQty, Price lastPx, Money commission)

@@ -93,6 +93,20 @@ public sealed class OrderBook
             RequireMarket(delta.MarketKey);
         }
 
+        if (BookType == BookType.L1 && (deltas.Flags & RecordFlags.Snapshot) != 0)
+        {
+            // Recover each complete side before selecting its touch. Level order is venue-specific.
+            var snapshot = new OrderBook(MarketKey, BookType.L2);
+            foreach (OrderBookDelta delta in deltas.Deltas) { snapshot.Apply(delta); }
+            Clear();
+            foreach (BookLevel bid in snapshot.Bids(1)) { SetSnapshotLevel(OrderSide.Buy, bid); }
+            foreach (BookLevel ask in snapshot.Asks(1)) { SetSnapshotLevel(OrderSide.Sell, ask); }
+            Sequence = deltas.Sequence;
+            TsLast = deltas.EventTime;
+            UpdateCount += deltas.Deltas.Count;
+            return;
+        }
+
         foreach (OrderBookDelta delta in deltas.Deltas)
         {
             Apply(delta);

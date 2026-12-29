@@ -103,6 +103,7 @@ public sealed class Portfolio : Component, IPortfolio
             return locked;
         }
 
+        Dictionary<ClientOrderId, Money> linkedHolds = new();
         foreach (Order order in _cache.OrdersOpen(venue))
         {
             Instrument? instrument = _cache.Instrument(order.MarketKey);
@@ -135,6 +136,19 @@ public sealed class Portfolio : Component, IPortfolio
             }
 
             Money amount = cash.CalculateBalanceLocked(instrument, order.Side, quantity, price.GetValueOrDefault());
+            if (order.IsReduceOnly && !order.IsQuoteQuantity && order.IsSell && order.ParentOrderId is not null &&
+                order.Contingency is ContingencyType.Oco or ContingencyType.Ouo &&
+                order.LinkedOrderIds is [var siblingId] && _cache.Order(siblingId) is { IsOpen: true, IsReduceOnly: true, IsSell: true } sibling &&
+                sibling.ParentOrderId == order.ParentOrderId && sibling.OrderListId == order.OrderListId &&
+                sibling.StrategyId == order.StrategyId && sibling.MarketKey == order.MarketKey && sibling.AccountId == order.AccountId &&
+                sibling.Contingency == order.Contingency && sibling.LinkedOrderIds is [var other] && other == order.ClientOrderId)
+            {
+                linkedHolds[order.ClientOrderId] = amount;
+                if (linkedHolds.TryGetValue(siblingId, out Money previous) && previous.Currency == amount.Currency)
+                {
+                    amount = new Money(Math.Max(0m, amount.Amount - previous.Amount), amount.Currency);
+                }
+            }
             if (!amount.IsZero)
             {
                 Accumulate(locked, amount);

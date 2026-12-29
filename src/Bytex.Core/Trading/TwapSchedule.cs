@@ -125,9 +125,16 @@ public sealed class TwapSchedule : OrderSchedule
     protected override void OnOrderEvent(OrderEvent e)
     {
         // The instruction was taken back, or it could not be taken at all: nothing more is worked for it.
-        if (_working.ContainsKey(e.ClientOrderId) && Cache.Order(e.ClientOrderId) is { IsClosed: true })
+        if (Cache.Order(e.ClientOrderId) is { IsClosed: true, ExecSpawnId: null } parent)
         {
-            Stop(e.ClientOrderId, "the order it was working is " + Cache.Order(e.ClientOrderId)!.Status.ToString().ToLowerInvariant());
+            Stop(parent.ClientOrderId, "the parent is " + parent.Status.ToString().ToLowerInvariant());
+            if (e is OrderCanceled or OrderExpired)
+            {
+                foreach (Order child in Cache.OrdersForExecSpawn(parent.ClientOrderId).Where(child => !child.IsClosed && child.Status != OrderStatus.PendingCancel).ToArray())
+                {
+                    CancelOrder(child);
+                }
+            }
         }
     }
 
@@ -160,7 +167,7 @@ public sealed class TwapSchedule : OrderSchedule
         }
 
         Order slice = parent.Type == OrderType.Market
-            ? SpawnMarket(parent, quantity, parent.TimeInForce == TimeInForce.Day ? TimeInForce.Gtc : parent.TimeInForce, parent.IsReduceOnly)
+            ? SpawnMarket(parent, quantity, parent.TimeInForce, parent.IsReduceOnly)
             : SpawnLimit(parent, quantity, parent.Price!.Value, parent.TimeInForce, parent.ExpireTime, parent.IsPostOnly, parent.IsReduceOnly);
 
         SubmitOrder(slice, Cache.PositionIdFor(parent.ClientOrderId));

@@ -245,6 +245,11 @@ public sealed class OrderFactory
 
         OrderList Build()
         {
+            if (quoteQuantity)
+            {
+                throw new ArgumentException("Bracket exits require a known base quantity.", nameof(quoteQuantity));
+            }
+
             OrderListId listId = GenerateOrderListId();
             ClientOrderId entryId = GenerateClientOrderId();
             ClientOrderId slId = GenerateClientOrderId();
