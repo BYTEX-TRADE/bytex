@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add `VortexIndicator` to `Bytex.Indicators`. The `VORTEX` factory key accepts a positive `period` (default 14) and exposes `Plus` and `Minus` after that many transitions.
+
 ## [1.0.1]
 
 ### Engine and SDK
