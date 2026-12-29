@@ -196,6 +196,12 @@ an empty dataset list as a measured statement rather than an omission.
 20 concurrent public requests were answered and the 21st onwards returned HTTP 429, so
 the public budget is 20 per 2 seconds.
 
+## Paper trading
+
+Use the sandbox execution client with the OKX data client for paper trading:
+`examples/configs/sandbox-okx-ema-cross.json` is that node — public spot BTC/USDT
+data with simulated execution — ready to run with `bytex run --config`.
+
 ## Not verified without an API key
 
 Everything below is OKX's published specification, implemented conservatively and flagged
