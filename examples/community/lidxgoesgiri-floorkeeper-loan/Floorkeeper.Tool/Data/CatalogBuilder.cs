@@ -179,7 +179,7 @@ internal sealed class CatalogBuilder
         return missing;
     }
 
-    /// <summary>From a close to the lowest price of the next hours: what a hedge that is checked that often has to survive.</summary>
+    /// <summary>From a close to the lowest price of the next hours: what a strategy that checks that often has to survive.</summary>
     private static decimal DeepestFall(List<Bar> bars)
     {
         decimal deepest = 0m;

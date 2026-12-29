@@ -130,7 +130,7 @@ public sealed class VerifyCommandTests : IDisposable
     [Fact]
     public async Task A_strategy_that_stopped_is_a_difference()
     {
-        Assert.Equal(2, (await VerifyResultAsync(run => run["faultedStrategies"] = new JsonArray("LoanGuard-001"))).Code);
+        Assert.Equal(2, (await VerifyResultAsync(run => run["faultedStrategies"] = new JsonArray("Guard-001"))).Code);
     }
 
     [Fact]

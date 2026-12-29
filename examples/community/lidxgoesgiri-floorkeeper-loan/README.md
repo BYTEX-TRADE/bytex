@@ -6,11 +6,11 @@ You hold bitcoin and need half of its value in dollars. You can sell half of the
 
 **Why a short, when selling coin to repay the loan keeps it open too?** Because the short leaves more when the price falls. From 2020 to 2025 it did so in all 29 loans in which bitcoin fell, and in 43 of all 71. In the test it did so in 6 of 7, and in 8 of all 17.
 
-**Who it is for:** somebody who borrows because they expect the coin to rise by half or more in a year, and wants to lose less if it falls instead. Without such a rise the simplest plan is better: sell half of the coin and borrow nothing. That left more than the guarded loan in all 36 of these loans, and in the test in all 17.
+**Who it is for:** somebody who borrows because they expect the coin to rise by half or more in a year, and wants to lose less if it falls instead. With such a rise the guarded loan left more than selling half of the coin did in 34 of 35 loans from 2020 to 2025, but in none of the 4 in the test. Without such a rise selling half left more every time: in all 36 loans, and in all 13 of the test.
 
 ![Bitcoin from October 2025 to September 2026. Without the guard the lender sells on 3 February 2026. With the guard the liquidation price moves down with bitcoin and is never reached.](chart.svg)
 
-The blue line is where the lender would sell if only the coin fell. When the contract falls with it, the short gains and the line moves down.
+The blue line is where the lender would sell if only the coin fell. When the contract falls with it, the short gains and the line moves down. The picture is drawn from the prices of that year, `result.json` and `compare/btc-no-guard/result.json`.
 
 ## Results
 
@@ -37,7 +37,7 @@ The same loan was also opened in every month from February 2020 to December 2025
 
 **The test.** The settings were [chosen on these same prices](STUDY.md#how-the-settings-were-chosen). So the strategy also ran once on the years before. The archive has no contract prices from then, so the contract trades at the prices of the coin. All 17 guarded loans stayed open. But when bitcoin fell, the guard left more than no guard in only 5 of 7 loans. [The whole result](STUDY.md#the-result).
 
-**This entry is meant for bitcoin.** Of 687 loans on [ten coins](STUDY.md#where-it-fails), 386 were liquidated without the guard and 81 with it, and 75 ended below zero with it instead of 35: the coin no longer covered the loan. 71 of the 81 went in one hour on 10 October 2025, when six coins fell by 53% to 68% between two checks.
+**This entry is meant for bitcoin.** Of 687 loans on [ten coins](STUDY.md#where-it-fails), 386 were liquidated without the guard and 81 with it, and 75 ended below zero with it instead of 35: the coin no longer covered the loan. 71 of the 81 went in one hour on 10 October 2025, when six coins fell by 53% to 68% between two checks. A guard that sells coin does better there: 19 were liquidated with it, and 9 ended below zero. In bitcoin neither lost a loan, and the worst one left 0.24 with the short, against 0.11.
 
 ## Run it
 

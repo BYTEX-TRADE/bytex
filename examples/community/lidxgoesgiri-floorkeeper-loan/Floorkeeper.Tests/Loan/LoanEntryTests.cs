@@ -85,7 +85,10 @@ public sealed class LoanEntryTests
         Assert.All(others, loan => Assert.True(Money(loan.NoLoan) > Money(loan.With), loan.With[1]));
         Assert.All(test, loan => Assert.True(Money(loan.NoLoan) > Money(loan.With), loan.With[1]));
         Assert.All(loans, loan => Assert.True(Drawdown(loan.NoLoan) < Drawdown(loan.With), loan.With[1]));
-        AssertPageSays("README.md", $"That left more than the guarded loan in all {others.Length} of these loans, and in the test in all {test.Length}.");
+        AssertPageSays(
+            "README.md",
+            $"With such a rise the guarded loan left more than selling half of the coin did in {rose.Count(loan => Money(loan.With) > Money(loan.NoLoan))} of {rose.Length} loans from 2020 to 2025, but in none of the {test.Count(IsUpByHalf)} in the test. "
+            + $"Without such a rise selling half left more every time: in all {others.Length} loans, and in all {test.Count(loan => !IsUpByHalf(loan))} of the test.");
         AssertPageSays(
             "STUDY.md",
             $"When bitcoin rose by half or more, the guarded loan left more than that in {rose.Count(loan => Money(loan.With) > Money(loan.NoLoan))} of {rose.Length} loans, "
@@ -149,7 +152,7 @@ public sealed class LoanEntryTests
         Assert.Equal(["ETH 2018-06", "BNB 2018-08", "LTC 2018-06"], lost.Select(row => $"{row[0]} {row[1]}"));
         Assert.All(lost, row => Assert.Empty(row[4]));
         AssertPageSays("STUDY.md", $"None of the three ended below zero: they left {Text(Growth(lost[0]))}, {Text(Growth(lost[1]))} and {Text(Growth(lost[2]))}.");
-        AssertPageSays("STUDY.md", $"**Selling half of the coin instead of borrowing left more** than the guarded loan in all {bitcoin.Length} Bitcoin loans, and in {with.Count(loan => Money(noLoan[loan.Key]) > Money(loan.Value))} of all {with.Count}.");
+        AssertPageSays("STUDY.md", $"**Selling half of the coin instead of borrowing left more** than the guarded loan in all {bitcoin.Length} Bitcoin loans, the {rose.Length} in which bitcoin rose by half or more among them, and in {with.Count(loan => Money(noLoan[loan.Key]) > Money(loan.Value))} of all {with.Count}.");
         AssertPageSays("STUDY.md", $"{with.Values.Count(row => row[Array.IndexOf(_header, "open_at_end")] == "yes")} guarded loans were too large to be sold");
     }
 
@@ -185,6 +188,12 @@ public sealed class LoanEntryTests
         AssertPageSays("README.md", $"Falls ended {fell} of the {with[2]} guarded loans, spikes {sold.Length - fell}");
         string[] sells = Rows("sell-coin-summary", "all coins,guard,").Single();
         AssertPageSays("STUDY.md", $"**A guard that sells coin does better there:** {sells[3]} of the {sells[2]} were liquidated with it, and {sells[4]} ended below zero.");
+        Loan[] bitcoin = BitcoinLoans();
+        Assert.DoesNotContain(bitcoin, loan => IsSold(loan.With) || IsSold(loan.SellsCoin));
+        AssertPageSays(
+            "README.md",
+            $"A guard that sells coin does better there: {sells[3]} were liquidated with it, and {sells[4]} ended below zero. "
+            + $"In bitcoin neither lost a loan, and the worst one left {Text(bitcoin.Min(loan => Growth(loan.With)))} with the short, against {Text(bitcoin.Min(loan => Growth(loan.SellsCoin)))}.");
     }
 
     /// <summary>The test on the years before 2020, by the sheet that was published before the prices were downloaded.</summary>

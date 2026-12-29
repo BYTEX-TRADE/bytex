@@ -16,8 +16,8 @@ namespace Floorkeeper.Tool.Runs;
 internal static class RunTable
 {
     /// <summary>
-    /// The names of the columns. The Engine counts what a cash account is charged as a loss. Its charges are payments, such as wages, so
-    /// there is one more column for the drawdown without them.
+    /// The names of the columns. The Engine counts every charge as a loss. In a cash account the charges are payments, so there is one
+    /// more column for the drawdown without them.
     /// </summary>
     public static string Header(bool isCash) =>
         "coin,opened,setting,liquidated_at,below_zero_at,ending_balance,orders,short_cuts,coin_sales,refused,funding,charges,max_drawdown_percent,"

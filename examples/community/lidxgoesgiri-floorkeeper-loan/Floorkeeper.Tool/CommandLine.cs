@@ -26,7 +26,7 @@ internal sealed class CommandLine
 
     public TextWriter Errors { get; init; } = Console.Error;
 
-    /// <summary>Where downloaded files are kept, for all entries together.</summary>
+    /// <summary>Where downloaded files are kept, so that no file is fetched twice.</summary>
     public string RawFolder { get; init; } = "./data/floorkeeper/raw";
 
     /// <summary>The wait before the first retry of a download.</summary>

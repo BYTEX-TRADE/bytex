@@ -14,13 +14,13 @@ public sealed class TableCommandTests : IAsyncLifetime
     private readonly SyntheticMarket _market = new()
     {
         ArchiveName = "table-BTCUSDT",
-        // The one of 1 November belongs to no loan: the first has ended by then and the second has not begun.
+        // The one of 1 November belongs to no run: the first has ended by then and the second has not begun.
         Funding = [("2025-10-10T08:00:00Z", 0.001m), ("2025-11-01T00:00:00Z", 0.5m), ("2025-11-05T08:00:00Z", -0.002m)],
     };
 
-    private string Out => $"{_market.Root}/tables/loans.csv";
+    private string Out => $"{_market.Root}/tables/runs.csv";
 
-    private string Summary => $"{_market.Root}/tables/loans-summary.csv";
+    private string Summary => $"{_market.Root}/tables/runs-summary.csv";
 
     public async Task InitializeAsync()
     {

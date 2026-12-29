@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Floorkeeper.Strategies.Floor;
 
-/// <summary>What every strategy here does the same way: sending an order, and keeping its memory over a restart.</summary>
+/// <summary>The part of a guard that does not depend on what it guards: sending an order, and keeping its memory over a restart.</summary>
 public abstract class FloorStrategy<TConfig> : Strategy<TConfig>
     where TConfig : StrategyConfig
 {
