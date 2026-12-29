@@ -1192,7 +1192,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         Client.RaiseAccountState(BuildBalances(), _config.AccountType == AccountType.Margin ? BuildMargins() : [], reported: true, ts);
         Client.RaiseFilled(order, tradeId, lastQty, lastPx, commission, liquiditySide, ts, fillReferencePrice);
 
-        if (remaining <= 0m)
+        // Activate entry children after their parent fill has been applied by the coordinator.
+        if (remaining <= 0m && order.Contingency == ContingencyType.Oto)
         {
             HandleContingencyOnFill(order, ts);
         }
