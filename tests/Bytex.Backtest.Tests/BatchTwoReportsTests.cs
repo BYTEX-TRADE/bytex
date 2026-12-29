@@ -134,6 +134,9 @@ public sealed class BatchTwoReportsTests
     [Fact]
     public void Issue4131_EquityStatisticsIncludeFlatInterveningUtcDays()
     {
+        using var sim = StatisticsScenario.Run(dayA: 0, dayB: 2, dayC: 3, dayD: 4);
+        var stats = Assert.Single(sim.Engine.GetResult().Currencies, c => c.Currency == Currencies.USDT);
+        StatisticsScenario.AssertDailyRatios(stats, [9d / 1_000_000, 0, -8d / 1_000_009, 2d / 1_000_001, 1d / 1_000_003]);
         var first = UnixNanos.FromSeconds(1_700_000_000);
         EquityPoint[] samples = [new(first, 120), new(first + TimeSpan.FromDays(2), 132)];
         var method = typeof(BacktestResult).GetMethod("DailyReturns", BindingFlags.Static | BindingFlags.NonPublic)!;

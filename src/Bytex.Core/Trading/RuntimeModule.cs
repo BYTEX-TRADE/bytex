@@ -419,7 +419,7 @@ public abstract class RuntimeModule : Component
         {
             window = _indicatorWindows[bar.CandleSeries] = new IndicatorWindow(bar.EventTime);
         }
-        else if (bar.EventTime < window.Time || bar.CandleSeries.Spec.IsTimeAggregated)
+        else if (bar.EventTime < window.Time)
         {
             return;
         }

@@ -2,12 +2,15 @@ using Bytex.Core.Adapters;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Tests.Support;
+using Bytex.Core.Timing;
 using Bytex.Core.Trading;
+using Bytex.Core.TradingRuntime;
 
 namespace Bytex.Core.Tests.Engines;
 
@@ -109,20 +112,42 @@ public sealed class BatchTwoLifecycleTests
         Assert.Equal(retry.Orders.Skip(1), released);
     }
 
+    private sealed class OwnedClock : IClock, IDisposable
+    {
+        private readonly TestClock _clock = new(TestOrders.T0);
+        public int DisposeCount { get; private set; }
+        public UnixNanos Timestamp => _clock.Timestamp;
+        public DateTimeOffset UtcNow => _clock.UtcNow;
+        public IReadOnlyList<string> TimerNames => _clock.TimerNames;
+        public int TimerCount => _clock.TimerCount;
+        public void RegisterDefaultHandler(Action<TimeEvent> handler) => _clock.RegisterDefaultHandler(handler);
+        public void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null, bool allowPast = true) =>
+            _clock.SetTimeAlert(name, alertTime, callback, allowPast);
+        public void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null,
+            Action<TimeEvent>? callback = null, bool fireImmediately = false) => _clock.SetTimer(name, interval, start, stop, callback, fireImmediately);
+        public UnixNanos? NextTime(string name) => _clock.NextTime(name);
+        public void CancelTimer(string name) => _clock.CancelTimer(name);
+        public void CancelTimers() => _clock.CancelTimers();
+        public void Dispose() => DisposeCount++;
+    }
+
     [Fact]
     public void Issue4762_DisposalReleasesOtherEnginesAfterAModuleHookThrows()
     {
-        var h = new TradingRuntimeHarness();
+        var clock = new OwnedClock();
+        var runtime = new Bytex.Core.TradingRuntime.TradingRuntime(new TradingRuntimeConfig { ModuleHostId = TestIds.ModuleHost }, clock);
         var module = new ProbeRuntimeModule { ThrowIn = "OnDispose" };
-        h.TradingRuntime.ModuleHost.AddRuntimeModule(module);
-        h.TradingRuntime.Start();
-        var failure = Record.Exception(h.TradingRuntime.Dispose);
+        runtime.ModuleHost.AddRuntimeModule(module);
+        runtime.Start();
+        var failure = Record.Exception(runtime.Dispose);
         Assert.NotNull(failure);
         Assert.Contains("OnDispose", failure.ToString());
-        Assert.True(h.TradingRuntime.OrderCoordinator.IsDisposed);
-        Assert.True(h.TradingRuntime.MarketDataService.IsDisposed);
-        Assert.True(h.TradingRuntime.Portfolio.IsDisposed);
-        h.TradingRuntime.Dispose();
+        Assert.Equal(1, clock.DisposeCount);
+        Assert.True(runtime.OrderCoordinator.IsDisposed);
+        Assert.True(runtime.MarketDataService.IsDisposed);
+        Assert.True(runtime.Portfolio.IsDisposed);
+        runtime.Dispose();
+        Assert.Equal(1, clock.DisposeCount);
     }
 
     [Fact]
