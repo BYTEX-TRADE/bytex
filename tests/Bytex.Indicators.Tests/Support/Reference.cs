@@ -95,6 +95,50 @@ internal static class Reference
     }
 
     /// <summary>
+    /// Kaufman's Adaptive Moving Average: seeded on input <paramref name="period"/> with the arithmetic mean of the
+    /// first <paramref name="period"/> prices, then updated from index <paramref name="period"/> (input period + 1)
+    /// onward using ER = |p[i] - p[i - period]| / sum_{k=0..period-1} |p[i - k] - p[i - k - 1]| (0 when path length is 0)
+    /// and SC = (ER * (fastSC - slowSC) + slowSC)^2.
+    /// </summary>
+    public static (decimal?[] Value, decimal?[] EfficiencyRatio) Kama(IReadOnlyList<decimal> x, int period, int fastPeriod, int slowPeriod)
+    {
+        decimal?[] values = new decimal?[x.Count];
+        decimal?[] efficiency = new decimal?[x.Count];
+        if (x.Count <= period)
+        {
+            return (values, efficiency);
+        }
+
+        decimal fastAlpha = 2m / (fastPeriod + 1m);
+        decimal slowAlpha = 2m / (slowPeriod + 1m);
+        decimal seedSum = 0m;
+        for (int i = 0; i < period; i++)
+        {
+            seedSum += x[i];
+        }
+
+        decimal prev = seedSum / period;
+        for (int i = period; i < x.Count; i++)
+        {
+            decimal change = Math.Abs(x[i] - x[i - period]);
+            decimal path = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                path += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal er = path == 0m ? 0m : change / path;
+            decimal sc = er * (fastAlpha - slowAlpha) + slowAlpha;
+            sc *= sc;
+            prev += sc * (x[i] - prev);
+            values[i] = prev;
+            efficiency[i] = er;
+        }
+
+        return (values, efficiency);
+    }
+
+    /// <summary>
     /// Wilder RSI: the first average gain/loss is the simple mean of the first N changes, later ones are
     /// smoothed as (previous * (N - 1) + current) / N. No losses at all gives 100.
     /// </summary>
