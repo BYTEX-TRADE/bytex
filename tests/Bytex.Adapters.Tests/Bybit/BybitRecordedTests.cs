@@ -18,7 +18,7 @@ using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Bybit;
 
-public sealed class BybitRecordedTests
+public sealed partial class BybitRecordedTests
 {
     private static readonly StrategyId _strategy = new("Probe-001");
     private static readonly UnixNanos _now = TestTradingRuntime.Now;
