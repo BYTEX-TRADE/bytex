@@ -62,6 +62,7 @@ public static class CsvLoader
     {
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
+        Validate(columns);
         List<Bar> bars = new();
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
@@ -88,6 +89,7 @@ public static class CsvLoader
     {
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
+        Validate(columns);
         List<QuoteTick> ticks = new();
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
@@ -106,6 +108,7 @@ public static class CsvLoader
     {
         ArgumentNullException.ThrowIfNull(instrument);
         columns ??= new CsvColumns();
+        Validate(columns);
         List<TradeTick> ticks = new();
         HashSet<string> supplied = new(StringComparer.Ordinal);
         List<int> missing = new();
@@ -144,6 +147,15 @@ public static class CsvLoader
         }
 
         return ticks.OrderBy(t => t.CreatedTime).ToList();
+    }
+
+    private static void Validate(CsvColumns columns)
+    {
+        if (columns.Separator is '"' or '\r' or '\n')
+        {
+            throw new ArgumentException("CSV quoting and record delimiters cannot separate fields.", nameof(columns));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(columns.TimestampFormat, nameof(columns.TimestampFormat));
     }
 
     private static IEnumerable<Dictionary<string, string>> ReadRows(string path, char separator, bool hasHeader = true)
@@ -311,6 +323,8 @@ public static class CsvLoader
 
     public static UnixNanos ParseTimestamp(string text, string format)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(format);
         switch (format)
         {
             case "iso":
@@ -319,7 +333,15 @@ public static class CsvLoader
                     throw new FormatException("A numeric epoch requires an explicit Unix timestamp unit.");
                 }
 
-                // Preserve sub-tick digits for either ISO fractional separator.
+                int comma = text.IndexOf(',');
+                if (comma < 0) { return UnixNanos.Parse(text); }
+                if (comma < 8 || text[comma - 3] != ':' || text[comma - 6] != ':'
+                    || !char.IsAsciiDigit(text[comma - 2]) || !char.IsAsciiDigit(text[comma - 1])
+                    || comma + 1 == text.Length || !char.IsAsciiDigit(text[comma + 1])
+                    || text.LastIndexOf(',') != comma)
+                {
+                    throw new FormatException("An ISO comma must introduce fractional seconds.");
+                }
                 return UnixNanos.Parse(text.Replace(',', '.'));
             case "unix_s":
                 return UnixNanos.FromSeconds(long.Parse(text, CultureInfo.InvariantCulture));

@@ -84,6 +84,9 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         ArgumentException.ThrowIfNullOrWhiteSpace(config.Bucket);
+        ArgumentOutOfRangeException.ThrowIfNegative(config.SpoolThresholdBytes, nameof(config.SpoolThresholdBytes));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.MaxObjectBytes, nameof(config.MaxObjectBytes));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.PageSize, nameof(config.PageSize));
         ValidatePath(config.Bucket);
         ValidatePath(config.Prefix);
         // Resolved when the first request is signed rather than here, so that naming a location is not the same as
@@ -193,6 +196,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     {
         ArgumentNullException.ThrowIfNull(write);
         ValidatePath(key);
+        ct.ThrowIfCancellationRequested();
         await using Stream buffer = TemporaryFile();
         await write(buffer).ConfigureAwait(false);
         await buffer.FlushAsync(ct).ConfigureAwait(false);

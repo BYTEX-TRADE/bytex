@@ -240,8 +240,16 @@ public static class ArchiveSnapshot
         bool pinned = store is LocalObjectStore && store.Exists(ReceiptKey);
         if (!pinned) { return store; }
         string raw = store.ReadText(ReceiptKey);
-        Receipt receipt = JsonSerializer.Deserialize<Receipt>(raw)
-            ?? throw new InvalidDataException("Snapshot receipt is empty.");
+        Receipt receipt;
+        try
+        {
+            receipt = JsonSerializer.Deserialize<Receipt>(raw, ArchiveJournal.Json)
+                ?? throw new InvalidDataException("Snapshot receipt is empty.");
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Invalid snapshot receipt format.", error);
+        }
         if (receipt.Format != 1 || receipt.Files is not { Length: > 0 })
         {
             throw new InvalidDataException("Snapshot receipt has no valid inventory.");

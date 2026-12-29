@@ -21,8 +21,16 @@ public static class LegacyArchiveMigration
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
-        string from = source.Location.Replace('\\', '/').TrimEnd('/');
-        string to = destination.Location.Replace('\\', '/').TrimEnd('/');
+        // URI schemes are case-insensitive. Keep the case of remote object keys.
+        static string CanonicalLocation(string location)
+        {
+            string path = location.Replace('\\', '/').TrimEnd('/');
+            int separator = path.IndexOf("://", StringComparison.Ordinal);
+            return separator < 0 ? path : path[..separator].ToLowerInvariant() + path[separator..];
+        }
+
+        string from = CanonicalLocation(source.Location);
+        string to = CanonicalLocation(destination.Location);
         StringComparison comparison = from.Contains("://", StringComparison.Ordinal) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (from.Equals(to, comparison) || from.StartsWith(to + "/", comparison) || to.StartsWith(from + "/", comparison))
         {

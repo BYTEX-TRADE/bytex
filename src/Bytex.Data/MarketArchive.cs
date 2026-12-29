@@ -455,6 +455,11 @@ public sealed class MarketArchive
     private async Task<IReadOnlyList<TData>> ReadAsync<TRow, TData>(string kind, string key, UnixNanos? start, UnixNanos? end, Func<TRow, TData> map, Func<TData, UnixNanos> ts, CancellationToken ct, bool useCreationIndex = true) where TRow : class, new()
     {
         List<TData> result = new();
+        if (start is { } lower && end is { } upper && lower.Value > upper.Value)
+        {
+            ct.ThrowIfCancellationRequested();
+            return result;
+        }
         foreach (ArchiveSegment segment in Published(kind, key))
         {
             if (useCreationIndex && !Overlaps(segment, start, end))
