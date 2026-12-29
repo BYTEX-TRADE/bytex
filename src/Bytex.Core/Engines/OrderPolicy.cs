@@ -277,6 +277,7 @@ public sealed class OrderPolicy : Component
     private RiskLimits _limits;
     private readonly Queue<UnixNanos> _submitTimes = new();
     private readonly HashSet<ClientOrderId> _dispatchedOrders = new();
+    private readonly HashSet<ClientOrderId> _releasedOrders = new();
     private readonly Queue<UnixNanos> _modifyTimes = new();
 
     /// <summary>What each venue's realised PnL and equity were when the current loss period opened.</summary>
@@ -392,6 +393,7 @@ public sealed class OrderPolicy : Component
     {
         _submitTimes.Clear();
         _dispatchedOrders.Clear();
+        _releasedOrders.Clear();
         _modifyTimes.Clear();
         CommandCount = 0;
         DeniedCount = 0;
@@ -419,6 +421,9 @@ public sealed class OrderPolicy : Component
         CommandCount++;
         switch (message)
         {
+            case ReleaseHeldOrder release:
+                HandleSubmitOrder(release.Command, release: true);
+                break;
             case SubmitOrder submit:
                 HandleSubmitOrder(submit);
                 break;
@@ -437,10 +442,15 @@ public sealed class OrderPolicy : Component
         }
     }
 
-    private void HandleSubmitOrder(SubmitOrder command, bool emergencyClose = false)
+    private void HandleSubmitOrder(SubmitOrder command, bool emergencyClose = false, bool release = false)
     {
         Order order = command.Order;
-        if (!IsNewOrder(order) || order.ModuleHostId != command.ModuleHostId || order.StrategyId != command.StrategyId)
+        bool valid = release
+            ? ReferenceEquals(_cache.Order(order.ClientOrderId), order) &&
+                (order.Status == OrderStatus.Released || (order.Status == OrderStatus.Initialized && order.ParentOrderId is not null)) &&
+                _releasedOrders.Add(order.ClientOrderId)
+            : IsNewOrder(order);
+        if (!valid || order.ModuleHostId != command.ModuleHostId || order.StrategyId != command.StrategyId)
         {
             RejectDuplicateOrInvalid(order);
             return;
@@ -632,7 +642,7 @@ public sealed class OrderPolicy : Component
             return;
         }
 
-        bool amendedInQuote = order.IsQuoteQuantity && order.FilledQuantity.IsZero;
+        bool amendedInQuote = !order.QuantityInBase;
         if (!amendedInQuote && command.Quantity is { } amendedSize && amendedSize.Value < order.FilledQuantity.Value)
         {
             RejectModify(order, "Amended quantity is less than the quantity already filled");
@@ -1059,7 +1069,7 @@ public sealed class OrderPolicy : Component
         {
             if (order.MarketKey.Venue != venue || order.IsReduceOnly || WouldReduce(order) ||
                 _cache.Instrument(order.MarketKey) is not { } instrument) { continue; }
-            Money? value = Cost(instrument, order.LeavesQuantity, ReferencePrice(order), order.IsQuoteQuantity && order.FilledQuantity.IsZero);
+            Money? value = Cost(instrument, order.LeavesQuantity, ReferencePrice(order), !order.QuantityInBase);
             if (value is { } reserved && reserved.Currency == currency) { exposure += reserved.Amount; }
         }
         return exposure;

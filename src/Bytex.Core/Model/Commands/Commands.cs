@@ -23,6 +23,10 @@ public sealed record SubmitOrder(
     ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime)
     : TradingCommand(ModuleHostId, StrategyId, Order.MarketKey, ClientId, CommandId, CreatedTime);
 
+// Coordinator-only transition for a previously admitted local hold. An ordinary submission
+// with the same id must still fail duplicate-order validation.
+internal sealed record ReleaseHeldOrder(SubmitOrder Command);
+
 public sealed record SubmitOrderList(
     ModuleHostId ModuleHostId, StrategyId StrategyId, OrderList OrderList, PositionId? PositionId, OrderScheduleId? OrderScheduleId,
     ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime)

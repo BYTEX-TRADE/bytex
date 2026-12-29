@@ -908,7 +908,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     {
         if (_bus.IsRegistered(Endpoints.OrderPolicyExecute))
         {
-            _bus.Send(Endpoints.OrderPolicyExecute, submit);
+            _bus.Send(Endpoints.OrderPolicyExecute, new ReleaseHeldOrder(submit));
         }
         else
         {
@@ -1154,6 +1154,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Log.LogError("Cannot process fill for {MarketKey}: instrument not in cache", fill.MarketKey);
             return;
+        }
+
+        if (!order.QuantityInBase)
+        {
+            fill = fill with { QuotePerUnit = instrument.Multiplier.Value * (instrument.IsInverse ? 1m : fill.LastPx.Value) };
         }
 
         OmsType oms = ResolveOms(order.StrategyId, Owner(order) ?? AccountClient(fill.AccountId.Value, fill.MarketKey.Venue)?.ClientId, fill.MarketKey.Venue);

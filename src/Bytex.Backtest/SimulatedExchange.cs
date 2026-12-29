@@ -385,7 +385,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         _orders[order.ClientOrderId] = order;
-        Reserve(order, order.LeavesQuantity, converted: !order.FilledQuantity.IsZero);
+        Reserve(order, order.LeavesQuantity, converted: order.QuantityInBase);
         if (linkedOrderIds is { Count: > 0 })
         {
             _restoredLinks[order.ClientOrderId] = linkedOrderIds;
@@ -1131,7 +1131,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     public void OnTriggered(Order order, UnixNanos ts) => Client.RaiseTriggered(order, ts);
 
     public void OnUpdated(Order order, Quantity quantity, Price? price, Price? triggerPrice, UnixNanos ts) =>
-        UpdateReservation(order, quantity, price, triggerPrice, ts, converted: !order.FilledQuantity.IsZero);
+        UpdateReservation(order, quantity, price, triggerPrice, ts, converted: order.QuantityInBase);
 
     void IMatchingEngineHost.OnQuoteConverted(Order order, Quantity quantity, UnixNanos ts) =>
         UpdateReservation(order, quantity, order.Price, order.TriggerPrice, ts, converted: true);
@@ -1463,7 +1463,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero);
+        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: order.QuantityInBase);
         if (required is null)
         {
             return null;

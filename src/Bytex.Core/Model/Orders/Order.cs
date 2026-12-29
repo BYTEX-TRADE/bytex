@@ -140,6 +140,12 @@ public abstract class Order
 
     private decimal Consumed => QuantityInBase ? FilledQuantity.Value : _quoteSpent;
 
+    private Quantity Remaining()
+    {
+        decimal amount = Math.Max(0m, Quantity.Value - Consumed);
+        return new Quantity(amount, Math.Max(Quantity.Precision, QuantityInBase ? FilledQuantity.Precision : Primitives.Price.InferPrecision(amount)));
+    }
+
     public TriggerType EmulationTrigger { get; }
 
     public MarketKey? TriggerMarketKey { get; }
@@ -351,7 +357,7 @@ public abstract class Order
         if (eventType == typeof(OrderFilled))
         {
             OrderFilled fill = (OrderFilled)e;
-            decimal increment = QuantityInBase ? fill.LastQty.Value : fill.LastQty.Value * fill.LastPx.Value;
+            decimal increment = QuantityInBase ? fill.LastQty.Value : fill.LastQty.Value * (fill.QuotePerUnit ?? fill.LastPx.Value);
             bool complete = Consumed + increment >= Quantity.Value;
             eventType = complete ? typeof(FilledMarker) : typeof(PartialFillMarker);
         }
@@ -390,7 +396,7 @@ public abstract class Order
         {
             QuantityInBase |= updated.QuantityInBase;
             Quantity = updated.Quantity;
-            LeavesQuantity = new Quantity(Quantity.Value - Consumed, Math.Max(Quantity.Precision, FilledQuantity.Precision));
+            LeavesQuantity = Remaining();
             if (LeavesQuantity.IsZero)
             {
                 Status = OrderStatus.Filled;
@@ -424,10 +430,10 @@ public abstract class Order
         FilledQuantity = new Quantity(newFilled, precision);
         if (!QuantityInBase)
         {
-            _quoteSpent += fill.LastQty.Value * fill.LastPx.Value;
+            _quoteSpent += fill.LastQty.Value * (fill.QuotePerUnit ?? fill.LastPx.Value);
         }
 
-        LeavesQuantity = new Quantity(Math.Max(0m, Quantity.Value - Consumed), Math.Max(Quantity.Precision, precision));
+        LeavesQuantity = Remaining();
 
         if (_commissions.TryGetValue(fill.Commission.Currency, out Money existing))
         {

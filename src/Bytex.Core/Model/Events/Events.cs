@@ -145,6 +145,7 @@ public sealed record OrderUpdated(
     : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation)
 {
     /// <summary>The venue converted a quote budget into a total number of base units.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool QuantityInBase { get; init; }
 }
 
@@ -159,6 +160,10 @@ public sealed record OrderFilled(
     /// <summary>The candle close used to estimate this simulated market fill, when applicable.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public decimal? FillReferencePrice { get; init; }
+
+    /// <summary>Quote value of a contract for a quote-budget fill, including its multiplier.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? QuotePerUnit { get; init; }
 
     public bool IsBuy => OrderSide == OrderSide.Buy;
 
