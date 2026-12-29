@@ -101,10 +101,15 @@ public sealed class PluginRegistry : IPluginRegistry
     private readonly List<IIndicatorFactory> _indicatorFactories = new();
     private readonly List<IPlugin> _plugins = new();
 
-    public PluginRegistry()
+    public PluginRegistry() : this(includeDefaults: true) { }
+
+    private PluginRegistry(bool includeDefaults)
     {
-        AddStrategyProvider(new ImportableStrategyProvider());
-        AddRuntimeModuleProvider(new ImportableRuntimeModuleProvider());
+        if (includeDefaults)
+        {
+            AddStrategyProvider(new ImportableStrategyProvider());
+            AddRuntimeModuleProvider(new ImportableRuntimeModuleProvider());
+        }
     }
 
     public IReadOnlyList<IPlugin> Plugins => _plugins;
@@ -124,13 +129,28 @@ public sealed class PluginRegistry : IPluginRegistry
     public void AddPlugin(IPlugin plugin)
     {
         ArgumentNullException.ThrowIfNull(plugin);
-        if (_plugins.Any(p => p.Id == plugin.Id))
+        lock (_plugins)
         {
-            throw new InvalidOperationException($"Plugin {plugin.Id} is already registered.");
+            if (_plugins.Any(p => p.Id == plugin.Id))
+            {
+                throw new InvalidOperationException($"Plugin {plugin.Id} is already registered.");
+            }
+
+            var additions = new PluginRegistry(includeDefaults: false);
+            plugin.Register(additions);
+            Merge(_strategyProviders, additions._strategyProviders);
+            Merge(_runtimeModuleProviders, additions._runtimeModuleProviders);
+            Merge(_orderScheduleProviders, additions._orderScheduleProviders);
+            Merge(_dataClientFactories, additions._dataClientFactories);
+            Merge(_executionClientFactories, additions._executionClientFactories);
+            _indicatorFactories.AddRange(additions._indicatorFactories);
+            _plugins.Add(plugin);
         }
 
-        plugin.Register(this);
-        _plugins.Add(plugin);
+        static void Merge<T>(Dictionary<string, T> target, Dictionary<string, T> entries)
+        {
+            foreach (var (key, value) in entries) { target[key] = value; }
+        }
     }
 
     public void AddStrategyProvider(IStrategyProvider provider)
@@ -249,9 +269,9 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
             return ValidationResult.Invalid($"Type '{definition.Name}' could not be resolved.");
         }
 
-        if (!typeof(Strategy).IsAssignableFrom(type))
+        if (!typeof(Strategy).IsAssignableFrom(type) || type.IsAbstract || type.ContainsGenericParameters)
         {
-            return ValidationResult.Invalid($"Type '{definition.Name}' is not a Strategy.");
+            return ValidationResult.Invalid($"Type '{definition.Name}' is not a concrete Strategy.");
         }
 
         return ValidationResult.Valid;
@@ -260,6 +280,10 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
     public Strategy Create(StrategyDefinition definition)
     {
         Type type = ResolveType(definition.Name) ?? throw new InvalidOperationException($"Type '{definition.Name}' could not be resolved.");
+        if (!typeof(Strategy).IsAssignableFrom(type) || type.IsAbstract || type.ContainsGenericParameters)
+        {
+            throw new InvalidOperationException($"Type '{definition.Name}' is not a concrete Strategy.");
+        }
         return (Strategy)TypeActivator.Create(type, definition.Payload, definition.Config);
     }
 
@@ -279,7 +303,7 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
                 return type;
             }
 
-            type = assembly.GetTypes().FirstOrDefault(t => t.FullName == name || t.Name == name);
+            type = PluginLoader.LoadableTypes(assembly).FirstOrDefault(t => t.FullName == name || t.Name == name);
             if (type is not null)
             {
                 return type;
@@ -356,6 +380,17 @@ internal static class TypeActivator
                 }
             }
 
+            if (baseConfig is not null)
+            {
+                var defaults = Untouched(baseConfig.GetType());
+                foreach (var property in baseConfig.GetType().GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0))
+                {
+                    if (!IsDefault(property.GetValue(baseConfig), defaults is null ? null : property.GetValue(defaults)))
+                    {
+                        throw new JsonException($"Configuration member '{property.Name}' is unsupported by {type.Name}.");
+                    }
+                }
+            }
             return defaultCtor.Invoke([]);
         }
 
@@ -462,13 +497,26 @@ public static class PluginLoader
         return FindPlugins(assembly);
     }
 
+    internal static IEnumerable<Type> LoadableTypes(Assembly assembly)
+    {
+        try { return assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException error)
+        {
+            foreach (Exception? failure in error.LoaderExceptions)
+            {
+                if (failure is not null) { System.Diagnostics.Trace.TraceWarning("Type unavailable in {0}: {1}", assembly.FullName, failure.Message); }
+            }
+            return error.Types.OfType<Type>();
+        }
+    }
+
     public static IReadOnlyList<IPlugin> FindPlugins(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         List<IPlugin> plugins = new();
-        foreach (Type type in assembly.GetTypes())
+        foreach (Type type in LoadableTypes(assembly))
         {
-            if (typeof(IPlugin).IsAssignableFrom(type) && !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) is not null)
+            if (typeof(IPlugin).IsAssignableFrom(type) && !type.IsAbstract && !type.ContainsGenericParameters && type.GetConstructor(Type.EmptyTypes) is not null)
             {
                 plugins.Add((IPlugin)Activator.CreateInstance(type)!);
             }
