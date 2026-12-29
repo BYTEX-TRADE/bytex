@@ -935,7 +935,7 @@ public static class ReportWriter
             // so anywhere a program could read: the numbers were simply those of however much of the run happened
             // before it stopped trading. Found by the test that every field of a result reaches the file.
             result.FaultedStrategies,
-            result.FaultedModules,
+            FaultedModules = result.FaultedModules.Count == 0 ? null : result.FaultedModules,
             Currencies = result.Currencies.Select(c => new
             {
                 Currency = c.Currency.Code,

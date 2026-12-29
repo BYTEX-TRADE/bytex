@@ -111,6 +111,8 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private OrderBook? _book;
     private bool _bookFromQuote;
+    private decimal? _sweptAskBelow;
+    private decimal? _sweptBidAbove;
 
     /// <summary>What orders have already taken from each price of the current book state.</summary>
     private readonly Dictionary<decimal, decimal> _takenAtLevel = new();
@@ -184,6 +186,7 @@ internal sealed class OrderMatchingEngine
     internal void ForgetMarket()
     {
         LatestPrice = _bid = _ask = _last = _print = _mark = _index = _quotedBid = _quotedAsk = null;
+        _sweptAskBelow = _sweptBidAbove = null;
         _bidSize = _askSize = _printSize = _barBudget = null;
         _quoted = _fromBar = _continuousMove = _bookFromQuote = false;
         _barInterior = null;
@@ -213,6 +216,7 @@ internal sealed class OrderMatchingEngine
     public void ProcessQuote(QuoteTick quote)
     {
         _now = quote.EventTime;
+        _sweptAskBelow = _sweptBidAbove = null;
         LatestPrice = _bid = _quotedBid = quote.Bid.Value;
         _ask = _quotedAsk = quote.Ask.Value;
         _bidSize = quote.BidSize.Value;
@@ -245,6 +249,14 @@ internal sealed class OrderMatchingEngine
     {
         _now = trade.EventTime;
         LatestPrice = _last = trade.Price.Value;
+        if (_quotedAsk is { } ask && trade.Price.Value > ask)
+        {
+            _sweptAskBelow = Math.Max(_sweptAskBelow ?? ask, trade.Price.Value);
+        }
+        if (_quotedBid is { } bid && trade.Price.Value < bid)
+        {
+            _sweptBidAbove = Math.Min(_sweptBidAbove ?? bid, trade.Price.Value);
+        }
         _printSize = trade.Size.Value;
         _takenPrint = 0m;
         _barBudget = null;
@@ -450,6 +462,7 @@ internal sealed class OrderMatchingEngine
     public void ProcessBook(OrderBook book, UnixNanos ts)
     {
         _now = ts;
+        _sweptAskBelow = _sweptBidAbove = null;
         _bid = _quotedBid = book.BestBidPrice?.Value;
         _ask = _quotedAsk = book.BestAskPrice?.Value;
         LatestPrice = _bid ?? _ask;
@@ -511,7 +524,8 @@ internal sealed class OrderMatchingEngine
 
         foreach (BookLevel level in order.IsBuy ? _book.Asks() : _book.Bids())
         {
-            if (order.IsBuy ? level.Price.Value < _ask : level.Price.Value > _bid)
+            // Only a print through a level proves it was consumed. A synthetic bar path can coexist with live depth.
+            if (order.IsBuy ? level.Price.Value < _sweptAskBelow : level.Price.Value > _sweptBidAbove)
             {
                 continue;
             }

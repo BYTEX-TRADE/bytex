@@ -269,7 +269,11 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
             return ValidationResult.Invalid($"Type '{definition.Name}' could not be resolved.");
         }
 
-        if (!typeof(Strategy).IsAssignableFrom(type) || type.IsAbstract || type.ContainsGenericParameters)
+        if (!typeof(Strategy).IsAssignableFrom(type))
+        {
+            return ValidationResult.Invalid($"Type '{definition.Name}' is not a Strategy.");
+        }
+        if (type.IsAbstract || type.ContainsGenericParameters)
         {
             return ValidationResult.Invalid($"Type '{definition.Name}' is not a concrete Strategy.");
         }
