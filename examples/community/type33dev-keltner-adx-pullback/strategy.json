@@ -20,7 +20,7 @@
   "instruments": [
     {
       "ref": "primary",
-      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
     }
   ],
   "candleSeriesDefinitions": [
@@ -28,7 +28,7 @@
       "ref": "main",
       "instrument": "primary",
       "step": 1,
-      "aggregation": "minute",
+      "aggregation": "hour",
       "priceType": "last",
       "source": "provider"
     }
@@ -238,7 +238,8 @@
           "mode": "riskPercent",
           "value": {
             "$param": "riskPct"
-          }
+          },
+          "maxPercentOfBalance": "25"
         },
         "onlyWhenFlat": true
       }
