@@ -66,10 +66,16 @@ public static class CsvLoader
         foreach (Dictionary<string, string> row in ReadRows(path, columns.Separator, columns.HasHeader))
         {
             UnixNanos ts = ParseTimestamp(Get(row, columns.Timestamp), columns.TimestampFormat);
-            Price open = instrument.MakePrice(Dec(Get(row, columns.Open)));
-            Price high = instrument.MakePrice(Dec(Get(row, columns.High)));
-            Price low = instrument.MakePrice(Dec(Get(row, columns.Low)));
-            Price close = instrument.MakePrice(Dec(Get(row, columns.Close)));
+            decimal o = Dec(Get(row, columns.Open)), h = Dec(Get(row, columns.High));
+            decimal l = Dec(Get(row, columns.Low)), c = Dec(Get(row, columns.Close));
+            if (h < l || o > h || o < l || c > h || c < l)
+            {
+                throw new FormatException($"Bar prices outside low/high bounds at {ts}.");
+            }
+            Price open = instrument.MakePrice(o);
+            Price high = instrument.MakePrice(h);
+            Price low = instrument.MakePrice(l);
+            Price close = instrument.MakePrice(c);
             Quantity volume = new(Dec(GetOptional(row, columns.Volume, Defaults.Volume) ?? "0"), instrument.SizePrecision);
             bars.Add(new Bar(candleSeries, open, high, low, close, volume, ts, ts));
         }

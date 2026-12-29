@@ -235,7 +235,7 @@ public sealed class MarketArchive
             List<ArchiveSegment> segments = [];
             for (int offset = 0; offset < sorted.Count;)
             {
-                int length = SegmentLength(sorted, offset, t => ts(t).Value);
+                int length = SegmentLength(sorted, offset, t => ts(t).Value, _maxRowsPerFile);
 
                 // Manifest ranges let a query skip segments outside its window without opening their bytes.
                 long start = ts(sorted[offset]).Value;
@@ -258,9 +258,9 @@ public sealed class MarketArchive
 
     // Start the next file at the beginning of a tied group. Only a group larger than
     // the file bound must span files, in which case manifest order preserves the tie.
-    private int SegmentLength<T>(List<T> rows, int offset, Func<T, long> time)
+    internal static int SegmentLength<T>(List<T> rows, int offset, Func<T, long> time, int maximum)
     {
-        int length = Math.Min(_maxRowsPerFile, rows.Count - offset);
+        int length = Math.Min(maximum, rows.Count - offset);
         if (offset + length == rows.Count) { return length; }
         long next = time(rows[offset + length]);
         int boundary = length;
@@ -347,10 +347,12 @@ public sealed class MarketArchive
         string highestFile = string.Empty;
         bool any = false;
 
-        // A lower bound can clip several segments to the same starting instant.
-        // Use the journal order to break that tie, never the older file bound.
-        foreach (ArchiveSegment segment in Published(kind, key)
-            .OrderBy(s => Math.Max(start?.Value ?? long.MinValue, s.Start)))
+        // Buffer the boundary timestamp only. A shorter, later publication can
+        // end at the first timestamp of an earlier publication.
+        List<(TData Item, int Publication)> ties = [];
+        foreach (var (segment, publication) in Published(kind, key)
+            .Select((s, index) => (Segment: s, Publication: index))
+            .OrderBy(x => Math.Max(start?.Value ?? long.MinValue, x.Segment.Start)))
         {
             string file = segment.ObjectKey;
             if (!Overlaps(segment, start, end))
@@ -390,11 +392,29 @@ public sealed class MarketArchive
                         + "everything it has read.");
                 }
 
+                if (any && t > highest)
+                {
+                    if (ties.Count == 1) { yield return ties[0].Item; }
+                    else
+                    {
+                        foreach (var entry in ties.OrderBy(x => x.Publication))
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            yield return entry.Item;
+                        }
+                    }
+                    ties.Clear();
+                }
                 highest = t;
                 highestFile = file;
                 any = true;
-                yield return item;
+                ties.Add((item, publication));
             }
+        }
+        foreach (var entry in ties.OrderBy(x => x.Publication))
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return entry.Item;
         }
     }
 
@@ -462,7 +482,8 @@ public sealed class MarketArchive
 
         // A stable order, because records sharing a timestamp have a meaning in their sequence: the two hundred deltas
         // of one book snapshot are that snapshot, and List.Sort handed them back shuffled.
-        return result.OrderBy(ts).ToList();
+        var ordered = result.OrderBy(ts);
+        return (useCreationIndex ? ordered : ordered.ThenBy(item => ((IData)item!).CreatedTime)).ToList();
     }
 
     /// <summary>Active segments in range order, preserving manifest order for equal timestamps.</summary>
@@ -488,8 +509,19 @@ public sealed class MarketArchive
             foreach (string stream in _store.List(kind).Select(o => Segment(o.Key, kind)).OfType<string>().Distinct(StringComparer.Ordinal))
             {
                 string prefix = kind + "/" + stream;
-                HashSet<string> committed = new(_journal.Commits(prefix).SelectMany(c => c.Commit.Segments).Select(s => s.ObjectKey), StringComparer.Ordinal);
-                HashSet<string> active = new(_journal.Active(prefix).Select(s => s.ObjectKey), StringComparer.Ordinal);
+                HashSet<string> committed;
+                HashSet<string> active;
+                try
+                {
+                    committed = new(_journal.Commits(prefix).SelectMany(c => c.Commit.Segments).Select(s => s.ObjectKey), StringComparer.Ordinal);
+                    active = new(_journal.Active(prefix).Select(s => s.ObjectKey), StringComparer.Ordinal);
+                }
+                catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or FormatException or OverflowException)
+                {
+                    // Without a trustworthy manifest none of this stream's files can be classified.
+                    result.Add(new ArchiveRecoveryObject(prefix, "invalid-manifest", 0));
+                    continue;
+                }
                 foreach (StoredObject file in _store.List(prefix).Where(o => o.Key.EndsWith(".parquet", StringComparison.Ordinal)))
                 {
                     if (!active.Contains(file.Key))
@@ -635,6 +667,15 @@ public sealed class MarketArchive
     public IReadOnlyList<CatalogProblem> Check()
     {
         List<CatalogProblem> problems = new();
+        foreach (StoredObject file in _store.List(InstrumentsDir).Where(o => o.Key.EndsWith(".json", StringComparison.Ordinal)))
+        {
+            try { ReadInstrument(file.Key); }
+            catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException
+                or FormatException or ArgumentException or OverflowException or InvalidOperationException)
+            {
+                problems.Add(new CatalogProblem(InstrumentsDir, file.Key, NameOf(file.Key), error.Message));
+            }
+        }
         foreach ((string kind, string label) in _kinds)
         {
             foreach (string encoded in _store.List(kind).Select(o => Segment(o.Key, kind)).OfType<string>().Distinct(StringComparer.Ordinal))
@@ -796,7 +837,7 @@ public sealed class MarketArchive
         List<ArchiveSegment> pending = [];
         for (int offset = 0; offset < all.Count;)
         {
-            int length = SegmentLength(all, offset, ts);
+            int length = SegmentLength(all, offset, ts, _maxRowsPerFile);
             List<TRow> chunk = all.GetRange(offset, length);
             pending.Add(await _journal.StageAsync(prefix, ts(chunk[0]), ts(chunk[^1]), length, pending.Count,
                 stream => ParquetSerializer.SerializeAsync(chunk, stream, cancellationToken: ct), ct).ConfigureAwait(false));
@@ -987,6 +1028,10 @@ public sealed class MarketArchive
 
         public long Sequence { get; set; }
 
+        // Legacy rows without this field use the nonnegative signed range.
+        // Bit 0 carries the order ID's high bit and bit 1 the sequence's.
+        public byte UnsignedHighBits { get; set; }
+
         public byte PricePrecision { get; set; }
 
         public byte SizePrecision { get; set; }
@@ -999,14 +1044,29 @@ public sealed class MarketArchive
             Side = (int)d.Order.Side,
             Price = d.Order.Price.Value,
             Size = d.Order.Size.Value,
-            OrderId = (long)d.Order.OrderId,
+            OrderId = (long)(d.Order.OrderId & long.MaxValue),
             Flags = (byte)d.Flags,
-            Sequence = (long)d.Sequence,
+            Sequence = (long)(d.Sequence & long.MaxValue),
+            UnsignedHighBits = (byte)((d.Order.OrderId >> 63) | ((d.Sequence >> 63) << 1)),
             PricePrecision = d.Order.Price.Precision,
             SizePrecision = d.Order.Size.Precision,
         };
 
-        public OrderBookDelta ToDelta(MarketKey id) => new(id, (BookAction)Action, new BookOrder((OrderSide)Side, new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), (ulong)OrderId), (RecordFlags)Flags, (ulong)Sequence, new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        public OrderBookDelta ToDelta(MarketKey id)
+        {
+            if (!Enum.IsDefined((BookAction)Action)
+                || (!Enum.IsDefined((OrderSide)Side) && !(Action == (int)BookAction.Clear && Side == 0))
+                || OrderId < 0 || Sequence < 0 || UnsignedHighBits > 3)
+            {
+                throw new InvalidDataException($"Invalid book delta action, side, order ID or sequence for {id}.");
+            }
+
+            ulong orderId = (ulong)OrderId | ((ulong)(UnsignedHighBits & 1) << 63);
+            ulong sequence = (ulong)Sequence | ((ulong)(UnsignedHighBits >> 1) << 63);
+            return new OrderBookDelta(id, (BookAction)Action, new BookOrder((OrderSide)Side,
+                new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), orderId),
+                (RecordFlags)Flags, sequence, new UnixNanos(EventTime), new UnixNanos(CreatedTime));
+        }
     }
 
     /// <summary>
