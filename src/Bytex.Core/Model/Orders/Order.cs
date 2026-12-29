@@ -33,6 +33,10 @@ public abstract class Order
     protected Order(OrderInitialized init)
     {
         ArgumentNullException.ThrowIfNull(init);
+        if (init.OrderSide is not (OrderSide.Buy or OrderSide.Sell))
+        {
+            throw new ArgumentOutOfRangeException(nameof(init), "Order side must be Buy or Sell.");
+        }
         if (init.Quantity.IsZero)
         {
             throw new ArgumentException("Order quantity must be positive.", nameof(init));
@@ -372,6 +376,10 @@ public abstract class Order
             _previousStatus = Status is OrderStatus.PendingUpdate or OrderStatus.PendingCancel ? _previousStatus : Status;
         }
 
+        if (next == OrderStatus.Accepted && !FilledQuantity.IsZero)
+        {
+            return OrderStatus.PartiallyFilled;
+        }
         return next;
     }
 

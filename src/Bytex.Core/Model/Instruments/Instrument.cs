@@ -39,6 +39,15 @@ public abstract class Instrument
             throw new ArgumentException("SizeIncrement must be positive.", nameof(spec));
         }
 
+        if (spec.Multiplier is { IsZero: true } || spec.LotSize is { IsZero: true })
+        {
+            throw new ArgumentException("Multiplier and lot size must be positive.", nameof(spec));
+        }
+        if (spec.MarginInit < 0m || spec.MarginMaint < 0m || spec.MarginMaint > spec.MarginInit)
+        {
+            throw new ArgumentException("Maintenance margin must be nonnegative and may not exceed initial margin.", nameof(spec));
+        }
+
         Id = spec.Id;
         RawSymbol = spec.RawSymbol ?? spec.Id.Symbol;
         AssetClass = spec.AssetClass;
@@ -67,7 +76,8 @@ public abstract class Instrument
         TakerFee = spec.TakerFee;
         EventTime = spec.EventTime;
         CreatedTime = spec.CreatedTime;
-        Info = spec.Info ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        Info = new System.Collections.ObjectModel.ReadOnlyDictionary<string, string>(spec.Info is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal) : new Dictionary<string, string>(spec.Info, StringComparer.Ordinal));
     }
 
     public MarketKey Id { get; }
@@ -254,9 +264,11 @@ public abstract class Instrument
 
     public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
     {
-        Money notional = SettlementValue(quantity, price, useQuoteForInverse);
+        decimal face = quantity.Value * Multiplier.Value;
+        decimal value = IsInverse ? (useQuoteForInverse ? face : face / price.Value) : face * price.Value;
+        Currency currency = IsInverse ? (useQuoteForInverse ? QuoteCurrency : BaseCurrency ?? QuoteCurrency) : SettlementCurrency;
         decimal rate = liquiditySide == LiquiditySide.Maker ? MakerFee : TakerFee;
-        return new Money(Math.Abs(notional.Amount) * rate, notional.Currency);
+        return new Money(Math.Abs(value) * rate, currency);
     }
 
     public override string ToString() => $"{GetType().Name}({Id})";

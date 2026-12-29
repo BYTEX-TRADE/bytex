@@ -13,8 +13,14 @@ namespace Bytex.Core.Engines;
 public sealed class BarBuilder
 {
     private readonly CandleSeries _candleSeries;
-    private readonly byte _pricePrecision;
-    private readonly byte _sizePrecision;
+    private byte _pricePrecision;
+    private byte _sizePrecision;
+
+    internal void UpdatePrecision(byte pricePrecision, byte sizePrecision)
+    {
+        _pricePrecision = pricePrecision;
+        _sizePrecision = sizePrecision;
+    }
     private decimal? _open;
     private decimal _high;
     private decimal _low;
@@ -179,7 +185,16 @@ public abstract class BarAggregator
         Builder = new BarBuilder(candleSeries, instrument.PricePrecision, instrument.SizePrecision);
     }
 
-    public Instrument Instrument { get; }
+    public Instrument Instrument { get; private set; }
+
+    internal void UpdateInstrument(Instrument instrument)
+    {
+        Instrument = instrument;
+        Builder.UpdatePrecision(instrument.PricePrecision, instrument.SizePrecision);
+    }
+
+    internal decimal UnitValue(Price price) => price.Value == 0m ? 0m :
+        Instrument.Multiplier.Value * (Instrument.IsInverse ? 1m / Math.Abs(price.Value) : Math.Abs(price.Value));
 
     public CandleSeries CandleSeries { get; }
 
@@ -276,7 +291,11 @@ public abstract class BarAggregator
 
     public virtual void Stop()
     {
+        ClearProgress();
+        Builder.DiscardWindow(retainClose: false);
     }
+
+    internal virtual void ClearProgress() { }
 }
 
 public sealed class TickBarAggregator : BarAggregator
@@ -312,6 +331,8 @@ public sealed class VolumeBarAggregator : BarAggregator
 {
     private decimal _cumulative;
 
+    internal override void ClearProgress() => _cumulative = 0m;
+
     public VolumeBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
@@ -329,6 +350,8 @@ public sealed class ValueBarAggregator : BarAggregator
 {
     private decimal _cumulative;
 
+    internal override void ClearProgress() => _cumulative = 0m;
+
     public ValueBarAggregator(Instrument instrument, CandleSeries candleSeries, Action<Bar> handler, IClock clock)
         : base(instrument, candleSeries, handler, clock)
     {
@@ -336,10 +359,10 @@ public sealed class ValueBarAggregator : BarAggregator
     }
 
     protected override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime) =>
-        Split(price, size.Value, eventTime, null, Math.Abs(price.Value), ref _cumulative);
+        Split(price, size.Value, eventTime, null, UnitValue(price), ref _cumulative);
 
     internal override void HandleBarCore(Bar bar) =>
-        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, Math.Abs(bar.Close.Value), ref _cumulative);
+        Split(bar.Close, bar.Volume.Value, bar.EventTime, bar, UnitValue(bar.Close), ref _cumulative);
 }
 
 /// <summary>
@@ -355,6 +378,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private bool _started;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
+    private readonly List<(Price Price, Quantity Size, UnixNanos Time)> _boundaryTicks = new();
 
     /// <summary>
     /// The first moment this aggregator was watching. A window that opened before it is a window this aggregator did
@@ -403,6 +427,7 @@ public sealed class TimeBarAggregator : BarAggregator
             _started = false;
             _sourceInterval = null;
             _awaitingClose = null;
+            _boundaryTicks.Clear();
             Builder.DiscardWindow(retainClose: false);
         }
     }
@@ -412,6 +437,12 @@ public sealed class TimeBarAggregator : BarAggregator
         if (!_started)
         {
             Start();
+        }
+
+        if (_awaitingClose is { } close && close.EventTime == eventTime)
+        {
+            _boundaryTicks.Add((price, size, eventTime));
+            return;
         }
 
         // A target window consumes one source only. Zero denotes the underlying tick feed.
@@ -425,6 +456,9 @@ public sealed class TimeBarAggregator : BarAggregator
 
     public override void HandleBar(Bar bar)
     {
+        if (!bar.CandleSeries.Spec.IsTimeAggregated) { return; }
+        long interval = bar.CandleSeries.Spec.IntervalNanos;
+        if (interval >= _intervalNanos || _intervalNanos % interval != 0) { return; }
         if (!_started)
         {
             Start();
@@ -438,6 +472,7 @@ public sealed class TimeBarAggregator : BarAggregator
                 base.HandleBar(bar);
                 _awaitingClose = null;
                 Finish(pending.EventTime, bar.CreatedTime > pending.CreatedTime ? bar.CreatedTime : pending.CreatedTime);
+                ReplayBoundaryTicks();
             }
 
             return;
@@ -448,11 +483,26 @@ public sealed class TimeBarAggregator : BarAggregator
             return;
         }
 
-        _sourceInterval ??= bar.CandleSeries.Spec.IntervalNanos;
+        if (_sourceInterval is null && bar.EventTime == _watchingFrom)
+        {
+            // A closed provider bar proves coverage of its entire interval, including time before registration.
+            _watchingFrom = bar.EventTime.AddNanos(-interval);
+        }
+        _sourceInterval ??= interval;
         if (_sourceInterval == bar.CandleSeries.Spec.IntervalNanos)
         {
             base.HandleBar(bar);
         }
+    }
+
+    private void ReplayBoundaryTicks()
+    {
+        foreach (var tick in _boundaryTicks)
+        {
+            _sourceInterval = 0;
+            Builder.Update(tick.Price, tick.Size, tick.Time);
+        }
+        _boundaryTicks.Clear();
     }
 
     private void DiscardExpiredWindow(UnixNanos time)
@@ -463,6 +513,7 @@ public sealed class TimeBarAggregator : BarAggregator
             Builder.DiscardWindow(retainClose: true);
             _awaitingClose = null;
             _sourceInterval = null;
+            ReplayBoundaryTicks();
         }
     }
 
@@ -481,7 +532,7 @@ public sealed class TimeBarAggregator : BarAggregator
         }
         // A provider names the final child by this exact close. The timer may run just before it arrives.
         if (_sourceInterval is > 0 && Builder.IsInitialized &&
-            Builder.TsLast == e.EventTime.AddNanos(-_sourceInterval.Value))
+            Builder.TsLast < e.EventTime)
         {
             _awaitingClose = e;
             return;
@@ -504,11 +555,11 @@ public sealed class TimeBarAggregator : BarAggregator
         UnixNanos eventTime = _timestampOnClose ? closeTime : openTime;
         if (Builder.IsInitialized)
         {
-            Handler(Builder.Build(eventTime, createdTime));
+            Handler(Builder.Build(eventTime, createdTime) with { TimestampOnOpen = !_timestampOnClose });
         }
         else if (_buildWithNoUpdates && Builder.HasLastClose)
         {
-            Handler(Builder.BuildFromLastClose(eventTime, createdTime));
+            Handler(Builder.BuildFromLastClose(eventTime, createdTime) with { TimestampOnOpen = !_timestampOnClose });
         }
     }
 }

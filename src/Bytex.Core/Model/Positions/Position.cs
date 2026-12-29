@@ -137,7 +137,8 @@ public sealed class Position
     public void Apply(OrderFilled fill)
     {
         ArgumentNullException.ThrowIfNull(fill);
-        if (fill.MarketKey != MarketKey || fill.PositionId != Id || fill.StrategyId != StrategyId ||
+        if (fill.OrderSide is not (OrderSide.Buy or OrderSide.Sell) ||
+            fill.MarketKey != MarketKey || fill.PositionId != Id || fill.StrategyId != StrategyId ||
             fill.AccountId != AccountId || fill.LastQty.Value <= 0m)
         {
             throw new ArgumentException("Fill must have positive size and match the position, market, strategy and account.", nameof(fill));

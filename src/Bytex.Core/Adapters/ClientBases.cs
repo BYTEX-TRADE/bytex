@@ -231,26 +231,21 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         // One-triggers-other: the parents go now, the children wait for the fill that triggers them. Any other
         // contingency - one-cancels-other, one-updates-other - is a set of orders that belong at the venue together.
         bool oto = command.OrderList.Orders.Any(o => o.Contingency == ContingencyType.Oto);
-        if (oto)
-        {
-            // Register every leg before the first call out. The stream may beat the REST reply.
-            foreach (Order child in command.OrderList.Orders)
-            {
-                if (child.ParentOrderId is { } parent)
-                {
-                    _heldChildren.TryAdd(parent, command);
-                }
-            }
-        }
-
         foreach (Order order in command.OrderList.Orders)
         {
-            if (oto && order.ParentOrderId is not null)
+            if (oto && order.ParentOrderId is not null) { continue; }
+            bool registered = oto && command.OrderList.Orders.Any(child => child.ParentOrderId == order.ClientOrderId) &&
+                _heldChildren.TryAdd(order.ClientOrderId, command);
+            try
             {
-                continue;
+                await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId,
+                    order.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
             }
-
-            await SubmitOrderAsync(new SubmitOrder(command.ModuleHostId, command.StrategyId, order, command.PositionId, order.OrderScheduleId, command.ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+            catch
+            {
+                if (registered) { _heldChildren.TryRemove(new KeyValuePair<ClientOrderId, SubmitOrderList>(order.ClientOrderId, command)); }
+                throw;
+            }
         }
     }
 
@@ -311,11 +306,12 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
 
     public virtual async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
-        foreach (Order order in Services.Cache.Orders(Venue, command.MarketKey, command.StrategyId, command.OrderSide))
+        foreach (Order order in Services.Cache.Orders(marketKey: command.MarketKey, strategyId: command.StrategyId, side: command.OrderSide))
         {
             // A submitted order can already be working at the venue before its
             // acknowledgement arrives. Cancel it by client order ID.
-            if (!order.IsOpen && order.Status != OrderStatus.Submitted)
+            if (order.ModuleHostId != command.ModuleHostId || (order.AccountId is { } account && account != AccountId) ||
+                (!order.IsOpen && order.Status != OrderStatus.Submitted))
             {
                 continue;
             }
