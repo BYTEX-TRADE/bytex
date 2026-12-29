@@ -1166,7 +1166,7 @@ internal static class ActionNodes
             {
                 foreach (TrackedOrder tracked in new[] { level.Entry, level.Exit })
                 {
-                    if (tracked.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order)
+                    if (tracked.Id is { } id && Services.Cache.Order(id) is { IsClosed: false } order)
                     {
                         Services.CancelOrder(order);
                         cancelled++;

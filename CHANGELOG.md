@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- `act.grid` cancels orders the venue has not accepted yet when it is switched off, its phase ends or the strategy stops.
+
 ## [1.0.1]
 
 ### Engine and SDK
