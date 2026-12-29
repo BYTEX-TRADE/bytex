@@ -1,0 +1,36 @@
+{
+  "engine": {
+    "runId": "type33dev-keltner-adx-pullback",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "1000000 USDT",
+        "10 BTC"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Keltner Trend-Regime Pullback",
+      "payload": {
+        "documentPath": "./examples/community/type33dev-keltner-adx-pullback/strategy.json",
+        "strategyId": "KeltnerAdxPullback-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
