@@ -90,6 +90,38 @@ internal readonly struct WindowTotal
             return divisor == 1 ? _value : _value / divisor;
         }
 
+        return DivideUnits(exact, divisor);
+    }
+
+    // Ratio callers never materialize a decimal sum. Recover the fast path
+    // after an extreme input expires, but only on an exact round trip.
+    internal WindowTotal CompactIfPossible()
+    {
+        if (_exact is not { } units || BigInteger.Abs(units) > Units(decimal.MaxValue))
+        {
+            return this;
+        }
+
+        // DivideUnits chooses the finest available scale. Drop redundant
+        // trailing zeros so subtracting an ordinary price keeps its scale.
+        const decimal oneAtFullScale = 1.0000000000000000000000000000m;
+        return Compact(Divide(1) / oneAtFullScale);
+    }
+
+    // Both totals can exceed decimal.MaxValue while the ratio remains small.
+    internal decimal RatioOrZero(WindowTotal divisor)
+    {
+        if (_exact is null && divisor._exact is null)
+        {
+            return divisor._value == 0m ? 0m : _value / divisor._value;
+        }
+
+        BigInteger denominator = divisor._exact ?? Units(divisor._value);
+        return denominator.IsZero ? 0m : DivideUnits((_exact ?? Units(_value)) * (BigInteger)1e28m, denominator);
+    }
+
+    private static decimal DivideUnits(BigInteger exact, BigInteger divisor)
+    {
         // Divide just once at the finest representable scale, rounding ties to even.
         BigInteger amount = BigInteger.Abs(exact);
         BigInteger denominator = divisor;

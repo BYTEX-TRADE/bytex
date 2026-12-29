@@ -16,7 +16,7 @@ public class BuiltinIndicatorFactoryTests
         string[] documented =
         [
             "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
-            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
+            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB", "VORTEX",
         ];
 
         Assert.Equal(documented.Order(StringComparer.Ordinal), _factory.Names.Order(StringComparer.Ordinal));
@@ -51,6 +51,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("KC", typeof(KeltnerChannel), "KC(20,2,10)")]
     [InlineData("DC", typeof(DonchianChannel), "DC(20)")]
     [InlineData("ADX", typeof(AverageDirectionalIndex), "ADX(14)")]
+    [InlineData("VORTEX", typeof(VortexIndicator), "VORTEX(14)")]
     [InlineData("AROON", typeof(AroonOscillator), "AROON(25)")]
     public void Without_parameters_it_builds_the_conventional_defaults(string name, Type expectedType, string expectedName)
     {
@@ -78,6 +79,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("KC", "period=10;k=1.5;atr=7", "KC(10,1.5,7)")]
     [InlineData("DC", "period=55", "DC(55)")]
     [InlineData("ADX", "period=8", "ADX(8)")]
+    [InlineData("VORTEX", "period=2", "VORTEX(2)")]
     [InlineData("AROON", "period=14", "AROON(14)")]
     public void String_parameters_reach_the_constructor(string name, string parameters, string expectedName)
     {
@@ -157,6 +159,18 @@ public class BuiltinIndicatorFactoryTests
     public void An_out_of_range_parameter_surfaces_the_constructor_error()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("VORTEX", Parameters("period=0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("VORTEX", Parameters("period=-1")));
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("14.5")]
+    [InlineData("2147483648")]
+    public void A_malformed_vortex_period_cannot_silently_select_the_default(string value)
+    {
+        ArgumentException error = Assert.Throws<ArgumentException>(() => _factory.Create("VORTEX", Parameters($"period={value}")));
+        Assert.Equal("period", error.ParamName);
     }
 
     private static Dictionary<string, string> Parameters(string text) =>

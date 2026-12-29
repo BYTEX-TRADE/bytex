@@ -26,6 +26,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Keltner | `KeltnerChannel(period, k, atrPeriod)` | `Upper`, `Middle`, `Lower` |
 | Donchian | `DonchianChannel(period, excludeCurrent)` | `Upper`, `Middle`, `Lower` |
 | ADX | `AverageDirectionalIndex(period)` | `Value`, `PlusDi`, `MinusDi` |
+| VORTEX | `VortexIndicator(period = 14)` | `Plus` (VI+) and `Minus` (VI−), first ready on bar `period + 1` |
 | Aroon | `AroonOscillator(period)` | `AroonUp`, `AroonDown`, `Value` |
 | CCI | `CommodityChannelIndex(period)` | `Value` |
 | MFI | `MoneyFlowIndex(period)` | `Value` 0–100 |
@@ -35,6 +36,35 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+### Vortex
+
+`VORTEX` counts transitions between consecutive bars. It sums the absolute
+distance from each high to the preceding low for `Plus`, and from each low to
+the preceding high for `Minus`. Divide each sum by the sum of true ranges
+over those same transitions, including gaps from the previous close. Values
+can exceed one. Both lines read zero until ready and when the denominator
+is zero. A raw price acts as a bar with equal high, low and close.
+
+For example, set `period` to 2 and feed (high, low, close) of (10, 8, 9),
+(12, 9, 11) and (13, 10, 12). The third bar gives `Plus = (4 + 4) / 6`
+and `Minus = (1 + 2) / 6`. A fourth bar of (18, 17, 18) drops the first
+transition. The gap from 12 makes the new true range 6 even though the bar
+itself spans only 1. The two lines now read `(4 + 8) / (3 + 6)` and
+`(2 + 4) / (3 + 6)`.
+
+In a strategy document, add this node and connect the `bars` output of
+`data.bars` to `vi:bars`.
+
+```json
+{ "id": "vi", "type": "ind.vortex", "params": { "period": 2 } }
+```
+
+On the third bar `vi:ready` becomes true and `vi:plus` and `vi:minus` first
+publish their ratios. Both ports stay silent during warm-up. A complete
+window with zero true range publishes two zeros with `vi:ready` still true.
+
+### Donchian channels
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper

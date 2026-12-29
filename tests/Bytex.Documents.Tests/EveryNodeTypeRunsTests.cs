@@ -120,6 +120,30 @@ public class EveryNodeTypeRunsTests
         Assert.Equal(Fixtures.Fingerprint(first), Fixtures.Fingerprint(second));
     }
 
+    [Fact]
+    public void Vortex_publishes_both_lines_on_the_first_complete_window()
+    {
+        StrategyDocument document = DocumentFor(NodeCatalog.Default.Find("ind.vortex")!);
+        var early = Fixtures.RunBacktest(document, bars: 14).Strategy.LastValues;
+        Assert.Equal(false, early["subject:ready"]);
+        Assert.False(early.ContainsKey("subject:plus"));
+        Assert.False(early.ContainsKey("subject:minus"));
+
+        Instrument instrument = Fixtures.BtcUsdt();
+        var bars = Fixtures.RandomWalkBars(instrument, Fixtures.MinuteBars(instrument), 15);
+        var indicator = new Bytex.Indicators.VortexIndicator();
+        foreach (Bar bar in bars)
+        {
+            indicator.Update(bar);
+        }
+
+        var ready = Fixtures.RunBacktest(document, bars: 15).Strategy.LastValues;
+        Assert.Equal(true, ready["subject:ready"]);
+        Assert.NotEqual(indicator.Plus, indicator.Minus);
+        Assert.Equal(indicator.Plus, ready["subject:plus"]);
+        Assert.Equal(indicator.Minus, ready["subject:minus"]);
+    }
+
     private const string NodeId = "subject";
 
     private const string EntryId = "entry";
