@@ -150,4 +150,4 @@ One spread veto improved net by 4.22243720 USDT. Both arms lost money. Median ma
 
 ## Authorship
 
-TwinTape by 0xBobby (@bobbyxor). OpenAI Codex provided substantial assistance with design, implementation, testing, experiments and documentation.
+TwinTape by 0xBobby (@bobbyxor).
