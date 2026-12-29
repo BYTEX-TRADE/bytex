@@ -635,7 +635,7 @@ public sealed partial class KrakenExecutionClientTests
 
         Assert.Equal(_btc, report.MarketKey);
         Assert.Equal("O-TEST-1", report.ClientOrderId!.Value.Value);
-        Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+        Assert.Equal(OrderStatus.PartiallyFilled, report.OrderStatus);
         Assert.Equal(0.5m, report.Quantity.Value);
         Assert.Equal(0.2m, report.FilledQuantity.Value);
     }

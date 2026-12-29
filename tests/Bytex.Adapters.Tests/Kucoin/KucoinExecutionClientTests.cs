@@ -36,7 +36,7 @@ public sealed partial class KucoinExecutionClientTests
         rig.Routes.On("GET", "/api/v1/hf/orders/active/symbols", KucoinPayloads.Envelope("""{"symbols":[]}"""));
         rig.Routes.On("GET", "/api/v1/hf/orders/active", KucoinPayloads.Envelope("[]"));
         rig.Routes.On("GET", "/api/v1/stop-order", KucoinPayloads.Envelope("""{"items":[]}"""));
-        rig.Routes.On("GET", "/api/v1/hf/orders/client-order/" + order.ClientOrderId.Value, KucoinPayloads.Envelope($$"""
+        rig.Routes.On("GET", "/api/v1/hf/orders/391", KucoinPayloads.Envelope($$"""
             {"id":"391","symbol":"BTC-USDT","type":"market","side":"buy","size":"0","funds":"250","dealSize":"0.005",
              "dealFunds":"250","active":false,"cancelExist":false,"clientOid":"{{order.ClientOrderId.Value}}"}
             """));
@@ -44,6 +44,7 @@ public sealed partial class KucoinExecutionClientTests
             {"items":[{"symbol":"BTC-USDT","orderId":"391","tradeId":"101","side":"buy","size":"0.005","price":"50000"}]}
             """));
         var result = await rig.Client.GenerateMassStatusAsync(null, CancellationToken.None);
+        Assert.Single(rig.Server.RequestsTo("/api/v1/hf/orders/391"));
         var report = Assert.Single(result!.OrderReports);
         Assert.Equal(OrderStatus.Filled, report.OrderStatus);
         Assert.Equal(0.005m, report.Quantity.Value);

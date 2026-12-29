@@ -59,8 +59,11 @@ public abstract class DataClientBase : Component, IDataClient
 
     public virtual Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct) => Task.CompletedTask;
 
+    internal Func<RequestCommand, CancellationToken, Task>? HistoricalRequestHandler { get; set; }
+
     public virtual Task RequestAsync(RequestCommand command, CancellationToken ct)
     {
+        if (HistoricalRequestHandler is { } handle) { return handle(command, ct); }
         Sink.OnResponse(new DataResponse(command.CommandId, ClientId, Venue, typeof(IData), [], Clock.Timestamp, command.Requester, "Historical requests are not supported by this client."));
         return Task.CompletedTask;
     }

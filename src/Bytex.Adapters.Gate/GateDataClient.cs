@@ -93,6 +93,7 @@ public sealed class GateDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                _candles.DiscardForming();
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -110,6 +111,7 @@ public sealed class GateDataClient : DataClientBase
             _ws = null;
         }
 
+        _candles.DiscardForming();
         NotifyDisconnected("disconnect requested");
     }
 
@@ -156,6 +158,9 @@ public sealed class GateDataClient : DataClientBase
                 Add(GateStream.SpotPrefix + GateStream.Trades, [Raw(t.MarketKey)]);
                 break;
 
+            case SubscribeBars b when b.CandleSeries.Spec.PriceType != PriceType.Last:
+                Sink.OnSubscriptionFailed(ClientId, command, "Gate candlesticks use the last trade price.");
+                break;
             case SubscribeBars b when b.CandleSeries.IsProvider:
                 _candles.Track(GateVenue.Interval(b.CandleSeries.Spec) + "_" + Raw(b.CandleSeries.MarketKey), b.CandleSeries);
                 Add(GateStream.SpotPrefix + GateStream.Candlesticks, [GateVenue.Interval(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)]);
@@ -276,8 +281,8 @@ public sealed class GateDataClient : DataClientBase
     /// A spot trade, over REST or over the socket - the two carry the same fields under the same names, which is not
     /// true of the candles or of the book. "side" is the taker's.
     /// </summary>
-    private static TradeTick SpotTrade(Instrument instrument, JsonElement row, UnixNanos ts, UnixNanos init) =>
-        new(instrument.Id,
+    private static TradeTick? SpotTrade(Instrument instrument, JsonElement row, UnixNanos ts, UnixNanos init) =>
+        row.Dec("price") <= 0m || row.Dec("amount") <= 0m ? null : new TradeTick(instrument.Id,
             instrument.MakePrice(row.Dec("price")),
             instrument.MakeQuantity(row.Dec("amount")),
             row.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller,
@@ -382,7 +387,7 @@ public sealed class GateDataClient : DataClientBase
             return;
         }
 
-        HandleData(SpotTrade(instrument, d, d.FractionalMilliseconds("create_time_ms"), Clock.Timestamp));
+        if (SpotTrade(instrument, d, d.FractionalMilliseconds("create_time_ms"), Clock.Timestamp) is { } trade) { HandleData(trade); }
     }
 
     /// <summary>
@@ -452,7 +457,11 @@ public sealed class GateDataClient : DataClientBase
 }
 
 /// <summary>One candle as a Gate socket sends it, in the units the venue uses: an open time in seconds and a base volume.</summary>
-internal sealed record GateCandle(long OpenSeconds, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume, bool WindowClosed);
+internal sealed record GateCandle(long OpenSeconds, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume, bool WindowClosed)
+{
+    internal static bool ValidRange(decimal open, decimal high, decimal low, decimal close) =>
+        low > 0m && low <= Math.Min(open, close) && high >= Math.Max(open, close);
+}
 
 /// <summary>
 /// Which bar type a candle subscription belongs to, and when one of its candles has closed.
@@ -477,6 +486,11 @@ internal sealed class GateCandles
         {
             _byName[name] = candleSeries;
         }
+    }
+
+    public void DiscardForming()
+    {
+        lock (_gate) { _forming.Clear(); }
     }
 
     public void Forget(string name)
@@ -509,6 +523,7 @@ internal sealed class GateCandles
         lock (_gate)
         {
             forming = false;
+            if (!GateCandle.ValidRange(update.Open, update.High, update.Low, update.Close) || update.Volume < 0m) { return []; }
             if (_closedThrough.TryGetValue(candleSeries, out long last) && update.OpenSeconds <= last)
             {
                 return [];

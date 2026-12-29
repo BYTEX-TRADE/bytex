@@ -156,7 +156,7 @@ public sealed class KrakenDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
-                lock (_gate) { _books.Clear(); }
+                lock (_gate) { _books.Clear(); _forming.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -164,13 +164,14 @@ public sealed class KrakenDataClient : DataClientBase
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
         _closer = new CancellationTokenSource();
-        _ = Task.Run(() => CloseCandlesLoopAsync(_closer.Token), CancellationToken.None);
+        _ = CloseCandlesLoopAsync(_closer.Token);
         NotifyConnected();
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
         _closer?.Cancel();
+        lock (_gate) { _forming.Clear(); }
         _closer = null;
         if (_ws is not null)
         {
@@ -240,6 +241,9 @@ public sealed class KrakenDataClient : DataClientBase
                 });
                 break;
 
+            case SubscribeBars b when b.CandleSeries.Spec.PriceType != PriceType.Last:
+                Sink.OnSubscriptionFailed(ClientId, command, "Kraken trade candles require a last-price series.");
+                break;
             case SubscribeBars b when b.CandleSeries.IsProvider:
                 {
                     int interval = KrakenVenue.Interval(b.CandleSeries.Spec);
@@ -413,6 +417,7 @@ public sealed class KrakenDataClient : DataClientBase
             return;
         }
 
+        if (d.Dec("bid") <= 0m || d.Dec("ask") <= 0m || d.Dec("bid_qty") <= 0m || d.Dec("ask_qty") <= 0m) { return; }
         HandleData(new QuoteTick(
             instrument.Id,
             instrument.MakePrice(d.Dec("bid")),
@@ -430,6 +435,7 @@ public sealed class KrakenDataClient : DataClientBase
             return;
         }
 
+        if (d.Dec("price") <= 0m || d.Dec("qty") <= 0m) { return; }
         HandleData(new TradeTick(
             instrument.Id,
             instrument.MakePrice(d.Dec("price")),
@@ -534,7 +540,8 @@ public sealed class KrakenDataClient : DataClientBase
         {
             decimal price = level.Dec("price");
             decimal qty = level.Dec("qty");
-            if (qty <= 0m)
+            if (price <= 0m || qty < 0m) { continue; }
+            if (qty == 0m)
             {
                 side.Remove(price);
                 continue;
@@ -582,6 +589,7 @@ public sealed class KrakenDataClient : DataClientBase
             d.Dec("close"),
             d.Dec("volume"));
 
+        if (!KrakenHistory.ValidRange(update.Open, update.High, update.Low, update.Close) || update.Volume < 0m) { return; }
         Candle? closed = null;
         lock (_gate)
         {

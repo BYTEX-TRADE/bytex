@@ -34,7 +34,7 @@ namespace Bytex.Adapters.Tests.Kraken;
 // That decides the raw symbol, and it is not an alias: BTC is what the venue accepts and what the venue's own
 // instrument channel publishes, and on the FUTURES platform bitcoin really is XBT in a contract's symbol and stays
 // XBT there untouched. Two spellings on one venue, each taken from the platform that uses it.
-public sealed class KrakenTests
+public sealed partial class KrakenTests
 {
     private static readonly MarketKey _btc = MarketKey.Parse("bx-market:v2/KRAKEN/BTC-USD");
 
