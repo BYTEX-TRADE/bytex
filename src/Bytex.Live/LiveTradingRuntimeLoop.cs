@@ -160,7 +160,9 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         {
             _log.LogWarning("TradingRuntime loop did not drain in time; cancelling");
             AbortPending();
-            await wait.ConfigureAwait(false);
+            // Do not await the loop thread here: a callback already running on it cannot be interrupted,
+            // so waiting would make the timeout meaningless. The thread is background and exits once the
+            // active callback returns and finds the queue aborted.
         }
     }
 
