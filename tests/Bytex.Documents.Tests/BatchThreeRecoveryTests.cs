@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Documents.Runtime;
 
 namespace Bytex.Documents.Tests;
@@ -31,14 +32,51 @@ public sealed class BatchThreeRecoveryTests
     public void Issue4814_TrackedOrderRejectsScalarsBeforeClearingFields()
     {
         TrackedOrder tracker = new() { Id = new("A"), IsWorking = true, FillPrice = 123, PendingSubmitted = true };
-        Assert.Throws<InvalidDataException>(() => tracker.Load(Json("45")));
-        Assert.Equal("A", tracker.Id?.Value);
-        Assert.True(tracker.PendingSubmitted && tracker.IsWorking);
-        Assert.Equal(123m, tracker.FillPrice);
+        foreach (string bad in new[] { "45", """{"working":true}""", """{"working":true,"id":null}""", """{"working":true,"id":" "}""" })
+        {
+            Assert.Throws<InvalidDataException>(() => tracker.Load(Json(bad)));
+            Assert.Equal("A", tracker.Id?.Value);
+            Assert.True(tracker.PendingSubmitted && tracker.IsWorking);
+            Assert.Equal(123m, tracker.FillPrice);
+        }
         tracker.Load(Json("""{"id":"B"}"""));
         Assert.Equal("B", tracker.Id?.Value);
         Assert.False(tracker.IsWorking);
         Assert.Null(tracker.FillPrice);
+
+        using NodeHarness h = new();
+        tracker.Load(new TrackedOrder().Save());
+        Assert.Null(tracker.Id);
+        var order = h.OrderFactory.Market(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1m));
+        tracker.Track(order, 7);
+        h.SubmitOrder(order);
+        TrackedOrder restored = new();
+        restored.Load(tracker.Save());
+        restored.Refresh(h);
+        Assert.Equal(order.ClientOrderId.Value, restored.Id?.Value);
+        Assert.True(restored.IsWorking);
+
+        void CheckOrders(string type, string initial, string damaged)
+        {
+            var node = (IStatefulNode)h.Create(type);
+            node.LoadState(Json(initial));
+            var before = node.SaveState();
+            Assert.Throws<InvalidDataException>(() => node.LoadState(Json(damaged)));
+            Assert.Equal(before.GetRawText(), node.SaveState().GetRawText());
+            node.LoadState(before);
+            Assert.Equal(before.GetRawText(), node.SaveState().GetRawText());
+        }
+
+        CheckOrders("act.ladder",
+            """{"position":"p","filled":1,"orders":[{"id":"A","working":true}]}""",
+            """{"filled":2,"orders":[{"id":"B"},{"working":true}]}""");
+        CheckOrders("act.dca",
+            """{"managed":"p","filled":1,"orders":[{"order":{"id":"A","working":true},"price":99}]}""",
+            """{"filled":2,"orders":[{"order":{"id":"B"}},{"order":{"working":true}}]}""");
+        var legacy = (IStatefulNode)h.Create("act.dca");
+        legacy.LoadState(Json("""{"rungs":["A"]}"""));
+        Assert.Throws<InvalidDataException>(() => legacy.LoadState(Json("""{"rungs":["B"," "]}""")));
+        Assert.Equal("A", Assert.Single(legacy.SaveState().GetProperty("rungs").EnumerateArray()).GetString());
     }
 
     [Fact]

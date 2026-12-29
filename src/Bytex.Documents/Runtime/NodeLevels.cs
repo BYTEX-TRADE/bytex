@@ -418,13 +418,20 @@ public sealed class TrackedOrder
     public void Load(JsonElement state)
     {
         NodeCheckpoint fields = new(state);
+        string? id = fields.Identifier("id");
+        bool working = fields.Flag("working");
+        if (working && id is null)
+        {
+            throw new InvalidDataException("A working order requires a client order id.");
+        }
+
         ReplaceWith(new TrackedOrder
         {
-            Id = fields.Identifier("id") is { } id ? new ClientOrderId(id) : null,
+            Id = id is null ? null : new ClientOrderId(id),
             PositionId = fields.Identifier("position") is { } position ? new PositionId(position) : null,
             SubmittedAt = fields.Integer("submittedAt") ?? 0,
             PendingFilled = fields.Flag("pendingFilled"),
-            IsWorking = fields.Flag("working"),
+            IsWorking = working,
             FillPrice = fields.Number("fillPrice"),
             IsWorked = fields.Flag("worked"),
             WorkedQuantity = fields.Number("workedQuantity") ?? 0m,

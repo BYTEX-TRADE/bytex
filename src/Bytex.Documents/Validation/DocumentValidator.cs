@@ -1265,7 +1265,7 @@ public sealed class DocumentValidator
             }
             else if (p.Type == "bool")
             {
-                result[p.Name] = string.Equals(p.Value, "true", StringComparison.OrdinalIgnoreCase) ? 1m : 0m;
+                result[p.Name] = bool.TryParse(p.Value, out bool enabled) && enabled ? 1m : 0m;
             }
         }
 

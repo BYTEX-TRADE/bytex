@@ -717,11 +717,11 @@ internal static class ActionNodes
     private sealed class DcaNode : TriggeredNode, IOrderEventObserver, IPositionEventObserver, IStatefulNode
     {
 
-        private readonly List<TrackedOrder> _rungs = new();
+        private List<TrackedOrder> _rungs = new();
         private PositionId? _managed;
         private int _filled;
         private bool _pendingPlaced;
-        private readonly Dictionary<ClientOrderId, decimal> _prices = new();
+        private Dictionary<ClientOrderId, decimal> _prices = new();
 
         public DcaNode(NodeBuildContext ctx)
             : base(ctx)
@@ -792,26 +792,30 @@ internal static class ActionNodes
 
         public void LoadState(JsonElement state)
         {
-            _managed = null;
-            _pendingPlaced = false;
-            _rungs.Clear();
-            _prices.Clear();
+            PositionId? nextManaged = null;
+            List<TrackedOrder> nextRungs = new();
+            Dictionary<ClientOrderId, decimal> nextPrices = new();
             if (state.TryGetProperty("managed", out JsonElement managed) && managed.ValueKind == JsonValueKind.String)
             {
-                _managed = new PositionId(managed.GetString()!);
+                nextManaged = new PositionId(managed.GetString()!);
             }
 
-            _filled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
-            if (state.TryGetProperty("orders", out JsonElement orders) && orders.ValueKind == JsonValueKind.Array)
+            int nextFilled = state.TryGetProperty("filled", out JsonElement filled) && filled.ValueKind == JsonValueKind.Number ? filled.GetInt32() : 0;
+            if (state.TryGetProperty("orders", out JsonElement orders))
             {
+                if (orders.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected an array of safety orders."); }
                 foreach (JsonElement detail in orders.EnumerateArray())
                 {
+                    if (detail.ValueKind != JsonValueKind.Object || !detail.TryGetProperty("order", out var order))
+                    {
+                        throw new InvalidDataException("Missing safety order checkpoint.");
+                    }
                     TrackedOrder tracked = new();
-                    tracked.Load(detail.GetProperty("order"));
-                    _rungs.Add(tracked);
+                    tracked.Load(order);
+                    nextRungs.Add(tracked);
                     if (tracked.Id is { } id && detail.TryGetProperty("price", out JsonElement price) && price.ValueKind == JsonValueKind.Number)
                     {
-                        _prices[id] = price.GetDecimal();
+                        nextPrices[id] = price.GetDecimal();
                     }
                 }
             }
@@ -819,15 +823,21 @@ internal static class ActionNodes
             {
                 foreach (JsonElement rung in rungs.EnumerateArray())
                 {
-                    if (rung.ValueKind != JsonValueKind.String)
+                    if (rung.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(rung.GetString()))
                     {
-                        continue;
+                        throw new InvalidDataException("A working safety order requires a client order id.");
                     }
 
                     TrackedOrder tracked = new() { Id = new ClientOrderId(rung.GetString()!), IsWorking = true };
-                    _rungs.Add(tracked);
+                    nextRungs.Add(tracked);
                 }
             }
+
+            _managed = nextManaged;
+            _filled = nextFilled;
+            _rungs = nextRungs;
+            _prices = nextPrices;
+            _pendingPlaced = false;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -1297,7 +1307,7 @@ internal static class ActionNodes
 
     private sealed class LadderNode : TriggeredNode, IOrderEventObserver, IStatefulNode
     {
-        private readonly List<TrackedOrder> _orders = new();
+        private List<TrackedOrder> _orders = new();
         private int _filled;
         private PositionId? _position;
         private bool _pendingSubmitted;
@@ -1311,19 +1321,24 @@ internal static class ActionNodes
 
         public void LoadState(JsonElement state)
         {
-            _orders.Clear();
-            _position = state.TryGetProperty("position", out var saved) && saved.ValueKind == JsonValueKind.String ? new PositionId(saved.GetString()!) : null;
-            _pendingSubmitted = false;
-            _filled = state.TryGetProperty("filled", out JsonElement filled) ? filled.GetInt32() : 0;
+            List<TrackedOrder> nextOrders = new();
+            PositionId? position = state.TryGetProperty("position", out var saved) && saved.ValueKind == JsonValueKind.String ? new PositionId(saved.GetString()!) : null;
+            int nextFilled = state.TryGetProperty("filled", out JsonElement filled) ? filled.GetInt32() : 0;
             if (state.TryGetProperty("orders", out JsonElement orders))
             {
+                if (orders.ValueKind != JsonValueKind.Array) { throw new InvalidDataException("Expected an array of ladder orders."); }
                 foreach (JsonElement detail in orders.EnumerateArray())
                 {
                     TrackedOrder order = new();
                     order.Load(detail);
-                    _orders.Add(order);
+                    nextOrders.Add(order);
                 }
             }
+
+            _orders = nextOrders;
+            _position = position;
+            _filled = nextFilled;
+            _pendingSubmitted = false;
         }
 
         public LadderNode(NodeBuildContext ctx)

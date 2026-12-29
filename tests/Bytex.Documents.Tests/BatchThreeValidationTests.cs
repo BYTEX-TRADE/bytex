@@ -38,6 +38,13 @@ public sealed class BatchThreeValidationTests
         ValidationReport Validate(ParameterDef p) => Check(Document with { Parameters = [.. Document.Parameters, p] });
         Assert.Empty(Validate(valid).Blocks);
         Assert.Empty(Validate(choice).Blocks);
+        foreach (var (value, expected) in new[] { (" true ", 1m), ("\tFaLsE\n", 0m), ("1", 1m), ("0", 0m) })
+        {
+            ParameterDef flag = new() { Name = "enabled", Type = "bool", Value = value };
+            var doc = Document with { Parameters = [.. Document.Parameters, flag] };
+            Assert.Empty(Check(doc).Blocks);
+            Assert.Equal(expected, DocumentValidator.ResolveParameters(doc, null)[flag.Name]);
+        }
         foreach (var bad in new[]
         {
             valid with { Name = " " }, valid with { Type = "integer" }, choice with { Choices = [] },
