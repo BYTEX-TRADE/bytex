@@ -267,6 +267,29 @@ public static class BacktestBatchPlanner
     public static IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> Expand(BacktestBatchConfig batch)
     {
         ArgumentNullException.ThrowIfNull(batch);
+        if (batch.Run is not { Engine: not null, Data: not null, Venues: not null, Strategies: not null, RuntimeModules: not null })
+        {
+            throw new InvalidOperationException("A batch needs a complete run configuration.");
+        }
+
+        if (batch.Instruments is null || batch.InstrumentPaths is null || batch.CandleSeriesPaths is null ||
+            batch.Periods is null || batch.Sweeps is null || batch.ParameterSets is null)
+        {
+            throw new InvalidOperationException("Batch collections must be supplied, even when empty.");
+        }
+
+        if (batch.Periods.Any(period => period is null || period.Start > period.End))
+        {
+            throw new InvalidOperationException("Each batch period needs an ordered range. Start cannot be after end.");
+        }
+
+        if (batch.Sweeps.Any(sweep => sweep?.Values is null || string.IsNullOrWhiteSpace(sweep.Path) ||
+                sweep.Values.Any(value => value is null)) ||
+            batch.ParameterSets.Any(set => set?.Values is null || set.Values.Values.Any(value => value is null)))
+        {
+            throw new InvalidOperationException("Batch parameter sets and sweeps need paths and non-null values.");
+        }
+
         if (batch.MaxParallel < 1)
         {
             throw new InvalidOperationException("A batch runs at least one run at a time.");
@@ -440,9 +463,9 @@ public static class BacktestBatchPlanner
     /// </summary>
     public static JsonElement SetValue(JsonElement payload, string path, string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(value);
+        string[] segments = Segments(path);
         JsonNode root = JsonNode.Parse(payload.GetRawText()) ?? throw new InvalidOperationException("The strategy payload is empty.");
-        string[] segments = path.Split('.');
         JsonNode current = root;
         for (int i = 0; i < segments.Length - 1; i++)
         {
@@ -472,9 +495,8 @@ public static class BacktestBatchPlanner
     /// <summary>What is at a dotted path as text, or null when the path leads nowhere.</summary>
     public static string? GetText(JsonElement payload, string path)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         JsonElement current = payload;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in Segments(path))
         {
             if (current.ValueKind == JsonValueKind.Array && int.TryParse(segment, CultureInfo.InvariantCulture, out int index))
             {
@@ -496,6 +518,18 @@ public static class BacktestBatchPlanner
         }
 
         return current.ValueKind == JsonValueKind.String ? current.GetString() : current.ToString();
+    }
+
+    private static string[] Segments(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var segments = path.Split('.');
+        if (segments.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("A parameter path cannot contain blank segments.", nameof(path));
+        }
+
+        return segments;
     }
 
     private static JsonNode Step(JsonNode current, string segment, string path, bool mayCreate)
@@ -532,7 +566,7 @@ public static class BacktestBatchPlanner
 
     /// <summary>A value as the text says it: a number, true or false, or a string.</summary>
     private static JsonValue Value(string text) =>
-        decimal.TryParse(text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+        decimal.TryParse(text, NumberStyles.Float,
             CultureInfo.InvariantCulture, out decimal number) ? JsonValue.Create(number)
         : bool.TryParse(text, out bool flag) ? JsonValue.Create(flag)
         : JsonValue.Create(text);

@@ -376,6 +376,11 @@ internal static class TypeActivator
         ConstructorInfo? defaultCtor = constructors.FirstOrDefault(c => c.GetParameters().Length == 0);
         if (defaultCtor is not null)
         {
+            if (payload.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.Object))
+            {
+                throw new JsonException($"Configuration for {type.Name} must be an empty object or null.");
+            }
+
             if (payload.ValueKind == JsonValueKind.Object)
             {
                 foreach (JsonProperty member in payload.EnumerateObject())

@@ -120,7 +120,7 @@ public readonly record struct ModuleHostId
     {
         Value = IdentifierGuard.Require(value, nameof(ModuleHostId));
         int dash = Value.LastIndexOf('-');
-        Tag = dash > 0 ? Value.Substring(dash + 1) : Value;
+        Tag = IdentifierGuard.Require(dash > 0 ? Value.Substring(dash + 1) : Value, nameof(Tag));
     }
 
     public string Value { get; }
@@ -137,7 +137,7 @@ public readonly record struct StrategyId
     {
         Value = IdentifierGuard.Require(value, nameof(StrategyId));
         int dash = Value.LastIndexOf('-');
-        Tag = dash > 0 ? Value.Substring(dash + 1) : Value;
+        Tag = IdentifierGuard.Require(dash > 0 ? Value.Substring(dash + 1) : Value, nameof(Tag));
     }
 
     public string Value { get; }
@@ -202,7 +202,7 @@ public readonly record struct AccountId
             throw new ArgumentException("AccountId must be in the form 'VENUE-NUMBER'.", nameof(value));
         }
 
-        Issuer = Value.Substring(0, dash);
+        Issuer = new Venue(Value.Substring(0, dash)).Value;
         Number = Value.Substring(dash + 1);
     }
 

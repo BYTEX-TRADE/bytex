@@ -290,21 +290,23 @@ public sealed record FeeModelConfig
     /// <summary>The maker amount for <see cref="PerContract"/>, when it differs from the taker one.</summary>
     public string? MakerAmount { get; init; }
 
-    public FeeModel Build() => Kind.ToLowerInvariant() switch
+    public FeeModel Build() => Kind?.ToLowerInvariant() switch
     {
         "makertaker" => new MakerTakerFeeModel(),
         "percent" => new PercentFeeModel(Rate),
-        "fixed" => new FixedFeeModel(Money.Parse(Amount ?? throw new InvalidOperationException(
-            "A fixed fee model needs the amount it charges per fill, as \"1.5 USDT\"."))),
+        "fixed" => new FixedFeeModel(RequiredAmount(Amount, "A fixed fee model needs the amount it charges per fill, as \"1.5 USDT\".")),
         "percontract" => MakerAmount is { } maker
             ? new PerContractFeeModel(
-                Money.Parse(Amount ?? throw new InvalidOperationException("A per-contract fee model needs its taker amount.")),
-                Money.Parse(maker))
-            : new PerContractFeeModel(Money.Parse(Amount ?? throw new InvalidOperationException(
-                "A per-contract fee model needs the amount it charges per contract, as \"0.5 USDT\"."))),
+                RequiredAmount(Amount, "A per-contract fee model needs its taker amount."),
+                RequiredAmount(maker, "A per-contract fee model needs a nonblank maker amount."))
+            : new PerContractFeeModel(RequiredAmount(Amount,
+                "A per-contract fee model needs the amount it charges per contract, as \"0.5 USDT\".")),
         _ => throw new InvalidOperationException(
             $"'{Kind}' is not a fee model this engine has. It has {MakerTaker}, {Percent}, {Fixed} and {PerContract}."),
     };
+
+    private static Money RequiredAmount(string? value, string error) =>
+        string.IsNullOrWhiteSpace(value) ? throw new InvalidOperationException(error) : Money.Parse(value);
 }
 
 public sealed record MarginModelConfig
@@ -317,8 +319,9 @@ public sealed record MarginModelConfig
     /// <summary>The tiers, for a tiered model: from a notional, the fraction to open and the fraction to keep.</summary>
     public IReadOnlyList<MarginTierConfig> Tiers { get; init; } = [];
 
-    public IMarginModel Build() => Kind.ToLowerInvariant() switch
+    public IMarginModel Build() => Kind?.ToLowerInvariant() switch
     {
+        Rate when Tiers is { Count: > 0 } => throw new ArgumentException("Only a tiered margin model can specify tiers.", nameof(Tiers)),
         Rate => RateMarginModel.Default,
         Tiered => new TieredMarginModel(Tiers.Select(t => new MarginTier(t.NotionalFrom, t.Initial, t.Maintenance))),
         _ => throw new ArgumentException($"'{Kind}' is not a margin model this engine has; it has '{Rate}' and '{Tiered}'.", nameof(Kind)),
@@ -404,7 +407,7 @@ public sealed partial class BacktestNode
             ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (BacktestRunConfig run in planned)
         {
-            if (run.OutputDirectory is not null) { ReportWriter.ValidateOutputName(run.Engine.RunId); }
+            ValidateOutput(run.OutputDirectory, run.Engine.RunId);
             if (run.OutputDirectory is { } output &&
                 !outputs.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(output, run.Engine.RunId)))))
             {
@@ -430,7 +433,7 @@ public sealed partial class BacktestNode
     public async Task<BacktestBatch> RunBatchAsync(BacktestBatchConfig batch, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(batch);
-        if (batch.Run.OutputDirectory is not null) { ReportWriter.ValidateOutputName(batch.ReportName); }
+        ValidateOutput(batch.Run.OutputDirectory, batch.ReportName);
 
         // Expanded before anything runs, so a path that cannot be followed or a sweep with no values is refused now
         // rather than after an hour of runs.
@@ -503,6 +506,7 @@ public sealed partial class BacktestNode
         // Checked before anything runs: a space that cannot be drawn from is refused now rather than after a
         // generation of runs has been paid for.
         BacktestSearchPlanner.Validate(search);
+        ValidateOutput(search.Run.OutputDirectory, search.Run.Engine.RunId);
 
         Random random = new(search.Seed);
         Dictionary<string, BacktestSearchCandidate> seen = new(StringComparer.Ordinal);
@@ -642,7 +646,8 @@ public sealed partial class BacktestNode
     public async Task<BacktestResult> RunAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(run);
-        if (run.OutputDirectory is not null) { ReportWriter.ValidateOutputName(run.Engine.RunId); }
+        ValidateOutput(run.OutputDirectory, run.Engine.RunId);
+        ValidateWindow(run);
         var catalogs = OpenCatalogs(run.Data);
         using BacktestEngine engine = await BuildEngineAsync(run, catalogs, ct).ConfigureAwait(false);
         if (run.ChunkSize is { } chunk)
@@ -796,7 +801,24 @@ public sealed partial class BacktestNode
     public async Task<BacktestEngine> BuildEngineAsync(BacktestRunConfig run, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(run);
+        ValidateWindow(run);
         return await BuildEngineAsync(run, OpenCatalogs(run.Data), ct).ConfigureAwait(false);
+    }
+
+    private static void ValidateOutput(string? outputDirectory, string name)
+    {
+        if (outputDirectory is null) { return; }
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        ReportWriter.ValidateOutputName(name);
+    }
+
+    private static void ValidateWindow(BacktestRunConfig run)
+    {
+        if (run.ChunkSize is <= 0) { throw new ArgumentException("Chunk size must be positive.", nameof(run)); }
+        if (run.Start > run.End || run.Data.Any(stream => stream.Start > stream.End))
+        {
+            throw new ArgumentException("A run or stream range cannot start after its end.", nameof(run));
+        }
     }
 
     private static Dictionary<string, MarketArchive> OpenCatalogs(IReadOnlyList<BacktestDataConfig> streams)

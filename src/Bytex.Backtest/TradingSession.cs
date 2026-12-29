@@ -24,18 +24,26 @@ namespace Bytex.Backtest;
 /// </param>
 public readonly record struct TradingSession(TimeSpan End)
 {
+    public TimeSpan End
+    {
+        get;
+        init => field = Normalize(value);
+    } = Normalize(End);
+
     /// <summary>A venue that never closes: the session is the UTC day.</summary>
     public static readonly TradingSession Continuous = new(TimeSpan.Zero);
 
     /// <summary>A session ending at a time of day in UTC.</summary>
-    public static TradingSession EndingAt(TimeSpan endOfDayUtc)
+    public static TradingSession EndingAt(TimeSpan endOfDayUtc) => new(endOfDayUtc);
+
+    private static TimeSpan Normalize(TimeSpan endOfDayUtc)
     {
         if (endOfDayUtc < TimeSpan.Zero || endOfDayUtc > TimeSpan.FromDays(1))
         {
             throw new ArgumentOutOfRangeException(nameof(endOfDayUtc), endOfDayUtc, "A session ends at a time of day, so it is between nothing and a whole day.");
         }
 
-        return new TradingSession(endOfDayUtc == TimeSpan.FromDays(1) ? TimeSpan.Zero : endOfDayUtc);
+        return endOfDayUtc == TimeSpan.FromDays(1) ? TimeSpan.Zero : endOfDayUtc;
     }
 
     /// <summary>Whether this session ends anywhere other than at midnight.</summary>

@@ -237,6 +237,7 @@ public abstract class Instrument
                 return new Money(quantity.Value * Multiplier.Value, QuoteCurrency);
             }
 
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price.Value, nameof(price));
             return new Money(quantity.Value * Multiplier.Value / price.Value, BaseCurrency ?? QuoteCurrency);
         }
 
@@ -386,6 +387,7 @@ public sealed class CryptoFuture : Instrument
     public CryptoFuture(InstrumentSpec spec, Currency underlying, UnixNanos activation, UnixNanos expiration)
         : base(Classify(spec, AssetClass.Crypto, InstrumentClass.Future))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expiration, activation);
         Underlying = underlying;
         Activation = activation;
         Expiration = expiration;
@@ -420,6 +422,7 @@ public sealed class FuturesContract : Instrument
     public FuturesContract(InstrumentSpec spec, string underlying, UnixNanos activation, UnixNanos expiration, string? exchange = null)
         : base(Classify(spec, instrumentClass: InstrumentClass.Future))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expiration, activation);
         Underlying = underlying;
         Activation = activation;
         Expiration = expiration;
@@ -443,6 +446,7 @@ public sealed class OptionContract : Instrument
     public OptionContract(InstrumentSpec spec, string underlying, OptionKind kind, Price strikePrice, UnixNanos activation, UnixNanos expiration, string? exchange = null)
         : base(Classify(spec, instrumentClass: InstrumentClass.Option))
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expiration, activation);
         Underlying = underlying;
         Kind = kind;
         StrikePrice = strikePrice;

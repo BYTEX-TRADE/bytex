@@ -842,7 +842,11 @@ public abstract class RuntimeModule : Component
         _ownedTimers.Remove(key);
     }
 
-    private string Scoped(string name) => $"{RuntimeModuleId}:{name}";
+    private string Scoped(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return $"{RuntimeModuleId}:{name}";
+    }
 
     // ----- Background work -----
 

@@ -315,6 +315,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     protected override void OnDispose()
     {
+        _defaultClient = null;
         foreach (IExecutionClient client in _clients.Values)
         {
             client.Dispose();
@@ -547,7 +548,14 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void HandleModifyOrder(ModifyOrder command)
     {
         Order? existing = _cache.Order(command.ClientOrderId);
-        if (existing is null || existing.ModuleHostId != command.ModuleHostId || existing.StrategyId != command.StrategyId ||
+        if (existing is null)
+        {
+            Process(new OrderModifyRejected(command.ModuleHostId, command.StrategyId, command.MarketKey,
+                command.ClientOrderId, command.VenueOrderId, null, "order not found", Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            return;
+        }
+
+        if (existing.ModuleHostId != command.ModuleHostId || existing.StrategyId != command.StrategyId ||
             existing.MarketKey != command.MarketKey)
         {
             Log.LogWarning("Cannot amend {Order}: owner or market mismatch", command.ClientOrderId);
@@ -1051,6 +1059,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void HandleOrderEvent(OrderEvent e)
     {
         Order? order = _cache.Order(e.ClientOrderId);
+        // A missing amendment target has no order to update. Keep the requested identity even if a venue ID was reused.
+        if (order is null && e is OrderModifyRejected)
+        {
+            _bus.Publish(Topics.OrderEvents(e.StrategyId), e);
+            return;
+        }
+
         if (order is null && e.VenueOrderId is { } venueOrderId)
         {
             order = _cache.OrderForVenueId(venueOrderId);
@@ -1579,8 +1594,16 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     public void ReconcileOrderReport(OrderStatusReport report, IReadOnlyList<FillReport> fills)
     {
+        ArgumentNullException.ThrowIfNull(fills);
+        // Materialize the complete input before the first irreversible change to the order cache.
+        var snapshot = fills.ToArray();
+        if (Array.Exists(snapshot, fill => fill is null))
+        {
+            throw new ArgumentException("A fill report cannot be null.", nameof(fills));
+        }
+
         List<(UnixNanos At, Action Apply)> timeline = new();
-        PrepareReport(report, fills, timeline);
+        PrepareReport(report, snapshot, timeline);
         Replay(timeline);
     }
 

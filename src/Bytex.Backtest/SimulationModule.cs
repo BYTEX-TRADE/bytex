@@ -130,8 +130,8 @@ public sealed class BuiltinSimulationModuleFactory : ISimulationModuleFactory
 
         return new RolloverInterestModule(
             TimeSpan.Parse(Required(parameters, "rolloverTimeOfDay", name), System.Globalization.CultureInfo.InvariantCulture),
-            decimal.Parse(Required(parameters, "longDailyRate", name), System.Globalization.CultureInfo.InvariantCulture),
-            decimal.Parse(Required(parameters, "shortDailyRate", name), System.Globalization.CultureInfo.InvariantCulture));
+            decimal.Parse(Required(parameters, "longDailyRate", name), NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture),
+            decimal.Parse(Required(parameters, "shortDailyRate", name), NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture));
     }
 
     private static string Required(IReadOnlyDictionary<string, string> parameters, string key, string name) =>

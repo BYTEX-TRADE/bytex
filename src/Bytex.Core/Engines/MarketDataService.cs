@@ -226,6 +226,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     protected override void OnDispose()
     {
+        _defaultClient = null;
         StopTimers();
         foreach (IDataClient client in _clients.Values)
         {

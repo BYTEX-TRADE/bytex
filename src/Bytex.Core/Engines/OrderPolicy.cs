@@ -182,8 +182,12 @@ public sealed record RiskLimit
 
     private sealed class Converter : JsonConverter<RiskLimit>
     {
-        public override RiskLimit? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.Null ? null : Parse(reader.GetString()!);
+        public override RiskLimit? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null) { return null; }
+            if (reader.TokenType == JsonTokenType.String && TryParse(reader.GetString(), out var limit)) { return limit; }
+            throw new JsonException("A risk limit must be a positive money amount or percentage.");
+        }
 
         public override void Write(Utf8JsonWriter writer, RiskLimit value, JsonSerializerOptions options) =>
             writer.WriteStringValue(value.ToString());
@@ -646,7 +650,11 @@ public sealed class OrderPolicy : Component
         Order? order = _cache.Order(command.ClientOrderId);
         if (order is null)
         {
-            Log.LogError("Cannot modify {ClientOrderId}: order not found", command.ClientOrderId);
+            DeniedCount++;
+            // There is no cached order for the coordinator to update. Reply to the requesting strategy directly.
+            _bus.Publish(Topics.OrderEvents(command.StrategyId), new OrderModifyRejected(command.ModuleHostId, command.StrategyId,
+                command.MarketKey, command.ClientOrderId, command.VenueOrderId, null, "order not found",
+                Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
             return;
         }
 
@@ -1432,6 +1440,7 @@ public sealed class OrderPolicy : Component
             }
             if (DrawdownBreach(venue, currency, mark) is { } drawdown)
             {
+                LossLimitDeniedCount++;
                 return drawdown;
             }
         }
