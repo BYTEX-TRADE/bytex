@@ -43,6 +43,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     private readonly KucoinHttp _http;
     private readonly KucoinFuturesInstrumentProvider _instruments;
     private readonly HashSet<(VenueOrderId Order, string Trade)> _seenTrades = [];
+    private IReadOnlyDictionary<MarketKey, decimal>? _leverages;
     private readonly Dictionary<Currency, AccountBalance> _balances = new();
     private readonly Dictionary<string, ClientOrderId> _stopVenueIds = new(StringComparer.Ordinal);
     private readonly object _gate = new();
@@ -93,10 +94,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         // Before the socket opens and anything can trade. This venue states its ceiling on each contract, and it
         // takes a leverage on EVERY order rather than holding one - so a figure it will not grant is not refused
         // once at connect by the venue, it is quietly lowered on every order that carries it.
-        LeverageGuard.EnsureGranted(
-            _config.Leverage,
-            _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).Where(IsContract).DistinctBy(i => i.Id),
-            KucoinVenue.Venue.Value);
+        var contracts = _instruments.GetAll().Concat(Services.Cache.Instruments(Venue)).Where(IsContract).DistinctBy(i => i.Id).ToArray();
+        LeverageGuard.EnsureGranted(_config.Leverage, contracts, KucoinVenue.Venue.Value);
+        // KuCoin applies this value on each submitted order. Publish the exact checked
+        // per-contract setting that the order serializer uses.
+        _leverages = contracts.ToDictionary(i => i.Id, _ => (decimal)(_config.Leverage ?? KucoinFuturesVenue.DefaultLeverage));
 
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
 
@@ -255,23 +257,23 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 HandleMatch(o, order, strategyId, marketKey, clientOrderId, venueOrderId, instrument, ts);
                 break;
 
-            case "update":
-                GenerateOrderUpdated(
-                    strategyId,
-                    marketKey,
-                    clientOrderId,
-                    venueOrderId,
-                    KucoinFuturesVenue.ToQuantity(instrument, o.Dec("size")),
-                    o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : null,
-                    null,
-                    ts);
+            case "update" when !order.IsClosed:
+                Quantity quantity = o.Dec("size") > 0m ? KucoinFuturesVenue.ToQuantity(instrument, o.Dec("size")) : order.Quantity;
+                Price? price = o.Dec("price") > 0m ? instrument.MakePrice(o.Dec("price")) : order.Price;
+                Price? trigger = o.Dec("stopPrice") > 0m ? instrument.MakePrice(o.Dec("stopPrice")) : order.TriggerPrice;
+                if (order.Status == OrderStatus.PendingUpdate || quantity != order.Quantity || price != order.Price
+                    || trigger != order.TriggerPrice || order.VenueOrderId != venueOrderId)
+                {
+                    GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId, quantity, price, trigger, ts);
+                }
+
                 break;
 
             case "filled":
                 // The venue says an order is done; the fills themselves arrived as matches.
                 break;
 
-            case "canceled":
+            case "canceled" when !order.IsClosed:
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
         }
@@ -279,6 +281,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     private void HandleMatch(JsonElement o, Order? order, StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId venueOrderId, Instrument instrument, UnixNanos ts)
     {
+        if (o.Dec("matchSize") <= 0m || o.Dec("matchPrice") <= 0m) { return; }
+        Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("matchSize"));
+        Price price = instrument.MakePrice(o.Dec("matchPrice"));
+        if (filled.Value == 0m || price.Value <= 0m) { return; }
+
         string tradeId = o.Str("tradeId");
         if (tradeId.Length > 0)
         {
@@ -291,8 +298,6 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             }
         }
 
-        Quantity filled = KucoinFuturesVenue.ToQuantity(instrument, o.Dec("matchSize"));
-        Price price = instrument.MakePrice(o.Dec("matchPrice"));
         OrderSide side = o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell;
         LiquiditySide liquidity = Json.Liquidity(o);
 
@@ -330,7 +335,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         Order? order = clientOrderId is { } id
             ? Services.Cache.Order(id)
             : OrderPlacedHere(o.Str("clientOid"), venueId);
-        if (order is null || !IsContractOrder(order) || venueId.Length == 0)
+        if (order is null || order.IsClosed || !IsContractOrder(order) || venueId.Length == 0)
         {
             return;
         }
@@ -369,7 +374,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             all = _balances.Values.ToList();
         }
 
-        GenerateAccountState(all, [], reported: true, w.Has("timestamp") ? w.Ms("timestamp") : Clock.Timestamp);
+        GenerateAccountState(all, [], reported: true, w.Has("timestamp") ? w.Ms("timestamp") : Clock.Timestamp, leverages: _leverages);
         Log.LogDebug("KuCoin futures wallet {Subject}: {Currency} {Total}", subject, currency.Code, total);
     }
 
@@ -424,7 +429,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 }
             }
 
-            GenerateAccountState(all, [], reported: true, Clock.Timestamp);
+            GenerateAccountState(all, [], reported: true, Clock.Timestamp, leverages: _leverages);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -619,6 +624,12 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                     .ConfigureAwait(false);
             }
         }
+        catch (OperationCanceledException)
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "KuCoin cancel outcome unconfirmed. Reconcile before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
@@ -706,6 +717,7 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
+        if (start > end) { return []; }
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["pageSize"] = "200" };
 
         if (marketKey is { } id)
@@ -713,18 +725,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             query["symbol"] = Raw(id);
         }
 
-        if (!openOnly && start is { } s)
-        {
-            query["startAt"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (!openOnly && end is { } e)
-        {
-            query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
         Dictionary<VenueOrderId, OrderStatusReport> reports = [];
-        async Task ReadOrders(string path, string? status)
+        async Task ReadOrders(string path, string? status, long? from = null, long? through = null)
         {
             var parameters = new Dictionary<string, string>(query, StringComparer.Ordinal);
             if (status is not null)
@@ -732,19 +734,36 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 parameters["status"] = status;
             }
 
+            if (from.HasValue) { parameters["startAt"] = from.Value.ToString(CultureInfo.InvariantCulture); }
+            if (through.HasValue) { parameters["endAt"] = through.Value.ToString(CultureInfo.InvariantCulture); }
             await foreach (var row in Pages(path, parameters, ct).ConfigureAwait(false))
             {
-                if (ParseOrder(row) is { } report)
-                {
-                    reports.TryAdd(report.VenueOrderId, report);
-                }
+                if (ParseOrder(row) is not { } report || (marketKey.HasValue && report.MarketKey != marketKey)
+                    || (openOnly && !report.IsOpen)) { continue; }
+                if ((row.Has("updatedAt") || row.Has("createdAt")) && (report.TsLast < start || report.TsLast > end)) { continue; }
+                reports.TryAdd(report.VenueOrderId, report);
             }
         }
 
         await ReadOrders("/api/v1/orders", "active").ConfigureAwait(false);
         if (!openOnly)
         {
-            await ReadOrders("/api/v1/orders", "done").ConfigureAwait(false);
+            // Use conservative, disjoint day windows for the completed history.
+            // Active orders and outstanding stops remain independent of venue time filters.
+            long? from = start?.ToMilliseconds();
+            long? through = end?.ToMilliseconds();
+            if (from.HasValue && through.HasValue)
+            {
+                const long day = 86_400_000;
+                for (long cursor = from.Value; cursor <= through.Value; cursor += day)
+                {
+                    await ReadOrders("/api/v1/orders", "done", cursor, Math.Min(cursor + day - 1, through.Value)).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                await ReadOrders("/api/v1/orders", "done", from, through).ConfigureAwait(false);
+            }
         }
 
         await ReadOrders("/api/v1/stopOrders", null).ConfigureAwait(false);
@@ -779,7 +798,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         await foreach (JsonElement x in Pages("/api/v1/fills", query, ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
-            if (instrument is null || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
+            UnixNanos time = x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt");
+            if (instrument is null || time < start || time > end || !seen.Add((x.Str("orderId"), x.Str("tradeId"))))
             {
                 continue;
             }
@@ -794,8 +814,8 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
                 KucoinFuturesVenue.ToQuantity(instrument, x.Dec("size")),
                 instrument.MakePrice(x.Dec("price")),
                 new Money(x.Dec("fee"), feeCurrency),
-                x.Str("liquidity") == "maker" ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt"),
+                Json.Liquidity(x),
+                time,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 null));
