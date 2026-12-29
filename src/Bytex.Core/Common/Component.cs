@@ -141,6 +141,7 @@ public abstract class Component : IComponent
         Transition(ComponentState.Stopping);
         try
         {
+            StopOwnedState();
             OnStop();
         }
         catch (Exception e)
@@ -283,6 +284,10 @@ public abstract class Component : IComponent
     }
 
     protected virtual void OnStart()
+    {
+    }
+
+    internal virtual void StopOwnedState()
     {
     }
 

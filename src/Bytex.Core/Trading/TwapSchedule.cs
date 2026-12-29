@@ -75,14 +75,14 @@ public sealed class TwapSchedule : OrderSchedule
         base.ResetOwnedState();
     }
 
-    protected override void OnStop()
+    internal override void StopOwnedState()
     {
         foreach (ClientOrderId id in _working.Keys.ToArray())
         {
             if (Cache.Order(id) is { IsClosed: false } parent) { CancelOrder(parent); }
             Stop(id, "the schedule stopped");
         }
-        base.OnStop();
+        base.StopOwnedState();
     }
 
     protected override void OnOrder(Order order)
