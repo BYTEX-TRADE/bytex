@@ -65,6 +65,8 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     public Uri Url => _config.Url;
 
+    private static string LogUrl(Uri url) => url.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+
     /// <summary>Invoked for every text message.</summary>
     public Func<string, Task>? OnText { get; set; }
 
@@ -122,7 +124,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             await socket.ConnectAsync(url, ct).ConfigureAwait(false);
             _socket = socket;
             // Without the query: it may carry a connection token.
-            _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
+            _log.LogInformation("WebSocket connected to {Url}", LogUrl(url));
             if (OnConnected is { } handler)
             {
                 await handler(isReconnect).ConfigureAwait(false);
@@ -283,12 +285,12 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
             catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException)
             {
-                _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
+                _log.LogWarning("WebSocket {Url} disconnected ({Failure})", LogUrl(_config.Url), e.GetType().Name);
                 if (OnDisconnected is { } onDisconnected)
                 {
                     try
                     {
-                        await onDisconnected(e.Message).ConfigureAwait(false);
+                        await onDisconnected(e.GetType().Name).ConfigureAwait(false);
                     }
                     catch (Exception callbackError)
                     {
@@ -320,7 +322,7 @@ public sealed class WebSocketClient : IAsyncDisposable
                 ? 0
                 : _config.ReconnectDelay.TotalMilliseconds * Math.Pow(2, _reconnectAttempts - 1);
             TimeSpan delay = TimeSpan.FromMilliseconds(Math.Min(backoff, _config.MaxReconnectDelay.TotalMilliseconds) + Random.Shared.Next(0, 250));
-            _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", _config.Url, delay, _reconnectAttempts);
+            _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", LogUrl(_config.Url), delay, _reconnectAttempts);
             try
             {
                 await Task.Delay(delay, ct).ConfigureAwait(false);
@@ -333,7 +335,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
             catch (Exception e)
             {
-                _log.LogWarning("Reconnect attempt {Attempt} failed: {Message}", _reconnectAttempts, e.Message);
+                _log.LogWarning("Reconnect attempt {Attempt} failed ({Failure})", _reconnectAttempts, e.GetType().Name);
             }
         }
     }

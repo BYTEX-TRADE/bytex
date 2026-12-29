@@ -732,6 +732,18 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Bitget adapter cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Bitget order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
         if (order.Type is not (OrderType.Market or OrderType.Limit))
         {
             // The venue takes a trigger order through a separate family of endpoints - its plan orders - with their
@@ -879,12 +891,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = instrument.RawSymbol!.Value,
-            ["clientOid"] = command.ClientOrderId.Value,
         };
 
         Replacement? replacement = null;
         if (IsFutures)
         {
+            AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
             body["productType"] = Market;
             body["marginCoin"] = instrument.SettlementCurrency.Code;
             body["newClientOid"] = command.ClientOrderId.Value;
@@ -911,6 +923,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             lock (_gate)
             {
                 string previous = ActiveId(command.ClientOrderId);
+                AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
                 replacement = new Replacement(previous, previous + ReplacementSuffix);
                 if (!_replacing.TryAdd(command.ClientOrderId, replacement))
                 {
@@ -918,7 +931,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 }
             }
 
-            body["clientOid"] = replacement.Previous;
             body["newClientOid"] = replacement.Next;
             body["size"] = Json.Fmt(quantity.Value);
             body["price"] = Json.Fmt(price.Value);
@@ -963,6 +975,14 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
     }
 
+    private void AddOrderReference(Dictionary<string, object> body, ClientOrderId clientId, VenueOrderId? venueId)
+    {
+        string active = ActiveId(clientId);
+        // A confirmed spot replacement has a new client ID before its new venue ID arrives on the stream.
+        if (active != clientId.Value || venueId is null) { body["clientOid"] = active; }
+        else { body["orderId"] = venueId.Value.Value; }
+    }
+
     private string ActiveId(ClientOrderId id)
     {
         lock (_gate)
@@ -983,8 +1003,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         Dictionary<string, object> body = new(StringComparer.Ordinal)
         {
             ["symbol"] = Raw(command.MarketKey),
-            ["clientOid"] = ActiveId(command.ClientOrderId),
         };
+        AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
 
         if (IsFutures)
         {
@@ -1007,37 +1027,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
-        }
-    }
-
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
-        {
-            // The venue cancels every order of a symbol or none of them, so a one-sided cancel is done the base
-            // class's way: one cancel per order the engine holds.
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        Dictionary<string, object> body = new(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) };
-        if (IsFutures)
-        {
-            body["productType"] = Market;
-            if (Find(command.MarketKey) is { } instrument)
-            {
-                body["marginCoin"] = instrument.SettlementCurrency.Code;
-            }
-        }
-
-        try
-        {
-            await _http.PostSignedAsync(IsFutures ? FuturesBatchCancelPath : SpotCancelSymbolOrdersPath, body, ct).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Log.LogError(e, "Bitget cancel-all failed for {Instrument}", command.MarketKey);
         }
     }
 

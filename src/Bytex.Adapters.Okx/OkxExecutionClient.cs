@@ -556,6 +556,18 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "This OKX order cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only OKX order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
         if (!OkxVenue.IsAcceptableClientOrderId(order.ClientOrderId.Value))
         {
             GenerateOrderRejected(
@@ -803,11 +815,15 @@ public sealed class OkxExecutionClient : ExecutionClientBase
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(command);
-        IReadOnlyList<OrderStatusReport> open = await GenerateOrderStatusReportsAsync(command.MarketKey, null, null, openOnly: true, ct).ConfigureAwait(false);
+        IReadOnlyList<OrderStatusReport> open = await ReadOrderReportsAsync(command.MarketKey, null, null, openOnly: true, requireMode: true, ct).ConfigureAwait(false);
         List<object> pending = [];
         foreach (OrderStatusReport report in open)
         {
-            if (report.MarketKey != command.MarketKey || (command.OrderSide is { } side && report.OrderSide != side))
+            if (report.MarketKey != command.MarketKey || (command.OrderSide is { } side && report.OrderSide != side)
+                || OrderPlacedHere(report.ClientOrderId?.Value, report.VenueOrderId.Value) is not { } owned
+                || owned.StrategyId != command.StrategyId || owned.MarketKey != command.MarketKey
+                || (owned.AccountId is { } account && account != AccountId)
+                || (owned.VenueOrderId is { } venueId && venueId != report.VenueOrderId))
             {
                 continue;
             }
@@ -870,7 +886,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         return null;
     }
 
-    public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
+    public override Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
+        => ReadOrderReportsAsync(marketKey, start, end, openOnly, requireMode: false, ct);
+
+    private async Task<IReadOnlyList<OrderStatusReport>> ReadOrderReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end,
+        bool openOnly, bool requireMode, CancellationToken ct)
     {
         Dictionary<string, string> query = new(StringComparer.Ordinal) { ["instType"] = _http.InstType };
         if (marketKey is { } id)
@@ -902,7 +922,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             NeedsHistory(start, end, 7) ? OrderHistoryPath + "-archive" : OrderHistoryPath;
         await foreach (JsonElement o in ReportRows(path, query, "ordId", ct).ConfigureAwait(false))
         {
-            if (ParseOrder(o) is { } report)
+            string mode = o.Str("tdMode");
+            if ((mode == TradeMode || (!requireMode && mode.Length == 0)) && ParseOrder(o) is { } report)
             {
                 reports.Add(report);
             }

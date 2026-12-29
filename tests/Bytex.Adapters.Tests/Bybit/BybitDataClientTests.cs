@@ -15,7 +15,7 @@ namespace Bytex.Adapters.Tests.Bybit;
 // Why: Bybit streams differ from Binance in every detail (topics, snapshot/delta semantics, newest-first REST
 // lists). Each documented payload must become the right engine object, and paginated history must be complete.
 // The venue is a stub on 127.0.0.1; payloads follow the Bybit V5 documentation.
-public sealed class BybitDataClientTests
+public sealed partial class BybitDataClientTests
 {
     private const long FirstOpenMs = 1_690_000_200_000; // a whole 5-minute boundary
     private const long FiveMinutesMs = 300_000;

@@ -25,7 +25,7 @@ namespace Bytex.Adapters.Tests.Hyperliquid;
 //
 // The signing itself is covered by HyperliquidSigningTests against the live venue. This file is about what the
 // execution client puts INSIDE the signature, and about what it does with an answer.
-public sealed class HyperliquidExecutionClientTests
+public sealed partial class HyperliquidExecutionClientTests
 {
     /// <summary>A key nobody has used. It never leaves this process; only the signature does.</summary>
     private const string ProbeKey = "0x1111111111111111111111111111111111111111111111111111111111111112";

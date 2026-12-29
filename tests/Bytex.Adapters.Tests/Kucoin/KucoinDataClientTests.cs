@@ -16,7 +16,7 @@ namespace Bytex.Adapters.Tests.Kucoin;
 // call with a token, a candle is [start, open, CLOSE, HIGH, LOW, volume] and is never marked closed, REST candles come
 // newest first with the forming one included, and trade times are nanoseconds in a string. Each of those is pinned here
 // against the venue's own message shapes, with expected values worked out by hand.
-public sealed class KucoinDataClientTests
+public sealed partial class KucoinDataClientTests
 {
     private static readonly MarketKey _btc = MarketKey.Parse("bx-market:v2/KUCOIN/BTC-USDT");
     private static readonly CandleSeries _candleSeries = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/minute/1/last/provider");

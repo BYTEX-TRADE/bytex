@@ -134,21 +134,21 @@ public sealed class KrakenDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                // Nothing survives a reconnection here: the venue holds no subscriptions for a connection it
+                // has lost, so a client that did not ask again would sit on an open socket receiving nothing.
+                List<object> again;
+                lock (_gate)
+                {
+                    again = _subscriptions.Values.ToList();
+                }
+
+                foreach (object parameters in again)
+                {
+                    _ws?.SendText(KrakenStream.Subscribe(parameters));
+                }
+
                 if (isReconnect)
                 {
-                    // Nothing survives a reconnection here: the venue holds no subscriptions for a connection it
-                    // has lost, so a client that did not ask again would sit on an open socket receiving nothing.
-                    List<object> again;
-                    lock (_gate)
-                    {
-                        again = _subscriptions.Values.ToList();
-                    }
-
-                    foreach (object parameters in again)
-                    {
-                        _ws?.SendText(KrakenStream.Subscribe(parameters));
-                    }
-
                     NotifyConnected();
                 }
 

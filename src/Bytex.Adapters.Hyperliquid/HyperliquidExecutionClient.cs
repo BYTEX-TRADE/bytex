@@ -298,17 +298,15 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         // Before anything is sent. A venue asked for more leverage than it grants does not refuse - it grants
         // what it will and trades on, so the strategy would run at a size it was never tested at.
-        LeverageGuard.EnsureGranted(configured, _instruments.GetAll(), HyperliquidVenue.Venue.Value);
+        Instrument[] contracts = _instruments.GetAll().Concat(Services.Cache.Instruments(Venue))
+            .Where(i => i.InstrumentClass == InstrumentClass.Swap).DistinctBy(i => i.Id).ToArray();
+        LeverageGuard.EnsureGranted(configured, contracts, HyperliquidVenue.Venue.Value);
 
+        var assets = contracts.Select(instrument => (instrument, asset: HyperliquidAsset.Of(instrument))).ToArray();
         int leverage = (int)configured;
-        foreach (Instrument instrument in _instruments.GetAll())
+        foreach (var (instrument, asset) in assets)
         {
             ct.ThrowIfCancellationRequested();
-            // No per-asset skip here any more: the guard above compares the configured leverage against every one of
-            // these instruments, so anything reaching this loop is granted by all of them. The skip that used to live
-            // here applied the leverage to some assets and left the rest on whatever they had, which is the silence
-            // the guard exists to break.
-            HyperliquidAsset asset = HyperliquidAsset.Of(instrument);
             try
             {
                 await _http.ExchangeAsync(
@@ -530,6 +528,31 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to the Hyperliquid client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Hyperliquid cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Hyperliquid cannot represent this order lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Hyperliquid order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.Type is (OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched)
+            && (order.IsPostOnly || order.TimeInForce != TimeInForce.Gtc))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Hyperliquid trigger orders cannot represent the requested lifetime or post-only constraint.", Clock.Timestamp);
             return;
         }
 

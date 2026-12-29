@@ -20,7 +20,7 @@ namespace Bytex.Adapters.Tests.Kucoin;
 // here with an HMAC computed independently), an order reaches the venue with the fields it means, a stop order goes to the
 // venue's stop endpoint with the right trigger direction, cancels go where the order actually lives, and the stream's
 // events become the engine's events once each. Expected values are worked out by hand from the venue's message shapes.
-public sealed class KucoinExecutionClientTests
+public sealed partial class KucoinExecutionClientTests
 {
     private const string ApiKey = "test-key";
     private const string ApiSecret = "test-secret";
@@ -586,16 +586,13 @@ public sealed class KucoinExecutionClientTests
     }
 
     [Fact]
-    public async Task Cancel_all_clears_both_the_plain_orders_and_the_stop_orders_of_the_symbol()
+    public async Task An_empty_strategy_does_not_cancel_KuCoin_regular_or_stop_orders()
     {
         await using Rig rig = await new Rig().ConnectAsync();
-        rig.Routes.On("DELETE", "/api/v1/hf/orders", KucoinPayloads.Envelope("\"success\""));
-        rig.Routes.On("DELETE", "/api/v1/stop-order/cancel", KucoinPayloads.Envelope("{\"cancelledOrderIds\":[]}"));
 
         await rig.Client.CancelAllOrdersAsync(new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
 
-        Assert.Equal("BTC-USDT", Assert.Single(rig.Server.RequestsTo("/api/v1/hf/orders")).Query("symbol"));
-        Assert.Equal("BTC-USDT", Assert.Single(rig.Server.RequestsTo("/api/v1/stop-order/cancel")).Query("symbol"));
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Method == "DELETE");
     }
 
     [Fact]

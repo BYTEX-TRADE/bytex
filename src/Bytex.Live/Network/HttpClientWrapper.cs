@@ -244,7 +244,10 @@ public sealed class HttpClientWrapper : IDisposable
     public async Task<JsonDocument> GetJsonAsync(string path, IReadOnlyDictionary<string, string>? query = null, IReadOnlyDictionary<string, string>? headers = null, int weight = 1, CancellationToken ct = default) =>
         JsonDocument.Parse(await GetAsync(path, query, headers, weight, ct).ConfigureAwait(false));
 
-    public async Task<string> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, HttpContent? body, IReadOnlyDictionary<string, string>? headers, int weight, CancellationToken ct)
+    public Task<string> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, HttpContent? body, IReadOnlyDictionary<string, string>? headers, int weight, CancellationToken ct)
+        => SendAsync(method, path, query, body, headers, weight, ct, retry: true);
+
+    public async Task<string> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, HttpContent? body, IReadOnlyDictionary<string, string>? headers, int weight, CancellationToken ct, bool retry)
     {
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
 
@@ -290,6 +293,7 @@ public sealed class HttpClientWrapper : IDisposable
                 }
 
                 VenueHttpException error = new(response.StatusCode, text, $"{method} {url} returned {(int)response.StatusCode}: {Truncate(text)}");
+                if (!retry) { throw error; }
                 minimumDelay = RetryDelay(response, error, attempt);
 
                 _log.LogWarning("{Method} {Route} failed with {Status}, retrying (attempt {Attempt})",
@@ -297,7 +301,7 @@ public sealed class HttpClientWrapper : IDisposable
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
-                if (attempt >= _retry.MaxAttempts)
+                if (!retry || attempt >= _retry.MaxAttempts)
                 {
                     throw;
                 }

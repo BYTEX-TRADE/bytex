@@ -223,11 +223,6 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
     private void HandleOrderChange(JsonElement o)
     {
         string clientOid = o.Str("clientOid");
-        if (clientOid.Length == 0)
-        {
-            return;
-        }
-
         // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
         // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
         if (OrderPlacedHere(clientOid, o.Str("orderId")) is not { } order)
@@ -447,6 +442,18 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         if (instrument is null)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to the KuCoin futures client", Clock.Timestamp);
+            return;
+        }
+
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The KuCoin futures adapter cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only KuCoin order cannot use an immediate lifetime.", Clock.Timestamp);
             return;
         }
 

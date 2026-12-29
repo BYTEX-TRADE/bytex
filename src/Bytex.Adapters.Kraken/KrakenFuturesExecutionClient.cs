@@ -188,12 +188,11 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         // Before anything is sent. This adapter used to WARN here and send the preference anyway, which left the
         // venue to grant what it allows and the run to trade at a leverage nobody chose - the log line said so and
         // nothing stopped. Refusing is the same knowledge acted on.
-        LeverageGuard.EnsureGranted(
-            leverage,
-            Services.Cache.Instruments(Venue).Where(IsContract).Concat(_instruments.GetAll()).DistinctBy(i => i.Id),
-            KrakenVenue.Venue.Value);
+        Instrument[] contracts = Services.Cache.Instruments(Venue).Where(IsContract).Concat(_instruments.GetAll())
+            .DistinctBy(i => i.Id).ToArray();
+        LeverageGuard.EnsureGranted(leverage, contracts, KrakenVenue.Venue.Value);
 
-        foreach (Instrument instrument in _instruments.GetAll())
+        foreach (Instrument instrument in contracts)
         {
             try
             {
@@ -551,6 +550,12 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Kraken futures cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsQuoteQuantity)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Kraken futures sizes an order in base currency, so a quote quantity cannot be sent", Clock.Timestamp);
@@ -641,7 +646,13 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
         if (order.TriggerPrice is { } trigger)
         {
             form["stopPrice"] = Json.Fmt(trigger.Value);
-            form["triggerSignal"] = KrakenFuturesOrders.TriggerSignal;
+            form["triggerSignal"] = order.TriggerType switch
+            {
+                TriggerType.LastPrice => "last",
+                TriggerType.IndexPrice => "index",
+                TriggerType.Default or TriggerType.MarkPrice => KrakenFuturesOrders.TriggerSignal,
+                _ => throw new NotSupportedException($"Unsupported Kraken futures trigger reference {order.TriggerType}."),
+            };
         }
 
         if (order.IsReduceOnly)
@@ -753,28 +764,6 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     /// Cancels every open order on one contract. Unlike the spot platform this one takes a symbol, so the request a
     /// caller made is the request the venue receives rather than a loop over what this node happens to hold.
     /// </summary>
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        try
-        {
-            await _http.PostSignedAsync(
-                KrakenFuturesVenue.CancelAllOrdersPath,
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["symbol"] = Raw(command.MarketKey) },
-                ct).ConfigureAwait(false);
-        }
-        catch (KrakenApiException e)
-        {
-            Log.LogWarning("Kraken futures refused a cancel-all for {Instrument}: {Reason}", command.MarketKey, e.Code);
-        }
-    }
-
     // ----- reports -----
 
     public override async Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)

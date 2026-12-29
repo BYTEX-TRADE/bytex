@@ -385,6 +385,30 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.DisplayQuantity is not null)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Bybit cannot represent a display quantity.", Clock.Timestamp);
+            return;
+        }
+
+        if (_config.ProductType == BybitProductType.Option && order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "The Bybit option order cannot represent reduce-only.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only Bybit order cannot use an immediate lifetime.", Clock.Timestamp);
+            return;
+        }
+
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Bybit cannot represent this order lifetime.", Clock.Timestamp);
+            return;
+        }
+
         // A quote quantity - "buy 100 USDT of BTC" - carries that 100 in the same field a base quantity uses, so it is
         // only safe where the venue has a field that MEANS quote. Here that is marketUnit=quoteCoin, which this venue takes on a SPOT MARKET order and nowhere else. Everywhere else the number was sent as a
         // base size: "100 USDT of BTC" left as "100 BTC", about twenty-five thousand times the intended order. A venue
@@ -474,11 +498,25 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync("/v5/order/create", body, ct).ConfigureAwait(false);
+            await _http.PostSignedAsync("/v5/order/create", body, ct, retry: false).ConfigureAwait(false);
         }
         catch (BybitApiException e)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.RetMsg, Clock.Timestamp);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested)
+            || e is VenueHttpException transport && (int)transport.StatusCode >= 500)
+        {
+            Log.LogWarning("Bybit placement outcome for {Order} is unknown. Checking order status", order.ClientOrderId);
+            try
+            {
+                await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                    order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+            }
+            catch (Exception lookupError) when (lookupError is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                Log.LogWarning("Bybit could not confirm placement of {Order}. Reconciliation is still required", order.ClientOrderId);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -573,30 +611,6 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
-        }
-    }
-
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        string symbol = BybitVenue.ToRawSymbol(command.MarketKey);
-        async Task CancelGroupAsync(object args)
-        {
-            try { await _http.PostSignedAsync("/v5/order/cancel-all", args, ct).ConfigureAwait(false); }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Log.LogError(e, "Bybit cancel-all failed for {MarketKey}", command.MarketKey);
-            }
-        }
-        await CancelGroupAsync(new { category = Category, symbol }).ConfigureAwait(false);
-        if (_config.ProductType == BybitProductType.Spot)
-        {
-            await CancelGroupAsync(new { category = Category, symbol, orderFilter = "StopOrder" }).ConfigureAwait(false);
         }
     }
 

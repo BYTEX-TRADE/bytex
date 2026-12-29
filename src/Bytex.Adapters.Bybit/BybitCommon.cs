@@ -517,7 +517,10 @@ public sealed class BybitHttp : IDisposable
         }
     }
 
-    public async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
+    public Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
+        => PostSignedAsync(path, body, ct, retry: true);
+
+    internal async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct, bool retry)
     {
         string json = JsonSerializer.Serialize(body);
         StringContent content = new(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
@@ -532,7 +535,7 @@ public sealed class BybitHttp : IDisposable
 
         try
         {
-            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct, retry).ConfigureAwait(false);
             return Unwrap(text);
         }
         catch (BybitApiException e) when (e.Code == BybitVenue.TimestampRefusedCode)

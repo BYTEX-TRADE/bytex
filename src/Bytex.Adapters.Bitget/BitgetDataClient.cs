@@ -97,21 +97,21 @@ public sealed class BitgetDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<Subscription> again;
+                lock (_gate)
+                {
+                    again = [.. _subscriptions];
+                }
+
+                if (again.Count > 0)
+                {
+                    Send("subscribe", again);
+                }
+
+                // The drop marked the client disconnected and the socket reconnects by itself: say so, or the
+                // mark stays for the life of the node while data flows.
                 if (isReconnect)
                 {
-                    List<Subscription> again;
-                    lock (_gate)
-                    {
-                        again = [.. _subscriptions];
-                    }
-
-                    if (again.Count > 0)
-                    {
-                        Send("subscribe", again);
-                    }
-
-                    // The drop marked the client disconnected and the socket reconnects by itself: say so, or the
-                    // mark stays for the life of the node while data flows.
                     NotifyConnected();
                 }
 

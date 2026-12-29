@@ -406,10 +406,14 @@ public static class HyperliquidVenue
     public static HyperliquidCredentials Credentials(IHyperliquidSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        string key = Secrets.Require(settings.PrivateKey, EnvPrivateKey);
-        string? account = Secrets.Optional(settings.AccountAddress, EnvAccountAddress);
+        return Credentials(Secrets.Require(settings.PrivateKey, EnvPrivateKey), Secrets.Optional(settings.AccountAddress, EnvAccountAddress));
+    }
+
+    /// <summary>Reads credentials from an explicitly scoped key and optional account.</summary>
+    public static HyperliquidCredentials Credentials(string key, string? account)
+    {
         byte[] privateKey = Hex.Decode(key, Secp256k1.ScalarSize, "Hyperliquid private key");
-        return new HyperliquidCredentials(privateKey, account is null ? Secp256k1.AddressOf(privateKey) : AddressBytes(account));
+        return new HyperliquidCredentials(privateKey, string.IsNullOrWhiteSpace(account) ? Secp256k1.AddressOf(privateKey) : AddressBytes(account));
     }
 
     /// <summary>An address as bytes, from the hex a person configures it as.</summary>
