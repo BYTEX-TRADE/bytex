@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Works out the results of this entry a second time, without the Engine and without .NET.
 
-    python3 check.py                 result.json and the two results in compare/
+    python3 check.py                 result.json and the five results in compare/
     python3 check.py --tables        every row of every table, for all coins (94 MB of prices)
     python3 check.py --tables ETH    only the rows of these coins
 

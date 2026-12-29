@@ -165,23 +165,22 @@ These six were opened on 1 October. The table shows what was left after the last
 | 1 October 2024 | 1.57 | 56,470 (52%) | 46,420 (30%) | 46,650 (18%) |
 | 1 October 2025 | 0.65 | 33,737 short (52%) | 13,242 (21%) | 19,326 (15%) |
 
-The rows are `ETH 2020-10` and so on in the tables. Those of 2023, the year of a rise in the README:
-
-| What | Value | File | Field |
-|---|---|---|---|
-| 2023, no guard | 116,075.89 USDT | `tables/payrolls-125.csv` | `ETH 2023-10 none ending_balance` |
-| 2023, guard | 69,736.70 USDT | `tables/payrolls-125.csv` | `ETH 2023-10 guard ending_balance` |
-| 2023, dollars on day one | 45,786.17 USDT | `tables/eth-wages-in-dollars.csv` | `ETH 2023-10 guard ending_balance` |
-
-The run of 2025 without the guard and the one with dollars on day one also have configs of their own. They use the prices of step 1 in the README, in a shell such as bash:
+The rows are `ETH 2020-10` and so on in the tables. The two years with a picture in the README also have runs of their own. These are the five next to the submitted one, in a shell such as bash. The first two commands of "Run it" in the README have to have run:
 
 ```sh
 entry=examples/community/lidxgoesgiri-floorkeeper-payroll
-for plan in no-guard wages-in-dollars; do
-  dotnet run --project src/Bytex.Cli -- --plugins ./plugins/floorkeeper-payroll backtest --config $entry/compare/eth-$plan/backtest.json --output ./reports
-  dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/compare/eth-$plan/result.json --actual ./reports/floorkeeper-payroll-eth-$plan/result.json
+for run in eth-no-guard eth-wages-in-dollars eth-2023 eth-2023-no-guard eth-2023-wages-in-dollars; do
+  dotnet run --project $entry/Floorkeeper.Tool -- data --config $entry/compare/$run/backtest.json
+  dotnet run --project src/Bytex.Cli -- --plugins ./plugins/floorkeeper-payroll backtest --config $entry/compare/$run/backtest.json --output ./reports
+  dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/compare/$run/result.json --actual ./reports/floorkeeper-payroll-$run/result.json
 done
 ```
+
+| What | Value | File | Field |
+|---|---|---|---|
+| 2023, no guard | 116,075.89 USDT | `compare/eth-2023-no-guard/result.json` | `currencies[0].endingBalance` |
+| 2023, guard | 69,736.70 USDT | `compare/eth-2023/result.json` | `currencies[0].endingBalance` |
+| 2023, dollars on day one | 45,786.17 USDT | `compare/eth-2023-wages-in-dollars/result.json` | `currencies[0].endingBalance` |
 
 ## How the settings were chosen
 

@@ -71,16 +71,18 @@ public sealed partial class ReadmeTests
         }
     }
 
-    /// <summary>check.py has to know every table, and the page says how much that is.</summary>
+    /// <summary>check.py takes every run it finds and has to know every table. The pages say how much that is.</summary>
     [Theory]
     [MemberData(nameof(EntryFiles.Readmes), MemberType = typeof(EntryFiles))]
-    public void README_counts_the_rows_that_are_worked_out_a_second_time(string path)
+    public void Pages_count_what_is_worked_out_a_second_time(string path)
     {
         string folder = Path.GetDirectoryName($"{EntryFiles.Root}/{path}")!, checker = File.ReadAllText($"{folder}/check.py");
         string[] tables = [.. Directory.GetFiles($"{folder}/tables", "*-summary.csv").Select(summary => summary.Replace("-summary.csv", ".csv", StringComparison.Ordinal))];
 
+        Assert.Equal(6, Directory.GetFiles(folder, "result.json", SearchOption.AllDirectories).Length);
+        Assert.Contains("This works out all six runs of this folder ", EntryFiles.Read(path), StringComparison.Ordinal);
         Assert.All(tables, table => Assert.Contains($"    '{Path.GetFileNameWithoutExtension(table)}': (", checker, StringComparison.Ordinal));
-        Assert.Contains($"all {tables.Sum(table => File.ReadLines(table).Count() - 1)} rows of the {tables.Length} tables", EntryFiles.Read(path), StringComparison.Ordinal);
+        Assert.Contains($"all {tables.Sum(table => File.ReadLines(table).Count() - 1)} rows of the {tables.Length} tables", EntryFiles.Pages(path), StringComparison.Ordinal);
     }
 
     /// <summary>The tables of a page: the header, then the rows, as cells without the marks around code.</summary>

@@ -20,7 +20,7 @@ public sealed class PayrollEntryTests
     {
         string[] payrolls = [.. EntryFiles.Configs().Where(json => json.Contains(typeof(PayrollGuard).FullName!, StringComparison.Ordinal))];
 
-        Assert.Equal(3, payrolls.Length);
+        Assert.Equal(6, payrolls.Length);
         Assert.All(payrolls, json =>
         {
             JsonNode run = JsonNode.Parse(json)!;
@@ -156,9 +156,14 @@ public sealed class PayrollEntryTests
         Assert.DoesNotContain(test, treasury => Money(treasury.Dollars) < 0m);
         AssertPageSays(
             "README.md",
-            $"On {TestCoins().Length} other coins {test.Count(treasury => IsShort(treasury.Without))} of {test.Length} treasuries ran out of money without it, and {missed.Length} with it.");
-        AssertPageSays("README.md", $"none of the {test.Length} ran out of money with it, and in {test.Count(treasury => Money(treasury.Dollars) > Money(treasury.With))} of them it left more than the guard.");
-        AssertPageSays("README.md", $"held {Assert.Single(missed.Select(treasury => treasury.With[0]).Distinct())},");
+            $"On {TestCoins().Length} other coins {test.Count(treasury => IsShort(treasury.Without))} of {test.Length} treasuries missed a wage without it, and {missed.Length} with it.");
+        AssertPageSays(
+            "README.md",
+            $"In {test.Count(treasury => Money(treasury.Dollars) > Money(treasury.With))} of the {test.Length} treasuries it left more than the guard, and the {test.Count(treasury => IsShort(treasury.Dollars))} wages it missed were short by less than a cent, with coin still in the treasury.");
+        Assert.DoesNotContain(missed, treasury => IsShort(treasury.Without));
+        AssertPageSays(
+            "README.md",
+            $"**The guard saved all {test.Count(treasury => IsShort(treasury.Without))} that missed a wage without it, and made {missed.Length} others miss one.** Both held {Assert.Single(missed.Select(treasury => treasury.With[0]).Distinct())},");
     }
 
     /// <summary>One more setting of the strategy, which was tried after the test.</summary>
