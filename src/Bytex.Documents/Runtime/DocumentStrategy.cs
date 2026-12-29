@@ -1160,7 +1160,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
     // ----- Services -----
 
-    private sealed class ServicesImpl : IStrategyServices
+    private sealed class ServicesImpl : IPositionStrategyServices
     {
         private readonly DocumentStrategy _s;
 

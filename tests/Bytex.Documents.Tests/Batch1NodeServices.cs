@@ -4,6 +4,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -17,7 +18,7 @@ using Microsoft.Extensions.Logging;
 namespace Bytex.Documents.Tests;
 
 // Keeps the real cache and evaluator, while allowing a venue to answer an amendment during dispatch.
-internal sealed class Batch1NodeServices(NodeHarness h) : IStrategyServices
+internal sealed class Batch1NodeServices(NodeHarness h) : IPositionStrategyServices
 {
     internal Action<Order>? WhenModified { get; set; }
     internal List<(Order Order, PositionId Position)> Routed { get; } = [];
@@ -43,6 +44,7 @@ internal sealed class Batch1NodeServices(NodeHarness h) : IStrategyServices
     public void CancelOrder(Order order) => h.CancelOrder(order);
     public void CancelAllOrders(MarketKey marketKey) => h.CancelAllOrders(marketKey);
     public void CloseAllPositions(MarketKey marketKey) => h.CloseAllPositions(marketKey);
+    public void ClosePosition(Position position) => h.ClosePosition(position);
     public void ModifyOrder(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null)
     {
         h.ModifyOrder(order, quantity, price, triggerPrice);
