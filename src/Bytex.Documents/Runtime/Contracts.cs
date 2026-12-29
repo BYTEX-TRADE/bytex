@@ -8,6 +8,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Portfolios;
 using Bytex.Core.Timing;
@@ -116,6 +117,27 @@ public interface IStrategyServices
     TradingEnvironment Environment { get; }
 
     void SubmitOrder(Order order);
+
+    /// <summary>Route an order to a specific hedge leg when the host supports position-directed execution.</summary>
+    void SubmitOrder(Order order, PositionId positionId)
+    {
+        if (Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must route this order to its named hedge leg.");
+        }
+
+        SubmitOrder(order);
+    }
+
+    void ClosePosition(Position position)
+    {
+        if (Cache.PositionsOpen(marketKey: position.MarketKey, strategyId: StrategyId).Count > 1)
+        {
+            throw new InvalidOperationException("The strategy host must close this named hedge leg.");
+        }
+
+        CloseAllPositions(position.MarketKey);
+    }
 
     void SubmitOrderList(OrderList list);
 

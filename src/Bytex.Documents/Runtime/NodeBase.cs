@@ -3,6 +3,8 @@ using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Indicators;
 
 namespace Bytex.Documents.Runtime;
@@ -23,9 +25,24 @@ internal abstract class NodeBase : INodeEvaluator
 
     protected string NodeId => Ctx.Node.Id;
 
-    protected Instrument? Instrument => Ctx.Instrument ?? Services.Cache.Instrument(Ctx.MarketKey);
+    protected Instrument? Instrument => Services.Cache.Instrument(Ctx.MarketKey) ?? Ctx.Instrument;
 
     protected Instrument RequireInstrument() => Instrument ?? throw new InvalidOperationException($"Node {NodeId}: instrument {Ctx.MarketKey} is not in the cache.");
+
+    // A partially filled opening order can still increase the position while it is being closed.
+    protected bool OpeningOrderStillWorking(Position position)
+    {
+        if (Services.Cache.Order(position.OpeningOrderId) is not { IsClosed: false } entry || entry.IsReduceOnly)
+        {
+            return false;
+        }
+
+        if (entry.Status != OrderStatus.PendingCancel)
+        {
+            Services.CancelOrder(entry);
+        }
+        return !entry.IsClosed;
+    }
 
     // A secondary market never borrows the primary frame's price. Ignore future and forming bars.
     protected decimal? MarketPrice(EvalContext ctx)
@@ -279,8 +296,13 @@ internal static class Sizing
             ceiling = notional / unitCost;
         }
 
-        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance)
+        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m)
         {
+            if (FreeBalance(services, instrument) is not { } balance)
+            {
+                return 0m;
+            }
+
             decimal byBalance = Math.Max(0m, balance) * percent / 100m / settlementCost;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }

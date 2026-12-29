@@ -80,8 +80,7 @@ internal static class VaultHistoricalCommand
             throw new InvalidDataException("Expected version 2 and a single run or batch.");
         }
         var run = request.Run ?? request.Batch!.Run;
-        if (run.Strategies is not [{ ProviderId: DocumentStrategyProvider.ProviderId }] ||
-            run.RuntimeModules.Count != 0 || run.OutputDirectory != null)
+        if (run is null || !SelfContained(run))
         {
             throw new InvalidDataException("Expected one self-contained historical document.");
         }
@@ -95,6 +94,10 @@ internal static class VaultHistoricalCommand
                 points = checked(points * Math.Max(1, sweep.Values.Count));
             }
             if (points > MaxPoints) { throw new InvalidDataException("Oversized Vault batch."); }
+            if (BacktestBatchPlanner.Expand(batch).Any(point => !SelfContained(point.Run)))
+            {
+                throw new InvalidDataException("Expected a self-contained historical document at each batch point.");
+            }
         }
 
         var captured = new CaptureProvider();
@@ -157,6 +160,12 @@ internal static class VaultHistoricalCommand
         }
         return JsonSerializer.SerializeToUtf8Bytes(response);
     }
+
+    private static bool SelfContained(BacktestRunConfig run) =>
+        run.Strategies is [{ ProviderId: DocumentStrategyProvider.ProviderId } strategy]
+        && run.RuntimeModules.Count == 0 && run.OutputDirectory is null
+        && strategy.Payload.ValueKind == JsonValueKind.Object
+        && !strategy.Payload.EnumerateObject().Any(p => p.Name.Equals("documentPath", StringComparison.OrdinalIgnoreCase));
 
     private sealed class CaptureProvider : IStrategyProvider
     {

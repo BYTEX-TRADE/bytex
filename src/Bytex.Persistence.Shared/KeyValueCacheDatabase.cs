@@ -173,11 +173,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(account);
         string key = Key("accounts", account.Id.Value);
-        _db.KeyDelete(key);
-        foreach (AccountState state in account.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(state));
-        }
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), account.Events.Select(EventSerializer.Serialize).ToArray());
 
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
@@ -207,11 +203,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
-        _db.KeyDelete(key);
-        foreach (OrderEvent e in order.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(e));
-        }
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), order.Events.Select(EventSerializer.Serialize).ToArray());
 
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
@@ -260,11 +252,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
-        _db.KeyDelete(key);
-        foreach (OrderFilled fill in position.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(fill));
-        }
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), position.Events.Select(EventSerializer.Serialize).ToArray());
 
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
     }
@@ -379,9 +367,9 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         }
 
         string key = Key("runtimeModules", runtimeModuleId.Value);
-        _db.KeyDelete(key);
         if (snapshot.Count == 0)
         {
+            _db.KeyDelete(key);
             _db.SetRemove(IndexKey("runtimeModules"), runtimeModuleId.Value);
             return;
         }

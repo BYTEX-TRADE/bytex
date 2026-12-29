@@ -128,12 +128,14 @@ public sealed class NodeLevels
     }
 
     /// <summary>Hands the event to every level; each ignores what is not its own order.</summary>
-    public void OnOrderEvent(OrderEvent e)
+    public void OnOrderEvent(OrderEvent e) => OnOrderEvent(e, null);
+
+    internal void OnOrderEvent(OrderEvent e, ICache? cache)
     {
         foreach (NodeLevel level in All)
         {
-            level.Entry.OnOrderEvent(e);
-            level.Exit.OnOrderEvent(e);
+            level.Entry.OnOrderEvent(e, cache);
+            level.Exit.OnOrderEvent(e, cache);
         }
     }
 
@@ -283,10 +285,19 @@ public sealed class TrackedOrder
         {
             case OrderFilled f:
                 PendingFilled = true;
-                FilledQuantity += f.LastQty.Value;
-                FilledValue += f.LastQty.Value * f.LastPx.Value;
-                FillPrice = FilledValue / FilledQuantity;
-                if (cache?.Order(id) is { IsClosed: true })
+                Order? cached = cache?.Order(id);
+                if (!IsWorked && cached is not null && (Equals(cached.LastEvent, f) || cached.Events.Contains(f)))
+                {
+                    ReadFills(cached);
+                }
+                else
+                {
+                    FilledQuantity += f.LastQty.Value;
+                    FilledValue += f.LastQty.Value * f.LastPx.Value;
+                    FillPrice = FilledValue / FilledQuantity;
+                }
+
+                if (cached is { IsClosed: true })
                 {
                     IsWorking = false;
                 }
@@ -335,6 +346,14 @@ public sealed class TrackedOrder
         }
     }
 
+    private void ReadFills(Order order)
+    {
+        FilledQuantity = order.FilledQuantity.Value;
+        FillPrice = order.AvgPx;
+        FilledValue = (FillPrice ?? 0m) * FilledQuantity;
+        PositionId = order.PositionId ?? PositionId;
+    }
+
     public void Refresh(IStrategyServices services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -346,17 +365,18 @@ public sealed class TrackedOrder
         if (IsWorking)
         {
             Order? order = services.Cache.Order(id);
-            if (order is not null && order.IsClosed)
+            if (order is not null)
             {
-                if (!IsWorked && order.Status == OrderStatus.Filled && FilledQuantity < order.FilledQuantity.Value)
+                if (!IsWorked && FilledQuantity < order.FilledQuantity.Value)
                 {
                     PendingFilled = true;
-                    FillPrice = order.AvgPx;
-                    FilledQuantity = order.FilledQuantity.Value;
-                    FilledValue = (FillPrice ?? 0m) * FilledQuantity;
+                    ReadFills(order);
                 }
 
-                IsWorking = false;
+                if (order.IsClosed)
+                {
+                    IsWorking = false;
+                }
             }
         }
 
