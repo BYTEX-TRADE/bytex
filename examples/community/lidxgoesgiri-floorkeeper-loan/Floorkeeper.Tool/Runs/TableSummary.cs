@@ -26,6 +26,10 @@ internal static class TableSummary
             groups.Add(("other coins", [.. coins.Except(_mainCoins)]));
             groups.Add(("all coins", coins));
         }
+        else if (coins.Length > 1)
+        {
+            groups.Add(($"all {coins.Length} coins", coins));
+        }
 
         List<string> rows = [];
         foreach ((string ending, string since) in new[] { ("", ""), (" since 2023", "2023") })

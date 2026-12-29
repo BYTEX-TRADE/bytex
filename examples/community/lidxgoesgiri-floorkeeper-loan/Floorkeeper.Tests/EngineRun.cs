@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bytex.Backtest;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Plugins;
 using Bytex.Core.Serialization;
@@ -28,22 +29,28 @@ internal sealed class EngineRun : ILoggerFactory, ILogger
     {
         using BacktestEngine engine = await Node().BuildEngineAsync(Read(json));
         engine.Run(end: restart, streaming: true);
+        Restart(engine, keepState);
+        engine.Run(streaming: true);
+        engine.End();
+        return engine.GetResult();
+    }
 
-        Strategy stopped = Assert.Single(engine.ModuleHost.Strategies);
-        stopped.Stop();
-        stopped.Save();
-        engine.ModuleHost.RemoveStrategy(stopped.StrategyId);
-
-        Strategy started = (Strategy)Activator.CreateInstance(stopped.GetType(), stopped.Config)!;
-        engine.ModuleHost.AddStrategy(started);
-        if (keepState)
+    /// <summary>
+    /// The same run, but the Engine refuses every order after the bar of <paramref name="from"/>, up to that of <paramref name="to"/>. Then
+    /// it goes on, with a new copy of the strategy if <paramref name="thenRestart"/> is true.
+    /// </summary>
+    public async Task<BacktestResult> RunWithHaltAsync(string json, UnixNanos from, UnixNanos to, bool thenRestart)
+    {
+        using BacktestEngine engine = await Node().BuildEngineAsync(Read(json));
+        engine.Run(end: from, streaming: true);
+        engine.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Halted);
+        engine.Run(end: to, streaming: true);
+        engine.TradingRuntime.OrderPolicy.SetTradingState(TradingState.Active);
+        if (thenRestart)
         {
-            // A node that keeps its state on disk loads it twice: from the disk, and again when the strategies start.
-            started.Load();
-            started.Load();
+            Restart(engine, keepState: true);
         }
 
-        started.Start();
         engine.Run(streaming: true);
         engine.End();
         return engine.GetResult();
@@ -70,6 +77,25 @@ internal sealed class EngineRun : ILoggerFactory, ILogger
         {
             _errors.Add($"{formatter(state, exception)} {exception?.Message}".TrimEnd());
         }
+    }
+
+    private static void Restart(BacktestEngine engine, bool keepState)
+    {
+        Strategy stopped = Assert.Single(engine.ModuleHost.Strategies);
+        stopped.Stop();
+        stopped.Save();
+        engine.ModuleHost.RemoveStrategy(stopped.StrategyId);
+
+        Strategy started = (Strategy)Activator.CreateInstance(stopped.GetType(), stopped.Config)!;
+        engine.ModuleHost.AddStrategy(started);
+        if (keepState)
+        {
+            // A node that keeps its state on disk loads it twice: from the disk, and again when the strategies start.
+            started.Load();
+            started.Load();
+        }
+
+        started.Start();
     }
 
     private static BacktestRunConfig Read(string json) => JsonSerializer.Deserialize<BacktestRunConfig>(json, BytexJson.Strict)!;

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Floorkeeper.Strategies.Loan;
 using Floorkeeper.Tests.Entry;
-using Floorkeeper.Tool.Runs;
+using static Floorkeeper.Tests.Entry.RunRows;
 
 namespace Floorkeeper.Tests.Loan;
 
@@ -64,9 +64,9 @@ public sealed class LoanEntryTests
         Median("Median when it fell ({0} loans)", growth => growth < 1m);
         Median("Median of all {0}", _ => true);
         Row("Mean", way => Text(way.Average(Growth)));
-        Row("The worst tenth left at most", way => Text(way.Select(Growth).Order().ElementAt((way.Length - 1) / 10)));
+        Row("The worst tenth left at most", way => Text(WorstTenth([.. way.Select(Growth)])));
         Row("The worst loan left", way => Text(way.Min(Growth)));
-        Row("Maximum drawdown, median (deepest)", way => string.Create(CultureInfo.InvariantCulture, $"{Middle(way.Select(Drawdown)):0.0}% ({way.Max(Drawdown):0.0}%)"));
+        Row("Maximum drawdown, median (deepest)", Drawdowns);
     }
 
     /// <summary>What the medians do not say: in how many loans one way left more money than another.</summary>
@@ -117,7 +117,18 @@ public sealed class LoanEntryTests
         AssertReadmeSays($"Falls ended {fell} of the {with[2]} guarded loans, spikes {sold.Length - fell}");
     }
 
-    private static void AssertReadmeSays(string sentence) => Assert.Contains(sentence, File.ReadAllText($"{Folder()}/README.md"), StringComparison.Ordinal);
+    /// <summary>The test on the years before 2020, by the sheet that was published before the prices were downloaded.</summary>
+    [Fact]
+    public void STUDY_counts_the_loans_of_the_years_before()
+    {
+        string[] loans = Openings($"{Folder()}/test-2017-coins.csv", "2019-01");
+
+        AssertPageSays("STUDY.md", $"That makes {loans.Length} loans, {loans.Count(loan => loan.StartsWith("BTC,", StringComparison.Ordinal))} of them in Bitcoin.");
+    }
+
+    private static void AssertReadmeSays(string sentence) => AssertPageSays("README.md", sentence);
+
+    private static void AssertPageSays(string page, string sentence) => Assert.Contains(sentence, File.ReadAllText($"{Folder()}/{page}"), StringComparison.Ordinal);
 
     /// <summary>The loan of every month without the guard, with it, and with half of the coin sold instead. The last one grows as bitcoin does, less the fees.</summary>
     private static (string[] Without, string[] With, string[] NoLoan)[] AllBitcoinLoans()
@@ -132,18 +143,8 @@ public sealed class LoanEntryTests
     /// <summary>What was left of your own money, as a multiple of it.</summary>
     private static decimal Growth(string[] row) => Money(row) / _own;
 
-    private static decimal Middle(IEnumerable<decimal> values) => values.Order().ToArray() is { Length: var count } sorted && count % 2 == 1
-        ? sorted[count / 2]
-        : throw new InvalidOperationException("Two values are in the middle.");
-
-    private static string Text(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
-
     private static IEnumerable<string[]> Rows(string table, string start) =>
         File.ReadLines($"{Folder()}/tables/{table}.csv").Where(row => row.StartsWith(start, StringComparison.Ordinal)).Select(row => row.Split(','));
-
-    private static decimal Money(string[] row) => Number(row[Array.IndexOf(RunTable.Header.Split(','), "ending_balance")]);
-
-    private static decimal Drawdown(string[] row) => Number(row[Array.IndexOf(RunTable.Header.Split(','), "max_drawdown_percent")]);
 
     private static string Outcome(string run)
     {
@@ -162,6 +163,4 @@ public sealed class LoanEntryTests
 
     /// <summary>The folder of the entry: the one with these tables.</summary>
     private static string Folder() => Directory.GetParent(Directory.GetFiles(EntryFiles.Root, "loans.csv", SearchOption.AllDirectories).Single())!.Parent!.FullName;
-
-    private static decimal Number(string text) => decimal.Parse(text, CultureInfo.InvariantCulture);
 }

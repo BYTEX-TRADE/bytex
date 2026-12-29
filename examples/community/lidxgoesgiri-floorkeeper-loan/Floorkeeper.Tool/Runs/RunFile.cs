@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Bytex.Backtest;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Serialization;
@@ -49,11 +50,17 @@ internal sealed class RunFile
     /// <summary>When the last bar closes.</summary>
     public UnixNanos End { get; }
 
+    /// <summary>Whether the account holds coin and money, without margin.</summary>
+    public bool IsCash => Config.Venues is [{ AccountType: AccountType.Cash }];
+
     /// <summary>The money the account starts with.</summary>
     public decimal StartingBalance => Money.Parse(Config.Venues[0].StartingBalances[0]).Amount;
 
     /// <summary>The folder with <c>instruments.csv</c>: the one the config is in, or one above it.</summary>
     public string EntryFolder { get; }
+
+    /// <summary>The coins and the terms they trade under, unless a command names another sheet.</summary>
+    public string InstrumentFile => $"{EntryFolder}/{InstrumentSheet.FileName}";
 
     /// <summary>The first day of every month the bars open in. A bar opens an hour before it closes.</summary>
     public IEnumerable<DateOnly> Months

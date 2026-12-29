@@ -31,7 +31,7 @@ public sealed record LoanGuardConfig : StrategyConfig
     /// <summary>Protection is reduced only when it exceeds the need by this share of the floor.</summary>
     public decimal TrimBand { get; init; } = 0.09m;
 
-    /// <summary>A short that pays more than this in 24 hours is closed, and coin is sold instead.</summary>
+    /// <summary>A short that pays more than this in 24 hours is closed, and coin is sold instead. With 0 there is never a short, only coin sales.</summary>
     public decimal MaxFundingPerDay { get; init; } = 0.005m;
 
     internal void Validate()
@@ -42,7 +42,7 @@ public sealed record LoanGuardConfig : StrategyConfig
         Require(CheckEveryHours is 1 or 2 or 3 or 4 or 6 or 8 or 12 or 24, "checkEveryHours", "a whole number of hours that divides a day");
         Require(AddBand > 0m, "addBand", "above 0");
         Require(TrimBand > 0m, "trimBand", "above 0");
-        Require(MaxFundingPerDay > 0m, "maxFundingPerDay", "above 0");
+        Require(MaxFundingPerDay >= 0m, "maxFundingPerDay", "0 or more");
     }
 
     private static void Require(bool holds, string setting, string rule)

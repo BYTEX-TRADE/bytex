@@ -23,7 +23,7 @@ public sealed class LoanGuardConfigTests
         { "checkEveryHours", _default with { CheckEveryHours = 48 } },
         { "addBand", _default with { AddBand = 0m } },
         { "trimBand", _default with { TrimBand = -0.01m } },
-        { "maxFundingPerDay", _default with { MaxFundingPerDay = 0m } },
+        { "maxFundingPerDay", _default with { MaxFundingPerDay = -0.001m } },
     };
 
     [Theory]
@@ -45,6 +45,7 @@ public sealed class LoanGuardConfigTests
     {
         _ = new LoanGuard(_default with { OpeningLtv = 0.50m, SafetyLine = 1m });
         _ = new LoanGuard(_default with { OpeningLtv = 0m });
+        _ = new LoanGuard(_default with { MaxFundingPerDay = 0m });
         foreach (int hours in new[] { 1, 2, 3, 4, 6, 8, 12, 24 })
         {
             _ = new LoanGuard(_default with { CheckEveryHours = hours });

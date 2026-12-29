@@ -22,8 +22,11 @@ public static class LoanPlan
         decimal owed = value - view.Equity;
         decimal floor = owed / market.LiquidationLtv;
         decimal? cushion = owed > 0m ? value / floor : null;
-        bool expensive = -view.Funding24h > rules.MaxFundingPerDay;
-        decimal target = cushion is null || expensive
+
+        // Below the safety line even a short on the whole coin is not enough. It would also fix what the loan is worth, while the lender's
+        // margin grows with the price: the next rise would end the loan.
+        bool noShort = rules.MaxFundingPerDay == 0m || -view.Funding24h > rules.MaxFundingPerDay || cushion < rules.SafetyLine;
+        decimal target = cushion is null || noShort
             ? 0m
             : Math.Min(FloorRule.HedgeShare(cushion.Value, rules.WorstDrop, rules.SafetyLine) * floor / view.PerpClose, view.Coin);
         decimal gap = target - view.Short;
@@ -44,7 +47,7 @@ public static class LoanPlan
                 sellPerp = Math.Max(quantity, 0m);
             }
         }
-        else if (view.Short > 0m && (expensive || owed <= 0m || view.Coin == 0m))
+        else if (view.Short > 0m && (noShort || owed <= 0m || view.Coin == 0m))
         {
             buyPerp = view.Short;
         }
@@ -54,7 +57,7 @@ public static class LoanPlan
         }
 
         decimal sellCoin = 0m;
-        if (owed > 0m && (expensive || heldForMargin is not null))
+        if (owed > 0m && (noShort || heldForMargin is not null))
         {
             // Selling coin repays the loan, so it lowers the floor as well as the value that can fall.
             decimal kept = (view.Short - buyPerp) * view.PerpClose;

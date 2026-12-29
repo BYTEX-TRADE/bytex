@@ -194,6 +194,39 @@ public sealed class LoanGuardTests
     }
 
     [Fact]
+    public async Task With_no_allowance_for_funding_coin_is_sold_and_a_short_is_never_opened()
+    {
+        using SyntheticMarket market = new();
+        await market.WriteAsync(_start, [.. Hours(4, 100_000m), .. Hours(5, 90_000m)]);
+
+        BacktestResult result = await RunAsync(Config(market).Replace("\"guard\": true", "\"guard\": true, \"maxFundingPerDay\": 0", StringComparison.Ordinal));
+
+        Assert.Equal(["01 01:00 buy 0.2 coin", "01 02:00 sell 0.04318 coin", "01 08:00 sell 0.01003 coin", "01 09:00 sell 0.14679 coin"], Orders(result));
+        Assert.Equal(8_393.3682m, Balance(result));
+    }
+
+    [Fact]
+    public async Task After_a_fall_that_no_short_can_cover_coin_is_sold_and_the_rise_that_follows_is_survived()
+    {
+        // At 33,000 even a short on all 0.2 BTC would not be enough. It would also leave the loan nothing to gain: the lender would
+        // sell it at 45,000, because what must be covered grows with the price.
+        using SyntheticMarket market = new();
+        await market.WriteAsync(_start, [.. Hours(4, 100_000m), .. Hours(4, 33_000m), .. Hours(3, 45_000m)]);
+
+        BacktestResult result = await RunAsync(Config(market));
+
+        Assert.Equal(
+            [
+                "01 01:00 buy 0.2 coin", "01 02:00 sell 0.076 perp",
+                "01 08:00 buy 0.076 perp", "01 08:00 sell 0.12057 coin",
+                "01 11:00 sell 0.07943 coin",
+            ],
+            Orders(result));
+        Assert.Empty(result.Liquidations);
+        Assert.Equal(2_612.55284m, Balance(result));
+    }
+
+    [Fact]
     public async Task Funding_stamped_at_the_check_counts_at_the_next_one()
     {
         using SyntheticMarket market = new() { Funding = [("2025-10-01T08:00:00Z", -0.003m), ("2025-10-01T08:00:00.008Z", -0.003m)] };

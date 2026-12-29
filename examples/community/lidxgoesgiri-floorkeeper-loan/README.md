@@ -95,7 +95,7 @@ hedge   = (1.10 - cushion x (1 - 0.50)) / 0.50, not below 0 and not above 1.10
 short   = hedge x floor, never more than the coin
 ```
 
-At the start the hedge is 0.60 floors: a short of 0.066 BTC against 0.175 BTC of coin. If both markets then fell by 50%, the coin and the gain on the short would together be worth 1.10 floors. With a cushion of 2.20 or more the formula asks for no short.
+At the start the hedge is 0.60 floors: a short of 0.066 BTC against 0.175 BTC of coin. If both markets then fell by 50%, the coin and the gain on the short would together be worth 1.10 floors. With a cushion of 2.20 or more the formula asks for no short. With less than 1.10 even a short on all of the coin would not be enough, and the strategy sells coin instead.
 
 **Risk rules,** each with an order that shows it:
 

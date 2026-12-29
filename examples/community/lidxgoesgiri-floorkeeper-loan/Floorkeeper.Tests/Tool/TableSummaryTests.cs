@@ -53,11 +53,11 @@ public sealed class TableSummaryTests
     }
 
     [Fact]
-    public void A_table_of_some_coins_has_no_group_that_claims_more()
+    public void A_table_of_some_coins_says_how_many_it_has()
     {
         string[] rows = [Row("BTC", "2022-01", "guard", "1000"), Row("BTC", "2022-01", "none", "900"), Row("XRP", "2022-01", "guard", "1000"), Row("XRP", "2022-01", "none", "900")];
 
-        Assert.Equal(["BTC", "BTC", "XRP", "XRP"], TableSummary.Rows(rows, 1_000m).Select(row => row.Split(',')[0]));
+        Assert.Equal(["BTC", "BTC", "XRP", "XRP", "all 2 coins", "all 2 coins"], TableSummary.Rows(rows, 1_000m).Select(row => row.Split(',')[0]));
     }
 
     [Fact]

@@ -32,6 +32,12 @@ internal sealed class SyntheticMarket : IDisposable
     /// <summary>The share of its value a new perpetual position has to post.</summary>
     public decimal PerpMarginInit { get; init; } = 0.01m;
 
+    /// <summary>The smallest order in dollars that the spot market takes, if it has such a limit.</summary>
+    public decimal? SmallestOrder { get; init; }
+
+    /// <summary>The smallest order in BTC that the spot market takes, if it has such a limit.</summary>
+    public decimal? SmallestQuantity { get; init; }
+
     /// <summary>What a long perpetual position pays a short one, by time; negative when the short pays.</summary>
     public IReadOnlyList<(string Time, decimal Rate)> Funding { get; init; } = [];
 
@@ -63,7 +69,7 @@ internal sealed class SyntheticMarket : IDisposable
         return new Bar(CandleSeries.Parse(series), price, price, low, price, new Quantity(Volume, 3), closeTime, closeTime);
     }
 
-    private static CurrencyPair Spot() => new(new InstrumentSpec
+    private CurrencyPair Spot() => new(new InstrumentSpec
     {
         Id = MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT"),
         RawSymbol = new Symbol("BTCUSDT"),
@@ -79,6 +85,8 @@ internal sealed class SyntheticMarket : IDisposable
         MarginMaint = 0.20m,
         MakerFee = 0.001m,
         TakerFee = 0.001m,
+        MinNotional = SmallestOrder is { } dollars ? new Money(dollars, Currency.FromCode("USDT")) : null,
+        MinQuantity = SmallestQuantity is { } coin ? new Quantity(coin, 5) : null,
     });
 
     private CryptoPerpetual Perp() => new(new InstrumentSpec

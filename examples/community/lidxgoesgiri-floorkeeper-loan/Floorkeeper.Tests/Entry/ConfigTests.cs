@@ -52,7 +52,7 @@ public sealed class ConfigTests
     private static async Task WriteThreeHoursAsync(RunFile run, string folder)
     {
         MarketArchive archive = new(folder);
-        IEnumerable<InstrumentRow> terms = InstrumentSheet.Read(run.EntryFolder).Where(row => row.Symbol == run.Symbol);
+        IEnumerable<InstrumentRow> terms = InstrumentSheet.Read(run.InstrumentFile).Where(row => row.Symbol == run.Symbol);
         await archive.WriteInstrumentsAsync(terms.Select(row => row.ToInstrument()));
         Price price = new(100m, 0);
         await archive.WriteBarsAsync(
