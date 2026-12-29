@@ -47,6 +47,9 @@ public partial class DocumentFrameTests
                 [Wire("bars:bars", "rsi:bars"), Wire("rsi:value", "cmp:a"), Wire("cmp:out", "inverse:in"), Wire("inverse:out", "buy:trigger")]);
             var cold = Run(d, [h.Candle(1, 100)]);
             Assert.Empty(cold.Result.Fills);
+            Assert.Null(cold.Strategy.LastValues["cmp:out"]);
+            Assert.Null(cold.Strategy.LastValues["inverse:out"]);
+            Assert.False(Assert.Single(cold.Strategy.LastFrame!.Conditions, c => c.NodeId == "cmp").Output);
             var ready = Run(d, Enumerable.Range(1, 6).Select(i => (IData)h.Candle(i, 100 - i)));
             Assert.Equal(true, ready.Strategy.LastValues["rsi:ready"]);
             Assert.Equal(true, ready.Strategy.LastValues["inverse:out"]);
