@@ -25,13 +25,18 @@ public sealed class ClientOrderIdGenerator
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
+        ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
         _count = initialCount;
         _useHyphens = useHyphens;
     }
 
     public int Count => _count;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _count = count;
+    }
 
     public void Reset() => _count = 0;
 
@@ -57,12 +62,17 @@ public sealed class OrderListIdGenerator
         _moduleHostId = moduleHostId;
         _strategyId = strategyId;
         _clock = clock;
+        ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
         _count = initialCount;
     }
 
     public int Count => _count;
 
-    public void SetCount(int count) => _count = count;
+    public void SetCount(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        _count = count;
+    }
 
     public void Reset() => _count = 0;
 
@@ -251,6 +261,8 @@ public sealed class OrderFactory
             }
 
             OrderListId listId = GenerateOrderListId();
+            if (entryType is OrderType.Market or OrderType.MarketIfTouched) { entryPostOnly = false; }
+            if (takeProfitType == OrderType.MarketIfTouched) { takeProfitPostOnly = false; }
             ClientOrderId entryId = GenerateClientOrderId();
             ClientOrderId slId = GenerateClientOrderId();
             ClientOrderId tpId = GenerateClientOrderId();

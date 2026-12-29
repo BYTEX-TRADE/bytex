@@ -18,6 +18,8 @@ public sealed class BarBuilder
 
     internal void UpdatePrecision(byte pricePrecision, byte sizePrecision)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pricePrecision, Price.MaxPrecision);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(sizePrecision, Quantity.MaxPrecision);
         _pricePrecision = pricePrecision;
         _sizePrecision = sizePrecision;
     }
@@ -49,8 +51,7 @@ public sealed class BarBuilder
     public BarBuilder(CandleSeries candleSeries, byte pricePrecision, byte sizePrecision)
     {
         _candleSeries = candleSeries;
-        _pricePrecision = pricePrecision;
-        _sizePrecision = sizePrecision;
+        UpdatePrecision(pricePrecision, sizePrecision);
     }
 
     public bool IsInitialized => _open is not null;
@@ -158,6 +159,7 @@ public sealed class BarBuilder
     {
         if (_open is null)
         {
+            if (!HasLastClose) { throw new InvalidOperationException("No prior close is available for an empty bar."); }
             _open = _lastClose;
             _high = _lastClose;
             _low = _lastClose;
