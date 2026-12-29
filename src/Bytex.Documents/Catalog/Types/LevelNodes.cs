@@ -487,8 +487,21 @@ internal static class LevelNodes
 
         public void LoadState(JsonElement state)
         {
+            if (state.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidDataException("Expected an array of previous bars.");
+            }
+            Bar[] bars;
+            try
+            {
+                bars = state.Deserialize<Bar[]>(BytexJson.Options)!;
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException or OverflowException)
+            {
+                throw new InvalidDataException("Invalid previous bar checkpoint.", ex);
+            }
             _bars.Clear();
-            _bars.AddRange(state.Deserialize<Bar[]>(BytexJson.Options) ?? []);
+            _bars.AddRange(bars);
         }
 
         public PrevBarNode(NodeBuildContext ctx)

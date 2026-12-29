@@ -337,7 +337,7 @@ public sealed class EvalContext
     /// </summary>
     public decimal Last => _frame.Trigger switch
     {
-        FrameTrigger.Quote when _frame.Quote is { } q => (q.Bid.Value + q.Ask.Value) / 2m,
+        FrameTrigger.Quote when _frame.Quote is { } q => BarMath.Midpoint(q.Bid.Value, q.Ask.Value),
         FrameTrigger.Trade when _frame.Trade is { } t => t.Price.Value,
         _ => _frame.Bar.Close.Value,
     };

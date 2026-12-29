@@ -1058,12 +1058,13 @@ internal static class ActionNodes
 
         public void LoadState(JsonElement state)
         {
-            _armed = state.TryGetProperty("armed", out JsonElement armed) && armed.ValueKind == JsonValueKind.True;
-            _roundTrips = state.TryGetProperty("roundTrips", out JsonElement trips) && trips.ValueKind == JsonValueKind.Number ? trips.GetInt32() : 0;
-            if (state.TryGetProperty("levels", out JsonElement levels))
-            {
-                _levels.Load(levels);
-            }
+            NodeCheckpoint fields = new(state);
+            bool armed = fields.Flag("armed");
+            int trips = fields.RoundTrips();
+            if (state.TryGetProperty("levels", out JsonElement levels)) { _levels.Load(levels); }
+            else { _levels.Clear(); }
+            _armed = armed;
+            _roundTrips = trips;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -1375,18 +1376,26 @@ internal static class ActionNodes
                     {
                         _orders.Clear();
                         _filled = 0;
-                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(each.Value)} each");
+                        decimal step = instrument.SizeIncrement.Value;
+                        decimal residual = total.Value.Value - each.Value * levels;
+                        ctx.Emit("order", $"{side} ladder of {levels} from {F(from)} to {F(to)}, {F(total.Value.Value)} total");
                         for (int i = 0; i < levels; i++)
                         {
+                            Quantity size = each;
+                            if (residual >= step)
+                            {
+                                size = instrument.MakeQuantity(each.Value + step);
+                                residual -= step;
+                            }
                             decimal priceValue = levels == 1 ? from : from + (to - from) * i / (levels - 1);
                             Price price = instrument.MakePrice(priceValue);
                             if (price.Value <= 0m) { continue; }
                             if (instrument.MinNotional is { } floor)
                             {
-                                Money value = instrument.NotionalValue(each, price, useQuoteForInverse: floor.Currency.Equals(instrument.QuoteCurrency));
+                                Money value = instrument.NotionalValue(size, price, useQuoteForInverse: floor.Currency.Equals(instrument.QuoteCurrency));
                                 if (!value.Currency.Equals(floor.Currency) || value.Amount < floor.Amount) { continue; }
                             }
-                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, each, price, Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
+                            LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, size, price, Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), tags: ["node:" + NodeId]);
                             if (ctx.SizingPrice((from + to) / 2m) is > 0m and { } sizingPrice)
                             {
                                 order.SetSizingReferencePrice(sizingPrice);
@@ -1666,7 +1675,8 @@ internal static class ActionNodes
                 bool onlyImprove = P.Bool("onlyImprove", true);
                 foreach (Order stop in ProtectiveStops(Services, instrument.Id).ToList())
                 {
-                    if (stop.IsPending || (stop.TriggerPrice is { } current && onlyImprove && (stop.IsSell ? price.Value <= current.Value : price.Value >= current.Value)))
+                    if (stop.IsPending || (stop.TriggerPrice is { } current &&
+                        (price.Value == current.Value || (onlyImprove && (stop.IsSell ? price.Value < current.Value : price.Value > current.Value)))))
                     {
                         continue;
                     }

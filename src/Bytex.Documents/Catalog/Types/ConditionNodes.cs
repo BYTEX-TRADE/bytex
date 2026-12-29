@@ -312,13 +312,23 @@ internal static class ConditionNodes
             }
 
             decimal tolerance = P.Dec("tolerance", 0m);
+            bool WithinTolerance()
+            {
+                // Opposite signs require adding the magnitudes. Spend the tolerance instead.
+                if ((a < 0m) != (b < 0m))
+                {
+                    return Math.Abs(a) <= tolerance && Math.Abs(b) <= tolerance - Math.Abs(a);
+                }
+                return Math.Abs(a - b) <= tolerance;
+            }
+
             bool result = P.Str("op", "gt") switch
             {
                 "gte" => a >= b,
                 "lt" => a < b,
                 "lte" => a <= b,
-                "eq" => Math.Abs(a - b) <= tolerance,
-                "neq" => Math.Abs(a - b) > tolerance,
+                "eq" => WithinTolerance(),
+                "neq" => !WithinTolerance(),
                 _ => a > b,
             };
             ctx.Set("out", result);
@@ -576,7 +586,12 @@ internal static class ConditionNodes
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_since);
 
-        public void LoadState(JsonElement state) => _since = state.Deserialize<long?>();
+        public void LoadState(JsonElement state) => _since = state.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.Number when state.TryGetInt64(out long anchor) => anchor,
+            _ => throw new InvalidDataException("Invalid afterBars checkpoint anchor. Expected an Int64 or null."),
+        };
 
         public AfterBarsNode(NodeBuildContext ctx)
             : base(ctx)
@@ -654,7 +669,7 @@ internal static class ConditionNodes
 
         public System.Text.Json.JsonElement SaveState() => System.Text.Json.JsonSerializer.SerializeToElement(new { fired = _fired });
 
-        public void LoadState(System.Text.Json.JsonElement state) => _fired = state.TryGetProperty("fired", out System.Text.Json.JsonElement f) && f.ValueKind == System.Text.Json.JsonValueKind.True;
+        public void LoadState(JsonElement state) => _fired = new NodeCheckpoint(state).Flag("fired");
 
         public override void Evaluate(EvalContext ctx)
         {

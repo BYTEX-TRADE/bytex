@@ -403,21 +403,23 @@ internal static class RiskNodes
 
         public void LoadState(JsonElement s)
         {
-            _managed = s.TryGetProperty("managed", out JsonElement m) && m.ValueKind == JsonValueKind.String ? new PositionId(m.GetString()!) : null;
-            _entry = s.TryGetProperty("entry", out JsonElement e) && e.ValueKind == JsonValueKind.Number ? e.GetDecimal() : 0m;
-            _risk = s.TryGetProperty("risk", out JsonElement r) && r.ValueKind == JsonValueKind.Number ? r.GetDecimal() : 0m;
-            _stop = s.TryGetProperty("stop", out JsonElement st) && st.ValueKind == JsonValueKind.Number ? st.GetDecimal() : null;
-            _target = s.TryGetProperty("target", out JsonElement t) && t.ValueKind == JsonValueKind.Number ? t.GetDecimal() : null;
-            _stopOrder = s.TryGetProperty("stopOrder", out JsonElement so) && so.ValueKind == JsonValueKind.String ? new ClientOrderId(so.GetString()!) : null;
-            _targetOrder = s.TryGetProperty("targetOrder", out JsonElement to) && to.ValueKind == JsonValueKind.String ? new ClientOrderId(to.GetString()!) : null;
-            _openedAt = s.TryGetProperty("openedAt", out JsonElement oa) && oa.ValueKind == JsonValueKind.Number ? oa.GetInt64() : 0;
-            _trailing = s.TryGetProperty("trailing", out JsonElement tr) && tr.ValueKind == JsonValueKind.True;
-            _timeStopSent = s.TryGetProperty("timeStopSent", out var sent) && sent.ValueKind == JsonValueKind.True;
-            _closingAfterRefusal = s.TryGetProperty("closingAfterRefusal", out var closing) && closing.ValueKind == JsonValueKind.True;
-            _awaitingTargetLevel = s.TryGetProperty("awaitingTargetLevel", out var pending) && pending.ValueKind == JsonValueKind.True;
-            _atr = s.TryGetProperty("atr", out var atr) ? atr.Deserialize<decimal?>() : null;
-            _stopLevel = s.TryGetProperty("stopLevel", out var sl) ? sl.Deserialize<decimal?>() : _stop;
-            _targetLevel = s.TryGetProperty("targetLevel", out var tl) ? tl.Deserialize<decimal?>() : _target;
+            var fields = new NodeCheckpoint(s);
+            PositionId? managed = fields.Identifier("managed") is { } position ? new PositionId(position) : null;
+            ClientOrderId? stopOrder = fields.Identifier("stopOrder") is { } stopId ? new ClientOrderId(stopId) : null;
+            ClientOrderId? targetOrder = fields.Identifier("targetOrder") is { } targetId ? new ClientOrderId(targetId) : null;
+            decimal? stop = fields.Number("stop");
+            decimal? target = fields.Number("target");
+            // Evaluate every conversion before publishing any part of the restored protection.
+            (_entry, _risk, _openedAt, _trailing, _timeStopSent, _closingAfterRefusal, _awaitingTargetLevel,
+                _atr, _stopLevel, _targetLevel) =
+                (fields.Number("entry") ?? 0m, fields.Number("risk") ?? 0m, fields.Integer("openedAt") ?? 0,
+                fields.Flag("trailing"), fields.Flag("timeStopSent"), fields.Flag("closingAfterRefusal"),
+                fields.Flag("awaitingTargetLevel"), fields.Number("atr"), fields.Number("stopLevel", stop), fields.Number("targetLevel", target));
+            _managed = managed;
+            _stop = stop;
+            _target = target;
+            _stopOrder = stopOrder;
+            _targetOrder = targetOrder;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
         }
@@ -1053,7 +1055,7 @@ internal static class RiskNodes
             decimal limit = P.Dec("limit", 100m);
             if (P.Str("unit", "quote") == "percentOfBalance" && Instrument is { } instrument && Sizing.FreeBalance(Services, instrument) is { } balance)
             {
-                limit = balance * limit / 100m;
+                limit = Sizing.Percentage(balance, limit);
             }
 
             if (Instrument is { } market && market.SettlementCurrency != market.QuoteCurrency)
