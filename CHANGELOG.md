@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the Choppiness Index (`CHOP`) indicator to `Bytex.Indicators`.
+
 ## [1.0.1]
 
 ### Engine and SDK
