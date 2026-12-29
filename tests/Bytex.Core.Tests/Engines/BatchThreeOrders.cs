@@ -67,9 +67,11 @@ public sealed class BatchThreeOrders
     {
         var report = OutsideOrder with { FilledQuantity = Quantity.Parse("0.250"), OrderStatus = OrderStatus.PartiallyFilled };
         FillReport trade = new(report.AccountId, Market, report.VenueOrderId, new TradeId("trade-1"),
-            OrderSide.Buy, report.FilledQuantity, report.Price!.Value, Money.Parse("0 USDT"), LiquiditySide.Maker, Now, Now, Guid.NewGuid());
+            OrderSide.Buy, report.FilledQuantity, report.Price!.Value, Money.Parse("0.02 USDT"), LiquiditySide.Maker, Now, Now, Guid.NewGuid());
         var before = h.Engine.ReconciledDifferences;
-        foreach (IReadOnlyList<FillReport>? invalid in new IReadOnlyList<FillReport>?[] { null, [trade, null!] })
+        var empty = trade with { LastQty = Quantity.Parse("0") };
+        foreach (IReadOnlyList<FillReport>? invalid in new IReadOnlyList<FillReport>?[]
+            { null, [trade, null!], [empty], [trade, empty with { TradeId = new TradeId("trade-2") }] })
         {
             var failure = Record.Exception(() => h.Engine.ReconcileOrderReport(report, invalid!));
             Assert.Null(h.Cache.OrderForVenueId(report.VenueOrderId));
@@ -82,7 +84,44 @@ public sealed class BatchThreeOrders
         Assert.Equal(report.FilledQuantity, adopted.FilledQuantity);
         h.Engine.ReconcileOrderReport(report, [trade]);
         Assert.Same(adopted, h.Cache.OrderForVenueId(report.VenueOrderId));
-        Assert.Single(adopted.Events.OfType<OrderFilled>());
+        var filled = Assert.Single(adopted.Events.OfType<OrderFilled>());
+        Assert.Equal(trade.TradeId, filled.TradeId);
+        Assert.Equal(trade.Commission, filled.Commission);
+    }
+
+    [Fact]
+    public void BatchThreeVenueRejectionWorkflow_MissingCommandAndForeignVenueReply()
+    {
+        var h = new ExecHarness();
+        var working = h.SubmitAndAccept(TestOrders.Limit("working", Market, OrderSide.Buy, "1.000", "70.00"));
+        h.Engine.Process(TestEvents.PendingUpdate(working));
+        int pendingEvents = working.Events.Count;
+        var missing = new ModifyOrder(working.ModuleHostId, working.StrategyId, Market,
+            new ClientOrderId("uncached"), working.VenueOrderId, null, Price.Parse("71.00"), null, null, Guid.NewGuid(), Now);
+
+        h.Engine.Execute(missing);
+        var local = Assert.Single(h.OrderEvents.Of<OrderModifyRejected>());
+        Assert.Equal(missing.ClientOrderId, local.ClientOrderId);
+        Assert.Equal(missing.VenueOrderId, local.VenueOrderId);
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+        Assert.Equal(pendingEvents, working.Events.Count);
+        Assert.Equal(OrderStatus.PendingUpdate, working.Status);
+        Assert.True(h.Cache.IsOrderInflight(working.ClientOrderId));
+
+        var venue = new OrderModifyRejected(working.ModuleHostId, working.StrategyId, Market,
+            new ClientOrderId("venue-echo"), working.VenueOrderId, working.AccountId,
+            "price refused", Guid.NewGuid(), Now, Now);
+        h.Engine.OnOrderEvent(venue with { StrategyId = TestIds.OtherStrategy, EventId = Guid.NewGuid() });
+        Assert.Equal(pendingEvents, working.Events.Count);
+        Assert.Equal(OrderStatus.PendingUpdate, working.Status);
+
+        h.Engine.OnOrderEvent(venue);
+        Assert.Equal(OrderStatus.Accepted, working.Status);
+        Assert.False(h.Cache.IsOrderInflight(working.ClientOrderId));
+        var applied = Assert.Single(working.Events.OfType<OrderModifyRejected>());
+        Assert.Equal(venue.EventId, applied.EventId);
+        Assert.Equal(working.ClientOrderId, applied.ClientOrderId);
+        Assert.Equal(applied, Assert.Single(h.OrderEvents.Of<OrderModifyRejected>(), e => e.EventId == venue.EventId));
     }
 
     private static OrderPolicy CreatePolicy(ExecHarness h)

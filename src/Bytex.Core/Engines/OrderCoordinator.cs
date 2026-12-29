@@ -550,7 +550,9 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         Order? existing = _cache.Order(command.ClientOrderId);
         if (existing is null)
         {
-            Process(new OrderModifyRejected(command.ModuleHostId, command.StrategyId, command.MarketKey,
+            // This reply belongs to the command. A reused venue ID must never resolve it to another order.
+            EventCount++;
+            _bus.Publish(Topics.OrderEvents(command.StrategyId), new OrderModifyRejected(command.ModuleHostId, command.StrategyId, command.MarketKey,
                 command.ClientOrderId, command.VenueOrderId, null, "order not found", Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
             return;
         }
@@ -1059,20 +1061,27 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
     private void HandleOrderEvent(OrderEvent e)
     {
         Order? order = _cache.Order(e.ClientOrderId);
-        // A missing amendment target has no order to update. Keep the requested identity even if a venue ID was reused.
-        if (order is null && e is OrderModifyRejected)
-        {
-            _bus.Publish(Topics.OrderEvents(e.StrategyId), e);
-            return;
-        }
-
         if (order is null && e.VenueOrderId is { } venueOrderId)
         {
             order = _cache.OrderForVenueId(venueOrderId);
+            // A venue can echo a foreign client ID. Only a matching pending amendment can own this rejection.
+            if (e is OrderModifyRejected && order is not null &&
+                (order.Status != OrderStatus.PendingUpdate || order.ModuleHostId != e.ModuleHostId ||
+                 order.StrategyId != e.StrategyId || order.MarketKey != e.MarketKey ||
+                 (e.AccountId is { } account && order.AccountId != account)))
+            {
+                order = null;
+            }
         }
 
         if (order is null)
         {
+            if (e is OrderModifyRejected)
+            {
+                _bus.Publish(Topics.OrderEvents(e.StrategyId), e);
+                return;
+            }
+
             Log.LogWarning("{EventType} for unknown order {ClientOrderId} (venue id {VenueOrderId})", e.GetType().Name, e.ClientOrderId, e.VenueOrderId);
             return;
         }
@@ -1597,9 +1606,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ArgumentNullException.ThrowIfNull(fills);
         // Materialize the complete input before the first irreversible change to the order cache.
         var snapshot = fills.ToArray();
-        if (Array.Exists(snapshot, fill => fill is null))
+        // A zero-size trade cannot be applied by Order.Apply. Ignoring it here would let the
+        // cumulative report synthesize the missing quantity and suppress a corrected trade on retry.
+        if (Array.Exists(snapshot, fill => fill is null || fill.LastQty.Value <= 0m))
         {
-            throw new ArgumentException("A fill report cannot be null.", nameof(fills));
+            throw new ArgumentException("Each fill report must be present and have positive size.", nameof(fills));
         }
 
         List<(UnixNanos At, Action Apply)> timeline = new();
