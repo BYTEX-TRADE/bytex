@@ -260,13 +260,7 @@ internal static class KeyCommands
             report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
         }
 
-        if (result.TryGetProperty("ips", out JsonElement ipsEl) && ipsEl.ValueKind == JsonValueKind.Array)
-        {
-            List<string> ips = ipsEl.EnumerateArray().Select(i => i.ToString()).Where(i => i.Length > 0).ToList();
-            bool restricted = ips.Count > 0 && !ips.Contains("*");
-            report.IpRestricted = restricted;
-            report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? string.Join(", ", ips) : "no IP restriction; restrict the key to this machine"));
-        }
+        AddAddressCheck(report, result, "ips");
 
         if (result.TryGetProperty("expiredAt", out JsonElement expiry) && expiry.ValueKind == JsonValueKind.String
             && DateTimeOffset.TryParse(expiry.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset expiresAt)
@@ -283,6 +277,10 @@ internal static class KeyCommands
         catch (BybitApiException e) when (e.Code != BybitPermissionDenied)
         {
             report.Checks.Add(new Check("warn", "account", "wallet query returned " + e.Code.ToString(CultureInfo.InvariantCulture) + ": " + e.RetMsg));
+        }
+        catch (Exception e) when (SecondaryFailure(e))
+        {
+            report.Checks.Add(new Check("warn", "account", "Unified wallet information unavailable."));
         }
     }
 
@@ -409,6 +407,7 @@ internal static class KeyCommands
                 throw first;
             }
 
+            if (!UsableMetadata(info, report)) { return; }
             report.KeyAccepted = true;
             string version = Field(info, "apiVersion");
             report.Checks.Add(new Check("ok", "auth", $"key {Mask(Field(info, "apiKey"))}, version {(version.Length > 0 ? version : "?")}"));
@@ -435,9 +434,7 @@ internal static class KeyCommands
             report.Checks.Add(new Check("ok", "permissions", (spot || futures ? "trade" : "read-only") + (permissions.Count > 0 ? " · " + string.Join(", ", permissions) : string.Empty)));
             report.Checks.Add(new Check(withdraw ? "warn" : "ok", "withdraw", withdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-            bool restricted = Field(info, "ipWhitelist").Length > 0;
-            report.IpRestricted = restricted;
-            report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? Field(info, "ipWhitelist") : "no IP restriction; restrict the key to this machine"));
+            AddAddressCheck(report, info, "ipWhitelist");
 
             try
             {
@@ -447,6 +444,10 @@ internal static class KeyCommands
             catch (KucoinApiException e) when (e.Code != "400006" && e.Code != "400003")
             {
                 report.Checks.Add(new Check("warn", "account", "trade account query returned " + e.Code + ": " + e.Msg));
+            }
+            catch (Exception e) when (SecondaryFailure(e))
+            {
+                report.Checks.Add(new Check("warn", "account", "Trade account information unavailable."));
             }
         }
         finally
@@ -468,7 +469,9 @@ internal static class KeyCommands
     private static async Task VerifyOkxAsync(string? baseUrl, ILoggerFactory loggerFactory, Report report, CancellationToken ct)
     {
         using OkxHttp http = new(new OkxDataClientConfig { BaseUrlHttp = baseUrl }, loggerFactory.CreateLogger("okx"), requireCredentials: true);
-        JsonElement config = First(await http.GetSignedAsync("/api/v5/account/config", null, ct).ConfigureAwait(false));
+        var rows = await http.GetSignedAsync("/api/v5/account/config", null, ct).ConfigureAwait(false);
+        JsonElement config = rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() == 1 ? rows[0] : default;
+        if (!UsableMetadata(config, report)) { return; }
 
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"key for account {Mask(Field(config, "uid"))}, account level {Field(config, "acctLv")}"));
@@ -486,10 +489,7 @@ internal static class KeyCommands
         report.Checks.Add(new Check("ok", "permissions", (canTrade ? "trade" : "read-only") + (permissions.Length > 0 ? " · " + string.Join(", ", permissions) : string.Empty)));
         report.Checks.Add(new Check(canWithdraw ? "warn" : "ok", "withdraw", canWithdraw ? "withdrawal permission PRESENT; create a key without it" : "withdrawal permission absent"));
 
-        string ips = Field(config, "ip");
-        bool restricted = ips.Length > 0;
-        report.IpRestricted = restricted;
-        report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
+        AddAddressCheck(report, config, "ip");
 
         // Which side of a netting account a strategy will trade on. Not a permission and not a failure, but the one
         // account setting that changes what an order has to carry: in long/short mode the venue demands a position
@@ -513,11 +513,35 @@ internal static class KeyCommands
         {
             report.Checks.Add(new Check("warn", "account", "balance query returned " + e.Code + ": " + e.Msg));
         }
+        catch (Exception e) when (SecondaryFailure(e))
+        {
+            report.Checks.Add(new Check("warn", "account", "Unified account information unavailable."));
+        }
     }
 
-    /// <summary>The first row of an OKX answer, which is an array even where exactly one row can ever come back.</summary>
-    private static JsonElement First(JsonElement data) =>
-        data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0 ? data[0] : data;
+    private static bool UsableMetadata(JsonElement data, Report report)
+    {
+        if (data.ValueKind == JsonValueKind.Object && data.EnumerateObject().Any()) { return true; }
+        report.Fail("permissions", new Failure("invalid_metadata", null, null, "The venue returned no usable key metadata."));
+        return false;
+    }
+
+    private static bool SecondaryFailure(Exception error) =>
+        error is VenueHttpException or HttpRequestException or JsonException or TimeoutException or InvalidOperationException;
+
+    private static void AddAddressCheck(Report report, JsonElement info, string field)
+    {
+        if (!info.TryGetProperty(field, out var raw) || raw.ValueKind is not (JsonValueKind.String or JsonValueKind.Array))
+        {
+            report.Checks.Add(new Check("warn", "ip-allow-list", "IP restrictions unavailable."));
+            return;
+        }
+
+        string ips = IpList(info, field);
+        bool restricted = ips.Length > 0;
+        report.IpRestricted = restricted;
+        report.Checks.Add(new Check(restricted ? "ok" : "warn", "ip-allow-list", restricted ? ips : "no IP restriction; restrict the key to this machine"));
+    }
 
     /// <summary>
     /// Kraken, which is two platforms behind one venue name and one pair of variables. A spot key is issued on one
@@ -562,6 +586,10 @@ internal static class KeyCommands
                 catch (KrakenApiException e)
                 {
                     report.Checks.Add(new Check("warn", "stream", "no socket token: " + e.Code));
+                }
+                catch (Exception e) when (SecondaryFailure(e))
+                {
+                    report.Checks.Add(new Check("warn", "stream", "Socket token unavailable. Order event delivery could not be verified."));
                 }
             }
             catch (KrakenApiException e)
@@ -636,6 +664,7 @@ internal static class KeyCommands
         BitgetExecutionClientConfig config = new() { BaseUrlHttp = baseUrl };
         using BitgetHttp http = new(config, loggerFactory.CreateLogger("bitget"), requireCredentials: true);
         JsonElement info = await http.GetSignedAsync(BitgetAccountInfoPath, null, ct).ConfigureAwait(false);
+        if (!UsableMetadata(info, report)) { return; }
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"key of user {Mask(Field(info, "userId"))}"));
 
@@ -723,6 +752,7 @@ internal static class KeyCommands
     {
         using GateHttp http = new(new GateExecutionClientConfig { BaseUrlHttp = baseUrl }, loggerFactory.CreateLogger("gate"), requireCredentials: true);
         JsonElement detail = await http.GetSignedAsync("/account/detail", null, ct).ConfigureAwait(false);
+        if (!UsableMetadata(detail, report)) { return; }
         report.KeyAccepted = true;
         report.Checks.Add(new Check("ok", "auth", $"user {Mask(Field(detail, "user_id"))}"));
 
@@ -846,6 +876,12 @@ internal static class KeyCommands
             new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = credentials.Account },
             ct).ConfigureAwait(false);
 
+        if (state.ValueKind != JsonValueKind.Object)
+        {
+            report.Fail("account", new Failure("invalid_account_state", null, null, "The venue returned no usable account state."));
+            return;
+        }
+
         string equity = state.TryGetProperty("marginSummary", out JsonElement summary) ? Field(summary, "accountValue") : string.Empty;
         int positions = state.TryGetProperty("assetPositions", out JsonElement held) && held.ValueKind == JsonValueKind.Array
             ? held.GetArrayLength()
@@ -864,10 +900,19 @@ internal static class KeyCommands
                 : $"{equity} {HyperliquidVenue.QuoteCurrency} of collateral, {positions} open position(s)"
                     + (report.CanTrade == true ? string.Empty : "; an order on an empty account is refused")));
 
-        JsonElement fees = await http.InfoAsync(
-            HyperliquidReads.UserFees,
-            new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = credentials.Account },
-            ct).ConfigureAwait(false);
+        JsonElement fees;
+        try
+        {
+            fees = await http.InfoAsync(
+                HyperliquidReads.UserFees,
+                new Dictionary<string, object>(StringComparer.Ordinal) { [HyperliquidReads.User] = credentials.Account },
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (SecondaryFailure(e) || e is HyperliquidApiException)
+        {
+            report.Checks.Add(new Check("warn", "fees", "Fee information unavailable."));
+            return;
+        }
 
         string maker = Field(fees, "userAddRate");
         string taker = Field(fees, "userCrossRate");
@@ -893,7 +938,7 @@ internal static class KeyCommands
     internal static string IpList(JsonElement info, string field)
     {
         List<string> addresses = Values(info, field);
-        return addresses.Exists(entry => entry is "*" or "[]") ? string.Empty : string.Join(", ", addresses);
+        return addresses.Exists(entry => entry is "*" or "[]" or "0.0.0.0/0" or "::/0") ? string.Empty : string.Join(", ", addresses);
     }
 
     internal static (bool Spot, bool Futures) BitgetTradeRights(List<string> authorities)

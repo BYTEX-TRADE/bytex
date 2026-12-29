@@ -6,7 +6,7 @@ using Bytex.Data;
 
 namespace Bytex.Cli.Tests;
 
-public sealed class SnapshotCommandTests
+public sealed partial class SnapshotCommandTests
 {
     private const string Series = "bx-candle:v2/SIM/BTC-USDT%2FUSD/minute/1/last/provider";
     private const string Legacy = "BTC-USDT/USD.SIM-1-MINUTE-LAST-EXTERNAL";
