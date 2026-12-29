@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -81,6 +82,9 @@ public sealed class NodeStore : IAsyncDisposable
     private long _dropped;
     private long _enqueued;
     private long _written;
+
+    private readonly object _disposeGate = new();
+    private Task? _shutdown;
 
     public NodeStore(NodeStoreConfig config, ILoggerFactory? loggerFactory = null)
     {
@@ -192,9 +196,11 @@ public sealed class NodeStore : IAsyncDisposable
     /// </summary>
     public async Task FlushAsync(TimeSpan? timeout = null)
     {
+        TimeSpan limit = timeout ?? DefaultFlushTimeout;
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, TimeSpan.Zero, nameof(timeout));
         long target = Interlocked.Read(ref _enqueued);
-        DateTime deadline = DateTime.UtcNow + (timeout ?? DefaultFlushTimeout);
-        while (Interlocked.Read(ref _written) + Interlocked.Read(ref _dropped) < target && DateTime.UtcNow < deadline)
+        long started = Stopwatch.GetTimestamp();
+        while (Interlocked.Read(ref _written) + Interlocked.Read(ref _dropped) < target && Stopwatch.GetElapsedTime(started) < limit)
         {
             await Task.Delay(FlushPoll).ConfigureAwait(false);
         }
@@ -203,7 +209,10 @@ public sealed class NodeStore : IAsyncDisposable
     /// <summary>Everything the journal holds for the given days, oldest first. A line that cannot be read is skipped.</summary>
     public IEnumerable<JournalRecord> Read(DateOnly? from = null, DateOnly? to = null)
     {
-        foreach (string path in System.IO.Directory.EnumerateFiles(JournalDirectory, "*.jsonl").OrderBy(p => p, StringComparer.Ordinal))
+        string[] paths;
+        try { paths = System.IO.Directory.GetFiles(JournalDirectory, "*.jsonl"); }
+        catch (DirectoryNotFoundException) { yield break; }
+        foreach (string path in paths.OrderBy(p => p, StringComparer.Ordinal))
         {
             if (!DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(path), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day)
                 || (from is { } f && day < f) || (to is { } t && day > t))
@@ -375,7 +384,15 @@ public sealed class NodeStore : IAsyncDisposable
     private static string Sanitize(string value) =>
         string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_'));
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
+    {
+        lock (_disposeGate)
+        {
+            return new ValueTask(_shutdown ??= CompleteAsync());
+        }
+    }
+
+    private async Task CompleteAsync()
     {
         _queue.CompleteAdding();
         try

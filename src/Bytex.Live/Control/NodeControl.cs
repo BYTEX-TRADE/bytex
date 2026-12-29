@@ -87,7 +87,8 @@ public sealed record ControlMessage(string Type, JsonElement? Payload, long Ts)
     {
         try
         {
-            return JsonSerializer.Deserialize<ControlMessage>(line, BytexJson.Options);
+            var command = JsonSerializer.Deserialize<ControlMessage>(line, BytexJson.Options);
+            return string.IsNullOrWhiteSpace(command?.Type) ? null : command;
         }
         catch (JsonException)
         {

@@ -102,7 +102,8 @@ public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? InitialDelay = n
 
     public TimeSpan DelayFor(int attempt)
     {
-        double ms = Initial.TotalMilliseconds * Math.Pow(BackoffFactor, attempt - 1);
+        // A zero base still permits jitter but must never multiply infinity.
+        double ms = Initial == TimeSpan.Zero ? 0d : Initial.TotalMilliseconds * Math.Pow(BackoffFactor, attempt - 1);
         ms = Math.Min(ms, Max.TotalMilliseconds);
         return TimeSpan.FromMilliseconds(ms + Random.Shared.Next(0, MaxJitterMs));
     }
@@ -194,6 +195,7 @@ public sealed class HttpClientWrapper : IDisposable
 
     public async Task<byte[]> GetBytesAsync(string path, IReadOnlyDictionary<string, string>? query = null, IReadOnlyDictionary<string, string>? headers = null, int weight = 1, CancellationToken ct = default)
     {
+        _lastContentType = null;
         string url = query is { Count: > 0 } ? path + (path.Contains('?') ? "&" : "?") + BuildQuery(query) : path;
         for (int attempt = 1; ; attempt++)
         {
@@ -220,8 +222,9 @@ public sealed class HttpClientWrapper : IDisposable
                 using HttpResponseMessage response = await _http.SendAsync(request, ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
+                    byte[] content = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
                     _lastContentType = response.Content.Headers.ContentType?.MediaType;
-                    return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+                    return content;
                 }
 
                 string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);

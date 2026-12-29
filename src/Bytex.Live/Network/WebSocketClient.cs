@@ -54,6 +54,12 @@ public sealed class WebSocketClient : IAsyncDisposable
     public WebSocketClient(WebSocketClientConfig config, ILogger? logger = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.ReceiveBufferSize, nameof(config.ReceiveBufferSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(config.MaxReconnectAttempts, nameof(config.MaxReconnectAttempts));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.ReconnectDelay, TimeSpan.Zero, nameof(config.ReconnectDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxReconnectDelay, TimeSpan.Zero, nameof(config.MaxReconnectDelay));
+        // Leave room for the reconnect jitter when scheduling the timer.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MaxReconnectDelay, TimeSpan.FromMilliseconds(uint.MaxValue - 251L), nameof(config.MaxReconnectDelay));
         _log = logger ?? NullLogger.Instance;
     }
 

@@ -369,6 +369,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             bool needsPrice = o.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit;
             bool needsTrigger = trailing || o.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched;
             bool restsAtTheBell = o.Type is OrderType.Market or OrderType.MarketToLimit && o.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
+            if ((o.PostOnly && !needsPrice) || o.LinkedOrderIds is null || o.LinkedOrderIds.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new InvalidOperationException($"Invalid post-only instruction or linked order for {o.ClientOrderId}.");
+            }
             if (o.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok || (!needsPrice && !needsTrigger && !restsAtTheBell))
             {
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} is a {o.Type} with time in force {o.TimeInForce}, which does not rest at a venue, so there is nothing to restore.");
@@ -408,6 +412,15 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
             orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
+        }
+
+        // Validate against the entire batch so forward references are valid.
+        foreach (var restored in orders)
+        {
+            if (restored.Linked.Any(id => id == restored.Report.ClientOrderId || !ids.Contains(id)))
+            {
+                throw new InvalidOperationException($"Restored order {restored.Report.ClientOrderId} has a missing or self-referencing sibling.");
+            }
         }
 
         foreach (var (_, fill) in fills)
