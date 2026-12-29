@@ -132,11 +132,12 @@ public sealed class VenueControlRegressionTests
             Liquidate = false, BypassRisk = true, FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
         });
         Order? extra = null;
-        sim.Quote(1000, 100m, 100m)
+        sim.Quote(1000, 100m, 100m, size: 100m)
             .At(1100, strategy => strategy.Submit(strategy.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(50m))))
-            .Quote(2000, 92m, 92m)
+            .Quote(2000, 92m, 92m, size: 100m)
             .At(2100, strategy =>
             {
+                Assert.Equal(50m, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
                 extra = strategy.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(30m));
                 strategy.Submit(extra);
             })
