@@ -159,6 +159,18 @@ public class BuiltinIndicatorFactoryTests
     public void An_out_of_range_parameter_surfaces_the_constructor_error()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("VORTEX", Parameters("period=0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("VORTEX", Parameters("period=-1")));
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("14.5")]
+    [InlineData("2147483648")]
+    public void A_malformed_vortex_period_cannot_silently_select_the_default(string value)
+    {
+        ArgumentException error = Assert.Throws<ArgumentException>(() => _factory.Create("VORTEX", Parameters($"period={value}")));
+        Assert.Equal("period", error.ParamName);
     }
 
     private static Dictionary<string, string> Parameters(string text) =>

@@ -93,6 +93,21 @@ internal readonly struct WindowTotal
         return DivideUnits(exact, divisor);
     }
 
+    // Ratio callers never materialize a decimal sum. Recover the fast path
+    // after an extreme input expires, but only on an exact round trip.
+    internal WindowTotal CompactIfPossible()
+    {
+        if (_exact is not { } units || BigInteger.Abs(units) > Units(decimal.MaxValue))
+        {
+            return this;
+        }
+
+        // DivideUnits chooses the finest available scale. Drop redundant
+        // trailing zeros so subtracting an ordinary price keeps its scale.
+        const decimal oneAtFullScale = 1.0000000000000000000000000000m;
+        return Compact(Divide(1) / oneAtFullScale);
+    }
+
     // Both totals can exceed decimal.MaxValue while the ratio remains small.
     internal decimal RatioOrZero(WindowTotal divisor)
     {

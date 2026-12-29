@@ -107,7 +107,9 @@ public sealed class VortexIndicator : Indicator
             // precomputed decimal difference can discard a small tick.
             decimal min = Math.Min(a, b);
             decimal max = Math.Max(a, b);
-            return remove ? total.Replace(new WindowTotal(max), min) : total.Replace(new WindowTotal(min), max);
+            return remove
+                ? total.Replace(new WindowTotal(max), min)
+                : total.Replace(new WindowTotal(min), max).CompactIfPossible();
         }
     }
 }

@@ -53,6 +53,10 @@ internal static class IndicatorNodes
             p => new AverageDirectionalIndex(p.Int("period", 14)),
             new (string, Func<IIndicator, decimal>)[] { ("value", i => ((AverageDirectionalIndex)i).Value), ("plusDi", i => ((AverageDirectionalIndex)i).PlusDi), ("minusDi", i => ((AverageDirectionalIndex)i).MinusDi) },
             P.Int("period", 14));
+        yield return Multi("ind.vortex", "Vortex", "Positive and negative movement over total true range. Both ratios can exceed one.", "Vortex {period}",
+            p => new VortexIndicator(p.Int("period", VortexIndicator.DefaultPeriod)),
+            new (string, Func<IIndicator, decimal>)[] { ("plus", i => ((VortexIndicator)i).Plus), ("minus", i => ((VortexIndicator)i).Minus) },
+            P.Int("period", VortexIndicator.DefaultPeriod));
         yield return Single("ind.cci", "CCI", "Commodity channel index: distance from the mean in mean deviations", "CCI {period}",
             p => new CommodityChannelIndex(p.Int("period", 20)), i => ((CommodityChannelIndex)i).Value, P.Int("period", 20));
         yield return Single("ind.mfi", "MFI", "Money flow index, 0 to 100: price weighted by volume", "MFI {period}",
@@ -223,6 +227,8 @@ internal static class IndicatorNodes
         ["ind.adx:value"] = (PortUnit.Percent, 0m, 100m),
         ["ind.adx:plusDi"] = (PortUnit.Percent, 0m, 100m),
         ["ind.adx:minusDi"] = (PortUnit.Percent, 0m, 100m),
+        ["ind.vortex:plus"] = (PortUnit.Ratio, 0m, null),
+        ["ind.vortex:minus"] = (PortUnit.Ratio, 0m, null),
         ["ind.linreg:value"] = (PortUnit.Price, null, null),
         ["ind.linreg:slope"] = (PortUnit.Unbounded, null, null),
         ["ind.linreg:rSquared"] = (PortUnit.Ratio, 0m, 1m),
@@ -244,7 +250,7 @@ internal static class IndicatorNodes
         ["ind.aroon:value"] = (PortUnit.Percent, -100m, 100m),
         ["ind.slope:value"] = (PortUnit.Unbounded, null, null),
         ["ind.distance:value"] = (PortUnit.Unbounded, null, null),
-        
+
         // Whatever the expression makes it. Declared Unbounded rather than left unsaid, because "no scale stated"
         // and "a scale nobody got round to declaring" must not look the same to a reader.
         ["ind.math:value"] = (PortUnit.Unbounded, null, null),

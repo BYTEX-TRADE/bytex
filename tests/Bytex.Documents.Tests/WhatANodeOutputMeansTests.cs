@@ -61,6 +61,8 @@ public sealed class WhatANodeOutputMeansTests
     [InlineData("ind.bbands", "upper", PortUnit.Price)]
     [InlineData("ind.rsi", "value", PortUnit.Percent)]
     [InlineData("ind.adx", "value", PortUnit.Percent)]
+    [InlineData("ind.vortex", "plus", PortUnit.Ratio)]
+    [InlineData("ind.vortex", "minus", PortUnit.Ratio)]
     [InlineData("ind.macd", "histogram", PortUnit.Unbounded)]
     [InlineData("ind.obv", "value", PortUnit.Unbounded)]
     [InlineData("ind.atr", "value", PortUnit.Unbounded)]

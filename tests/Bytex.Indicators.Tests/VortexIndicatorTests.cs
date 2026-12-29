@@ -47,9 +47,52 @@ public class VortexIndicatorTests
     }
 
     [Fact]
-    public void Every_window_of_the_shared_series_matches_a_fresh_calculation()
+    public void Zero_range_with_nonzero_movement_clears_both_lines_at_startup_and_after_a_move()
     {
-        Ohlcv[] bars = Series.Bars;
+        VortexIndicator vi = new(2);
+        vi.Update(Make.Bar(10m, 6m, 9m));
+        vi.Update(Make.Bar(9m, 9m, 9m));
+        vi.Update(Make.Bar(9m, 9m, 9m));
+        // The movements sum to 3 and 1 even though both ranges are zero.
+        Assert.True(vi.IsInitialized);
+        Assert.Equal((0m, 0m), (vi.Plus, vi.Minus));
+
+        vi.Update(Make.Bar(12m, 8m, 10m));
+        Assert.Equal((3m / 4m, 1m / 4m), (vi.Plus, vi.Minus));
+        vi.Update(Make.Bar(10m, 10m, 10m));
+        vi.Update(Make.Bar(10m, 10m, 10m));
+        Assert.True(vi.IsInitialized);
+        Assert.Equal((0m, 0m), (vi.Plus, vi.Minus));
+    }
+
+    [Fact]
+    public void Every_window_of_the_shared_series_matches_a_fresh_calculation() => CheckEveryWindow(Series.Bars);
+
+    [Fact]
+    public void Every_four_bar_path_on_three_price_levels_matches_a_fresh_calculation()
+    {
+        var levels = Enumerable.Range(0, 3);
+        Ohlcv[] bars = (from low in levels
+                        from high in levels
+                        from close in levels
+                        where low <= close && close <= high
+                        select new Ohlcv(close, high, low, close, 1m)).ToArray();
+        Assert.Equal(10, bars.Length);
+
+        // 10⁴ paths, each with 3 + 2 + 1 complete windows for periods 1, 2 and 3.
+        var paths = from a in bars
+                    from b in bars
+                    from c in bars
+                    from d in bars
+                    select new[] { a, b, c, d };
+        foreach (Ohlcv[] path in paths)
+        {
+            CheckEveryWindow(path);
+        }
+    }
+
+    private static void CheckEveryWindow(Ohlcv[] bars)
+    {
         for (int n = 1; n < bars.Length; n++)
         {
             VortexIndicator vi = new(n);
@@ -72,7 +115,11 @@ public class VortexIndicatorTests
                     range += Math.Max(high - low, Math.Max(Math.Abs(high - close), Math.Abs(low - close)));
                 }
 
-                Assert.Equal((plus / (decimal)range, minus / (decimal)range), (vi.Plus, vi.Minus));
+                var expected = range == 0 ? (0m, 0m) : (plus / (decimal)range, minus / (decimal)range);
+                if (expected != (vi.Plus, vi.Minus))
+                {
+                    Assert.Fail($"Period {n}, bar {i}: expected {expected}, got {(vi.Plus, vi.Minus)} from {string.Join(", ", bars.Skip(i - n).Take(n + 1))}");
+                }
             }
         }
 
@@ -92,6 +139,22 @@ public class VortexIndicatorTests
         }
 
         static decimal Shift(decimal value) => 500m - 3.75m * value;
+    }
+
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(5, 1)]
+    [InlineData(11, 1)]
+    [InlineData(12, 2)]
+    public void A_mixed_scale_span_rounds_only_after_division(int ticks, int roundedTicks)
+    {
+        const decimal unit = 1e-28m;
+        VortexIndicator vi = new(1);
+        vi.Update(10m, ticks * unit, 5m);
+        vi.Update(10m, 2m, 5m);
+        // (10 - ticks × 10⁻²⁸) / 8. Rounding the numerator first loses
+        // the fifth tick. Four and twelve test both midpoint directions.
+        Assert.Equal((1.25m - roundedTicks * unit, 1m), (vi.Plus, vi.Minus));
     }
 
     [Fact]
@@ -129,11 +192,12 @@ public class VortexIndicatorTests
     public void An_unrepresentable_second_ratio_leaves_the_previous_transition_intact()
     {
         VortexIndicator vi = new(1);
-        vi.UpdateRaw(0m);
+        vi.UpdateRaw(decimal.MaxValue);
         vi.Update(decimal.MaxValue, 0m, 0m);
-        Assert.Equal((1m, 0m), (vi.Plus, vi.Minus));
+        Assert.Equal((0m, 1m), (vi.Plus, vi.Minus));
+        // The next Plus would be 1. It must stay 0 if Minus overflows.
         Assert.Throws<OverflowException>(() => vi.UpdateRaw(0.01m));
-        Assert.Equal((1m, 0m), (vi.Plus, vi.Minus));
+        Assert.Equal((0m, 1m), (vi.Plus, vi.Minus));
         vi.UpdateRaw(1m);
         Assert.Equal((1m, decimal.MaxValue - 1m), (vi.Plus, vi.Minus));
     }
