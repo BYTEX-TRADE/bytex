@@ -1,79 +1,257 @@
 # Newsit
 
-**A reproducible, paper-only news-response strategy for the BYTEX Community track.**
+A news-driven BTC perpetual strategy built in C# using the BYTEX Engine.
 
-A public economic release can move BTC sharply, but the first move doesn't always continue. Newsit tests whether a measured downside response persists long enough to open a small, delayed simulated short. It can abstain when the data, signal or available volume is inadequate. It does not predict private announcements or interpret sentiment, and it has no live trading, private key, wallet or news subscription.
+## Trading idea
 
-This is the one-hour signal / one-minute execution candidate from the longer-horizon Newsit research. **A dependable profitable edge has not been established.** The main submitted backtest is deliberately synthetic so any reviewer can reproduce the decision and execution branches without an external market-data license. The separate historical study included real BTC/ETH perpetual candles and funding; it does not establish live profitability.
+Newsit investigates whether a sufficiently large downward price reaction to a scheduled public economic announcement continues after the initial volatility. Instead of entering as soon as a headline appears, the strategy waits for a completed hourly observation, measures the reaction against recent BTC volatility, and enters a simulated short only when the signal and subsequent execution data satisfy the rules.
 
-## Reproduce the community entry
+The motivation is that major announcements such as CPI, employment figures and Federal Reserve decisions can change market expectations, but not every announcement produces a sustained move. Newsit therefore treats **no trade** as a valid decision. It uses publication timestamps and observed market prices, not the content of the announcement, a sentiment model, or information unavailable at the time of the signal.
 
-Prerequisites: Git, Python 3.10+ (standard library for the fixture), .NET SDK 10.0.405 or compatible .NET 10 SDK. Network may be needed for the first NuGet dependency restore. Use the BYTEX checkout at commit **0cc833dadc17d5e616a2109f1c7f184541184ab8**.
+This submission is a backtest-only strategy, not a live trading system. The research results are documented below, including the negative outcomes.
 
-From the **BYTEX repository root**, with this directory at `examples/community/agozie180-newsit/`:
+## Market and strategy parameters
+
+| Parameter | Submitted configuration |
+| --- | --- |
+| Market | Linear BTC-USD perpetual, `SIM/BTCUSD-PERP` |
+| Venue | BYTEX simulated margin venue |
+| Account currency | USD |
+| Signal data | Completed 1-hour OHLCV candles |
+| Execution data | Observed 1-minute OHLCV candles |
+| Funding input | Timestamped perpetual funding-rate events |
+| Initial account balance | 10,000 USD |
+| Direction | Short-only |
+| Signal observation | 1 full hour after the first hourly boundary at or after release |
+| Minimum history | Contiguous hourly closes from 168 hours before the anchor through decision |
+| Volatility window | 24 pre-release hourly log returns |
+| Shock threshold | Standardized return ≤ −0.5 |
+| Entry delay | 1 hour after decision, plus 1 minute |
+| Target exposure | 750 USD, rounded down to 0.001 BTC |
+| Holding period | 24 hours from actual entry |
+| Exit allowance | Up to 15 subsequent minutes for an observed, sufficiently liquid exit |
+| Maximum simultaneous positions | 1 |
+| Maximum participation | 10% of observed execution-bar volume |
+| Default leverage | 1× |
+| Modeled commission | 0.075% (7.5 basis points) per fill |
+| Fill model | Native BYTEX close-only market execution, adverse half-wick pricing |
+| Additional random slippage probability | 0 |
+| Engine fill-model seed | 42 |
+
+The submitted parameters are fixed in [backtest.json](backtest.json), [instrument.json](instrument.json) and [Strategy/MinuteExecution.cs](Strategy/MinuteExecution.cs). The optional historical research uses separately generated configurations.
+
+## Entry conditions
+
+Let `r` be the UTC publication time and `H` one hour. The anchor `a = floor(r/H) × H` is the last completed hourly close at or before publication. The decision time is `d = ceil(r/H) × H + H`.
+
+1. Require valid positive closes at every hourly timestamp from `a − 168H` through `d`. Missing observations are not filled artificially.
+2. Compute the sample standard deviation `σ` of the 24 hourly log returns ending at the anchor.
+3. Measure the observed log return `m = ln(close[d] / close[a])`.
+4. Normalize the move: `z = m / (σ × sqrt((d − a)/H))`. Zero volatility produces no actionable shock.
+5. Qualify only a negative move with `z ≤ −0.5`. A positive or weak response does not open a position.
+6. Wait until `d + 1 hour + 1 minute`. Require an actual minute bar at that exact timestamp, sufficient volume, a flat portfolio, and enough remaining backtest time for the full holding period and exit allowance.
+7. Submit a simulated immediate-or-cancel market sell. If the entry minute is missing or its volume is insufficient, skip the event instead of moving the entry to a more favorable price.
+
+For example, an announcement at 13:30 UTC has a 13:00 anchor, 15:00 decision and 16:01 entry opportunity. Because the anchor precedes publication, a non-hourly announcement can include part of the pre-release hour in the measured move. The score is therefore not a pure causal measure of the news.
+
+## Position sizing, exit and risk rules
+
+The quantity is calculated from information available at decision time:
+
+```text
+quantity_btc = floor((750 / decision_close_usd) × 1000) / 1000
+```
+
+At a decision close of 30,000 USD, the target quantity is 0.025 BTC. This is a target notional, not a fixed actual fill value. The actual execution price may differ.
+
+The strategy does not pyramid or reverse a position. An event whose entry overlaps an existing planned holding window is skipped. It closes the short 24 hours after entry on an observed minute candle with enough volume. If that minute is missing or too thin, the exit can wait for the next eligible observed minute, up to 15 minutes. A position that remains unresolved fails verification rather than being silently treated as closed.
+
+The 10% participation limit applies to the entry and exit quantity. The BYTEX account uses 1× modeled collateral with a 10,000 USD starting balance. The strategy has no guaranteed stop-loss or intrabar protection; adverse moves, missing liquidity and funding costs can cause losses. It refuses to start with a live clock.
+
+### Fill and funding assumptions
+
+The native simulator's close-only market execution uses the adverse half of the candle wick:
+
+- Sell fill: `(close + low) / 2`.
+- Buy fill: `(close + high) / 2`.
+
+The configured percentage commission is 7.5 bps per fill; historical sensitivity runs also use 15 bps. Price degradation is separately determined by the candle-based fill model. Funding events are imported into the BYTEX catalog and applied during open positions. The engine uses its most recent market mark and currency rounding; the independent historical ledger also calculates funding at the recorded oracle settlement price. No historical order-book liquidity, fee tier or executable live price is implied.
+
+## Build and reproduce the submitted backtest
+
+### Requirements
+
+- Git
+- .NET 10 SDK (verified with **10.0.405**)
+- Python 3.10 or newer
+- BYTEX Engine commit [0cc833dadc17d5e616a2109f1c7f184541184ab8](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8)
+
+The generated-data backtest requires no exchange API key, wallet, paid market-data subscription or Python third-party package. Initial .NET restore may require internet access.
+
+Clone the community entry:
 
 ```sh
+git clone --branch community/newsit https://github.com/Agozie180/bytex.git
+cd bytex
 python3 examples/community/agozie180-newsit/scripts/judge.py all
 ```
 
-Windows PowerShell: `py -3 examples/community/agozie180-newsit/scripts/judge.py all`.
+On Windows PowerShell, after cloning and entering the directory:
 
-The command builds the unmodified engine CLI, builds and runs the 14 C# signal checks, creates the deterministic synthetic dataset, imports hourly bars, minute bars and synthetic funding-rate events into a BYTEX catalog, builds/loads the strategy plugin and runs the engine **twice**. It verifies each expected decision, exact simulated market fill and participation cap, funding timestamps and flat positions, and compares both economic output payloads to the checked-in `result.json`. Wall-clock run timestamps and duration may differ.
-
-The individual steps can also be run separately:
-
-```sh
-P=examples/community/agozie180-newsit
-python3 "$P/scripts/judge.py" build
-python3 "$P/scripts/judge.py" prepare
-python3 "$P/scripts/judge.py" run
+```powershell
+py -3 examples/community/agozie180-newsit/scripts/judge.py all
 ```
 
-The actual backtest call is:
+If working from the standalone Newsit repository rather than the BYTEX fork, follow [STANDALONE.md](STANDALONE.md) to place the source into `examples/community/agozie180-newsit/` at the pinned engine revision.
+
+### Build the C# strategy and load the plugin
+
+From the BYTEX repository root:
 
 ```sh
-dotnet src/Bytex.Cli/bin/Release/net10.0/bytex.dll \
-  --plugins .newsit-community/plugins backtest \
-  --config examples/community/agozie180-newsit/backtest.json \
-  --output .newsit-community/reports
+dotnet build -m:1 -c Release examples/community/agozie180-newsit/Strategy/NewsitV3.csproj
+python3 examples/community/agozie180-newsit/scripts/judge.py build
 ```
 
-Open `.newsit-community/reports/newsit-synthetic-fixture/result.json`, `fills.csv`, `positions.csv`, `funding.csv`, or `tearsheet.html`. The raw decision log is `.newsit-community/logs/backtest-reports.log`. The fixture uses **formula-generated prices only**: 529 hourly bars, 11 sparse minute bars and 528 synthetic funding-rate observations. No historical actual market or news claim. Generator, parameters and input SHA-256 fingerprints are in `scripts/fixture.py` and `evidence/fixture-input.json`; seed 42 controls the deterministic BYTEX fill model.
+The second command builds the CLI, the strategy checks and funding importer, runs all 14 checks, and places the compiled `NewsitV3.dll` in `.newsit-community/plugins/`. The configuration loads the `NewsitV3.MinuteExecutionStrategy` type using BYTEX's `bytex.importable` provider.
 
-### Canonical fixture result
+### Generate and import the data
 
-Actual engine run on the generated fixture: **3 closed positions (two wins, one loss), 6 fills, 72 funding receipts, USD 10,004.61 ending balance**, USD 3.35 modeled commissions and USD 24.74 maximum marked drawdown. Initial balance USD 10,000; all positions flat. Engine account cash change is +USD 4.61; the engine's realized-position accounting may differ by a cent. These are synthetic test receipts only.
+The submitted fixture is **synthetic**, with illustrative publication times from **2020-01-01 00:00 UTC to 2020-01-23 00:00 UTC**. These dates do not represent actual news releases or market prices.
 
-The seven deliberately constructed cases exercise a negative response, overlapping release, positive response veto, insufficient minute liquidity, missing exact entry, delayed exit and adverse-price outcome. This is implementation evidence, not a profitability claim. Historical results are kept separate.
+```sh
+python3 examples/community/agozie180-newsit/scripts/fixture.py
+python3 examples/community/agozie180-newsit/scripts/judge.py prepare
+```
 
-## Strategy and execution
+The generator uses alternating ±5 USD hourly closes around 10,000 USD, explicit price impulses, 250 BTC hourly volume and deliberately constructed minute execution windows. Eligible minute bars normally carry 5 BTC volume; thin examples carry 0.02 BTC. Synthetic hourly funding events use a rate of 0.00001. The generator is formula-driven; the engine's deterministic fill seed is 42.
 
-- **Market and risk:** simulated linear BTC-USD perpetual in USD, one position at a time, fixed 750 USD target notional sized from the known decision close, rounded down to 0.001 BTC, 10,000 USD initial balance, 1x modeled collateral and no pyramiding. No actual funds; strategy startup refuses a live clock.
-- **Information clock:** each event has a UTC publication timestamp. We wait until one full hour after its next UTC hourly boundary. Anchor is the latest completed hourly close at or before the release. Non-hour releases include a pre-release partial hour in the measured impulse, so the model does not identify a pure causal news effect.
-- **Signal:** compute log return from anchor to decision; standardize it by the sample standard deviation of the preceding 24 hourly log returns times sqrt(observed hours). Require a negative standardized move of at least 0.5 in magnitude. Require the preceding 168-hour contiguous price history through decision. No future candles, no order before release, no long in the selected rule.
-- **Entry:** one hour after the decision, then exactly one minute later (two-minute mode is the declared latency stress). Enter only on an actually observed minute bar with enough volume under 10% participation ceiling; no missing bar imputation, no favorable retiming. A later overlapping release cannot authorize a second position.
-- **Exit:** fixed intended 24h holding from actual entry. A genuinely observed and sufficiently liquid exit minute may delay closure by at most 15 minutes; unresolved exposure is a failed run, not assumed closed. No stop-loss price guarantee.
-- **Fill model:** native unmodified BYTEX close-only market fill uses the adverse half-candle wick on the execution bar (sell=(close+low)/2, buy=(close+high)/2). Modeled friction 7.5bps per fill, 15bps stress in historical investigation; no claim of executable historical order-book prices, actual fee tier or spreads.
-- **Funding:** the importer writes timestamped rate events into the original BYTEX catalog. Actual historical estimates independently value funding at recorded oracle settlement prices; engine uses most recent market mark and cent rounding. Neither is a guaranteed live account result.
+| Generated input | Records | SHA-256 |
+| --- | ---: | --- |
+| fixture-hour.csv | 529 | `750c42ec452fa9bdd49ef6cee2be01df9a04d47572ff02fb0591ca1ff5134660` |
+| fixture-minute.csv | 11 | `9da67fd0e282a72802e80d451229ad45f6557ded16bac3eec626422f11c8e55b` |
+| fixture-funding.csv | 528 | `8830fa4b861383805128c2161876ab48edfdf5779cd6f05d3a6813e0eb2d8f5d` |
 
-## Historical investigation (not the canonical fixture)
+The preparation command compares the generated input manifest with [evidence/fixture-input.json](evidence/fixture-input.json), registers the instrument, imports both candle series and funding data to `.newsit-community/catalog-fixture`, and checks catalog integrity.
 
-The private historical evidence used 129 scheduled Fed/BLS releases 2024–26, 126 matched controls and three selected political examples excluded from the scheduled sample. 120 research hypotheses + comparator and cost combinations produced 1,008 train/validation summaries; only the one fixed rule above was selected. 2026 is a **retrospective horizon-shift holdout**, not unseen live deployment or a guarantee. The original shorter-horizon experiments were already known before this research.
+### Run the engine
 
-Summary of the fixed candidate's original locally verified findings (cash change in USD on separately reset 10k accounts):
+The direct BYTEX CLI command, after building and preparing the catalog, is:
 
-| Year | Close-price research (not actual engine fills) | Native hourly BYTEX | Native +1 minute BYTEX | +1 minute, doubled cost |
-|:--|--:|--:|--:|--:|
-| 2024 | +49.89 | -3.93 | +42.53 | +26.50 |
-| 2025 | +54.65 | -5.51 | +34.72 | +23.20 |
-| 2026 | +66.71 | +1.37 | -0.34 | -13.22 |
+```sh
+dotnet src/Bytex.Cli/bin/Release/net10.0/bytex.dll --plugins .newsit-community/plugins backtest --config examples/community/agozie180-newsit/backtest.json --output .newsit-community/reports
+```
 
-Native +2 minute 2026: +4.86 at modeled base friction, -2.62 at doubled friction. Only 12/17 idealized 2026 entries survived the one-minute execution gate; two-minute had seven. ETH fixed-rule replication lost in 2026. Unconditional short exposure outperformed the close-price candidate in 2026. The wider uncertainty and execution dependence do not support a dependable news-specific trading edge. No selective re-tuning or stablecoin strategy is included.
+For automated verification against the committed result, execute:
 
-See `research/README.md` for optional source retrieval, input fingerprint verification, independent economic study, 18 original BYTEX historical configurations and their repeat checks. The historical files are **not** the input to committed `backtest.json`. Raw third-party market data and provider response bodies are not redistributed, and data access/rights must be independently reviewed.
+```sh
+python3 examples/community/agozie180-newsit/scripts/judge.py run
+```
 
-## Scope and provenance
+This runs the engine twice and checks the decision log, execution timestamps, fill prices, volume limits, funding receipts and flat final positions. It compares both economic results with the submitted [result.json](result.json); wall-clock run timestamps and elapsed duration are excluded from equality checks.
 
-C# original strategy and test code, generated fixture, official event timing calendar, deterministic research harness and public source references. The canonical result is actual BYTEX simulator output over the generated fixture. No upstream engine code was changed. AI assistance was used during implementation and research; independently rerun/review the example before submitting or relying on the results. No funding guarantee, prediction of privileged news, or contest acceptance claim.
+## Backtest result
 
-For a standalone Newsit checkout, clone the upstream engine at the commit above, copy this complete directory into the exact community path, then run the same command from the BYTEX repository root. See `STANDALONE.md`.
+The following figures come from the actual BYTEX Engine using the generated fixture above. All monetary values are in USD.
+
+| Metric | Result |
+| --- | ---: |
+| Starting balance | 10,000.00 |
+| Ending balance | 10,004.61 |
+| Account cash change | +4.61 |
+| Account return | +0.0461% |
+| Engine realized P&L | +4.62 |
+| Total modeled commissions | 3.35 |
+| Maximum marked drawdown | 24.74 |
+| Maximum marked drawdown (%) | 0.2469% |
+| Closed positions | 3 |
+| Winning / losing positions | 2 / 1 |
+| Total fills | 6 |
+| Funding receipts | 72 |
+| Open positions at end | 0 |
+| Faulted strategies | 0 |
+
+Realized P&L and account cash change differ by one cent in the engine's accounting. These are deterministic synthetic test results, not evidence of market profitability.
+
+### Decision cases
+
+| Fixture event | Verified result |
+| --- | --- |
+| FIX-01-short | Qualified downward impulse; short submitted |
+| FIX-02-overlap | Existing holding window; skipped |
+| FIX-03-upward | Positive reaction; rejected by short-only rule |
+| FIX-04-thin | Entry quantity exceeds participation limit; skipped |
+| FIX-05-no-entry | Exact execution minute missing; skipped |
+| FIX-06-delayed-exit | Short opened; illiquid exit minute delayed by one minute |
+| FIX-07-adverse | Short opened and lost money as the price rose |
+
+The original verification run recorded 14 passing C# signal checks and two matching economic engine runs. See [evidence/verification.txt](evidence/verification.txt) and [evidence/verification.json](evidence/verification.json).
+
+The engine produces the following files under `.newsit-community/reports/newsit-synthetic-fixture/`:
+
+- `result.json`: account, position, order, execution and performance data.
+- `fills.csv`: simulated order fills.
+- `positions.csv`: closed-position records.
+- `funding.csv`: funding settlements.
+- `tearsheet.html`: visual engine report.
+
+The decision log is `.newsit-community/logs/backtest-reports.log`. The checked-in result is the original engine JSON, not a manually assembled summary.
+
+## Historical research: 2024–2026
+
+The generated fixture is the canonical submission backtest because it can be reproduced without redistributing third-party market data. A separate historical investigation used actual BTC and ETH perpetual candle and funding data from the [dYdX Chain indexer](https://docs.dydx.exchange/concepts-architecture/indexer).
+
+### Historical sources and period
+
+- [Federal Reserve monetary policy releases](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
+- [BLS CPI archive](https://www.bls.gov/bls/news-release/cpi.htm), [employment archive](https://www.bls.gov/bls/news-release/empsit.htm) and [PPI archive](https://www.bls.gov/bls/news-release/ppi.htm)
+- [Event calendar](events-v2.json) and [publication-time provenance](events-v2-provenance.json), including individual official source URLs and UTC conversion.
+- [BTC data manifest](research/historical-BTC-USD_manifest.json), [ETH data manifest](research/historical-ETH-USD_manifest.json) and [minute data manifest](research/historical-minute-manifest.json), with retrieval URLs, date ranges and SHA-256 fingerprints.
+
+The historical study used 129 scheduled announcements over 2024–2026, 126 matched non-event controls, and three political examples excluded from the scheduled sample. Hourly market data requests cover December 24, 2023 (warm-up) to December 30, 2026 UTC. The minute manifest records 234 requested execution windows. Raw provider response bodies are not committed.
+
+### Research methodology
+
+Training: 2024. Validation: 2025. Retrospective holdout: 2026; earlier short-horizon experiments were already known, so this is not a pristine holdout.
+
+The frozen historical protocol evaluated four observation windows (1, 2, 4 and 24 hours), six holding windows (1, 2, 4, 24, 168 and 720 hours), and five directional rules (continuation, reversal, long-only continuation, short-only continuation and trend-aligned continuation). This yielded 120 strategy hypotheses and 1,008 training/validation summaries including comparator and cost combinations.
+
+The selected rule was a one-hour observation, short-only continuation and a 24-hour holding period. Its execution was subsequently tested with observed minute bars at +1 and +2 minutes, without refitting the signal after the 2026 result. See [research/PROTOCOL.md](research/PROTOCOL.md), [research/frozen-v3-selection.json](research/frozen-v3-selection.json) and [research/EXECUTION-SENSITIVITY.md](research/EXECUTION-SENSITIVITY.md).
+
+### Historical result
+
+Net cash change on separately initialized 10,000 USD annual accounts:
+
+| Year | Close-price research estimate | Native hourly engine | Native +1 min engine | +1 min, doubled commission |
+| --- | ---: | ---: | ---: | ---: |
+| 2024 | +49.89 | −3.93 | +42.53 | +26.50 |
+| 2025 | +54.65 | −5.51 | +34.72 | +23.20 |
+| 2026 | +66.71 | +1.37 | −0.34 | −13.22 |
+
+The close-price model does not use the engine's adverse half-wick execution price. The +2 minute sensitivity returned +4.86 USD in 2026 at base friction and −2.62 USD at doubled commission. Only 12 of 17 idealized 2026 entries survived the +1 minute gate; seven survived +2 minutes. ETH replication lost in 2026, and unconditional short exposure outperformed the close-price candidate during that year.
+
+**The historical investigation has not established a dependable profitable edge.** Small samples, execution-price sensitivity, missing minute observations, funding assumptions and the retrospective nature of the holdout limit the conclusion.
+
+### Reproducing the historical work
+
+Follow [research/README.md](research/README.md) for the exact acquisition, checksum verification, study, native BYTEX historical replay and independent execution/settlement verification commands. Python NumPy is required for the historical study, in addition to the fixture prerequisites. Public dYdX indexer data was accessed without an API key in the original investigation; availability and data-use terms may change. The original manifests identify each requested range and file fingerprint. If data differs or becomes unavailable, do not present the new result as identical.
+
+## Repository structure
+
+| Path | Purpose |
+| --- | --- |
+| [Strategy/NewsitV3.cs](Strategy/NewsitV3.cs) | Reaction calculation, plugin and hourly research strategy |
+| [Strategy/MinuteExecution.cs](Strategy/MinuteExecution.cs) | Submitted minute-execution strategy |
+| [Strategy/NewsitV3.csproj](Strategy/NewsitV3.csproj) | C# project referencing the BYTEX public API |
+| [backtest.json](backtest.json) | Runnable submitted engine configuration |
+| [result.json](result.json) | Original BYTEX JSON backtest result |
+| [instrument.json](instrument.json) | Simulated BTC perpetual instrument |
+| [Checks/](Checks/) | Signal and timing verification |
+| [FundingImport/](FundingImport/) | Funding-event import into the BYTEX catalog |
+| [scripts/](scripts/) | Deterministic fixture generation and reproducible runner |
+| [evidence/](evidence/) | Input fingerprints and recorded verification |
+| [research/](research/) | Historical protocol, acquisition, manifests, replay and checks |
+
+## License and disclosure
+
+Newsit is distributed under the [Apache 2.0 license](LICENSE). It uses the BYTEX Engine without modifying its internals. AI assistance was used for implementation and research. The strategy and its results should be independently reviewed and rerun before submission or any use. This is research software for simulated trading, not investment advice or a guarantee of returns.
