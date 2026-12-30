@@ -1,0 +1,7 @@
+bin/
+obj/
+__pycache__/
+.newsit-community/
+.newsit-v3/
+.newsit-work/
+*.user

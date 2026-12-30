@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><AssemblyName>NewsitV3</AssemblyName><IsPackable>false</IsPackable></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../../../src/Bytex.Core/Bytex.Core.csproj"/></ItemGroup>
+</Project>

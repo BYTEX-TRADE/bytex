@@ -1,0 +1,97 @@
+{
+  "engine": {
+    "runId": "newsit-synthetic-fixture",
+    "tradingRuntime": {
+      "moduleHostId": "NewsitDesk-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "margin",
+      "baseCurrency": "USD",
+      "omsType": "netting",
+      "defaultLeverage": 1,
+      "startingBalances": [
+        "10000 USD"
+      ],
+      "barExecution": "closeOnly",
+      "feeModel": {
+        "kind": "percent",
+        "rate": 0.00075
+      },
+      "probSlippage": 0,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.1,
+      "fillModelSeed": 42
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": ".newsit-community/catalog-fixture",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSD-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": ".newsit-community/catalog-fixture",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/SIM/BTCUSD-PERP"
+    },
+    {
+      "catalogPath": ".newsit-community/catalog-fixture",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSD-PERP/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "NewsitV3.MinuteExecutionStrategy",
+      "payload": {
+        "strategyId": "NewsitV3-001",
+        "marketKey": "bx-market:v2/SIM/BTCUSD-PERP",
+        "candleSeries": "bx-candle:v2/SIM/BTCUSD-PERP/hour/1/last/provider",
+        "executionSeries": "bx-candle:v2/SIM/BTCUSD-PERP/minute/1/last/provider",
+        "latencyMinutes": 1,
+        "evalStart": 1577836800000,
+        "evalEnd": 1579737600000,
+        "events": [
+          {
+            "id": "FIX-01-short",
+            "releaseMs": 1578571200000
+          },
+          {
+            "id": "FIX-02-overlap",
+            "releaseMs": 1578592800000
+          },
+          {
+            "id": "FIX-03-upward",
+            "releaseMs": 1578830400000
+          },
+          {
+            "id": "FIX-04-thin",
+            "releaseMs": 1579003200000
+          },
+          {
+            "id": "FIX-05-no-entry",
+            "releaseMs": 1579176000000
+          },
+          {
+            "id": "FIX-06-delayed-exit",
+            "releaseMs": 1579348800000
+          },
+          {
+            "id": "FIX-07-adverse",
+            "releaseMs": 1579521600000
+          }
+        ]
+      }
+    }
+  ],
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2020-01-23T00:00:00Z",
+  "outputDirectory": ".newsit-community/reports"
+}

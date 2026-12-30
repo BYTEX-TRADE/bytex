@@ -1,0 +1,3302 @@
+[
+  {
+    "hour": "2024-01-05T16:00:00.000Z",
+    "ids": [
+      "macro-20240105-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-01-05T16%3A00%3A00.000Z&toISO=2024-01-05T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "183c8cec58f55df86316d9da10277b0dadaca3ddbbf640f3acb6690bedd4dc76",
+    "file": "minute-raw/1704470400000.json"
+  },
+  {
+    "hour": "2024-01-06T16:00:00.000Z",
+    "ids": [
+      "macro-20240105-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-01-06T16%3A00%3A00.000Z&toISO=2024-01-06T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "6a58a657d733983ea3da33ad44042e0fec3ec94dda33c19145fd80ad02363f9a",
+    "file": "minute-raw/1704556800000.json"
+  },
+  {
+    "hour": "2024-01-11T16:00:00.000Z",
+    "ids": [
+      "macro-20240111-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-01-11T16%3A00%3A00.000Z&toISO=2024-01-11T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "742ebbb05bf309bcd60f7559d7c8f9fc4b96e28288ef2efc0c579f71a7a36506",
+    "file": "minute-raw/1704988800000.json"
+  },
+  {
+    "hour": "2024-01-12T16:00:00.000Z",
+    "ids": [
+      "macro-20240111-1330:exit",
+      "macro-20240112-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-01-12T16%3A00%3A00.000Z&toISO=2024-01-12T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "66893f0f1e9a15acba94fc11f4b4b5b379aba91c8f2230fc92ffc855d7d864e4",
+    "file": "minute-raw/1705075200000.json"
+  },
+  {
+    "hour": "2024-01-13T16:00:00.000Z",
+    "ids": [
+      "macro-20240112-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-01-13T16%3A00%3A00.000Z&toISO=2024-01-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b06c98add62e41901e490f3938886fea6ac89978812cb68c408ce4032d6fe587",
+    "file": "minute-raw/1705161600000.json"
+  },
+  {
+    "hour": "2024-01-31T21:00:00.000Z",
+    "ids": [
+      "macro-20240131-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-01-31T21%3A00%3A00.000Z&toISO=2024-01-31T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e7a4510ba4e5c53717ec7aedd7efa6bfc5f05ac6dbd945d4cb2b3068c8e12aea",
+    "file": "minute-raw/1706734800000.json"
+  },
+  {
+    "hour": "2024-02-01T21:00:00.000Z",
+    "ids": [
+      "macro-20240131-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-01T21%3A00%3A00.000Z&toISO=2024-02-01T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b06f9480b833a6f9c4c28724b77047d880a9934490a8df2bf07b3a4b252d647a",
+    "file": "minute-raw/1706821200000.json"
+  },
+  {
+    "hour": "2024-02-02T16:00:00.000Z",
+    "ids": [
+      "macro-20240202-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-02T16%3A00%3A00.000Z&toISO=2024-02-02T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a18496d247d168e9a5d7073a90af0bfe97d7381ad15b1aa93dc0e19db5da5433",
+    "file": "minute-raw/1706889600000.json"
+  },
+  {
+    "hour": "2024-02-03T16:00:00.000Z",
+    "ids": [
+      "macro-20240202-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-03T16%3A00%3A00.000Z&toISO=2024-02-03T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "90a9585d03fc3f9d1484fe72da21099e1110fecf204019406c265ccdd5694bf1",
+    "file": "minute-raw/1706976000000.json"
+  },
+  {
+    "hour": "2024-02-13T16:00:00.000Z",
+    "ids": [
+      "macro-20240213-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-13T16%3A00%3A00.000Z&toISO=2024-02-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d591c33674f8e1fc86b38fb429ca841507b7bcea285bcdbe51f76408eebdd15b",
+    "file": "minute-raw/1707840000000.json"
+  },
+  {
+    "hour": "2024-02-14T16:00:00.000Z",
+    "ids": [
+      "macro-20240213-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-14T16%3A00%3A00.000Z&toISO=2024-02-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2d1b990a02c303d0e2b6534c0c3dc4023ef34f0dc2e72cca0dce3655cc57f7f3",
+    "file": "minute-raw/1707926400000.json"
+  },
+  {
+    "hour": "2024-02-16T16:00:00.000Z",
+    "ids": [
+      "macro-20240216-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-16T16%3A00%3A00.000Z&toISO=2024-02-16T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5d27b57e44c1d2fd387d4b64b0952e1e9d1c212b0e5856b78b0786d08f90f0b6",
+    "file": "minute-raw/1708099200000.json"
+  },
+  {
+    "hour": "2024-02-17T16:00:00.000Z",
+    "ids": [
+      "macro-20240216-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-02-17T16%3A00%3A00.000Z&toISO=2024-02-17T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "845ed13f2560fed2949580a91b3f1a59a3db715a63c87dee305993b04a8704a6",
+    "file": "minute-raw/1708185600000.json"
+  },
+  {
+    "hour": "2024-03-08T16:00:00.000Z",
+    "ids": [
+      "macro-20240308-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-08T16%3A00%3A00.000Z&toISO=2024-03-08T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "268fd9c31be0c84b5e20309f2d2a5cf5daf1e3bd6035e8b8dbfd733ef59acf39",
+    "file": "minute-raw/1709913600000.json"
+  },
+  {
+    "hour": "2024-03-09T16:00:00.000Z",
+    "ids": [
+      "macro-20240308-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-09T16%3A00%3A00.000Z&toISO=2024-03-09T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ef3167f1c699d4a5ada16df4aace860e7ef12bd5c67953186079140f0d0baf0d",
+    "file": "minute-raw/1710000000000.json"
+  },
+  {
+    "hour": "2024-03-12T15:00:00.000Z",
+    "ids": [
+      "macro-20240312-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-12T15%3A00%3A00.000Z&toISO=2024-03-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "39fbc3f36fbedaa9773315b121be937ee8f3cd787f90a07e1e230193ece08910",
+    "file": "minute-raw/1710255600000.json"
+  },
+  {
+    "hour": "2024-03-13T15:00:00.000Z",
+    "ids": [
+      "macro-20240312-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-13T15%3A00%3A00.000Z&toISO=2024-03-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5d7037f34b562b16ceffa97eaf8802d86cfa796306d8bde2bbabcfbd11b2c3ec",
+    "file": "minute-raw/1710342000000.json"
+  },
+  {
+    "hour": "2024-03-14T15:00:00.000Z",
+    "ids": [
+      "macro-20240314-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-14T15%3A00%3A00.000Z&toISO=2024-03-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c737a0e5bd7ee51ef1efb3ee99dab4910bd1e74b17dbc9a5c0e8bb9a48344ed8",
+    "file": "minute-raw/1710428400000.json"
+  },
+  {
+    "hour": "2024-03-15T15:00:00.000Z",
+    "ids": [
+      "macro-20240314-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-15T15%3A00%3A00.000Z&toISO=2024-03-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c3e917df3daf0b3290bc919ca373682e2f4dca21dca44ad488ab2ebcf7fdb633",
+    "file": "minute-raw/1710514800000.json"
+  },
+  {
+    "hour": "2024-03-20T20:00:00.000Z",
+    "ids": [
+      "macro-20240320-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-20T20%3A00%3A00.000Z&toISO=2024-03-20T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "755e842f4009683ae606ec47c6ee7bb2516dd953629e95a3844751ccac6bee7a",
+    "file": "minute-raw/1710964800000.json"
+  },
+  {
+    "hour": "2024-03-21T20:00:00.000Z",
+    "ids": [
+      "macro-20240320-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-03-21T20%3A00%3A00.000Z&toISO=2024-03-21T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b973bd4b6c68e85f8f34241817520fb3d32f7abc9c2d3fcdd800344134f1680b",
+    "file": "minute-raw/1711051200000.json"
+  },
+  {
+    "hour": "2024-04-05T15:00:00.000Z",
+    "ids": [
+      "macro-20240405-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-04-05T15%3A00%3A00.000Z&toISO=2024-04-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "eae66f8c39b9e775c9a0c3086ff4b7654ce98bba826ee4f6d1132b5d9724ee98",
+    "file": "minute-raw/1712329200000.json"
+  },
+  {
+    "hour": "2024-04-06T15:00:00.000Z",
+    "ids": [
+      "macro-20240405-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-04-06T15%3A00%3A00.000Z&toISO=2024-04-06T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "bb59d58d8444921982158eb173b0ffb2d835f7304d76eee5b3b7e7cc26517f4f",
+    "file": "minute-raw/1712415600000.json"
+  },
+  {
+    "hour": "2024-04-10T15:00:00.000Z",
+    "ids": [
+      "macro-20240410-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-04-10T15%3A00%3A00.000Z&toISO=2024-04-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d916f482c23ec669c36186fdb8eeab43651a7b207f917ae0107e3a562b52e032",
+    "file": "minute-raw/1712761200000.json"
+  },
+  {
+    "hour": "2024-04-11T15:00:00.000Z",
+    "ids": [
+      "macro-20240410-1230:exit",
+      "macro-20240411-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-04-11T15%3A00%3A00.000Z&toISO=2024-04-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "fc62050f8469703827a71be4fbf7b3de5ab93d7f01c560bf2f8675a4cb1bca0e",
+    "file": "minute-raw/1712847600000.json"
+  },
+  {
+    "hour": "2024-04-12T15:00:00.000Z",
+    "ids": [
+      "macro-20240411-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-04-12T15%3A00%3A00.000Z&toISO=2024-04-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "90ee43c3dbdabb2465adfebab974af278586cfd62c936075c84f172a342410d9",
+    "file": "minute-raw/1712934000000.json"
+  },
+  {
+    "hour": "2024-05-01T20:00:00.000Z",
+    "ids": [
+      "macro-20240501-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-01T20%3A00%3A00.000Z&toISO=2024-05-01T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b6d68fc94515a554744cb2218966db99cd374fdb1f8a481033b6974dcf44422f",
+    "file": "minute-raw/1714593600000.json"
+  },
+  {
+    "hour": "2024-05-02T20:00:00.000Z",
+    "ids": [
+      "macro-20240501-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-02T20%3A00%3A00.000Z&toISO=2024-05-02T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "140075c8f8c405adbc7a22e0ed64cebd1b872be514534bdc91ac0038fd6fbb7d",
+    "file": "minute-raw/1714680000000.json"
+  },
+  {
+    "hour": "2024-05-03T15:00:00.000Z",
+    "ids": [
+      "macro-20240503-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-03T15%3A00%3A00.000Z&toISO=2024-05-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0c5c49bb163fea463e8e32d6e0393ab0a3de068d561e1b33612a1d9fb9959aef",
+    "file": "minute-raw/1714748400000.json"
+  },
+  {
+    "hour": "2024-05-04T15:00:00.000Z",
+    "ids": [
+      "macro-20240503-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-04T15%3A00%3A00.000Z&toISO=2024-05-04T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d50dd5a9b6aac5a21ba2d558d9e477db2ce45667611e009094746f2322ded946",
+    "file": "minute-raw/1714834800000.json"
+  },
+  {
+    "hour": "2024-05-14T15:00:00.000Z",
+    "ids": [
+      "macro-20240514-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-14T15%3A00%3A00.000Z&toISO=2024-05-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c3c171afc1115c8b665169a3205473f0be7f562249957c916f74d0c92f43059b",
+    "file": "minute-raw/1715698800000.json"
+  },
+  {
+    "hour": "2024-05-15T15:00:00.000Z",
+    "ids": [
+      "macro-20240514-1230:exit",
+      "macro-20240515-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-15T15%3A00%3A00.000Z&toISO=2024-05-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "38f6af56fae5bccbbe9a25c83d7917888194467768081840ea6a116219418801",
+    "file": "minute-raw/1715785200000.json"
+  },
+  {
+    "hour": "2024-05-16T15:00:00.000Z",
+    "ids": [
+      "macro-20240515-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-05-16T15%3A00%3A00.000Z&toISO=2024-05-16T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "710d5a46a0f10e9e0b1bb52851b1e4b2bd11d88efb4a23606c8a4d2b20db1931",
+    "file": "minute-raw/1715871600000.json"
+  },
+  {
+    "hour": "2024-06-07T15:00:00.000Z",
+    "ids": [
+      "macro-20240607-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-07T15%3A00%3A00.000Z&toISO=2024-06-07T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "88f0816ea66aa0c9e460f46d2fb9dd3e1b9835f4e47d80ffef769722a303c0f8",
+    "file": "minute-raw/1717772400000.json"
+  },
+  {
+    "hour": "2024-06-08T15:00:00.000Z",
+    "ids": [
+      "macro-20240607-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-08T15%3A00%3A00.000Z&toISO=2024-06-08T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a4e0f11560acfb29fb1b8aa5973324aabe7655a330e37fb5ce889dca3cfa0253",
+    "file": "minute-raw/1717858800000.json"
+  },
+  {
+    "hour": "2024-06-12T15:00:00.000Z",
+    "ids": [
+      "macro-20240612-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-12T15%3A00%3A00.000Z&toISO=2024-06-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9390dcfebf814517c1d4a5b7e109bd50393e4a28a7aeb115b0182c763223a085",
+    "file": "minute-raw/1718204400000.json"
+  },
+  {
+    "hour": "2024-06-12T20:00:00.000Z",
+    "ids": [
+      "macro-20240612-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-12T20%3A00%3A00.000Z&toISO=2024-06-12T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "6c1c6433c2f88142d55e4746f03eb1843d6824cd3e9aa12ac2428b10d13a3259",
+    "file": "minute-raw/1718222400000.json"
+  },
+  {
+    "hour": "2024-06-13T15:00:00.000Z",
+    "ids": [
+      "macro-20240612-1230:exit",
+      "macro-20240613-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-13T15%3A00%3A00.000Z&toISO=2024-06-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "328bd771b8dc7370e36aae4d06c7fb0c9536178552b918d911152099dafcad18",
+    "file": "minute-raw/1718290800000.json"
+  },
+  {
+    "hour": "2024-06-13T20:00:00.000Z",
+    "ids": [
+      "macro-20240612-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-13T20%3A00%3A00.000Z&toISO=2024-06-13T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "84d012e722a7537301346a95a5eb61395201c8dc0c80bff8ed2313f742362173",
+    "file": "minute-raw/1718308800000.json"
+  },
+  {
+    "hour": "2024-06-14T15:00:00.000Z",
+    "ids": [
+      "macro-20240613-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-06-14T15%3A00%3A00.000Z&toISO=2024-06-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "969a79cb370f1879668c2ff4f4328dbc9884450e8c8c20d9bb38556cc4d4ddaa",
+    "file": "minute-raw/1718377200000.json"
+  },
+  {
+    "hour": "2024-07-05T15:00:00.000Z",
+    "ids": [
+      "macro-20240705-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-07-05T15%3A00%3A00.000Z&toISO=2024-07-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f381bacea13a58a35cb16a165096967d4c03b832a84e2a6e6f17be51c8292d26",
+    "file": "minute-raw/1720191600000.json"
+  },
+  {
+    "hour": "2024-07-06T15:00:00.000Z",
+    "ids": [
+      "macro-20240705-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-07-06T15%3A00%3A00.000Z&toISO=2024-07-06T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "15ad839be73467d7b7009d251b5967da71229e634f7af330630777a36498eb43",
+    "file": "minute-raw/1720278000000.json"
+  },
+  {
+    "hour": "2024-07-11T15:00:00.000Z",
+    "ids": [
+      "macro-20240711-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-07-11T15%3A00%3A00.000Z&toISO=2024-07-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "52c056891e064d89707b4c39a0a71270471ae350622666ae145bad1882ecdcf7",
+    "file": "minute-raw/1720710000000.json"
+  },
+  {
+    "hour": "2024-07-12T15:00:00.000Z",
+    "ids": [
+      "macro-20240711-1230:exit",
+      "macro-20240712-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-07-12T15%3A00%3A00.000Z&toISO=2024-07-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5749e624f8e5ba2fa9121f51c5c679f853cb7b651dcf6f92e7467dc18bed4f4b",
+    "file": "minute-raw/1720796400000.json"
+  },
+  {
+    "hour": "2024-07-13T15:00:00.000Z",
+    "ids": [
+      "macro-20240712-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-07-13T15%3A00%3A00.000Z&toISO=2024-07-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "37a1e01c82f0fb8ceb444524765b2cc33a13074ead1d63bd8712b68a3c9aa912",
+    "file": "minute-raw/1720882800000.json"
+  },
+  {
+    "hour": "2024-07-31T20:00:00.000Z",
+    "ids": [
+      "macro-20240731-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-07-31T20%3A00%3A00.000Z&toISO=2024-07-31T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "db2f9765462403cafdf4666ac75b84ec700c689e35d17fa09340de20a5b747bd",
+    "file": "minute-raw/1722456000000.json"
+  },
+  {
+    "hour": "2024-08-01T20:00:00.000Z",
+    "ids": [
+      "macro-20240731-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-08-01T20%3A00%3A00.000Z&toISO=2024-08-01T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ffed195ae3efc5187e6e6f6ff1004dc9cf68983447036b759def97676da47444",
+    "file": "minute-raw/1722542400000.json"
+  },
+  {
+    "hour": "2024-08-02T15:00:00.000Z",
+    "ids": [
+      "macro-20240802-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-08-02T15%3A00%3A00.000Z&toISO=2024-08-02T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "6cba95269e96b6f4a4522517b4c15b6de973efd38e3d6ebde731b36377ec955e",
+    "file": "minute-raw/1722610800000.json"
+  },
+  {
+    "hour": "2024-08-03T15:00:00.000Z",
+    "ids": [
+      "macro-20240802-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-08-03T15%3A00%3A00.000Z&toISO=2024-08-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "385376a9b92cdf53a08c3cfb58f6edd811dd0753a72de90bb837ac4b17616c8d",
+    "file": "minute-raw/1722697200000.json"
+  },
+  {
+    "hour": "2024-08-13T15:00:00.000Z",
+    "ids": [
+      "macro-20240813-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-08-13T15%3A00%3A00.000Z&toISO=2024-08-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b925637ea544b6618e5398c2aa7eccf35fd7d57b7e498b585aa0e6d1954fc9f8",
+    "file": "minute-raw/1723561200000.json"
+  },
+  {
+    "hour": "2024-08-14T15:00:00.000Z",
+    "ids": [
+      "macro-20240813-1230:exit",
+      "macro-20240814-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-08-14T15%3A00%3A00.000Z&toISO=2024-08-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b82f3e8102ff47aff1b76686bb08a329bad3e79a680abc1ba823a4e294c2ef9f",
+    "file": "minute-raw/1723647600000.json"
+  },
+  {
+    "hour": "2024-08-15T15:00:00.000Z",
+    "ids": [
+      "macro-20240814-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-08-15T15%3A00%3A00.000Z&toISO=2024-08-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "cf2fb4247f9ab67c24737e6c06497bd260c2d30a0b8f772415170182595dcee5",
+    "file": "minute-raw/1723734000000.json"
+  },
+  {
+    "hour": "2024-09-06T15:00:00.000Z",
+    "ids": [
+      "macro-20240906-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-06T15%3A00%3A00.000Z&toISO=2024-09-06T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "329039b2eaa4e25a68c6a58f2aa3dd32ddf17df83e552457d265121e2d72d259",
+    "file": "minute-raw/1725634800000.json"
+  },
+  {
+    "hour": "2024-09-07T15:00:00.000Z",
+    "ids": [
+      "macro-20240906-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-07T15%3A00%3A00.000Z&toISO=2024-09-07T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f93caf30de9a0e37bfd52ec7df1ab4cbb44af16619579d2a52b5a35c97bb99fa",
+    "file": "minute-raw/1725721200000.json"
+  },
+  {
+    "hour": "2024-09-11T15:00:00.000Z",
+    "ids": [
+      "macro-20240911-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-11T15%3A00%3A00.000Z&toISO=2024-09-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a349681bd79e0518c54940e48f562b7eda239b14cc788d4036e3f381da6d18ac",
+    "file": "minute-raw/1726066800000.json"
+  },
+  {
+    "hour": "2024-09-12T15:00:00.000Z",
+    "ids": [
+      "macro-20240911-1230:exit",
+      "macro-20240912-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-12T15%3A00%3A00.000Z&toISO=2024-09-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "eddde460bf4e0d0fd43b7a65f07b765940ac58a640d7cbb017a3015d17798846",
+    "file": "minute-raw/1726153200000.json"
+  },
+  {
+    "hour": "2024-09-13T15:00:00.000Z",
+    "ids": [
+      "macro-20240912-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-13T15%3A00%3A00.000Z&toISO=2024-09-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "14cd93fd5a0cce9ac64d4e21b0e1adda4667870b3669a694548b41c94ce89b10",
+    "file": "minute-raw/1726239600000.json"
+  },
+  {
+    "hour": "2024-09-18T20:00:00.000Z",
+    "ids": [
+      "macro-20240918-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-18T20%3A00%3A00.000Z&toISO=2024-09-18T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "573d56264e1b98a0373a3232ea4557e5bc2ef925fc9b656c1294c6772aca9808",
+    "file": "minute-raw/1726689600000.json"
+  },
+  {
+    "hour": "2024-09-19T20:00:00.000Z",
+    "ids": [
+      "macro-20240918-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-09-19T20%3A00%3A00.000Z&toISO=2024-09-19T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "94c51f3e5bb590a7ef75d105d0a04fb2e85d3f6702c6c92d77cadbb4e0e64207",
+    "file": "minute-raw/1726776000000.json"
+  },
+  {
+    "hour": "2024-10-04T15:00:00.000Z",
+    "ids": [
+      "macro-20241004-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-10-04T15%3A00%3A00.000Z&toISO=2024-10-04T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ccbb04e843ae5e8b50a56f9c8f18eabac5aea0d3fb7773cfdad7aee29b618ad3",
+    "file": "minute-raw/1728054000000.json"
+  },
+  {
+    "hour": "2024-10-05T15:00:00.000Z",
+    "ids": [
+      "macro-20241004-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-10-05T15%3A00%3A00.000Z&toISO=2024-10-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "febce57defb5c4eecb8a8a17a2aff03a2ef878ec7220ced0971eebb39765f88e",
+    "file": "minute-raw/1728140400000.json"
+  },
+  {
+    "hour": "2024-10-10T15:00:00.000Z",
+    "ids": [
+      "macro-20241010-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-10-10T15%3A00%3A00.000Z&toISO=2024-10-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d6a244f9fc0727c3f5a7a5296bd1a2d113e438468dc75c33f09469bc63b766b9",
+    "file": "minute-raw/1728572400000.json"
+  },
+  {
+    "hour": "2024-10-11T15:00:00.000Z",
+    "ids": [
+      "macro-20241010-1230:exit",
+      "macro-20241011-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-10-11T15%3A00%3A00.000Z&toISO=2024-10-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "8fd906c0c8183427846768cccd54dee3547ab07dc12070273f87626ee3415f27",
+    "file": "minute-raw/1728658800000.json"
+  },
+  {
+    "hour": "2024-10-12T15:00:00.000Z",
+    "ids": [
+      "macro-20241011-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-10-12T15%3A00%3A00.000Z&toISO=2024-10-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "749e72729c4c705744a54cb423af9d645d7e7ae1199a570b51a64566255339d9",
+    "file": "minute-raw/1728745200000.json"
+  },
+  {
+    "hour": "2024-11-01T15:00:00.000Z",
+    "ids": [
+      "macro-20241101-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-01T15%3A00%3A00.000Z&toISO=2024-11-01T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "8950343a09f7f75242e1f4323c0cb89f31bda8fc234fe28d557f70cd009b38ce",
+    "file": "minute-raw/1730473200000.json"
+  },
+  {
+    "hour": "2024-11-02T15:00:00.000Z",
+    "ids": [
+      "macro-20241101-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-02T15%3A00%3A00.000Z&toISO=2024-11-02T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "560e33b75905a0cc66fc74cc5b4f98f7509f22b42ce6308f9a03e94875e6f5d2",
+    "file": "minute-raw/1730559600000.json"
+  },
+  {
+    "hour": "2024-11-07T21:00:00.000Z",
+    "ids": [
+      "macro-20241107-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-07T21%3A00%3A00.000Z&toISO=2024-11-07T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e5c736dfe5bfea37d44aae8385d4fb942689a65733e993766f15b22db31db59b",
+    "file": "minute-raw/1731013200000.json"
+  },
+  {
+    "hour": "2024-11-08T21:00:00.000Z",
+    "ids": [
+      "macro-20241107-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-08T21%3A00%3A00.000Z&toISO=2024-11-08T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2f89d2731dd9a522716fbbde704b26743a43df34da8c3a999d7761ec669fcd81",
+    "file": "minute-raw/1731099600000.json"
+  },
+  {
+    "hour": "2024-11-13T16:00:00.000Z",
+    "ids": [
+      "macro-20241113-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-13T16%3A00%3A00.000Z&toISO=2024-11-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "09a196e0d465f926f18c7cfd4904d9c5429e967ac0351e06867bbcadcabf5d5d",
+    "file": "minute-raw/1731513600000.json"
+  },
+  {
+    "hour": "2024-11-14T16:00:00.000Z",
+    "ids": [
+      "macro-20241113-1330:exit",
+      "macro-20241114-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-14T16%3A00%3A00.000Z&toISO=2024-11-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2823572e2b0bca2f21e11fa121b6edd37de56412fbcbc2f5bf371913e6015764",
+    "file": "minute-raw/1731600000000.json"
+  },
+  {
+    "hour": "2024-11-15T16:00:00.000Z",
+    "ids": [
+      "macro-20241114-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-11-15T16%3A00%3A00.000Z&toISO=2024-11-15T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "fdafb787493c4ca221a1c6c6e468ad2e1176bea626571ef68d0eb4caa7c4cda9",
+    "file": "minute-raw/1731686400000.json"
+  },
+  {
+    "hour": "2024-12-06T16:00:00.000Z",
+    "ids": [
+      "macro-20241206-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-06T16%3A00%3A00.000Z&toISO=2024-12-06T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d3fe36c90d5874de54d61616fe25756483ffb7167b961d108a46a97b72152432",
+    "file": "minute-raw/1733500800000.json"
+  },
+  {
+    "hour": "2024-12-07T16:00:00.000Z",
+    "ids": [
+      "macro-20241206-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-07T16%3A00%3A00.000Z&toISO=2024-12-07T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "effb07d1a46e7bf06dce92b454578e4a955d17bcd08806d66e2372f935e7f191",
+    "file": "minute-raw/1733587200000.json"
+  },
+  {
+    "hour": "2024-12-11T16:00:00.000Z",
+    "ids": [
+      "macro-20241211-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-11T16%3A00%3A00.000Z&toISO=2024-12-11T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "60fd800c6a9d122e2409db4373bd516ccd388635eb6586c1a95c4766ac241730",
+    "file": "minute-raw/1733932800000.json"
+  },
+  {
+    "hour": "2024-12-12T16:00:00.000Z",
+    "ids": [
+      "macro-20241211-1330:exit",
+      "macro-20241212-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-12T16%3A00%3A00.000Z&toISO=2024-12-12T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "92fa4e7eaf970b67d3fb9c77d2e1676a81c3ba6cfe4dc6c521f7a7d9ce35cbc2",
+    "file": "minute-raw/1734019200000.json"
+  },
+  {
+    "hour": "2024-12-13T16:00:00.000Z",
+    "ids": [
+      "macro-20241212-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-13T16%3A00%3A00.000Z&toISO=2024-12-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "87450d716b050fe3f90d00c0a2d7bfd7b69eda3dc592da5dec853bcc65f49d67",
+    "file": "minute-raw/1734105600000.json"
+  },
+  {
+    "hour": "2024-12-18T21:00:00.000Z",
+    "ids": [
+      "macro-20241218-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-18T21%3A00%3A00.000Z&toISO=2024-12-18T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f3f1a9fb44944330fe3fbcf7ca60b970652b14d03ca0021d0b4631fa3c3a6245",
+    "file": "minute-raw/1734555600000.json"
+  },
+  {
+    "hour": "2024-12-19T21:00:00.000Z",
+    "ids": [
+      "macro-20241218-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2024-12-19T21%3A00%3A00.000Z&toISO=2024-12-19T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "cc9807108ed9fb390ee5c5783363ebe162d499c0ad0a73d6755bf8e1d9cf0264",
+    "file": "minute-raw/1734642000000.json"
+  },
+  {
+    "hour": "2025-01-10T16:00:00.000Z",
+    "ids": [
+      "macro-20250110-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-10T16%3A00%3A00.000Z&toISO=2025-01-10T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e634880b10ab1f61f56896f36c69b8e2d30cd1f1866e629bedb308865ccd0b66",
+    "file": "minute-raw/1736524800000.json"
+  },
+  {
+    "hour": "2025-01-11T16:00:00.000Z",
+    "ids": [
+      "macro-20250110-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-11T16%3A00%3A00.000Z&toISO=2025-01-11T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5cd52adf42c3cd79fccf995cf64564d0f8bef27371764d27c74ca41f78d46e0e",
+    "file": "minute-raw/1736611200000.json"
+  },
+  {
+    "hour": "2025-01-14T16:00:00.000Z",
+    "ids": [
+      "macro-20250114-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-14T16%3A00%3A00.000Z&toISO=2025-01-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0f9fc1579de3530a66c580fb5b02ccb9e0aff6b098f17098614000b4d1457e36",
+    "file": "minute-raw/1736870400000.json"
+  },
+  {
+    "hour": "2025-01-15T16:00:00.000Z",
+    "ids": [
+      "macro-20250114-1330:exit",
+      "macro-20250115-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-15T16%3A00%3A00.000Z&toISO=2025-01-15T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "4f1daa82acc66da8d3dbcf7597399a94e848e1df6f3a51b24c43861564176692",
+    "file": "minute-raw/1736956800000.json"
+  },
+  {
+    "hour": "2025-01-16T16:00:00.000Z",
+    "ids": [
+      "macro-20250115-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-16T16%3A00%3A00.000Z&toISO=2025-01-16T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5b751b162ba46e24c25c0b4030a0f5f1eac8814eeef8aa0c590da443c8d13cc9",
+    "file": "minute-raw/1737043200000.json"
+  },
+  {
+    "hour": "2025-01-29T21:00:00.000Z",
+    "ids": [
+      "macro-20250129-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-29T21%3A00%3A00.000Z&toISO=2025-01-29T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f399d1515d3f16254ff838762635e2a25deb822df8daa94db95a5b803526ea19",
+    "file": "minute-raw/1738184400000.json"
+  },
+  {
+    "hour": "2025-01-30T21:00:00.000Z",
+    "ids": [
+      "macro-20250129-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-01-30T21%3A00%3A00.000Z&toISO=2025-01-30T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "cf3626db887db5113fcc64b2816879f0793f1414ee8807fa39093e677576a934",
+    "file": "minute-raw/1738270800000.json"
+  },
+  {
+    "hour": "2025-02-07T16:00:00.000Z",
+    "ids": [
+      "macro-20250207-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-02-07T16%3A00%3A00.000Z&toISO=2025-02-07T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f4efb17e0b594c551a588815b3263b80dc0ab3f2de214c9e5e5d4ab2853cb600",
+    "file": "minute-raw/1738944000000.json"
+  },
+  {
+    "hour": "2025-02-08T16:00:00.000Z",
+    "ids": [
+      "macro-20250207-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-02-08T16%3A00%3A00.000Z&toISO=2025-02-08T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "be8fd4411ffb41a59865684c9980375dd7f5a991a682ace6564dbe89b8341e24",
+    "file": "minute-raw/1739030400000.json"
+  },
+  {
+    "hour": "2025-02-12T16:00:00.000Z",
+    "ids": [
+      "macro-20250212-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-02-12T16%3A00%3A00.000Z&toISO=2025-02-12T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "54580010c0e1ed0e0127893bff61e05a5be930a1340716a0ba6559b94805b17a",
+    "file": "minute-raw/1739376000000.json"
+  },
+  {
+    "hour": "2025-02-13T16:00:00.000Z",
+    "ids": [
+      "macro-20250212-1330:exit",
+      "macro-20250213-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-02-13T16%3A00%3A00.000Z&toISO=2025-02-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "8070a0ae4dd64c74c59a1fe029490a14ad960cfaa8a66df568d8511ac671c327",
+    "file": "minute-raw/1739462400000.json"
+  },
+  {
+    "hour": "2025-02-14T16:00:00.000Z",
+    "ids": [
+      "macro-20250213-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-02-14T16%3A00%3A00.000Z&toISO=2025-02-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2eec1a23e4e60600f2cbd1734386be3dcfe6eda0e5a67e088dd92436083aef27",
+    "file": "minute-raw/1739548800000.json"
+  },
+  {
+    "hour": "2025-03-07T16:00:00.000Z",
+    "ids": [
+      "macro-20250307-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-07T16%3A00%3A00.000Z&toISO=2025-03-07T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3880e74d57bdcec7dbf8920f01cc985df9230025f7820f459ccb2286b0e91672",
+    "file": "minute-raw/1741363200000.json"
+  },
+  {
+    "hour": "2025-03-08T16:00:00.000Z",
+    "ids": [
+      "macro-20250307-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-08T16%3A00%3A00.000Z&toISO=2025-03-08T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "862a539e650a9ae363c43ea0b8f408ed048bd943627d768c4fb786127bbf2364",
+    "file": "minute-raw/1741449600000.json"
+  },
+  {
+    "hour": "2025-03-12T15:00:00.000Z",
+    "ids": [
+      "macro-20250312-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-12T15%3A00%3A00.000Z&toISO=2025-03-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d650a8a010bbc9b9ee7b03527fc6bcd0675fe1fb244535f946375ac35a8bac40",
+    "file": "minute-raw/1741791600000.json"
+  },
+  {
+    "hour": "2025-03-13T15:00:00.000Z",
+    "ids": [
+      "macro-20250312-1230:exit",
+      "macro-20250313-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-13T15%3A00%3A00.000Z&toISO=2025-03-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "56a6262dd9080c6dbc95b4947a26b18a8407e2d404577c4fce49a83eb8622986",
+    "file": "minute-raw/1741878000000.json"
+  },
+  {
+    "hour": "2025-03-14T15:00:00.000Z",
+    "ids": [
+      "macro-20250313-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-14T15%3A00%3A00.000Z&toISO=2025-03-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "dc1ebb61c2d192f392be4e8226afd97c3481912c12c189a560c54c93db78e81e",
+    "file": "minute-raw/1741964400000.json"
+  },
+  {
+    "hour": "2025-03-19T20:00:00.000Z",
+    "ids": [
+      "macro-20250319-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-19T20%3A00%3A00.000Z&toISO=2025-03-19T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b28cf42854eb3a6ce6b1025179c609ce3266ddf38c763cf54955a4d40a1b50c4",
+    "file": "minute-raw/1742414400000.json"
+  },
+  {
+    "hour": "2025-03-20T20:00:00.000Z",
+    "ids": [
+      "macro-20250319-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-03-20T20%3A00%3A00.000Z&toISO=2025-03-20T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 13,
+    "zero_trade": 4,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "4cc29bd4b71b9646fcb0e7f08b5cf12bec32a218c884b6d1025b5e5d247898be",
+    "file": "minute-raw/1742500800000.json"
+  },
+  {
+    "hour": "2025-04-04T15:00:00.000Z",
+    "ids": [
+      "macro-20250404-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-04-04T15%3A00%3A00.000Z&toISO=2025-04-04T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "11136631360e75002f9f9abe7168df2768865ea0e5c732fc7e10ffad239babfa",
+    "file": "minute-raw/1743778800000.json"
+  },
+  {
+    "hour": "2025-04-05T15:00:00.000Z",
+    "ids": [
+      "macro-20250404-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-04-05T15%3A00%3A00.000Z&toISO=2025-04-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 14,
+    "zero_trade": 3,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d28ff2f2d31f72d42a64145b213e0670f5aaefcf7af8eec0d4f43f40d584bb39",
+    "file": "minute-raw/1743865200000.json"
+  },
+  {
+    "hour": "2025-04-10T15:00:00.000Z",
+    "ids": [
+      "macro-20250410-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-04-10T15%3A00%3A00.000Z&toISO=2025-04-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "eea9dc02e8785106965bdaaead693feb33b45422afd6d6b147b96258118e9e68",
+    "file": "minute-raw/1744297200000.json"
+  },
+  {
+    "hour": "2025-04-11T15:00:00.000Z",
+    "ids": [
+      "macro-20250410-1230:exit",
+      "macro-20250411-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-04-11T15%3A00%3A00.000Z&toISO=2025-04-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "1b7a78b39a6785f6711997019d4f8609196ec8d4b1cb835a59633642c8ee0f7a",
+    "file": "minute-raw/1744383600000.json"
+  },
+  {
+    "hour": "2025-04-12T15:00:00.000Z",
+    "ids": [
+      "macro-20250411-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-04-12T15%3A00%3A00.000Z&toISO=2025-04-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0960b45defe71dc48092e690b47c2e5043b7aec6f7a71b93a16673baa42e8caf",
+    "file": "minute-raw/1744470000000.json"
+  },
+  {
+    "hour": "2025-05-02T15:00:00.000Z",
+    "ids": [
+      "macro-20250502-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-02T15%3A00%3A00.000Z&toISO=2025-05-02T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "bf52978f5b84c38b015559dee71408a56d48e84646d1794424db77f073d16177",
+    "file": "minute-raw/1746198000000.json"
+  },
+  {
+    "hour": "2025-05-03T15:00:00.000Z",
+    "ids": [
+      "macro-20250502-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-03T15%3A00%3A00.000Z&toISO=2025-05-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a666a4168291e2fd05b0d1a8d289aeac41bcaad61f40bb6de99a613644dded00",
+    "file": "minute-raw/1746284400000.json"
+  },
+  {
+    "hour": "2025-05-07T20:00:00.000Z",
+    "ids": [
+      "macro-20250507-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-07T20%3A00%3A00.000Z&toISO=2025-05-07T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "afa276380063f31f9f426c7c9b19c8be250db8d4ce159dc625827049a8c42721",
+    "file": "minute-raw/1746648000000.json"
+  },
+  {
+    "hour": "2025-05-08T20:00:00.000Z",
+    "ids": [
+      "macro-20250507-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-08T20%3A00%3A00.000Z&toISO=2025-05-08T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "fe673b592bb4eb8ee935ce0162853e81c6f9d768bff038c7b08a67a6d211d506",
+    "file": "minute-raw/1746734400000.json"
+  },
+  {
+    "hour": "2025-05-13T15:00:00.000Z",
+    "ids": [
+      "macro-20250513-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-13T15%3A00%3A00.000Z&toISO=2025-05-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ed95c19c8ff8dfbb9642889f63600240a5b49619480f7f3d62444445aff3172b",
+    "file": "minute-raw/1747148400000.json"
+  },
+  {
+    "hour": "2025-05-14T15:00:00.000Z",
+    "ids": [
+      "macro-20250513-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-14T15%3A00%3A00.000Z&toISO=2025-05-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "1e843eabb236c4be3b7e83216d6c357e21818b3b8b93fe41b53091e0b0e3d60f",
+    "file": "minute-raw/1747234800000.json"
+  },
+  {
+    "hour": "2025-05-15T15:00:00.000Z",
+    "ids": [
+      "macro-20250515-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-15T15%3A00%3A00.000Z&toISO=2025-05-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "673dcb8561cbdd9d59c654e8144feddefa6326ad73f48b8ed619485e12126e2b",
+    "file": "minute-raw/1747321200000.json"
+  },
+  {
+    "hour": "2025-05-16T15:00:00.000Z",
+    "ids": [
+      "macro-20250515-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-05-16T15%3A00%3A00.000Z&toISO=2025-05-16T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0422011fef7e0f3a2d3f54f65aead22a208a7ee37509c24c66127c9e19ca4e18",
+    "file": "minute-raw/1747407600000.json"
+  },
+  {
+    "hour": "2025-06-06T15:00:00.000Z",
+    "ids": [
+      "macro-20250606-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-06T15%3A00%3A00.000Z&toISO=2025-06-06T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "bdc08cb0d92de196563d3fea9186c519d4bd10cb0c16ba97acd687bfca8a320c",
+    "file": "minute-raw/1749222000000.json"
+  },
+  {
+    "hour": "2025-06-07T15:00:00.000Z",
+    "ids": [
+      "macro-20250606-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-07T15%3A00%3A00.000Z&toISO=2025-06-07T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0046f548bd17b5b425ae7160222b3fad1532e11d5417a9f9eef78a06c04362d1",
+    "file": "minute-raw/1749308400000.json"
+  },
+  {
+    "hour": "2025-06-11T15:00:00.000Z",
+    "ids": [
+      "macro-20250611-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-11T15%3A00%3A00.000Z&toISO=2025-06-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "83220c3504ae3243f9d2c2030b3b7f1aa9ce4e9d764c8c11237a6b7b692f74c5",
+    "file": "minute-raw/1749654000000.json"
+  },
+  {
+    "hour": "2025-06-12T15:00:00.000Z",
+    "ids": [
+      "macro-20250611-1230:exit",
+      "macro-20250612-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-12T15%3A00%3A00.000Z&toISO=2025-06-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "cfb68040ff9fe0bbd240baaef549d950a89c419026f884de4e4e06d0d1ef891e",
+    "file": "minute-raw/1749740400000.json"
+  },
+  {
+    "hour": "2025-06-13T15:00:00.000Z",
+    "ids": [
+      "macro-20250612-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-13T15%3A00%3A00.000Z&toISO=2025-06-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ac697a7fca3c7fe1de4c03a55dc81e6927d1b265314061f0d981532255eeb908",
+    "file": "minute-raw/1749826800000.json"
+  },
+  {
+    "hour": "2025-06-18T20:00:00.000Z",
+    "ids": [
+      "macro-20250618-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-18T20%3A00%3A00.000Z&toISO=2025-06-18T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ac16cb73a419aad6eed8190091eb26be04715e7811a18472a7df695f612c858d",
+    "file": "minute-raw/1750276800000.json"
+  },
+  {
+    "hour": "2025-06-19T20:00:00.000Z",
+    "ids": [
+      "macro-20250618-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-06-19T20%3A00%3A00.000Z&toISO=2025-06-19T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "20bb334c54d9846c3e13aff550fc71c33e2025f5ee6124477f0db25612c44a16",
+    "file": "minute-raw/1750363200000.json"
+  },
+  {
+    "hour": "2025-07-03T15:00:00.000Z",
+    "ids": [
+      "macro-20250703-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-03T15%3A00%3A00.000Z&toISO=2025-07-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9e10858560d951986b2dde2d6aa6c500eb7d0d1d5e6fca82d1bdf2429a0b42e3",
+    "file": "minute-raw/1751554800000.json"
+  },
+  {
+    "hour": "2025-07-04T15:00:00.000Z",
+    "ids": [
+      "macro-20250703-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-04T15%3A00%3A00.000Z&toISO=2025-07-04T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2eda0a94b9f8653c02528e33bc47da0922c0d075cadddaec1c0c26d3ab5ba33d",
+    "file": "minute-raw/1751641200000.json"
+  },
+  {
+    "hour": "2025-07-15T15:00:00.000Z",
+    "ids": [
+      "macro-20250715-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-15T15%3A00%3A00.000Z&toISO=2025-07-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5517650c196ecae35bc2590b02a08f3050e34f3684cf05b3ec8fffac5296124b",
+    "file": "minute-raw/1752591600000.json"
+  },
+  {
+    "hour": "2025-07-16T15:00:00.000Z",
+    "ids": [
+      "macro-20250715-1230:exit",
+      "macro-20250716-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-16T15%3A00%3A00.000Z&toISO=2025-07-16T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2f11e3713d31781636670b1f32a9aa5e28d3e3c073e1163b2fd8b32803bd9407",
+    "file": "minute-raw/1752678000000.json"
+  },
+  {
+    "hour": "2025-07-17T15:00:00.000Z",
+    "ids": [
+      "macro-20250716-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-17T15%3A00%3A00.000Z&toISO=2025-07-17T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3e724d7b5efed937d8bd58b4a6510441f35008f90e2fb98c2cb31c6fc1d6a4df",
+    "file": "minute-raw/1752764400000.json"
+  },
+  {
+    "hour": "2025-07-30T20:00:00.000Z",
+    "ids": [
+      "macro-20250730-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-30T20%3A00%3A00.000Z&toISO=2025-07-30T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "08c4e14d32fe6614f6c76f54798296e78551e75761f18ec889def8b4f45f6ca2",
+    "file": "minute-raw/1753905600000.json"
+  },
+  {
+    "hour": "2025-07-31T20:00:00.000Z",
+    "ids": [
+      "macro-20250730-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-07-31T20%3A00%3A00.000Z&toISO=2025-07-31T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f7c0079c58092c086d210207b8dfbf45af9509c218c477bd02b9b58f16df656a",
+    "file": "minute-raw/1753992000000.json"
+  },
+  {
+    "hour": "2025-08-01T15:00:00.000Z",
+    "ids": [
+      "macro-20250801-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-08-01T15%3A00%3A00.000Z&toISO=2025-08-01T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 15,
+    "zero_trade": 2,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "dc5c15f1b18b354ecdd66af9addcef1adc4ad8e4920090c411be43424aa3ab52",
+    "file": "minute-raw/1754060400000.json"
+  },
+  {
+    "hour": "2025-08-02T15:00:00.000Z",
+    "ids": [
+      "macro-20250801-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-08-02T15%3A00%3A00.000Z&toISO=2025-08-02T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 14,
+    "zero_trade": 3,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0b61fbcac19824ca86e79b7f445645c566a94b31106771cb241900eb9e59763b",
+    "file": "minute-raw/1754146800000.json"
+  },
+  {
+    "hour": "2025-08-12T15:00:00.000Z",
+    "ids": [
+      "macro-20250812-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-08-12T15%3A00%3A00.000Z&toISO=2025-08-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "1b7eded22ad6ec18384f810c172366e947b2f6962297fb14d2b95ad68a4a974c",
+    "file": "minute-raw/1755010800000.json"
+  },
+  {
+    "hour": "2025-08-13T15:00:00.000Z",
+    "ids": [
+      "macro-20250812-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-08-13T15%3A00%3A00.000Z&toISO=2025-08-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "41866ea20e2a9253b4be717bb95fe4d2c02575a88944a585a2a8fc6f4d89d6ca",
+    "file": "minute-raw/1755097200000.json"
+  },
+  {
+    "hour": "2025-08-14T15:00:00.000Z",
+    "ids": [
+      "macro-20250814-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-08-14T15%3A00%3A00.000Z&toISO=2025-08-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "934bd93a4d033eeb3070326c54e024caf4f4f8e317ae916ac9b24b905b16d615",
+    "file": "minute-raw/1755183600000.json"
+  },
+  {
+    "hour": "2025-08-15T15:00:00.000Z",
+    "ids": [
+      "macro-20250814-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-08-15T15%3A00%3A00.000Z&toISO=2025-08-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "64b4307d988d71db0df2e87559b2841c358a8b54da7711247c98a3cd84b6f25d",
+    "file": "minute-raw/1755270000000.json"
+  },
+  {
+    "hour": "2025-09-05T15:00:00.000Z",
+    "ids": [
+      "macro-20250905-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-05T15%3A00%3A00.000Z&toISO=2025-09-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "152e98a481f69d528821a7d46d16c7ac830c09191635b3b3187d0a69ba2cc66c",
+    "file": "minute-raw/1757084400000.json"
+  },
+  {
+    "hour": "2025-09-06T15:00:00.000Z",
+    "ids": [
+      "macro-20250905-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-06T15%3A00%3A00.000Z&toISO=2025-09-06T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c362edb6006051e206a0797bb53251ce7c1efad7e343d644a170d1eb0d2b961a",
+    "file": "minute-raw/1757170800000.json"
+  },
+  {
+    "hour": "2025-09-10T15:00:00.000Z",
+    "ids": [
+      "macro-20250910-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-10T15%3A00%3A00.000Z&toISO=2025-09-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ec93e32d09fec3d2ec7700422ce7d5053f09676e2885d08acb6930d42fcc31a2",
+    "file": "minute-raw/1757516400000.json"
+  },
+  {
+    "hour": "2025-09-11T15:00:00.000Z",
+    "ids": [
+      "macro-20250910-1230:exit",
+      "macro-20250911-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-11T15%3A00%3A00.000Z&toISO=2025-09-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2a1c0ed72c5bc2328fbcb8374383c2938cc7d19c3ee1e9ef7e3207d54a65b0bf",
+    "file": "minute-raw/1757602800000.json"
+  },
+  {
+    "hour": "2025-09-12T15:00:00.000Z",
+    "ids": [
+      "macro-20250911-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-12T15%3A00%3A00.000Z&toISO=2025-09-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ada7932e6593ff070f31d955dc585689a28e7eac1b83a73a6e65c65b6d34a738",
+    "file": "minute-raw/1757689200000.json"
+  },
+  {
+    "hour": "2025-09-17T20:00:00.000Z",
+    "ids": [
+      "macro-20250917-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-17T20%3A00%3A00.000Z&toISO=2025-09-17T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3f9ecbff6a3445cbab8e1b7659e33f6c8ec8d5e4fa1b778c64a3ac6ca877848c",
+    "file": "minute-raw/1758139200000.json"
+  },
+  {
+    "hour": "2025-09-18T20:00:00.000Z",
+    "ids": [
+      "macro-20250917-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-09-18T20%3A00%3A00.000Z&toISO=2025-09-18T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "595328e14e87780c96f6b898073f9bb0ad7e70d0564471488850556afd8d5231",
+    "file": "minute-raw/1758225600000.json"
+  },
+  {
+    "hour": "2025-10-24T15:00:00.000Z",
+    "ids": [
+      "macro-20251024-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-10-24T15%3A00%3A00.000Z&toISO=2025-10-24T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "78ca2f8c3c11fd45a57308c8aff4f028f6c756786af1bac080ee3f42cf9af9e8",
+    "file": "minute-raw/1761318000000.json"
+  },
+  {
+    "hour": "2025-10-25T15:00:00.000Z",
+    "ids": [
+      "macro-20251024-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-10-25T15%3A00%3A00.000Z&toISO=2025-10-25T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "db8467b7fc4abbf3cf231997783f475fd202af5962971509d93a4e7a8d5261c2",
+    "file": "minute-raw/1761404400000.json"
+  },
+  {
+    "hour": "2025-10-29T20:00:00.000Z",
+    "ids": [
+      "macro-20251029-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-10-29T20%3A00%3A00.000Z&toISO=2025-10-29T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "8bb79a7d89c3d8870158755c05b17c4beef30a9f1b9b3c5fd96f19de025a5777",
+    "file": "minute-raw/1761768000000.json"
+  },
+  {
+    "hour": "2025-10-30T20:00:00.000Z",
+    "ids": [
+      "macro-20251029-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-10-30T20%3A00%3A00.000Z&toISO=2025-10-30T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "6b7d1a7e8202eb01a6affee891237bc03b62295e71663a7c763699f86ba08b72",
+    "file": "minute-raw/1761854400000.json"
+  },
+  {
+    "hour": "2025-11-20T16:00:00.000Z",
+    "ids": [
+      "macro-20251120-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-11-20T16%3A00%3A00.000Z&toISO=2025-11-20T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5a0d9c0ec7d6548c8648dc31864df33a6b395789f6c3afa7d99f168c8560a48f",
+    "file": "minute-raw/1763654400000.json"
+  },
+  {
+    "hour": "2025-11-21T16:00:00.000Z",
+    "ids": [
+      "macro-20251120-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-11-21T16%3A00%3A00.000Z&toISO=2025-11-21T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3f4de260b034cf3543e011cef824399a0630e542c0734259a54a48e3dd6af2aa",
+    "file": "minute-raw/1763740800000.json"
+  },
+  {
+    "hour": "2025-11-25T16:00:00.000Z",
+    "ids": [
+      "macro-20251125-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-11-25T16%3A00%3A00.000Z&toISO=2025-11-25T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b20ebd2b4cb9b618f949dba0c70d9f71a251c1d1d40e32e67dabe70131f2eb73",
+    "file": "minute-raw/1764086400000.json"
+  },
+  {
+    "hour": "2025-11-26T16:00:00.000Z",
+    "ids": [
+      "macro-20251125-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-11-26T16%3A00%3A00.000Z&toISO=2025-11-26T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "327a26617bc88f8afafa7ec4281276c405a6a1ab57deef3efa59b8a1d7dc0321",
+    "file": "minute-raw/1764172800000.json"
+  },
+  {
+    "hour": "2025-12-10T21:00:00.000Z",
+    "ids": [
+      "macro-20251210-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-12-10T21%3A00%3A00.000Z&toISO=2025-12-10T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d4f527c50c59cdc83f9b88d9f99d5262d237df4f917037a0181258be532a3b24",
+    "file": "minute-raw/1765400400000.json"
+  },
+  {
+    "hour": "2025-12-11T21:00:00.000Z",
+    "ids": [
+      "macro-20251210-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-12-11T21%3A00%3A00.000Z&toISO=2025-12-11T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f1b1e11650bbcd3fc0a93321e5ed465717a4377bb51ad653e718aeab01853ec1",
+    "file": "minute-raw/1765486800000.json"
+  },
+  {
+    "hour": "2025-12-16T16:00:00.000Z",
+    "ids": [
+      "macro-20251216-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-12-16T16%3A00%3A00.000Z&toISO=2025-12-16T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ed3459e737fc3ceb5592bb7d89e333662df632393e107775c24320ba943aaa93",
+    "file": "minute-raw/1765900800000.json"
+  },
+  {
+    "hour": "2025-12-17T16:00:00.000Z",
+    "ids": [
+      "macro-20251216-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-12-17T16%3A00%3A00.000Z&toISO=2025-12-17T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0ea07135d0ad0d80b1c1e2f7ab90851160c8846e519b9e16b387f43de812389b",
+    "file": "minute-raw/1765987200000.json"
+  },
+  {
+    "hour": "2025-12-18T16:00:00.000Z",
+    "ids": [
+      "macro-20251218-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-12-18T16%3A00%3A00.000Z&toISO=2025-12-18T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a1aa89b8d81bf3a6fc378d033e93957806da63eefae64f1b7fa1f6b5caa6f2af",
+    "file": "minute-raw/1766073600000.json"
+  },
+  {
+    "hour": "2025-12-19T16:00:00.000Z",
+    "ids": [
+      "macro-20251218-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2025-12-19T16%3A00%3A00.000Z&toISO=2025-12-19T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "85a3009abe40d6dfacea537373f83ae9cd41ad51eaef5b54e77463d1c4d3a682",
+    "file": "minute-raw/1766160000000.json"
+  },
+  {
+    "hour": "2026-01-09T16:00:00.000Z",
+    "ids": [
+      "macro-20260109-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-09T16%3A00%3A00.000Z&toISO=2026-01-09T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2758a389f3718df97dc686641d9b34c1f00c6b5849f9f6e407db9acf80ad703c",
+    "file": "minute-raw/1767974400000.json"
+  },
+  {
+    "hour": "2026-01-10T16:00:00.000Z",
+    "ids": [
+      "macro-20260109-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-10T16%3A00%3A00.000Z&toISO=2026-01-10T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a7e4587213a752a550281d8f45955378a632624ee3a794987af6ca70669a499e",
+    "file": "minute-raw/1768060800000.json"
+  },
+  {
+    "hour": "2026-01-13T16:00:00.000Z",
+    "ids": [
+      "macro-20260113-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-13T16%3A00%3A00.000Z&toISO=2026-01-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "76c77c3ad196d934f8e2b7c80b5a6a6b6d2e5ed32f9743cb29810735bc83a71b",
+    "file": "minute-raw/1768320000000.json"
+  },
+  {
+    "hour": "2026-01-14T16:00:00.000Z",
+    "ids": [
+      "macro-20260113-1330:exit",
+      "macro-20260114-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-14T16%3A00%3A00.000Z&toISO=2026-01-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c164b58e370db868032cac84c9246ab2edf22318e2e30eabf7abb2131ac4be84",
+    "file": "minute-raw/1768406400000.json"
+  },
+  {
+    "hour": "2026-01-15T16:00:00.000Z",
+    "ids": [
+      "macro-20260114-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-15T16%3A00%3A00.000Z&toISO=2026-01-15T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a5673fc588de8735ee50df950fd4c2d5fa2f1894a54ececf4c1f504a3f4f9396",
+    "file": "minute-raw/1768492800000.json"
+  },
+  {
+    "hour": "2026-01-28T21:00:00.000Z",
+    "ids": [
+      "macro-20260128-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-28T21%3A00%3A00.000Z&toISO=2026-01-28T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "347a57b03a4b556455cbb49d204cdde6fb9e4770e9ae4f7414f89ed41e4e2240",
+    "file": "minute-raw/1769634000000.json"
+  },
+  {
+    "hour": "2026-01-29T21:00:00.000Z",
+    "ids": [
+      "macro-20260128-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-29T21%3A00%3A00.000Z&toISO=2026-01-29T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "70416155aaba7ab86458a8345a7a7dcbf41260ee5482932db08f62d294dfa8fd",
+    "file": "minute-raw/1769720400000.json"
+  },
+  {
+    "hour": "2026-01-30T16:00:00.000Z",
+    "ids": [
+      "macro-20260130-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-30T16%3A00%3A00.000Z&toISO=2026-01-30T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b6da91f37d755cec13d8ee835809cf7e91d56705ad5b1a06b44a23e74da1d1a7",
+    "file": "minute-raw/1769788800000.json"
+  },
+  {
+    "hour": "2026-01-31T16:00:00.000Z",
+    "ids": [
+      "macro-20260130-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-01-31T16%3A00%3A00.000Z&toISO=2026-01-31T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "52f9d577fccf066d14597ecc1e66ae4b4b29d81d17e8c7e3b32510a4faca0ea0",
+    "file": "minute-raw/1769875200000.json"
+  },
+  {
+    "hour": "2026-02-11T16:00:00.000Z",
+    "ids": [
+      "macro-20260211-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-02-11T16%3A00%3A00.000Z&toISO=2026-02-11T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "864366e1d694c4171b2ffccb1fa0adba037bd7be929949a759e0705366c10e67",
+    "file": "minute-raw/1770825600000.json"
+  },
+  {
+    "hour": "2026-02-12T16:00:00.000Z",
+    "ids": [
+      "macro-20260211-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-02-12T16%3A00%3A00.000Z&toISO=2026-02-12T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5a701f9d0d5298a818da2d63b51f8391b35b98f071becbf5610ab1b5096d68c8",
+    "file": "minute-raw/1770912000000.json"
+  },
+  {
+    "hour": "2026-02-13T16:00:00.000Z",
+    "ids": [
+      "macro-20260213-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-02-13T16%3A00%3A00.000Z&toISO=2026-02-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "646245a1899ef4b68d7bd5629a56b7284ed6a0fd56cd27b689f0c3eb7814eae1",
+    "file": "minute-raw/1770998400000.json"
+  },
+  {
+    "hour": "2026-02-14T16:00:00.000Z",
+    "ids": [
+      "macro-20260213-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-02-14T16%3A00%3A00.000Z&toISO=2026-02-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "affaeb9081dc0f83cc27b63eca40f6ba88e7ed35d1b0ea303e90758959e16216",
+    "file": "minute-raw/1771084800000.json"
+  },
+  {
+    "hour": "2026-02-27T16:00:00.000Z",
+    "ids": [
+      "macro-20260227-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-02-27T16%3A00%3A00.000Z&toISO=2026-02-27T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2876e9e8ae598be77f870849613c54e0a1be85d776fcfcbaef0b63e3fc419802",
+    "file": "minute-raw/1772208000000.json"
+  },
+  {
+    "hour": "2026-02-28T16:00:00.000Z",
+    "ids": [
+      "macro-20260227-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-02-28T16%3A00%3A00.000Z&toISO=2026-02-28T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "cf557f9fe695b8a24bf3c13a2a779478e0c4b1a2cf2d04367c0237771ca68c7f",
+    "file": "minute-raw/1772294400000.json"
+  },
+  {
+    "hour": "2026-03-06T16:00:00.000Z",
+    "ids": [
+      "macro-20260306-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-06T16%3A00%3A00.000Z&toISO=2026-03-06T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c9fae82841fed2ecf3d558a6268a26127dc108b403e37383460ea3036fad3153",
+    "file": "minute-raw/1772812800000.json"
+  },
+  {
+    "hour": "2026-03-07T16:00:00.000Z",
+    "ids": [
+      "macro-20260306-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-07T16%3A00%3A00.000Z&toISO=2026-03-07T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9599cbc24b09313cb622391d01aaadd0a8fd72c25ede1d50bfb63691392849c6",
+    "file": "minute-raw/1772899200000.json"
+  },
+  {
+    "hour": "2026-03-11T15:00:00.000Z",
+    "ids": [
+      "macro-20260311-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-11T15%3A00%3A00.000Z&toISO=2026-03-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e1e761493532ea31859757e24682f22307d2143baf4ed1499c1df8ae7d4b4770",
+    "file": "minute-raw/1773241200000.json"
+  },
+  {
+    "hour": "2026-03-12T15:00:00.000Z",
+    "ids": [
+      "macro-20260311-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-12T15%3A00%3A00.000Z&toISO=2026-03-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "765c05179ac9484b204da510a71ddc6d158dff4b8f98c3c1fd37e74e8baddccc",
+    "file": "minute-raw/1773327600000.json"
+  },
+  {
+    "hour": "2026-03-18T15:00:00.000Z",
+    "ids": [
+      "macro-20260318-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-18T15%3A00%3A00.000Z&toISO=2026-03-18T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "dbf8923e49cf10cf3773b41f430146e71e2c233e65d30e3fe75dd9e901f35078",
+    "file": "minute-raw/1773846000000.json"
+  },
+  {
+    "hour": "2026-03-18T20:00:00.000Z",
+    "ids": [
+      "macro-20260318-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-18T20%3A00%3A00.000Z&toISO=2026-03-18T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "72360a92456c623844e31008e3f3b7221e172a195186a99f43571a7edb7a6c97",
+    "file": "minute-raw/1773864000000.json"
+  },
+  {
+    "hour": "2026-03-19T15:00:00.000Z",
+    "ids": [
+      "macro-20260318-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-19T15%3A00%3A00.000Z&toISO=2026-03-19T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c7da9e6a7776a99a13959a38ad106b2a894af07ef2f56656d760fa4df75a29fa",
+    "file": "minute-raw/1773932400000.json"
+  },
+  {
+    "hour": "2026-03-19T20:00:00.000Z",
+    "ids": [
+      "macro-20260318-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-03-19T20%3A00%3A00.000Z&toISO=2026-03-19T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9640114693744f71c1d5e3ebd4907657ddea39f8a171b23ff1fb105fe63431be",
+    "file": "minute-raw/1773950400000.json"
+  },
+  {
+    "hour": "2026-04-03T15:00:00.000Z",
+    "ids": [
+      "macro-20260403-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-03T15%3A00%3A00.000Z&toISO=2026-04-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "552a9f9319efe440442d985e9ff2a054f1e2bb61208aad8ba210e543e6166270",
+    "file": "minute-raw/1775228400000.json"
+  },
+  {
+    "hour": "2026-04-04T15:00:00.000Z",
+    "ids": [
+      "macro-20260403-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-04T15%3A00%3A00.000Z&toISO=2026-04-04T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "83fa6ad73df3d568f319e1787b36fc26a6fb7f0fc263c1c336ca09f0fa162adb",
+    "file": "minute-raw/1775314800000.json"
+  },
+  {
+    "hour": "2026-04-10T15:00:00.000Z",
+    "ids": [
+      "macro-20260410-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-10T15%3A00%3A00.000Z&toISO=2026-04-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "85013e59d188310ac12911134712c7184b7ebff92a7cd425125cf6fa9995527e",
+    "file": "minute-raw/1775833200000.json"
+  },
+  {
+    "hour": "2026-04-11T15:00:00.000Z",
+    "ids": [
+      "macro-20260410-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-11T15%3A00%3A00.000Z&toISO=2026-04-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 15,
+    "zero_trade": 2,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "607d2726a5f0426640f5022cf32db2b1013dc71b24575012fab2c2352a3de3ff",
+    "file": "minute-raw/1775919600000.json"
+  },
+  {
+    "hour": "2026-04-14T15:00:00.000Z",
+    "ids": [
+      "macro-20260414-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-14T15%3A00%3A00.000Z&toISO=2026-04-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2a205c47d39af5c2796e9481905590b410dc4ec5b91935127a8f5beb367fa61f",
+    "file": "minute-raw/1776178800000.json"
+  },
+  {
+    "hour": "2026-04-15T15:00:00.000Z",
+    "ids": [
+      "macro-20260414-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-15T15%3A00%3A00.000Z&toISO=2026-04-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "82e9b5927d03919add2fe5c4fed01f4deff57e6a4ee17c8a8d3491a6b8b2e2a9",
+    "file": "minute-raw/1776265200000.json"
+  },
+  {
+    "hour": "2026-04-29T20:00:00.000Z",
+    "ids": [
+      "macro-20260429-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-29T20%3A00%3A00.000Z&toISO=2026-04-29T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3e8d3e6fd2d9c4a75e5d7d08dc2bc3b54026bbda40c59fef1a1caa7011c9a6f6",
+    "file": "minute-raw/1777492800000.json"
+  },
+  {
+    "hour": "2026-04-30T20:00:00.000Z",
+    "ids": [
+      "macro-20260429-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-04-30T20%3A00%3A00.000Z&toISO=2026-04-30T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "96cdcd147a9d6ca3cbf794b3feecd8d654035de171b64a2d788ac50d1645a02b",
+    "file": "minute-raw/1777579200000.json"
+  },
+  {
+    "hour": "2026-05-08T15:00:00.000Z",
+    "ids": [
+      "macro-20260508-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-05-08T15%3A00%3A00.000Z&toISO=2026-05-08T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e4ab2a6669a108f31e391f044e87e22e35717c3be449b35312ebbbb4472b3562",
+    "file": "minute-raw/1778252400000.json"
+  },
+  {
+    "hour": "2026-05-09T15:00:00.000Z",
+    "ids": [
+      "macro-20260508-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-05-09T15%3A00%3A00.000Z&toISO=2026-05-09T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "72a30351074c674fa4577409ab29b2c1449dbaf0d2ea5e0797febac7872741e1",
+    "file": "minute-raw/1778338800000.json"
+  },
+  {
+    "hour": "2026-05-12T15:00:00.000Z",
+    "ids": [
+      "macro-20260512-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-05-12T15%3A00%3A00.000Z&toISO=2026-05-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "c8eb30a0b66f3c3ae71601c01fc299ff01dadd3b152b951d658d1d96eea946e4",
+    "file": "minute-raw/1778598000000.json"
+  },
+  {
+    "hour": "2026-05-13T15:00:00.000Z",
+    "ids": [
+      "macro-20260512-1230:exit",
+      "macro-20260513-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-05-13T15%3A00%3A00.000Z&toISO=2026-05-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "2064ba43453aa4fd55c3753e8e3ecf5ca2e980995380479144e82dc620a18813",
+    "file": "minute-raw/1778684400000.json"
+  },
+  {
+    "hour": "2026-05-14T15:00:00.000Z",
+    "ids": [
+      "macro-20260513-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-05-14T15%3A00%3A00.000Z&toISO=2026-05-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e6ef8aa2b9c06b0e29e45e25656f6f101e5e701dc7acb146f02c76c5bd04c05a",
+    "file": "minute-raw/1778770800000.json"
+  },
+  {
+    "hour": "2026-06-05T15:00:00.000Z",
+    "ids": [
+      "macro-20260605-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-05T15%3A00%3A00.000Z&toISO=2026-06-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "15c6e11ae4c91c34f4fe7f239204a342ca5c22cb541766d64383691987f3db35",
+    "file": "minute-raw/1780671600000.json"
+  },
+  {
+    "hour": "2026-06-06T15:00:00.000Z",
+    "ids": [
+      "macro-20260605-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-06T15%3A00%3A00.000Z&toISO=2026-06-06T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e39e36308c1fb030f3e3eddcdab086758aed8c614ee149b79b02e6ac637bc49a",
+    "file": "minute-raw/1780758000000.json"
+  },
+  {
+    "hour": "2026-06-10T15:00:00.000Z",
+    "ids": [
+      "macro-20260610-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-10T15%3A00%3A00.000Z&toISO=2026-06-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "a4942e3596edc2709478ec78907f5225257f2ff309c048212bdf7ecf22bc5b5e",
+    "file": "minute-raw/1781103600000.json"
+  },
+  {
+    "hour": "2026-06-11T15:00:00.000Z",
+    "ids": [
+      "macro-20260610-1230:exit",
+      "macro-20260611-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-11T15%3A00%3A00.000Z&toISO=2026-06-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3fe90bd2ed7641d54619d5f512169723963f12103f5e92ea7fff5bdd71103373",
+    "file": "minute-raw/1781190000000.json"
+  },
+  {
+    "hour": "2026-06-12T15:00:00.000Z",
+    "ids": [
+      "macro-20260611-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-12T15%3A00%3A00.000Z&toISO=2026-06-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9d3d086fa189072d8339c59d8ce5cecbe42589b63f5719f000d59d733ed9c09c",
+    "file": "minute-raw/1781276400000.json"
+  },
+  {
+    "hour": "2026-06-17T20:00:00.000Z",
+    "ids": [
+      "macro-20260617-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-17T20%3A00%3A00.000Z&toISO=2026-06-17T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "ebd9dcf9aaa09be16c9abf7432a7fca170a29adee93acdce351dba56034eae05",
+    "file": "minute-raw/1781726400000.json"
+  },
+  {
+    "hour": "2026-06-18T20:00:00.000Z",
+    "ids": [
+      "macro-20260617-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-06-18T20%3A00%3A00.000Z&toISO=2026-06-18T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e995685e036cd4b69c927c4009eeb6349d15bc4a374aa94ad1bf7e0dfd6fc124",
+    "file": "minute-raw/1781812800000.json"
+  },
+  {
+    "hour": "2026-07-02T15:00:00.000Z",
+    "ids": [
+      "macro-20260702-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-02T15%3A00%3A00.000Z&toISO=2026-07-02T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 17,
+    "zero_trade": 0,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "6eeff15c052a85e8efba39fc7c52ae351470f81f2b3191838857478baa0e0514",
+    "file": "minute-raw/1783004400000.json"
+  },
+  {
+    "hour": "2026-07-03T15:00:00.000Z",
+    "ids": [
+      "macro-20260702-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-03T15%3A00%3A00.000Z&toISO=2026-07-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d973bbaa13ed9448733c18fcf76587377b748151a1807d696390f965f8fef3a8",
+    "file": "minute-raw/1783090800000.json"
+  },
+  {
+    "hour": "2026-07-14T15:00:00.000Z",
+    "ids": [
+      "macro-20260714-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-14T15%3A00%3A00.000Z&toISO=2026-07-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "76d010393d984c375a01c1bcd576d8a465ea49e5c87b3bce3bc1be0c9ee5ad4b",
+    "file": "minute-raw/1784041200000.json"
+  },
+  {
+    "hour": "2026-07-15T15:00:00.000Z",
+    "ids": [
+      "macro-20260714-1230:exit",
+      "macro-20260715-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-15T15%3A00%3A00.000Z&toISO=2026-07-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "62acc381a2474a7a9dad3f926c9acfbfa1ea86df02febacd7883c1b9a229d24b",
+    "file": "minute-raw/1784127600000.json"
+  },
+  {
+    "hour": "2026-07-16T15:00:00.000Z",
+    "ids": [
+      "macro-20260715-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-16T15%3A00%3A00.000Z&toISO=2026-07-16T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3cb8b9d7724f9dc0605d227dc6b9c75b333d2b1aad0a721d372ffe908233815a",
+    "file": "minute-raw/1784214000000.json"
+  },
+  {
+    "hour": "2026-07-29T20:00:00.000Z",
+    "ids": [
+      "macro-20260729-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-29T20%3A00%3A00.000Z&toISO=2026-07-29T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 15,
+    "zero_trade": 2,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3080b3bccf7c83558077354a26c1ccf627e3770278cfd18ac7d92429ae52b81d",
+    "file": "minute-raw/1785355200000.json"
+  },
+  {
+    "hour": "2026-07-30T20:00:00.000Z",
+    "ids": [
+      "macro-20260729-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-07-30T20%3A00%3A00.000Z&toISO=2026-07-30T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "26447c9ed5a81d8606d7d42d530c60455223176d94caa9efa2e34394bb7c9a99",
+    "file": "minute-raw/1785441600000.json"
+  },
+  {
+    "hour": "2026-08-07T15:00:00.000Z",
+    "ids": [
+      "macro-20260807-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-08-07T15%3A00%3A00.000Z&toISO=2026-08-07T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 12,
+    "zero_trade": 5,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "cde2cb9c95ae346bd2f788d94d09afa3a6ad4601b0c307e2904de973543db015",
+    "file": "minute-raw/1786114800000.json"
+  },
+  {
+    "hour": "2026-08-08T15:00:00.000Z",
+    "ids": [
+      "macro-20260807-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-08-08T15%3A00%3A00.000Z&toISO=2026-08-08T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 2,
+    "zero_trade": 15,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "083f456f685ffc02ec22526fc46f242919fa498191e69c430c2da648f13b9acc",
+    "file": "minute-raw/1786201200000.json"
+  },
+  {
+    "hour": "2026-08-12T15:00:00.000Z",
+    "ids": [
+      "macro-20260812-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-08-12T15%3A00%3A00.000Z&toISO=2026-08-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "91d876cc9da68b801f6d017648a48c5701c3dff94d9e7afb5a8a5254bc77cc67",
+    "file": "minute-raw/1786546800000.json"
+  },
+  {
+    "hour": "2026-08-13T15:00:00.000Z",
+    "ids": [
+      "macro-20260812-1230:exit",
+      "macro-20260813-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-08-13T15%3A00%3A00.000Z&toISO=2026-08-13T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 6,
+    "zero_trade": 11,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "16d19d5e4575e7ad428b8cb1a57f5124ea766972bc0c6e1a4a4f333561258d7d",
+    "file": "minute-raw/1786633200000.json"
+  },
+  {
+    "hour": "2026-08-14T15:00:00.000Z",
+    "ids": [
+      "macro-20260813-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-08-14T15%3A00%3A00.000Z&toISO=2026-08-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 8,
+    "zero_trade": 9,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "aa315a7f146e33569d6c49d14a783d2c25326db77764e234c11609f884e5a8e3",
+    "file": "minute-raw/1786719600000.json"
+  },
+  {
+    "hour": "2026-09-04T15:00:00.000Z",
+    "ids": [
+      "macro-20260904-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-04T15%3A00%3A00.000Z&toISO=2026-09-04T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 13,
+    "zero_trade": 4,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "3212b3fae085aa043d0366545cc06fd83dfb1063f5e8e01d73b7cc711b452298",
+    "file": "minute-raw/1788534000000.json"
+  },
+  {
+    "hour": "2026-09-05T15:00:00.000Z",
+    "ids": [
+      "macro-20260904-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-05T15%3A00%3A00.000Z&toISO=2026-09-05T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 4,
+    "zero_trade": 13,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "4de9effe140333a501714b6368f48ffb539848cb186b47d60ef52e9b3b87184c",
+    "file": "minute-raw/1788620400000.json"
+  },
+  {
+    "hour": "2026-09-10T15:00:00.000Z",
+    "ids": [
+      "macro-20260910-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-10T15%3A00%3A00.000Z&toISO=2026-09-10T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 7,
+    "zero_trade": 10,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0b82f60cf575811bb2f72318ad4f66ee97446dff148f9853cc3bb5e4f28f5fad",
+    "file": "minute-raw/1789052400000.json"
+  },
+  {
+    "hour": "2026-09-11T15:00:00.000Z",
+    "ids": [
+      "macro-20260910-1230:exit",
+      "macro-20260911-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-11T15%3A00%3A00.000Z&toISO=2026-09-11T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 3,
+    "zero_trade": 14,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "6c46410d53adaf8766d6183b3da697b386c7e4b9fe357f4b9019047a9faa3c93",
+    "file": "minute-raw/1789138800000.json"
+  },
+  {
+    "hour": "2026-09-12T15:00:00.000Z",
+    "ids": [
+      "macro-20260911-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-12T15%3A00%3A00.000Z&toISO=2026-09-12T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 9,
+    "zero_trade": 8,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "55098114d8147237500dd95c7c7be5c476698991f58bbe5fb9b9290e1e646e3b",
+    "file": "minute-raw/1789225200000.json"
+  },
+  {
+    "hour": "2026-09-16T20:00:00.000Z",
+    "ids": [
+      "macro-20260916-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-16T20%3A00%3A00.000Z&toISO=2026-09-16T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 14,
+    "zero_trade": 3,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5385ffe7607d1c8bd8b1b206ba50e480d2db16e0a8878cdaae060ef104a420ff",
+    "file": "minute-raw/1789588800000.json"
+  },
+  {
+    "hour": "2026-09-17T20:00:00.000Z",
+    "ids": [
+      "macro-20260916-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-09-17T20%3A00%3A00.000Z&toISO=2026-09-17T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 2,
+    "zero_trade": 15,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b5ae4c48b65b994d553c50c7cd1eeae3996ac38a7f877b854de34047b2f06009",
+    "file": "minute-raw/1789675200000.json"
+  },
+  {
+    "hour": "2026-10-02T15:00:00.000Z",
+    "ids": [
+      "macro-20261002-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-02T15%3A00%3A00.000Z&toISO=2026-10-02T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 9,
+    "zero_trade": 8,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "1f61c20086c93fe8a0e17d377dc89d579468416110eb61b6ceb0a2fbf9f11f50",
+    "file": "minute-raw/1790953200000.json"
+  },
+  {
+    "hour": "2026-10-03T15:00:00.000Z",
+    "ids": [
+      "macro-20261002-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-03T15%3A00%3A00.000Z&toISO=2026-10-03T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 4,
+    "zero_trade": 13,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "120764a635ee7af7e3f395e27bb8cbdf633dbdbb5c038426a85a7f8ba1e99ee7",
+    "file": "minute-raw/1791039600000.json"
+  },
+  {
+    "hour": "2026-10-14T15:00:00.000Z",
+    "ids": [
+      "macro-20261014-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-14T15%3A00%3A00.000Z&toISO=2026-10-14T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 14,
+    "zero_trade": 3,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d21bc6e4599324a98c3685c409489f5b095fd32a17292a089894b15449eebd18",
+    "file": "minute-raw/1791990000000.json"
+  },
+  {
+    "hour": "2026-10-15T15:00:00.000Z",
+    "ids": [
+      "macro-20261014-1230:exit",
+      "macro-20261015-1230:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-15T15%3A00%3A00.000Z&toISO=2026-10-15T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 9,
+    "zero_trade": 8,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "f61d8f30c3358450a897cdc4e0f897130f4d4748100de6558387895ae157632f",
+    "file": "minute-raw/1792076400000.json"
+  },
+  {
+    "hour": "2026-10-16T15:00:00.000Z",
+    "ids": [
+      "macro-20261015-1230:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-16T15%3A00%3A00.000Z&toISO=2026-10-16T15%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 13,
+    "zero_trade": 4,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9d6f4d0c652f5f1d7bda5b846cc37ec5e67e373e2898b8e893a0d100c0afd7e9",
+    "file": "minute-raw/1792162800000.json"
+  },
+  {
+    "hour": "2026-10-28T20:00:00.000Z",
+    "ids": [
+      "macro-20261028-1800:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-28T20%3A00%3A00.000Z&toISO=2026-10-28T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "bb8316545ac5bedd19fda4581b3b067f807eb5d2faf22889dff8039464394bf5",
+    "file": "minute-raw/1793217600000.json"
+  },
+  {
+    "hour": "2026-10-29T20:00:00.000Z",
+    "ids": [
+      "macro-20261028-1800:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-10-29T20%3A00%3A00.000Z&toISO=2026-10-29T20%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 15,
+    "zero_trade": 2,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5c499171043dacca0a4ee9d99d3fa34964b82e9f78ca1abed852f7f5747dcb79",
+    "file": "minute-raw/1793304000000.json"
+  },
+  {
+    "hour": "2026-11-06T16:00:00.000Z",
+    "ids": [
+      "macro-20261106-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-11-06T16%3A00%3A00.000Z&toISO=2026-11-06T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 8,
+    "zero_trade": 9,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "32a469be56b3fc60e6f1fa4d08009d8d1c27d6c126481b2f6f136f22c01de6a5",
+    "file": "minute-raw/1793980800000.json"
+  },
+  {
+    "hour": "2026-11-07T16:00:00.000Z",
+    "ids": [
+      "macro-20261106-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-11-07T16%3A00%3A00.000Z&toISO=2026-11-07T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 5,
+    "zero_trade": 12,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "9b0c95f41dd41cd0f0fbe09675d532d08f4f4357583f3900ccdabf7b05eb1e51",
+    "file": "minute-raw/1794067200000.json"
+  },
+  {
+    "hour": "2026-11-10T16:00:00.000Z",
+    "ids": [
+      "macro-20261110-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-11-10T16%3A00%3A00.000Z&toISO=2026-11-10T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "4e9e647aa1df956ead344f69b587576220dd950674f2d15d69c39c6d052b909b",
+    "file": "minute-raw/1794326400000.json"
+  },
+  {
+    "hour": "2026-11-11T16:00:00.000Z",
+    "ids": [
+      "macro-20261110-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-11-11T16%3A00%3A00.000Z&toISO=2026-11-11T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 7,
+    "zero_trade": 10,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "32f3a7967f41695c7d7a7f7d086dbd5a9b1785e752e058500d62b9d16c7d531b",
+    "file": "minute-raw/1794412800000.json"
+  },
+  {
+    "hour": "2026-11-13T16:00:00.000Z",
+    "ids": [
+      "macro-20261113-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-11-13T16%3A00%3A00.000Z&toISO=2026-11-13T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "1ef28092c26c108b4f305a5342ffb3f475dd42f381e17b8fd56e814ea7ff2439",
+    "file": "minute-raw/1794585600000.json"
+  },
+  {
+    "hour": "2026-11-14T16:00:00.000Z",
+    "ids": [
+      "macro-20261113-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-11-14T16%3A00%3A00.000Z&toISO=2026-11-14T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 11,
+    "zero_trade": 6,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "316e1ba3e9fe3d44340e2a021f08de6009c0b5903c345390eec644d2b2a5cdec",
+    "file": "minute-raw/1794672000000.json"
+  },
+  {
+    "hour": "2026-12-04T16:00:00.000Z",
+    "ids": [
+      "macro-20261204-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-04T16%3A00%3A00.000Z&toISO=2026-12-04T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 5,
+    "zero_trade": 12,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "e6b69aba748c49371e4b788c3c0077d2eda5e667d6133f561a91e9fe3947ebc1",
+    "file": "minute-raw/1796400000000.json"
+  },
+  {
+    "hour": "2026-12-05T16:00:00.000Z",
+    "ids": [
+      "macro-20261204-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-05T16%3A00%3A00.000Z&toISO=2026-12-05T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 9,
+    "zero_trade": 8,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "5753d3008098a64d2f8a6e4046d8fa7de33cd0c776f5678a231b3a334aa849de",
+    "file": "minute-raw/1796486400000.json"
+  },
+  {
+    "hour": "2026-12-09T21:00:00.000Z",
+    "ids": [
+      "macro-20261209-1900:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-09T21%3A00%3A00.000Z&toISO=2026-12-09T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 10,
+    "zero_trade": 7,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "371f189582e74b7709c63d1a05c17386c7f64f1c5e3939afb9237c66c9794585",
+    "file": "minute-raw/1796850000000.json"
+  },
+  {
+    "hour": "2026-12-10T16:00:00.000Z",
+    "ids": [
+      "macro-20261210-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-10T16%3A00%3A00.000Z&toISO=2026-12-10T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 16,
+    "zero_trade": 1,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "d628506f4fc1f67a1185acef80c8576247d83cac8913cbace253600a2b49cb4b",
+    "file": "minute-raw/1796918400000.json"
+  },
+  {
+    "hour": "2026-12-10T21:00:00.000Z",
+    "ids": [
+      "macro-20261209-1900:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-10T21%3A00%3A00.000Z&toISO=2026-12-10T21%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 5,
+    "zero_trade": 12,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "0d41d0ee66647b6496350520522c5f14dd330602b2d1111136239e46865cff36",
+    "file": "minute-raw/1796936400000.json"
+  },
+  {
+    "hour": "2026-12-11T16:00:00.000Z",
+    "ids": [
+      "macro-20261210-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-11T16%3A00%3A00.000Z&toISO=2026-12-11T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 8,
+    "zero_trade": 9,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "622167ee2b396633bed75023845daa05301210bd36e426496a55dfeac7f901f7",
+    "file": "minute-raw/1797004800000.json"
+  },
+  {
+    "hour": "2026-12-15T16:00:00.000Z",
+    "ids": [
+      "macro-20261215-1330:entry"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-15T16%3A00%3A00.000Z&toISO=2026-12-15T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 13,
+    "zero_trade": 4,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "7c824fe85b2a405bf02a1d3cc8ec58127007b30cd0c6f9dc11386f926608b101",
+    "file": "minute-raw/1797350400000.json"
+  },
+  {
+    "hour": "2026-12-16T16:00:00.000Z",
+    "ids": [
+      "macro-20261215-1330:exit"
+    ],
+    "source": "https://indexer.dydx.trade/v4/candles/perpetualMarkets/BTC-USD?resolution=1MIN&fromISO=2026-12-16T16%3A00%3A00.000Z&toISO=2026-12-16T16%3A17%3A00.000Z&limit=100",
+    "observed": 17,
+    "usable": 12,
+    "zero_trade": 5,
+    "expected": 17,
+    "missing": 0,
+    "sha256": "b01066e7bfebec27541d2cd713f9d53c8e14b12fbf2796b6afaf1e5a4bf379ef",
+    "file": "minute-raw/1797436800000.json"
+  }
+]

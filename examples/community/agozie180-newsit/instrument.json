@@ -1,0 +1,19 @@
+{
+  "kind": "CryptoPerpetual",
+  "id": "bx-market:v2/SIM/BTCUSD-PERP",
+  "rawSymbol": "BTC-USD",
+  "assetClass": "crypto",
+  "instrumentClass": "swap",
+  "baseCurrency": "BTC",
+  "quoteCurrency": "USD",
+  "settlementCurrency": "USD",
+  "pricePrecision": 2,
+  "sizePrecision": 4,
+  "priceIncrement": "0.01",
+  "sizeIncrement": "0.0001",
+  "minQuantity": "0.001",
+  "marginInit": 1,
+  "marginMaint": 0.05,
+  "makerFee": 0.0005,
+  "takerFee": 0.0005
+}

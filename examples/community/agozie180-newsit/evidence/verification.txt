@@ -1,0 +1,25 @@
+Original BYTEX commit 0cc833dadc17d5e616a2109f1c7f184541184ab8
+Clean upstream build and final source build: 0 warnings, 0 errors.
+.NET SDK 10.0.405
+V3 paper-only clock guard enabled.
+
+PASS Downward public response shorts
+PASS On-hour release plus one observed hour
+PASS No early order
+PASS Mutating future close does not change signal
+PASS No long trade in selected short-follow
+PASS Follow positive impulse
+PASS Fade positive impulse
+PASS No shock no trade
+PASS Half-hour release uses full-hour confirmation and last prior complete anchor
+PASS No interpolated missing history
+PASS Correct observation boundary 1
+PASS Correct observation boundary 2
+PASS Correct observation boundary 4
+PASS Correct observation boundary 24
+
+PASS: actual BYTEX synthetic fixture; 2 economic runs agree.
+Positions 3 fills 6 funding receipts 72 end USD 10004.61 max drawdown USD 24.74
+Reports: .newsit-community/reports/newsit-synthetic-fixture/result.json .newsit-community/reports/newsit-synthetic-fixture/tearsheet.html
+Decision checks: {'FIX-01-short': 'submitted', 'FIX-02-overlap': 'overlapping', 'FIX-03-upward': 'short-filter', 'FIX-04-thin': 'entry-volume-insufficient', 'FIX-05-no-entry': 'missing-entry', 'FIX-06-delayed-exit': 'submitted', 'FIX-07-adverse': 'submitted'}
+Synthetic prices only. Not historical trading profit.

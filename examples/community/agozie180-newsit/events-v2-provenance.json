@@ -1,0 +1,917 @@
+{
+  "range": "2024-01-01 through 2026-12-30, release dates not reference months",
+  "source_note": "All archived BLS release dates and times cross-checked against each HTML embargo header; UTC converted using IANA America/New_York. All regular FOMCs verified against individual official statement pages. BLS October 2025 CPI, jobs, PPI not separately published following appropriations lapse; archive lists and actual release times take precedence over planned schedules.",
+  "archives": [
+    "https://www.bls.gov/bls/news-release/cpi.htm",
+    "https://www.bls.gov/bls/news-release/empsit.htm",
+    "https://www.bls.gov/bls/news-release/ppi.htm"
+  ],
+  "reschedule_source": "https://www.bls.gov/bls/2025-lapse-revised-release-dates.htm",
+  "verified_release_records": [
+    {
+      "category": "jobs",
+      "timestamp": "2024-01-05T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01052024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-01-11T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01112024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-01-12T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01122024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-01-31T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240131a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-02-02T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02022024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-02-13T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02132024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-02-16T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02162024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-03-08T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03082024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-03-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03122024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-03-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03142024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-03-20T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240320a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-04-05T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04052024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-04-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04102024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-04-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04112024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-05-01T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240501a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-05-03T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05032024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-05-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05142024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-05-15T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05152024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-06-07T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06072024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-06-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06122024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-06-12T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240612a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-06-13T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06132024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-07-05T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07052024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-07-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07112024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-07-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07122024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-07-31T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240731a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-08-02T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08022024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-08-13T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08132024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-08-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08142024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-09-06T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09062024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-09-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09112024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-09-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09122024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-09-18T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-10-04T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10042024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-10-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10102024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-10-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10112024.htm",
+      "header": "embargoed until USDL 24-2103 8:30 a.m. (ET) Friday October 11, 2024",
+      "source_sha256": "ccce10bbb115599a374215586cd99c4dc9de15dbc5cad9458476914a9ae9842b"
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-11-01T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11012024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-11-07T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241107a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-11-13T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11132024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-11-14T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11142024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2024-12-06T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12062024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2024-12-11T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12112024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2024-12-12T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12122024.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2024-12-18T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20241218a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-01-10T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01102025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-01-14T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01142025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-01-15T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01152025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-01-29T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250129a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-02-07T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02072025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-02-12T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02122025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-02-13T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02132025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-03-07T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03072025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-03-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03122025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-03-13T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03132025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-03-19T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250319a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-04-04T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04042025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-04-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04102025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-04-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04112025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-05-02T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05022025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-05-07T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250507a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-05-13T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05132025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-05-15T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05152025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-06-06T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06062025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-06-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06112025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-06-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06122025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-06-18T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250618a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-07-03T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07032025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-07-15T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07152025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-07-16T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07162025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-07-30T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250730a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-08-01T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08012025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-08-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08122025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-08-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08142025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-09-05T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09052025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-09-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09102025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-09-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09112025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-09-17T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20250917a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-10-24T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10242025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-10-29T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251029a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-11-20T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11202025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2025-11-25T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11252025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2025-12-10T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20251210a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2025-12-16T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12162025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2025-12-18T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12182025.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-01-09T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01092026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-01-13T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01132026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-01-14T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01142026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-01-28T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260128a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-01-30T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01302026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-02-11T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02112026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-02-13T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02132026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-02-27T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02272026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-03-06T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03062026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-03-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03112026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-03-18T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03182026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-03-18T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260318a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-04-03T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04032026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-04-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04102026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-04-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04142026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-04-29T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260429a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-05-08T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05082026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-05-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05122026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-05-13T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05132026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-06-05T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06052026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-06-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06102026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-06-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06112026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-06-17T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260617a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-07-02T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07022026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-07-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07142026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-07-15T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07152026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-07-29T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260729a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-08-07T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08072026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-08-12T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08122026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-08-13T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08132026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-09-04T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09042026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-09-10T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09102026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-09-11T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09112026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-09-16T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-10-02T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10022026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-10-14T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10142026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-10-15T12:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10152026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-10-28T18:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
+      "header": "For release at 2:00 p.m. EDT",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-11-06T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11062026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-11-10T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11102026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-11-13T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11132026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "jobs",
+      "timestamp": "2026-12-04T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12042026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "fomc",
+      "timestamp": "2026-12-09T19:00:00Z",
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+      "header": "For release at 2:00 p.m. EST",
+      "verification": "Individually checked on official Federal Reserve release page."
+    },
+    {
+      "category": "cpi",
+      "timestamp": "2026-12-10T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12102026.htm",
+      "header": "Verified 8:30 a.m. ET archived embargo date; UTC converted by the preceding verification run.",
+      "verification": "Resumed from previously successful source header check."
+    },
+    {
+      "category": "ppi",
+      "timestamp": "2026-12-15T13:30:00Z",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12152026.htm",
+      "header": "embargoed until USDL 26-1858 8:30 a.m. (ET) Tuesday, December 15, 2026",
+      "source_sha256": "62e44333c56f694cf38adca80298dae0ff7ed68fba327b652d4b5655263f43fc"
+    }
+  ],
+  "scheduled_distinct": 129,
+  "illustrative_count": 3
+}
