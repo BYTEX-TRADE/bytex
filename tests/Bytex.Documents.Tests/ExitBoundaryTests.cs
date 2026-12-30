@@ -151,6 +151,45 @@ public sealed class ExitBoundaryTests
         Assert.Equal(89m, result["stop"]);
     }
 
+    [Theory]
+    [InlineData(1, 110, 107.80, 111, 108.78)]
+    [InlineData(-1, 90, 91.80, 89, 90.78)]
+    public void Average_entry_scale_in_preserves_an_active_trail_and_its_confirmed_stop(
+        decimal size, decimal addPrice, decimal locked, decimal nextPrice, decimal tightened)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(size, 100m);
+        var exit = h.Create("risk.exit", new
+        {
+            anchor = "averageEntry",
+            stop = new { anchor = "percent", offset = new { value = 5m } },
+            target = new { unit = "none" },
+            trail = new { enabled = true, to = "percent", afterR = 1.5m, value = 2m },
+        });
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Order stop = Assert.Single(h.Orders);
+        void Confirm()
+        {
+            var update = Assert.Single(h.Modified);
+            stop.Apply(new OrderUpdated(stop.ModuleHostId, stop.StrategyId, stop.MarketKey, stop.ClientOrderId,
+                stop.VenueOrderId, stop.AccountId, update.Quantity ?? stop.Quantity, null, update.Trigger, Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(stop);
+            h.Modified.Clear();
+        }
+
+        h.Eval(exit, 2, bar: h.Candle(2, addPrice));
+        Confirm();
+        Assert.Equal(locked, stop.TriggerPrice?.Value);
+        h.Change(position, size, addPrice, exit, minute: 3);
+        Confirm();
+        Assert.Equal(2m, stop.Quantity.Value);
+        Assert.Equal(locked, stop.TriggerPrice?.Value);
+
+        // The new average puts the trade below 1.5R, but the trail is already active.
+        h.Eval(exit, 4, bar: h.Candle(4, nextPrice));
+        Assert.Equal(tightened, Assert.Single(h.Modified).Trigger?.Value);
+    }
+
     [Fact]
     public void Trail_afterR_is_an_activation_threshold()
     {

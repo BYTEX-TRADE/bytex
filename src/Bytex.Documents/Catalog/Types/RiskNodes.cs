@@ -602,11 +602,17 @@ internal static class RiskNodes
         {
             decimal previous = _entry;
             _entry = position.AvgPxOpen;
-            _trailing = false;
             Levels(instrument, position);
 
             if (_stopOrder is { } stopId && Services.Cache.Order(stopId) is { IsOpen: true } stopOrder && _stop is { } stopPrice)
             {
+                // Recompute the base risk and target, but never give back a confirmed trail on a scale-in.
+                if (_trailing && stopOrder.TriggerPrice is { } current)
+                {
+                    stopPrice = position.IsLong ? Math.Max(stopPrice, current.Value) : Math.Min(stopPrice, current.Value);
+                    _stop = stopPrice;
+                }
+
                 Price trigger = instrument.MakePrice(stopPrice);
                 Services.ModifyOrder(stopOrder, UpdatedSize(stopOrder, position), ActionNodes.MovedLimit(instrument, stopOrder, trigger), trigger);
             }
