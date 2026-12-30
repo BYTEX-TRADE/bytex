@@ -67,6 +67,24 @@ public sealed class GateRecordedDataTests
     }
 
     [Fact]
+    public async Task Gate_futures_keeps_mark_and_index_prices_between_order_ticks()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        await f.Client.SubscribeAsync(Commands.Mark(_btc), CancellationToken.None);
+        // BTC_USDT declares order_price_round 0.1 and mark_price_round 0.01.
+        await f.Messages("""
+            {"time":1798629611,"time_ms":1798629611367,"channel":"futures.tickers","event":"update","result":[
+              {"contract":"BTC_USDT","t":1798629611300,"mark_price":"48784.95","index_price":"48804.62","funding_rate":"0.0000358"}]}
+            """);
+
+        var updates = f.Sink.TakeData();
+        Assert.Equal(48784.95m, Assert.Single(updates.OfType<MarkPriceUpdate>()).Value.Value);
+        Assert.Equal(48804.62m, Assert.Single(updates.OfType<IndexPriceUpdate>()).Value.Value);
+        Assert.Equal(0.1m, f.Instruments.Find(_btc)!.PriceIncrement.Value);
+    }
+
+    [Fact]
     public async Task Declared_places_preserve_coarse_ticks_and_bound_high_precision()
     {
         using Fixture f = new(GateProductType.Spot);

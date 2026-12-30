@@ -540,14 +540,15 @@ public class GateFuturesDataClient : DataClientBase
         }
 
         UnixNanos ts = d.Has("t") ? d.Ms("t") : envelope;
+        // Gate quotes reference prices more finely than order_price_round on some contracts.
         if (d.Str("mark_price") is { Length: > 0 } mark)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(Parse(mark)), ts, Clock.Timestamp));
+            HandleData(new MarkPriceUpdate(instrument.Id, Price.FromDecimal(Parse(mark)), ts, Clock.Timestamp));
         }
 
         if (d.Str("index_price") is { Length: > 0 } index)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(Parse(index)), ts, Clock.Timestamp));
+            HandleData(new IndexPriceUpdate(instrument.Id, Price.FromDecimal(Parse(index)), ts, Clock.Timestamp));
         }
 
         if (Product == GateProductType.Futures && d.Str("funding_rate") is { Length: > 0 } rate)
