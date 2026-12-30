@@ -415,6 +415,27 @@ public sealed class HeldBracketTests
     }
 
     [Fact]
+    public async Task A_released_exit_that_is_rejected_is_not_resized_on_further_fills()
+    {
+        // The stop is released at 1 and refused. Further entry fills must resize only the surviving
+        // exit: a ModifyOrder at the dead stop protects nothing and hides the missing exit.
+        TradingRuntimeServices services = Services(out _, out MessageBus bus);
+        RecordingExecutionClient client = new(services, TestIds.Binance);
+        client.AttachSink(new Sink());
+        List<object> commands = WatchAllEngineCommands(bus);
+        (MarketOrder entry, StopMarketOrder stopLoss, LimitOrder takeProfit) = Bracket(quantity: "10.000");
+        await client.SubmitOrderListAsync(Submit(List(entry, stopLoss, takeProfit)), CancellationToken.None);
+
+        client.EmitFilled(entry, "T-1", "1.000", "50000.00");
+        client.EmitRejected(stopLoss, "refused");
+        client.EmitFilled(entry, "T-2", "4.000", "50000.00");
+
+        ModifyOrder resize = Assert.Single(commands.OfType<ModifyOrder>());
+        Assert.Equal(takeProfit.ClientOrderId, resize.ClientOrderId);
+        Assert.Equal(Quantity.Parse("5.000"), resize.Quantity);
+    }
+
+    [Fact]
     public async Task An_entry_that_ends_partly_filled_leaves_exits_sized_to_what_filled()
     {
         TradingRuntimeServices services = Services(out _, out MessageBus bus);

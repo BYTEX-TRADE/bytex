@@ -243,6 +243,9 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         public Quantity ReleasedQuantity { get; set; } = Quantity.Zero(originalQuantity.Precision);
 
         public bool Released { get; set; }
+
+        /// <summary>The released child ended without filling (rejected/canceled/expired/denied): never resize it.</summary>
+        public bool Dead { get; set; }
     }
 
     private HeldSizing SizingFor(ClientOrderId parent, SubmitOrderList list)
@@ -378,6 +381,21 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
                     continue;
                 }
 
+                if (child.Dead || (child.Released && order.IsClosed && order.Status != OrderStatus.Filled))
+                {
+                    // The exit already ended: a ModifyOrder at a dead child protects nothing and only
+                    // hides that the position is short an exit. Surface it once, then leave it alone.
+                    if (!child.Dead)
+                    {
+                        child.Dead = true;
+                        Log.LogWarning(
+                            "Released exit {ClientOrderId} at {Venue} ended ({Status}) before {Parent} finished filling; it will not be resized",
+                            order.ClientOrderId, Venue, order.Status, parent);
+                    }
+
+                    continue;
+                }
+
                 // Rounded down, never up: a child a fraction larger than the filled proportion is the oversizing
                 // this exists to prevent, in miniature.
                 Quantity target = FloorToPrecision(child.OriginalQuantity.Value * fraction, child.OriginalQuantity.Precision);
@@ -444,6 +462,23 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
         }
 
         return new Quantity(Math.Floor(value * scale) / scale, precision);
+    }
+
+    private void MarkReleasedChildDead(ClientOrderId clientOrderId)
+    {
+        foreach (HeldSizing sizing in _heldSizing.Values)
+        {
+            lock (sizing.Gate)
+            {
+                if (sizing.Children.TryGetValue(clientOrderId, out HeldChildSizing? child) && child.Released && !child.Dead)
+                {
+                    child.Dead = true;
+                    Log.LogWarning(
+                        "Released exit {ClientOrderId} at {Venue} ended before its parent finished filling; it will not be resized",
+                        clientOrderId, Venue);
+                }
+            }
+        }
     }
 
     private void DropHeldChildren(ClientOrderId parent, UnixNanos ts)
@@ -550,6 +585,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     protected void GenerateOrderRejected(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, string reason, UnixNanos eventTime, bool reconciliation = false)
     {
         SinkRejected(strategyId, marketKey, clientOrderId, reason, eventTime, reconciliation);
+        MarkReleasedChildDead(clientOrderId);
         DropHeldChildren(clientOrderId, eventTime);
     }
 
@@ -559,6 +595,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     protected void GenerateOrderCanceled(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation = false)
     {
         SinkCanceled(strategyId, marketKey, clientOrderId, venueOrderId, eventTime, reconciliation);
+        MarkReleasedChildDead(clientOrderId);
         DropHeldChildren(clientOrderId, eventTime);
     }
 
@@ -568,6 +605,7 @@ public abstract class ExecutionClientBase : Component, IExecutionClient
     protected void GenerateOrderExpired(StrategyId strategyId, MarketKey marketKey, ClientOrderId clientOrderId, VenueOrderId? venueOrderId, UnixNanos eventTime, bool reconciliation = false)
     {
         SinkExpired(strategyId, marketKey, clientOrderId, venueOrderId, eventTime, reconciliation);
+        MarkReleasedChildDead(clientOrderId);
         DropHeldChildren(clientOrderId, eventTime);
     }
 
