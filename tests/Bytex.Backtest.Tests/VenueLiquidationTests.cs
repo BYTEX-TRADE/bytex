@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
@@ -16,6 +17,36 @@ public sealed class VenueLiquidationTests
         DefaultLeverage = 20m,
         FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
     };
+
+    [Theory]
+    [InlineData(TriggerType.MarkPrice)]
+    [InlineData(TriggerType.IndexPrice)]
+    public void A_reference_triggered_scale_in_checks_maintenance_before_the_next_quote(TriggerType type)
+    {
+        using SimHarness sim = SimHarness.Perp(Thin with { StartingBalances = [new Money(5100m, Currencies.USDT)] });
+        MarketIfTouchedOrder? add = null;
+        UnixNanos at = Scripted.Ms(2100);
+        IData reference = type == TriggerType.MarkPrice
+            ? new MarkPriceUpdate(sim.Id, sim.Px(46990m), at, at)
+            : new IndexPriceUpdate(sim.Id, sim.Px(46990m), at, at);
+        sim.Engine.AddData([reference]);
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1200, s => add = s.Submit(s.Orders.MarketIfTouched(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(47000m), type)))
+            .Quote(2000, 47000m, 47000m)
+            .Quote(3000, 50000m, 50000m)
+            .Run();
+
+        // The loss leaves 2,100 in equity. One contract requires 1,175, two require 2,350.
+        Assert.Equal(at, sim.SingleFill(add!).EventTime);
+        Liquidation liquidation = Assert.Single(sim.Exchange.Liquidations);
+        Assert.Equal(2100m, liquidation.Equity.Amount);
+        Assert.Equal(2350m, liquidation.MaintenanceMargin.Amount);
+        Order close = Assert.Single(sim.Engine.Cache.Orders(), o => o.Tags.Contains(SimulatedExchange.LiquidationTag));
+        Assert.Equal(at, sim.SingleFill(close).EventTime);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(2100m, sim.Balance(Currencies.USDT));
+    }
 
     [Fact]
     public void Venue_liquidation_does_not_wait_on_customer_latency()

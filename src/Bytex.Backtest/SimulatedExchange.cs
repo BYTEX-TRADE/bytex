@@ -407,7 +407,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         ProcessDueCommands(time);
         if (_engines.TryGetValue(key, out OrderMatchingEngine? engine))
         {
+            long tradesBefore = _tradeCount;
             engine.ProcessReference(type, price, time);
+            // A reference supplies no liquidity, but it can release a conditional
+            // order against the current book and change the maintenance requirement.
+            if (_tradeCount != tradesBefore)
+            {
+                CheckMargin(time);
+            }
         }
     }
 
