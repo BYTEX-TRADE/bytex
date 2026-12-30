@@ -37,6 +37,8 @@ internal static class IndicatorNodes
             p => new Stochastics(p.Int("k", 14), p.Int("d", 3)),
             new (string, Func<IIndicator, decimal>)[] { ("k", i => ((Stochastics)i).ValueK), ("d", i => ((Stochastics)i).ValueD) },
             P.Int("k", 14), P.Int("d", 3));
+        yield return Single("ind.willr", "Williams %R", "Williams %R, -100 to 0: where the close sits in the period range, measured down from the high", "Williams %R {period}",
+            p => new WilliamsPercentR(p.Int("period", 14)), i => ((WilliamsPercentR)i).Value, P.Int("period", 14));
         yield return Multi("ind.bbands", "Bollinger Bands", "Moving average with standard-deviation bands", "Bollinger {period} × {k}",
             p => new BollingerBands(p.Int("period", 20), p.Dec("k", 2m), PriceTypeOf(p)),
             new (string, Func<IIndicator, decimal>)[] { ("upper", i => ((BollingerBands)i).Upper), ("middle", i => ((BollingerBands)i).Middle), ("lower", i => ((BollingerBands)i).Lower), ("width", i => ((BollingerBands)i).Width) },
@@ -210,6 +212,7 @@ internal static class IndicatorNodes
         ["ind.macd:histogram"] = (PortUnit.Unbounded, null, null),
         ["ind.stoch:k"] = (PortUnit.Percent, 0m, 100m),
         ["ind.stoch:d"] = (PortUnit.Percent, 0m, 100m),
+        ["ind.willr:value"] = (PortUnit.Percent, -100m, 0m),
         ["ind.bbands:upper"] = (PortUnit.Price, null, null),
         ["ind.bbands:middle"] = (PortUnit.Price, null, null),
         ["ind.bbands:lower"] = (PortUnit.Price, null, null),

@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Williams %R indicator (`WilliamsPercentR`, factory name `WILLR`, document node `ind.willr`): where the close sits inside the period high-low range, 0 at the high and -100 at the low, with a flat window reading -50.
+
 ## [1.0.1]
 
 ### Engine and SDK
