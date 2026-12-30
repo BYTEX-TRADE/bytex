@@ -277,4 +277,132 @@ public sealed class QueuePositionTests
         Assert.Equal(0m, sim.Exchange.SizeAhead(order!));
         Assert.Equal(sim.Qty(3m), order!.FilledQuantity);
     }
+
+    [Fact]
+    public void A_partial_maker_fill_from_a_quote_clears_queue_ahead_for_subsequent_trades()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        LimitOrder? order = null;
+        decimal? aheadAfterQuote = null;
+        decimal? cacheAheadAfterQuote = null;
+        sim.BookDepth(1000, bid: 100.00m, ask: 101.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m))))
+            .Quote(2000, bid: 99.00m, ask: 100.00m, size: 2m)
+            .At(2500, _ =>
+            {
+                aheadAfterQuote = sim.Exchange.SizeAhead(order!);
+                cacheAheadAfterQuote = sim.Engine.Cache.OwnOrders.SizeAhead(order!.ClientOrderId);
+            })
+            .Trade(3000, 100.00m, size: 3m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(0m, aheadAfterQuote);
+        Assert.Equal(0m, cacheAheadAfterQuote);
+        Assert.Null(sim.Exchange.SizeAhead(order!));
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(5m), order.FilledQuantity);
+    }
+
+    [Fact]
+    public void A_partial_maker_fill_on_a_sell_limit_from_a_quote_clears_queue_ahead_for_subsequent_trades()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        LimitOrder? order = null;
+        decimal? aheadAfterQuote = null;
+        decimal? cacheAheadAfterQuote = null;
+        sim.BookDepth(1000, bid: 100.00m, ask: 101.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(5m), sim.Px(101.00m))))
+            .Quote(2000, bid: 101.00m, ask: 102.00m, size: 2m)
+            .At(2500, _ =>
+            {
+                aheadAfterQuote = sim.Exchange.SizeAhead(order!);
+                cacheAheadAfterQuote = sim.Engine.Cache.OwnOrders.SizeAhead(order!.ClientOrderId);
+            })
+            .Trade(3000, 101.00m, size: 3m, aggressor: AggressorSide.Buyer)
+            .Run();
+
+        Assert.Equal(0m, aheadAfterQuote);
+        Assert.Equal(0m, cacheAheadAfterQuote);
+        Assert.Null(sim.Exchange.SizeAhead(order!));
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(5m), order.FilledQuantity);
+    }
+
+    [Fact]
+    public void A_partial_maker_fill_from_a_bar_clears_queue_ahead_for_subsequent_trades()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true, BarVolumeShare = 0.25m });
+        LimitOrder? order = null;
+        decimal? aheadAfterBar = null;
+        decimal? cacheAheadAfterBar = null;
+        sim.BookDepth(1000, bid: 100.00m, ask: 101.00m, size: 5m, levels: 3)
+            .At(1500, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m))))
+            .Bar(60_000, open: 102.00m, high: 102.00m, low: 100.00m, close: 101.00m, volume: 8m)
+            .At(62_000, _ =>
+            {
+                aheadAfterBar = sim.Exchange.SizeAhead(order!);
+                cacheAheadAfterBar = sim.Engine.Cache.OwnOrders.SizeAhead(order!.ClientOrderId);
+            })
+            .Trade(65_000, 100.00m, size: 3m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(0m, aheadAfterBar);
+        Assert.Equal(0m, cacheAheadAfterBar);
+        Assert.Null(sim.Exchange.SizeAhead(order!));
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(sim.Qty(5m), order.FilledQuantity);
+    }
+
+    [Fact]
+    public void An_iceberg_partial_fill_below_display_clears_queue_ahead_and_refresh_rejoins_at_back()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        LimitOrder? iceberg = null;
+        LimitOrder? second = null;
+        decimal? aheadAfterFirst = null;
+        sim.BookDepth(1000, bid: 100.00m, ask: 101.00m, size: 5m, levels: 3)
+            .At(1500, s =>
+            {
+                iceberg = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(100.00m), displayQuantity: sim.Qty(2m)));
+                second = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m)));
+            })
+            .Quote(2000, bid: 99.00m, ask: 100.00m, size: 1m)
+            .At(2200, _ => aheadAfterFirst = sim.Exchange.SizeAhead(iceberg!))
+            .BookDepth(2500, bid: 100.00m, ask: 101.00m, size: 5m, levels: 3)
+            .Trade(3000, 100.00m, size: 1m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(0m, aheadAfterFirst);
+        Assert.Equal(sim.Qty(2m), iceberg!.FilledQuantity);
+        // Refreshed behind the 5m depth; the 1m completing print then consumes 1m in ProcessTrade, leaving 4m ahead.
+        Assert.Equal(4m, sim.Exchange.SizeAhead(iceberg));
+        Assert.Equal(2, sim.Exchange.QueuePosition(iceberg));
+    }
+
+    [Fact]
+    public void A_partial_maker_fill_from_a_trade_clears_queue_ahead_before_raising_fill_event()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        LimitOrder? order = null;
+        decimal? aheadDuringCallback = null;
+        sim.BookDepth(1000, bid: 100.00m, ask: 101.00m, size: 5m, levels: 3)
+            .At(1500, s =>
+            {
+                order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(100.00m)));
+                sim.Engine.TradingRuntime.MessageBus.Subscribe(
+                    Core.Model.Commands.Topics.OrderEvents(s.StrategyId),
+                    m =>
+                    {
+                        if (m is Core.Model.Events.OrderFilled f && f.ClientOrderId == order.ClientOrderId)
+                        {
+                            aheadDuringCallback = sim.Exchange.SizeAhead(order);
+                        }
+                    });
+            })
+            .Trade(2000, 100.00m, size: 7m, aggressor: AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal(sim.Qty(2m), order!.FilledQuantity);
+        Assert.Equal(0m, aheadDuringCallback);
+    }
 }
