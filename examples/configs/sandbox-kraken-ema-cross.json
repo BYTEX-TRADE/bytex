@@ -1,0 +1,54 @@
+{
+  "cancelOrdersOnStop": true,
+  "closePositionsOnStop": false,
+  "dataClients": [
+    {
+      "clientId": "KRAKEN",
+      "config": {
+        "instrumentProvider": {
+          "loadIds": [
+            "bx-market:v2/KRAKEN/BTC-USD"
+          ]
+        },
+        "productType": "spot"
+      },
+      "factory": "KRAKEN"
+    }
+  ],
+  "executionClients": [
+    {
+      "clientId": "KRAKEN-SANDBOX",
+      "config": {
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USD",
+          "1 BTC"
+        ],
+        "venue": "KRAKEN"
+      },
+      "factory": "SANDBOX"
+    }
+  ],
+  "heartbeatInterval": "00:01:00",
+  "reconcileOnStart": false,
+  "strategies": [
+    {
+      "name": "Bytex.Examples.Strategies.EmaCross",
+      "payload": {
+        "candleSeries": "bx-candle:v2/KRAKEN/BTC-USD/minute/1/last/computed",
+        "fastPeriod": 5,
+        "marketKey": "bx-market:v2/KRAKEN/BTC-USD",
+        "slowPeriod": 13,
+        "strategyId": "EmaCross-001",
+        "tradeSize": 0.01
+      },
+      "providerId": "bytex.importable"
+    }
+  ],
+  "tradingRuntime": {
+    "environment": "sandbox",
+    "loadState": false,
+    "moduleHostId": "SANDBOX-001",
+    "saveState": false
+  }
+}
