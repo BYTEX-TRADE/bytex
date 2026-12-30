@@ -84,6 +84,33 @@ public sealed class LevelBoundaryTests
         Assert.Same(h.Orders[1], Assert.Single(h.Canceled));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Safety_orders_are_withdrawn_when_the_same_position_reverses(bool offline)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(2m, 100m);
+        var settings = new { count = 2, firstStep = new { unit = "percent", value = 1m } };
+        var node = h.Create("act.dca", settings);
+        h.Eval(node, 1, new() { ["trigger"] = true, ["position"] = position.Id });
+        h.Change(position, -1m, 101m, node);
+        Assert.Empty(h.Canceled);
+
+        h.Change(position, -2m, 102m, offline ? null : node, minute: 2);
+        Assert.True(position.IsShort);
+        if (offline)
+        {
+            node = h.Restart(node, "act.dca", settings);
+            h.Eval(node, 3);
+        }
+
+        Assert.Equal(2, h.Canceled.Count);
+        Assert.All(h.Orders, o => Assert.Contains(o, h.Canceled));
+        Assert.Equal(false, h.Eval(node, 4)["working"]);
+        Assert.Equal(2, h.Canceled.Count);
+    }
+
     [Fact]
     public void A_rejected_safety_order_does_not_consume_the_budget_for_later_rungs()
     {
