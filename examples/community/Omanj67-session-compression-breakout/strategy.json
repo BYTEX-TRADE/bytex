@@ -1,0 +1,382 @@
+{
+  "schemaVersion": "2.0",
+  "id": "omanj67-session-compression-breakout",
+  "name": "Session Compression Breakout",
+  "description": "Long-only BTC hourly breakout-retest that only arms when the prior 48 hours were compressed relative to ATR (range width below 5x ATR), price is above its 200-hour EMA, and the break happens inside the 07:00-15:00 UTC London window. Entry is a limit order resting at the broken range high for up to 12 bars, so the strategy only buys a retest of the level it broke. Risk is fixed at 0.5% of balance to a 2xATR stop with a 3R target, a 96-bar time stop and a 24-bar cooldown after a losing close.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "breakout",
+      "compression",
+      "session",
+      "btc"
+    ],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rangeLookback",
+      "type": "int",
+      "label": "Range lookback (bars)",
+      "value": "48",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "compressionMax",
+      "type": "decimal",
+      "label": "Max range width / ATR",
+      "value": "5",
+      "min": "2",
+      "max": "20",
+      "step": "0.5"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "200",
+      "min": "20",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "3",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "rangeLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "compression",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "compressed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "compressionMax"
+        }
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "session",
+      "type": "cond.time.window",
+      "params": {
+        "from": "07:00",
+        "to": "15:00",
+        "days": "mon,tue,wed,thu,fri,sat,sun"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 24,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entrySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "twoAtr",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "limit",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true,
+        "tag": "session-compression-entry",
+        "cancelAfterBars": 12
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 96
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "range:width",
+      "to": "compression:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "compression:b"
+    },
+    {
+      "from": "compression:value",
+      "to": "compressed:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "bars:close",
+      "to": "trend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "breakout:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "compressed:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "trend:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "session:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entrySignal:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entrySignal:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "twoAtr:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "twoAtr:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "entrySignal:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "range:high",
+      "to": "buy:price"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "compressed",
+        "trend",
+        "session",
+        "setup",
+        "entrySignal"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
