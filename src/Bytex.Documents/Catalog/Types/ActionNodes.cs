@@ -722,6 +722,22 @@ internal static class ActionNodes
                 // A stop can close the position before another rung trades on the same price update.
                 Cancel("the position closed");
             }
+            else if (e is PositionChanged changed && changed.PositionId == _managed &&
+                Services.Cache.Position(changed.PositionId) is { IsOpen: true } position)
+            {
+                CheckDirection(position);
+            }
+        }
+
+        private void CheckDirection(Position position)
+        {
+            // A named position can reverse without changing its ID. The resting orders
+            // retain the direction of the original ladder, including after a restart.
+            if (_rungs.Any(r => r.Id is { } id && Services.Cache.Order(id) is { IsOpen: true } order &&
+                position.IsOppositeSide(order.Side)))
+            {
+                Cancel("the position reversed");
+            }
         }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
@@ -792,6 +808,10 @@ internal static class ActionNodes
             if (_managed is not null && position?.Id != _managed)
             {
                 Cancel("the position closed");
+            }
+            else if (_managed is not null && position is not null)
+            {
+                CheckDirection(position);
             }
 
             bool fire = Triggered(ctx);
