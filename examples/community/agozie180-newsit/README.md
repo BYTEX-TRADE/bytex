@@ -1,16 +1,36 @@
 # Newsit
 
-A news-driven BTC perpetual strategy built in C# using the BYTEX Engine.
+## What it is
 
-## Trading idea
+Newsit is a news-driven BTC perpetual trading strategy built in C# for the BYTEX Engine. It tests whether a significant negative price reaction to a scheduled public economic announcement continues after the initial volatility.
 
-Newsit investigates whether a sufficiently large downward price reaction to a scheduled public economic announcement continues after the initial volatility. Instead of entering as soon as a headline appears, the strategy waits for a completed hourly observation, measures the reaction against recent BTC volatility, and enters a simulated short only when the signal and subsequent execution data satisfy the rules.
+## The problem
 
-The motivation is that major announcements such as CPI, employment figures and Federal Reserve decisions can change market expectations, but not every announcement produces a sustained move. Newsit therefore treats **no trade** as a valid decision. It uses publication timestamps and observed market prices, not the content of the announcement, a sentiment model, or information unavailable at the time of the signal.
+Economic announcements such as CPI, employment reports and Federal Reserve decisions can move the crypto market quickly. However, a price drop immediately after a release may be temporary. Entering without considering recent volatility, execution timing, liquidity and trading costs can turn an apparent opportunity into a loss.
 
-This submission is a backtest-only strategy, not a live trading system. The research results are documented below, including the negative outcomes.
+## The solution
 
-## Market and strategy parameters
+Newsit turns the market's observed reaction into a measurable trading rule. It waits for completed price data, compares the move with recent volatility, and opens a simulated short only when the signal and execution conditions qualify. Otherwise, it abstains.
+
+This approach makes each decision and outcome reproducible in BYTEX, without relying on privileged information or predicting news before publication. Newsit is a backtest-only research strategy.
+
+## How it works
+
+```text
+Public release timestamp
+         ↓
+Completed hourly price observation
+         ↓
+Volatility-normalized downside signal
+         ↓
+Delayed minute-level liquidity check
+         ↓
+Simulated short or no trade
+         ↓
+24-hour exit and recorded results
+```
+
+### Market and strategy parameters
 
 | Parameter | Submitted configuration |
 | --- | --- |
@@ -40,7 +60,7 @@ This submission is a backtest-only strategy, not a live trading system. The rese
 
 The submitted parameters are fixed in [backtest.json](backtest.json), [instrument.json](instrument.json) and [Strategy/MinuteExecution.cs](Strategy/MinuteExecution.cs). The optional historical research uses separately generated configurations.
 
-## Entry conditions
+### Entry conditions
 
 Let `r` be the UTC publication time and `H` one hour. The anchor `a = floor(r/H) × H` is the last completed hourly close at or before publication. The decision time is `d = ceil(r/H) × H + H`.
 
@@ -54,7 +74,7 @@ Let `r` be the UTC publication time and `H` one hour. The anchor `a = floor(r/H)
 
 For example, an announcement at 13:30 UTC has a 13:00 anchor, 15:00 decision and 16:01 entry opportunity. Because the anchor precedes publication, a non-hourly announcement can include part of the pre-release hour in the measured move. The score is therefore not a pure causal measure of the news.
 
-## Position sizing, exit and risk rules
+### Position sizing, exit and risk rules
 
 The quantity is calculated from information available at decision time:
 
@@ -68,7 +88,7 @@ The strategy does not pyramid or reverse a position. An event whose entry overla
 
 The 10% participation limit applies to the entry and exit quantity. The BYTEX account uses 1× modeled collateral with a 10,000 USD starting balance. The strategy has no guaranteed stop-loss or intrabar protection; adverse moves, missing liquidity and funding costs can cause losses. It refuses to start with a live clock.
 
-### Fill and funding assumptions
+#### Fill and funding assumptions
 
 The native simulator's close-only market execution uses the adverse half of the candle wick:
 
@@ -150,7 +170,9 @@ python3 examples/community/agozie180-newsit/scripts/judge.py run
 
 This runs the engine twice and checks the decision log, execution timestamps, fill prices, volume limits, funding receipts and flat final positions. It compares both economic results with the submitted [result.json](result.json); wall-clock run timestamps and elapsed duration are excluded from equality checks.
 
-## Backtest result
+## Evidence
+
+### Backtest result
 
 The following figures come from the actual BYTEX Engine using the generated fixture above. All monetary values are in USD.
 
