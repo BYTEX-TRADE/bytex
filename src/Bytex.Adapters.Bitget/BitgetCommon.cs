@@ -1136,6 +1136,9 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
         Currency baseCurrency = Currency.FromCode(item.Str("baseCoin"), 8);
         decimal minQty = item.Dec("minTradeAmount");
         decimal minNotional = quote.Code == BitgetVenue.UsdtQuote ? item.Dec("minTradeUSDT") : 0m;
+        // One instrument ceiling applies to both order types. The smaller market cap would reject valid limits.
+        decimal limitCap = item.Dec("maxLimitOrderValue");
+        decimal marketCap = item.Dec("maxMarketOrderValue");
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -1153,6 +1156,8 @@ public sealed class BitgetInstrumentProvider : InstrumentProviderBase
             SizeIncrement = new Quantity(step, sizePrecision),
             MinQuantity = minQty > 0m ? new Quantity(minQty, sizePrecision) : new Quantity(step, sizePrecision),
             MinNotional = minNotional > 0m ? new Money(minNotional, quote) : null,
+            MaxNotional = quote.Code == BitgetVenue.UsdtQuote && limitCap > 0m && marketCap > 0m
+                ? new Money(Math.Max(limitCap, marketCap), quote) : null,
             MakerFee = item.Dec("makerFeeRate"),
             TakerFee = item.Dec("takerFeeRate"),
             // Nothing is borrowed on a cash pair, so the absent margin above is a fact about spot and not a figure
