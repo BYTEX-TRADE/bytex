@@ -36,7 +36,7 @@ public sealed class RegressionTests
         var world = new World { PerpHigh = k => k == 211 ? 400m : null };
         Outcome o = world.Run(Wicks.Naked);
         Assert.NotEmpty(o.Result.Liquidations);
-        Assert.NotEmpty(o.Risk().Where(r => r[3] < 0m));
+        Assert.Contains(o.Risk(), r => r[3] < 0m);
         Assert.DoesNotContain(o.Parsed("transfer_request"), e => e.Detail.Contains("to=BINANCEPERP", StringComparison.Ordinal) && e.Hour > 211);
     }
 

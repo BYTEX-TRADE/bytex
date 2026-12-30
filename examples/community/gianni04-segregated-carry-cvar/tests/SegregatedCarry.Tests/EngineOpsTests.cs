@@ -115,7 +115,7 @@ public sealed class EngineOpsTests
         Assert.Contains("to=BINANCEPERP", request.Detail, StringComparison.Ordinal);
         decimal deficit = -o.Risk().Last(r => r.Hour > bar && r.Hour <= request.Hour)[3];
         Assert.InRange(deficit, 1m, request.Value("amount") - 1m);
-        Assert.NotEmpty(o.Parsed("enter").Where(e => e.Hour >= bar + 24));
+        Assert.Contains(o.Parsed("enter"), e => e.Hour >= bar + 24);
         Assert.True(o.Risk()[^1][3] > 0m);
     }
 
