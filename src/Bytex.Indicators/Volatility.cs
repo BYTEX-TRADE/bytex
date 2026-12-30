@@ -424,3 +424,96 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index (E.W. Dreiss): measures whether a market is trending (low values, typically below 38.2)
+/// or consolidating sideways (high values, typically above 61.8) on a 0–100 scale.
+///
+/// <para>
+/// Formula: <c>100 * log10(sum(TR, N) / (max(High, N) - min(Low, N))) / log10(N)</c>.
+/// Requires <c>period</c> &gt;= 2 because <c>log10(1) = 0</c>.
+/// When the high-low range over the window is zero (completely flat market), the index reports 100.
+/// </para>
+/// </summary>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly int _period;
+    private readonly RollingWindow _trWindow;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly decimal _denom;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _trWindow = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+        _denom = DecimalMath.Log10(period);
+    }
+
+    public int Period => _period;
+
+    /// <summary>Value in the range 0–100 (higher = choppier / sideways, lower = stronger trend).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trWindow.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+
+        if (!_trWindow.IsFull)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        decimal sumTr = _trWindow.Sum;
+        if (range <= 0m)
+        {
+            Value = Scales.Percent;
+        }
+        else if (sumTr <= range)
+        {
+            // A perfectly monotonic window has sumTR == range -> log10(1) == 0.
+            Value = 0m;
+        }
+        else
+        {
+            decimal ratio = sumTr / range;
+            decimal raw = Scales.Percent * DecimalMath.Log10(ratio) / _denom;
+            Value = raw < 0m ? 0m : raw > Scales.Percent ? Scales.Percent : raw;
+        }
+
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trWindow.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}

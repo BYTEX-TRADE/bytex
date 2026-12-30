@@ -55,4 +55,17 @@ public class DecimalMathTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Sqrt(-0.0001m));
     }
+
+    [Fact]
+    public void Ln_and_Log10_match_reference_constants_beyond_double_precision()
+    {
+        // Computed independently with Python decimal (50 digits precision).
+        Check.Close(0m, DecimalMath.Ln(1m), 0m);
+        Check.Close(0.6931471805599453094172321215m, DecimalMath.Ln(2m), 0.000000000000000000000001m);
+        Check.Close(2.3025850929940456840179914547m, DecimalMath.Ln(10m), 0.000000000000000000000001m);
+        Check.Close(1.1461280356782380259259551533m, DecimalMath.Log10(14m), 0.000000000000000000000001m);
+        Check.Close(0.3979400086720376095725222106m, DecimalMath.Log10(2.5m), 0.000000000000000000000001m);
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Ln(0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DecimalMath.Ln(-5m));
+    }
 }
