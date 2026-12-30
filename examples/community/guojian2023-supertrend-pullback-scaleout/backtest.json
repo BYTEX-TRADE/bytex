@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "guojian2023-supertrend-scaleout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["1000000 USDT", "10 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "3-Phase Supertrend Pullback Reclaim (riskPercent Sizing + Partial Scale-Out)",
+      "payload": {
+        "documentPath": "examples/community/guojian2023-supertrend-pullback-scaleout/strategy.json",
+        "strategyId": "SupertrendScaleout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
