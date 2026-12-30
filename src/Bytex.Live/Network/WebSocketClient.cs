@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
@@ -27,6 +28,9 @@ public sealed record WebSocketClientConfig
     /// <summary>Text to send as an application-level ping; null uses the WebSocket ping frame only.</summary>
     public string? PingMessage { get; init; }
 
+    /// <summary>Optional rolling limit for successful application messages on this client.</summary>
+    internal (int Capacity, TimeSpan Interval)? SendWindow { get; init; }
+
     public int ReceiveBufferSize { get; init; } = 64 * 1024;
 
     public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>();
@@ -42,6 +46,7 @@ public sealed class WebSocketClient : IAsyncDisposable
     private readonly WebSocketClientConfig _config;
     private readonly ILogger _log;
     private readonly Channel<(byte[] Payload, WebSocketMessageType Type)> _outbound = Channel.CreateUnbounded<(byte[], WebSocketMessageType)>();
+    private readonly Queue<long>? _completedSends;
     private readonly SemaphoreSlim _connectGate = new(1, 1);
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
@@ -60,6 +65,13 @@ public sealed class WebSocketClient : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxReconnectDelay, TimeSpan.Zero, nameof(config.MaxReconnectDelay));
         // Leave room for the reconnect jitter when scheduling the timer.
         ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MaxReconnectDelay, TimeSpan.FromMilliseconds(uint.MaxValue - 251L), nameof(config.MaxReconnectDelay));
+        if (config.SendWindow is { } window)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(window.Capacity, nameof(config.SendWindow));
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(window.Interval, TimeSpan.Zero, nameof(config.SendWindow));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(window.Interval, TimeSpan.FromMilliseconds(uint.MaxValue - 1L), nameof(config.SendWindow));
+            _completedSends = new();
+        }
         _log = logger ?? NullLogger.Instance;
     }
 
@@ -180,6 +192,23 @@ public sealed class WebSocketClient : IAsyncDisposable
         return true;
     }
 
+    // The single sender owns this window across reconnects. A paused writer can
+    // accumulate several batches even when the producer spaces them correctly.
+    private static async ValueTask WaitForSendSlotAsync(Queue<long> completed, int capacity, TimeSpan interval, CancellationToken ct)
+    {
+        while (completed.Count >= capacity)
+        {
+            TimeSpan remaining = interval - Stopwatch.GetElapsedTime(completed.Peek());
+            if (remaining <= TimeSpan.Zero)
+            {
+                completed.Dequeue();
+                continue;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds)), ct).ConfigureAwait(false);
+        }
+    }
+
     internal async Task DrainAsync(ChannelReader<(byte[] Payload, WebSocketMessageType Type)> outgoing,
         Func<byte[], WebSocketMessageType, CancellationToken, Task<bool>> send, CancellationToken ct)
     {
@@ -191,10 +220,17 @@ public sealed class WebSocketClient : IAsyncDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 if (!outgoing.TryPeek(out var frame)) { continue; }
+                if (_completedSends is { } completed && _config.SendWindow is { } window)
+                {
+                    await WaitForSendSlotAsync(completed, window.Capacity, window.Interval, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                }
                 try
                 {
                     if (await send(frame.Payload, frame.Type, ct).ConfigureAwait(false))
                     {
+                        // Charge the completed write, including time spent stalled inside SendAsync.
+                        _completedSends?.Enqueue(Stopwatch.GetTimestamp());
                         outgoing.TryRead(out _);
                         continue;
                     }

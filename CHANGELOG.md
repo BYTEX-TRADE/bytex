@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Execution and safeguards
 
+- Pace Binance market data subscriptions at the socket so a stalled connection cannot flush multiple batches together. See [#5595](https://github.com/BYTEX-TRADE/bytex/issues/5595).
+
 - On OKX cash Spot, send verified position reductions as base-quantity sells without the unsupported `reduceOnly` field. Reject unverifiable or excessive reductions locally. Swaps and futures retain the flag. See [#4684](https://github.com/BYTEX-TRADE/bytex/issues/4684).
 - Account for base-asset trading fees in Spot position quantities. Integrations that previously deducted the same fee separately must remove the extra deduction.
 

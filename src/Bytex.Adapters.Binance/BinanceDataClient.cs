@@ -41,6 +41,10 @@ public sealed class BinanceDataClient : DataClientBase
     private readonly Dictionary<string, CandleSeries> _klineStreams = new(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private WebSocketClient? _wsMarket;
+    // Reserve room for protocol pongs on each market-data connection.
+    private const int ControlBurstLimit = 4;
+    private const int ControlIntervalMs = 1100;
+
     private sealed class ControlWindow
     {
         public Queue<long> Sent { get; } = new();
@@ -96,7 +100,11 @@ public sealed class BinanceDataClient : DataClientBase
         NotifyConnected();
     }
 
-    private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig { Url = new Uri(url) }, Log)
+    private WebSocketClient CreateSocket(string url, bool market) => new(new WebSocketClientConfig
+    {
+        Url = new Uri(url),
+        SendWindow = (ControlBurstLimit, TimeSpan.FromMilliseconds(ControlIntervalMs)),
+    }, Log)
     {
         OnText = HandleMessageAsync,
         OnConnected = async isReconnect =>
@@ -321,8 +329,8 @@ public sealed class BinanceDataClient : DataClientBase
         }
     }
 
-    // Under _subscriptions. Reserve a control slot for pongs. Pending changes collapse
-    // to the final desired state of a topic, independently for each socket.
+    // Under _subscriptions. Coalesce pending changes to the final desired state
+    // of each topic. The socket separately paces writes when its queue backs up.
     private void QueueControl(bool market, IEnumerable<string> streams, bool subscribe)
     {
         WebSocketClient? socket = market ? _wsMarket : _ws;
@@ -347,8 +355,8 @@ public sealed class BinanceDataClient : DataClientBase
                     if (ct.IsCancellationRequested || _controls.GetValueOrDefault(market) != window) { return; }
                     if (window.Pending.Count == 0) { window.Drain = null; return; }
                     long now = Environment.TickCount64;
-                    while (window.Sent.TryPeek(out long oldest) && now - oldest >= 1100) { window.Sent.Dequeue(); }
-                    if (window.Sent.Count < 4)
+                    while (window.Sent.TryPeek(out long oldest) && now - oldest >= ControlIntervalMs) { window.Sent.Dequeue(); }
+                    if (window.Sent.Count < ControlBurstLimit)
                     {
                         bool subscribe = window.Pending.First().Value;
                         var topics = window.Pending.Where(x => x.Value == subscribe).Select(x => x.Key).Take(100).ToArray();
@@ -361,7 +369,7 @@ public sealed class BinanceDataClient : DataClientBase
                         window.Sent.Enqueue(Environment.TickCount64);
                         continue;
                     }
-                    delay = (int)(1100 - (now - window.Sent.Peek()));
+                    delay = (int)(ControlIntervalMs - (now - window.Sent.Peek()));
                 }
                 await Task.Delay(delay, ct).ConfigureAwait(false);
             }
