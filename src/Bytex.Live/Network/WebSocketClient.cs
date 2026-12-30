@@ -51,7 +51,7 @@ public sealed record WebSocketClientConfig
         SilenceTimeout is { } configured
             ? configured == Timeout.InfiniteTimeSpan ? null : configured
             : PingMessage is not null && PingInterval > TimeSpan.Zero && PingInterval != Timeout.InfiniteTimeSpan
-                ? TimeSpan.FromTicks(Math.Max(PingInterval.Ticks * 3, TimeSpan.FromSeconds(30).Ticks))
+                ? TimeSpan.FromTicks(Math.Max(SaturatingMultiply(PingInterval.Ticks, 3), TimeSpan.FromSeconds(30).Ticks))
                 : null;
 
     /// <summary>
@@ -63,8 +63,13 @@ public sealed record WebSocketClientConfig
     /// </summary>
     public TimeSpan EffectiveKeepAliveTimeout =>
         PingMessage is null && PingInterval > TimeSpan.Zero && PingInterval != Timeout.InfiniteTimeSpan
-            ? TimeSpan.FromTicks(PingInterval.Ticks * 2)
+            ? TimeSpan.FromTicks(SaturatingMultiply(PingInterval.Ticks, 2))
             : Timeout.InfiniteTimeSpan;
+
+    // An absurd PingInterval (near TimeSpan.MaxValue) must saturate, not overflow into a negative
+    // deadline that would reconnect a healthy socket immediately.
+    private static long SaturatingMultiply(long ticks, long factor) =>
+        ticks > long.MaxValue / factor ? long.MaxValue : ticks * factor;
 
     public int ReceiveBufferSize { get; init; } = 64 * 1024;
 

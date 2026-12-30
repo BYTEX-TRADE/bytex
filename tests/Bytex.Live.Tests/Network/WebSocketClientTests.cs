@@ -350,6 +350,12 @@ public sealed partial class WebSocketClientTests
 
         WebSocketClientConfig disabled = new() { Url = url, PingMessage = "ping", SilenceTimeout = Timeout.InfiniteTimeSpan };
         Assert.Null(disabled.EffectiveSilenceTimeout);
+
+        // An absurd cadence saturates instead of overflowing into a negative deadline.
+        WebSocketClientConfig absurd = new() { Url = url, PingMessage = "ping", PingInterval = TimeSpan.MaxValue };
+        Assert.Equal(TimeSpan.MaxValue, absurd.EffectiveSilenceTimeout);
+        WebSocketClientConfig absurdProtocol = new() { Url = url, PingInterval = TimeSpan.MaxValue };
+        Assert.Equal(TimeSpan.MaxValue, absurdProtocol.EffectiveKeepAliveTimeout);
     }
 
     [Fact]
