@@ -138,6 +138,28 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(expected, report.OrderType);
     }
 
+    [Theory]
+    [InlineData("STOP_LOSS", "0.00000000", OrderType.TrailingStopMarket)]
+    [InlineData("TAKE_PROFIT", "0.00000000", OrderType.TrailingStopMarket)]
+    [InlineData("STOP_LOSS_LIMIT", "39000.00000000", OrderType.TrailingStopLimit)]
+    [InlineData("TAKE_PROFIT_LIMIT", "39000.00000000", OrderType.TrailingStopLimit)]
+    public async Task Binance_spot_reports_identify_trailing_stops_by_their_delta_in_bips(string type, string price, OrderType expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        var report = await SingleReportAsync(rig, $$"""
+            {"symbol":"BTCUSDT","orderId":4293153,"orderListId":-1,"clientOrderId":"O-20231114-001",
+             "price":"{{price}}","origQty":"0.01000000","executedQty":"0.00000000","cummulativeQuoteQty":"0.00000000",
+             "status":"NEW","timeInForce":"GTC","type":"{{type}}","side":"SELL","stopPrice":"0.00000000",
+             "trailingDelta":700,"trailingTime":1700000000100,"time":1700000000000,"updateTime":1700000000100}
+            """);
+
+        Assert.Equal(expected, report.OrderType);
+        Assert.Equal(700m, report.TrailingOffset);
+        Assert.Equal(TrailingOffsetType.BasisPoints, report.TrailingOffsetType);
+        Assert.Null(report.TriggerPrice);
+        Assert.Equal(expected == OrderType.TrailingStopLimit ? 39000m : (decimal?)null, report.Price?.Value);
+    }
+
     [Fact]
     public async Task A_futures_TAKE_PROFIT_order_is_reported_as_the_LimitIfTouched_it_was_submitted_as()
     {

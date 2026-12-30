@@ -1048,7 +1048,20 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         long time = o.Has("time") ? o.Long("time") : o.Has("transactTime") ? o.Long("transactTime") : 0;
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
-        bool trailing = _futures && o.Str("type") == "TRAILING_STOP_MARKET" && o.Has("priceRate") && o.DecAny("priceRate") > 0m;
+        OrderType type = MapOrderType(o.Str("type"), _futures);
+        decimal? trailingBps = null;
+        if (_futures && type == OrderType.TrailingStopMarket && o.Has("priceRate") && o.DecAny("priceRate") is > 0m and var rate)
+        {
+            trailingBps = rate * Scales.BasisPointsPerPercent;
+        }
+        else if (!_futures && type is (OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched)
+            && o.Has("trailingDelta") && o.Long("trailingDelta") is > 0 and var delta)
+        {
+            // Spot keeps the ordinary conditional order type and reports the distance directly in BIPS.
+            type = type is OrderType.StopLimit or OrderType.LimitIfTouched ? OrderType.TrailingStopLimit : OrderType.TrailingStopMarket;
+            trailingBps = delta;
+        }
+
         TimeInForce tif = MapTif(o.StrOpt("timeInForce"));
         UnixNanos? expiry = _futures && tif == TimeInForce.Gtd && o.TryGetProperty("goodTillDate", out JsonElement date)
             && long.TryParse(date.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out long ms)
@@ -1057,11 +1070,11 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             : null;
         return new OrderStatusReport(
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), new VenueOrderId(o.Long("orderId").ToString(CultureInfo.InvariantCulture)),
-            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, MapStatus(o.Str("status")),
+            o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, type, tif, MapStatus(o.Str("status")),
             instrument.MakeQuantity(o.Dec("origQty")), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
-            trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
-            trailing ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
+            trailingBps,
+            trailingBps.HasValue ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
             !_futures && o.Has("icebergQty") && o.DecAny("icebergQty") > 0m ? instrument.MakeQuantity(o.DecAny("icebergQty")) : null,
             avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX" || (!_futures && o.Str("type") == "LIMIT_MAKER"), o.Bool("reduceOnly"), ExpireTime: expiry);
     }
