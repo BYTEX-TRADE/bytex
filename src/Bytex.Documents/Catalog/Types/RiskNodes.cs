@@ -189,6 +189,7 @@ internal static class RiskNodes
         private decimal? _targetLevel;
         private bool _resumed;
         private UnixNanos _resumedAt;
+        private readonly HashSet<PositionId> _openedSinceLoad = [];
 
         public ExitNode(NodeBuildContext ctx)
             : base(ctx)
@@ -197,7 +198,11 @@ internal static class RiskNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (_managed is { } id && e is PositionClosed closed && closed.PositionId == id)
+            if (_resumed && e is PositionOpened opened && opened.MarketKey == Ctx.MarketKey && opened.StrategyId == Services.StrategyId && opened.TsOpened >= _resumedAt)
+            {
+                _openedSinceLoad.Add(opened.PositionId);
+            }
+            else if (_managed is { } id && e is PositionClosed closed && closed.PositionId == id)
             {
                 _pendingClosed = true;
             }
@@ -370,6 +375,7 @@ internal static class RiskNodes
             _timeStopSent = false;
             _resumed = _managed is not null;
             _resumedAt = Services.Clock.Timestamp;
+            _openedSinceLoad.Clear();
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -441,10 +447,36 @@ internal static class RiskNodes
         private void Resume(EvalContext ctx, Instrument instrument)
         {
             _resumed = false;
+            if (_pendingClosed)
+            {
+                _openedSinceLoad.Clear();
+                Release(ctx, instrument);
+                return;
+            }
+
             // Only a position that was already open when the state was read is the one this node was protecting. One that
             // this very run opened belongs to the entry node that opened it, and gets its own stop from its own fill.
-            Position? position = Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
-                .FirstOrDefault(p => p.TsOpened <= _resumedAt);
+            Position? position = null;
+            foreach (Position candidate in Services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: Services.StrategyId))
+            {
+                if (_openedSinceLoad.Contains(candidate.Id))
+                {
+                    continue;
+                }
+
+                if (candidate.Id == _managed)
+                {
+                    position = candidate;
+                    break;
+                }
+
+                if (position is null && candidate.TsOpened <= _resumedAt)
+                {
+                    position = candidate;
+                }
+            }
+
+            _openedSinceLoad.Clear();
             if (position is null)
             {
                 ctx.Emit("exit", $"the position {_managed} closed while the strategy was stopped");
