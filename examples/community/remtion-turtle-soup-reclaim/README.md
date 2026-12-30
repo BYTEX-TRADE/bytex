@@ -86,7 +86,8 @@ data seed 7, 5,000 bars from 2025-01-01T00:01Z to 2025-01-04T11:20Z.
 | Bars processed | 5,000 in 0.53 s |
 | Orders / positions | 77 orders, 20 positions (19 closed, 1 open at the end) |
 | Win rate | 52.6% (10 winners, 9 losers) |
-| USDT equity | 1,000,000.00 → 768,855.24, **−0.45%** |
+| Balances | USDT 1,000,000.00 → 768,855.24 · BTC 10 → 13.939275 · 1 open position |
+| Engine-reported USDT P&L / return | −4,541.47 USDT / −0.454147% |
 | Realised / unrealised | −4,317.95 / −223.51 USDT |
 | Commissions | 39,457.94 USDT |
 | Max drawdown | 21,933.40 USDT (2.18%) |
