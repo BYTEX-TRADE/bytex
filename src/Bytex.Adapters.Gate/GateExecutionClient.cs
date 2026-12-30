@@ -687,6 +687,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
         Quantity filled = instrument.MakeQuantity(Math.Max(0m, size.Value - left.Value));
         decimal price = o.Dec("price");
         decimal filledTotal = o.Dec("filled_total");
+        decimal iceberg = o.Dec("iceberg");
         bool limit = o.Str("type") == "limit";
 
         OrderStatus status = o.Str("status") switch
@@ -727,7 +728,7 @@ public sealed class GateExecutionClient : ExecutionClientBase
             TriggerType.Default,
             null,
             TrailingOffsetType.Price,
-            null,
+            iceberg > 0m ? instrument.MakeQuantity(iceberg) : null,
             filled.Value > 0m && filledTotal > 0m ? filledTotal / filled.Value : null,
 
             // "poc" is the venue's pending-or-cancelled, which is post-only by another name.

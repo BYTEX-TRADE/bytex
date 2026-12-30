@@ -938,6 +938,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Max(0m, Math.Abs(contracts) - Math.Abs(left)));
         decimal price = o.Dec("price");
         decimal fillPrice = o.Dec("fill_price");
+        decimal iceberg = o.Dec("iceberg");
 
         // A price of zero is the market order this client sent as one, not a limit at nothing.
         bool limit = price > 0m;
@@ -975,7 +976,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             TriggerType.Default,
             null,
             TrailingOffsetType.Price,
-            null,
+            iceberg > 0m ? GateFuturesVenue.MarketQuantity(instrument, iceberg) : null,
             filled.Value > 0m && fillPrice > 0m ? fillPrice : null,
             o.Str("tif") == "poc",
             o.Bool("is_reduce_only"),
