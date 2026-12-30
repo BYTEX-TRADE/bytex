@@ -81,8 +81,8 @@ fees 496.44473587, no faulted strategy.
 | `usdcusdt.csv` | Binance public archive, USDCUSDT spot, 1d | `73df09eea1fe1a6fce8b3a8095595d244cb2ddc11582bb66399d1f63880507a0` |
 | `btcusd.csv` | Coinbase Exchange public candles, BTC-USD, 1d | `9c1dbed254f21f1cfc0135bc3614674a5769f20cd7d97c96626ec94d58c3b04e` |
 
-13 March 2023 to 30 November 2026, 1,359 days each, acquired on 30 December 2026. The series start there because Binance had
-no USDC/USDT market from late September 2022 until March 2023. Each candle is stamped with the time it closed. The files are
+13 March 2023 to 30 November 2026, 1,359 days each, acquired on 30 December 2026. The series start there because the archive has
+no USDC/USDT days from late September 2022 until March 2023. Each candle is stamped with the time it closed. The files are
 downloaded rather than included. No account or key is needed.
 
 ## Reproduce
