@@ -71,6 +71,44 @@ public sealed class TardisDataClientTests : IDisposable
     }
 
     [Fact]
+    public async Task Tardis_keeps_a_one_cent_spread_and_distinct_levels_after_an_order_tick_change()
+    {
+        // Binance BTCUSDT perpetual, 2020-04-01. These levels predate the 2022 tick change.
+        const string quotes = """
+            exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount
+            binance-futures,BTCUSDT,1585699206797000,1585699208542500,2,6409.11,6409.1,0.933
+            """;
+        const string book = """
+            exchange,symbol,timestamp,local_timestamp,is_snapshot,side,price,amount
+            binance-futures,BTCUSDT,1585699204769000,1585699204902462,true,ask,6409.31,0.001
+            binance-futures,BTCUSDT,1585699204769000,1585699204902462,true,ask,6409.32,0.1
+            """;
+        await using LoopbackServer server = new(r => StubResponse.Binary(Gzip(
+            r.Path.Contains("/quotes/", StringComparison.Ordinal) ? quotes : book)));
+        using TestTradingRuntime runtime = new();
+        var instrument = BinanceExecRig.Perpetual();
+        Assert.Equal(0.1m, instrument.PriceIncrement.Value);
+        runtime.TradingRuntime.Cache.AddInstrument(instrument);
+        TardisDataClient client = new(new ClientId("TARDIS"), new TardisDataClientConfig
+        {
+            ApiKey = "fixture", BaseUrl = server.HttpBase + "/v1",
+        }, runtime.Services);
+        try
+        {
+            var end = _dayStart.Add(TimeSpan.FromMinutes(1));
+            var quote = Assert.IsType<QuoteTick>(Assert.Single(
+                await client.LoadQuotesAsync(instrument.Id, _dayStart, end, null, CancellationToken.None)));
+            Assert.Equal(0.01m, quote.Ask.Value - quote.Bid.Value);
+            var levels = await client.LoadBookDeltasAsync(instrument.Id, _dayStart, end, CancellationToken.None);
+            Assert.Equal([6409.31m, 6409.32m], levels.Cast<OrderBookDelta>().Select(x => x.Order.Price.Value));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task Partial_day_rebuilds_surviving_levels_before_the_first_update()
     {
         string rows = BookCsv + "x,s,1585699200600000,1585699200600000,false,bid,6409.7,2\n";

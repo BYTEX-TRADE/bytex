@@ -226,7 +226,7 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
+            result.Add(new TradeTick(instrument.Id, PriceOf(instrument, row[6]), QuantityOf(instrument, Dec(row[7])),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
             if (limit is { } l && result.Count >= l)
             {
@@ -259,7 +259,7 @@ public sealed class TardisDataClient : DataClientBase
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
             // The archive permits one-sided quotes. A two-sided tick needs both prices and both amounts.
             if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0) { continue; }
-            result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
+            result.Add(new QuoteTick(instrument.Id, PriceOf(instrument, row[6]), PriceOf(instrument, row[5]), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
@@ -381,7 +381,7 @@ public sealed class TardisDataClient : DataClientBase
                 break;
             }
 
-            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), QuantityOf(instrument, size)));
+            levels.Add(new BookLevel(PriceOf(instrument, row[price]), QuantityOf(instrument, size)));
         }
 
         return levels;
@@ -429,7 +429,7 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             OrderSide side = row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell;
-            Price price = instrument.MakePrice(Dec(row[6]));
+            Price price = PriceOf(instrument, row[6]);
             decimal amount = Dec(row[7]);
             Quantity size = QuantityOf(instrument, amount);
             if (start is { } s && ts < s)
@@ -470,6 +470,13 @@ public sealed class TardisDataClient : DataClientBase
         }
 
         return result;
+    }
+
+    private static Price PriceOf(Instrument instrument, string field)
+    {
+        // The current order tick can be coarser than the levels in an older archive.
+        decimal value = Dec(field);
+        return new Price(value, Math.Max(instrument.PricePrecision, Math.Min(Price.MaxPrecision, value.Scale)));
     }
 
     private static Quantity QuantityOf(Instrument instrument, decimal amount)
