@@ -25,14 +25,14 @@ public class CatalogTests
         Dictionary<NodeKind, int> byKind = Catalog.Types.GroupBy(t => t.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(8, byKind[NodeKind.Data]);
-        Assert.Equal(28, byKind[NodeKind.Indicator]);
+        Assert.Equal(29, byKind[NodeKind.Indicator]);
         Assert.Equal(9, byKind[NodeKind.Level]);
         Assert.Equal(14, byKind[NodeKind.Condition]);
         Assert.Equal(13, byKind[NodeKind.Action]);
         Assert.Equal(8, byKind[NodeKind.Risk]);
         Assert.Equal(6, byKind[NodeKind.Flow]);
         Assert.Equal(2, byKind[NodeKind.Event]);
-        Assert.Equal(88, Catalog.Types.Count);
+        Assert.Equal(89, Catalog.Types.Count);
 
         // A plugin's own types are the ninth kind and none are built in.
         Assert.False(byKind.ContainsKey(NodeKind.Custom));
@@ -56,6 +56,24 @@ public class CatalogTests
         Assert.Null(ema.Param("nothing"));
         Assert.Null(ema.Input("nothing"));
         Assert.Null(ema.Output("nothing"));
+    }
+
+    [Fact]
+    public void Kama_describes_its_periods_price_basis_and_outputs()
+    {
+        NodeTypeDescriptor kama = Present(Catalog.Find("ind.kama"), "ind.kama is missing from the catalog");
+
+        Assert.Equal(NodeKind.Indicator, kama.Kind);
+        Assert.Equal("KAMA", kama.DisplayName);
+        Assert.Equal("10", Present(kama.Param("period"), "no period").Default);
+        Assert.Equal("2", Present(kama.Param("fastPeriod"), "no fast period").Default);
+        Assert.Equal("30", Present(kama.Param("slowPeriod"), "no slow period").Default);
+        Assert.Equal("last", Present(kama.Param("priceType"), "no price basis").Default);
+        Assert.True(Present(kama.Input("bars"), "no bars input").Required);
+        PortSpec value = Present(kama.Output("value"), "no value output");
+        Assert.Equal(ValueKind.Series, value.Kind);
+        Assert.Equal(PortUnit.Price, value.Unit);
+        Assert.Equal(ValueKind.Bool, Present(kama.Output("ready"), "no ready output").Kind);
     }
 
     [Fact]

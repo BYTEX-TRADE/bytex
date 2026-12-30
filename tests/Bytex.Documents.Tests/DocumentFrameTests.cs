@@ -160,6 +160,7 @@ public class DocumentFrameTests
     [Theory]
     [InlineData("ind.vwap")]
     [InlineData("ind.ema")]
+    [InlineData("ind.kama")]
     public void An_explicit_indicator_price_must_match_its_connected_series(string type)
     {
         StrategyDocument d = Sample with

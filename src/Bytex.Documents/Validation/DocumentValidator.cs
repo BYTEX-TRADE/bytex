@@ -907,6 +907,16 @@ public sealed class DocumentValidator
                 }
             }
 
+            if (n.Type == "ind.kama")
+            {
+                NodeParams kama = new(n.Params, numbers, texts);
+                if (kama.Int("fastPeriod", 2) > kama.Int("slowPeriod", 30))
+                {
+                    f.Add(new Finding(FindingLevel.Block, Codes.ParamOutOfRange,
+                        $"Node '{n.Id}' requires slowPeriod to be at least fastPeriod.", n.Id));
+                }
+            }
+
             if (n.Type == "ind.psar")
             {
                 NodeParams sar = new(n.Params, numbers, texts);

@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "KAMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -39,6 +39,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("EMA", typeof(ExponentialMovingAverage), "EMA(20)")]
     [InlineData("WMA", typeof(WeightedMovingAverage), "WMA(20)")]
     [InlineData("DEMA", typeof(DoubleExponentialMovingAverage), "DEMA(20)")]
+    [InlineData("KAMA", typeof(KaufmanAdaptiveMovingAverage), "KAMA(10,2,30)")]
     [InlineData("HMA", typeof(HullMovingAverage), "HMA(20)")]
     [InlineData("VWAP", typeof(VolumeWeightedAveragePrice), "VWAP")]
     [InlineData("RSI", typeof(RelativeStrengthIndex), "RSI(14)")]
@@ -67,6 +68,8 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("EMA", "period=9", "EMA(9)")]
     [InlineData("WMA", "period=3", "WMA(3)")]
     [InlineData("DEMA", "period=30", "DEMA(30)")]
+    [InlineData("KAMA", "period=4;fastPeriod=3;slowPeriod=9", "KAMA(4,3,9)")]
+    [InlineData("KAMA", "slowPeriod=40", "KAMA(10,2,40)")]
     [InlineData("HMA", "period=16", "HMA(16)")]
     [InlineData("RSI", "period=2", "RSI(2)")]
     [InlineData("MACD", "fast=5;slow=35;signal=5", "MACD(5,35,5)")]
@@ -157,6 +160,48 @@ public class BuiltinIndicatorFactoryTests
     public void An_out_of_range_parameter_surfaces_the_constructor_error()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
+    }
+
+    [Theory]
+    [InlineData("period", "")]
+    [InlineData("period", "1.5")]
+    [InlineData("fastPeriod", "abc")]
+    [InlineData("fastPeriod", "2147483648")]
+    [InlineData("slowPeriod", "")]
+    [InlineData("slowPeriod", "3.5")]
+    [InlineData("priceType", "4")]
+    [InlineData("priceType", "unknown")]
+    public void Kama_rejects_invalid_explicit_parameters(string key, string value)
+    {
+        ArgumentException error = Assert.Throws<ArgumentException>(() => _factory.Create("KAMA", new Dictionary<string, string> { [key] = value }));
+
+        Assert.Equal(key, error.ParamName);
+    }
+
+    [Theory]
+    [InlineData("Bid", 99)]
+    [InlineData("ask", 101)]
+    [InlineData("MID", 100)]
+    public void Kama_factory_preserves_the_quote_price_type(string priceType, int expected)
+    {
+        KaufmanAdaptiveMovingAverage kama = Assert.IsType<KaufmanAdaptiveMovingAverage>(_factory.Create("kama", Parameters($"period=1;fastPeriod=3;slowPeriod=9;priceType={priceType}")));
+
+        Assert.Equal(1, kama.Period);
+        Assert.Equal(3, kama.FastPeriod);
+        Assert.Equal(9, kama.SlowPeriod);
+        Assert.Equal(Enum.Parse<PriceType>(priceType, ignoreCase: true), kama.PriceType);
+        kama.Update(Make.Quote(bid: 99m, ask: 101m));
+        Assert.Equal((decimal)expected, kama.Value);
+    }
+
+    [Theory]
+    [InlineData("period=0", "period")]
+    [InlineData("fastPeriod=0", "fastPeriod")]
+    [InlineData("slowPeriod=-1", "slowPeriod")]
+    [InlineData("fastPeriod=31;slowPeriod=30", "fastPeriod")]
+    public void Kama_factory_rejects_invalid_period_ranges(string parameters, string parameter)
+    {
+        Assert.Equal(parameter, Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("KAMA", Parameters(parameters))).ParamName);
     }
 
     private static Dictionary<string, string> Parameters(string text) =>

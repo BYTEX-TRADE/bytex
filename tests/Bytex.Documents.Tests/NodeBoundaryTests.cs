@@ -10,6 +10,26 @@ namespace Bytex.Documents.Tests;
 public class NodeBoundaryTests
 {
     [Fact]
+    public void Kama_publishes_a_value_only_after_the_first_adaptive_bar()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("ind.kama", new { period = 2, fastPeriod = 3, slowPeriod = 7 });
+        var indicator = Assert.Single(Assert.IsAssignableFrom<IIndicatorHost>(node).Indicators).Indicator;
+        for (int i = 1; i <= 2; i++)
+        {
+            indicator.Update(h.Candle(i, 2m * i));
+            var values = h.Eval(node, i);
+            Assert.Equal(false, values["ready"]);
+            Assert.False(values.ContainsKey("value"));
+        }
+
+        indicator.Update(h.Candle(3, 6m));
+        var ready = h.Eval(node, 3);
+        Assert.Equal(4.5m, ready["value"]);
+        Assert.Equal(true, ready["ready"]);
+    }
+
+    [Fact]
     public void Restart_preserves_delayed_pulses_and_elapsed_bars()
     {
         using NodeHarness h = new();
