@@ -148,6 +148,8 @@ and only if the restore level still holds. The source is debited at the next eng
   pre-declared centre) was written after the grid results, before the neighbour runs and before any OOS
   access. This was one scripted grid, not several competing teams.
 - IS gate, set beforehand: net PnL > 0, Sharpe > 1.5, max DD < 5 %, no liquidation, neighbours positive.
+- None of this can be verified from outside: the rules were kept in a private design log (the "SPEC" items
+  cited in scripts and ledger), not included here, and the freeze commit was not pushed before the OOS run.
 - OOS was run once (2026-12-30, 12:53 to 12:55 UTC). No strategy source, parameter or config changed
   afterwards.
 
@@ -385,7 +387,7 @@ not match run 02 (same 48 fills, final equity gap 155.91 USDT, engine lower). At
 liquidation the engine closed ETH, whose latest price was its previous bar's close, at halfway between
 that close and the bar high (4028.72), and the replay used the close (4024.20). No two-position
 liquidation had occurred in sample, so the branch had never been exercised. After OOS, the check script
-`scripts/resim_venue.py` was corrected to mirror the engine rule and a test was added. The strategy,
+`scripts/resim_venue.py` was corrected to mirror the engine rule and 3 tests were added. The strategy,
 plugin, configurations and results were not touched; the engine figure is the official one.
 
 The replay's author read the C# source to resolve points the specification left open, so its
@@ -460,7 +462,7 @@ The header of `scripts/run_all.sh` lists its options. It renames an existing out
 deletes it.
 
 Single run of the submitted configuration (`backtest.json`, the OOS baseline), after the data steps
-(bash or Git Bash; this form was not executed separately):
+(bash or Git Bash; these steps were executed with the IS config of run 01 only, and reproduced its result):
 
 ```sh
 A="$(pwd -W 2>/dev/null || pwd)/out/single"
