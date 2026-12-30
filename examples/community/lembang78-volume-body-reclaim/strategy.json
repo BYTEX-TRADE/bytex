@@ -1,0 +1,354 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only continuous-market reversal test: after a negative 20-bar close slope and a down bar, require the next close to reclaim the down bar's open, with a full bar range above ATR(14) and unusually high 50-bar volume. This avoids strict engulfing, which normally needs a gap because a continuous bar opens at the previous close. The stop sits below the signal bar, the target is 1.5R, and a 90-bar time stop prevents a stale one-minute reversal from becoming open-ended.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "previous:bars"
+    },
+    {
+      "from": "previous:close",
+      "to": "previousDown:a"
+    },
+    {
+      "from": "previous:open",
+      "to": "previousDown:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaimedOpen:a"
+    },
+    {
+      "from": "previous:open",
+      "to": "reclaimedOpen:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "closeSlope:value"
+    },
+    {
+      "from": "closeSlope:value",
+      "to": "wasFalling:a"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volumeZScore:value"
+    },
+    {
+      "from": "volumeZScore:value",
+      "to": "volumeConfirmed:a"
+    },
+    {
+      "from": "bars:high",
+      "to": "barRange:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "barRange:b"
+    },
+    {
+      "from": "barRange:value",
+      "to": "expandedRange:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "expandedRange:b"
+    },
+    {
+      "from": "previousDown:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "reclaimedOpen:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "wasFalling:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "volumeConfirmed:out",
+      "to": "signal:d"
+    },
+    {
+      "from": "signal:out",
+      "to": "entryAllowed:a"
+    },
+    {
+      "from": "expandedRange:out",
+      "to": "entryAllowed:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryAllowed:c"
+    },
+    {
+      "from": "entryAllowed:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bars:low",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "lembang78-volume-body-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "reversal",
+      "body-reclaim",
+      "volume",
+      "community"
+    ],
+    "template": false
+  },
+  "name": "Volume-confirmed body reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "previous",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "previousDown",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "reclaimedOpen",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "closeSlope",
+      "params": {
+        "lookback": 20,
+        "percent": false
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "wasFalling",
+      "params": {
+        "op": "lt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "volumeZScore",
+      "params": {
+        "period": 50
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "volumeConfirmed",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "volumeZ"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "barRange",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "expandedRange",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 30
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "entryAllowed",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopBufferAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 90,
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Minimum volume z-score",
+      "max": "4",
+      "min": "-2",
+      "name": "volumeZ",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Buffer below signal low (ATR)",
+      "max": "2",
+      "min": "0",
+      "name": "stopBufferAtr",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    },
+    {
+      "label": "Target (R)",
+      "max": "5",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "2",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.01",
+      "type": "decimal",
+      "value": "0.1"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "previousDown",
+        "reclaimedOpen",
+        "wasFalling",
+        "volumeConfirmed",
+        "expandedRange",
+        "signal",
+        "entryAllowed"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
