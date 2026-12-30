@@ -107,6 +107,30 @@ public class NodeBoundaryTests
     }
 
     [Fact]
+    public void A_flat_candle_breaks_the_cross_of_a_body_to_range_ratio()
+    {
+        using NodeHarness h = new();
+        var ratio = h.Create("ind.math", new { op = "divide" }, inputs: ["a", "b"]);
+        var cross = h.Create("cond.cross", new { direction = "either" });
+        IReadOnlyDictionary<string, object?> Sample(int minute, decimal open, decimal close)
+        {
+            var candle = h.Candle(minute, close, open: open);
+            var body = h.Eval(ratio, minute, new()
+            {
+                ["a"] = candle.Close.Value - candle.Open.Value,
+                ["b"] = candle.High.Value - candle.Low.Value,
+            }, candle);
+            return h.Eval(cross, minute, new() { ["value"] = body.GetValueOrDefault("value"), ["reference"] = 0m }, candle);
+        }
+
+        Assert.Equal(true, Sample(1, 99m, 100m)["above"]);
+        Assert.Equal(false, Sample(2, 100m, 100m)["out"]);
+        Assert.Equal(false, h.Eval(cross, 2, trade: Trade(h, 3))["above"]);
+        Assert.Equal(false, Sample(3, 100m, 99m)["out"]);
+        Assert.Equal(true, Sample(4, 99m, 101m)["out"]);
+    }
+
+    [Fact]
     public void Equality_is_still_not_above_on_the_next_tick()
     {
         using NodeHarness h = new();
