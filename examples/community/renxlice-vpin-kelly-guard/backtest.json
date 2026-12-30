@@ -1,0 +1,94 @@
+{
+  "engine": {
+    "runId": "renxlice-vpin-kelly-oos-2025",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      },
+      "orderPolicy": {
+        "limits": {
+          "maxExposure": "50%",
+          "maxOpenPositionsPerInstrument": 1
+        }
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probSlippage": 0.25,
+      "fillModelSeed": 42,
+      "barVolumeShare": 0.1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./work/vpin-kelly-guard/catalog-2025",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Renxlice.VpinKellyGuard.VpinKellyGuardStrategy",
+      "payload": {
+        "strategyId": "VpinKellyGuard-2025",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/15/last/provider",
+        "meanPeriod": 32,
+        "atrPeriod": 14,
+        "trendEmaPeriod": 192,
+        "entryZScore": 2.0,
+        "exitZScore": 0.0,
+        "trendTolerancePercent": 0.03,
+        "usePassiveLimitExecution": true,
+        "passiveBidAtrOffset": 0.25,
+        "entryOrderTtlBars": 4,
+        "takeProfitAtrMultiple": 2.6,
+        "vpinBucketVolume": 1238,
+        "vpinWindowBuckets": 40,
+        "vpinRecentBuckets": 5,
+        "vpinBvcSteepness": 4.0,
+        "vpinEntryCeiling": 0.37,
+        "vpinPanicThreshold": 0.46,
+        "vpinAdverseFlowMin": 0.2,
+        "roundTripCostBps": 22,
+        "minEdgeToCostRatio": 3.0,
+        "stopAtrMultiple": 2.0,
+        "maxHoldingBars": 64,
+        "kellyWindowTrades": 30,
+        "kellyFraction": 0.25,
+        "minRiskFraction": 0.0025,
+        "maxRiskFraction": 0.015,
+        "fixedRiskFraction": 0.01,
+        "priorWinRate": 0.5,
+        "priorPayoffRatio": 1.25,
+        "priorWeight": 10,
+        "maxNotionalFraction": 0.45,
+        "drawdownThrottleCap": 0.08,
+        "drawdownMinScale": 0.25,
+        "hardMaxDrawdown": 0.15,
+        "maxConsecutiveLosses": 3,
+        "cooldownBars": 16,
+        "enableVpinGate": true,
+        "enableVpinEmergencyExit": true,
+        "enableCostEdgeGate": true,
+        "enableKellySizing": true,
+        "enableDrawdownGovernor": true
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
