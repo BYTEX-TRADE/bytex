@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -99,6 +100,21 @@ do and may withdraw, and the side with more of it is not the side that wins.
 bars, and a document has no book input; the other seven are all available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
 `ind.psar`, `ind.ichimoku`).
+
+### TRIX: warm-up and a zero previous value
+
+`Trix(period)` (factory key `TRIX`, default period 15) reports the one-period
+percentage change of the third of three chained EMAs of the same period,
+`100 * (ema3 / previousEma3 - 1)`. Each stage is the engine EMA, seeded with
+its first input, so the first TRIX value is available on input
+`max(period, 2)`: every stage has then seen `period` inputs, and a previous
+third-stage value exists. A period of 1 makes every stage the price itself, so
+TRIX is the plain one-period rate of change and starts on the second input.
+
+A percentage change from zero is undefined. While the previous third-stage
+value is zero, `Value` stays 0 and `IsInitialized` stays false. If that
+happens after the indicator has initialized, the last defined value is kept.
+`Reset()` clears all three stages.
 
 ## Using them in a strategy
 
