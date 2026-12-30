@@ -485,6 +485,41 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Kraken_trade_history_keeps_separate_taker_matches_on_one_order()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        static object Match(string price, string vol, string cost, string fee) => new
+        {
+            pair = "XBTUSD", ordertxid = "O4QIK4-GWRWR-4RIO4K", type = "buy", ordertype = "market",
+            time = 1700000000.25m, price, vol, cost, fee, maker = false,
+        };
+
+        f.Reply = (_, body) =>
+        {
+            var trades = new Dictionary<string, object>();
+            if (body.Contains("consolidate_taker=false", StringComparison.Ordinal))
+            {
+                trades["TEBZJF-FDQI7-M76VJS"] = Match("35010.0", "0.10000000", "3501.00000", "14.00400");
+                trades["TC5X2N-CTNMK-CLH6Y3"] = Match("35000.0", "0.10000000", "3500.00000", "14.00000");
+            }
+            else
+            {
+                trades["TEBZJF-FDQI7-M76VJS"] = Match("35005.0", "0.20000000", "7001.00000", "28.00400");
+            }
+
+            return KrakenPayloads.Envelope(JsonSerializer.Serialize(new { trades, count = 0 }));
+        };
+
+        var fills = await f.Client.GenerateFillReportsAsync(_btc, null, null, null, CancellationToken.None);
+
+        Assert.Equal(2, fills.Count);
+        Assert.Equal(2, fills.Select(x => x.TradeId).Distinct().Count());
+        Assert.Equal([35000m, 35010m], fills.Select(x => x.LastPx.Value).Order());
+        Assert.Equal(0.2m, fills.Sum(x => x.LastQty.Value));
+    }
+
+    [Fact]
     public async Task Trade_cursors_are_followed_without_double_counting_the_boundary()
     {
         using Fixture f = new();
