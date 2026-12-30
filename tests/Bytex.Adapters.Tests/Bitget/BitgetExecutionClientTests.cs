@@ -1128,6 +1128,35 @@ public sealed class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Bitget_futures_reconciles_lowercase_order_and_fill_symbols_against_the_catalog()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        var eth = MarketKey.Parse("bx-market:v2/BITGET/ETHUSDT-PERP");
+        var orderId = new VenueOrderId("121212");
+        // Bitget's v2 order detail and fills examples spell the catalog's ETHUSDT as ethusdt.
+        rig.Routes.On("GET", "/api/v2/mix/order/detail", BitgetPayloads.Envelope("""
+            {"symbol":"ethusdt","orderId":"121212","clientOid":"c-1","side":"buy","orderType":"limit",
+             "state":"filled","size":"1","baseVolume":"1","price":"1900","priceAvg":"1900",
+             "force":"gtc","cTime":"1790358274804","uTime":"1790358274900"}
+            """));
+        rig.Routes.On("GET", FuturesFills, BitgetPayloads.Envelope("""
+            {"fillList":[{"symbol":"ethusdt","orderId":"121212","tradeId":"123","price":"1900","side":"buy",
+              "baseVolume":"1","quoteVolume":"1900","tradeScope":"taker","cTime":"1790358274900",
+              "feeDetail":[{"feeCoin":"USDT","totalFee":"-1.14","deduction":"no"}]}],"endId":"123"}
+            """));
+
+        var order = await rig.Client.GenerateOrderStatusReportAsync(eth, null, orderId, CancellationToken.None);
+        var fills = await rig.Client.GenerateFillReportsAsync(eth, orderId, null, null, CancellationToken.None);
+
+        Assert.Equal(eth, order?.MarketKey);
+        Assert.Equal(OrderStatus.Filled, order!.OrderStatus);
+        var fill = Assert.Single(fills);
+        Assert.Equal(eth, fill.MarketKey);
+        Assert.Equal(1m, fill.LastQty.Value);
+        Assert.Equal(1.14m, fill.Commission.Amount);
+    }
+
+    [Fact]
     public async Task Fills_are_read_from_both_shapes_the_venue_puts_a_fee_in()
     {
         // Spot puts the fee in a feeDetail OBJECT and the derivatives in a feeDetail ARRAY, and both report it as a
