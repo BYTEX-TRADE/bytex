@@ -1,0 +1,171 @@
+{
+  "description": "Pre-registered single-variable sensitivity appendix for Quiet snapback. Seven points: the submitted baseline plus one tighter and one looser value for each of oversold, adxCap and widthZCap. Every run is reported, including all-negative outcomes; no point was selected or dropped after seeing results, and the submitted defaults were not changed.",
+  "engineCommit": "0cc833dadc17d5e616a2109f1c7f184541184ab8",
+  "dotnetSdk": "10.0.100 (global.json, rollForward latestFeature)",
+  "catalog": {
+    "command": "dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./catalog 5000",
+    "bars": 5000,
+    "windowUtc": [
+      "2025-01-01T00:01:00Z",
+      "2025-01-04T11:20:00Z"
+    ],
+    "segmentSha256": "8d2e2f1320f93395402d33a58aa51d4eda611dfa825ec61121c12e805019f747",
+    "commitFileSha256": "b9ff4001534dd8e8120d910327a9abf57d4d572edc071e653d34f9cfd691a312",
+    "instrumentFileSha256": "1609235db73fe2f6091842c8ee0a6834e39d9e16f8c3a51e27835f711cb1fe3a"
+  },
+  "method": "Identical backtest.json for every point except strategies[0].payload.parameterOverrides (and runId/outputDirectory). Baseline reproduced the submitted result.json exactly (297 fills, final 993515.24813566 USDT).",
+  "points": [
+    {
+      "point": "baseline",
+      "overrides": {},
+      "fills": 297,
+      "orders": 95,
+      "positions": 19,
+      "winners": 2,
+      "losers": 17,
+      "final": 993515.24813566,
+      "pnl": -6484.75186434,
+      "retPct": -0.648475186434,
+      "commissions": 7882.56555436,
+      "maxDD": 6755.53564164,
+      "maxDDpct": 0.6754626871759263,
+      "gross": 1397.8136900199997,
+      "exits": {
+        "stop": 13,
+        "close": 6
+      }
+    },
+    {
+      "point": "oversold=28",
+      "overrides": {
+        "oversold": "28"
+      },
+      "fills": 97,
+      "orders": 32,
+      "positions": 7,
+      "winners": 1,
+      "losers": 6,
+      "final": 997931.85065351,
+      "pnl": -2068.14934649,
+      "retPct": -0.206814934649,
+      "commissions": 2864.15034236,
+      "maxDD": 2508.83720695,
+      "maxDDpct": 0.250883720695,
+      "gross": 796.0009958700002,
+      "exits": {
+        "close": 3,
+        "stop": 4
+      }
+    },
+    {
+      "point": "oversold=36",
+      "overrides": {
+        "oversold": "36"
+      },
+      "fills": 554,
+      "orders": 179,
+      "positions": 35,
+      "winners": 4,
+      "losers": 31,
+      "final": 985854.72042814,
+      "pnl": -14145.27957186,
+      "retPct": -1.414527957186,
+      "commissions": 14432.59307032,
+      "maxDD": 14175.55940475,
+      "maxDDpct": 1.417513018417683,
+      "gross": 287.3134984600001,
+      "exits": {
+        "stop": 22,
+        "close": 13
+      }
+    },
+    {
+      "point": "adxCap=22",
+      "overrides": {
+        "adxCap": "22"
+      },
+      "fills": 227,
+      "orders": 80,
+      "positions": 14,
+      "winners": 1,
+      "losers": 13,
+      "final": 995467.64556067,
+      "pnl": -4532.35443933,
+      "retPct": -0.453235443933,
+      "commissions": 5785.07364245,
+      "maxDD": 4804.41233744,
+      "maxDDpct": 0.48037660370637575,
+      "gross": 1252.7192031200002,
+      "exits": {
+        "stop": 9,
+        "close": 5
+      }
+    },
+    {
+      "point": "adxCap=34",
+      "overrides": {
+        "adxCap": "34"
+      },
+      "fills": 325,
+      "orders": 101,
+      "positions": 21,
+      "winners": 2,
+      "losers": 19,
+      "final": 991813.32053461,
+      "pnl": -8186.67946539,
+      "retPct": -0.818667946539,
+      "commissions": 8750.67410617,
+      "maxDD": 8321.81228927,
+      "maxDDpct": 0.832181228927,
+      "gross": 563.9946407799998,
+      "exits": {
+        "stop": 15,
+        "close": 6
+      }
+    },
+    {
+      "point": "widthZCap=0.0",
+      "overrides": {
+        "widthZCap": "0.0"
+      },
+      "fills": 148,
+      "orders": 50,
+      "positions": 9,
+      "winners": 1,
+      "losers": 8,
+      "final": 996867.96422715,
+      "pnl": -3132.03577285,
+      "retPct": -0.313203577285,
+      "commissions": 3734.46444753,
+      "maxDD": 3270.46702788,
+      "maxDDpct": 0.327046702788,
+      "gross": 602.4286746800003,
+      "exits": {
+        "stop": 6,
+        "close": 3
+      }
+    },
+    {
+      "point": "widthZCap=1.0",
+      "overrides": {
+        "widthZCap": "1.0"
+      },
+      "fills": 356,
+      "orders": 104,
+      "positions": 24,
+      "winners": 4,
+      "losers": 20,
+      "final": 991543.77413955,
+      "pnl": -8456.22586045,
+      "retPct": -0.845622586045,
+      "commissions": 9875.53146615,
+      "maxDD": 8580.66241667,
+      "maxDDpct": 0.858066241667,
+      "gross": 1419.3056056999994,
+      "exits": {
+        "stop": 16,
+        "close": 8
+      }
+    }
+  ]
+}

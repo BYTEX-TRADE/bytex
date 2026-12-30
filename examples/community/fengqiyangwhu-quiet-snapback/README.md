@@ -151,10 +151,112 @@ sequence reproduces the figures in the table above (fills, final account
 value and maximum drawdown included — only run timestamps and elapsed time
 differ).
 
+## Appendix: sensitivity, provenance and failure modes
+
+Added after submission as a pre-registered robustness check: seven points —
+the submitted baseline plus one tighter and one looser value for each entry
+gate (`oversold`, `adxCap`, `widthZCap`), one variable at a time, everything
+else identical to `backtest.json`. All seven runs are reported below and in
+`sensitivity.json`, including the bad ones; no point was dropped after seeing
+results and the submitted defaults were not retuned. The baseline rerun
+reproduced `result.json` exactly (297 fills, final 993,515.24813566 USDT).
+
+| Point | Positions (W/L) | Fills | Gross P&L* | Commissions | Net P&L | Return | Max DD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline (32 / 28 / +0.5) | 19 (2/17) | 297 | +1,397.81 | 7,882.57 | −6,484.75 | −0.6485% | 0.6755% |
+| `oversold=28` | 7 (1/6) | 97 | +796.00 | 2,864.15 | −2,068.15 | −0.2068% | 0.2509% |
+| `oversold=36` | 35 (4/31) | 554 | +287.31 | 14,432.59 | −14,145.28 | −1.4145% | 1.4175% |
+| `adxCap=22` | 14 (1/13) | 227 | +1,252.72 | 5,785.07 | −4,532.35 | −0.4532% | 0.4804% |
+| `adxCap=34` | 21 (2/19) | 325 | +563.99 | 8,750.67 | −8,186.68 | −0.8187% | 0.8322% |
+| `widthZCap=0.0` | 9 (1/8) | 148 | +602.43 | 3,734.46 | −3,132.04 | −0.3132% | 0.3270% |
+| `widthZCap=1.0` | 24 (4/20) | 356 | +1,419.31 | 9,875.53 | −8,456.23 | −0.8456% | 0.8581% |
+
+\* Gross P&L here is net realized P&L plus commissions, i.e. before fees but
+after the simulator's adverse partial fills. Money figures are USDT.
+
+What this does and does not show:
+
+- **Every point loses money net.** Tightening any gate only loses less,
+  because it trades less; loosening any gate loses more, roughly in
+  proportion to trade count. There is no nearby parameter cliff that flips
+  the sign, and equally no evidence the defaults are optimal — on this
+  sample, fewer trades is simply cheaper.
+- **Fees dominate the design.** Gross P&L is small and positive at every
+  point (+287 to +1,419 USDT) while commissions are 3–50× larger. The
+  sizing rule targets 0.05% of balance (≈500 USDT) of stop risk, but the
+  25%-of-balance notional cap binds first at roughly 200,000 USDT per
+  trade, so a 0.10%-per-side round trip costs ≈400 USDT — comparable to the
+  entire intended risk budget, and the average loser (−388.98 USDT) is
+  mostly fees. The sizing formula does not reserve for commissions; that is
+  a real weakness of the submitted defaults, visible in every row.
+- **Exit mix is stable**: protective stops close 57–71% of positions at
+  every point (baseline 13 stop / 6 RSI-close), so the RSI scale-out path
+  rarely gets to run on this data.
+
+### Data generator, exactly
+
+`TestData.RandomWalkBars` (examples/Bytex.Examples/TestData.cs) with
+count 5000, start price 50,000, seed 7, start 2025-01-01T00:00:00Z, 1-minute
+interval. Per bar, with `U` uniform in [0, 1) from a seeded `System.Random`:
+drift = (U − 0.48) × price × 0.002 (so −0.096% to +0.104% per bar, mean
++0.004%); close = max(1, open + drift); high/low extend beyond open/close by
+U × price × 0.001 each; volume = 1 + 10U. Prices and quantities are rounded
+to the instrument precision (2 / 6 decimals). Note the +0.004%/bar mean drift
+makes this sample mildly upward-trending, which flatters a long-only
+strategy; it still loses.
+
+Catalog checksums from the regenerated catalog used for this appendix
+(SHA-256): bars segment
+`8d2e2f1320f93395402d33a58aa51d4eda611dfa825ec61121c12e805019f747`
+(matches the `Sha256` recorded inside the catalog commit file), catalog
+commit file
+`b9ff4001534dd8e8120d910327a9abf57d4d572edc071e653d34f9cfd691a312`,
+instrument file
+`1609235db73fe2f6091842c8ee0a6834e39d9e16f8c3a51e27835f711cb1fe3a`.
+Engine commit `0cc833dadc17d5e616a2109f1c7f184541184ab8`; .NET SDK
+10.0.100 per `global.json` (rollForward `latestFeature`).
+
+### Fill provenance
+
+Every figure above comes from the Engine's `result.json` for that run. Its
+`fills[]` array records each partial fill with `tradeId`, `clientOrderId`,
+`strategyId`, `marketKey`, `side`, `lastQty`, `lastPx`, `commission`,
+`liquiditySide` and `eventTime`; `positions[]` records peak quantity,
+average open/close prices, realized P&L and `exitReason` per position.
+Fills are simulated, not real executions: `simulation` reports
+`bookDepth`/`partialFills`, `participation.barVolumeShare` is 0.1 (229 of
+297 baseline fills were quantity-bounded), and market orders fill adversely
+against the candle range under `barExecution: "ohlcPath"`. No live venue,
+order book or external data was involved.
+
+### Failure modes
+
+- **Trending market**: ADX(14) lags; a trend that starts after entry
+  steamrolls the bounce and the ATR stop is the only defence (13 of 19
+  baseline exits). Long-only means a sustained downtrend is the worst case.
+- **Volatility blow-out after entry**: the bandwidth-z gate only filters
+  the entry bar; a later spike widens the distance to the RSI exits while
+  the stop stays fixed at 1.6 × entry ATR.
+- **Gap / fast bar through the stop**: bar-based execution fills adversely
+  within the candle range, so realized loss can exceed the 0.05% risk
+  target; partial fills (0.1 bar-volume share) can also leave a position
+  half-entered or half-exited across bars.
+- **Fee bleed in quiet markets**: when ATR is small the notional cap binds,
+  position size stops shrinking with volatility, and round-trip fees alone
+  can exceed the intended risk budget — the dominant loss source above.
+- **RSI never normalises**: if RSI stays below 55 the scale-out never
+  fires and the trade rides to stop, target or the 180-bar time stop.
+- **Sample limits**: 3.5 days, one seed, synthetic random walk with no
+  genuine mean reversion, no out-of-sample or walk-forward test. Nothing
+  here supports a live-trading claim; a different seed or real data could
+  change every number, most likely for the worse after real spreads.
+
 ## AI-assistance disclosure
 
 This entry — the strategy design, the JSON document, this README and the
 backtest configuration — was drafted with the help of an AI assistant
 (Muse). The reported figures are from real local runs of the Engine
 validator and backtester on the generated catalog described above, and the
-run was repeated to confirm the figures reproduce.
+run was repeated to confirm the figures reproduce. The sensitivity appendix
+and `sensitivity.json` were added the same way, after submission, with all
+seven pre-registered points reported.
