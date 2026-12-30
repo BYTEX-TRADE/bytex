@@ -603,6 +603,12 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (IsSpot && order.IsReduceOnly && CashReductionError(order, command.PositionId, order.Quantity.Value) is { } reason)
+        {
+            RefuseSize(order, reason);
+            return;
+        }
+
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
@@ -626,6 +632,54 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
         }
+    }
+
+    // Cash Spot has no venue-side reduction flag. Before sending a regular sell, verify
+    // that its base quantity can only draw on this strategy's remaining long position.
+    private string? CashReductionError(Order order, PositionId? target, decimal amount)
+    {
+        if (!order.IsSell || order.IsQuoteQuantity || amount <= 0m)
+        {
+            return "OKX cash reductions require a positive base-quantity sell.";
+        }
+
+        var cache = Services.Cache;
+        target ??= cache.PositionIdFor(order.ClientOrderId) ?? order.PositionId;
+        var holdings = cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId)
+            .Where(p => p.AccountId == AccountId && p.ModuleHostId == order.ModuleHostId && (target is null || p.Id == target))
+            .Take(2).ToArray();
+        if (holdings is not [var holding] || holding.SignedQuantity < amount)
+        {
+            return "OKX cash reduction requires a matching long position covering the requested size.";
+        }
+
+        // Position already accounts for fees paid in the base currency. An order awaiting
+        // cancellation can still fill and can also appear in both cache indexes.
+        decimal spare = holding.SignedQuantity - amount;
+        var working = cache.OrdersOpen(marketKey: order.MarketKey, strategyId: order.StrategyId, side: OrderSide.Sell);
+        var pending = cache.OrdersInflight(marketKey: order.MarketKey, strategyId: order.StrategyId, side: OrderSide.Sell);
+        foreach (var other in working.Concat(pending).DistinctBy(o => o.ClientOrderId))
+        {
+            if (other.ClientOrderId == order.ClientOrderId || other.AccountId is { } account && account != AccountId ||
+                cache.PositionIdFor(other.ClientOrderId) is { } id && id != holding.Id)
+            {
+                continue;
+            }
+
+            // An amendment can increase the outstanding sale before the cache learns its new size.
+            if (other.Status == OrderStatus.PendingUpdate)
+            {
+                return "Wait for the pending OKX cash sell amendment before reducing the position.";
+            }
+
+            if (other.IsQuoteQuantity || other.LeavesQuantity.Value > spare)
+            {
+                return "Other OKX cash sells already reserve the requested position size.";
+            }
+            spare -= other.LeavesQuantity.Value;
+        }
+
+        return null;
     }
 
     private void RefuseSize(Order order, string reason)
@@ -670,7 +724,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             body["tgtCcy"] = order.IsQuoteQuantity ? OkxVenue.SizeInQuoteCurrency : OkxVenue.SizeInBaseCurrency;
         }
 
-        if (order.IsReduceOnly)
+        // Keep the original reduction intent in the cache. Only derivatives accept the wire flag.
+        if (!IsSpot && order.IsReduceOnly)
         {
             body["reduceOnly"] = true;
         }
@@ -722,6 +777,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         if (command.Quantity is null && command.Price is null)
         {
             GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, "OKX refuses an amendment that changes neither the size nor the price", Clock.Timestamp);
+            return;
+        }
+
+        if (IsSpot && order is { IsReduceOnly: true } &&
+            CashReductionError(order, order.PositionId, (command.Quantity ?? order.Quantity).Value - order.FilledQuantity.Value) is { } reason)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, venueId, reason, Clock.Timestamp);
             return;
         }
 
