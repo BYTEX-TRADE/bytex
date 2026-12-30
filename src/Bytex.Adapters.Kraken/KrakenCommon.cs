@@ -807,6 +807,22 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         }
     }
 
+    // AssetPairs returns empty fee arrays. Kraken Pro's entry tier depends on the base asset,
+    // with separate rates for USDG/USD and USDe. BTC/USDT still uses the ordinary crypto tier.
+    private static (decimal Maker, decimal Taker) SpotFees(Currency baseCurrency, Currency quote)
+    {
+        if (baseCurrency.Code == "USDE" || quote.Code == "USDE") { return (0m, 0m); }
+        if (baseCurrency.Code == "USDG" && quote.Code == "USD") { return (0m, 0.0001m); }
+
+        bool stableBase = baseCurrency.Code is "DAI" or "EURC" or "EURQ" or "USDG" or "PYUSD" or "QCAD"
+            or "BRL1" or "RLUSD" or "EUROP" or "EURR" or "USDR" or "USDT" or "EURT" or "TGBP"
+            or "TUSD" or "USDC" or "USDD" or "USDQ" or "USDS";
+        bool pegged = quote.Code == "BTC" && baseCurrency.Code is "WBTC" or "TBTC";
+        return stableBase || pegged || (baseCurrency.IsFiat && quote.IsFiat)
+            ? (0.002m, 0.002m)
+            : (KrakenVenue.DefaultMakerFee, KrakenVenue.DefaultTakerFee);
+    }
+
     private static Instrument? Parse(JsonElement item, ref int notTrading)
     {
         if (!item.Str("status").Equals(KrakenVenue.TradingStatus, StringComparison.Ordinal))
@@ -844,6 +860,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         Currency quote = Currency.FromCode(wire[(slash + 1)..], 8);
         decimal minQty = item.Dec("ordermin");
         decimal minCost = item.Dec("costmin");
+        var fees = SpotFees(baseCurrency, quote);
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -862,10 +879,8 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
             MinQuantity = minQty > 0m ? new Quantity(minQty, sizePrecision) : null,
             MinNotional = minCost > 0m ? new Money(minCost, quote) : null,
 
-            // The venue's own per-pair fee arrays are empty on every pair it lists, so there is nothing to read and
-            // the published schedule stands in. See KrakenVenue.DefaultMakerFee.
-            MakerFee = KrakenVenue.DefaultMakerFee,
-            TakerFee = KrakenVenue.DefaultTakerFee,
+            MakerFee = fees.Maker,
+            TakerFee = fees.Taker,
             // Nothing is borrowed on a cash pair, so the absent margin above is a fact about spot and not a figure
             // nobody read. Said here because the default is "unrecorded", which would be a different claim.
             MarginSource = MarginSource.NotMargined,

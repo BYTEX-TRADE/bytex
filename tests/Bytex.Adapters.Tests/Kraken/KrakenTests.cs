@@ -202,6 +202,34 @@ public sealed class KrakenTests
     }
 
     [Fact]
+    public async Task Kraken_spot_uses_the_pair_fee_schedule_for_stablecoin_and_fx_trades()
+    {
+        const string pairs = """
+            {
+              "USDTZUSD":{"wsname":"USDT/USD","tick_size":"0.00001","pair_decimals":5,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]},
+              "ZEURZUSD":{"wsname":"EUR/USD","tick_size":"0.00001","pair_decimals":5,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]},
+              "XBTUSDT":{"wsname":"XBT/USDT","tick_size":"0.1","pair_decimals":1,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]},
+              "USDGUSD":{"wsname":"USDG/USD","tick_size":"0.0001","pair_decimals":4,"lot_decimals":5,"status":"online","fees":[],"fees_maker":[]},
+              "USDEUSD":{"wsname":"USDE/USD","tick_size":"0.0001","pair_decimals":4,"lot_decimals":5,"status":"online","fees":[],"fees_maker":[]},
+              "WBTCXBT":{"wsname":"WBTC/XBT","tick_size":"0.00001","pair_decimals":5,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]}
+            }
+            """;
+        await using LoopbackServer server = new(new Routes().On("GET", "/0/public/AssetPairs", KrakenPayloads.Envelope(pairs)).Handle);
+        KrakenInstrumentProvider provider = await LoadedAsync(server);
+        Instrument Pair(string name) => provider.Find(KrakenVenue.ToMarketKey(name))!;
+
+        Instrument tether = Pair("USDT/USD");
+        Assert.Equal(20m, tether.CalculateCommission(tether.MakeQuantity(10_000m), tether.MakePrice(1m), LiquiditySide.Taker).Amount);
+        Assert.Equal(0.002m, tether.MakerFee);
+        Assert.Equal(0.002m, Pair("EUR/USD").TakerFee);
+        Assert.Equal(0.002m, Pair("WBTC/BTC").MakerFee);
+        Assert.Equal(0m, Pair("USDG/USD").MakerFee);
+        Assert.Equal(0.0001m, Pair("USDG/USD").TakerFee);
+        Assert.Equal(0m, Pair("USDE/USD").TakerFee);
+        Assert.Equal(KrakenVenue.DefaultTakerFee, Pair("BTC/USDT").TakerFee);
+    }
+
+    [Fact]
     public async Task Loading_one_pair_loads_one()
     {
         // This endpoint honours its filter today, which its sibling platform's does not - so the provider keeps
