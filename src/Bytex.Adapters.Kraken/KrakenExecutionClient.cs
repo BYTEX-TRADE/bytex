@@ -830,6 +830,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         Dictionary<string, string> form = new(StringComparer.Ordinal);
+        // The default also filters on opening time, excluding older orders closed during the outage.
+        if (group == "closed" && (start.HasValue || end.HasValue)) { form["closetime"] = "close"; }
         if (start is { } from) { form["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture); }
         if (end is { } to) { form["end"] = decimal.Ceiling((decimal)to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture); }
         if (group == "trades") { form["with_cursor"] = "true"; }
