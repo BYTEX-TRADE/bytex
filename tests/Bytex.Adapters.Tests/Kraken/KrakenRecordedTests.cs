@@ -455,6 +455,41 @@ public sealed class KrakenRecordedTests
     }
 
     [Fact]
+    public async Task Kraken_reads_closed_orders_beyond_the_first_fifty_when_count_is_not_a_total()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (uri, body) =>
+        {
+            if (uri.AbsolutePath.EndsWith("OpenOrders", StringComparison.Ordinal))
+            {
+                return KrakenPayloads.Envelope("""{"open":{}}""");
+            }
+
+            bool cursors = body.Contains("with_cursor=true", StringComparison.Ordinal);
+            bool next = body.Contains("cursor=page2", StringComparison.Ordinal) || body.Contains("ofs=50", StringComparison.Ordinal);
+            var closed = Enumerable.Range(next ? 51 : 1, next ? 1 : 50).ToDictionary(
+                i => FormattableString.Invariant($"O4QIK4-GWRWR-{i:D6}"),
+                i => new
+                {
+                    descr = new { pair = "XBTUSD", type = "buy", ordertype = "limit", price = "35000.0" },
+                    opentm = 1699999000 - i, closetm = 1700000000 - i, vol = "0.01", vol_exec = "0.01",
+                    status = "closed", price = "35000.0", cost = "350.00",
+                });
+            object cursor = next ? new { } : new { next = "page2" };
+            return KrakenPayloads.Envelope(cursors
+                ? JsonSerializer.Serialize(new { closed, count = 0, cursor })
+                : JsonSerializer.Serialize(new { closed, count = closed.Count }));
+        };
+
+        var rows = await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None);
+
+        Assert.Equal(51, rows.Count);
+        Assert.Contains(rows, x => x.VenueOrderId.Value == "O4QIK4-GWRWR-000051");
+        Assert.Contains("cursor=page2", f.Calls[^1].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Closed_order_offset_counts_raw_rows_before_symbol_filtering()
     {
         using Fixture f = new();

@@ -832,7 +832,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         Dictionary<string, string> form = new(StringComparer.Ordinal);
         if (start is { } from) { form["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture); }
         if (end is { } to) { form["end"] = decimal.Ceiling((decimal)to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture); }
-        if (group == "trades") { form["with_cursor"] = "true"; }
+        // Neither ClosedOrders nor TradesHistory guarantees a total count across pages.
+        form["with_cursor"] = "true";
         int offset = 0;
         HashSet<string> rows = new(StringComparer.Ordinal);
         HashSet<string> cursors = new(StringComparer.Ordinal);
@@ -862,6 +863,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             {
                 if (offset >= data.Long("count")) { yield break; }
                 if (rows.Count == previous) { throw new InvalidDataException("Stalled Kraken history offset."); }
+                form.Remove("with_cursor");
                 form["ofs"] = offset.ToString(CultureInfo.InvariantCulture);
             }
         }
