@@ -5,13 +5,13 @@ strategy document (`strategy.json`). Author: The-CyberGenius.
 
 ## The idea
 
-Most trend-following losses come from trading chop, and most pullback
+Many trend-following losses come from trading chop, and most pullback
 entries fail because the "trend" was never efficient to begin with. This
 strategy separates the two questions:
 
 1. **Is the trend efficient?** Price above a rising EMA(50) *and* ADX(14)
    at least 22. ADX measures how directly price has travelled, so this
-   gate keeps the strategy out of sideways noise.
+   gate is designed to keep the strategy out of most sideways noise.
 2. **Is this a pullback ending, not a chase?** RSI(14) must have dipped
    below 40 (latched) and then cross back up through 45. The latch resets
    once RSI exceeds 55, so a stale dip cannot arm an entry forever.
@@ -40,7 +40,7 @@ close. One position at a time, no pyramiding, no leverage, no shorting.
 
 - Risk 0.5% of balance per trade (`riskPercent` sizing against the
   2×ATR stop), with a hard ceiling of 25% of balance as position value
-  (`maxPercentOfBalance`), so a tight stop can never stake the account.
+  (`maxPercentOfBalance`), so a tight stop cannot turn into an oversized position.
 - One position at a time (`onlyWhenFlat`).
 - 24-bar cooldown after a losing position closes.
 - Parameters are conventional defaults, not curve-fit: EMA 50, ADX 22,
