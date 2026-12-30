@@ -154,20 +154,46 @@ public static class ControlTransport
         }
 
         string path = SocketPath(name);
-        if (File.Exists(path))
+
+        // Only a stale socket may be unlinked. A lease on a sidecar lock file, held while listening, says the name
+        // is taken: without it a second node deletes the first (live) node's socket path, binds in its place, and
+        // hosts silently control the wrong node while the first becomes unreachable. A regular file with content
+        // at the path is an operator's file, not ours to delete. (An empty file is indistinguishable from a stale
+        // socket by length, and is treated as one.)
+        FileStream lease;
+        try
         {
-            File.Delete(path);
+            lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            throw new InvalidOperationException(
+                $"A node is already listening on the control channel '{name}' ({path}); refusing to take over its socket.");
         }
 
-        using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(path));
-        listener.Listen(1);
-        Socket client = await listener.AcceptAsync(ct).ConfigureAwait(false);
-        try { return new NetworkStream(client, ownsSocket: true); }
-        catch
+        using (lease)
         {
-            client.Dispose();
-            throw;
+            if (File.Exists(path))
+            {
+                if (new FileInfo(path).Length > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"The control channel path '{path}' is an existing file, not a stale socket; refusing to delete it.");
+                }
+
+                File.Delete(path);
+            }
+
+            using Socket listener = new(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            listener.Bind(new UnixDomainSocketEndPoint(path));
+            listener.Listen(1);
+            Socket client = await listener.AcceptAsync(ct).ConfigureAwait(false);
+            try { return new NetworkStream(client, ownsSocket: true); }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
         }
     }
 
