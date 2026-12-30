@@ -1,0 +1,293 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only volatility-contraction release: while the Bollinger band width is still narrow (the coil), a close above the upper band only counts when money flow confirms it. The position is protected by an ATR stop, a 2R target, a breakeven trail after 1R and a time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "mfi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveUpper:a"
+    },
+    {
+      "from": "bb:upper",
+      "to": "aboveUpper:b"
+    },
+    {
+      "from": "bb:width",
+      "to": "stillCoiled:a"
+    },
+    {
+      "from": "mfi:value",
+      "to": "flowConfirms:a"
+    },
+    {
+      "from": "aboveUpper:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "stillCoiled:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "flowConfirms:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "kytzy12-quiet-coil-release",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "breakout",
+      "volatility",
+      "community"
+    ]
+  },
+  "name": "Quiet coil release",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": {
+          "$param": "bbK"
+        },
+        "period": {
+          "$param": "bbPeriod"
+        }
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "mfi",
+      "params": {
+        "period": {
+          "$param": "mfiPeriod"
+        }
+      },
+      "type": "ind.mfi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "aboveUpper",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "stillCoiled",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxWidth"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "flowConfirms",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "mfiFloor"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bollinger period (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "bbPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Bollinger band width (sigma)",
+      "max": "5",
+      "min": "0.5",
+      "name": "bbK",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Coil ceiling: max band width (fraction of middle)",
+      "max": "0.05",
+      "min": "0.001",
+      "name": "maxWidth",
+      "step": "0.001",
+      "type": "decimal",
+      "value": "0.002"
+    },
+    {
+      "label": "Money flow period (bars)",
+      "max": "100",
+      "min": "2",
+      "name": "mfiPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "14"
+    },
+    {
+      "label": "Money flow floor (0-100)",
+      "max": "100",
+      "min": "0",
+      "name": "mfiFloor",
+      "step": "1",
+      "type": "decimal",
+      "value": "55"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "10",
+      "min": "0.1",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "aboveUpper",
+        "stillCoiled",
+        "flowConfirms",
+        "setup"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
