@@ -435,6 +435,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void ProcessBar(Bar bar)
     {
+        if (bar.IsRevision)
+        {
+            return;
+        }
+
         ProcessDueCommands(bar.EventTime);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {

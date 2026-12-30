@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -205,6 +206,97 @@ public sealed class BarExecutionTests
             .Run();
 
         Assert.Equal(sim.Px(99.50m), sim.SingleFill(order!).LastPx);
+    }
+
+    [Fact]
+    public void Provisional_revision_bar_does_not_fill_a_resting_limit_order()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        sim.Quote(10_000, 100.00m, 101.00m)
+            .At(20_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m))));
+        sim.Engine.AddData([Scripted.Bar(sim.Instrument, 30_000, 100.00m, 101.00m, 80.00m, 99.00m) with { IsRevision = true }]);
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Accepted, order!.Status);
+    }
+
+    [Fact]
+    public void Provisional_finer_revision_bar_does_not_suppress_subsequent_closed_coarser_bar()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? order = null;
+        CandleSeries fiveMin = new(sim.Id, new SamplingRule(5, SamplingMethod.Minute, PriceType.Last));
+        UnixNanos close = Scripted.Ms(300_000);
+        sim.Quote(10_000, 100.00m, 101.00m)
+            .At(20_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m))));
+        sim.Engine.AddData([
+            Scripted.Bar(sim.Instrument, 30_000, 100.00m, 101.00m, 99.00m, 100.00m) with { IsRevision = true },
+            new Bar(fiveMin, sim.Px(100.00m), sim.Px(101.00m), sim.Px(90.00m), sim.Px(98.00m), sim.Qty(10m), close, close),
+        ]);
+        sim.Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+    }
+
+    [Fact]
+    public void Provisional_revision_bar_does_not_consume_or_inflate_bar_volume_share_budget()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            FillSizing = FillSizing.AvailableSize,
+            BarVolumeShare = 0.25m,
+        });
+        LimitOrder? order = null;
+        sim.Quote(10_000, 100.00m, 101.00m)
+            .At(20_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(10m), sim.Px(95.00m))));
+        sim.Engine.AddData([
+            Scripted.Bar(sim.Instrument, 30_000, 100.00m, 101.00m, 90.00m, 95.00m, volume: 40m) with { IsRevision = true },
+            Scripted.Bar(sim.Instrument, 60_000, 100.00m, 101.00m, 90.00m, 95.00m, volume: 8m),
+        ]);
+        sim.Run();
+
+        Assert.Equal(sim.Qty(2m), order!.FilledQuantity);
+    }
+
+    [Fact]
+    public void Provisional_revision_bar_does_not_advance_module_clock_or_drain_inflight_commands()
+    {
+        ClockSpy spy = new();
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            LatencyModel = LatencyModel.Uniform(TimeSpan.FromMilliseconds(10_000)),
+            Modules = [spy],
+        });
+        LimitOrder? order = null;
+        // Forming candle stamped with its future close (60_000) arriving mid-minute (25_000),
+        // matching live adapter conventions.
+        Bar forming = Scripted.Bar(sim.Instrument, 60_000, 100.00m, 101.00m, 99.00m, 100.50m) with
+        {
+            CreatedTime = Scripted.Ms(25_000),
+            IsRevision = true,
+        };
+        sim.Quote(10_000, 100.00m, 101.00m)
+            .At(20_000, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(95.00m))))
+            .Quote(26_000, 100.00m, 101.00m)
+            .At(26_000, s => s.Note("status " + order!.Status))
+            .Quote(31_000, 100.00m, 101.00m)
+            .At(31_000, s => s.Note("status " + order!.Status));
+        sim.Engine.AddData([forming]);
+        sim.Run();
+
+        Assert.Contains("26000|status Initialized", sim.Strategy.Journal);
+        Assert.Contains("31000|status Accepted", sim.Strategy.Journal);
+        Assert.DoesNotContain(Scripted.Ms(60_000).Value, spy.Seen);
+    }
+
+    private sealed class ClockSpy : ISimulationModule
+    {
+        public List<long> Seen { get; } = [];
+
+        public string Name => "clock-spy";
+
+        public void OnTime(UnixNanos now, ISimulatedVenueState venue) => Seen.Add(now.Value);
     }
 
     /// <summary>

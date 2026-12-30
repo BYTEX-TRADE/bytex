@@ -298,6 +298,11 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessBar(Bar bar, Action<UnixNanos>? marginCheck = null)
     {
+        if (bar.IsRevision)
+        {
+            return;
+        }
+
         // A signal series can overlap prices the execution path has already
         // walked. Select online so chunk boundaries cannot change this decision.
         if (bar.CandleSeries.Spec.IsTimeAggregated)
