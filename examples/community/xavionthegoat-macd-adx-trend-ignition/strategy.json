@@ -1,0 +1,340 @@
+{
+  "schemaVersion": "2.0",
+  "id": "macd-adx-trend-ignition",
+  "name": "MACD ignition in an ADX-confirmed trend",
+  "description": "Long-only BTCUSDT 1h. Buys the bar MACD crosses above its signal line, but only when ADX(14) > 25 with +DI above -DI and price above EMA100, so the cross fires inside a trend that already exists rather than in chop. Stop 3xATR, target 3.5R, breakeven after 2R, 144-bar time stop, 0.4% risk per trade, notional capped at 15% of balance. v2: v1 (ADX>25, 2xATR stop, 2.5R) lost -3.85% (PF 0.63) on BTCUSDT 1h 2025-01..2026-11 with fees a large share; v2 requires a stronger trend and gives trades more room so fees are smaller per unit of risk. See README.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "macd",
+      "adx",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "0.4",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "30",
+      "min": "10",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "3",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "macd",
+      "type": "ind.macd",
+      "params": {
+        "fast": 12,
+        "slow": 26,
+        "signal": 9
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "emaTrend",
+      "type": "ind.ema",
+      "params": {
+        "period": 100
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "macdTurn",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "trendStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "bullsLead",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "aboveTrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "15"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "3.5"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "2",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 144
+      }
+    },
+    {
+      "id": "atrScaled",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPx",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaTrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "macd:value",
+      "to": "macdTurn:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "macdTurn:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "bullsLead:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "bullsLead:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "emaTrend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "bullsLead:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "macdTurn:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "setup:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPx:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopPx:b"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "stopPx:value",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "macdTurn",
+        "trendStrong",
+        "bullsLead",
+        "aboveTrend",
+        "setup",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
