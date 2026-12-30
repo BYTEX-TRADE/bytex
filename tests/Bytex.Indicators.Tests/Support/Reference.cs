@@ -201,6 +201,31 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// Chaikin money flow as it is published: money flow multiplier times volume, summed over the window from scratch and
+    /// divided by the window's volume. Null while the window is short or holds no volume.
+    /// </summary>
+    public static decimal?[] ChaikinMoneyFlow(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            decimal flow = 0m;
+            decimal volume = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                Ohlcv bar = bars[j];
+                decimal multiplier = bar.High == bar.Low ? 0m : (2m * bar.Close - bar.High - bar.Low) / (bar.High - bar.Low);
+                flow += multiplier * bar.Volume;
+                volume += bar.Volume;
+            }
+
+            result[i] = volume == 0m ? null : flow / volume;
+        }
+
+        return result;
+    }
+
     /// <summary>True range; the first bar has no previous close, so it is simply high - low.</summary>
     public static decimal[] TrueRange(IReadOnlyList<Ohlcv> bars)
     {

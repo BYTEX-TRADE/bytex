@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add Chaikin money flow: `ChaikinMoneyFlow` in `Bytex.Indicators`, `CMF` in the built-in factory and the `ind.cmf` document node.
+
 ## [1.0.1]
 
 ### Engine and SDK

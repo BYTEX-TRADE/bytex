@@ -1,3 +1,4 @@
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
@@ -168,6 +169,109 @@ public sealed class MoneyFlowIndex : Indicator
         _negative.Clear();
         _previousTypical = 0m;
         _hasPrevious = false;
+        Value = 0m;
+    }
+}
+
+/// <summary>
+/// Chaikin money flow: the volume that traded towards the highs of its bars less the volume that traded towards the
+/// lows, as a share of all the volume in the window, from -1 to 1.
+///
+/// <para>
+/// A close on the high counts the whole of a bar's volume as buying, a close on the low counts it as selling, and a close
+/// in between counts the difference. A bar with no range says nothing about direction: it adds nothing to the money flow,
+/// and its volume still counts in the total.
+/// </para>
+///
+/// <para>
+/// A full window in which nothing traded has no share to report. <see cref="Value"/> is then zero and
+/// <see cref="Indicator.IsInitialized"/> is false until a bar with volume arrives, so that an absence of trading is not
+/// read as buying and selling in balance.
+/// </para>
+/// </summary>
+public sealed class ChaikinMoneyFlow : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 20;
+
+    /// <summary>One, at the finest scale a decimal can hold.</summary>
+    private const decimal One = 1e28m;
+
+    // Whole numbers, so a bar takes out of the sums exactly what it put in and no total is too large to hold. Volume is in
+    // units of 1e-28. Money flow carries 28 more digits, which is what makes flow / volume the value in units of 1e-28.
+    private readonly BigInteger[] _flows;
+    private readonly BigInteger[] _volumes;
+    private BigInteger _flow;
+    private BigInteger _volume;
+    private int _next;
+    private int _count;
+
+    public ChaikinMoneyFlow(int period = DefaultPeriod)
+        : base($"CMF({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _flows = new BigInteger[period];
+        _volumes = new BigInteger[period];
+    }
+
+    public int Period => _volumes.Length;
+
+    /// <summary>Value from -1 to 1. Zero until the window is full.</summary>
+    public decimal Value { get; private set; }
+
+    /// <exception cref="ArgumentException">The close is outside the bar's own low and high. The bar is not counted.</exception>
+    public override void Update(Bar bar)
+    {
+        // Also refuses a high below the low, which no close can lie between.
+        if (bar.Close < bar.Low || bar.Close > bar.High)
+        {
+            throw new ArgumentException($"Chaikin money flow needs a close between the bar's low and high: {bar}.", nameof(bar));
+        }
+
+        BigInteger high = WindowTotal.Units(bar.High.Value);
+        BigInteger low = WindowTotal.Units(bar.Low.Value);
+        BigInteger close = WindowTotal.Units(bar.Close.Value);
+        BigInteger volume = WindowTotal.Units(bar.Volume.Value);
+        BigInteger flow = high == low ? BigInteger.Zero : (2 * close - high - low) * volume * (BigInteger)One / (high - low);
+
+        // A slot not yet used holds zero, so a filling window needs no case of its own.
+        _flow += flow - _flows[_next];
+        _volume += volume - _volumes[_next];
+        _flows[_next] = flow;
+        _volumes[_next] = volume;
+        _next = (_next + 1) % Period;
+        _count = Math.Min(_count + 1, Period);
+
+        HasInputs = true;
+        IsInitialized = _count == Period && !_volume.IsZero;
+        Value = IsInitialized ? Share(_flow, _volume) : 0m;
+    }
+
+    /// <summary>Flow over volume to the nearest 1e-28. The flow is never larger than the volume, so the result always fits.</summary>
+    private static decimal Share(BigInteger flow, BigInteger volume)
+    {
+        BigInteger nearest = (2 * BigInteger.Abs(flow) + volume) / (2 * volume);
+        return flow.Sign * ((decimal)nearest / One);
+    }
+
+    public override void UpdateRaw(decimal value) =>
+        throw new NotSupportedException("Chaikin money flow reads a close against its bar's range and volume, so a single value cannot feed it.");
+
+    public override void Update(QuoteTick tick) =>
+        throw new NotSupportedException("Chaikin money flow needs volume, which a quote does not carry.");
+
+    public override void Update(TradeTick tick) =>
+        throw new NotSupportedException("Chaikin money flow is built from bars: a single trade has no range to close in.");
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_flows);
+        Array.Clear(_volumes);
+        _flow = BigInteger.Zero;
+        _volume = BigInteger.Zero;
+        _next = 0;
+        _count = 0;
         Value = 0m;
     }
 }
