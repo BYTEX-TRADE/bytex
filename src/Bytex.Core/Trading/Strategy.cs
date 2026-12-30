@@ -337,6 +337,7 @@ public abstract class Strategy : RuntimeModule
         }
 
         HashSet<ClientOrderId> seen = new();
+        HashSet<ClientOrderId> duplicated = new();
         foreach (Order order in list.Orders)
         {
             // Legs of one list are not in the cache yet, so the cache check below cannot see two legs sharing an
@@ -344,15 +345,48 @@ public abstract class Strategy : RuntimeModule
             // instrument - and the second leg's events and reservation would land on the first.
             if (!seen.Add(order.ClientOrderId))
             {
-                Log.LogWarning("SubmitOrderList ignored: client order id {ClientOrderId} is used by two legs of the list", order.ClientOrderId);
-                return;
+                duplicated.Add(order.ClientOrderId);
+            }
+            else if (Cache.Order(order.ClientOrderId) is { } existing && !ReferenceEquals(existing, order))
+            {
+                duplicated.Add(order.ClientOrderId);
+            }
+        }
+
+        if (duplicated.Count > 0)
+        {
+            // The whole list is refused, but silently dropping the clean legs leaves the strategy believing
+            // they may still go out. Deny every leg whose id is uniquely its own; a leg sharing an id gets
+            // no event, because that event would land on the order that already owns the id.
+            Log.LogWarning(
+                "SubmitOrderList refused: client order id(s) {ClientOrderIds} already in use",
+                string.Join(", ", duplicated.Select(id => id.Value)));
+            List<OrderDenied> denials = new();
+            foreach (Order order in list.Orders)
+            {
+                if (duplicated.Contains(order.ClientOrderId) || Cache.OrderExists(order.ClientOrderId))
+                {
+                    continue;
+                }
+
+                ((Cache)Cache).AddOrder(order, positionId);
+                HandleOrderEvent(order.InitEvent);
+                OrderDenied denied = new(
+                    ModuleHostId, StrategyId, order.MarketKey, order.ClientOrderId,
+                    "Order list refused: another leg's client order id is already in use",
+                    Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp);
+                order.Apply(denied);
+                denials.Add(denied);
             }
 
-            if (Cache.Order(order.ClientOrderId) is { } existing && !ReferenceEquals(existing, order))
+            // Deliver after every clean leg is closed, so contingency handling cannot try to cancel a
+            // sibling that was never sent.
+            foreach (OrderDenied denied in denials)
             {
-                Log.LogWarning("SubmitOrderList ignored: client order id {ClientOrderId} already belongs to another order", order.ClientOrderId);
-                return;
+                HandleOrderEvent(denied);
             }
+
+            return;
         }
 
         foreach (Order order in list.Orders)

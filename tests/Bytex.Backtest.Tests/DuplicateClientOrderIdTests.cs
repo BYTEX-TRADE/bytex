@@ -102,4 +102,32 @@ public sealed class DuplicateClientOrderIdTests
         Assert.Equal(0, engine.Exchanges[TestInstruments.Sim].OpenOrderCount);
         Assert.Equal(100m, engine.Exchanges[TestInstruments.Sim].Balances[Currencies.USDT]);
     }
+
+    [Fact]
+    public void A_refused_list_denies_its_clean_legs_instead_of_dropping_them_silently()
+    {
+        // One leg reuses a resting order's id, so the whole list is refused. The clean leg must hear
+        // about it (Denied), the duplicate leg gets no event that could land on the original, and the
+        // original keeps resting with its reservation.
+        using SimHarness sim = SimHarness.Spot(Cash(100m));
+        LimitOrder? original = null;
+        LimitOrder? duplicate = null;
+        LimitOrder? clean = null;
+        sim.Quote(1000, 9.90m, 10.10m, size: 10m)
+            .At(1500, s => original = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(5m), sim.Px(10.00m), clientOrderId: new ClientOrderId("dup-2"))))
+            .At(2000, s =>
+            {
+                duplicate = s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(10.00m), clientOrderId: new ClientOrderId("dup-2"));
+                clean = s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(10.00m), clientOrderId: new ClientOrderId("clean-1"));
+                s.SubmitList(new OrderList(s.Orders.GenerateOrderListId(), [duplicate, clean]));
+            })
+            .Quote(3000, 9.90m, 10.10m, size: 10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Denied, clean!.Status);
+        Assert.Equal(OrderStatus.Initialized, duplicate!.Status);
+        Assert.NotEqual(OrderStatus.Canceled, original!.Status);
+        Assert.NotEqual(OrderStatus.Rejected, original.Status);
+        Assert.Equal(100m, sim.Balance(Currencies.USDT));
+    }
 }
