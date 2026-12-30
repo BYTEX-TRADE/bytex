@@ -541,10 +541,10 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
                 _cache.AddBar(bar);
-                foreach (BarAggregator aggregator in _activeAggregators)
+                foreach (BarAggregator aggregator in AggregatorsFor(bar.CandleSeries.MarketKey))
                 {
                     if (bar.CandleSeries.IsProvider && !bar.IsRevision && bar.CandleSeries.Spec.IsTimeAggregated
-                        && aggregator.CandleSeries.MarketKey == bar.CandleSeries.MarketKey && aggregator.CandleSeries.Spec.IsTimeAggregated
+                        && aggregator.CandleSeries.Spec.IsTimeAggregated
                         && aggregator.CandleSeries.Spec.IntervalNanos > bar.CandleSeries.Spec.IntervalNanos
                         && aggregator.CandleSeries.Spec.IntervalNanos % bar.CandleSeries.Spec.IntervalNanos == 0
                         && aggregator.CandleSeries.Spec.PriceType == bar.CandleSeries.Spec.PriceType)
@@ -589,9 +589,9 @@ public sealed class MarketDataService : Component, IDataClientSink
                 }
 
                 _cache.AddMarkPrice(mark);
-                foreach (BarAggregator aggregator in _activeAggregators)
+                foreach (BarAggregator aggregator in AggregatorsFor(mark.MarketKey))
                 {
-                    if (aggregator.CandleSeries.MarketKey == mark.MarketKey && aggregator.CandleSeries.Spec.PriceType == PriceType.Mark)
+                    if (aggregator.CandleSeries.Spec.PriceType == PriceType.Mark)
                     {
                         aggregator.HandleMark(mark);
                     }
@@ -664,22 +664,25 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
     }
 
-    private IEnumerable<BarAggregator> AggregatorsFor(MarketKey marketKey, bool quotes)
+    private IEnumerable<BarAggregator> AggregatorsFor(MarketKey marketKey, bool? quotes = null)
     {
-        foreach (BarAggregator aggregator in _activeAggregators)
+        BarAggregator[] snapshot = _activeAggregators;
+        foreach (BarAggregator aggregator in snapshot)
         {
             if (aggregator.CandleSeries.MarketKey != marketKey)
             {
                 continue;
             }
 
-            if (aggregator.CandleSeries.Spec.PriceType == PriceType.Mark)
+            // An earlier close can unsubscribe or replace a series during this dispatch.
+            // Calling a stopped time aggregator would start its timer again.
+            if (snapshot != _activeAggregators && _aggregators.GetValueOrDefault(aggregator.CandleSeries) != aggregator)
             {
                 continue;
             }
 
-            bool wantsQuotes = aggregator.CandleSeries.Spec.PriceType != PriceType.Last;
-            if (wantsQuotes == quotes)
+            PriceType type = aggregator.CandleSeries.Spec.PriceType;
+            if (quotes is null || (type != PriceType.Mark && (type != PriceType.Last) == quotes))
             {
                 yield return aggregator;
             }
