@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "2.0",
+  "id": "dip-ladder",
+  "name": "RSI dip ladder",
+  "description": "Buys the first oversold bar with a small position and then adds through a ladder of safety orders, each further below the entry than the last and each larger, so the average entry sits where the dip ends rather than where it started. The whole ladder is cancelled when the position closes, the total is capped, and the exit is the RSI coming back through its midpoint - the trade is a pullback in a market that keeps moving, not a position to hold through a trend.",
+  "metadata": { "tags": ["mean-reversion", "scaling", "risk"], "createdWith": "bytex/0.11.0", "difficulty": "moderate", "runMode": "constant", "marketRegime": "ranging" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "rsiPeriod", "type": "int", "label": "RSI period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "dipLevel", "type": "decimal", "label": "Oversold level", "value": "30", "min": "5", "max": "45", "step": "1" },
+    { "name": "exitLevel", "type": "decimal", "label": "Exit level", "value": "55", "min": "45", "max": "95", "step": "1" },
+    { "name": "safetyOrders", "type": "int", "label": "Safety orders", "value": "2", "min": "0", "max": "6", "step": "1" },
+    { "name": "firstStepATR", "type": "decimal", "label": "First step (ATR)", "value": "1", "min": "0.2", "max": "5", "step": "0.1" },
+    { "name": "stepScale", "type": "decimal", "label": "Step multiplier", "value": "1.5", "min": "1", "max": "3", "step": "0.1" },
+    { "name": "volumeScale", "type": "decimal", "label": "Size multiplier", "value": "1.5", "min": "1", "max": "3", "step": "0.1" },
+    { "name": "firstSize", "type": "decimal", "label": "First order size (BTC)", "value": "0.1", "min": "0.001", "max": "2", "step": "0.01" },
+    { "name": "maxTotalSize", "type": "decimal", "label": "Most the ladder may hold (BTC)", "value": "0.5", "min": "0.01", "max": "5", "step": "0.05" },
+    { "name": "stopATR", "type": "decimal", "label": "Worst-case stop (ATR)", "value": "4", "min": "1", "max": "10", "step": "0.5" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "240", "min": "0", "max": "2000", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "rsi", "type": "ind.rsi", "params": { "period": { "$param": "rsiPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "dip", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "dipLevel" } } },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": { "$param": "firstSize" } }, "onlyWhenFlat": true } },
+    { "id": "ladder", "type": "act.dca", "params": {
+        "count": { "$param": "safetyOrders" },
+        "firstStep": { "unit": "atr", "value": { "$param": "firstStepATR" } },
+        "stepScale": { "$param": "stepScale" },
+        "volumeScale": { "$param": "volumeScale" },
+        "firstSize": { "$param": "firstSize" },
+        "maxTotalSize": { "$param": "maxTotalSize" },
+        "tif": "gtc" } },
+    { "id": "recovered", "type": "cond.compare", "params": { "op": "gt", "value": { "$param": "exitLevel" } } },
+    { "id": "exit", "type": "act.close" },
+    { "id": "protect", "type": "risk.exit", "params": {
+        "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopATR" } } },
+        "target": { "unit": "percent", "value": "100" },
+        "trail": { "enabled": false },
+        "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "rsi:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "rsi:value", "to": "dip:a" },
+    { "from": "dip:out", "to": "buy:trigger" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "dip:out", "to": "ladder:trigger" },
+    { "from": "buy:position", "to": "ladder:position" },
+    { "from": "atr:value", "to": "ladder:atr" },
+    { "from": "rsi:value", "to": "recovered:a" },
+    { "from": "recovered:out", "to": "exit:trigger" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Waiting for a dip", "nodes": ["dip"], "initial": true },
+    { "id": "manage", "name": "Holding the ladder", "nodes": ["recovered"] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true }
+}
