@@ -2,7 +2,7 @@
   "schemaVersion": "2.0",
   "id": "depeg-strategy",
   "name": "Depeg strategy",
-  "description": "Loss-reduction guard for a held dollar stablecoin: tick and 1m exit tiers, 15m/1h backup triggers, 1d/7d/1M peg-regime context, 24h re-entry cooldown and slow multi-timeframe re-entry. It can reduce depeg loss in some events and cost money in others; it does not guarantee exit at par or protect capital in all cases.",
+  "description": "USD1/USDT held-balance guard. Reduce to one tier or exit, check net sales against the starting holding, and buy back after cooldown and recovery.",
   "instruments": [
     {
       "ref": "primary",
@@ -341,6 +341,207 @@
     {
       "id": "reenterGated",
       "type": "cond.all"
+    },
+    {
+      "id": "book",
+      "type": "data.position"
+    },
+    {
+      "id": "firstSignal",
+      "type": "cond.any"
+    },
+    {
+      "id": "reduceRequested",
+      "type": "flow.latch"
+    },
+    {
+      "id": "exitRequested",
+      "type": "flow.latch"
+    },
+    {
+      "id": "firstSettled",
+      "type": "cond.not"
+    },
+    {
+      "id": "secondSale",
+      "type": "cond.all"
+    },
+    {
+      "id": "negativeSold",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "-1"
+      }
+    },
+    {
+      "id": "toHalf",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "tierQuantity"
+        }
+      }
+    },
+    {
+      "id": "toFlat",
+      "type": "ind.math",
+      "params": {
+        "op": "add",
+        "value": {
+          "$param": "tierQuantity"
+        }
+      }
+    },
+    {
+      "id": "retryClock",
+      "type": "flow.timer",
+      "params": {
+        "everyBars": 2
+      }
+    },
+    {
+      "id": "initialBusy",
+      "type": "cond.any"
+    },
+    {
+      "id": "bothBusy",
+      "type": "cond.any"
+    },
+    {
+      "id": "initialIdle",
+      "type": "cond.not"
+    },
+    {
+      "id": "partialOnly",
+      "type": "cond.not"
+    },
+    {
+      "id": "retryWindow",
+      "type": "cond.all"
+    },
+    {
+      "id": "needsHalf",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "retryHalf",
+      "type": "cond.all"
+    },
+    {
+      "id": "finishHalf",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "tierQuantity"
+          }
+        },
+        "onlyWhenFlat": false
+      }
+    },
+    {
+      "id": "needsFull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "noPendingHalf",
+      "type": "cond.not"
+    },
+    {
+      "id": "noInitialSale",
+      "type": "cond.not"
+    },
+    {
+      "id": "fullIdle",
+      "type": "cond.all"
+    },
+    {
+      "id": "retryFull",
+      "type": "cond.all"
+    },
+    {
+      "id": "finishFull",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "tierQuantity"
+          }
+        },
+        "onlyWhenFlat": false
+      }
+    },
+    {
+      "id": "sold",
+      "type": "cond.any"
+    },
+    {
+      "id": "busy",
+      "type": "cond.any"
+    },
+    {
+      "id": "idle",
+      "type": "cond.not"
+    },
+    {
+      "id": "halfDone",
+      "type": "cond.not"
+    },
+    {
+      "id": "fullDone",
+      "type": "cond.not"
+    },
+    {
+      "id": "partialReady",
+      "type": "cond.all"
+    },
+    {
+      "id": "targetReached",
+      "type": "cond.any"
+    },
+    {
+      "id": "canRecover",
+      "type": "cond.all"
+    },
+    {
+      "id": "priceRecovered",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.999"
+      }
+    },
+    {
+      "id": "buySignal",
+      "type": "cond.all"
+    },
+    {
+      "id": "buyIdle",
+      "type": "cond.not"
+    },
+    {
+      "id": "buyDone",
+      "type": "cond.all"
+    },
+    {
+      "id": "resume",
+      "type": "cond.any"
     }
   ],
   "edges": [
@@ -419,10 +620,6 @@
     {
       "from": "regimeBroken:out",
       "to": "tier2:d"
-    },
-    {
-      "from": "tier1:out",
-      "to": "sellHalf:trigger"
     },
     {
       "from": "bars_m1:close",
@@ -505,14 +702,6 @@
       "to": "tier2any:b"
     },
     {
-      "from": "tier2any:out",
-      "to": "sellRest:trigger"
-    },
-    {
-      "from": "sellRest:filled",
-      "to": "exitCooldown:since"
-    },
-    {
       "from": "reenter:out",
       "to": "reenterGated:a"
     },
@@ -521,55 +710,321 @@
       "to": "reenterGated:b"
     },
     {
+      "from": "tier1:out",
+      "to": "firstSignal:a"
+    },
+    {
+      "from": "tier2any:out",
+      "to": "firstSignal:b"
+    },
+    {
+      "from": "firstSignal:out",
+      "to": "reduceRequested:set"
+    },
+    {
+      "from": "tier2any:out",
+      "to": "exitRequested:set"
+    },
+    {
+      "from": "reduceRequested:out",
+      "to": "sellHalf:trigger"
+    },
+    {
+      "from": "sellHalf:working",
+      "to": "firstSettled:in"
+    },
+    {
+      "from": "exitRequested:out",
+      "to": "secondSale:a"
+    },
+    {
+      "from": "firstSettled:out",
+      "to": "secondSale:b"
+    },
+    {
+      "from": "noPendingHalf:out",
+      "to": "secondSale:c"
+    },
+    {
+      "from": "secondSale:out",
+      "to": "sellRest:trigger"
+    },
+    {
+      "from": "book:quantity",
+      "to": "negativeSold:a"
+    },
+    {
+      "from": "negativeSold:value",
+      "to": "toHalf:a"
+    },
+    {
+      "from": "toHalf:value",
+      "to": "toFlat:a"
+    },
+    {
+      "from": "sellHalf:working",
+      "to": "initialBusy:a"
+    },
+    {
+      "from": "sellHalf:submitted",
+      "to": "initialBusy:b"
+    },
+    {
+      "from": "initialBusy:out",
+      "to": "bothBusy:a"
+    },
+    {
+      "from": "sellRest:working",
+      "to": "bothBusy:b"
+    },
+    {
+      "from": "sellRest:submitted",
+      "to": "bothBusy:c"
+    },
+    {
+      "from": "initialBusy:out",
+      "to": "initialIdle:in"
+    },
+    {
+      "from": "exitRequested:out",
+      "to": "partialOnly:in"
+    },
+    {
+      "from": "retryClock:tick",
+      "to": "retryWindow:a"
+    },
+    {
+      "from": "initialIdle:out",
+      "to": "retryWindow:b"
+    },
+    {
+      "from": "book:isShort",
+      "to": "retryWindow:c"
+    },
+    {
+      "from": "reduceRequested:out",
+      "to": "retryWindow:d"
+    },
+    {
+      "from": "toHalf:value",
+      "to": "needsHalf:a"
+    },
+    {
+      "from": "retryWindow:out",
+      "to": "retryHalf:a"
+    },
+    {
+      "from": "partialOnly:out",
+      "to": "retryHalf:b"
+    },
+    {
+      "from": "needsHalf:out",
+      "to": "retryHalf:c"
+    },
+    {
+      "from": "retryHalf:out",
+      "to": "finishHalf:trigger"
+    },
+    {
+      "from": "toHalf:value",
+      "to": "finishHalf:quantity"
+    },
+    {
+      "from": "toFlat:value",
+      "to": "needsFull:a"
+    },
+    {
+      "from": "finishHalf:working",
+      "to": "noPendingHalf:in"
+    },
+    {
+      "from": "bothBusy:out",
+      "to": "noInitialSale:in"
+    },
+    {
+      "from": "noInitialSale:out",
+      "to": "fullIdle:a"
+    },
+    {
+      "from": "noPendingHalf:out",
+      "to": "fullIdle:b"
+    },
+    {
+      "from": "retryWindow:out",
+      "to": "retryFull:a"
+    },
+    {
+      "from": "exitRequested:out",
+      "to": "retryFull:b"
+    },
+    {
+      "from": "needsFull:out",
+      "to": "retryFull:c"
+    },
+    {
+      "from": "fullIdle:out",
+      "to": "retryFull:d"
+    },
+    {
+      "from": "retryFull:out",
+      "to": "finishFull:trigger"
+    },
+    {
+      "from": "toFlat:value",
+      "to": "finishFull:quantity"
+    },
+    {
+      "from": "sellHalf:filled",
+      "to": "sold:a"
+    },
+    {
+      "from": "sellRest:filled",
+      "to": "sold:b"
+    },
+    {
+      "from": "finishHalf:filled",
+      "to": "sold:c"
+    },
+    {
+      "from": "finishFull:filled",
+      "to": "sold:d"
+    },
+    {
+      "from": "sold:out",
+      "to": "exitCooldown:since"
+    },
+    {
+      "from": "bothBusy:out",
+      "to": "busy:a"
+    },
+    {
+      "from": "finishHalf:working",
+      "to": "busy:b"
+    },
+    {
+      "from": "finishFull:working",
+      "to": "busy:c"
+    },
+    {
+      "from": "sold:out",
+      "to": "busy:d"
+    },
+    {
+      "from": "busy:out",
+      "to": "idle:in"
+    },
+    {
+      "from": "needsHalf:out",
+      "to": "halfDone:in"
+    },
+    {
+      "from": "needsFull:out",
+      "to": "fullDone:in"
+    },
+    {
+      "from": "partialOnly:out",
+      "to": "partialReady:a"
+    },
+    {
+      "from": "halfDone:out",
+      "to": "partialReady:b"
+    },
+    {
+      "from": "partialReady:out",
+      "to": "targetReached:a"
+    },
+    {
+      "from": "fullDone:out",
+      "to": "targetReached:b"
+    },
+    {
+      "from": "targetReached:out",
+      "to": "canRecover:a"
+    },
+    {
+      "from": "idle:out",
+      "to": "canRecover:b"
+    },
+    {
+      "from": "reduceRequested:out",
+      "to": "canRecover:c"
+    },
+    {
+      "from": "book:isShort",
+      "to": "canRecover:d"
+    },
+    {
+      "from": "priceNow:value",
+      "to": "priceRecovered:a"
+    },
+    {
+      "from": "canRecover:out",
+      "to": "buySignal:a"
+    },
+    {
       "from": "reenterGated:out",
+      "to": "buySignal:b"
+    },
+    {
+      "from": "priceRecovered:out",
+      "to": "buySignal:c"
+    },
+    {
+      "from": "buySignal:out",
       "to": "buyBack:trigger"
+    },
+    {
+      "from": "buyBack:working",
+      "to": "buyIdle:in"
+    },
+    {
+      "from": "buyBack:filled",
+      "to": "buyDone:a"
+    },
+    {
+      "from": "buyIdle:out",
+      "to": "buyDone:b"
+    },
+    {
+      "from": "buyDone:out",
+      "to": "resume:a"
+    },
+    {
+      "from": "buyBack:rejected",
+      "to": "resume:b"
     }
   ],
   "phases": [
     {
-      "id": "holding",
-      "name": "Holding stablecoin",
+      "id": "guard",
+      "name": "Monitor and complete requested sales",
+      "initial": true,
       "nodes": [
+        "reduceRequested",
+        "exitRequested",
         "sellHalf",
-        "sellRest"
-      ],
-      "initial": true
-    },
-    {
-      "id": "reduced",
-      "name": "Half exited",
-      "nodes": [
-        "sellRest"
+        "sellRest",
+        "finishHalf",
+        "finishFull",
+        "buySignal"
       ]
     },
     {
-      "id": "exited",
-      "name": "Exited, waiting for peg recovery",
-      "nodes": [
-        "buyBack"
-      ]
+      "id": "buying",
+      "name": "Wait for buyback fills",
+      "nodes": []
     }
   ],
   "transitions": [
     {
-      "from": "holding",
-      "to": "reduced",
-      "on": "sellHalf:filled"
+      "from": "guard",
+      "to": "buying",
+      "on": "buyBack:submitted"
     },
     {
-      "from": "holding",
-      "to": "exited",
-      "on": "sellRest:filled"
-    },
-    {
-      "from": "reduced",
-      "to": "exited",
-      "on": "sellRest:filled"
-    },
-    {
-      "from": "exited",
-      "to": "holding",
-      "on": "buyBack:filled"
+      "from": "buying",
+      "to": "guard",
+      "on": "resume:out"
     }
   ],
   "repeat": {

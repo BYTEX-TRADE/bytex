@@ -13,6 +13,7 @@ for tf in 1m 15m 1h 1d 1w 1mo; do
     curl -sf -o "depeg-data/$file" "$url"
     curl -sf -o "depeg-data/$file.CHECKSUM" "$url.CHECKSUM"
     (cd depeg-data && sha256sum -c "$file.CHECKSUM")
+    grep -F "  $file" "$ENTRY/evidence/engine-checksums.txt" | (cd depeg-data && sha256sum -c -)
     unzip -p "depeg-data/$file" >> "depeg-csv/USD1USDT-$tf.csv"
   done
 done
