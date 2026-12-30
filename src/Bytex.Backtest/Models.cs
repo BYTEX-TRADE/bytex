@@ -18,6 +18,7 @@ public sealed class FillModel
 
     private readonly int _seed;
     private Random _random;
+    private int _assigned;
 
     /// <param name="probFillOnLimit">Probability that a resting limit order fills when the market touches (but does not trade through) its price.</param>
     /// <param name="probFillOnStop">Probability that a triggered stop fills at the trigger price rather than one tick worse.</param>
@@ -40,6 +41,12 @@ public sealed class FillModel
     /// first one, or the determinism the engine promises does not hold once fills are probabilistic.
     /// </summary>
     public void Reset() => _random = new Random(_seed);
+
+    // Callers can follow the supplied model's rolls. Only the first venue may
+    // advance that instance, even if two engines are constructed concurrently.
+    internal FillModel ForVenue() => Interlocked.Exchange(ref _assigned, 1) == 0
+        ? this
+        : new FillModel(ProbFillOnLimit, ProbFillOnStop, ProbSlippage, _seed) { _assigned = 1 };
 
     public decimal ProbFillOnLimit { get; }
 

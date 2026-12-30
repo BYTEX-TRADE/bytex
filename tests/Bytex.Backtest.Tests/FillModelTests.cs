@@ -188,6 +188,32 @@ public sealed class FillModelTests
     }
 
     [Fact]
+    public void Reusing_a_seeded_fill_configuration_keeps_venue_slippage_independent()
+    {
+        SimOptions options = new() { FillModel = new FillModel(probSlippage: 0.5m, seed: 11) };
+        using SimHarness first = SimHarness.Spot(options);
+        using SimHarness second = SimHarness.Spot(options);
+        static decimal[] Execute(SimHarness sim)
+        {
+            sim.Quote(1000, 100m, 100.10m);
+            for (int i = 0; i < 24; i++)
+            {
+                sim.At(1100 + i, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.01m))));
+            }
+
+            sim.Quote(2000, 100m, 100.10m).Run();
+            return sim.Events.OfType<OrderFilled>().Select(f => f.LastPx.Value).ToArray();
+        }
+
+        FillModel reference = new(probSlippage: 0.5m, seed: 11);
+        decimal[] expected = [.. Enumerable.Range(0, 24).Select(_ => reference.IsSlipped() ? 100.11m : 100.10m)];
+        Assert.Contains(100.10m, expected);
+        Assert.Contains(100.11m, expected);
+        Assert.Equal(expected, Execute(first));
+        Assert.Equal(expected, Execute(second));
+    }
+
+    [Fact]
     public void Two_venues_built_with_the_same_seed_slip_exactly_the_same_orders()
     {
         static List<decimal> FillPrices()

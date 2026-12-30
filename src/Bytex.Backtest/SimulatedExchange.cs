@@ -213,9 +213,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
         }
 
-        _config = config;
         _services = services;
-        _fillModel = config.FillModel ?? new FillModel();
+        // Configurations can be shared across runs. Each venue owns its random stream.
+        _fillModel = config.FillModel?.ForVenue() ?? new FillModel();
+        _config = config.FillModel is null || config.FillModel == _fillModel ? config : config with { FillModel = _fillModel };
         _feeModel = config.FeeModel ?? new MakerTakerFeeModel();
         _latency = config.LatencyModel ?? LatencyModel.Zero;
         _log = services.Logging.CreateLogger<SimulatedExchange>();
