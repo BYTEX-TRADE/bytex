@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host already owns the engine assemblies: do not copy them, nor let `build -o` redirect their output here. -->
+    <ProjectReference Include="..\..\..\..\..\src\Bytex.Core\Bytex.Core.csproj" Private="false" GlobalPropertiesToRemove="OutDir;OutputPath;_CommandLineDefinedOutputPath" />
+    <ProjectReference Include="..\..\..\..\..\src\Bytex.Backtest\Bytex.Backtest.csproj" Private="false" GlobalPropertiesToRemove="OutDir;OutputPath;_CommandLineDefinedOutputPath" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SegregatedCarry.Tests" />
+  </ItemGroup>
+
+</Project>

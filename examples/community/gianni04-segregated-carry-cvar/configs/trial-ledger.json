@@ -1,0 +1,1398 @@
+{
+ "about": "Every In-Sample evaluation counted for the Deflated Sharpe Ratio: n = 36. Rows 1-34 are the distinct parameter sets (24 grid points, 5 neighbours, 5 ablations), all rerun on the final strategy source (source=final); the numbers they had before are kept under superseded (their source: final or pre-fix, both earlier builds). Row 35 is a withdrawn code variant (broader transfer guard, SPEC item 16) evaluated on the naive run: numbers from that build, not rerunnable. Row 36 is the Peak/Grossman-Zhou code revision (SPEC items 17-18) evaluated at the locked parameters; its numbers equal the row of those parameters. The peak rule covers zero-volume and missing bars only. sharpe is daily, annualised with sqrt(365). Repeated runs of one set are listed once.",
+ "n": 36,
+ "trials": [
+  {
+   "runId": "baseline-is-e2ce2988",
+   "stage": "center",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "13286.72822401",
+   "sharpe": "7.507",
+   "max_dd": "0.014751",
+   "liquidations": 0,
+   "trades": 158,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "13322.29124227",
+    "sharpe": "7.588",
+    "max_dd": "0.014751",
+    "liquidations": 0,
+    "trades": 152,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-2dd3bc4a",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.55",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.0",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "15803.69857695",
+   "sharpe": "7.588",
+   "max_dd": "0.017746",
+   "liquidations": 0,
+   "trades": 88,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "15803.71184912",
+    "sharpe": "7.588",
+    "max_dd": "0.017746",
+    "liquidations": 0,
+    "trades": 88,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-c9286357",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.55",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "14075.32975467",
+   "sharpe": "7.829",
+   "max_dd": "0.013982",
+   "liquidations": 0,
+   "trades": 120,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "14075.32975467",
+    "sharpe": "7.829",
+    "max_dd": "0.013982",
+    "liquidations": 0,
+    "trades": 120,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-8ccdcecf",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.55",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "2.0",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "11763.64565772",
+   "sharpe": "7.661",
+   "max_dd": "0.014112",
+   "liquidations": 0,
+   "trades": 148,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "11741.26249228",
+    "sharpe": "7.662",
+    "max_dd": "0.014112",
+    "liquidations": 0,
+    "trades": 148,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-c9ef160f",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.0",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "16121.03984381",
+   "sharpe": "7.914",
+   "max_dd": "0.014853",
+   "liquidations": 0,
+   "trades": 106,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "16121.03227238",
+    "sharpe": "7.914",
+    "max_dd": "0.014853",
+    "liquidations": 0,
+    "trades": 106,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-1cd39d3d",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "2.0",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "10792.75935251",
+   "sharpe": "7.277",
+   "max_dd": "0.013430",
+   "liquidations": 0,
+   "trades": 186,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "10792.75935251",
+    "sharpe": "7.277",
+    "max_dd": "0.013430",
+    "liquidations": 0,
+    "trades": 186,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-ee527789",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.65",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.0",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "15409.74552441",
+   "sharpe": "7.663",
+   "max_dd": "0.016463",
+   "liquidations": 0,
+   "trades": 166,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "15416.24855411",
+    "sharpe": "7.668",
+    "max_dd": "0.016462",
+    "liquidations": 0,
+    "trades": 166,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-23316f64",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.65",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "12179.04411657",
+   "sharpe": "7.219",
+   "max_dd": "0.013902",
+   "liquidations": 0,
+   "trades": 238,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12179.04411657",
+    "sharpe": "7.219",
+    "max_dd": "0.013902",
+    "liquidations": 0,
+    "trades": 238,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-26d7cfa7",
+   "stage": "alpha-kappa",
+   "params": {
+    "alpha": "0.65",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "2.0",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "9544.92710064",
+   "sharpe": "6.970",
+   "max_dd": "0.009263",
+   "liquidations": 0,
+   "trades": 204,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "9544.92304922",
+    "sharpe": "6.970",
+    "max_dd": "0.009263",
+    "liquidations": 0,
+    "trades": 204,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-71ab8788",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 15,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 3,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "12347.48167324",
+   "sharpe": "7.166",
+   "max_dd": "0.011256",
+   "liquidations": 0,
+   "trades": 168,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12347.44107530",
+    "sharpe": "7.166",
+    "max_dd": "0.011256",
+    "liquidations": 0,
+    "trades": 168,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-88ea574a",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 3,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "12094.93052561",
+   "sharpe": "6.395",
+   "max_dd": "0.013564",
+   "liquidations": 0,
+   "trades": 226,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12094.87918856",
+    "sharpe": "6.395",
+    "max_dd": "0.013564",
+    "liquidations": 0,
+    "trades": 226,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-f0eb269e",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 60,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 3,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "10909.72828517",
+   "sharpe": "5.357",
+   "max_dd": "0.016239",
+   "liquidations": 0,
+   "trades": 234,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "10909.69480965",
+    "sharpe": "5.357",
+    "max_dd": "0.016239",
+    "liquidations": 0,
+    "trades": 234,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-3a8dce89",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 15,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "12303.33597896",
+   "sharpe": "7.468",
+   "max_dd": "0.015286",
+   "liquidations": 0,
+   "trades": 138,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12328.33140789",
+    "sharpe": "7.538",
+    "max_dd": "0.015286",
+    "liquidations": 0,
+    "trades": 132,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-a8f471fd",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 60,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "13622.61706138",
+   "sharpe": "7.562",
+   "max_dd": "0.010470",
+   "liquidations": 0,
+   "trades": 186,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "13682.12427071",
+    "sharpe": "7.660",
+    "max_dd": "0.010480",
+    "liquidations": 0,
+    "trades": 180,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-f63164a9",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 15,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "13144.39703352",
+   "sharpe": "8.663",
+   "max_dd": "0.013979",
+   "liquidations": 0,
+   "trades": 90,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "13144.44084722",
+    "sharpe": "8.663",
+    "max_dd": "0.013978",
+    "liquidations": 0,
+    "trades": 90,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-719d1b66",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "14375.92219811",
+   "sharpe": "8.899",
+   "max_dd": "0.014471",
+   "liquidations": 0,
+   "trades": 120,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "14375.92219811",
+    "sharpe": "8.899",
+    "max_dd": "0.014471",
+    "liquidations": 0,
+    "trades": 120,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "baseline-is-e9eafb6b",
+   "stage": "lookback-horizon",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 60,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "14409.61135249",
+   "sharpe": "9.096",
+   "max_dd": "0.010307",
+   "liquidations": 0,
+   "trades": 136,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "14409.62220533",
+    "sharpe": "9.096",
+    "max_dd": "0.010307",
+    "liquidations": 0,
+    "trades": 136,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-2d08f1f2",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": false,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "13483.18520820",
+   "sharpe": "7.653",
+   "max_dd": "0.015514",
+   "liquidations": 0,
+   "trades": 174,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "13482.92390217",
+    "sharpe": "7.653",
+    "max_dd": "0.015513",
+    "liquidations": 0,
+    "trades": 174,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-5e78f8d5",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "equal"
+   },
+   "net_pnl": "12538.52926377",
+   "sharpe": "7.570",
+   "max_dd": "0.014751",
+   "liquidations": 0,
+   "trades": 156,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12528.90783842",
+    "sharpe": "7.579",
+    "max_dd": "0.014752",
+    "liquidations": 0,
+    "trades": 156,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-18c4063d",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": false,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "equal"
+   },
+   "net_pnl": "12725.22450301",
+   "sharpe": "7.625",
+   "max_dd": "0.015514",
+   "liquidations": 0,
+   "trades": 164,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12725.03724157",
+    "sharpe": "7.625",
+    "max_dd": "0.015513",
+    "liquidations": 0,
+    "trades": 164,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-0bbf19de",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH",
+     "SOL"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "11815.79897201",
+   "sharpe": "6.866",
+   "max_dd": "0.014333",
+   "liquidations": 0,
+   "trades": 166,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "11811.62236008",
+    "sharpe": "6.811",
+    "max_dd": "0.014334",
+    "liquidations": 0,
+    "trades": 170,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-e5b2608f",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH",
+     "SOL"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": false,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "11800.15607786",
+   "sharpe": "6.804",
+   "max_dd": "0.015515",
+   "liquidations": 0,
+   "trades": 188,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "11808.82144720",
+    "sharpe": "6.809",
+    "max_dd": "0.015514",
+    "liquidations": 0,
+    "trades": 188,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-f03bf6cc",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH",
+     "SOL"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "equal"
+   },
+   "net_pnl": "7374.96936417",
+   "sharpe": "4.880",
+   "max_dd": "0.015321",
+   "liquidations": 0,
+   "trades": 318,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "7374.96936417",
+    "sharpe": "4.880",
+    "max_dd": "0.015321",
+    "liquidations": 0,
+    "trades": 318,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-06a9d96d",
+   "stage": "universe-weights-gz",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH",
+     "SOL"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": false,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 7,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "equal"
+   },
+   "net_pnl": "6568.00489259",
+   "sharpe": "4.082",
+   "max_dd": "0.015218",
+   "liquidations": 0,
+   "trades": 322,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "6568.00489259",
+    "sharpe": "4.082",
+    "max_dd": "0.015218",
+    "liquidations": 0,
+    "trades": 322,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "baseline-is-d37aa42c",
+   "stage": "neighbours",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 21,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "14352.78711865",
+   "sharpe": "8.750",
+   "max_dd": "0.010381",
+   "liquidations": 0,
+   "trades": 132,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "14368.25409581",
+    "sharpe": "8.743",
+    "max_dd": "0.010393",
+    "liquidations": 0,
+    "trades": 132,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-3c3e782d",
+   "stage": "neighbours",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.0",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "16632.63311065",
+   "sharpe": "8.796",
+   "max_dd": "0.016579",
+   "liquidations": 0,
+   "trades": 82,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "16632.63311065",
+    "sharpe": "8.796",
+    "max_dd": "0.016579",
+    "liquidations": 0,
+    "trades": 82,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-a7696c30",
+   "stage": "neighbours",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "2.0",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "11683.51811160",
+   "sharpe": "8.758",
+   "max_dd": "0.012554",
+   "liquidations": 0,
+   "trades": 152,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "11683.51811160",
+    "sharpe": "8.758",
+    "max_dd": "0.012554",
+    "liquidations": 0,
+    "trades": 152,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-3e2330b5",
+   "stage": "neighbours",
+   "params": {
+    "alpha": "0.55",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "14730.78549708",
+   "sharpe": "8.864",
+   "max_dd": "0.014487",
+   "liquidations": 0,
+   "trades": 94,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "14730.78549708",
+    "sharpe": "8.864",
+    "max_dd": "0.014487",
+    "liquidations": 0,
+    "trades": 94,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "baseline-is-4f0810bf",
+   "stage": "neighbours",
+   "params": {
+    "alpha": "0.65",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "12802.08333015",
+   "sharpe": "8.640",
+   "max_dd": "0.011546",
+   "liquidations": 0,
+   "trades": 200,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12717.40191590",
+    "sharpe": "8.629",
+    "max_dd": "0.011548",
+    "liquidations": 0,
+    "trades": 212,
+    "source": "pre-fix"
+   }
+  },
+  {
+   "runId": "naive-is-00199e9f",
+   "stage": "is-ablation",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": false,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": false,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": false,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "17770.69740294",
+   "sharpe": "3.747",
+   "max_dd": "0.040807",
+   "liquidations": 2,
+   "trades": 52,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "17770.69740294",
+    "sharpe": "3.747",
+    "max_dd": "0.040807",
+    "liquidations": 2,
+    "trades": 52,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "unified-is-0d9d7ee2",
+   "stage": "is-ablation",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": true,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "28954.86973749",
+   "sharpe": "8.184",
+   "max_dd": "0.030345",
+   "liquidations": 0,
+   "trades": 76,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "28776.25738243",
+    "sharpe": "8.253",
+    "max_dd": "0.030356",
+    "liquidations": 0,
+    "trades": 78,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "nofilter-is-e6b264e5",
+   "stage": "is-ablation",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": 0,
+    "entryMultiple": 0,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "11920.09338322",
+   "sharpe": "6.851",
+   "max_dd": "0.011966",
+   "liquidations": 0,
+   "trades": 5722,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "11937.90441238",
+    "sharpe": "6.849",
+    "max_dd": "0.011970",
+    "liquidations": 0,
+    "trades": 5872,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "zerofunding-is-ca40d320",
+   "stage": "is-ablation",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "-1718.86436393",
+   "sharpe": "-2.085",
+   "max_dd": "0.018589",
+   "liquidations": 0,
+   "trades": 114,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "-1605.94495971",
+    "sharpe": "-1.978",
+    "max_dd": "0.017461",
+    "liquidations": 0,
+    "trades": 100,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "fees15-is-88013435",
+   "stage": "is-ablation",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.00095",
+    "spotTakerFee": "0.0017",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "12556.02664316",
+   "sharpe": "7.455",
+   "max_dd": "0.014300",
+   "liquidations": 0,
+   "trades": 114,
+   "source": "final",
+   "superseded": {
+    "net_pnl": "12596.92829307",
+    "sharpe": "7.466",
+    "max_dd": "0.014300",
+    "liquidations": 0,
+    "trades": 114,
+    "source": "final"
+   }
+  },
+  {
+   "runId": "naive-is-00199e9f-withdrawn-transfer-guard",
+   "stage": "withdrawn-code",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": false,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": false,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": false,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "13975.81062086",
+   "sharpe": "3.021",
+   "max_dd": "0.039187",
+   "liquidations": 2,
+   "trades": 40,
+   "source": "withdrawn-code"
+  },
+  {
+   "runId": "baseline-is-719d1b66-peak-gz-revision",
+   "stage": "code-revision",
+   "params": {
+    "alpha": "0.60",
+    "assets": [
+     "BTC",
+     "ETH"
+    ],
+    "basisRisk": true,
+    "deadband": "0.10",
+    "entryMultiple": 1,
+    "flattenAt": "2023-12-31T21:00:00Z",
+    "gz": true,
+    "horizonDays": 30,
+    "kappa": "1.5",
+    "lar": true,
+    "lookbackDays": 14,
+    "perpTakerFee": "0.0007",
+    "spotTakerFee": "0.0012",
+    "tradingStart": "",
+    "unified": false,
+    "weights": "carryOverCvar"
+   },
+   "net_pnl": "14375.92219811",
+   "sharpe": "8.899",
+   "max_dd": "0.014471",
+   "liquidations": 0,
+   "trades": 120,
+   "source": "final"
+  }
+ ]
+}

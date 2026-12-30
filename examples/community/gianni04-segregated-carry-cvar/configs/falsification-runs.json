@@ -1,0 +1,66 @@
+{
+  "about": "Six runs that try to falsify the baseline. Overrides are relative to backtest.json (run 01); scripts/make_runs.py applies them. Hypotheses were written after the In-Sample results and before any Out-of-Sample access.",
+  "baseline": "../backtest.json",
+  "runs": [
+    {
+      "id": "01-baseline-segregated-cvar",
+      "question": "Does the locked segregated-wallet carry with CVaR risk rules earn a positive net return after fees, slippage, funding and latency without being liquidated?",
+      "hypothesis": "Net PnL is positive, no liquidation, hourly drawdown under 5 %.",
+      "overrides": {}
+    },
+    {
+      "id": "02-ablation-no-lar-risk-engine",
+      "question": "What do Liquidity-at-Risk, Basis-at-Risk and Grossman-Zhou buy, and what do they cost?",
+      "hypothesis": "Without them the book is liquidated on a sharp rally. It may still earn more than run 01: In-Sample it did.",
+      "overrides": {
+        "payload": {
+          "lar": false,
+          "basisRisk": false,
+          "gz": false
+        }
+      }
+    },
+    {
+      "id": "03-counterfactual-unified-margin",
+      "question": "What does custody segregation cost compared with one cross-margined account using the same signal and risk rule?",
+      "hypothesis": "Pooling earns more because it deploys more notional; at equal notional the cost is near zero.",
+      "overrides": {
+        "unifiedMargin": true
+      }
+    },
+    {
+      "id": "04-ablation-no-deadband-hurdle",
+      "question": "Do the cost hurdle and the deadband matter?",
+      "hypothesis": "Removing both raises turnover and lowers risk-adjusted return.",
+      "overrides": {
+        "payload": {
+          "entryMultiple": 0,
+          "deadband": 0
+        }
+      }
+    },
+    {
+      "id": "05-placebo-zero-funding",
+      "question": "Is the return really funding? The signal still sees the funding history but no funding cash is settled.",
+      "hypothesis": "Without funding cash the strategy loses about its costs.",
+      "overrides": {
+        "dropPerpFunding": true
+      }
+    },
+    {
+      "id": "06-stress-fees-150pct",
+      "question": "Does the result survive exchange fees 1.5 times higher (slippage unchanged)?",
+      "hypothesis": "Net PnL stays positive, lower than run 01.",
+      "overrides": {
+        "payload": {
+          "spotTakerFee": 0.0017,
+          "perpTakerFee": 0.00095
+        },
+        "venueFees": {
+          "BINANCESPOT": 0.0017,
+          "BINANCEPERP": 0.00095
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,201 @@
+{
+ "retrieval_date": "2026-12-30",
+ "repo_base_commit": "0cc833dadc17d5e616a2109f1c7f184541184ab8",
+ "tools_extra": {
+  "dotnet": "10.0.405",
+  "builder_sha256": {
+   "Program.cs": "309884d722a17fd3b59b766b9d98228f9e4524902845ab360d04139628b8ae57",
+   "Instruments.cs": "645be6fdcb9d6ac534f41be5128a3442a70360f35627401af8fa41727e7af355",
+   "CatalogBuilder.csproj": "f13b3384d570f0b5a9aeb72ee425d0f815fa3124d53e4a50d6d88d058614de46"
+  }
+ },
+ "source_choice": "Binance public archives (data.binance.vision) + fapi REST for December 2026 funding only. OKX rejected: REST funding-rate-history returned no data for a 2022-01-01 cursor; two guessed static archive URLs returned 404 (OKX archives not exhaustively searched).",
+ "spec_sources": [
+  {
+   "file": "fapi_info.json",
+   "url": "https://fapi.binance.com/fapi/v1/exchangeInfo",
+   "bytes": 1223002,
+   "sha256": "a2a94e91989f83ef2296c35c22d010333fbafa505e16b4146c8839d051904beb"
+  },
+  {
+   "file": "spot_info.json",
+   "url": "https://api.binance.com/api/v3/exchangeInfo?symbols=[\"BTCUSDT\",\"ETHUSDT\",\"SOLUSDT\"]",
+   "bytes": 15434,
+   "sha256": "5a7ccbae98ae22894264f0e957656a3b26f8e40fa76af0433b425da543224e24"
+  },
+  {
+   "file": "brackets.json",
+   "url": "https://www.binance.com/bapi/futures/v1/friendly/future/common/brackets (POST {})",
+   "bytes": 1755971,
+   "sha256": "e8a53d9f65f5131baaeb596c516a261729187ae714b62df57497421e5bf4d9d9"
+  }
+ ],
+ "fees_vip0": {
+  "spot_maker_taker": [
+   0.001,
+   0.001
+  ],
+  "spot_url": "https://www.binance.com/en/fee/schedule",
+  "perp_maker_taker": [
+   0.0002,
+   0.0005
+  ],
+  "perp_url": "https://www.binance.com/en/support/faq/360033544231 (quoted there as a worked example)"
+ },
+ "instruments": {
+  "BTCUSDT": {
+   "ids": [
+    "bx-market:v2/BINANCESPOT/BTCUSDT",
+    "bx-market:v2/BINANCEPERP/BTCUSDT",
+    "bx-market:v2/UNI/BTCUSDT",
+    "bx-market:v2/UNI/BTCUSDT-PERP"
+   ],
+   "price_increment": 0.01,
+   "size_increment_and_min_qty": 0.001,
+   "min_notional_spot": 5,
+   "min_notional_perp": 50,
+   "maintenance_first_tier": 0.004,
+   "first_tier_cap_usdt": 300000,
+   "max_leverage": 150,
+   "candle_series": [
+    "bx-candle:v2/BINANCESPOT/BTCUSDT/hour/1/last/provider",
+    "bx-candle:v2/BINANCEPERP/BTCUSDT/hour/1/last/provider",
+    "bx-candle:v2/UNI/BTCUSDT/hour/1/last/provider",
+    "bx-candle:v2/UNI/BTCUSDT-PERP/hour/1/last/provider"
+   ]
+  },
+  "ETHUSDT": {
+   "ids": [
+    "bx-market:v2/BINANCESPOT/ETHUSDT",
+    "bx-market:v2/BINANCEPERP/ETHUSDT",
+    "bx-market:v2/UNI/ETHUSDT",
+    "bx-market:v2/UNI/ETHUSDT-PERP"
+   ],
+   "price_increment": 0.01,
+   "size_increment_and_min_qty": 0.001,
+   "min_notional_spot": 5,
+   "min_notional_perp": 20,
+   "maintenance_first_tier": 0.004,
+   "first_tier_cap_usdt": 300000,
+   "max_leverage": 150,
+   "candle_series": [
+    "bx-candle:v2/BINANCESPOT/ETHUSDT/hour/1/last/provider",
+    "bx-candle:v2/BINANCEPERP/ETHUSDT/hour/1/last/provider",
+    "bx-candle:v2/UNI/ETHUSDT/hour/1/last/provider",
+    "bx-candle:v2/UNI/ETHUSDT-PERP/hour/1/last/provider"
+   ]
+  },
+  "SOLUSDT": {
+   "ids": [
+    "bx-market:v2/BINANCESPOT/SOLUSDT",
+    "bx-market:v2/BINANCEPERP/SOLUSDT",
+    "bx-market:v2/UNI/SOLUSDT",
+    "bx-market:v2/UNI/SOLUSDT-PERP"
+   ],
+   "price_increment": 0.0001,
+   "size_increment_and_min_qty": 1,
+   "min_notional_spot": 5,
+   "min_notional_perp": 5,
+   "maintenance_first_tier": 0.005,
+   "first_tier_cap_usdt": 50000,
+   "max_leverage": 100,
+   "candle_series": [
+    "bx-candle:v2/BINANCESPOT/SOLUSDT/hour/1/last/provider",
+    "bx-candle:v2/BINANCEPERP/SOLUSDT/hour/1/last/provider",
+    "bx-candle:v2/UNI/SOLUSDT/hour/1/last/provider",
+    "bx-candle:v2/UNI/SOLUSDT-PERP/hour/1/last/provider"
+   ]
+  }
+ },
+ "caveats": [
+  "Lot steps, min notional, margin tiers, leverage and fees are today's values, not 2021-2023 values.",
+  "Engine applies one maintenance rate: notional above the first tier cap is under-margined relative to the venue.",
+  "Funding CSV/catalog times are snapped to the hour; raw_time_ms is kept in the CSV.",
+  "Engine values funding at the venue's last price (perp close), not the mark price.",
+  "Same-timestamp order of funding at T and perp bar T follows data-config order (strategy author / d1-semantics must choose). Bars first: funding valued at the price at T, safe only if orders sent on bar T cannot fill before the funding event. Funding first: only already-held positions are paid, but valued at the close one hour earlier.",
+  "Run ends: IS must end at 2024-01-01T00:00:00Z and OOS at 2026-12-29T00:00:00Z to include the last close-stamped bar.",
+  "SOL IS funding has 2h/4h intervals around 2022-11-09..18 (3360 rows, not 3285); interval exists only in the CSV (NextFundingTime is null). SOL IS basis outliers (to about -2391 bps on 2022-11-09) were not cross-checked with a second source."
+ ],
+ "firewall_incident": "2026-12-30: an availability probe of fapi/v1/fundingRate without startTime printed one live BTCUSDT funding rate and mark price (post-window, 2026-12-30) in the data agent's tool output. No value was used, stored or repeated. No in-window OOS price, rate or return was displayed.",
+ "flagged_bars_close_stamped": {
+  "is BTC_spot": {
+   "zero_volume_bars": [
+    "2021-02-11T04:00:00Z",
+    "2023-03-24T13:00:00Z"
+   ],
+   "truncated_close_time_bars": [
+    "2021-02-11T04:00:00Z",
+    "2021-04-25T05:00:00Z",
+    "2021-08-13T02:00:00Z",
+    "2021-12-24T05:00:00Z",
+    "2023-03-24T13:00:00Z"
+   ]
+  },
+  "is ETH_spot": {
+   "zero_volume_bars": [
+    "2021-02-11T04:00:00Z",
+    "2023-03-24T13:00:00Z"
+   ],
+   "truncated_close_time_bars": [
+    "2021-02-11T04:00:00Z",
+    "2021-04-25T05:00:00Z",
+    "2021-08-13T02:00:00Z",
+    "2021-12-24T05:00:00Z",
+    "2023-03-24T13:00:00Z"
+   ]
+  },
+  "is SOL_spot": {
+   "zero_volume_bars": [
+    "2021-02-11T04:00:00Z",
+    "2023-03-24T13:00:00Z"
+   ],
+   "truncated_close_time_bars": [
+    "2021-02-11T04:00:00Z",
+    "2021-04-25T05:00:00Z",
+    "2021-08-13T02:00:00Z",
+    "2021-12-24T05:00:00Z",
+    "2023-03-24T13:00:00Z"
+   ]
+  },
+  "oos BTC_perp": {
+   "zero_volume_bars": [
+    "2024-10-28T21:00:00Z"
+   ],
+   "truncated_close_time_bars": []
+  },
+  "oos ETH_perp": {
+   "zero_volume_bars": [
+    "2024-10-28T21:00:00Z"
+   ],
+   "truncated_close_time_bars": []
+  },
+  "oos SOL_perp": {
+   "zero_volume_bars": [
+    "2024-10-28T21:00:00Z"
+   ],
+   "truncated_close_time_bars": []
+  }
+ },
+ "sol_perp_recovered_from_daily": [
+  "SOLUSDT-1h-2022-02-26.zip",
+  "SOLUSDT-1h-2022-02-27.zip",
+  "SOLUSDT-1h-2022-02-28.zip",
+  "SOLUSDT-1h-2022-04-01.zip",
+  "SOLUSDT-1h-2022-04-02.zip"
+ ],
+ "catalogs": {
+  "catalog_is": "bars (2021-01-01, 2024-01-01], funding [2021-01-01, 2024-01-01)",
+  "catalog_oos_warm": "2023 IS warm-up + OOS: bars (2023-01-01, 2026-12-29], funding [2023-01-01, 2026-12-29)",
+  "funding_keys": "every instrument key has funding; under spot keys it is a signal copy, never settled",
+  "rebuild": "segment and commit file names are random GUIDs, so trees are not byte-identical; catalog_content_sha256 (Parquet + instruments by logical key) was identical over two consecutive builds on 2026-12-30"
+ },
+ "instrument_taker_fees": {
+  "BINANCESPOT": 0.001,
+  "BINANCEPERP": 0.0005,
+  "UNI spot": 0.0012,
+  "UNI perp": 0.0007,
+  "rule": "UNI includes 2 bps slippage: run UNI with NO fees block. BINANCESPOT and BINANCEPERP venues set a custom fee in JSON (spot 0.0012, perp 0.0007). Maker unchanged.",
+  "engine": "src/Bytex.Backtest/SimulatedExchange.cs:219 defaults to MakerTakerFeeModel; Models.cs:145 charges instrument.CalculateCommission"
+ },
+ "venue_naming": "No hyphen in venue names: the engine parses account ids at the first dash and skips pre-trade checks."
+}
