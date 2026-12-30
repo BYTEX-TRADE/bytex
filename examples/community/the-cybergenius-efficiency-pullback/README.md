@@ -5,7 +5,7 @@ strategy document (`strategy.json`). Author: The-CyberGenius.
 
 ## The idea
 
-Many trend-following losses come from trading chop, and most pullback
+Many trend-following losses come from trading chop, and many pullback
 entries fail because the "trend" was never efficient to begin with. This
 strategy separates the two questions:
 
@@ -124,8 +124,8 @@ times and prices is in `result.json` under `summary.trades`.
 
 - **It lost money in this window** (−1.32%). The window was mostly a
   BTC downtrend (buy-and-hold −44.5%), and a long-only strategy mostly
-  sat out: 8 trades in 17 months. Capital preservation worked
-  (max drawdown 1.63%); profit did not. No performance claim is made.
+  sat out: 8 trades in 17 months. Loss was limited
+  (max drawdown 1.63%); profit did not happen. No performance claim is made.
 - The sample is tiny. 8 trades cannot prove or disprove an edge; the
   gates are deliberately strict, which is the trade-off being shown.
 - In a vertical bull run it will underperform buy-and-hold badly:
