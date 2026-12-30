@@ -235,6 +235,38 @@ public sealed class OkxRecordedTests
     }
 
     [Fact]
+    public async Task OKX_index_ticks_keep_the_underlying_price_between_swap_order_ticks()
+    {
+        using Fixture f = new(OkxInstrumentType.Swap);
+        var id = OkxVenue.ToMarketKey("RENDER-USDT-SWAP");
+        f.Runtime.TradingRuntime.Cache.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = id,
+            RawSymbol = new Symbol("RENDER-USDT-SWAP"),
+            AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currency.FromCode("RENDER", 8),
+            QuoteCurrency = Currencies.USDT,
+            SettlementCurrency = Currencies.USDT,
+            PricePrecision = 3,
+            PriceIncrement = new Price(0.001m, 3),
+            SizePrecision = 0,
+            SizeIncrement = new Quantity(1m, 0),
+            Info = new Dictionary<string, string>(StringComparer.Ordinal) { [OkxVenue.UnderlyingInfo] = "RENDER-USDT" },
+        }));
+        await f.Feed.SubscribeAsync(new SubscribeIndexPrices(id, null, Guid.NewGuid(), _now), default);
+        await f.Market("""
+            {"arg":{"channel":"index-tickers","instId":"RENDER-USDT"},
+             "data":[{"instId":"RENDER-USDT","idxPx":"1.0096","ts":"1798630216101"}]}
+            """);
+
+        var index = Assert.IsType<IndexPriceUpdate>(Assert.Single(f.Data.TakeData()));
+        Assert.Equal(id, index.MarketKey);
+        Assert.Equal(1.0096m, index.Value.Value);
+        Assert.Equal(UnixNanos.FromMilliseconds(1798630216101), index.EventTime);
+    }
+
+    [Fact]
     public async Task An_index_channel_survives_until_its_last_distinct_contract_leaves()
     {
         using Fixture f = new(OkxInstrumentType.Futures);
