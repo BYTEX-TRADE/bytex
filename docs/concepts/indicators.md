@@ -20,6 +20,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| WILLR | `WilliamsPercentR(period = 14)` | `Value` −100–0; initialized after `period` bars, current bar included; a flat window reads −50 |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -40,6 +41,14 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+Williams %R (`WILLR`) always includes the current bar: it reads 0 when the
+close is the highest high of the last `period` bars and −100 when the close is
+the lowest low, so it is the mirror image of the stochastic %K without the %D
+smoothing. When every high and low in the window is the same price the range
+is zero and the position of the close within it is undefined; by convention it
+reads −50, the midpoint, rather than reporting an extreme for a market that
+has not moved.
 
 ### Ichimoku: which cloud
 
