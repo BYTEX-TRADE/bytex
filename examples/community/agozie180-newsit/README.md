@@ -1,5 +1,7 @@
 # Newsit
 
+Built for the [BYTEX Trading Engine Hackathon](https://dorahacks.io/hackathon/bytex-trading-engine/detail) · Community Track.
+
 ## What it is
 
 Newsit is a news-driven BTC perpetual trading strategy built in C# for the BYTEX Engine. It tests whether a significant negative price reaction to a scheduled public economic announcement continues after the initial volatility.
