@@ -1,0 +1,584 @@
+{
+  "schemaVersion": "2.0",
+  "id": "depeg-strategy",
+  "name": "Depeg strategy",
+  "description": "Loss-reduction guard for a held dollar stablecoin: tick and 1m exit tiers, 15m/1h backup triggers, 1d/7d/1M peg-regime context, 24h re-entry cooldown and slow multi-timeframe re-entry. It can reduce depeg loss in some events and cost money in others; it does not guarantee exit at par or protect capital in all cases.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/USD1USDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "m1",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "m15",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "h1",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "d1",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "w1",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "week",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "mo1",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "month",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "tierQuantity",
+      "type": "decimal",
+      "label": "Quantity per exit tier (base units, half the holding)",
+      "value": "5000",
+      "min": "0.01",
+      "max": "100000000",
+      "step": "0.01"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars_m1",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "m1"
+      }
+    },
+    {
+      "id": "bars_m15",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "m15"
+      }
+    },
+    {
+      "id": "bars_h1",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "h1"
+      }
+    },
+    {
+      "id": "bars_d1",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "d1"
+      }
+    },
+    {
+      "id": "bars_w1",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "w1"
+      }
+    },
+    {
+      "id": "bars_mo1",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "mo1"
+      }
+    },
+    {
+      "id": "fast50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "fast100",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.990"
+      }
+    },
+    {
+      "id": "m15_50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "m15_100",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.990"
+      }
+    },
+    {
+      "id": "h1_50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "h1_100",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.990"
+      }
+    },
+    {
+      "id": "d1_50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "w1_50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "mo1_50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "tier1",
+      "type": "cond.any"
+    },
+    {
+      "id": "regimeBroken",
+      "type": "cond.any"
+    },
+    {
+      "id": "tier2",
+      "type": "cond.any"
+    },
+    {
+      "id": "sellHalf",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "tierQuantity"
+          }
+        },
+        "onlyWhenFlat": false
+      }
+    },
+    {
+      "id": "sellRest",
+      "type": "act.order",
+      "params": {
+        "side": "sell",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "tierQuantity"
+          }
+        },
+        "onlyWhenFlat": false
+      }
+    },
+    {
+      "id": "m1_ok",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.999"
+      }
+    },
+    {
+      "id": "m15_ok",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.999"
+      }
+    },
+    {
+      "id": "h1_ok",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.999"
+      }
+    },
+    {
+      "id": "d1_ok",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.998"
+      }
+    },
+    {
+      "id": "w1_ok",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.998"
+      }
+    },
+    {
+      "id": "mo1_ok",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": "0.998"
+      }
+    },
+    {
+      "id": "m1_held",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": 60
+      }
+    },
+    {
+      "id": "reenterFast",
+      "type": "cond.all"
+    },
+    {
+      "id": "reenterRegime",
+      "type": "cond.all"
+    },
+    {
+      "id": "reenter",
+      "type": "cond.all"
+    },
+    {
+      "id": "buyBack",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": "99"
+        },
+        "onlyWhenFlat": false
+      }
+    },
+    {
+      "id": "priceNow",
+      "type": "data.price"
+    },
+    {
+      "id": "tick50",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.995"
+      }
+    },
+    {
+      "id": "tick100",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": "0.990"
+      }
+    },
+    {
+      "id": "tier2any",
+      "type": "cond.any"
+    },
+    {
+      "id": "exitCooldown",
+      "type": "cond.time.afterBars",
+      "params": {
+        "bars": 1440
+      }
+    },
+    {
+      "id": "reenterGated",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars_m1:close",
+      "to": "fast50:a"
+    },
+    {
+      "from": "bars_m1:close",
+      "to": "fast100:a"
+    },
+    {
+      "from": "bars_m15:close",
+      "to": "m15_50:a"
+    },
+    {
+      "from": "bars_m15:close",
+      "to": "m15_100:a"
+    },
+    {
+      "from": "bars_h1:close",
+      "to": "h1_50:a"
+    },
+    {
+      "from": "bars_h1:close",
+      "to": "h1_100:a"
+    },
+    {
+      "from": "bars_d1:close",
+      "to": "d1_50:a"
+    },
+    {
+      "from": "bars_w1:close",
+      "to": "w1_50:a"
+    },
+    {
+      "from": "bars_mo1:close",
+      "to": "mo1_50:a"
+    },
+    {
+      "from": "fast50:out",
+      "to": "tier1:a"
+    },
+    {
+      "from": "m15_50:out",
+      "to": "tier1:b"
+    },
+    {
+      "from": "h1_50:out",
+      "to": "tier1:c"
+    },
+    {
+      "from": "d1_50:out",
+      "to": "regimeBroken:a"
+    },
+    {
+      "from": "w1_50:out",
+      "to": "regimeBroken:b"
+    },
+    {
+      "from": "mo1_50:out",
+      "to": "regimeBroken:c"
+    },
+    {
+      "from": "fast100:out",
+      "to": "tier2:a"
+    },
+    {
+      "from": "m15_100:out",
+      "to": "tier2:b"
+    },
+    {
+      "from": "h1_100:out",
+      "to": "tier2:c"
+    },
+    {
+      "from": "regimeBroken:out",
+      "to": "tier2:d"
+    },
+    {
+      "from": "tier1:out",
+      "to": "sellHalf:trigger"
+    },
+    {
+      "from": "bars_m1:close",
+      "to": "m1_ok:a"
+    },
+    {
+      "from": "bars_m15:close",
+      "to": "m15_ok:a"
+    },
+    {
+      "from": "bars_h1:close",
+      "to": "h1_ok:a"
+    },
+    {
+      "from": "bars_d1:close",
+      "to": "d1_ok:a"
+    },
+    {
+      "from": "bars_w1:close",
+      "to": "w1_ok:a"
+    },
+    {
+      "from": "bars_mo1:close",
+      "to": "mo1_ok:a"
+    },
+    {
+      "from": "m1_ok:out",
+      "to": "m1_held:in"
+    },
+    {
+      "from": "m1_held:out",
+      "to": "reenterFast:a"
+    },
+    {
+      "from": "m15_ok:out",
+      "to": "reenterFast:b"
+    },
+    {
+      "from": "h1_ok:out",
+      "to": "reenterFast:c"
+    },
+    {
+      "from": "d1_ok:out",
+      "to": "reenterRegime:a"
+    },
+    {
+      "from": "w1_ok:out",
+      "to": "reenterRegime:b"
+    },
+    {
+      "from": "mo1_ok:out",
+      "to": "reenterRegime:c"
+    },
+    {
+      "from": "reenterFast:out",
+      "to": "reenter:a"
+    },
+    {
+      "from": "reenterRegime:out",
+      "to": "reenter:b"
+    },
+    {
+      "from": "priceNow:value",
+      "to": "tick50:a"
+    },
+    {
+      "from": "priceNow:value",
+      "to": "tick100:a"
+    },
+    {
+      "from": "tick50:out",
+      "to": "tier1:d"
+    },
+    {
+      "from": "tier2:out",
+      "to": "tier2any:a"
+    },
+    {
+      "from": "tick100:out",
+      "to": "tier2any:b"
+    },
+    {
+      "from": "tier2any:out",
+      "to": "sellRest:trigger"
+    },
+    {
+      "from": "sellRest:filled",
+      "to": "exitCooldown:since"
+    },
+    {
+      "from": "reenter:out",
+      "to": "reenterGated:a"
+    },
+    {
+      "from": "exitCooldown:out",
+      "to": "reenterGated:b"
+    },
+    {
+      "from": "reenterGated:out",
+      "to": "buyBack:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "holding",
+      "name": "Holding stablecoin",
+      "nodes": [
+        "sellHalf",
+        "sellRest"
+      ],
+      "initial": true
+    },
+    {
+      "id": "reduced",
+      "name": "Half exited",
+      "nodes": [
+        "sellRest"
+      ]
+    },
+    {
+      "id": "exited",
+      "name": "Exited, waiting for peg recovery",
+      "nodes": [
+        "buyBack"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "holding",
+      "to": "reduced",
+      "on": "sellHalf:filled"
+    },
+    {
+      "from": "holding",
+      "to": "exited",
+      "on": "sellRest:filled"
+    },
+    {
+      "from": "reduced",
+      "to": "exited",
+      "on": "sellRest:filled"
+    },
+    {
+      "from": "exited",
+      "to": "holding",
+      "on": "buyBack:filled"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "evaluation": "either"
+}
