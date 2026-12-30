@@ -2,9 +2,11 @@
 
 **What it does.** Every 30 s it reads 25 book levels per side. It enters in the direction shared by a two-hour depth-weighted price wedge and a two-hour order flow imbalance, only when recent price moves are large. It rests a post-only order, holds at most two hours, and is flat every night.
 
-**How strong the evidence is: weak.** In sample (12 days of 2023) it made +573.59 USDT on 10 000 USDT after fees and funding (36 round trips, profit factor 2.54, daily t 2.13). The point was selected from 144 trials; its Deflated Sharpe Ratio is **0.066**. It also breaks one of the project's own search rules: two neighbouring parameter values lose money (section 5). Buy and hold did better over the same days (+9.74 % against +5.74 %, both compounded over those 12 days only, not the 2023 return).
+**Result: it does not make money out of sample.** On the 36 pre-registered days of 2024-2026 it lost **268.97 USDT (-2.69 %)**: 164 round trips, profit factor 0.93, max drawdown 878 USDT, daily t -0.44. The gross edge fell from 24 to 5 bps per trade, below the 7 bps cost. We do not recommend trading it. Results are in section 8.
 
-**Out of sample (2024-2026): not run at this commit.** This file is the pre-registration.
+**The in-sample evidence was already weak.** In sample (12 days of 2023) it made +573.59 USDT on 10 000 USDT after fees and funding (36 round trips, profit factor 2.54, daily t 2.13). The point was selected from 144 trials; its Deflated Sharpe Ratio is **0.066**. It also breaks one of the project's own search rules: two neighbouring parameter values lose money (section 5). Buy and hold did better over the same days (+9.74 % against +5.74 %, both compounded over those 12 days only, not the 2023 return).
+
+Sections 1 to 7 were committed before the out-of-sample run (freeze commit `a185ac6`). Strategy source, `backtest.json` and `configs/` have not changed since.
 
 This work was AI-assisted.
 
@@ -204,7 +206,7 @@ Daily t is the daily Sharpe ratio of USDT profit times √12. Max DD is in USDT.
 
 ## 7. Pre-registered OOS protocol
 
-**Status: not run at this commit.** There are no OOS performance figures in this repository, and `result.json` will be added with the OOS results. What was done with the OOS data before this commit: the files were downloaded, hashed, aggregated to the 30 s grid and built into the engine catalog, and the funding rates were rewritten in plain decimal notation. Only counts, gaps, hashes and volume ratios were looked at: no price, return, signal or backtest.
+**Status: frozen in commit `a185ac6`, then run once.** What was done with the OOS data before that commit: the files were downloaded, hashed, aggregated to the 30 s grid and built into the engine catalog, and the funding rates were rewritten in plain decimal notation. Only counts, gaps, hashes and volume ratios were looked at: no price, return, signal or backtest.
 
 - **Structure:** 36 days, 2 880 books each, no gap, 108 funding events.
 - **Tape coverage and unit:** daily tape volume times 0.01 BTC, divided by OKX's own daily candle volume, is 0.999 or more on 33 of 36 days. The others are 2024-04-01 (0.959), 2026-09-01 (0.993), 2024-08-01 (0.998) and none is dropped.
@@ -220,21 +222,61 @@ Daily t is the daily Sharpe ratio of USDT profit times √12. Max DD is in USDT.
 - **Deflated Sharpe, primary:** N = 144 and the variance of daily Sharpe across the ledger (0.120967). The benchmark Sharpe is then 0.924 per day. Reaching 0.95 on 36 days needs a daily Sharpe near 1.10 with the IS skew and kurtosis, or near 1.30 with normal returns. This is a harsh test.
 - **Deflated Sharpe, secondary:** variance 1/(T-1). Reported beside the primary value, never instead of it.
 
-## 8. Limitations
+## 8. Out-of-sample results (2024-2026)
+
+One execution of the declared protocol, unedited. The baseline ran twice: every CSV and the canonical `result.json` are identical (SHA-256 `1326987f...`). The auditor reports `PASS: 189 passed, 0 failed`.
+
+| Run | Trips | Net USDT | Return | PF | Max DD | Daily t | Baseline minus run (paired t) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 01 baseline, 25 levels | 164 | **-268.97** | -2.69 % | 0.93 | 878 | -0.44 | |
+| 02 L1 only | 167 | -881.69 | -8.82 % | 0.77 | 1291 | -1.36 | +613 (0.97) |
+| 03 no QueueShield | 167 | -429.69 | -4.30 % | 0.89 | 1059 | -0.68 | +161 (0.84) |
+| 04 taker | 166 | -602.81 | -6.03 % | 0.85 | 1160 | -1.01 | +334 (1.62) |
+| 05 inverted signal | 167 | -1844.74 | -18.45 % | 0.57 | 1930 | -3.33 | +1576 (1.39) |
+| 06 fee stress 3/7 bps | 164 | -690.42 | -6.90 % | 0.83 | 1191 | -1.15 | +421 (cost only) |
+
+| Baseline | 2024 | 2025 | 2026 | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Round trips | 58 | 50 | 56 | 164 |
+| Net USDT | +269.56 | +182.02 | -720.55 | -268.97 |
+| Return | +2.70 % | +1.77 % | -6.89 % | -2.69 % |
+| Buy and hold, same days | -4.47 % | +5.28 % | -0.09 % | +0.48 % |
+| Profit factor | 1.19 | 1.20 | 0.52 | 0.93 |
+| Max drawdown USDT | 384 | 237 | 860 | 878 |
+| Sharpe, √252 / √365 (not tradable annual figures) | 4.21 / 5.07 | 2.59 / 3.12 | -8.54 / -10.28 | -1.12 / -1.35 |
+
+**Deflated Sharpe Ratio:** primary 8e-10, secondary 0.0008. There is no evidence of a positive Sharpe ratio.
+
+### What the runs say
+
+- **Costs exceed the edge.** Price profit is +770.04 USDT, or 5.2 bps per trade. Fees are 1045.92 USDT, or 7.0 bps. Funding is +6.92.
+- **25 levels against one.** The deeper signal loses 613 USDT less, in the direction seen in sample, but the paired t is 0.97: not significant.
+- **QueueShield.** It cancelled 4 of 220 orders. The run without it is 161 USDT worse with a paired t of 0.84. This is not a measured benefit: four cancellations also shift later trades. On a 30 s grid the guard is almost inactive.
+- **Maker against taker.** Resting saves 334 USDT, paired t 1.62. Fees explain more than that (428 USDT); the taker run had slightly higher price profit.
+- **Inverted signal.** It is the worst run (t -3.33), partly because it pays the same costs. The baseline is better by 1576 USDT, paired t 1.39, so the direction of the signal is not established either.
+- **2026.** The first eight sampled days of 2026 all lost money. We have no tested explanation and offer none.
+- **Exits.** 36 take-profits made +2675 USDT; 21 stops lost 1748, 34 opposite-signal exits 707 and 70 time exits 409. Long trades made -276 (81 trips), short trades 0 (83).
+- **Fills.** 220 orders, 52 of them re-posts: 168 entry attempts, 164 filled.
+
+Net USDT per sampled day, 2024-01 to 2026-12: 22, 77, 168, 0, 114, 0, -9, -71, -156, 89, 55, -22, 54, 1, -150, 78, 83, 32, -176, 46, 46, 2, -1, 166, -48, -292, -21, -117, -83, -60, -178, -4, 116, -110, -4, 83.
+
+**Conclusion.** The in-sample result was mostly selection. The frozen rules fail the project's own gate out of sample on net profit and profit factor. The paired tests and the breakdowns by exit and side were computed after the run and are descriptive only.
+
+## 9. Limitations
 
 1. A 30 s grid with coalesced prints is not exchange matching. Order of events inside an interval is lost.
-2. First-of-month sampling gives 12 IS days. They are not a continuous track record.
+2. First-of-month sampling gives 12 IS and 36 OOS days. They are not a continuous track record.
 3. An entry can never be rejected because the touch moved: it meets the same book it was priced on.
 4. Taker entries and exits fill on the `T` snapshot. There is no price drift during the 1 s latency.
 5. Stop and take are checked on the grid only. Moves between two books are not seen.
 6. The queue reads zero outside the 25-level ladder. The strategy works around this, but does not know the true queue.
 7. Cancellations ahead of us in the queue are not observed.
-8. Entry attempts almost always fill (97 %). Live passive orders may not.
+8. Entry attempts almost always fill (97 % IS, 98 % OOS). Live passive orders may not.
 9. The position is small against depth: 0.9 of 10 000 USDT. Results say nothing about larger size.
 10. Receipt lag is not modelled. In 6 721 of 34 552 IS books the snapshot's local receipt time is after `T`.
 11. Save and restore is unit-tested within one process. A live restart in a new process is not tested.
 
-## 9. Reproduce
+## 10. Reproduce
 
 Needs the .NET SDK 10 (see `global.json`) and Python 3.10+ (standard library only). Run everything from the repository root.
 
@@ -308,7 +350,7 @@ python $EX/scripts/verify_backtest.py $OUT/reports/depth-wedge-baseline/result.j
 
 **Figures to check:** 36 round trips, final balance 10 573.59 USDT, maximum drawdown 160.48 USDT, Deflated Sharpe 0.066. The audit ends with `PASS: 189 passed, 0 failed`.
 
-### OOS (declared procedure, not executed at this commit)
+### OOS
 
 Use the committed configs unchanged, after the build step above. `$OUT/oos` must not exist yet. The commands below work in both shells once `EX` and `OUT` are set.
 
@@ -321,7 +363,7 @@ dotnet run -c Release --project src/Bytex.Cli -- --plugins $OUT/plugin backtest 
 python $EX/scripts/verify_backtest.py $OUT/oos/reports/depth-wedge-baseline/result.json --second $OUT/oos/second/depth-wedge-baseline --runs $OUT/oos/runs --log $OUT/oos-baseline.log --ledger
 ```
 
-## 10. File map
+## 11. File map
 
 | Path | Content |
 | --- | --- |
@@ -334,6 +376,7 @@ python $EX/scripts/verify_backtest.py $OUT/oos/reports/depth-wedge-baseline/resu
 | `scripts/verify_backtest.py` (`audit_checks.py`, `audit_stats.py`) | Independent audit and statistics |
 | `scripts/test_verify_backtest.py` | Tests of the auditor |
 | `backtest.json` | Baseline configuration (OOS catalog) |
+| `result.json` | Engine result of that configuration, OOS 2024-2026 |
 | `configs/falsification-runs.json` | The six declared runs |
 | `configs/trial-ledger.json` | Summary of the 144 trials |
 | `instrument.json` | Contract definition and fees |
