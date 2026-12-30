@@ -9,7 +9,7 @@ import audit_stats as st
 from audit_accounting import exposure
 from audit_io import coin_of, money8
 from resim_strategy import lattice, tail
-from resim_venue import Position, to_tick
+from resim_venue import Exchange, Position, to_tick
 
 D = Decimal
 
@@ -148,6 +148,35 @@ class Rules(unittest.TestCase):
     def test_lattice(self):
         self.assertEqual(lattice(D("1.2345"), D("0.001")), D("1.234"))
         self.assertEqual(lattice(D("1.2345"), D("0.001"), up=True), D("1.235"))
+
+
+class ForcedClose(unittest.TestCase):
+    """Two shorts on one margin venue, synthetic prices: BTC's bar high takes both down."""
+    BTC, ETH = ("BTC", "perp"), ("ETH", "perp")
+
+    def liquidate(self, eth_bar):
+        ex = Exchange([("BTC", "S", "P"), ("ETH", "S", "P")], {"S": ("cash", D(0)), "P": ("margin", D(100))},
+                      {"spot": D(0), "perp": D(0)}, D(20), True)
+        ex.bar(0, self.BTC, (D(100), D(100), D(100), D(100), D(1)))
+        ex.bar(0, self.ETH, eth_bar)
+        for key in (self.BTC, self.ETH):
+            ex.fill(0, key, D(-1), ex.price[key])
+        ex.bar(3600, self.BTC, (D(100), D(300), D(99), D(150), D(1)))
+        return {f[1]: f[5] for f in ex.fills[2:]}
+
+    def test_walked_leg_at_the_point_reached_other_leg_between_close_and_high(self):
+        prices = self.liquidate((D(100), D(110), D(90), D(104), D(1)))
+        self.assertEqual(prices, {"BTC": D(300), "ETH": D(107)})
+
+    def test_half_tick_rounds_to_even_like_the_engine(self):
+        for close, high, want in (("104.00", "104.01", "104.00"), ("104.01", "104.02", "104.02")):
+            prices = self.liquidate((D(100), D(high), D(90), D(close), D(1)))
+            self.assertEqual(prices["ETH"], D(want))
+
+    def test_a_long_is_sold_between_close_and_low(self):
+        ex = Exchange([("ETH", "S", "P")], {"P": ("margin", D(100))}, {"spot": D(0), "perp": D(0)}, D(20), True)
+        ex.bar(0, self.ETH, (D(100), D(110), D(90), D(104), D(1)))
+        self.assertEqual(ex.forced_price(self.ETH, D(1)), D(97))
 
 
 if __name__ == "__main__":

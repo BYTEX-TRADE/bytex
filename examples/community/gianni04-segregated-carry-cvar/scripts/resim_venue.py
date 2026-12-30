@@ -78,6 +78,7 @@ class Exchange:
         self.positions = {(c, leg): Position() for c, _, _ in assets for leg in ("spot", "perp")}
         self.venue = {(c, leg): (s if leg == "spot" else p) for c, s, p in assets for leg in ("spot", "perp")}
         self.price = {}
+        self.closing = {}   # key -> the bar, from the last point of its walk until its next bar (engine _closingBar)
         self.now = 0
         self.orders = []   # {key, side(+1/-1), qty, limit, reduce, sent}
         self.legs = []     # cash legs: {due, venue, amount, done}
@@ -146,13 +147,24 @@ class Exchange:
         for key, position in self.positions.items():
             if self.venue[key] == venue and position.qty:
                 self.liquidations.append((t, key[0], key[1], position.qty, self.price[key]))
-                self.fill(t, key, -position.qty, self.price[key])
+                self.fill(t, key, -position.qty, self.forced_price(key, position.qty))
                 self.on_liquidation(key, t)
+
+    def forced_price(self, key, held):
+        """A forced close is a market order. On an instrument left at its closed bar's close, the engine
+        (OrderMatchingEngine.Take) moves it halfway to the high (buy) or to the low (sell), rounded to the tick."""
+        price, bar = self.price[key], self.closing.get(key)
+        if bar is None or price != bar[3]:
+            return price
+        _, high, low, close, _ = bar
+        offset = max(ZERO, high - close) if held < 0 else min(ZERO, low - close)
+        return to_tick(close + offset / 2, FACTS[key[0]][0])
 
     # ----- market -----
     def bar(self, t, key, bar):
         o, h, l, c, _ = bar
         venue = self.venue[key]
+        self.closing.pop(key, None)
         for order in [x for x in self.orders if x["key"] == key]:
             self.orders.remove(order)
             qty = order["qty"]
@@ -167,7 +179,12 @@ class Exchange:
             else:
                 self.expired += 1
         high_first = h - o < o - l or (h - o == o - l and c < o)
-        for point in ((o, h, l, c) if high_first else (o, l, h, c)):
+        path = (o, h, l, c) if high_first else (o, l, h, c)
+        for i, point in enumerate(path):
+            if i + 1 < len(path) and path[i + 1] == point:
+                continue  # the engine walks equal consecutive anchors once
+            if i == len(path) - 1:
+                self.closing[key] = bar
             self.price[key] = point
             self.check_margin(venue, t)
 

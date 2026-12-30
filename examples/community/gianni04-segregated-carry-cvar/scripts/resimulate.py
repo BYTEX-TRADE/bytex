@@ -6,7 +6,7 @@ usage: resimulate.py <run dir> --csv DIR [--csv DIR]
 The simulation reads only the run's config.json and the CSVs (several --csv folders are joined: the OOS run needs
 csv_is, for the 2023 warm-up, and csv_oos). The engine's output is read afterwards, by compare() alone.
 Match = identical fill list (time, asset, leg, side, quantity, price, commission), and final equity and every 00:00
-equity within 1e-6. Limits: forced closes use the last price of every position; no order is ever denied here.
+equity within 1e-6. Limits: forced closes follow the engine's bar rule (resim_venue.forced_price); no order is ever denied here.
 The equity and Grossman-Zhou arithmetic is rounded like .NET System.Decimal (resim_venue.net); the Grossman-Zhou
 ratio is then rounded half-even to 12 places (SPEC item 18). The peak uses bar volume (item 17).
 Independence is limited: the rules follow SPEC_CARRY, but the C# was read to resolve the points marked "SPEC?".
