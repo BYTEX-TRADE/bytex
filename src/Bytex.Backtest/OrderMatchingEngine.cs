@@ -216,8 +216,8 @@ internal sealed class OrderMatchingEngine
         _closingBar = null;
         _quoted = true;
         if (_book is not null && !_bookFromQuote &&
-            (_book.BestBidPrice != quote.Bid || _book.BestAskPrice != quote.Ask ||
-             _book.BestBidSize != quote.BidSize || _book.BestAskSize != quote.AskSize))
+            (_book.BestBidPrice?.Value != _bid || _book.BestAskPrice?.Value != _ask ||
+             _book.BestBidSize?.Value != _bidSize || _book.BestAskSize?.Value != _askSize))
         {
             // Depth behind a superseded touch is no longer executable.
             _book = null;
