@@ -137,6 +137,58 @@ public sealed class DatabentoDataClientTests
     }
 
     [Fact]
+    public async Task Databento_preserves_subpenny_midpoint_executions_in_trades_and_bars()
+    {
+        // A midpoint match between 187.12 and 187.13 is legal on a one-cent quoting grid.
+        const string trades = """
+            ts_recv,ts_event,rtype,publisher_id,instrument_id,action,side,depth,price,size,flags,ts_in_delta,sequence
+            1704207600123456789,1704207600123450000,0,2,38,T,N,0,187125000000,100,0,0,421789
+            """;
+        const string bars = """
+            ts_event,rtype,publisher_id,instrument_id,open,high,low,close,volume
+            1704207600000000000,32,2,38,187125000000,187125000000,187125000000,187125000000,100
+            """;
+        await using LoopbackServer server = new(r => StubResponse.Json(
+            r.Body.Contains("ohlcv-1s", StringComparison.Ordinal) ? bars : trades));
+        using TestTradingRuntime runtime = new();
+        var id = MarketKey.Parse("bx-market:v2/DATABENTO/AAPL");
+        runtime.TradingRuntime.Cache.AddInstrument(new Equity(new InstrumentSpec
+        {
+            Id = id,
+            RawSymbol = new Symbol("AAPL"),
+            AssetClass = AssetClass.Equity,
+            InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = Currencies.USD,
+            SettlementCurrency = Currencies.USD,
+            PricePrecision = 2,
+            PriceIncrement = new Price(0.01m, 2),
+            SizePrecision = 0,
+            SizeIncrement = new Quantity(1m, 0),
+        }));
+        DatabentoDataClient client = new(new ClientId("DATABENTO"),
+            new DatabentoDataClientConfig { ApiKey = "test-key", BaseUrl = server.HttpBase.TrimEnd('/'), Dataset = "XNAS.ITCH" },
+            runtime.Services);
+        try
+        {
+            var start = UnixNanos.FromSeconds(1704207600);
+            var end = start.Add(TimeSpan.FromSeconds(1));
+            var trade = Assert.Single(await client.LoadTradesAsync(id, "AAPL", start, end));
+            var series = new CandleSeries(id, new SamplingRule(1, SamplingMethod.Second, PriceType.Last));
+            var bar = Assert.Single(await client.LoadBarsAsync(series, "AAPL", start, end));
+
+            Assert.Equal(187.125m, trade.Price.Value);
+            Assert.Equal(187.125m, bar.Close.Value);
+            Assert.Equal(trade.Price, bar.High);
+            Assert.Equal(trade.Price, bar.Low);
+            Assert.Equal(trade.Price, bar.Open);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
+    [Fact]
     public async Task A_price_is_read_as_the_billionths_this_vendor_writes()
     {
         // 4,750,250,000,000 is 4750.25 and nothing in the number says so. This is the assertion that would fail if

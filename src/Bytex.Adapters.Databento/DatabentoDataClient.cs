@@ -103,7 +103,7 @@ public sealed class DatabentoDataClient : DataClientBase
             UnixNanos ts = Nanos(row, "ts_recv");
             trades.Add(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "price")),
+                ExecutionPrice(row, "price", instrument),
                 instrument.MakeQuantity(Dec(Field(row, "size"))),
                 Side(row.TryGetValue("side", out string? side) ? side : null),
                 new TradeId(row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0 ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture)),
@@ -182,10 +182,10 @@ public sealed class DatabentoDataClient : DataClientBase
         UnixNanos ts = Nanos(row, "ts_event").AddNanos(candleSeries.Spec.IntervalNanos);
         return new Bar(
             candleSeries,
-            instrument.MakePrice(Price(row, "open")),
-            instrument.MakePrice(Price(row, "high")),
-            instrument.MakePrice(Price(row, "low")),
-            instrument.MakePrice(Price(row, "close")),
+            ExecutionPrice(row, "open", instrument),
+            ExecutionPrice(row, "high", instrument),
+            ExecutionPrice(row, "low", instrument),
+            ExecutionPrice(row, "close", instrument),
             instrument.MakeQuantity(Dec(Field(row, "volume"))),
             ts,
             ts);
@@ -318,6 +318,13 @@ public sealed class DatabentoDataClient : DataClientBase
     /// <summary>A price, out of the fixed-point integer this vendor writes: every unit is a billionth.</summary>
     private static decimal Price(IReadOnlyDictionary<string, string> row, string column) =>
         Dec(Field(row, column)) / PriceScale;
+
+    // Midpoint executions can be finer than the quoting tick, including in trade-based OHLCV.
+    private static Price ExecutionPrice(IReadOnlyDictionary<string, string> row, string column, Instrument instrument)
+    {
+        decimal value = Price(row, column);
+        return new Price(value, Math.Max(instrument.PricePrecision, value.Scale));
+    }
 
     private static bool Undefined(IReadOnlyDictionary<string, string> row, string column) =>
         Field(row, column) == "9223372036854775807";
