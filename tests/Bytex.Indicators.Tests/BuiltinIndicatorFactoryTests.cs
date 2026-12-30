@@ -15,7 +15,7 @@ public class BuiltinIndicatorFactoryTests
     {
         string[] documented =
         [
-            "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
+            "SMA", "EMA", "WMA", "DEMA", "TEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
             "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
         ];
 
@@ -39,6 +39,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("EMA", typeof(ExponentialMovingAverage), "EMA(20)")]
     [InlineData("WMA", typeof(WeightedMovingAverage), "WMA(20)")]
     [InlineData("DEMA", typeof(DoubleExponentialMovingAverage), "DEMA(20)")]
+    [InlineData("TEMA", typeof(TripleExponentialMovingAverage), "TEMA(20)")]
     [InlineData("HMA", typeof(HullMovingAverage), "HMA(20)")]
     [InlineData("VWAP", typeof(VolumeWeightedAveragePrice), "VWAP")]
     [InlineData("RSI", typeof(RelativeStrengthIndex), "RSI(14)")]
@@ -67,6 +68,7 @@ public class BuiltinIndicatorFactoryTests
     [InlineData("EMA", "period=9", "EMA(9)")]
     [InlineData("WMA", "period=3", "WMA(3)")]
     [InlineData("DEMA", "period=30", "DEMA(30)")]
+    [InlineData("TEMA", "period=30", "TEMA(30)")]
     [InlineData("HMA", "period=16", "HMA(16)")]
     [InlineData("RSI", "period=2", "RSI(2)")]
     [InlineData("MACD", "fast=5;slow=35;signal=5", "MACD(5,35,5)")]
@@ -96,18 +98,21 @@ public class BuiltinIndicatorFactoryTests
     }
 
     [Theory]
-    [InlineData("Bid", "99")]
-    [InlineData("ask", "101")]
-    [InlineData("MID", "100")]
-    public void The_priceType_parameter_selects_the_quote_side(string priceType, string expected)
+    [InlineData("SMA", "Bid", "99")]
+    [InlineData("SMA", "ask", "101")]
+    [InlineData("SMA", "MID", "100")]
+    [InlineData("TEMA", "Bid", "99")]
+    [InlineData("TEMA", "ask", "101")]
+    [InlineData("TEMA", "MID", "100")]
+    public void The_priceType_parameter_selects_the_quote_side(string name, string priceType, string expected)
     {
-        IIndicator indicator = _factory.Create("SMA", Parameters($"period=1;priceType={priceType}"));
+        IIndicator indicator = _factory.Create(name, Parameters($"period=1;priceType={priceType}"));
 
         indicator.Update(Make.Quote(bid: 99m, ask: 101m));
 
-        SimpleMovingAverage sma = Assert.IsType<SimpleMovingAverage>(indicator);
-        Assert.Equal(Enum.Parse<PriceType>(priceType, ignoreCase: true), sma.PriceType);
-        Assert.Equal(Series.Parse(expected)[0], sma.Value);
+        MovingAverage average = Assert.IsAssignableFrom<MovingAverage>(indicator);
+        Assert.Equal(Enum.Parse<PriceType>(priceType, ignoreCase: true), average.PriceType);
+        Assert.Equal(Series.Parse(expected)[0], average.Value);
     }
 
     [Fact]
@@ -153,10 +158,13 @@ public class BuiltinIndicatorFactoryTests
         Assert.Throws<ArgumentException>(() => _factory.Create(name, new Dictionary<string, string>()));
     }
 
-    [Fact]
-    public void An_out_of_range_parameter_surfaces_the_constructor_error()
+    [Theory]
+    [InlineData("EMA", "0")]
+    [InlineData("TEMA", "0")]
+    [InlineData("TEMA", "-1")]
+    public void An_out_of_range_parameter_surfaces_the_constructor_error(string name, string period)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create(name, Parameters($"period={period}")));
     }
 
     private static Dictionary<string, string> Parameters(string text) =>

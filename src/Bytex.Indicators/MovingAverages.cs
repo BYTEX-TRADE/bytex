@@ -1,3 +1,4 @@
+using System.Globalization;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -9,7 +10,7 @@ public abstract class MovingAverage : Indicator
     public const int DefaultPeriod = 20;
 
     protected MovingAverage(string name, int period, PriceType priceType)
-        : base($"{name}({period})", priceType)
+        : base(string.Create(CultureInfo.InvariantCulture, $"{name}({period})"), priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         Period = period;
@@ -143,6 +144,44 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
         base.Reset();
         _ema1.Reset();
         _ema2.Reset();
+    }
+}
+
+public sealed class TripleExponentialMovingAverage : MovingAverage
+{
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+
+    public TripleExponentialMovingAverage(int period, PriceType priceType = PriceType.Last)
+        : base("TEMA", period, priceType)
+    {
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        // Keep the weighted sum exact until cancellation, even when an intermediate exceeds decimal range.
+        Value = new WindowTotal(_ema3.Value)
+            .Replace(default, _ema1.Value, 3)
+            .Replace(default, _ema2.Value, -3)
+            .Divide(1);
+        HasInputs = true;
+        Count++;
+        IsInitialized = _ema3.IsInitialized;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
     }
 }
 
