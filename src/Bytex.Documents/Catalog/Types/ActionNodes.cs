@@ -853,15 +853,22 @@ internal static class ActionNodes
             decimal size = position.Quantity.Value * P.Dec("firstSize", 1m);
             decimal cap = P.Dec("maxTotalSize", 0m);
             decimal total = position.Quantity.Value;
-            decimal price = entry;
+            decimal? firstPlaced = null;
+            decimal lastPlaced = entry;
             decimal distance = step;
             OrderSide side = isLong ? OrderSide.Buy : OrderSide.Sell;
             int count = P.Int("count", 3);
             int placed = 0;
 
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < count; i++, size *= volumeScale, distance *= stepScale)
             {
-                price = entry + distance;
+                Price price = instrument.MakePrice(entry + distance);
+                if (isLong ? price.Value >= entry : price.Value <= entry)
+                {
+                    ctx.Emit("skip", $"safety order {i + 1} of {count} skipped: no distance from the entry after tick rounding");
+                    continue;
+                }
+
                 Quantity quantity = instrument.MakeQuantity(size);
                 if (quantity.IsZero)
                 {
@@ -875,7 +882,7 @@ internal static class ActionNodes
                     break;
                 }
 
-                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, quantity, instrument.MakePrice(price), Tif(P.Str("tif", "gtc")),
+                LimitOrder order = Services.OrderFactory.Limit(instrument.Id, side, quantity, price, Tif(P.Str("tif", "gtc")),
                     postOnly: P.Bool("postOnly", true), tags: ["dca:" + (i + 1), "node:" + NodeId]);
                 TrackedOrder tracked = new();
                 tracked.Track(order, ctx.Index);
@@ -889,20 +896,19 @@ internal static class ActionNodes
                 }
                 else
                 {
-                    _prices[order.ClientOrderId] = order.Price!.Value.Value;
+                    lastPlaced = order.Price!.Value.Value;
+                    firstPlaced ??= lastPlaced;
+                    _prices[order.ClientOrderId] = lastPlaced;
                     placed++;
                     total += quantity.Value;
                 }
-
-                size *= volumeScale;
-                distance *= stepScale;
             }
 
-            if (placed > 0)
+            if (firstPlaced is { } first)
             {
                 _pendingPlaced = true;
-                ctx.Emit("order", $"{placed} safety {(placed == 1 ? "order" : "orders")} from {F(entry + step)} to {F(price)}, total position at most {F(total)}",
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["entry"] = F(entry), ["first"] = F(entry + step), ["total"] = F(total) });
+                ctx.Emit("order", $"{placed} safety {(placed == 1 ? "order" : "orders")} from {F(first)} to {F(lastPlaced)}, total position at most {F(total)}",
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["entry"] = F(entry), ["first"] = F(first), ["total"] = F(total) });
             }
         }
 
