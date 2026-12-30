@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "gynius-84-cmo-divergence-scaleout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/gynius-84-cmo-divergence-scaleout/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "CMO divergence 3-phase scale-out (document)",
+      "payload": {
+        "documentPath": "examples/community/gynius-84-cmo-divergence-scaleout/strategy.json",
+        "strategyId": "Gynius84CmoDivergenceScaleout-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
