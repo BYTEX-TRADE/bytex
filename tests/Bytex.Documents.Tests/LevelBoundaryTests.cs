@@ -68,6 +68,29 @@ public sealed class LevelBoundaryTests
         }
     }
 
+    [Theory]
+    [InlineData(1, 3.99)]
+    [InlineData(-1, 4.01)]
+    public void Safety_orders_must_improve_the_entry_after_tick_rounding(decimal size, decimal expected)
+    {
+        using NodeHarness h = Started();
+        var position = h.Open(size, 4m);
+        var node = h.Create("act.dca", new
+        {
+            count = 2, firstStep = new { unit = "percent", value = 0.1m },
+            stepScale = 2m, volumeScale = 2m, maxTotalSize = 3m,
+        });
+
+        var result = h.Eval(node, 1, new() { ["trigger"] = true, ["position"] = position.Id }, h.Candle(1, 4m));
+
+        Order rung = Assert.Single(h.Orders);
+        Assert.Equal(expected, rung.Price!.Value.Value);
+        Assert.Equal(2m, rung.Quantity.Value);
+        Assert.Contains("dca:2", rung.Tags);
+        Assert.Equal(rung.Price, result["nextPrice"]);
+        Assert.Equal(1m, result["remaining"]);
+    }
+
     [Fact]
     public void Next_safety_price_advances_and_old_rungs_are_cancelled_on_replacement()
     {
