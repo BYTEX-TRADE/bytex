@@ -98,7 +98,7 @@ mkdir -p plugins && cp $example/bin/Release/net10.0/ThreeVotes.dll plugins/
 
 for name in btcusdt usdcusdt btcusd; do
   market=$(echo $name | tr a-z A-Z)
-  dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file $example/instruments/$name.json
+  dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog --file ./three-votes-data/$name.json
   dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog --file ./three-votes-data/$name.csv --kind bars \
     --instrument bx-market:v2/SIM/$market --candle-series bx-candle:v2/SIM/$market/day/1/last/provider --timestamp-format unix_ms
 done

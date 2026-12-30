@@ -1,4 +1,5 @@
-"""Downloads the three daily price series this strategy reads and writes them as CSV files for `catalog import-csv`.
+"""Downloads the three daily price series this strategy reads and writes them as CSV files for `catalog import-csv`,
+each with the instrument definition that `catalog add-instrument` reads.
 
 usage: python get_data.py <output-dir>
 
@@ -19,6 +20,16 @@ from pathlib import Path
 FIRST, LAST = dt.date(2023, 3, 13), dt.date(2026, 11, 30)
 ARCHIVE = "https://data.binance.vision/data/spot/monthly/klines/{0}/1d/{0}-1d-{1}.zip"
 COINBASE = "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start={}&end={}"
+
+
+def instrument(symbol, base, quote, price_places, size_places):
+    return {
+        "kind": "CurrencyPair", "id": f"bx-market:v2/SIM/{symbol}", "rawSymbol": symbol,
+        "assetClass": "crypto", "instrumentClass": "spot", "baseCurrency": base, "quoteCurrency": quote,
+        "pricePrecision": price_places, "priceIncrement": f"{10 ** -price_places:.{price_places}f}",
+        "sizePrecision": size_places, "sizeIncrement": f"{10 ** -size_places:.{size_places}f}",
+        "makerFee": 0.001, "takerFee": 0.001, "eventTime": 0, "createdTime": 0,
+    }
 
 
 def get(url):
@@ -72,7 +83,10 @@ def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     days = [FIRST + dt.timedelta(n) for n in range((LAST - FIRST).days + 1)]
-    for name, rows in (("btcusdt", binance("BTCUSDT")), ("usdcusdt", binance("USDCUSDT")), ("btcusd", coinbase())):
+    for name, rows, terms in (
+            ("btcusdt", binance("BTCUSDT"), ("BTC", "USDT", 2, 5)),
+            ("usdcusdt", binance("USDCUSDT"), ("USDC", "USDT", 5, 0)),
+            ("btcusd", coinbase(), ("BTC", "USD", 2, 5))):
         missing = [day for day in days if day not in rows]
         if missing:
             raise SystemExit(f"{name}: {len(missing)} days missing, first {missing[0]}")
@@ -81,6 +95,7 @@ def main():
             f"{int(dt.datetime.combine(day + dt.timedelta(1), dt.time(), dt.timezone.utc).timestamp() * 1000)},{','.join(rows[day])}\n"
             for day in days)
         (out / f"{name}.csv").write_bytes(text.encode())
+        (out / f"{name}.json").write_text(json.dumps(instrument(name.upper(), *terms), indent=2))
         print(f"{name}.csv  {len(days)} days  sha256 {hashlib.sha256(text.encode()).hexdigest()}")
 
 
