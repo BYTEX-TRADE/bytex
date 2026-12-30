@@ -14,6 +14,10 @@ money but did much worse than holding bitcoin. Both periods are below.
 
 ## The idea
 
+We keep our crypto money in USDT. It is a stablecoin, so there is no need to withdraw, and it is ready to buy another coin
+when we want one. This strategy does the same: USDT is where it waits. That makes the health of the digital dollar worth
+watching, and it became the first vote.
+
 After each daily close (00:00 UTC) the strategy counts three votes.
 
 | Vote | Counts when | Why it might matter |
