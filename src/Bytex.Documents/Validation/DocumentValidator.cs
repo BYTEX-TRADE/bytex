@@ -85,9 +85,11 @@ public static class Codes
     public const string SchemaVersion = "SCHEMA_VERSION";
     public const string NameMissing = "NAME_MISSING";
     public const string InstrumentMissing = "INSTRUMENT_MISSING";
+    public const string InstrumentDuplicate = "INSTRUMENT_DUPLICATE";
     public const string MarketKeyInvalid = "INSTRUMENT_ID_INVALID";
     public const string CandleSeriesMissing = "BARTYPE_MISSING";
     public const string CandleSeriesInvalid = "BARTYPE_INVALID";
+    public const string CandleSeriesDuplicate = "BARTYPE_DUPLICATE";
     public const string ParameterDuplicate = "PARAMETER_DUPLICATE";
     public const string ParameterInvalid = "PARAMETER_INVALID";
     public const string ParameterUnknown = "PARAMETER_UNKNOWN";
@@ -215,8 +217,16 @@ public sealed class DocumentValidator
                 Fix: "Set account.leverage to 1 for no leverage, or to the multiple the strategy is written for."));
         }
 
+        HashSet<string> instrumentRefs = new(StringComparer.Ordinal);
         foreach (InstrumentRef i in doc.Instruments)
         {
+            // A ref is how the rest of the document names an instrument, so two instruments answering to one ref
+            // leave every mention of it ambiguous - and the plan compiler keys them by ref, so it threw instead.
+            if (!instrumentRefs.Add(i.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.InstrumentDuplicate, $"Instrument ref '{i.Ref}' is declared twice.", Fix: "Give each instrument its own ref; the document names instruments by ref."));
+            }
+
             if (!TryParseInstrument(i.MarketKey))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.MarketKeyInvalid, $"Instrument '{i.MarketKey}' is not a valid id (expected bx-market:v2/VENUE/SYMBOL)."));
@@ -249,8 +259,14 @@ public sealed class DocumentValidator
             f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesMissing, "The document declares no bar type; the strategy has nothing to evaluate on.", Fix: "Add a bar type, for example 15-minute last-price bars."));
         }
 
+        HashSet<string> candleSeriesRefs = new(StringComparer.Ordinal);
         foreach (CandleSeriesRef b in doc.CandleSeriesDefinitions)
         {
+            if (!candleSeriesRefs.Add(b.Ref))
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesDuplicate, $"Bar type ref '{b.Ref}' is declared twice.", Fix: "Give each bar type its own ref; nodes name bar types by ref."));
+            }
+
             if (doc.Instrument(b.Instrument) is null)
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.CandleSeriesInvalid, $"Bar type '{b.Ref}' refers to unknown instrument '{b.Instrument}'."));

@@ -143,6 +143,51 @@ public class ValidatorTests
     }
 
     [Fact]
+    public void An_instrument_and_a_bar_type_are_each_declared_under_one_ref()
+    {
+        // The rest of the document names both by ref, so a second declaration under the same ref makes every
+        // mention ambiguous. It validated, and the plan compiler then threw on the duplicate dictionary key.
+        Finding instrument = Block(
+            Sound() with
+            {
+                Instruments =
+                [
+                    new InstrumentRef { Ref = "primary", MarketKey = "bx-market:v2/SIM/BTCUSDT" },
+                    new InstrumentRef { Ref = "primary", MarketKey = "bx-market:v2/SIM/ETHUSDT" },
+                ],
+            },
+            Codes.InstrumentDuplicate);
+        Assert.Contains("primary", instrument.Message, StringComparison.Ordinal);
+
+        Finding barType = Block(
+            Sound() with
+            {
+                CandleSeriesDefinitions =
+                [
+                    new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute" },
+                    new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 15, Aggregation = "minute" },
+                ],
+            },
+            Codes.CandleSeriesDuplicate);
+        Assert.Contains("main", barType.Message, StringComparison.Ordinal);
+
+        // Two instruments and two bar types under different refs are still fine.
+        Assert.True(Check(Sound() with
+        {
+            Instruments =
+            [
+                new InstrumentRef { Ref = "primary", MarketKey = "bx-market:v2/SIM/BTCUSDT" },
+                new InstrumentRef { Ref = "other", MarketKey = "bx-market:v2/SIM/BTCUSDT" },
+            ],
+            CandleSeriesDefinitions =
+            [
+                new CandleSeriesRef { Ref = "main", Instrument = "primary", Step = 1, Aggregation = "minute" },
+                new CandleSeriesRef { Ref = "slow", Instrument = "other", Step = 15, Aggregation = "minute" },
+            ],
+        }).IsValid);
+    }
+
+    [Fact]
     public void A_parameter_is_declared_once_and_holds_a_value_inside_its_own_limits()
     {
         ParameterDef period = new() { Name = "period", Type = "int", Value = "10", Min = "2", Max = "200" };

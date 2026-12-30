@@ -804,6 +804,7 @@ class Bytex.Documents.Schema.TransitionDef : System.IEquatable<Bytex.Documents.S
     op_Equality(Bytex.Documents.Schema.TransitionDef left, Bytex.Documents.Schema.TransitionDef right) -> System.Boolean
     op_Inequality(Bytex.Documents.Schema.TransitionDef left, Bytex.Documents.Schema.TransitionDef right) -> System.Boolean
 class Bytex.Documents.Validation.Codes
+    CandleSeriesDuplicate = BARTYPE_DUPLICATE : System.String
     CandleSeriesInvalid = BARTYPE_INVALID : System.String
     CandleSeriesMissing = BARTYPE_MISSING : System.String
     CapExceeded = CAP_EXCEEDED : System.String
@@ -817,6 +818,7 @@ class Bytex.Documents.Validation.Codes
     GraphCycle = GRAPH_CYCLE : System.String
     InputMultiple = INPUT_MULTIPLE : System.String
     InputRequired = INPUT_REQUIRED : System.String
+    InstrumentDuplicate = INSTRUMENT_DUPLICATE : System.String
     InstrumentMissing = INSTRUMENT_MISSING : System.String
     InstrumentUnknown = INSTRUMENT_UNKNOWN : System.String
     LeverageInvalid = LEVERAGE_INVALID : System.String
