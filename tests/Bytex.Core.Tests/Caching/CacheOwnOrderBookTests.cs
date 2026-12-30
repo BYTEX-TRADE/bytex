@@ -59,6 +59,31 @@ public class CacheOwnOrderBookTests
         return order;
     }
 
+    [Theory]
+    [InlineData(49000, 3)]
+    [InlineData(48999, 0)]
+    public void A_delayed_print_can_only_advance_orders_that_had_already_joined(decimal price, decimal earlyAhead)
+    {
+        Cache cache = WithBook();
+        var early = Resting(cache, "EARLY", OrderSide.Buy, 49_000m);
+        var late = TestOrders.Limit("LATE", Btc.Id, OrderSide.Buy, "1.000", "49000");
+        cache.AddOrder(late);
+        late.Apply(TestEvents.Submitted(late));
+        UnixNanos joined = TestOrders.T0.AddNanos(2_000_000);
+        late.Apply(TestEvents.Accepted(late, "V-LATE", joined));
+        cache.UpdateOrder(late);
+
+        // The tape arrives after the second acknowledgement but traded between the two.
+        cache.AddTradeTick(new TradeTick(Btc.Id, Btc.MakePrice(price), Btc.MakeQuantity(2m), AggressorSide.Seller,
+            new TradeId("DELAYED"), TestOrders.T0.AddNanos(1_000_000), joined.AddNanos(1_000_000)));
+
+        Assert.Equal(earlyAhead, cache.OwnOrders.SizeAhead(early.ClientOrderId));
+        Assert.Equal(5m, cache.OwnOrders.SizeAhead(late.ClientOrderId));
+        cache.AddTradeTick(new TradeTick(Btc.Id, Btc.MakePrice(49_000m), Btc.MakeQuantity(1m), AggressorSide.Seller,
+            new TradeId("LIVE"), joined, joined.AddNanos(2_000_000)));
+        Assert.Equal(4m, cache.OwnOrders.SizeAhead(late.ClientOrderId));
+    }
+
     [Fact]
     public void Equal_time_queue_entries_have_a_stable_join_order()
     {

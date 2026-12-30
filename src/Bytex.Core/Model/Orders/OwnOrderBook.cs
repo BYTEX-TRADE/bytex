@@ -16,7 +16,7 @@ namespace Bytex.Core.Model.Orders;
 /// <para>
 /// Two things move an order forwards, and the difference between them is worth stating because a book alone cannot
 /// tell them apart. A print at the price is size traded away from the front of the queue, and that is what
-/// <see cref="Consume"/> records. A level that has simply grown smaller since we last looked is size that left for
+/// <see cref="Consume(MarketKey, OrderSide, decimal, decimal)"/> records. A level that has simply grown smaller since we last looked is size that left for
 /// some reason we cannot see - traded against a print we were not shown, or cancelled - and
 /// <see cref="Observe"/> takes it as a floor rather than a subtraction, so the two cannot count the same size twice.
 /// A level that grows leaves the queue alone: size joining a price joins behind what is already there.
@@ -99,11 +99,15 @@ public sealed class OwnOrderBook
     /// of the queue, so everything resting at that price moves forwards by that much. Which side was resting is which
     /// side the aggressor took it from, and a caller that cannot tell says so by calling this for both.
     /// </summary>
-    public void Consume(MarketKey marketKey, OrderSide side, decimal price, decimal quantity)
+    public void Consume(MarketKey marketKey, OrderSide side, decimal price, decimal quantity) =>
+        Consume(marketKey, side, price, quantity, null);
+
+    internal void Consume(MarketKey marketKey, OrderSide side, decimal price, decimal quantity, UnixNanos? eventTime)
     {
         foreach (Entry entry in _entries.Values)
         {
-            if (entry.MarketKey == marketKey && entry.Side == side && entry.Price == price)
+            if (entry.MarketKey == marketKey && entry.Side == side && entry.Price == price &&
+                (eventTime is null || entry.Joined <= eventTime.Value))
             {
                 // The depth and the tape may both reflect one execution in either delivery order.
                 entry.Untraded = Math.Max(0m, entry.Untraded - quantity);
@@ -118,11 +122,13 @@ public sealed class OwnOrderBook
     /// does not ask who the aggressor was. A trade cannot happen beyond a resting order without that order's side of
     /// the book having been cleared to reach it, whichever way round the feed reports it.
     /// </summary>
-    public void ClearThrough(MarketKey marketKey, decimal price)
+    public void ClearThrough(MarketKey marketKey, decimal price) => ClearThrough(marketKey, price, null);
+
+    internal void ClearThrough(MarketKey marketKey, decimal price, UnixNanos? eventTime)
     {
         foreach (Entry entry in _entries.Values)
         {
-            if (entry.MarketKey != marketKey)
+            if (entry.MarketKey != marketKey || (eventTime is { } time && entry.Joined > time))
             {
                 continue;
             }
