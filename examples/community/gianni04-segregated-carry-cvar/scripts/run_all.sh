@@ -9,6 +9,10 @@
 #   python $E/scripts/fetch_data.py fetch --window W && python $E/scripts/fetch_data.py csv --window W
 #   dotnet run -c Release --project $E/tools/CatalogBuilder -- V data/carry     (V = is, or oos_warm after both windows)
 #
+# Optional cash benchmark for the ex-post risk review (FRED, not committed); without it the results over cash are
+# recorded as "not computed":
+#   curl -sSfL -o data/carry/DGS3MO.csv "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS3MO"
+#
 # A previous output folder is renamed with a time suffix, never deleted.
 # Environment: DOTNET (default "dotnet"), PYTHON (default python3, else python), JOBS (parallel runs: 1 or 2).
 set -euo pipefail
@@ -78,13 +82,19 @@ done
 
 status=0
 echo "== verify"
+CASH=()
+[ ! -f data/carry/DGS3MO.csv ] || CASH=(--cash data/carry/DGS3MO.csv)
 DIRS=()
 for id in "${RUNS[@]}"; do DIRS+=("$OUT/$id"); done
 $PYTHON $E/scripts/verify_backtest.py "${DIRS[@]}" --determinism "$OUT/determinism-1" "$OUT/determinism-2" \
-  "${CSV[@]}" --json "$OUT/verification.json" --markdown "$OUT/verification.md" || status=1
+  "${CSV[@]}" ${CASH[@]+"${CASH[@]}"} --json "$OUT/verification.json" --markdown "$OUT/verification.md" \
+  | tee "$OUT/verify.log" || status=1
+# the last line of the audit names what the ex-post risk review could not compute
+NOTICE=$(tail -n 1 "$OUT/verify.log" | grep -o 'CRO not computed.*' || true)
 echo "== resimulate (independent Python replay of every run)"
 for id in "${RUNS[@]}"; do
   $PYTHON $E/scripts/resimulate.py "$OUT/$id" "${CSV[@]}" || status=1
 done
-if [ $status -eq 0 ]; then echo "ALL CHECKS PASSED: $OUT/verification.md"; else echo "CHECKS FAILED" >&2; fi
+if [ $status -eq 0 ]; then echo "ALL CHECKS PASSED: $OUT/verification.md${NOTICE:+ ($NOTICE)}"; else
+  echo "CHECKS FAILED${NOTICE:+ ($NOTICE)}" >&2; fi
 exit $status

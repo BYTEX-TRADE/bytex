@@ -15,6 +15,22 @@ def table(header, rows):
     return "\n".join(lines) + "\n"
 
 
+def cro_section(cro):
+    """Tables of the ex-post risk review; each module renders its own result."""
+    import importlib  # here: the audit_cro_* modules import fmt and table from this file
+
+    out = [f"# Risk review (ex-post): {cro['ex_post']}\n"]
+    out += [f"- {name}: {reason}" for name, reason in cro["not_computed"].items()]
+    for name, result in cro.items():
+        if name in ("ex_post", "not_computed"):
+            continue
+        if "reason" in result:
+            out.append(f"## {name}: {result['reason']}\n")
+        else:
+            out.append(importlib.import_module("audit_cro_" + name).markdown(result))
+    return "\n".join(out) + "\n"
+
+
 def markdown(report):
     out = ["# Verification summary\n", "## Accounting and attribution (USDT)\n"]
     keys = ["gross_funding", "basis_price_pnl", "spot_exchange_fees", "perp_exchange_fees", "slippage", "net_pnl"]
@@ -74,6 +90,8 @@ def markdown(report):
         out.append("## Determinism\n")
         out.append(f"sha256 {report['determinism']['sha256']}; fields removed from result.json: "
                    f"{', '.join(report['determinism']['result_fields_removed'])}.\n")
+    if "cro" in report:
+        out.append(cro_section(report["cro"]))
     failed = [c for c in report["checks"] if not c["ok"]]
     out.append(f"## Checks: {len(report['checks'])} run, {len(failed)} failed\n")
     out += [f"- FAIL {c['scope']}: {c['check']} ({c['detail']})\n" for c in failed]
