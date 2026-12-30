@@ -89,6 +89,8 @@ def fetch(link, target, rate, attempts=6):
     for attempt in range(1, attempts + 1):
         have = os.path.getsize(part) if os.path.exists(part) else 0
         headers = {"User-Agent": "Mozilla/5.0"}
+        if api_key := os.environ.get("TARDIS_API_KEY"):  # same variable as TardisDataClient.EnvApiKey
+            headers["Authorization"] = f"Bearer {api_key}"
         if have:
             headers["Range"] = f"bytes={have}-"
         try:

@@ -280,7 +280,9 @@ Net USDT per sampled day, 2024-01 to 2026-12: 22, 77, 168, 0, 114, 0, -9, -71, -
 
 Needs the .NET SDK 10 (see `global.json`) and Python 3.10+ (standard library only). Run everything from the repository root.
 
-**Tardis limits free downloads, and does not document the limit.** While preparing this work, a connection was refused (HTTP 429, wait of about 30 days) after roughly 4 GB. The full set is 7.2 GB, so it may take more than one session. The script stops with a message in that case and keeps finished files. The IS set alone (1.70 GB) is enough to check sections 5 and 6.
+**Tardis limits free downloads, and does not document the limit.** During preparation, the 7.2 GB unauthenticated download hit a limit of about 4.2 GB per address on IPv6 (HTTP 429, reset in about 30 days), and the remaining files were retrieved over IPv4, past that limit, before any automatic IP-family fallback was removed from `fetch_data.py`. With `TARDIS_API_KEY` set in the environment, `fetch_data.py` authenticates automatically, which should allow the entire IS + OOS set to download in one session without the free-tier cap (not tested with a real key).
+
+Without a key, the full set may take more than one session. The script stops with a message in that case and keeps finished files. The IS set alone (1.70 GB) is enough to check sections 5 and 6.
 
 **Disk and download:** IS raw data is 1.70 GB, its aggregates 17 MB and its catalog 38 MB. OOS raw data is a further 5.53 GB.
 
