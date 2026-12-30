@@ -1072,6 +1072,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public decimal NetPosition(MarketKey marketKey) => _positions.TryGetValue(marketKey, out VenuePosition? p) ? p.SignedQuantity : 0m;
 
+    decimal? IMatchingEngineHost.HedgePosition(Order order)
+    {
+        if ((order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId)) is not { } id)
+        {
+            return null;
+        }
+
+        return _services.Cache.Position(id) is { IsOpen: true } leg &&
+            leg.MarketKey == order.MarketKey && leg.StrategyId == order.StrategyId
+            ? leg.SignedQuantity : 0m;
+    }
+
     public void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts)
     {
         bool changed = Reserve(order);

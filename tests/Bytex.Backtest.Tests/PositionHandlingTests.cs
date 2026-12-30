@@ -145,6 +145,44 @@ public sealed class PositionHandlingTests
         Assert.True(sim.Positions.Single(p => p.EntrySide == PositionSide.Short).IsOpen);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public void A_resting_reduce_only_exit_cannot_reverse_its_named_hedge_after_a_scale_out(bool fillOrKill, int sold)
+    {
+        using SimHarness sim = SimHarness.Perp(ZeroFees(OmsType.Hedging));
+        Order? exit = null;
+        Position? target = null;
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(2m))))
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(3m))))
+            .At(1300, s =>
+            {
+                target = s.Store.PositionsOpen().Single(p => p.IsLong);
+                exit = s.Submit(s.Orders.StopLimit(sim.Id, OrderSide.Sell, sim.Qty(2m), sim.Px(97m), sim.Px(99m),
+                    timeInForce: fillOrKill ? TimeInForce.Fok : TimeInForce.Gtc, reduceOnly: true), target.Id);
+            })
+            .At(1400, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(sold), reduceOnly: true), target!.Id));
+        if (fillOrKill)
+        {
+            sim.BookDepth(2000, 98m, 98.1m, size: 1m, levels: 3);
+        }
+        else
+        {
+            sim.Quote(2000, 98m, 98.1m);
+        }
+
+        sim.Run();
+
+        Assert.Equal(fillOrKill ? 0m : 2m - sold, exit!.FilledQuantity.Value);
+        Assert.Equal(OrderStatus.Canceled, exit.Status);
+        Assert.Equal(fillOrKill ? 1m : 0m, target!.SignedQuantity);
+        Assert.Equal(-3m, Assert.Single(sim.Positions, p => p.IsShort).SignedQuantity);
+        Assert.Equal(target.SignedQuantity - 3m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(0, sim.Exchange.OpenOrderCount);
+    }
+
     [Fact]
     public void Close_all_positions_flattens_a_netting_position_with_a_reduce_only_market_order()
     {
