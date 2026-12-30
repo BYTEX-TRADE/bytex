@@ -11,17 +11,22 @@ SuperTrend has already turned up, checks that price is on the right side of a
   200-bar EMA. `onlyWhenFlat` keeps it to one position at a time; a direction
   that stays up through the exit does not re-enter, because the exit and the
   re-entry use the same direction.
-- **Exit.** The SuperTrend turns down (`act.close` on the flip). Nothing closes
-  the position on a profit target: a trend rider that takes a fixed profit stops
-  riding the trend that paid for it.
+- **Exit.** The SuperTrend turns down (`act.close` on the flip); that is what
+  closed all 26 positions in this run. The `risk.exit` node also places a
+  +100% limit target at the venue (2× the entry fill). It is a far-out order
+  that leaves the flip as the exit in practice, and it never filled in this
+  run: all 26 target limit orders were canceled when the flip exit closed their
+  position. The +385 USDT came from the flip exits, not from the target.
 - **Protection.** A wide worst-case stop at `stopATR` × ATR(14) below the fill,
   placed at the venue by `risk.exit`. It is there for the bar where the market
   gaps through the flip, not for the ordinary pullback; a tight stop and a
   SuperTrend exit fight each other, and the tight one wins by taking the position
-  off before the trend has had a chance.
-- **Sizing.** A fixed 0.2 BTC. Positions here last 2 hours on average, so the
-  10 bp fee is a small part of each trade rather than the whole of it - which is
-  the reason this strategy is built the way it is.
+  off before the trend has had a chance. No stop was hit in this run: all 26
+  stop-market orders were canceled together with the targets when the flip
+  closed the position.
+- **Sizing.** A fixed 0.2 BTC. Positions here last about 1 h 54 m on average, so
+  the 10 bp fee is a small part of each trade rather than the whole of it -
+  which is the reason this strategy is built the way it is.
 
 Why the EMA at all? The SuperTrend alone flips up in a downtrend on any bounce
 that lasts longer than its multiplier, and each of those flips is a losing trade.
@@ -45,7 +50,7 @@ backtests, paper trades and trades live unchanged.
 | `flipDown` | `cond.compare` (direction < 0) | the SuperTrend turned down |
 | `exit` | `act.close` | leave on the flip |
 | `atr` | `ind.atr` (14) | stop distance |
-| `protect` | `risk.exit` | wide ATR stop, no target |
+| `protect` | `risk.exit` | wide ATR stop and +100% limit target (never filled) |
 
 ## Parameters
 
@@ -91,6 +96,14 @@ maker and taker on the simulated spot instrument, `barExecution: ohlcPath`.
 | Profit factor | 1.6905 |
 | Expectancy | +14.8198 USDT per trade |
 
+Order flow behind those numbers: 104 orders in all - 26 market buy entries
+(0.2 BTC), 26 market sell exits on the flip, and for every position a 0.2 BTC
+stop-market order and a 0.2 BTC +100% limit target resting until the flip exit
+canceled both (52 canceled orders, 0 filled). For example the first entry
+filled at 50154.07 (V-1) and placed the stop at 49876.84 (V-2) and the target
+at 100308.14 (V-3); both were canceled when the flip exit filled at 50025.89
+(V-4).
+
 Every one of those figures is in `result.json`: `totalOrders` is 104,
 `totalPositions` is 26, and `currencies[0]` carries `endingBalance`,
 `totalCommissions`, `maxDrawdown`, `sharpeRatio`, `profitFactor` and
@@ -104,7 +117,8 @@ deterministic.
   follower to find. The +385 USDT above is what 26 coin flips paid by 10 bp each
   happened to produce on this seed, not evidence of an edge. What the run
   demonstrates is the behaviour: 26 positions over 5 000 minutes, held for about
-  two hours each, entered only above the slow EMA, and exited on the flip.
+  two hours on average, entered only above the slow EMA, exited on the flip, and
+  with the +100% targets never reached (all 26 canceled).
 - The strategy is long-only. A short leg is the mirror of the same graph with
   `side: sell` and the comparisons reversed; it was left out so that the wide
   stop and the exit stay easy to read.
