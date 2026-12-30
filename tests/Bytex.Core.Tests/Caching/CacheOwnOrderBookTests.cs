@@ -59,6 +59,29 @@ public class CacheOwnOrderBookTests
         return order;
     }
 
+    [Theory]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public void Auction_bids_do_not_displace_continuous_orders_in_the_price_queue(TimeInForce auction)
+    {
+        Cache cache = WithBook();
+        var bid = LimitOrder.Create(TestOrders.Params("BELL", Btc.Id, OrderSide.Buy, "1.000", timeInForce: auction),
+            Btc.MakePrice(49_000m));
+        cache.AddOrder(bid);
+        bid.Apply(TestEvents.Submitted(bid));
+        bid.Apply(TestEvents.Accepted(bid, "V-BELL"));
+        cache.UpdateOrder(bid);
+        var regular = Resting(cache, "GTC", OrderSide.Buy, 49_000m);
+
+        cache.AddTradeTick(Trade(49_000m, 3m, AggressorSide.Seller));
+
+        Assert.True(cache.IsOrderOpen(bid.ClientOrderId));
+        Assert.Equal(1, cache.OwnOrders.QueuePosition(regular.ClientOrderId));
+        Assert.Equal(2m, cache.OwnOrders.SizeAhead(regular.ClientOrderId));
+        Assert.Null(cache.OwnOrders.QueuePosition(bid.ClientOrderId));
+        Assert.Null(cache.OwnOrders.SizeAhead(bid.ClientOrderId));
+    }
+
     [Fact]
     public void Equal_time_queue_entries_have_a_stable_join_order()
     {
