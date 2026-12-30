@@ -986,7 +986,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
 
             Quantity total = command.Quantity ?? order.Quantity;
-            if (total.Value > order.FilledQuantity.Value)
+            bool parked = _pendingChildren.Contains(order);
+            bool deferCashExitCheck = parked && order.IsReduceOnly && _config.AccountType == AccountType.Cash;
+            if (!deferCashExitCheck && total.Value > order.FilledQuantity.Value)
             {
                 Quantity remaining = new(total.Value - order.FilledQuantity.Value, total.Precision);
                 if (Unaffordable(order, remaining, command.Price, command.TriggerPrice) is { } why)
@@ -996,7 +998,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 }
             }
 
-            if (_pendingChildren.Contains(order))
+            if (parked)
             {
                 if (total <= order.FilledQuantity)
                 {
@@ -1196,6 +1198,13 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                         OnUpdated(child, filled.FilledQuantity, child.Price, child.TriggerPrice, ts);
                     }
 
+                    if (child.IsReduceOnly && _config.AccountType == AccountType.Cash && Unaffordable(child) is { } why)
+                    {
+                        _announcedChildren.Remove(child.ClientOrderId);
+                        OnRejected(child, why, ts);
+                        continue;
+                    }
+
                     // The child was accepted when the list arrived and has been waiting here since; it starts working
                     // under the venue order id its owner already knows, and is not announced as accepted a second time.
                     VenueOrderId? announced = _announcedChildren.Remove(child.ClientOrderId, out VenueOrderId known) ? known : null;
@@ -1297,12 +1306,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// What the account has to hold free before the venue will work the order, currency by currency. On a cash account
     /// that is the currency the order spends, plus the commission wherever the fill does not pay it out of what it
     /// receives; on a margin account it is the initial margin the order would have to post. Null when nothing is
-    /// required - a reduce-only order, an order that would close rather than open, or a buy with no price to judge it
-    /// by.
+    /// required - a reduce-only order for holds (cash reduce-only affordability is checked without reserving funds),
+    /// an order that would close rather than open, or a buy with no price to judge it by.
     /// </summary>
-    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted, bool checkCashReduceOnly = false)
     {
-        if (order.IsReduceOnly)
+        if (order.IsReduceOnly && !(checkCashReduceOnly && _config.AccountType == AccountType.Cash))
         {
             return null;
         }
@@ -1437,7 +1446,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null)
     {
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero);
+        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted: !order.FilledQuantity.IsZero, checkCashReduceOnly: true);
         if (required is null)
         {
             return null;
