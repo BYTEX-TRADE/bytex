@@ -365,7 +365,10 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         }
 
         Currency currency = Currency.FromCode(w.Str("currency"));
-        decimal total = w.Has("walletBalance") ? w.Dec("walletBalance") : w.Dec("availableBalance") + w.Dec("holdBalance");
+        // Match account-overview's accountEquity, including cross and isolated unrealized P&L.
+        decimal total = w.Has("equity") ? w.Dec("equity")
+            : w.Has("walletBalance") ? w.Dec("walletBalance")
+            : w.Dec("availableBalance") + w.Dec("holdBalance");
         decimal available = w.Has("availableBalance") ? w.Dec("availableBalance") : total;
         List<AccountBalance> all;
         lock (_gate)

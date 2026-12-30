@@ -77,6 +77,30 @@ public sealed class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Kucoin_futures_wallet_push_keeps_unrealized_profit_in_reported_equity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Sink.NextAccountStateAsync();
+
+        // KuCoin's walletBalance.change example includes both cross and isolated unrealized P&L.
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractAccount/wallet","type":"message","subject":"walletBalance.change","channelType":"private",
+             "data":{"crossPosMargin":"17.551016","isolatedOrderMargin":"0","holdBalance":"0",
+                     "equity":"387.224858816","version":"2118","availableBalance":"285.652001096",
+                     "isolatedPosMargin":"63.98342359","maxWithdrawAmount":"285.645841096",
+                     "walletBalance":"371.394298816","isolatedFundingFeeMargin":"2.89220199",
+                     "crossUnPnl":"2.95996","totalCrossMargin":"310.370835226","currency":"USDT",
+                     "isolatedUnPnl":"12.8706","crossOrderMargin":"10.06002012","timestamp":"1741164936624"}}
+            """);
+
+        var state = await rig.Sink.NextAccountStateAsync();
+        var usdt = Assert.Single(state.Balances, b => b.Currency == Currencies.USDT);
+        Assert.Equal(new Money(387.224858816m, Currencies.USDT), usdt.Total);
+        Assert.Equal(new Money(285.652001096m, Currencies.USDT), usdt.Free);
+        Assert.Equal(new Money(101.57285772m, Currencies.USDT), usdt.Locked);
+    }
+
+    [Fact]
     public async Task Wallet_delta_cannot_zero_balances_and_available_includes_hold()
     {
         await using Rig rig = await new Rig().ConnectAsync();
