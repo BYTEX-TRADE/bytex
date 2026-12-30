@@ -204,6 +204,29 @@ public class ExtendedIndicatorTests
     }
 
     [Fact]
+    public void Ichimoku_requires_a_strict_bullish_lead_in_the_displaced_cloud()
+    {
+        Ichimoku cloud = new(conversionPeriod: 2, basePeriod: 3, spanBPeriod: 4, displacement: 1);
+        cloud.Update(Make.Bar(101m, 99m, 100m));
+        cloud.Update(Make.Bar(102m, 98m, 101m));
+        cloud.Update(Make.Bar(103m, 97m, 98m));
+        cloud.Update(Make.Bar(101m, 99m, 100m));
+        cloud.Update(Make.Bar(106m, 104m, 105m));
+
+        // The breakout raises the forward span A, but both spans over this bar are still 100.
+        Assert.True(cloud.IsInitialized);
+        Assert.Equal(100m, cloud.CloudTop);
+        Assert.Equal(100m, cloud.CloudBottom);
+        Assert.True(cloud.SpanAAhead > cloud.SpanBAhead);
+        Assert.False(cloud.CloudIsBullish);
+
+        cloud.Update(Make.Bar(107m, 105m, 106m));
+        Assert.Equal(102m, cloud.CloudTop);
+        Assert.Equal(101.5m, cloud.CloudBottom);
+        Assert.True(cloud.CloudIsBullish);
+    }
+
+    [Fact]
     public void Ichimoku_is_not_ready_before_its_cloud_exists()
     {
         // The lines can be computed from the first bar; the cloud over the current bar cannot, and a strategy asking

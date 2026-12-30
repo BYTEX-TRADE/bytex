@@ -105,7 +105,7 @@ public sealed class Ichimoku : Indicator
             (decimal a, decimal b) = _ahead.Dequeue();
             CloudTop = Math.Max(a, b);
             CloudBottom = Math.Min(a, b);
-            CloudIsBullish = a >= b;
+            CloudIsBullish = a > b;
             IsInitialized = true;
         }
 
