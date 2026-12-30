@@ -82,6 +82,12 @@ number.
 
 Credentials: `BYBIT_API_KEY`/`BYBIT_API_SECRET`.
 
+Use the sandbox execution client with the Bybit spot data
+client for paper trading: `examples/configs/sandbox-bybit-ema-cross.json` is
+that node, ready to run with `bytex run --config`. No credentials are needed,
+because the data client only reads public spot market data and the fills are
+simulated.
+
 **Broker id:** `brokerId` in the execution client config travels in the
 `X-Referer` header on order requests, which this venue's broker programme
 expects. It is not part of the signed payload, so carrying one leaves the
