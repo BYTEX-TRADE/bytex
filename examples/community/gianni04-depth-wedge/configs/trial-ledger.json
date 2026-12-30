@@ -1,0 +1,116 @@
+{
+  "about": "Summary of every parameter set and feature evaluated on the 2023 in-sample days. sharpeDaily is mean/sample standard deviation (ddof 1) of the net PnL per sampled day, not annualised.",
+  "trials": 144,
+  "trialsWithSharpe": 140,
+  "sharpeDailyVariance": "0.120967373900",
+  "sharpeDailyMean": "-0.080300671429",
+  "sharpeDailyMin": "-1.018203",
+  "sharpeDailyMax": "0.614121",
+  "counts": [
+    {
+      "family": "A_hollow_lambda",
+      "stage": "exec",
+      "trials": 10
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "grid",
+      "trials": 12
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "ic",
+      "trials": 4
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "l1",
+      "trials": 7
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "neigh",
+      "trials": 3
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "ofioff",
+      "trials": 1
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "opposite",
+      "trials": 3
+    },
+    {
+      "family": "A_hollow_lambda",
+      "stage": "shield",
+      "trials": 3
+    },
+    {
+      "family": "B",
+      "stage": "ablate",
+      "trials": 2
+    },
+    {
+      "family": "B",
+      "stage": "is",
+      "trials": 40
+    },
+    {
+      "family": "B",
+      "stage": "l1",
+      "trials": 6
+    },
+    {
+      "family": "B",
+      "stage": "noshield",
+      "trials": 3
+    },
+    {
+      "family": "B",
+      "stage": "opp",
+      "trials": 2
+    },
+    {
+      "family": "C",
+      "stage": "ablation",
+      "trials": 2
+    },
+    {
+      "family": "C",
+      "stage": "diagnostic",
+      "trials": 6
+    },
+    {
+      "family": "C",
+      "stage": "exec",
+      "trials": 10
+    },
+    {
+      "family": "C",
+      "stage": "grid",
+      "trials": 12
+    },
+    {
+      "family": "C",
+      "stage": "l1",
+      "trials": 3
+    },
+    {
+      "family": "C",
+      "stage": "neigh",
+      "trials": 12
+    },
+    {
+      "family": "C",
+      "stage": "noshld",
+      "trials": 1
+    },
+    {
+      "family": "C",
+      "stage": "sign",
+      "trials": 2
+    }
+  ]
+}

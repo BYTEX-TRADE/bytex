@@ -1,0 +1,33 @@
+{
+  "kind": "CryptoPerpetual",
+  "id": "bx-market:v2/OKX/BTC-USDT-SWAP",
+  "rawSymbol": "BTC-USDT-SWAP",
+  "assetClass": "crypto",
+  "instrumentClass": "swap",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "BTC",
+  "settlementCurrency": "USDT",
+  "isInverse": false,
+  "pricePrecision": 1,
+  "sizePrecision": 4,
+  "priceIncrement": "0.1",
+  "sizeIncrement": "0.0001",
+  "multiplier": "1",
+  "lotSize": "0.0001",
+  "maxQuantity": "1000000.0000",
+  "minQuantity": "0.0001",
+  "marginInit": 0.01,
+  "marginMaint": 0.004,
+  "marginSource": "venuePerContract",
+  "maxLeverage": 100,
+  "makerFee": 0.0002,
+  "takerFee": 0.0005,
+  "eventTime": 0,
+  "createdTime": 0,
+  "info": {
+    "contractValue": "0.01",
+    "maxLeverage": "100",
+    "underlying": "BTC-USDT",
+    "ruleType": "normal"
+  }
+}
