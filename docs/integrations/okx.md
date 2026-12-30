@@ -202,6 +202,20 @@ Use the sandbox execution client with the OKX data client for paper trading:
 `examples/configs/sandbox-okx-ema-cross.json` is that node — public spot BTC/USDT
 data with simulated execution — ready to run with `bytex run --config`.
 
+From the repository root, build the solution in Release, copy the example
+strategies into `./plugins`, and start the node:
+
+```sh
+dotnet build --configuration Release
+mkdir -p plugins && cp examples/Bytex.Examples/bin/Release/net10.0/Bytex.Examples.dll plugins/
+dotnet run --project src/Bytex.Cli --no-build --configuration Release -- --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json
+```
+
+A capture on a clean Ubuntu 24.04 runner was stopped by `timeout` after 95
+seconds. The 95-second capture shows the OKX BTC/USDT sandbox processing public
+data. The heartbeat reports data=643 and processed=651. Exit 124 is the capture
+timeout. This evidence demonstrates data reception only.
+
 ## Not verified without an API key
 
 Everything below is OKX's published specification, implemented conservatively and flagged
