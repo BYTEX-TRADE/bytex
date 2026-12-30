@@ -1,0 +1,417 @@
+﻿{
+    "schemaVersion":  "2.0",
+    "id":  "laiba73-visona-trend-reclaim",
+    "name":  "Visona Trend Pullback Reclaim",
+    "description":  "Long-only strategy that buys when price reclaims the fast EMA during an established EMA uptrend, filtered by an RSI momentum band and proximity to the slow EMA, with an ATR stop below the fast EMA, a 2.5R target, and breakeven trailing after 1R.",
+    "metadata":  {
+                     "template":  false,
+                     "tags":  [
+                                  "trend",
+                                  "pullback",
+                                  "ema",
+                                  "rsi",
+                                  "risk-managed"
+                              ],
+                     "createdWith":  "bytex/1.0.1",
+                     "difficulty":  "intermediate",
+                     "runMode":  "constant",
+                     "marketRegime":  "trending"
+                 },
+    "instruments":  [
+                        {
+                            "ref":  "primary",
+                            "marketKey":  "bx-market:v2/SIM/BTCUSDT"
+                        }
+                    ],
+    "candleSeriesDefinitions":  [
+                                    {
+                                        "ref":  "main",
+                                        "instrument":  "primary",
+                                        "step":  1,
+                                        "aggregation":  "minute",
+                                        "priceType":  "last",
+                                        "source":  "provider"
+                                    }
+                                ],
+    "parameters":  [
+                       {
+                           "name":  "fastPeriod",
+                           "type":  "int",
+                           "label":  "Fast EMA period",
+                           "value":  "20",
+                           "min":  "5",
+                           "max":  "100",
+                           "step":  "1"
+                       },
+                       {
+                           "name":  "slowPeriod",
+                           "type":  "int",
+                           "label":  "Slow EMA period",
+                           "value":  "50",
+                           "min":  "20",
+                           "max":  "400",
+                           "step":  "1"
+                       },
+                       {
+                           "name":  "rsiPeriod",
+                           "type":  "int",
+                           "label":  "RSI period",
+                           "value":  "14",
+                           "min":  "5",
+                           "max":  "50",
+                           "step":  "1"
+                       },
+                       {
+                           "name":  "rsiMin",
+                           "type":  "decimal",
+                           "label":  "Minimum RSI",
+                           "value":  "48",
+                           "min":  "30",
+                           "max":  "70",
+                           "step":  "1"
+                       },
+                       {
+                           "name":  "rsiMax",
+                           "type":  "decimal",
+                           "label":  "Maximum RSI",
+                           "value":  "72",
+                           "min":  "50",
+                           "max":  "90",
+                           "step":  "1"
+                       },
+                       {
+                           "name":  "maxDistPct",
+                           "type":  "decimal",
+                           "label":  "Max distance to slow EMA (%)",
+                           "value":  "2.0",
+                           "min":  "0.2",
+                           "max":  "10",
+                           "step":  "0.1"
+                       },
+                       {
+                           "name":  "atrMult",
+                           "type":  "decimal",
+                           "label":  "Stop distance (ATR)",
+                           "value":  "1.5",
+                           "min":  "0.5",
+                           "max":  "5",
+                           "step":  "0.25"
+                       },
+                       {
+                           "name":  "riskPct",
+                           "type":  "decimal",
+                           "label":  "Risk per trade (%)",
+                           "value":  "0.75",
+                           "min":  "0.1",
+                           "max":  "5",
+                           "step":  "0.05"
+                       }
+                   ],
+    "nodes":  [
+                  {
+                      "id":  "bars",
+                      "type":  "data.bars",
+                      "params":  {
+                                     "candleSeries":  "main"
+                                 }
+                  },
+                  {
+                      "id":  "fastEma",
+                      "type":  "ind.ema",
+                      "params":  {
+                                     "period":  {
+                                                    "$param":  "fastPeriod"
+                                                }
+                                 }
+                  },
+                  {
+                      "id":  "slowEma",
+                      "type":  "ind.ema",
+                      "params":  {
+                                     "period":  {
+                                                    "$param":  "slowPeriod"
+                                                }
+                                 }
+                  },
+                  {
+                      "id":  "rsi",
+                      "type":  "ind.rsi",
+                      "params":  {
+                                     "period":  {
+                                                    "$param":  "rsiPeriod"
+                                                }
+                                 }
+                  },
+                  {
+                      "id":  "atr",
+                      "type":  "ind.atr",
+                      "params":  {
+                                     "period":  14
+                                 }
+                  },
+                  {
+                      "id":  "distSlow",
+                      "type":  "ind.distance",
+                      "params":  {
+                                     "unit":  "percent"
+                                 }
+                  },
+                  {
+                      "id":  "trendUp",
+                      "type":  "cond.compare",
+                      "params":  {
+                                     "op":  "gt"
+                                 }
+                  },
+                  {
+                      "id":  "reclaimFast",
+                      "type":  "cond.cross",
+                      "params":  {
+                                     "direction":  "above",
+                                     "confirm":  "barClose"
+                                 }
+                  },
+                  {
+                      "id":  "rsiAbove",
+                      "type":  "cond.compare",
+                      "params":  {
+                                     "op":  "gt",
+                                     "value":  {
+                                                   "$param":  "rsiMin"
+                                               }
+                                 }
+                  },
+                  {
+                      "id":  "rsiBelow",
+                      "type":  "cond.compare",
+                      "params":  {
+                                     "op":  "lt",
+                                     "value":  {
+                                                   "$param":  "rsiMax"
+                                               }
+                                 }
+                  },
+                  {
+                      "id":  "nearSlow",
+                      "type":  "cond.compare",
+                      "params":  {
+                                     "op":  "lt",
+                                     "value":  {
+                                                   "$param":  "maxDistPct"
+                                               }
+                                 }
+                  },
+                  {
+                      "id":  "rsiBand",
+                      "type":  "cond.all"
+                  },
+                  {
+                      "id":  "filters1",
+                      "type":  "cond.all"
+                  },
+                  {
+                      "id":  "filters2",
+                      "type":  "cond.all"
+                  },
+                  {
+                      "id":  "entry",
+                      "type":  "cond.all"
+                  },
+                  {
+                      "id":  "buy",
+                      "type":  "act.order",
+                      "params":  {
+                                     "side":  "buy",
+                                     "orderType":  "market",
+                                     "sizing":  {
+                                                    "mode":  "riskPercent",
+                                                    "value":  {
+                                                                  "$param":  "riskPct"
+                                                              }
+                                                },
+                                     "onlyWhenFlat":  true
+                                 }
+                  },
+                  {
+                      "id":  "protect",
+                      "type":  "risk.exit",
+                      "params":  {
+                                     "stop":  {
+                                                  "anchor":  "level",
+                                                  "offset":  {
+                                                                 "unit":  "atr",
+                                                                 "value":  {
+                                                                               "$param":  "atrMult"
+                                                                           }
+                                                             }
+                                              },
+                                     "target":  {
+                                                    "unit":  "r",
+                                                    "value":  "2.5"
+                                                },
+                                     "trail":  {
+                                                   "enabled":  true,
+                                                   "afterR":  "1",
+                                                   "to":  "breakeven",
+                                                   "value":  "0"
+                                               },
+                                     "timeStopBars":  0
+                                 }
+                  }
+              ],
+    "edges":  [
+                  {
+                      "from":  "bars:bars",
+                      "to":  "fastEma:bars"
+                  },
+                  {
+                      "from":  "bars:bars",
+                      "to":  "slowEma:bars"
+                  },
+                  {
+                      "from":  "bars:bars",
+                      "to":  "rsi:bars"
+                  },
+                  {
+                      "from":  "bars:bars",
+                      "to":  "atr:bars"
+                  },
+                  {
+                      "from":  "fastEma:value",
+                      "to":  "trendUp:a"
+                  },
+                  {
+                      "from":  "slowEma:value",
+                      "to":  "trendUp:b"
+                  },
+                  {
+                      "from":  "bars:close",
+                      "to":  "reclaimFast:value"
+                  },
+                  {
+                      "from":  "fastEma:value",
+                      "to":  "reclaimFast:reference"
+                  },
+                  {
+                      "from":  "rsi:value",
+                      "to":  "rsiAbove:a"
+                  },
+                  {
+                      "from":  "rsi:value",
+                      "to":  "rsiBelow:a"
+                  },
+                  {
+                      "from":  "rsiAbove:out",
+                      "to":  "rsiBand:a"
+                  },
+                  {
+                      "from":  "rsiBelow:out",
+                      "to":  "rsiBand:b"
+                  },
+                  {
+                      "from":  "bars:close",
+                      "to":  "distSlow:value"
+                  },
+                  {
+                      "from":  "slowEma:value",
+                      "to":  "distSlow:reference"
+                  },
+                  {
+                      "from":  "distSlow:value",
+                      "to":  "nearSlow:a"
+                  },
+                  {
+                      "from":  "trendUp:out",
+                      "to":  "filters1:a"
+                  },
+                  {
+                      "from":  "rsiBand:out",
+                      "to":  "filters1:b"
+                  },
+                  {
+                      "from":  "reclaimFast:out",
+                      "to":  "entry:a"
+                  },
+                  {
+                      "from":  "filters2:out",
+                      "to":  "entry:b"
+                  },
+                  {
+                      "from":  "entry:out",
+                      "to":  "buy:trigger"
+                  },
+                  {
+                      "from":  "fastEma:value",
+                      "to":  "buy:stop"
+                  },
+                  {
+                      "from":  "atr:value",
+                      "to":  "buy:atr"
+                  },
+                  {
+                      "from":  "buy:position",
+                      "to":  "protect:position"
+                  },
+                  {
+                      "from":  "fastEma:value",
+                      "to":  "protect:stopLevel"
+                  },
+                  {
+                      "from":  "atr:value",
+                      "to":  "protect:atr"
+                  },
+                  {
+                      "from":  "filters1:out",
+                      "to":  "filters2:a"
+                  },
+                  {
+                      "from":  "nearSlow:out",
+                      "to":  "filters2:b"
+                  }
+              ],
+    "phases":  [
+                   {
+                       "id":  "entry",
+                       "name":  "Entry",
+                       "nodes":  [
+                                     "trendUp",
+                                     "reclaimFast",
+                                     "rsiAbove",
+                                     "rsiBelow",
+                                     "nearSlow",
+                                     "rsiBand",
+                                     "filters1",
+                                     "filters2",
+                                     "entry"
+                                 ],
+                       "initial":  true
+                   },
+                   {
+                       "id":  "manage",
+                       "name":  "In position",
+                       "nodes":  [
+
+                                 ]
+                   }
+               ],
+    "transitions":  [
+                        {
+                            "from":  "entry",
+                            "to":  "manage",
+                            "on":  "buy:filled"
+                        },
+                        {
+                            "from":  "manage",
+                            "to":  "entry",
+                            "on":  "protect:closed"
+                        }
+                    ],
+    "repeat":  {
+                   "enabled":  true
+               },
+    "modes":  {
+                  "live":  {
+                               "allowAiAnnotationConditions":  false
+                           }
+              }
+}
