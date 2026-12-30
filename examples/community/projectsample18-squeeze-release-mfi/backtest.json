@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "squeeze-release-mfi", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["100000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze release with money-flow confirmation",
+      "payload": { "documentPath": "examples/community/projectsample18-squeeze-release-mfi/strategy.json", "strategyId": "SqueezeReleaseMfi-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
