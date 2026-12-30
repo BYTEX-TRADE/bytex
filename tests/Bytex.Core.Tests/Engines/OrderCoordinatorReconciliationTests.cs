@@ -787,6 +787,35 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void Fill_only_reconciliation_scopes_reused_venue_order_ids_by_market()
+    {
+        ExecHarness h = new();
+        var btc = TestOrders.Limit("BTC", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        var eth = TestOrders.Limit("ETH", TestIds.EthUsdt, OrderSide.Buy, "2.000", "2500.00");
+        foreach (var order in new[] { btc, eth })
+        {
+            h.Submit(order);
+            h.Engine.Process(TestEvents.Submitted(order));
+            h.Engine.Process(TestEvents.Accepted(order, "42"));
+        }
+
+        // Both orders finished offline and are absent from the open-order snapshot.
+        ExecutionMassStatus status = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [],
+            [Fill("42", "B", "1.000", "49999.00", 2),
+                Fill("42", "E", "2.000", "2499.00", 3) with { MarketKey = TestIds.EthUsdt }],
+            [], At(10), Guid.NewGuid());
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, btc.Status);
+        Assert.Equal(OrderStatus.Filled, eth.Status);
+        Assert.Equal(49999m, h.Cache.PositionForOrder(btc.ClientOrderId)!.AvgPxOpen);
+        Assert.Equal(2499m, h.Cache.PositionForOrder(eth.ClientOrderId)!.AvgPxOpen);
+        Assert.Equal(2, h.Engine.ReconciledDifferences);
+        Assert.Equal(2, h.OrderEvents.Messages.OfType<OrderFilled>().Count());
+    }
+
+    [Fact]
     public void Fill_history_alone_cannot_overwrite_a_different_account_market_or_synthetic_delta()
     {
         ExecHarness h = new();

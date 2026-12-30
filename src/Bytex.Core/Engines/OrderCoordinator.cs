@@ -1296,7 +1296,18 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
 
             Order? cached = trade.ClientOrderId is { } id ? _cache.Order(id) : null;
-            cached ??= _cache.OrderForVenueId(trade.VenueOrderId);
+            if (cached is null)
+            {
+                cached = _cache.OrderForVenueId(trade.VenueOrderId);
+                // Some venues allocate IDs independently per symbol. The last order
+                // indexed under that number may belong to a different market or account.
+                if (cached is not null && (cached.MarketKey != trade.MarketKey || cached.AccountId != trade.AccountId))
+                {
+                    cached = _cache.Orders(marketKey: trade.MarketKey, side: trade.OrderSide)
+                        .FirstOrDefault(o => o.AccountId == trade.AccountId && o.VenueOrderId == trade.VenueOrderId);
+                }
+            }
+
             if (cached is not null && (cached.SyntheticThrough is not { } through || trade.EventTime > through))
             {
                 ReconcileTrade(cached, trade);
