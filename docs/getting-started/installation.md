@@ -20,13 +20,13 @@ dotnet run --project examples/Bytex.Examples -- backtest-ema-cross
 
 The default branch tracks development. For a reproducible build of a
 published release, check out its tag before building, for example
-`git checkout v1.0.1` for Engine 1.0.1.
+`git checkout v1.0.2` for Engine 1.0.2.
 
 ## Packages
 
 Check [GitHub Releases](https://github.com/BYTEX-TRADE/bytex/releases)
 for release artifacts and [NuGet.org](https://www.nuget.org/packages?q=Bytex)
-for registry availability. The examples below use **1.0.1** throughout.
+for registry availability. The examples below use **1.0.2** throughout.
 If your feed does not carry that version, build from source or use a
 local feed with the matching release packages.
 
@@ -37,8 +37,8 @@ strategy needs. For example, to write a backtest with technical indicators,
 run these commands.
 
 ```bash
-dotnet add package Bytex.Backtest --version 1.0.1
-dotnet add package Bytex.Indicators --version 1.0.1
+dotnet add package Bytex.Backtest --version 1.0.2
+dotnet add package Bytex.Indicators --version 1.0.2
 ```
 
 ### Install from a local feed
@@ -53,8 +53,8 @@ in the second command.
 ```bash
 dotnet new nugetconfig
 dotnet nuget add source ./bytex-packages --name bytex-local --configfile ./nuget.config
-dotnet add package Bytex.Backtest --version 1.0.1
-dotnet add package Bytex.Indicators --version 1.0.1
+dotnet add package Bytex.Backtest --version 1.0.2
+dotnet add package Bytex.Indicators --version 1.0.2
 ```
 
 Keep the directory available for future restores. The companion `.snupkg`
@@ -89,13 +89,13 @@ files contain debugging symbols and are optional for installation.
 Install `Bytex.Cli` as a .NET tool using the configured feeds.
 
 ```bash
-dotnet tool install --global Bytex.Cli --version 1.0.1
+dotnet tool install --global Bytex.Cli --version 1.0.2
 bytex version
 bytex --help
 ```
 
 For an existing global installation, use
-`dotnet tool update --global Bytex.Cli --version 1.0.1`.
+`dotnet tool update --global Bytex.Cli --version 1.0.2`.
 Check the version before running the [CLI examples](cli.md).
 
 ## Docker

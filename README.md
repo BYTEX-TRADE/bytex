@@ -17,7 +17,7 @@ Write a strategy in C# or describe it as a graph of typed nodes. Replay it
 against historical data, try it with live prices and simulated fills, or
 connect it to an exchange account.
 
-**Engine 1.0.1** implements the V2 SDK and strategy document format.
+**Engine 1.0.2** implements the V2 SDK and strategy document format.
 See the [migration guide](https://github.com/BYTEX-TRADE/bytex/blob/main/docs/migration-v2.md) for existing projects and
 the [compatibility policy](https://github.com/BYTEX-TRADE/bytex/blob/main/docs/versioning.md) for the public API.
 Venue adapters remain beta. Check each venue and account mode independently
@@ -28,7 +28,7 @@ archive changes that affect comparisons with earlier backtests.
 
 ## Community
 
-Thank you to the DoraHacks community for testing BYTEX Engine and sharing reports, examples and proposed fixes. [Meet the reporters and PR submitters behind the 1.0.1 review](https://github.com/BYTEX-TRADE/bytex/blob/main/ACKNOWLEDGMENTS.md).
+Thank you to the DoraHacks community for testing BYTEX Engine and sharing reports, examples and proposed fixes. [View the community acknowledgments for 1.0.2 and earlier releases](https://github.com/BYTEX-TRADE/bytex/blob/main/ACKNOWLEDGMENTS.md).
 
 ## Why BYTEX
 
