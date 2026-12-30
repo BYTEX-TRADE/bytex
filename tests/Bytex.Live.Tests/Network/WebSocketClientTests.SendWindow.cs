@@ -17,19 +17,28 @@ public sealed partial class WebSocketClientTests
         });
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
         var queue = Channel.CreateUnbounded<(byte[], WebSocketMessageType)>();
+        var producer = new RateLimiter(4, TimeSpan.FromMilliseconds(1100));
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         List<(byte Id, long Completed)> frames = [];
         async Task<bool> SendAsync(byte[] payload, WebSocketMessageType type, CancellationToken ct)
         {
-            if (payload[0] == 0) { await release.Task.WaitAsync(ct); }
+            if (payload[0] == 0)
+            {
+                blocked.SetResult();
+                await release.Task.WaitAsync(ct);
+            }
             frames.Add((payload[0], Stopwatch.GetTimestamp()));
             return true;
         }
 
         // Two legal waves at the producer. No frame has completed while the socket is blocked.
+        await producer.WaitAsync(4, deadline.Token);
         for (byte id = 0; id < 4; id++) { Assert.True(queue.Writer.TryWrite(([id], WebSocketMessageType.Text))); }
         var drain = client.DrainAsync(queue.Reader, SendAsync, deadline.Token);
-        await Task.Delay(TimeSpan.FromMilliseconds(1150), deadline.Token);
+        await blocked.Task.WaitAsync(deadline.Token);
+        await producer.WaitAsync(4, deadline.Token);
+        Assert.Empty(frames);
         for (byte id = 4; id < 8; id++) { Assert.True(queue.Writer.TryWrite(([id], WebSocketMessageType.Text))); }
         queue.Writer.Complete();
         release.SetResult();
