@@ -652,7 +652,8 @@ public sealed class OkxDataClient : DataClientBase
         foreach (JsonElement d in Rows(data))
         {
             UnixNanos ts = d.Ms("ts");
-            decimal idx = d.Dec("idxPx");
+            // The underlying publishes one price, independent of each subscriber's trading tick.
+            Price idx = Price.FromDecimal(d.Dec("idxPx"));
             MarketKey[] subscribers;
             lock (_gate)
             {
@@ -662,7 +663,7 @@ public sealed class OkxDataClient : DataClientBase
             {
                 if (Find(contract) is { } instrument)
                 {
-                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(idx), ts, Clock.Timestamp));
+                    HandleData(new IndexPriceUpdate(instrument.Id, idx, ts, Clock.Timestamp));
                 }
             }
         }
