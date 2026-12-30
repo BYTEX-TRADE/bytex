@@ -112,6 +112,27 @@ public sealed class LevelBoundaryTests
     }
 
     [Fact]
+    public void Grid_size_per_level_applies_once_per_tradable_price()
+    {
+        using NodeHarness h = Started();
+        var settings = new { levels = 5, sizePerLevel = 1m, profitPerGrid = 0.5m };
+        var grid = h.Create("act.grid", settings);
+        Dictionary<string, object?> inputs = new() { ["enable"] = true, ["from"] = 100m, ["to"] = 100.02m };
+
+        var result = h.Eval(grid, 1, inputs);
+
+        Assert.Equal(3m, result["levels"]);
+        Assert.Equal([100m, 100.01m, 100.02m], h.Orders.Select(o => o.Price!.Value.Value));
+        Assert.All(h.Orders, o => Assert.Equal(1m, o.Quantity.Value));
+        var restored = h.Restart(grid, "act.grid", settings);
+        h.Execute(restored, h.Orders[1], 1m, 100.01m);
+        Assert.Equal(true, h.Eval(restored, 2, inputs)["filled"]);
+        Order exit = Assert.Single(h.Orders, o => o.IsSell);
+        Assert.Equal(100.51m, exit.Price!.Value.Value);
+        Assert.Equal(1m, exit.Quantity.Value);
+    }
+
+    [Fact]
     public void Grid_turns_over_only_after_complete_entry_and_exit()
     {
         using NodeHarness h = Started();

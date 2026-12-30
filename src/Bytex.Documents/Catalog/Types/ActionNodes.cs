@@ -1052,9 +1052,17 @@ internal static class ActionNodes
             int count = P.Int("levels", 5);
             _levels.Clear();
             int placed = 0;
+            decimal? previous = null;
             for (int i = 0; i < count; i++)
             {
                 Price price = instrument.MakePrice(low + ((high - low) * i / (count - 1)));
+                // The range is ordered, so levels that round to one tick are adjacent.
+                if (price.Value == previous)
+                {
+                    continue;
+                }
+
+                previous = price.Value;
                 if (instrument.MinNotional is { } min)
                 {
                     Money value = instrument.NotionalValue(size, price, useQuoteForInverse: min.Currency.Equals(instrument.QuoteCurrency));
