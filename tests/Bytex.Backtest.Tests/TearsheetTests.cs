@@ -61,6 +61,26 @@ public sealed class TearsheetTests
     }
 
     [Fact]
+    public void A_statistic_name_cannot_break_out_of_the_page()
+    {
+        // The run id above is not the only text a caller chooses: a statistic's name is theirs too, and it reaches
+        // the page as a card label. It used to be written raw, so a name carrying markup was markup in the file
+        // somebody opens - and an innocent name with an ampersand or a less-than in it broke the page just as well.
+        using SimHarness sim = SimHarness.Spot(new SimOptions
+        {
+            Statistics = [new PerformanceStatistic("x><script>alert(1)</script> & <b>bold", _ => 1.5m)],
+        });
+        sim.Quote(1000, 100m, 100.1m).Run();
+
+        string html = TearsheetWriter.ToHtml(sim.Engine.GetResult());
+
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;bold", html, StringComparison.Ordinal);
+        Assert.Contains("Total P&amp;L", html, StringComparison.Ordinal);
+        Parse(html);
+    }
+
+    [Fact]
     public void The_page_fetches_nothing_from_anywhere()
     {
         // The promise is one file. A stylesheet, a font or a chart library from elsewhere would make the report render

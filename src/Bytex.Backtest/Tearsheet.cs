@@ -137,7 +137,7 @@ public static class TearsheetWriter
         {
             sb.Append("<div class=\"cards\">\n");
             sb.Append("<h3>").Append(E(c.Currency.Code)).Append("</h3>\n");
-            Card(sb, "Total P&amp;L", Signed(c.TotalPnl), c.TotalPnl);
+            Card(sb, "Total P&L", Signed(c.TotalPnl), c.TotalPnl);
             Card(sb, "Return", Signed(c.ReturnPercent) + "%", c.ReturnPercent);
             Card(sb, "Start", N(c.StartingBalance), null);
             Card(sb, "End", N(c.EndingBalance), null);
@@ -681,12 +681,12 @@ public static class TearsheetWriter
     private static void Card(StringBuilder sb, string label, string value, decimal? sign)
     {
         string cls = sign is null ? "card" : sign > 0m ? "card up" : sign < 0m ? "card down" : "card";
-        sb.Append("<div class=\"").Append(cls).Append("\"><span class=\"label\">").Append(label)
-          .Append("</span><span class=\"value\">").Append(value).Append("</span></div>\n");
+        sb.Append("<div class=\"").Append(cls).Append("\"><span class=\"label\">").Append(E(label))
+          .Append("</span><span class=\"value\">").Append(E(value)).Append("</span></div>\n");
     }
 
     private static void Row(StringBuilder sb, string label, string value) =>
-        sb.Append("<tr><th>").Append(label).Append("</th><td>").Append(value).Append("</td></tr>\n");
+        sb.Append("<tr><th>").Append(E(label)).Append("</th><td>").Append(E(value)).Append("</td></tr>\n");
 
     private static string N(decimal value, int places = 2) =>
         value.ToString("N" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
