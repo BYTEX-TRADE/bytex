@@ -955,12 +955,13 @@ internal sealed class OrderMatchingEngine
                 continue;
             }
 
-            if (reference is { } type && (order.TriggerType != type || _triggered.Contains(order.ClientOrderId)))
+            // Reference updates advance venue time even for orders they cannot trigger.
+            if (ExpireIfDue(order, _now, _barInterior))
             {
                 continue;
             }
 
-            if (ExpireIfDue(order, _now, _barInterior))
+            if (reference is { } type && (order.TriggerType != type || _triggered.Contains(order.ClientOrderId)))
             {
                 continue;
             }

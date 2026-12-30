@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -91,6 +92,31 @@ public sealed class TimeInForceTests
 
         Assert.Equal(OrderStatus.Expired, order!.Status);
         Assert.Equal(Scripted.Ms(2000), order.TsClosed);
+    }
+
+    [Theory]
+    [InlineData(TriggerType.MarkPrice)]
+    [InlineData(TriggerType.IndexPrice)]
+    public void Reference_updates_expire_resting_orders_without_matching_them(TriggerType type)
+    {
+        using SimHarness sim = SimHarness.Spot();
+        LimitOrder? due = null;
+        LimitOrder? live = null;
+        UnixNanos expiry = Scripted.Ms(2500);
+        IData update = type == TriggerType.MarkPrice
+            ? new MarkPriceUpdate(sim.Id, sim.Px(98m), expiry, expiry)
+            : new IndexPriceUpdate(sim.Id, sim.Px(98m), expiry, expiry);
+        sim.Engine.AddData([update]);
+        sim.Quote(1000, 100m, 100.1m)
+            .At(1500, s => due = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m), TimeInForce.Gtd, expiry)))
+            .At(1600, s => live = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m))))
+            .Run();
+
+        Assert.Equal(OrderStatus.Expired, due!.Status);
+        Assert.Equal(expiry, due.TsClosed);
+        Assert.Empty(sim.Fills(due));
+        Assert.Equal(OrderStatus.Accepted, live!.Status);
+        Assert.Equal(1, sim.Exchange.OpenOrderCount);
     }
 
     [Fact]
