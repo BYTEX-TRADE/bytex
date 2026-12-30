@@ -413,6 +413,14 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        TriggerType triggerType = order.TriggerType == TriggerType.Default ? _config.DefaultTriggerType : order.TriggerType;
+        if (order.TriggerPrice is not null && triggerType == TriggerType.BidAsk)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "Bybit cannot trigger a conditional order on the best bid or ask.", Clock.Timestamp);
+            return;
+        }
+
         Dictionary<string, object> body = new()
         {
             ["category"] = Category,
@@ -442,14 +450,14 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             case OrderType.StopMarket:
             case OrderType.MarketIfTouched:
                 body["orderType"] = "Market";
-                AddTrigger(body, order, instrument);
+                AddTrigger(body, order, triggerType);
                 break;
             case OrderType.StopLimit:
             case OrderType.LimitIfTouched:
                 body["orderType"] = "Limit";
                 body["price"] = Json.Fmt(order.Price!.Value.Value);
                 body["timeInForce"] = tif;
-                AddTrigger(body, order, instrument);
+                AddTrigger(body, order, triggerType);
                 break;
             default:
                 GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"order type {order.Type} is not supported by Bybit", Clock.Timestamp);
@@ -486,7 +494,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
-    private void AddTrigger(Dictionary<string, object> body, Order order, Instrument instrument)
+    private void AddTrigger(Dictionary<string, object> body, Order order, TriggerType triggerType)
     {
         decimal trigger = order.TriggerPrice!.Value.Value;
         body["triggerPrice"] = Json.Fmt(trigger);
@@ -494,7 +502,6 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         // Direction 1 = triggers when price rises to the trigger, 2 = when it falls to it.
         bool rises = stop ? order.IsBuy : order.IsSell;
         body["triggerDirection"] = rises ? 1 : 2;
-        TriggerType triggerType = order.TriggerType == TriggerType.Default ? _config.DefaultTriggerType : order.TriggerType;
         body["triggerBy"] = triggerType switch
         {
             TriggerType.MarkPrice => "MarkPrice",
