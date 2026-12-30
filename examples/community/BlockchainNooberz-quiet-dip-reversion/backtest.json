@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "blockchainnooberz-quiet-dip-reversion", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["10000 USDT"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet dip reversion (document)",
+      "payload": { "documentPath": "examples/community/BlockchainNooberz-quiet-dip-reversion/strategy.json", "strategyId": "QuietDipReversion-001", "parameterOverrides": {} }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
