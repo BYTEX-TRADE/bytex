@@ -1,0 +1,471 @@
+{
+  "schemaVersion": "2.0",
+  "id": "free-roll-ratchet",
+  "name": "Free-roll ratchet breakout",
+  "description": "Buys a volume-confirmed breakout above the 55-bar high in an uptrend (EMA 20 above EMA 100). Risk is capped at 1% of the balance with a 1.5 ATR stop; once the trade has banked half at 2R the remainder is a free roll: the stop sits at +1R and trails 2 ATR behind the close, with a time stop on the runner.",
+  "metadata": {
+    "tags": [
+      "breakout",
+      "trend",
+      "scale-out",
+      "risk-management"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "breakoutLookback",
+      "type": "int",
+      "label": "Breakout lookback (bars)",
+      "value": "55",
+      "min": "10",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "fastEma",
+      "type": "int",
+      "label": "Fast EMA period",
+      "value": "20",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "slowEma",
+      "type": "int",
+      "label": "Slow EMA period",
+      "value": "100",
+      "min": "5",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "volZMin",
+      "type": "decimal",
+      "label": "Minimum volume z-score",
+      "value": "0.5",
+      "min": "-3",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "1.5",
+      "min": "0.25",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "decimal",
+      "label": "Notional cap (% of balance)",
+      "value": "10",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "scaleR",
+      "type": "decimal",
+      "label": "Scale out half at (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "scaleFraction",
+      "type": "decimal",
+      "label": "Fraction banked at the scale-out (%)",
+      "value": "50",
+      "min": "10",
+      "max": "90",
+      "step": "5"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Trail activates at (R)",
+      "value": "2",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.1"
+    },
+    {
+      "name": "trailAtr",
+      "type": "decimal",
+      "label": "Trail distance behind the close (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.25"
+    },
+    {
+      "name": "maxBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "360",
+      "min": "10",
+      "max": "5000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "range",
+      "type": "level.range",
+      "params": {
+        "lookback": {
+          "$param": "breakoutLookback"
+        },
+        "excludeCurrent": true
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fastEma"
+        }
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slowEma"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "volZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "volOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "volZMin"
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "breakout",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 60
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrMult",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxBalancePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level"
+        },
+        "target": {
+          "unit": "none"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": {
+            "$param": "trailAfterR"
+          },
+          "to": "atr",
+          "value": {
+            "$param": "trailAtr"
+          }
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "maxBars"
+        }
+      }
+    },
+    {
+      "id": "rrOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "scaleR"
+        }
+      }
+    },
+    {
+      "id": "scaleOnce",
+      "type": "cond.once",
+      "params": {
+        "resetOnPhaseEntry": true
+      }
+    },
+    {
+      "id": "scaleOut",
+      "type": "act.scaleOut",
+      "params": {
+        "fraction": {
+          "$param": "scaleFraction"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "range:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:volume",
+      "to": "volZ:value"
+    },
+    {
+      "from": "volZ:value",
+      "to": "volOk:a"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trend:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakout:value"
+    },
+    {
+      "from": "range:high",
+      "to": "breakout:reference"
+    },
+    {
+      "from": "breakout:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "volOk:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrMult:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrMult:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "protect:rMultiple",
+      "to": "rrOk:a"
+    },
+    {
+      "from": "rrOk:out",
+      "to": "scaleOnce:in"
+    },
+    {
+      "from": "scaleOnce:out",
+      "to": "scaleOut:trigger"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "breakout",
+        "trend",
+        "volOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": [
+        "rrOk",
+        "scaleOnce"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
