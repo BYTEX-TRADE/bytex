@@ -43,9 +43,9 @@ public static class ArchiveSnapshot
             Entry[] metadata = await MetadataAsync(origin, ct).ConfigureAwait(false);
             if (metadata.Length == 0) { throw new InvalidDataException("No V2 archive metadata found."); }
 
-            if (new MarketArchive(input).RecoveryObjects().Any(item => item.State == "uncommitted"))
+            if (new MarketArchive(input).RecoveryObjects().Any(item => item.State is "uncommitted" or "invalid-manifest"))
             {
-                throw new InvalidDataException("Resolve uncommitted archive segments before taking a snapshot.");
+                throw new InvalidDataException("Resolve uncommitted archive segments or invalid manifests before taking a snapshot.");
             }
             var inventory = new List<Entry>(metadata);
             foreach (Entry file in metadata)
@@ -170,6 +170,19 @@ public static class ArchiveSnapshot
             }
 
             await using Stream stream = File.OpenRead(Path.Combine(root, key));
+            if (emptySpans)
+            {
+                try
+                {
+                    using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+                    if (document.RootElement.ValueKind != JsonValueKind.Array)
+                    {
+                        throw new InvalidDataException($"Expected an empty-span array: {key}");
+                    }
+                }
+                catch (JsonException error) { throw new InvalidDataException($"Invalid empty-span JSON: {key}", error); }
+                stream.Position = 0;
+            }
             result.Add(new Entry(key, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false))));
         }
         if (migrationStarted != migrationComplete) { throw new InvalidDataException("Archive migration is incomplete."); }
@@ -227,9 +240,32 @@ public static class ArchiveSnapshot
         bool pinned = store is LocalObjectStore && store.Exists(ReceiptKey);
         if (!pinned) { return store; }
         string raw = store.ReadText(ReceiptKey);
-        Receipt receipt = JsonSerializer.Deserialize<Receipt>(raw)
-            ?? throw new InvalidDataException("Snapshot receipt is empty.");
-        if (receipt.Format != 1 || receipt.Files is null || receipt.Files.Length == 0 || !string.Equals(receipt.Revision, Revision(receipt.Files), StringComparison.Ordinal))
+        Receipt receipt;
+        try
+        {
+            receipt = JsonSerializer.Deserialize<Receipt>(raw, ArchiveJournal.Json)
+                ?? throw new InvalidDataException("Snapshot receipt is empty.");
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Invalid snapshot receipt format.", error);
+        }
+        if (receipt.Format != 1 || receipt.Files is not { Length: > 0 })
+        {
+            throw new InvalidDataException("Snapshot receipt has no valid inventory.");
+        }
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        for (int i = 0; i < receipt.Files.Length; i++)
+        {
+            var entry = receipt.Files[i];
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Key) || entry.Key == ReceiptKey || entry.Bytes < 0
+                || entry.Sha256 is not { Length: 64 } || !entry.Sha256.All(Uri.IsHexDigit))
+            {
+                throw new InvalidDataException($"Invalid snapshot entry at index {i}.");
+            }
+            if (!keys.Add(entry.Key)) { throw new InvalidDataException($"Duplicate snapshot entry at index {i}: {entry.Key}"); }
+        }
+        if (!string.Equals(receipt.Revision, Revision(receipt.Files), StringComparison.Ordinal))
         {
             throw new InvalidDataException("Snapshot inventory did not match its revision.");
         }

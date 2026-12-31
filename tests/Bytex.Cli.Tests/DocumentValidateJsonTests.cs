@@ -16,7 +16,7 @@ namespace Bytex.Cli.Tests;
 // The same hole was one condition further down, where an unknown --environment printed prose too, and a file that
 // does not exist threw with no handling at all. So the fix is one failure path that honours the flag rather than
 // three places remembering to, and these tests hold every way the command can fail to the same shape.
-public sealed class DocumentValidateJsonTests
+public sealed partial class DocumentValidateJsonTests
 {
     private const string Sound = """
         {

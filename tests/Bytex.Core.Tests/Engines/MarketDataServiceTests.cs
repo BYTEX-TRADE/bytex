@@ -227,6 +227,7 @@ public class MarketDataServiceTests
         h.Engine.Process(Close(Minutes(1), 1, "7") with { IsRevision = true });
         h.Engine.Process(Close(Minutes(1, CandleOrigin.Computed), 1, "4"));
         h.Engine.Process(Close(Minutes(1), 1, "2"));
+        for (int minute = 2; minute <= 5; minute++) { h.Engine.Process(Close(Minutes(1), minute, "0")); }
         h.Clock.AdvanceAndRun(At(5, 0));
         Assert.Equal(2m, Assert.Single(h.Cache.Bars(five)).Volume.Value);
     }
@@ -249,6 +250,7 @@ public class MarketDataServiceTests
         h.Engine.Process(Close(Minutes(1), 2, "2"));
         h.Engine.Process(new Bar(CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/second/30/last/provider"),
             Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Quantity.Parse("3"), At(2, 0), At(2, 0)));
+        for (int minute = 3; minute <= 5; minute++) { h.Engine.Process(Close(Minutes(1), minute, "0")); }
         h.Clock.AdvanceAndRun(At(5, 0));
         Assert.Equal(3m, Assert.Single(h.Cache.Bars(five)).Volume.Value);
     }
@@ -433,14 +435,15 @@ public class MarketDataServiceTests
     {
         Harness h = new();
         BusRecorder signals = h.Record("signal.momentum");
-        BusRecorder custom = h.Record("data.custom.NewsItem");
-        BusRecorder customWithMetadata = h.Record("data.custom.NewsItem.lang=en");
+        BusRecorder custom = h.Record(Topics.Custom(DataType.Of<NewsItem>()));
+        var localized = DataType.Of<NewsItem>(new Dictionary<string, string> { ["lang"] = "en" });
+        BusRecorder customWithMetadata = h.Record(Topics.Custom(localized));
         Signal signal = new("momentum", 0.75m, TestOrders.T0, TestOrders.T0);
         NewsItem news = new("hello", TestOrders.T0, TestOrders.T0);
 
         h.Engine.Process(signal);
         h.Engine.Process(news);
-        h.Engine.ProcessCustom(DataType.Of<NewsItem>(new Dictionary<string, string> { ["lang"] = "en" }), news);
+        h.Engine.ProcessCustom(localized, news);
 
         Assert.Same(signal, Assert.Single(signals.Messages));
         Assert.Same(news, Assert.Single(custom.Messages));
@@ -746,6 +749,12 @@ public class MarketDataServiceTests
 
         h.Engine.Process(new Bar(oneMinute, Price.Parse("10.00"), Price.Parse("12.00"), Price.Parse("9.00"), Price.Parse("11.00"), Quantity.Parse("1.000"), At(1, 0), At(1, 0)));
         h.Engine.Process(new Bar(oneMinute, Price.Parse("11.00"), Price.Parse("15.00"), Price.Parse("10.00"), Price.Parse("14.00"), Quantity.Parse("2.000"), At(2, 0), At(2, 0)));
+        var unchanged = Price.Parse("14.00");
+        for (int minute = 3; minute <= 5; minute++)
+        {
+            h.Engine.Process(new Bar(oneMinute, unchanged, unchanged, unchanged, unchanged, Quantity.Parse("0.000"),
+                At(minute, 0), At(minute, 0)));
+        }
         h.Clock.AdvanceAndRun(At(5, 0));
 
         Bar bar = Assert.IsType<Bar>(Assert.Single(bars.Messages));

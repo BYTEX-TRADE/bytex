@@ -37,7 +37,7 @@ namespace Bytex.Adapters.Tests.Kraken;
 // first, futures answers "authenticationError" for a wrong key, a wrong signature and a wrong clock alike. One
 // exception, and it is recorded: /derivatives/api/v3/editorder refused a malformed order id BEFORE it refused the
 // credentials, which is how the amend endpoint is known to exist at all.
-public sealed class KrakenExecutionClientTests
+public sealed partial class KrakenExecutionClientTests
 {
     private const string Key = "kraken-key";
 
@@ -635,7 +635,7 @@ public sealed class KrakenExecutionClientTests
 
         Assert.Equal(_btc, report.MarketKey);
         Assert.Equal("O-TEST-1", report.ClientOrderId!.Value.Value);
-        Assert.Equal(OrderStatus.Accepted, report.OrderStatus);
+        Assert.Equal(OrderStatus.PartiallyFilled, report.OrderStatus);
         Assert.Equal(0.5m, report.Quantity.Value);
         Assert.Equal(0.2m, report.FilledQuantity.Value);
     }
@@ -932,17 +932,15 @@ public sealed class KrakenExecutionClientTests
     }
 
     [Fact]
-    public async Task A_futures_cancel_all_names_the_contract_because_this_platform_takes_one()
+    public async Task An_empty_strategy_does_not_cancel_Kraken_contract_orders()
     {
-        // Unlike its spot sibling, which has no symbol on its cancel-all and therefore cannot honour a scoped
-        // request as one call. Here the request a caller made is the request the venue receives.
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();
 
         await rig.Client.CancelAllOrdersAsync(
             new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, _strategy, _perp, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
             CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        Assert.Equal("PF_XBTUSD", Form(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders").Single())["symbol"]);
+        Assert.Empty(rig.Server.RequestsTo("/derivatives/api/v3/cancelallorders"));
     }
 
     // ----- futures: the socket challenge -----
@@ -1092,8 +1090,8 @@ public sealed class KrakenExecutionClientTests
         string[] spot = Commands.Overridden(typeof(KrakenExecutionClient));
         string[] futures = Commands.Overridden(typeof(KrakenFuturesExecutionClient));
 
-        // Cancel-all, because only the futures platform's takes a symbol; and position reports, because only the
-        // futures account holds a position.
+        // Futures retains its published cancellation override and delegates to scoped cancellation.
+        // Only the futures account holds a position.
         Assert.Equal(
             ["CancelAllOrdersAsync", "GeneratePositionStatusReportsAsync"],
             futures.Except(spot, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());

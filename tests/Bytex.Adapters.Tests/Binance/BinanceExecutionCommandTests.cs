@@ -12,7 +12,7 @@ namespace Bytex.Adapters.Tests.Binance;
 // Why: this is where an engine order becomes a venue order. Each order type must reach the right endpoint
 // with the parameters the Binance API documents (and docs/integrations/binance.md promises), correctly signed,
 // and every venue refusal must come back as a rejection event carrying the venue's own message.
-public sealed class BinanceExecutionCommandTests
+public sealed partial class BinanceExecutionCommandTests
 {
     private const string AckJson = """{"symbol":"BTCUSDT","orderId":28,"orderListId":-1,"clientOrderId":"x","transactTime":1507725176595}""";
 
@@ -255,7 +255,7 @@ public sealed class BinanceExecutionCommandTests
     [Theory]
     [InlineData(BinanceAccountType.Spot, "/api/v3/order")]
     [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/order")]
-    public async Task Cancel_deletes_the_order_by_raw_symbol_and_original_client_order_id(BinanceAccountType type, string path)
+    public async Task Cancel_prefers_the_known_venue_order_id(BinanceAccountType type, string path)
     {
         await using BinanceExecRig rig = new(type);
         rig.Routes.On("DELETE", path, AckJson);
@@ -266,7 +266,7 @@ public sealed class BinanceExecutionCommandTests
         RecordedRequest request = Assert.Single(rig.Server.Requests);
         Assert.Equal("DELETE", request.Method);
         Assert.Equal(path, request.Path);
-        BinanceExecRig.AssertParameters(request, "symbol=BTCUSDT;origClientOrderId=O-1", string.Empty);
+        BinanceExecRig.AssertParameters(request, "symbol=BTCUSDT;orderId=28", string.Empty);
         BinanceExecRig.AssertSigned(request);
         OrderPendingCancel pending = Assert.IsType<OrderPendingCancel>(Assert.Single(rig.Sink.AllOrderEvents));
         Assert.Equal(new VenueOrderId("28"), pending.VenueOrderId);
@@ -349,7 +349,7 @@ public sealed class BinanceExecutionCommandTests
 
         RecordedRequest request = Assert.Single(rig.Server.Requests);
         Assert.Equal("POST", request.Method);
-        BinanceExecRig.AssertParameters(request, $"symbol=BTCUSDT;side=BUY;type=LIMIT;cancelReplaceMode=STOP_ON_FAILURE;cancelOrigClientOrderId={order.ClientOrderId};newClientOrderId={order.ClientOrderId};timeInForce=GTC;quantity=0.5;price=24900", string.Empty);
+        BinanceExecRig.AssertParameters(request, $"symbol=BTCUSDT;side=BUY;type=LIMIT;cancelReplaceMode=STOP_ON_FAILURE;cancelOrderId=28;newClientOrderId={order.ClientOrderId};timeInForce=GTC;quantity=0.5;price=24900", string.Empty);
         BinanceExecRig.AssertSigned(request);
         Assert.Equal([typeof(OrderPendingUpdate), typeof(OrderUpdated)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
         OrderUpdated updated = (OrderUpdated)rig.Sink.AllOrderEvents[1];

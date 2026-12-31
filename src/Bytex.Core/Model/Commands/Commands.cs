@@ -23,6 +23,10 @@ public sealed record SubmitOrder(
     ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime)
     : TradingCommand(ModuleHostId, StrategyId, Order.MarketKey, ClientId, CommandId, CreatedTime);
 
+// Coordinator-only transition for a previously admitted local hold. An ordinary submission
+// with the same id must still fail duplicate-order validation.
+internal sealed record ReleaseHeldOrder(SubmitOrder Command);
+
 public sealed record SubmitOrderList(
     ModuleHostId ModuleHostId, StrategyId StrategyId, OrderList OrderList, PositionId? PositionId, OrderScheduleId? OrderScheduleId,
     ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime)
@@ -71,7 +75,7 @@ public abstract record UnsubscribeCommand(ClientId? ClientId, Venue? Venue, Guid
 
 public sealed record SubscribeInstruments(Venue? Venue, ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime) : SubscribeCommand(ClientId, Venue, CommandId, CreatedTime)
 {
-    public override string Topic => Topics.Instruments(Venue!.Value);
+    public override string Topic => Venue is { } venue ? Topics.Instruments(venue) : Topics.AllInstruments;
 }
 
 public sealed record SubscribeInstrument(MarketKey MarketKey, ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime) : SubscribeCommand(ClientId, MarketKey.Venue, CommandId, CreatedTime)
@@ -131,7 +135,7 @@ public sealed record SubscribeData(DataType DataType, ClientId? ClientId, Guid C
 
 public sealed record UnsubscribeInstruments(Venue? Venue, ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime) : UnsubscribeCommand(ClientId, Venue, CommandId, CreatedTime)
 {
-    public override string Topic => Topics.Instruments(Venue!.Value);
+    public override string Topic => Venue is { } venue ? Topics.Instruments(venue) : Topics.AllInstruments;
 }
 
 public sealed record UnsubscribeInstrument(MarketKey MarketKey, ClientId? ClientId, Guid CommandId, UnixNanos CreatedTime) : UnsubscribeCommand(ClientId, MarketKey.Venue, CommandId, CreatedTime)
@@ -246,6 +250,8 @@ public sealed record DataResponse(
 /// </summary>
 public static class Topics
 {
+    internal const string AllInstruments = "data.instrument.*";
+
     public static string Instruments(Venue venue) => $"data.instrument.{venue}.*";
 
     public static string Instrument(MarketKey id) => $"data.instrument.{id.Venue}.{id.Symbol}";

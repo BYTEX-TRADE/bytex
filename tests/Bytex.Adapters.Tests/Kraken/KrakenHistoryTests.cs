@@ -31,7 +31,7 @@ namespace Bytex.Adapters.Tests.Kraken;
 // minutes back returned the SAME newest 720, so a loop would ask for an older window, be handed the newest page
 // again, and either spin or return the newest bars believing they were the oldest. The consequence is worth stating:
 // one-minute spot history older than twelve hours cannot be fetched from Kraken at any price.
-public sealed class KrakenHistoryTests
+public sealed partial class KrakenHistoryTests
 {
     private const long Hour = 3_600L * UnixNanos.NanosPerSecond;
 

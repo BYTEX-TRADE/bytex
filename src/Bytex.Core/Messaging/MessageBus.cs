@@ -249,8 +249,8 @@ public sealed class MessageBus : IMessageBus
             return topic => string.Equals(topic, pattern, StringComparison.Ordinal);
         }
 
-        string regex = "^" + Regex.Escape(pattern).Replace("\\*", ".*", StringComparison.Ordinal).Replace("\\?", ".", StringComparison.Ordinal) + "$";
-        Regex compiled = new(regex, RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        string regex = @"\A" + Regex.Escape(pattern).Replace("\\*", ".*", StringComparison.Ordinal).Replace("\\?", ".", StringComparison.Ordinal) + @"\z";
+        Regex compiled = new(regex, RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
         return topic => compiled.IsMatch(topic);
     }
 

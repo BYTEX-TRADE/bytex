@@ -261,4 +261,24 @@ public sealed class CsvImportCommandTests
         Assert.True(imported.ExitCode == 0, imported.AllOutput);
         Assert.Contains("Imported 1 bars", imported.StdOut, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("--separator", "\"")]
+    [InlineData("--separator", "\r")]
+    [InlineData("--separator", "\n")]
+    [InlineData("--timestamp-format", "  ")]
+    public async Task Issue4900_Bad_dialect_is_diagnosed_before_import(string option, string setting)
+    {
+        using TempDirectory temp = new();
+        string catalog = await CatalogWithInstrumentAsync(temp);
+        string file = temp.File("input.csv", "timestamp,open,high,low,close,volume\n2025-01-01T00:00:00Z,1,1,1,1,1\n");
+        var result = await CliRunner.RunAsync([
+            "catalog", "import-csv", "-p", catalog, "-f", file, "-k", "bars", "-i", "bx-market:v2/SIM/BTCUSDT",
+            "--candle-series", CandleSeries, option, setting,
+        ]);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains(option, result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        var series = Bytex.Core.Model.Data.CandleSeries.Parse(CandleSeries);
+        Assert.Empty(await new Bytex.Data.MarketArchive(catalog).BarsAsync(series));
+    }
 }

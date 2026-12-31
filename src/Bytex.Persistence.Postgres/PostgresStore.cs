@@ -131,6 +131,9 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     {
         using NpgsqlConnection connection = _source.OpenConnection();
         using NpgsqlTransaction transaction = connection.BeginTransaction();
+        using NpgsqlCommand gate = new("SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", connection, transaction);
+        gate.Parameters.AddWithValue("key", key);
+        gate.ExecuteNonQuery();
         using NpgsqlCommand remove = new($"DELETE FROM {_list} WHERE key = @key", connection, transaction);
         remove.Parameters.AddWithValue("key", key);
         if (remove.ExecuteNonQuery() != expectedCount)
@@ -178,8 +181,7 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
     }
 
     /// <summary>
-    /// Sets the fields given, in one transaction, leaving any other field of the same key alone - which is what
-    /// setting fields of a hash means, and what the runtimeModule state above relies on.
+    /// Replaces the complete checkpoint in one transaction, including removal of obsolete fields.
     /// </summary>
     public void HashSet(string key, IReadOnlyDictionary<string, byte[]> fields)
     {
@@ -191,6 +193,9 @@ internal sealed class PostgresStore : IKeyValueStore, IDisposable
 
         using NpgsqlConnection connection = _source.OpenConnection();
         using NpgsqlTransaction transaction = connection.BeginTransaction();
+        using NpgsqlCommand remove = new($"SELECT pg_advisory_xact_lock(hashtextextended(@key, 0)); DELETE FROM {_hash} WHERE key = @key", connection, transaction);
+        remove.Parameters.AddWithValue("key", key);
+        remove.ExecuteNonQuery();
         foreach (KeyValuePair<string, byte[]> field in fields)
         {
             using NpgsqlCommand command = new(

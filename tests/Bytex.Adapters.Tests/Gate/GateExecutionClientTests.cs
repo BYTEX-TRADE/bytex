@@ -27,7 +27,7 @@ namespace Bytex.Adapters.Tests.Gate;
 //     trades at whatever the account was left on unless something sets it.
 //
 // And one differs between the venue's own markets: only the dated contracts cannot amend an order.
-public sealed class GateExecutionClientTests
+public sealed partial class GateExecutionClientTests
 {
     private const string ApiKey = "cafebabe0123456789abcdef";
     private const string ApiSecret = "0123456789abcdef0123456789abcdef";
@@ -721,7 +721,7 @@ public sealed class GateExecutionClientTests
     }
 
     [Fact]
-    public async Task A_cancel_all_names_the_contract()
+    public async Task An_empty_strategy_does_not_cancel_Gate_contract_orders()
     {
         await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
 
@@ -729,9 +729,7 @@ public sealed class GateExecutionClientTests
             new CancelAllOrders(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, rig.Traded.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now),
             CancellationToken.None);
 
-        RecordedRequest sent = Assert.Single(rig.Server.RequestsTo("/api/v4/futures/usdt/orders"));
-        Assert.Equal("DELETE", sent.Method);
-        Assert.Equal("BTC_USDT", sent.Query("contract"));
+        Assert.DoesNotContain(rig.Server.Requests, r => r.Method == "DELETE");
     }
 
     // ----- reports -----

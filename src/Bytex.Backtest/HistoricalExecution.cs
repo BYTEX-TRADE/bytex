@@ -160,7 +160,7 @@ public sealed partial class BacktestNode
         if (run.ClosePositionsAtEnd) { engine.EndWithPaperClose(); }
         BeforeReport?.Invoke(engine);
         var result = engine.GetResult();
-        if (result.FaultedStrategies.Count != 0 || result.Iterations != events.Count ||
+        if (result.AllFaults.Count != 0 || result.Iterations != events.Count ||
             inputs.Count != events.Count + warmupCount)
         {
             throw new InvalidOperationException("Incomplete historical execution cannot produce a receipt.");
@@ -188,12 +188,15 @@ public sealed partial class BacktestNode
     // are not requested slots. An unrelated instrument or tick cannot cover a missing candle.
     private static void CheckCoverage(CandleSeries series, UnixNanos? from, UnixNanos? through, IReadOnlyList<IData> rows)
     {
+        if (from > through) { throw new InvalidDataException($"Empty historical interval for {series}."); }
         long step = HistoricalInputs.Interval(series);
         long? expected = from is { } first ? first.Value / step + (first.Value % step == 0 ? 0 : 1) : null;
         long? limit = through?.Value / step;
         int eligible = 0;
-        foreach (Bar row in rows.Cast<Bar>())
+        foreach (IData item in rows)
         {
+            if (item is not Bar row || row.CandleSeries != series)
+            { throw new InvalidDataException($"Historical stream identity disagrees with the requested candle series {series}."); }
             long open = HistoricalInputs.OpenTime(row);
             if (from is { } lower && open < lower.Value) { continue; }
             eligible++;
@@ -233,6 +236,16 @@ public sealed partial class BacktestNode
             throw new InvalidOperationException(session == null
                 ? "Select bounded local streams with expected snapshot revisions."
                 : "Every stream must select the authorized Vault location and its expected revision.");
+        }
+        UnixNanos? sharedStart = run.Data.Select(d => d.Start).Append(run.Start).Max();
+        UnixNanos? sharedEnd = run.Data.Select(d => d.End).Append(run.End).Min();
+        if (sharedStart > sharedEnd) { throw new InvalidDataException("Historical stream intervals have no common instant."); }
+        foreach (var stream in run.Data)
+        {
+            bool bars = string.Equals(stream.DataKind, "bars", StringComparison.OrdinalIgnoreCase);
+            if (bars != (stream.CandleSeries is not null) || (stream.CandleSeries is { } series &&
+                stream.MarketKey is { } key && series.MarketKey != key))
+            { throw new InvalidDataException($"Historical stream identity is inconsistent for {stream.DataKind} and {stream.CandleSeries}."); }
         }
         return run with
         {

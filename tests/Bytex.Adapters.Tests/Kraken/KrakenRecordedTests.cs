@@ -17,7 +17,7 @@ using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Kraken;
 
-public sealed class KrakenRecordedTests
+public sealed partial class KrakenRecordedTests
 {
     private static readonly MarketKey _btc = KrakenVenue.ToMarketKey("BTC/USD");
     private static readonly StrategyId _strategy = new("Probe-001");

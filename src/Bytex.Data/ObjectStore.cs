@@ -136,6 +136,10 @@ public sealed class LocalObjectStore : IObjectStore
     {
         string from = Resolve(fromKey);
         string to = Resolve(toKey);
+        if (!File.Exists(from))
+        {
+            throw new FileNotFoundException("The source object does not exist.", from);
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         File.Move(from, to, overwrite: true);
     }
@@ -165,8 +169,11 @@ public sealed class LocalObjectStore : IObjectStore
             await writer.WriteAsync(text.AsMemory(), ct).ConfigureAwait(false);
         }, ct);
 
-    public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default) =>
-        Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
+    public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
+    }
 
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
@@ -299,7 +306,7 @@ public static class ObjectStores
                 nameof(location));
         }
 
-        return open(location);
+        return open(location.Trim());
     }
 
     /// <summary>
@@ -312,6 +319,7 @@ public static class ObjectStores
     /// </summary>
     internal static string? SchemeOf(string location)
     {
+        location = location.TrimStart();
         int colon = location.IndexOf("://", StringComparison.Ordinal);
         if (colon <= 0)
         {

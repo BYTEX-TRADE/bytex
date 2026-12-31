@@ -210,6 +210,7 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
 
     private Position Identify(IData item)
     {
+        if (item is null) { throw new InvalidDataException("A historical event cannot be null."); }
         if (item.EventTime != item.CreatedTime || item.EventTime.Value < 0 || item.MarketKey is not { } key)
         {
             throw new InvalidDataException("Historical event must be normalized to a nonnegative market event time.");
@@ -238,16 +239,20 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
                 return new(time, Kind.Candle, identity, seriesRank);
             case FundingRateUpdate funding when funding.NextFundingTime is not { Value: < 0 }:
                 return new(time, Kind.Funding, market, rank);
+            case QuoteTick quote when quote.Bid > quote.Ask:
+                throw new InvalidDataException("A historical quote cannot have a bid above its ask.");
             case QuoteTick quote when quote.Bid.Value > 0 && quote.Ask.Value > 0:
                 return new(time, Kind.Tick, market, rank, Portion: Part.Quote);
             case TradeTick trade when trade.Price.Value > 0 && trade.Size.IsPositive &&
                 Enum.IsDefined(trade.Aggressor) && !string.IsNullOrWhiteSpace(trade.TradeId.Value):
                 return new(time, Kind.Tick, market, rank, Portion: Part.Trade);
-            case OrderBookDepth depth:
+            case OrderBookDepth depth when depth.Bids.All(level => level.Price.Value > 0m) &&
+                                          depth.Asks.All(level => level.Price.Value > 0m):
                 return new(time, Kind.Book, market, rank, depth.Sequence, Part.Depth);
             case OrderBookDelta delta when delta.Action == BookAction.Clear:
                 return new(time, Kind.Book, market, rank, delta.Sequence, Part.Clear);
-            case OrderBookDelta delta when Enum.IsDefined(delta.Action) && Enum.IsDefined(delta.Order.Side):
+            case OrderBookDelta delta when Enum.IsDefined(delta.Action) && Enum.IsDefined(delta.Order.Side) &&
+                (delta.Action == BookAction.Delete || delta.Order.Price.Value > 0m):
                 return new(time, Kind.Book, market, rank, delta.Sequence, Part.Update);
             default:
                 throw new InvalidDataException("Invalid or unsupported historical event.");
