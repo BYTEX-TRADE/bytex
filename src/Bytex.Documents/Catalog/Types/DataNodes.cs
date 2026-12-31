@@ -170,6 +170,14 @@ internal static class DataNodes
                     _tracked = e.PositionId;
                     _previousSize = e.Quantity.Value;
                     _adds = 1;
+
+                    // The first open position has been held for no bars yet, whatever count was restored. Another one
+                    // opening beside it (hedging) leaves the count of the one being reported alone.
+                    if (Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).All(p => p.Id == e.PositionId))
+                    {
+                        _openedAtIndex = -1;
+                    }
+
                     break;
                 case PositionChanged changed when changed.PositionId == _tracked:
                     // A fill that grew the position; one that reduced it leaves the count alone.
@@ -235,6 +243,14 @@ internal static class DataNodes
                 _adds = 0;
                 _pendingExitPrice = null;
                 _pendingExitTsNanos = null;
+            }
+
+            // The position being counted is gone and its close was never heard: it closed while the node was down.
+            if (_tracked is { } counted
+                && Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).All(p => p.Id != counted))
+            {
+                _openedAtIndex = -1;
+                _adds = 0;
             }
 
             Position? position = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).FirstOrDefault();
