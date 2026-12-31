@@ -73,4 +73,32 @@ public sealed partial class KrakenDataClientTests
 
         Assert.Equal([1, 5], intervals.Order());
     }
+
+    [Fact]
+    public async Task A_bar_length_asked_for_during_an_outage_leaves_the_extra_connection_reconnecting()
+    {
+        await using SpotRig rig = await new SpotRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextRequestAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_fiveMinuteBars), CancellationToken.None);
+        WsSession second = await rig.Server.NextSessionAsync(Wait.Timeout);
+        await NextRequestOnAsync(second);
+
+        rig.Server.AcceptWebSockets = false;
+        second.Drop();
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await rig.Client.SubscribeAsync(Commands.Bars(CandleSeries.Parse("bx-candle:v2/KRAKEN/ETH-USD/minute/1/last/provider")), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Bars(CandleSeries.Parse("bx-candle:v2/KRAKEN/ETH-USD/minute/5/last/provider")), CancellationToken.None);
+        rig.Server.AcceptWebSockets = true;
+
+        WsSession reopened = await rig.Server.NextSessionAsync(Wait.Timeout);
+        List<string> asked = [];
+        for (int i = 0; i < 2; i++)
+        {
+            JsonElement parameters = (await NextRequestOnAsync(reopened)).GetProperty("params");
+            asked.Add($"{parameters.GetProperty("symbol")[0].GetString()} {parameters.GetProperty("interval").GetInt32()}");
+        }
+
+        Assert.Equal(["BTC/USD 5", "ETH/USD 5"], asked.Order());
+    }
 }

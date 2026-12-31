@@ -89,6 +89,7 @@ public sealed class KrakenDataClient : DataClientBase
     // zero; each further interval of the same symbol is carried on a connection of its own.
     private readonly Dictionary<string, (MarketKey Market, int Lane)> _candleLanes = new(StringComparer.Ordinal);
     private readonly Dictionary<int, WebSocketClient> _candleSockets = new();
+    private readonly HashSet<WebSocketClient> _opened = new();
 
     private sealed record Candle(long CloseNanos, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume);
 
@@ -139,9 +140,18 @@ public sealed class KrakenDataClient : DataClientBase
             lanes = _candleLanes.Values.Select(l => l.Lane).Where(l => l > 0).Distinct().ToArray();
         }
 
-        foreach (int lane in lanes)
+        try
         {
-            await OpenCandleSocketAsync(lane, parameters: null, ct).ConfigureAwait(false);
+            foreach (int lane in lanes)
+            {
+                await OpenCandleSocketAsync(lane, parameters: null, ct).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Half connected is not connected: nothing is left open behind a connect that failed.
+            await CloseSocketsAsync().ConfigureAwait(false);
+            throw;
         }
 
         _closer = new CancellationTokenSource();
@@ -168,6 +178,7 @@ public sealed class KrakenDataClient : DataClientBase
             List<object> again;
             lock (_gate)
             {
+                _opened.Add(socket);
                 again = _subscriptions.Where(s => LaneOf(s.Key) == lane).Select(s => s.Value).ToList();
             }
 
@@ -210,39 +221,32 @@ public sealed class KrakenDataClient : DataClientBase
         _closer?.Cancel();
         lock (_gate) { _forming.Clear(); }
         _closer = null;
-        if (_ws is not null)
-        {
-            await _ws.DisposeAsync().ConfigureAwait(false);
-            _ws = null;
-        }
-
-        foreach (WebSocketClient socket in TakeCandleSockets())
-        {
-            await socket.DisposeAsync().ConfigureAwait(false);
-        }
-
+        await CloseSocketsAsync().ConfigureAwait(false);
         NotifyDisconnected("disconnect requested");
     }
 
     protected override void OnDispose()
     {
         _closer?.Cancel();
-        _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        foreach (WebSocketClient socket in TakeCandleSockets())
-        {
-            socket.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-
+        CloseSocketsAsync().GetAwaiter().GetResult();
         _http.Dispose();
     }
 
-    private List<WebSocketClient> TakeCandleSockets()
+    private async Task CloseSocketsAsync()
     {
+        List<WebSocketClient> sockets;
         lock (_gate)
         {
-            List<WebSocketClient> sockets = _candleSockets.Values.ToList();
+            sockets = _candleSockets.Values.ToList();
+            if (_ws is not null) { sockets.Insert(0, _ws); }
+            _ws = null;
             _candleSockets.Clear();
-            return sockets;
+            _opened.Clear();
+        }
+
+        foreach (WebSocketClient socket in sockets)
+        {
+            await socket.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -412,11 +416,14 @@ public sealed class KrakenDataClient : DataClientBase
             return;
         }
 
-        // Before the client is connected there is nothing to open: ConnectAsync does it.
-        if (_ws is null) { return; }
+        WebSocketClient? main = _ws;
         try
         {
             await OpenCandleSocketAsync(lane, parameters, ct).ConfigureAwait(false);
+        }
+        catch when (!ReferenceEquals(main, _ws))
+        {
+            // Disconnected while the connection was opening. The subscription is kept for ConnectAsync.
         }
         catch
         {
@@ -428,20 +435,26 @@ public sealed class KrakenDataClient : DataClientBase
     private async Task OpenCandleSocketAsync(int lane, object? parameters, CancellationToken ct)
     {
         WebSocketClient? socket;
+        bool opened;
         lock (_gate)
         {
+            // Before the client is connected there is nothing to open: ConnectAsync does it.
+            if (_ws is null) { return; }
             if (!_candleSockets.TryGetValue(lane, out socket))
             {
                 socket = _candleSockets[lane] = CreateSocket(lane);
             }
+
+            opened = _opened.Contains(socket);
         }
 
-        // An open connection is asked at once; one that is opening asks for all it carries as it connects.
-        if (!socket.IsConnected)
+        // A connection that has not opened yet asks for all it carries as it does. One that has opened reconnects
+        // by itself and asks again when it does; calling ConnectAsync on it would cancel that.
+        if (!opened)
         {
             await socket.ConnectAsync(ct).ConfigureAwait(false);
         }
-        else if (parameters is not null)
+        else if (parameters is not null && socket.IsConnected)
         {
             socket.SendText(KrakenStream.Subscribe(parameters));
         }
