@@ -144,6 +144,46 @@ public sealed partial class BybitRecordedTests
         Assert.Equal(close, Assert.Single(at).EventTime);
     }
 
+    [Fact]
+    public async Task Unbounded_funding_skips_a_settlement_outside_the_nanosecond_range()
+    {
+        using Fixture f = new();
+        f.Reply = _ => Page([
+            new { fundingRateTimestamp = "1690000000000000", fundingRate = "0.1" },
+            new { fundingRateTimestamp = "1690000000000", fundingRate = "0.0001" },
+        ]);
+
+        await f.Feed.RequestAsync(Commands.RequestFundingRates(f.Key, null, null, null), default);
+
+        var rate = Assert.IsType<FundingRateUpdate>(Assert.Single((await f.Data.NextResponseAsync()).Data));
+        Assert.Equal(1690000000000L, rate.EventTime.ToMilliseconds());
+        Assert.Equal(0.0001m, rate.Rate);
+        Assert.Single(f.Calls);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    public async Task Invalid_settlement_times_cannot_abort_or_end_a_funding_page(string invalid)
+    {
+        using Fixture f = new();
+        const long first = 1690000000000;
+        const long interval = 28_800_000;
+        static object Rate(long time) => new { fundingRateTimestamp = time.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            fundingRate = "0.0001" };
+        f.Reply = _ => f.Calls.Count == 1
+            ? Page([new { fundingRateTimestamp = invalid, fundingRate = "0.1" },
+                .. Enumerable.Range(1, 199).Reverse().Select(i => Rate(first + i * interval))])
+            : Page([Rate(first)]);
+
+        var rates = await BybitHistory.FetchFundingRatesAsync(f.History, f.Key,
+            DateTimeOffset.FromUnixTimeMilliseconds(first), DateTimeOffset.FromUnixTimeMilliseconds(first + 199 * interval));
+
+        Assert.Equal(200, rates.Count);
+        Assert.Equal(first, rates[0].EventTime.ToMilliseconds());
+        Assert.Equal(2, f.Calls.Count);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
