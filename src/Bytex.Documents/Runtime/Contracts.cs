@@ -323,6 +323,14 @@ public sealed class EvalContext
     /// </summary>
     public bool IsBarClose => _frame.Trigger == FrameTrigger.BarClose;
 
+    // The bar that what happens in this frame belongs to, for a node that counts bars from it: the one that just closed,
+    // or - inside a bar - the one still forming. A count started from Index there would be a bar short.
+    internal long AnchorIndex => IsBarClose ? Index : Index + 1;
+
+    // The same for a count started by an input. One that was already true when the last bar closed, and has stayed so,
+    // is still saying something about that bar: a tick repeating it does not move the count forward.
+    internal long AnchorFor(string input, bool heldSinceClose) => heldSinceClose && !IsPulse(input) ? Index : AnchorIndex;
+
     /// <summary>The quote that caused this frame, where one did.</summary>
     public QuoteTick? Quote => _frame.Quote;
 

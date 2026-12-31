@@ -598,7 +598,7 @@ internal static class RiskNodes
         {
             _managed = position.Id;
             _entry = position.AvgPxOpen;
-            _openedAt = ctx.Index;
+            _openedAt = ctx.AnchorIndex;
             _requestedTrail = null;
             _timeStopSent = false;
             _closingAfterRefusal = false;
@@ -1122,7 +1122,7 @@ internal static class RiskNodes
         {
             if (_pendingTrigger)
             {
-                _until = ctx.Index + (ctx.IsBarClose ? 0 : 1) + P.Int("bars", 12);
+                _until = ctx.AnchorIndex + P.Int("bars", 12);
                 _pendingTrigger = false;
                 ctx.Emit("cooldown", $"cooling down for {P.Int("bars", 12)} bars");
             }

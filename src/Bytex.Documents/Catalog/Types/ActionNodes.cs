@@ -553,7 +553,7 @@ internal static class ActionNodes
             // Track before submitting: with zero latency the simulated venue fills synchronously, and the fill must find
             // its owner. A worked order is followed until the algorithm has had its say - the horizon, and one interval
             // of slack for the last piece - because the instruction itself never fills and never closes.
-            _order.Track(order, ctx.Index, orderScheduleId is null ? null : Services.Clock.Timestamp + horizon + interval);
+            _order.Track(order, ctx.AnchorIndex, orderScheduleId is null ? null : Services.Clock.Timestamp + horizon + interval);
             Dictionary<string, string> values = new(StringComparer.Ordinal)
             {
                 ["clientOrderId"] = order.ClientOrderId.Value,

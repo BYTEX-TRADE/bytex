@@ -236,10 +236,17 @@ internal static class FlowNodes
     private sealed class DelayNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private readonly Queue<long> _due = new();
+        private bool _heldSinceClose;
 
-        public void OnPhaseEntered() => _due.Clear();
+        public void OnPhaseEntered() => Forget();
 
-        public void OnPhaseExited() => _due.Clear();
+        public void OnPhaseExited() => Forget();
+
+        private void Forget()
+        {
+            _due.Clear();
+            _heldSinceClose = false;
+        }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_due);
 
@@ -259,10 +266,13 @@ internal static class FlowNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Bool("in"))
+            bool input = ctx.Bool("in");
+            if (input)
             {
-                _due.Enqueue(ctx.Index + P.Int("bars", 1));
+                _due.Enqueue(ctx.AnchorFor("in", _heldSinceClose) + P.Int("bars", 1));
             }
+
+            _heldSinceClose = input && (ctx.IsBarClose || _heldSinceClose);
 
             bool fire = false;
             while (_due.Count > 0 && _due.Peek() <= ctx.Index)

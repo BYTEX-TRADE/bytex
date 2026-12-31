@@ -192,6 +192,102 @@ public sealed class TickEvaluationTests
         Assert.Equal(30, seen.Count(s => s.Trigger == FrameTrigger.Trade));
     }
 
+    /// <summary>Six one-minute bars at 100, with one trade at 110 while the third of them is still forming.</summary>
+    private static List<IData> OneSpikeInsideTheThirdBar(Instrument instrument, CandleSeries candleSeries, decimal thirdClose)
+    {
+        List<IData> data = [];
+        for (int i = 0; i < 6; i++)
+        {
+            decimal close = i == 2 ? thirdClose : 100m;
+            data.Add(Bar(instrument, candleSeries, i, 100m, Math.Max(110m, close), 100m, close));
+        }
+
+        data.Add(Trade(instrument, 1, Minute / 2, 110m));
+        return data;
+    }
+
+    private static StrategyDocument AboveOneHundredAndFive(string nodes, string edges) => DocumentJson.Deserialize($$"""
+        {
+          "schemaVersion": "2.0", "id": "counted", "name": "Counted bars", "evaluation": "trade",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "nodes": [
+            { "id": "now", "type": "data.price" },
+            { "id": "above", "type": "cond.compare", "params": { "op": "gt", "value": 105 } },
+            {{nodes}}
+          ],
+          "edges": [ { "from": "now:value", "to": "above:a" }, {{edges}} ],
+          "repeat": { "enabled": true }
+        }
+        """);
+
+    [Theory]
+    [InlineData("flow.delay", "in", 100)]
+    [InlineData("flow.delay", "in", 110)]
+    [InlineData("cond.time.afterBars", "since", 100)]
+    public void A_count_that_starts_inside_a_bar_starts_at_that_bar(string type, string input, int thirdClose)
+    {
+        Instrument instrument = Instrument();
+        StrategyDocument document = AboveOneHundredAndFive(
+            $$"""
+            { "id": "later", "type": "{{type}}", "params": { "bars": 1 } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } }
+            """,
+            $$"""{ "from": "above:out", "to": "later:{{input}}" }, { "from": "later:out", "to": "buy:trigger" }""");
+
+        // True during the third bar, at its close too or not: one bar later is the close of the fourth.
+        (BacktestResult result, _) = Run(document, OneSpikeInsideTheThirdBar(instrument, Bars(instrument), thirdClose));
+
+        Assert.Equal(_start.AddNanos(3 * Minute), Assert.Single(result.Fills).EventTime);
+    }
+
+    [Theory]
+    [InlineData("flow.delay", "in")]
+    [InlineData("cond.time.afterBars", "since")]
+    public void A_tick_repeating_what_the_last_close_said_does_not_move_the_count_on(string type, string input)
+    {
+        Instrument instrument = Instrument();
+        CandleSeries candleSeries = Bars(instrument);
+        StrategyDocument document = AboveOneHundredAndFive(
+            $$"""
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "closed", "type": "cond.compare", "params": { "op": "gt", "value": 105 } },
+            { "id": "later", "type": "{{type}}", "params": { "bars": 2 } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": false } }
+            """,
+            $$"""{ "from": "bars:close", "to": "closed:a" }, { "from": "closed:out", "to": "later:{{input}}" }, { "from": "later:out", "to": "buy:trigger" }""");
+
+        // Only the second bar closes above; the ticks of the third repeat that close's answer.
+        List<IData> data = [];
+        for (int i = 0; i < 6; i++)
+        {
+            data.Add(Bar(instrument, candleSeries, i, 100m, 110m, 100m, i == 1 ? 110m : 100m));
+            data.Add(Trade(instrument, i, Minute / 2, 100m));
+        }
+
+        (BacktestResult result, _) = Run(document, data);
+
+        Assert.Equal(_start.AddNanos(3 * Minute), Assert.Single(result.Fills).EventTime);
+    }
+
+    [Fact]
+    public void A_time_stop_on_a_position_opened_inside_a_bar_counts_from_that_bar()
+    {
+        Instrument instrument = Instrument();
+        StrategyDocument document = AboveOneHundredAndFive(
+            """
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": "0.01" }, "onlyWhenFlat": true } },
+            { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "50" } }, "target": { "unit": "percent", "value": "50" }, "trail": { "enabled": false }, "timeStopBars": 2 } }
+            """,
+            """{ "from": "above:out", "to": "buy:trigger" }, { "from": "buy:position", "to": "protect:position" }""");
+
+        // Bought during the third bar, so the second bar after it closes is the fifth.
+        (BacktestResult result, _) = Run(document, OneSpikeInsideTheThirdBar(instrument, Bars(instrument), thirdClose: 100m));
+
+        FillReportRow exit = Assert.Single(result.Fills, f => f.Side == OrderSide.Sell);
+        Assert.Equal(_start.AddNanos(4 * Minute), exit.EventTime);
+    }
+
     [Fact]
     public void Nothing_is_evaluated_before_the_first_bar_has_closed()
     {
