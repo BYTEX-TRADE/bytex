@@ -285,6 +285,20 @@ public sealed partial class BinanceExecutionCommandTests
         Assert.Equal("Unknown order sent.", ((OrderCancelRejected)rig.Sink.AllOrderEvents[1]).Reason);
     }
 
+    [Fact]
+    public async Task A_cancel_refused_under_both_ids_is_reported_once_with_the_venue_message()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.Routes.On("DELETE", "/api/v3/order", _ => StubResponse.Error(400, "{\"code\":-2011,\"msg\":\"Unknown order sent.\"}"));
+        CancelOrder command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, new ClientOrderId("O-1"), new VenueOrderId("28"), null, Guid.NewGuid(), TestTradingRuntime.Now);
+
+        await rig.Client.CancelOrderAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(2, rig.Server.Requests.Count);
+        Assert.Equal([typeof(OrderPendingCancel), typeof(OrderCancelRejected)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
+        Assert.Equal("Unknown order sent.", ((OrderCancelRejected)rig.Sink.AllOrderEvents[1]).Reason);
+    }
+
     [Theory]
     [InlineData(BinanceAccountType.Spot, "/api/v3/openOrders")]
     [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/allOpenOrders")]
@@ -355,6 +369,46 @@ public sealed partial class BinanceExecutionCommandTests
         OrderUpdated updated = (OrderUpdated)rig.Sink.AllOrderEvents[1];
         Assert.Equal(0.5m, updated.Quantity.Value); // unchanged quantity is carried over
         Assert.Equal(24_900m, updated.Price!.Value.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cancel_carrying_the_replaced_venue_id_reaches_the_spot_replacement(bool replacementInFlight)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        using ManualResetEventSlim received = new();
+        using ManualResetEventSlim release = new(!replacementInFlight);
+        rig.Routes.On("POST", "/api/v3/order/cancelReplace", _ =>
+        {
+            received.Set();
+            release.Wait(Wait.Timeout);
+            return StubResponse.Json("{\"cancelResult\":\"SUCCESS\",\"newOrderResult\":\"SUCCESS\",\"newOrderResponse\":{\"orderId\":29}}");
+        });
+        // The venue has already swapped the legs: order 28 is gone, and the replacement kept the client order ID.
+        rig.Routes.On("DELETE", "/api/v3/order", request => request.Query("orderId") == "28"
+            ? StubResponse.Error(400, "{\"code\":-2011,\"msg\":\"Unknown order sent.\"}")
+            : StubResponse.Json("{}"));
+        Order order = Build(rig, "limit-gtc");
+        TrackedOrders.Accept(order, rig.Client.AccountId, "28");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        Task modify = Task.Run(() => rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, null, rig.Px(24_900m), null, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None));
+        Assert.True(received.Wait(Wait.Timeout));
+        if (!replacementInFlight) { await modify.WaitAsync(Wait.Timeout); }
+
+        // Built while the order still showed the ID it had before the replacement.
+        await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, new VenueOrderId("28"), null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None).WaitAsync(Wait.Timeout);
+        release.Set();
+        await modify.WaitAsync(Wait.Timeout);
+
+        RecordedRequest cancel = rig.Server.Requests.Last(r => r.Method == "DELETE");
+        Assert.Equal(order.ClientOrderId.Value, cancel.Query("origClientOrderId"));
+        Assert.Empty(rig.Sink.AllOrderEvents.OfType<OrderCancelRejected>());
     }
 
     [Fact]
