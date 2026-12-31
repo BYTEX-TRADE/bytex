@@ -1,0 +1,544 @@
+{
+  "schemaVersion": "2.0",
+  "id": "rsi-trend-recovery",
+  "name": "RSI trend recovery",
+  "description": "15-minute RSI recovery in an EMA-defined uptrend, gated by ADX strength, a positive 7-day rate of change, and a fee-coverage floor (planned 1.5R target move at least 5x estimated round-trip fees at 0.1% per fill), with post-exit cooldown, shared explicit ATR stop, capped risk sizing and 1R breakeven protection. Drawdown-control research design; real-data backtests lose money in absolute terms and do not establish a real-market edge.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 15,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "value": "200",
+      "min": "160",
+      "max": "300",
+      "step": "10"
+    },
+    {
+      "name": "basePeriod",
+      "type": "int",
+      "value": "60",
+      "min": "40",
+      "max": "100",
+      "step": "10"
+    },
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "value": "14",
+      "min": "7",
+      "max": "28",
+      "step": "1"
+    },
+    {
+      "name": "recovery",
+      "type": "decimal",
+      "value": "45",
+      "min": "35",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "value": "14",
+      "min": "10",
+      "max": "30",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "value": "2",
+      "min": "1.5",
+      "max": "3",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "0.5",
+      "step": "0.1"
+    },
+    {
+      "name": "capitalCap",
+      "type": "decimal",
+      "value": "25",
+      "min": "5",
+      "max": "25",
+      "step": "5"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "value": "1.5",
+      "min": "1.5",
+      "max": "1.5",
+      "step": "0.25"
+    },
+    {
+      "name": "timeBars",
+      "type": "int",
+      "value": "48",
+      "min": "24",
+      "max": "96",
+      "step": "12"
+    },
+    {
+      "name": "adxPeriod",
+      "type": "int",
+      "value": "14",
+      "min": "10",
+      "max": "28",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "value": "25",
+      "min": "20",
+      "max": "30",
+      "step": "5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "value": "12",
+      "min": "4",
+      "max": "24",
+      "step": "4"
+    },
+    {
+      "name": "weekBars",
+      "type": "int",
+      "value": "672",
+      "min": "480",
+      "max": "960",
+      "step": "96"
+    },
+    {
+      "name": "feeFloorAtrMultiple",
+      "type": "decimal",
+      "value": "300",
+      "min": "300",
+      "max": "300",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "base",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "basePeriod"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": {
+          "$param": "atrPeriod"
+        }
+      }
+    },
+    {
+      "id": "recoveryLine",
+      "type": "level.pinned",
+      "params": {
+        "price": {
+          "$param": "recovery"
+        }
+      }
+    },
+    {
+      "id": "recover",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "trendOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "priceOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "distance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "stopPositive",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "capitalCap"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "price",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": {
+          "$param": "timeBars"
+        }
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": {
+          "$param": "adxPeriod"
+        }
+      }
+    },
+    {
+      "id": "strengthOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        },
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "entryAllowed",
+      "type": "cond.all"
+    },
+    {
+      "id": "weekRoc",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "weekBars"
+        }
+      }
+    },
+    {
+      "id": "weekOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "atrScaled",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "feeFloorAtrMultiple"
+        }
+      }
+    },
+    {
+      "id": "floorOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "filters",
+      "type": "cond.all"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "base:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "recover:value"
+    },
+    {
+      "from": "recoveryLine:price",
+      "to": "recover:reference"
+    },
+    {
+      "from": "base:value",
+      "to": "trendOk:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "trendOk:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "priceOk:a"
+    },
+    {
+      "from": "base:value",
+      "to": "priceOk:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "distance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "distance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "stopPositive:a"
+    },
+    {
+      "from": "recover:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "trendOk:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "priceOk:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "stopPositive:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entryAllowed:a"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "adx:value",
+      "to": "strengthOk:a"
+    },
+    {
+      "from": "strengthOk:out",
+      "to": "entryAllowed:b"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryAllowed:c"
+    },
+    {
+      "from": "entryAllowed:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "bars:bars",
+      "to": "weekRoc:bars"
+    },
+    {
+      "from": "weekRoc:value",
+      "to": "weekOk:a"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "floorOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "floorOk:b"
+    },
+    {
+      "from": "weekOk:out",
+      "to": "filters:a"
+    },
+    {
+      "from": "floorOk:out",
+      "to": "filters:b"
+    },
+    {
+      "from": "filters:out",
+      "to": "entryAllowed:d"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Flat: await recovery",
+      "nodes": [
+        "setup",
+        "entryAllowed"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Manage position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
