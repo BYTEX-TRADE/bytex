@@ -17,6 +17,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
+| Stoch RSI (`STOCHRSI`) | `StochasticRelativeStrengthIndex(rsiPeriod, lookback)` | `Value` 0–100, unsmoothed |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
@@ -40,6 +41,20 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Stochastic RSI
+
+`STOCHRSI` takes `period` (the Wilder RSI, default 14), `lookback` (how many RSI
+readings the range covers, default 14) and `priceType`. The value is
+`100 × (RSI − lowest RSI) / (highest RSI − lowest RSI)`, with the current reading
+inside the range.
+
+- **Warm-up:** the first value is on input `period + lookback`, the 28th with the
+  defaults. RSI readings from before the RSI is initialized never enter the range.
+- **Flat range:** when every RSI in the lookback is equal the value is 50. That
+  includes a market that only rises, whose RSI stays at 100.
+- **Scale and smoothing:** some platforms publish 0–1, or smooth the result into
+  %K and %D. This is the raw value; feed it to an `SMA` for those lines.
 
 ### Ichimoku: which cloud
 
