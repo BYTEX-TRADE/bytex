@@ -20,6 +20,8 @@ internal interface IMatchingEngineHost
 
     decimal NetPosition(MarketKey marketKey);
 
+    decimal HedgePosition(Order order);
+
     void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts);
 
     void OnRejected(Order order, string reason, UnixNanos ts);
@@ -150,8 +152,7 @@ internal sealed class OrderMatchingEngine
     /// <summary>
     /// Whether the account keeps its legs apart. The venue's own book is netted whatever the account does, so on a
     /// hedged book it cannot tell which leg a reduce-only order is closing: long 1 and short 1 net to nothing, and
-    /// judging either close against that net rejects it. Under hedging the leg is the execution engine's business -
-    /// it applies the fill to the position the order names - so the venue takes the order and does not clamp it.
+    /// judging either close against that net rejects it. A named exit uses the remaining size of its own leg.
     /// </summary>
     private readonly bool _hedging;
 
@@ -649,7 +650,8 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (order.IsReduceOnly && !_hedging && !WouldReduce(order))
+        // A hedge stop can arrive before its leg is restored. Resolve the leg only at execution.
+        if (!_hedging && ReductionRoom(order) == 0m)
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
             return;
@@ -1319,8 +1321,14 @@ internal sealed class OrderMatchingEngine
         decimal? budget = order.IsQuoteQuantity ? RemainingBudget(order) : null;
         decimal target = order.LeavesQuantity.Value;
         decimal planned = 0m;
-        bool reduce = order.IsReduceOnly && !_hedging;
-        decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
+        decimal capacity = ReductionRoom(order) ?? decimal.MaxValue;
+        if (_hedging && capacity == 0m)
+        {
+            Close(order);
+            Cancel(order);
+            return;
+        }
+
         List<(decimal Price, decimal Size)> plan = new();
         foreach ((decimal price, decimal size) in Reachable(order, limit))
         {
@@ -1451,14 +1459,11 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        // Reduce-only is checked when the order arrives and never again, so an order resting while something else
-        // reduced the position would close what was left and open the other side with the rest. It closes at most what
-        // is there, and whatever it cannot close is cancelled, as a venue does.
+        // A resting exit can outlive a scale-out. Recheck the remaining position at every price level.
         bool cancelRemainder = false;
-        if (order.IsReduceOnly && !_hedging)
+        if (ReductionRoom(order) is { } room)
         {
-            decimal room = Math.Abs(_host.NetPosition(_instrument.Id));
-            if (!WouldReduce(order) || room <= 0m)
+            if (room <= 0m)
             {
                 Close(order);
                 Cancel(order);
@@ -1687,15 +1692,15 @@ internal sealed class OrderMatchingEngine
         return side == OrderSide.Buy ? price >= opposite.Value : price <= opposite.Value;
     }
 
-    private bool WouldReduce(Order order)
+    private decimal? ReductionRoom(Order order)
     {
-        decimal net = _host.NetPosition(_instrument.Id);
-        if (net == 0m)
+        if (!order.IsReduceOnly)
         {
-            return false;
+            return null;
         }
 
-        return (net > 0m && order.IsSell) || (net < 0m && order.IsBuy);
+        decimal held = _hedging ? _host.HedgePosition(order) : _host.NetPosition(_instrument.Id);
+        return Math.Max(0m, order.IsSell ? held : -held);
     }
 
     // ----- Trailing stops -----
