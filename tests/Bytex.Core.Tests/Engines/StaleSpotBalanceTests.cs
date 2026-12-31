@@ -2,6 +2,7 @@ using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
@@ -16,16 +17,25 @@ public sealed class StaleSpotBalanceTests
     private static readonly UnixNanos Bought = TestOrders.T0 + TimeSpan.FromSeconds(5);
 
     [Theory]
-    [InlineData(TradingState.Active)]
-    [InlineData(TradingState.Reducing)]
-    public void An_exit_sent_before_the_balance_catches_up_keeps_the_size_of_the_position(TradingState state)
+    [InlineData(TradingState.Active, true, false)]
+    [InlineData(TradingState.Reducing, true, false)]
+    [InlineData(TradingState.Active, false, false)]
+    [InlineData(TradingState.Reducing, false, false)]
+    [InlineData(TradingState.Active, false, true)]
+    public void An_exit_sent_before_the_balance_catches_up_keeps_the_size_of_the_position(TradingState state, bool reduceOnly, bool priced)
     {
         // The wallet held a little BTC before the buy; the balance with the bought coins has not arrived yet.
         RiskHarness risk = Harness(btc: 0.005m, reportedAt: TestOrders.T0);
         risk.Engine.SetTradingState(state);
+        if (priced)
+        {
+            risk.Cache.AddTradeTick(new TradeTick(TestIds.BtcUsdt, Price.Parse("100.00"), Quantity.Parse("1.000"),
+                AggressorSide.Buyer, new TradeId("P-1"), Bought, Bought));
+        }
 
-        risk.Submit(TestOrders.Market("exit", TestIds.BtcUsdt, OrderSide.Sell, "1.000", reduceOnly: true));
+        risk.Submit(TestOrders.Market("exit", TestIds.BtcUsdt, OrderSide.Sell, "1.000", reduceOnly: reduceOnly));
 
+        Assert.Empty(risk.Denied);
         Assert.Equal(1m, Assert.IsType<SubmitOrder>(Assert.Single(risk.Forwarded)).Order.Quantity.Value);
     }
 

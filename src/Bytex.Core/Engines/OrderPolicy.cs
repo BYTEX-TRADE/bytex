@@ -824,7 +824,7 @@ public sealed class OrderPolicy : Component
         }
 
         if (!order.IsQuoteQuantity && order.IsSell && !order.IsReduceOnly && _config.CheckCashBalance &&
-            instrument is CurrencyPair && ReferencePrice(order) is null && instrument.BaseCurrency is { } asset &&
+            !ExitsUnreportedFill(instrument, order, clientId) && instrument is CurrencyPair && ReferencePrice(order) is null && instrument.BaseCurrency is { } asset &&
             AccountFor(order.MarketKey.Venue, clientId) is CashAccount seller)
         {
             Money required = seller.CalculateBalanceLocked(instrument, order.Side, order.Quantity, Price.Zero(instrument.PricePrecision));
@@ -859,7 +859,8 @@ public sealed class OrderPolicy : Component
             Quantity Contracts(Price price) => order.IsQuoteQuantity
                 ? instrument.MakeQuantity(order.Quantity.Value / (instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value)))
                 : order.Quantity;
-            if (_config.CheckCashBalance && AccountFor(order.MarketKey.Venue, clientId) is CashAccount cash && !order.IsReduceOnly)
+            if (_config.CheckCashBalance && AccountFor(order.MarketKey.Venue, clientId) is CashAccount cash && !order.IsReduceOnly &&
+                !ExitsUnreportedFill(instrument, order, clientId))
             {
                 // A quote-quantity buy costs exactly the amount it names; a sell of that much quote currency has to
                 // deliver the base it converts to at the reference price.
@@ -1892,6 +1893,14 @@ public sealed class OrderPolicy : Component
     private bool BalancePredatesLastFill(Instrument instrument, Account? account) => account is not null &&
         _cache.PositionsOpen(marketKey: instrument.Id).Any(position =>
             position.AccountId == account.Id && position.TsLast > account.LastEvent.EventTime);
+
+    // Such a balance cannot refuse the exit of the position either.
+    private bool ExitsUnreportedFill(Instrument instrument, Order order, ClientId? clientId)
+    {
+        Account? account = AccountFor(order.MarketKey.Venue, clientId);
+        return order.IsSell && !order.IsQuoteQuantity && instrument is CurrencyPair &&
+            BalancePredatesLastFill(instrument, account) && order.Quantity.Value <= BookedPosition(order.MarketKey, account);
+    }
 
     private decimal? CashBase(Instrument instrument, ClientId? clientId, CashAccount? owner = null) =>
         instrument.BaseCurrency is { } baseCurrency
