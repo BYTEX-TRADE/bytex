@@ -649,6 +649,7 @@ public sealed class BybitDataClient : DataClientBase
         List<IData> trades = new();
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
+            if (!string.Equals(t.Str("symbol"), query["symbol"], StringComparison.Ordinal)) { continue; }
             if (t.Dec("price") <= 0m || t.Dec("size") <= 0m) { continue; }
             var price = instrument.MakePrice(t.Dec("price"));
             var size = instrument.MakeQuantity(t.Dec("size"));

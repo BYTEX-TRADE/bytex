@@ -486,6 +486,18 @@ public sealed partial class BybitDataClientTests
     }
 
     [Fact]
+    public async Task Recent_trades_for_another_symbol_do_not_enter_the_requested_market()
+    {
+        await using Rig rig = new(instrumentsAtVenue: BybitPayloads.LinearInstrumentsPage2);
+        var dated = MarketKey.Parse("bx-market:v2/BYBIT/BTCUSDT-26SEP25");
+
+        DataResponse response = await rig.RequestAsync(Commands.RequestTrades(dated, limit: 2));
+
+        Assert.Equal("BTCUSDT-26SEP25", Assert.Single(rig.Server.RequestsTo("/v5/market/recent-trade")).Query("symbol"));
+        Assert.Empty(response.Data);
+    }
+
+    [Fact]
     public async Task Recent_trades_arrive_newest_first_and_are_returned_oldest_first()
     {
         await using Rig rig = new();
