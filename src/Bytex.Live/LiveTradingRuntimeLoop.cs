@@ -47,7 +47,11 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
 
     public void Start()
     {
-        if (Interlocked.Exchange(ref _started, 1) == 0) { _thread.Start(); }
+        if (_aborted || Volatile.Read(ref _started) == 2)
+        {
+            throw new InvalidOperationException("The trading runtime loop has already stopped.");
+        }
+        if (Interlocked.CompareExchange(ref _started, 1, 0) == 0) { _thread.Start(); }
     }
 
     /// <summary>
@@ -148,15 +152,22 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
     /// </summary>
     public async Task StopAsync(TimeSpan? timeout = null)
     {
-        if (Volatile.Read(ref _started) == 0)
+        TimeSpan limit = timeout ?? DefaultDrainTimeout;
+        if ((limit < TimeSpan.Zero && limit != Timeout.InfiniteTimeSpan) || limit.TotalMilliseconds > uint.MaxValue - 1d)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        }
+
+        if (Interlocked.Exchange(ref _started, 2) == 0)
         {
             AbortPending();
+            _stopped.TrySetResult();
             return;
         }
 
         _queue.Writer.TryComplete();
         Task wait = _stopped.Task;
-        if (await Task.WhenAny(wait, Task.Delay(timeout ?? DefaultDrainTimeout)).ConfigureAwait(false) != wait)
+        if (await Task.WhenAny(wait, Task.Delay(limit)).ConfigureAwait(false) != wait)
         {
             _log.LogWarning("TradingRuntime loop did not drain in time; cancelling");
             AbortPending();

@@ -36,7 +36,7 @@ public sealed class GateDeliveryExecutionClient : GateFuturesExecutionClient
     {
         ArgumentNullException.ThrowIfNull(command);
         GenerateOrderModifyRejected(
-            Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? new StrategyId("EXTERNAL"),
+            Services.Cache.Order(command.ClientOrderId)?.StrategyId ?? command.StrategyId,
             command.MarketKey,
             command.ClientOrderId,
             command.VenueOrderId,

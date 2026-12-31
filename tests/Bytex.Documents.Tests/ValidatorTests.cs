@@ -461,7 +461,10 @@ public class ValidatorTests
         Block(two with { Transitions = [new TransitionDef { From = "hunting", To = "nowhere", On = "buy:filled" }] }, Codes.TransitionInvalid);
         Block(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:nothing" }] }, Codes.TransitionInvalid);
         Block(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:fillPrice" }] }, Codes.TransitionInvalid);
-        Assert.True(Check(two with { Transitions = [new TransitionDef { From = "hunting", To = "holding", On = "buy:filled" }] }).IsValid);
+        var onFill = new TransitionDef { From = "hunting", To = "holding", On = "buy:filled" };
+        Block(two with { Transitions = [onFill] }, Codes.TransitionInvalid);
+        var ready = hunting with { Nodes = ["above", "buy"] };
+        Assert.True(Check(two with { Phases = [ready, holding], Transitions = [onFill] }).IsValid);
     }
 
     [Fact]

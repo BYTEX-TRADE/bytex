@@ -411,13 +411,20 @@ internal static class IndicatorNodes
                 return;
             }
 
-            ctx.Set("value", op switch
+            try
             {
-                "add" => a + b,
-                "subtract" => a - b,
-                "divide" => a / b,
-                _ => a * b,
-            });
+                ctx.Set("value", op switch
+                {
+                    "add" => a + b,
+                    "subtract" => a - b,
+                    "divide" => a / b,
+                    _ => a * b,
+                });
+            }
+            catch (OverflowException)
+            {
+                ctx.Emit("math", $"The {op} result exceeds decimal range.");
+            }
         }
     }
 

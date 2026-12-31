@@ -100,15 +100,19 @@ public sealed record TardisDataClientConfig : DataClientConfig
     public string? DatasetFor(Instrument instrument)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        if (ExchangeMap is null) { throw new InvalidOperationException("Tardis dataset resolution requires an ExchangeMap."); }
         string venue = instrument.Venue.Value;
         string clazz = instrument.InstrumentClass.ToString();
 
+        static string RequireDataset(string? name) => !string.IsNullOrWhiteSpace(name)
+            ? name : throw new InvalidOperationException("Tardis ExchangeMap contains an empty dataset name.");
+
         if (instrument.IsInverse && ExchangeMap.TryGetValue($"{venue}:{clazz}:INVERSE", out string? coin))
         {
-            return coin;
+            return RequireDataset(coin);
         }
 
-        return ExchangeMap.TryGetValue($"{venue}:{clazz}", out string? exchange) ? exchange : null;
+        return ExchangeMap.TryGetValue($"{venue}:{clazz}", out string? exchange) ? RequireDataset(exchange) : null;
     }
 
     /// <summary>Directory for downloaded files; null keeps them in memory only.</summary>
@@ -164,6 +168,12 @@ public sealed class TardisDataClient : DataClientBase
         : base(clientId, null, services)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        if (!Uri.TryCreate(config.BaseUrl, UriKind.Absolute, out var origin)
+            || origin.Scheme is not ("http" or "https") || origin.Host.Length == 0
+            || origin.Query.Length != 0 || origin.Fragment.Length != 0)
+        {
+            throw new ArgumentException("Tardis BaseUrl must be an absolute HTTP(S) URL without a query or fragment.", nameof(config));
+        }
 
         // OPTIONAL, not required. This vendor publishes the first day of every month with no authentication at all,
         // and requiring a key here made those datasets unreachable through a client that needs nothing to read them -
@@ -172,7 +182,7 @@ public sealed class TardisDataClient : DataClientBase
         // one, and a paid dataset without one fails at the request with the vendor's own answer rather than here with
         // a message about configuration.
         _apiKey = Secrets.Optional(config.ApiKey, EnvApiKey);
-        _http = new HttpClientWrapper(new Uri(config.BaseUrl.TrimEnd('/') + "/"), new RateLimiter(RequestsPerWindow, RequestWindow), new RetryPolicy(), Log, DownloadTimeout,
+        _http = new HttpClientWrapper(new Uri(origin.AbsoluteUri.TrimEnd('/') + "/"), new RateLimiter(RequestsPerWindow, RequestWindow), new RetryPolicy(), Log, DownloadTimeout,
             _apiKey is null ? null : new Dictionary<string, string> { ["Authorization"] = "Bearer " + _apiKey });
     }
 
@@ -342,7 +352,7 @@ public sealed class TardisDataClient : DataClientBase
     }
 
     /// <summary>
-    /// One side of a snapshot row, stopping at the first level the file left empty.
+    /// One side of a snapshot row, excluding padded and unusable levels.
     ///
     /// <para>
     /// <b>The columns are INTERLEAVED, four to a level</b> - <c>asks[L].price, asks[L].amount, bids[L].price,
@@ -372,18 +382,23 @@ public sealed class TardisDataClient : DataClientBase
         {
             int price = side + (level * ColumnsPerLevel);
             int amount = price + 1;
-            if (amount >= row.Length || row[price].Length == 0 || row[amount].Length == 0)
+            if (amount >= row.Length)
             {
                 break;
             }
 
+            if (row[price].Length == 0 || row[amount].Length == 0)
+            {
+                continue;
+            }
+
+            decimal value = Dec(row[price]);
             decimal size = Dec(row[amount]);
-            if (size <= 0m)
+            if (value > 0m && size > 0m)
             {
-                break;
+                Quantity quantity = QuantityOf(instrument, size);
+                if (quantity.Value > 0m) { levels.Add(new BookLevel(instrument.MakePrice(value), quantity)); }
             }
-
-            levels.Add(new BookLevel(instrument.MakePrice(Dec(row[price])), QuantityOf(instrument, size)));
         }
 
         return levels;
@@ -392,50 +407,54 @@ public sealed class TardisDataClient : DataClientBase
     public async Task<IReadOnlyList<IData>> LoadBookDeltasAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
-        List<IData> result = new();
-        ulong sequence = 0;
+        List<OrderBookDelta> events = [];
         ulong orderId = 0;
         // File order follows the receiver clock, so a later row can return to the requested
         // exchange-time window. Each file also has its own pre-snapshot buffer.
         Dictionary<(OrderSide Side, Price Price), Quantity> previous = [];
         bool initialized = false;
         bool inSnapshot = false;
-        bool started = false;
+        bool resetPending = false;
+        bool seedFirstUpdate = false;
+        bool firstWindowFile = true;
         await foreach (var (first, row) in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
             if (first)
             {
                 initialized = false;
                 inSnapshot = false;
-                previous.Clear();
+                resetPending = false;
+                firstWindowFile = events.Count == 0;
+                if (firstWindowFile) { previous.Clear(); }
             }
 
-            UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
-            if (end is { } e && ts > e)
-            {
-                continue;
-            }
-
-            bool snapshot = row[4] == "true";
-            bool reset = snapshot && !inSnapshot;
-            if (reset)
-            {
-                previous.Clear();
-                initialized = true;
-            }
-
-            inSnapshot = snapshot;
-            if (!initialized)
+            if (!bool.TryParse(row[4], out bool snapshot) || row[5] is not ("bid" or "ask"))
             {
                 continue;
             }
 
             OrderSide side = row[5] == "bid" ? OrderSide.Buy : OrderSide.Sell;
-            Price price = instrument.MakePrice(Dec(row[6]));
+            decimal rawPrice = Dec(row[6]);
             decimal amount = Dec(row[7]);
+            if (rawPrice <= 0m || amount < 0m) { continue; }
+            Price price = instrument.MakePrice(rawPrice);
             Quantity size = QuantityOf(instrument, amount);
+            if (price.Value <= 0m || (amount > 0m && size.Value == 0m)) { continue; }
+
+            if (snapshot && !inSnapshot)
+            {
+                resetPending = true;
+                initialized = true;
+            }
+
+            inSnapshot = snapshot;
+            UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
+            if (!initialized || end is { } e && ts > e) { continue; }
             if (start is { } s && ts < s)
             {
+                if (!firstWindowFile) { continue; }
+                if (resetPending) { previous.Clear(); }
+                resetPending = false;
                 if (amount == 0m)
                 {
                     previous.Remove((side, price));
@@ -449,28 +468,36 @@ public sealed class TardisDataClient : DataClientBase
             }
 
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
-            if (reset && started)
+            if (events.Count == 0)
             {
-                result.Add(OrderBookDelta.Clear(instrument.Id, ++sequence, ts, local));
+                seedFirstUpdate = !resetPending;
             }
-            else if (!started)
+            else if (resetPending)
             {
-                // Materialize the state at entry without replaying any pre-window timestamp.
-                foreach (var (level, quantity) in previous)
-                {
-                    result.Add(new OrderBookDelta(instrument.Id, BookAction.Add,
-                        new BookOrder(level.Side, level.Price, quantity, ++orderId), RecordFlags.Snapshot, ++sequence, ts, local));
-                }
-
-                previous.Clear();
+                events.Add(OrderBookDelta.Clear(instrument.Id, 0, ts, local));
             }
 
-            started = true;
+            resetPending = false;
             BookAction action = amount == 0m ? BookAction.Delete : snapshot ? BookAction.Add : BookAction.Update;
-            result.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(side, price, size, ++orderId),
-                snapshot ? RecordFlags.Snapshot : RecordFlags.None, ++sequence, ts, local));
+            events.Add(new OrderBookDelta(instrument.Id, action, new BookOrder(side, price, size, ++orderId),
+                snapshot ? RecordFlags.Snapshot : RecordFlags.None, 0, ts, local));
         }
 
+        // Exchange timestamps can move backwards in a file. Build the opening book only after all
+        // earlier exchange-time updates have arrived, then replay the in-window records in file order.
+        List<IData> result = new(events.Count + (seedFirstUpdate ? previous.Count : 0));
+        if (seedFirstUpdate)
+        {
+            OrderBookDelta first = events[0];
+            foreach (var (level, quantity) in previous)
+            {
+                result.Add(new OrderBookDelta(instrument.Id, BookAction.Add,
+                    new BookOrder(level.Side, level.Price, quantity, ++orderId), RecordFlags.Snapshot,
+                    (ulong)result.Count + 1, first.EventTime, first.CreatedTime));
+            }
+        }
+
+        foreach (var delta in events) { result.Add(delta with { Sequence = (ulong)result.Count + 1 }); }
         return result;
     }
 
@@ -522,7 +549,9 @@ public sealed class TardisDataClient : DataClientBase
     {
         string exchange = ExchangeFor(instrument);
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
-        DateOnly last = DateOnly.FromDateTime((end ?? Clock.Timestamp).ToDateTimeUtc());
+        var through = end ?? Clock.Timestamp;
+        if (start > through) { yield break; }
+        DateOnly last = DateOnly.FromDateTime(through.ToDateTimeUtc());
         DateOnly first = start is { } from ? DateOnly.FromDateTime(from.ToDateTimeUtc()) : last.AddDays(-1);
         for (DateOnly day = first; day <= last; day = day.AddDays(1))
         {
@@ -550,13 +579,18 @@ public sealed class TardisDataClient : DataClientBase
             string? line;
             while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
             {
-                if (line.Length == 0)
+                if (string.IsNullOrWhiteSpace(line))
                 {
                     continue;
                 }
 
                 string[] cells = line.Split(',');
                 rowNumber++;
+                if (cells.Length < 8)
+                {
+                    throw new FormatException($"Tardis {dataType} row {rowNumber} contains {cells.Length} columns. At least eight are required.");
+                }
+
                 if (dataType == "trades" && string.IsNullOrWhiteSpace(cells[4]))
                 {
                     // Stable across overlapping queries and unique even for identical timestamps.

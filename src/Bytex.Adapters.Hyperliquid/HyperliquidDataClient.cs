@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Bytex.Core.Adapters;
@@ -79,20 +80,20 @@ public sealed class HyperliquidDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                // A reconnected socket has no subscriptions at all: the venue keeps none across a connection.
+                List<string> again;
+                lock (_gate)
+                {
+                    again = _subscriptions.ToList();
+                }
+
+                foreach (string subscription in again)
+                {
+                    _ws?.SendText(subscription);
+                }
+
                 if (isReconnect)
                 {
-                    // A reconnected socket has no subscriptions at all: the venue keeps none across a connection.
-                    List<string> again;
-                    lock (_gate)
-                    {
-                        again = _subscriptions.ToList();
-                    }
-
-                    foreach (string subscription in again)
-                    {
-                        _ws?.SendText(subscription);
-                    }
-
                     NotifyConnected();
                 }
 
@@ -193,12 +194,13 @@ public sealed class HyperliquidDataClient : DataClientBase
                 Subscribe(HyperliquidChannels.L2Book, HyperliquidVenue.ToCoin(d.MarketKey));
                 break;
 
-            case SubscribeBars b when b.CandleSeries.IsProvider:
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && HyperliquidVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval:
                 {
                     string message = HyperliquidChannels.Subscribe(
                         HyperliquidChannels.Candle,
                         HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey),
-                        HyperliquidVenue.Interval(b.CandleSeries.Spec));
+                        interval);
 
                     lock (_gate)
                     {
@@ -238,7 +240,9 @@ public sealed class HyperliquidDataClient : DataClientBase
             UnsubscribeIndexPrices i => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(i.MarketKey), null),
             UnsubscribeMarkPrices m => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(m.MarketKey), null),
             UnsubscribeFundingRates f => (HyperliquidChannels.ActiveAssetCtx, HyperliquidVenue.ToCoin(f.MarketKey), null),
-            UnsubscribeBars b => (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), HyperliquidVenue.Interval(b.CandleSeries.Spec)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last
+                && HyperliquidVenue.IntervalOrNull(b.CandleSeries.Spec) is { } interval =>
+                (HyperliquidChannels.Candle, HyperliquidVenue.ToCoin(b.CandleSeries.MarketKey), interval),
             _ => null,
         };
 
@@ -394,14 +398,25 @@ public sealed class HyperliquidDataClient : DataClientBase
             return;
         }
 
+        if (!TryLevel(instrument, bbo[0], out var bid, out var bidSize)
+            || !TryLevel(instrument, bbo[1], out var ask, out var askSize)) { return; }
+
         HandleData(new QuoteTick(
-            instrument.Id,
-            instrument.MakePrice(bbo[0].Dec(HyperliquidChannels.Price)),
-            instrument.MakePrice(bbo[1].Dec(HyperliquidChannels.Price)),
-            instrument.MakeQuantity(bbo[0].Dec(HyperliquidChannels.Size)),
-            instrument.MakeQuantity(bbo[1].Dec(HyperliquidChannels.Size)),
+            instrument.Id, bid, ask, bidSize, askSize,
             d.Ms(HyperliquidChannels.Time),
             Clock.Timestamp));
+    }
+
+    private static bool TryLevel(Instrument instrument, JsonElement row, out Price price, out Quantity size)
+    {
+        price = default;
+        size = default;
+        if (!decimal.TryParse(row.Str(HyperliquidChannels.Price), NumberStyles.Float, CultureInfo.InvariantCulture, out var px)
+            || !decimal.TryParse(row.Str(HyperliquidChannels.Size), NumberStyles.Float, CultureInfo.InvariantCulture, out var qty)
+            || px <= 0m || qty <= 0m) { return false; }
+        price = instrument.MakePrice(px);
+        size = instrument.MakeQuantity(qty);
+        return price.Value > 0m && size.Value > 0m;
     }
 
     /// <summary>
@@ -423,6 +438,7 @@ public sealed class HyperliquidDataClient : DataClientBase
                 continue;
             }
 
+            if (!TryLevel(instrument, row, out var price, out var size)) { continue; }
             UnixNanos timestamp = row.Ms(HyperliquidChannels.Time);
             string id = row.Str(HyperliquidChannels.TradeId);
             lock (_gate)
@@ -437,8 +453,8 @@ public sealed class HyperliquidDataClient : DataClientBase
 
             HandleData(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(row.Dec(HyperliquidChannels.Price)),
-                instrument.MakeQuantity(row.Dec(HyperliquidChannels.Size)),
+                price,
+                size,
                 row.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? AggressorSide.Buyer : AggressorSide.Seller,
                 new TradeId(id),
                 timestamp,
@@ -472,10 +488,8 @@ public sealed class HyperliquidDataClient : DataClientBase
             BookOrder? top = null;
             foreach (JsonElement row in rows.EnumerateArray())
             {
-                decimal size = row.Dec(HyperliquidChannels.Size);
-                if (size <= 0m) { continue; }
-                BookOrder level = new(side, instrument.MakePrice(row.Dec(HyperliquidChannels.Price)),
-                    instrument.MakeQuantity(size), (ulong)deltas.Count);
+                if (!TryLevel(instrument, row, out var price, out var size)) { continue; }
+                BookOrder level = new(side, price, size, (ulong)deltas.Count);
                 top ??= level;
                 deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, time, received));
             }
@@ -617,21 +631,21 @@ public sealed class HyperliquidDataClient : DataClientBase
         }
 
         UnixNanos ts = Clock.Timestamp;
-        if (ctx.Has(HyperliquidChannels.MarkPrice))
+        if (decimal.TryParse(ctx.Str(HyperliquidChannels.MarkPrice), NumberStyles.Float, CultureInfo.InvariantCulture, out var mark)
+            && mark > 0m && instrument.MakePrice(mark) is { Value: > 0m } markPrice)
         {
-            HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(ctx.Dec(HyperliquidChannels.MarkPrice)), ts, ts));
+            HandleData(new MarkPriceUpdate(instrument.Id, markPrice, ts, ts));
         }
 
-        if (ctx.Has(HyperliquidChannels.OraclePrice))
+        if (decimal.TryParse(ctx.Str(HyperliquidChannels.OraclePrice), NumberStyles.Float, CultureInfo.InvariantCulture, out var index)
+            && index > 0m && instrument.MakePrice(index) is { Value: > 0m } indexPrice)
         {
-            HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(ctx.Dec(HyperliquidChannels.OraclePrice)), ts, ts));
+            HandleData(new IndexPriceUpdate(instrument.Id, indexPrice, ts, ts));
         }
 
-        if (ctx.Has(HyperliquidChannels.Funding))
+        if (decimal.TryParse(ctx.Str(HyperliquidChannels.Funding), NumberStyles.Float, CultureInfo.InvariantCulture, out var funding))
         {
-            // The rate for the CURRENT hour, republished as it moves - not a settlement. What was really charged is
-            // the funding history read, which is why nothing here carries a settlement time.
-            HandleData(new FundingRateUpdate(instrument.Id, ctx.Dec(HyperliquidChannels.Funding), null, ts, ts));
+            HandleData(new FundingRateUpdate(instrument.Id, funding, null, ts, ts));
         }
     }
 
@@ -687,6 +701,13 @@ public sealed class HyperliquidDataClient : DataClientBase
 
     private async Task<IReadOnlyList<IData>> FetchFundingAsync(RequestFundingRates request, CancellationToken ct)
     {
+        if (request.Limit is <= 0) { return []; }
+        if (request.Start is null && request.Limit is { } recent)
+        {
+            return [.. await HyperliquidHistory.FetchRecentFundingAsync(
+                _http, request.MarketKey, (request.End ?? Clock.Timestamp).ToMilliseconds(), recent, ct).ConfigureAwait(false)];
+        }
+
         IReadOnlyList<FundingRateUpdate> rates = await HyperliquidHistory
             .FetchFundingRatesAsync(
                 _http,

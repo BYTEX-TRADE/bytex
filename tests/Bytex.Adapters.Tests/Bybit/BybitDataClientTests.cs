@@ -15,7 +15,7 @@ namespace Bytex.Adapters.Tests.Bybit;
 // Why: Bybit streams differ from Binance in every detail (topics, snapshot/delta semantics, newest-first REST
 // lists). Each documented payload must become the right engine object, and paginated history must be complete.
 // The venue is a stub on 127.0.0.1; payloads follow the Bybit V5 documentation.
-public sealed class BybitDataClientTests
+public sealed partial class BybitDataClientTests
 {
     private const long FirstOpenMs = 1_690_000_200_000; // a whole 5-minute boundary
     private const long FiveMinutesMs = 300_000;
@@ -524,7 +524,7 @@ public sealed class BybitDataClientTests
     {
         await using Rig rig = await new Rig().ConnectAsync();
         await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
-        await rig.Client.SubscribeAsync(Commands.Book(_perp), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Book(_perp, depth: 50), CancellationToken.None);
         await rig.Client.SubscribeAsync(Commands.Mark(_perp), CancellationToken.None);
         await rig.Client.SubscribeAsync(new SubscribeIndexPrices(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
         await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);

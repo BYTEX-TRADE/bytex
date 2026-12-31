@@ -4,7 +4,40 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Tardis history covers Kraken perpetuals and dated futures, from the `cryptofacilities` dataset.
+### Data and calculations
+
+- Read Tardis history for Kraken perpetuals and dated futures from the `cryptofacilities` dataset. See [#6366](https://github.com/BYTEX-TRADE/bytex/issues/6366).
+
+## [1.0.3]
+
+### Node control on macOS
+
+- Count Unix control socket paths in UTF-8 bytes and reserve space for the terminating byte. Generated channel names now shorten at the macOS boundary, including the 104-byte path that prevented CLI clients from connecting.
+- Reject oversized explicit socket paths before binding or connecting. On macOS, keep the full path within 103 UTF-8 bytes. Windows continues to use named pipes.
+
+## [1.0.2]
+
+### Execution and safeguards
+
+- Pace Binance market data subscriptions at the socket so a stalled connection cannot flush multiple batches together. See [#5595](https://github.com/BYTEX-TRADE/bytex/issues/5595).
+
+- On OKX cash Spot, send verified position reductions as base-quantity sells without the unsupported `reduceOnly` field. Reject unverifiable or excessive reductions locally. Swaps and futures retain the flag. See [#4684](https://github.com/BYTEX-TRADE/bytex/issues/4684).
+- Account for base-asset trading fees in Spot position quantities. Integrations that previously deducted the same fee separately must remove the extra deduction.
+
+- Route emergency closes and cancellations to the account that owns the position or order. Prevent scheduled slices from reopening exposure after flattening. See [#3676](https://github.com/BYTEX-TRADE/bytex/issues/3676), [#3680](https://github.com/BYTEX-TRADE/bytex/issues/3680) and [#5896](https://github.com/BYTEX-TRADE/bytex/issues/5896).
+- Keep protective reductions available during shutdown and block new entries once shutdown starts. See [#5820](https://github.com/BYTEX-TRADE/bytex/issues/5820).
+- Stop showing a refused protective order as active protection. See [#5725](https://github.com/BYTEX-TRADE/bytex/issues/5725).
+
+### Data and calculations
+
+- Apply fractional start times consistently when replaying funding settlements. See [#4561](https://github.com/BYTEX-TRADE/bytex/issues/4561) and [#4571](https://github.com/BYTEX-TRADE/bytex/issues/4571).
+- Discard invalid prices and sizes before publishing updated quotes. See [#4671](https://github.com/BYTEX-TRADE/bytex/issues/4671) and [#5079](https://github.com/BYTEX-TRADE/bytex/issues/5079).
+- Return RSI 50 for a flat price series while retaining 100 for a rising-only series. This can change signals on flat price histories. See [#3553](https://github.com/BYTEX-TRADE/bytex/issues/3553).
+
+### Compatibility
+
+- Validate archive identifiers and enum values. Legacy negative IDs without a marker remain ambiguous. Compare these with the original feed before migration. This release does not convert them automatically. See [#5248](https://github.com/BYTEX-TRADE/bytex/issues/5248).
+- Enforce integer range checks on extension parameters with no declared upper bound. See [#4790](https://github.com/BYTEX-TRADE/bytex/issues/4790).
 
 ## [1.0.1]
 

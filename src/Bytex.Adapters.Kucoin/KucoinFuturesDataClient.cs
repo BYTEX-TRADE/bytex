@@ -37,6 +37,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     private readonly HashSet<(string Topic, Type Kind)> _instrumentUsers = [];
     private readonly Dictionary<string, CandleSeries> _candleTopics = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
+    private long _streamVersion;
     private readonly object _gate = new();
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
@@ -91,19 +92,19 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             OnText = HandleMessageAsync,
             OnConnected = isReconnect =>
             {
+                List<string> topics;
+                lock (_gate)
+                {
+                    topics = _topics.ToList();
+                }
+
+                foreach (string topic in topics)
+                {
+                    _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
+                }
+
                 if (isReconnect)
                 {
-                    List<string> topics;
-                    lock (_gate)
-                    {
-                        topics = _topics.ToList();
-                    }
-
-                    foreach (string topic in topics)
-                    {
-                        _ws?.SendText(KucoinStream.Subscribe(topic, privateChannel: false));
-                    }
-
                     NotifyConnected();
                 }
 
@@ -111,6 +112,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                lock (_gate) { _streamVersion++; _forming.Clear(); }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -118,7 +120,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
 
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
         _closer = new CancellationTokenSource();
-        _ = Task.Run(() => CloseCandlesLoopAsync(_closer.Token), CancellationToken.None);
+        _ = CloseCandlesLoopAsync(_closer.Token);
         NotifyConnected();
     }
 
@@ -132,6 +134,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             _ws = null;
         }
 
+        lock (_gate) { _streamVersion++; _forming.Clear(); }
         NotifyDisconnected("disconnect requested");
     }
 
@@ -347,7 +350,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     private void HandleTicker(JsonElement d)
     {
         Instrument? instrument = InstrumentFor(d.Str("symbol"));
-        if (instrument is null)
+        if (instrument is null || d.Dec("bestBidPrice") <= 0m || d.Dec("bestAskPrice") <= 0m
+            || d.Dec("bestBidSize") <= 0m || d.Dec("bestAskSize") <= 0m)
         {
             return;
         }
@@ -365,7 +369,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     private void HandleMatch(JsonElement d)
     {
         Instrument? instrument = InstrumentFor(d.Str("symbol"));
-        if (instrument is null)
+        if (instrument is null || d.Dec("price") <= 0m || d.Dec("size") <= 0m)
         {
             return;
         }
@@ -400,6 +404,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         {
             foreach (JsonElement row in rows.EnumerateArray())
             {
+                if (row.GetArrayLength() < 2 || row[0].DecValue() <= 0m || row[1].DecValue() <= 0m) { continue; }
                 var level = new BookOrder(side, instrument.MakePrice(row[0].DecValue()),
                     KucoinFuturesVenue.ToQuantity(instrument, row[1].DecValue()), ++id);
                 deltas.Add(new OrderBookDelta(instrument.Id, BookAction.Add, level, RecordFlags.None, sequence, ts, now));
@@ -407,7 +412,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         }
 
         HandleData(new OrderBookDeltas(instrument.Id, deltas, RecordFlags.Snapshot | RecordFlags.Last, sequence, ts, now));
-        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0)
+        if (bids.GetArrayLength() == 0 || asks.GetArrayLength() == 0 || bids[0].GetArrayLength() < 2 || asks[0].GetArrayLength() < 2
+            || bids[0][0].DecValue() <= 0m || asks[0][0].DecValue() <= 0m || bids[0][1].DecValue() <= 0m || asks[0][1].DecValue() <= 0m)
         {
             return;
         }
@@ -438,14 +444,14 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         switch (subject)
         {
             case "mark.index.price":
-                if (d.Has("markPrice"))
+                if (d.Dec("markPrice") is var mark && mark > 0m)
                 {
-                    HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("markPrice")), ts, Clock.Timestamp));
+                    HandleData(new MarkPriceUpdate(instrument.Id, instrument.MakePrice(mark), ts, Clock.Timestamp));
                 }
 
-                if (d.Has("indexPrice"))
+                if (d.Dec("indexPrice") is var index && index > 0m)
                 {
-                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(d.Dec("indexPrice")), ts, Clock.Timestamp));
+                    HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(index), ts, Clock.Timestamp));
                 }
 
                 break;
@@ -533,7 +539,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             return;
         }
 
-        UnixNanos close = new(candle.StartSeconds * UnixNanos.NanosPerSecond + candleSeries.Spec.IntervalNanos);
+        UnixNanos close = UnixNanos.FromSeconds(KucoinHistory.NextOpen(candleSeries.Spec, candle.StartSeconds));
         Bar bar = new(
             candleSeries,
             instrument.MakePrice(candle.Open),
@@ -559,6 +565,9 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     /// </summary>
     private async Task SeedAsync(CandleSeries candleSeries, CancellationToken ct)
     {
+        // A seed response from a previous socket must not restore a discarded candle.
+        long session;
+        lock (_gate) { session = _streamVersion; }
         try
         {
             Instrument? instrument = _instruments.Find(candleSeries.MarketKey) ?? Services.Cache.Instrument(candleSeries.MarketKey);
@@ -576,12 +585,11 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 return;
             }
 
-            long intervalSeconds = candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond;
-            long forming = Clock.Timestamp.Value / UnixNanos.NanosPerSecond / intervalSeconds * intervalSeconds;
+            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, Clock.Timestamp);
             decimal close = last[^1].Close.Value;
             lock (_gate)
             {
-                if (_candleTopics.ContainsValue(candleSeries) && !_forming.ContainsKey(candleSeries))
+                if (session == _streamVersion && _candleTopics.ContainsValue(candleSeries) && !_forming.ContainsKey(candleSeries))
                 {
                     _forming[candleSeries] = new Candle(forming, close, close, close, close, 0m);
                 }
@@ -606,11 +614,11 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 {
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
-                        long end = (candle.StartSeconds * UnixNanos.NanosPerSecond) + candleSeries.Spec.IntervalNanos;
+                        long next = KucoinHistory.NextOpen(candleSeries.Spec, candle.StartSeconds);
+                        long end = next * UnixNanos.NanosPerSecond;
                         if (candle.StartSeconds > 0 && now >= end + (_closeGrace.Ticks * UnixNanos.NanosPerTick))
                         {
                             due.Add((candleSeries, candle));
-                            long next = candle.StartSeconds + (candleSeries.Spec.IntervalNanos / UnixNanos.NanosPerSecond);
                             _forming[candleSeries] = new Candle(next, candle.Close, candle.Close, candle.Close, candle.Close, 0m);
                         }
                     }
@@ -709,7 +717,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
         foreach (JsonElement row in data.EnumerateArray())
         {
             UnixNanos ts = row.Ns("ts");
-            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
+            if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to)
+                || row.Dec("price") <= 0m || row.Dec("size") <= 0m)
             {
                 continue;
             }
@@ -724,6 +733,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 Clock.Timestamp));
         }
 
-        return [.. trades.OrderBy(t => t.EventTime.Value).TakeLast(request.Limit ?? trades.Count).Cast<IData>()];
+        var ordered = trades.OrderBy(t => t.EventTime.Value);
+        int limit = request.Limit ?? trades.Count;
+        return [.. (request.Start.HasValue ? ordered.Take(limit) : ordered.TakeLast(limit)).Cast<IData>()];
     }
 }

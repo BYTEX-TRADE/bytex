@@ -92,6 +92,14 @@ internal static class StatisticRunner
             return new Dictionary<string, decimal?>(StringComparer.Ordinal);
         }
 
+        foreach (IPerformanceStatistic statistic in statistics)
+        {
+            if (string.IsNullOrWhiteSpace(statistic?.Name))
+            {
+                throw new InvalidOperationException("Each performance statistic must have a nonblank name.");
+            }
+        }
+
         Dictionary<string, decimal?> figures = new(StringComparer.Ordinal);
         foreach (IPerformanceStatistic statistic in statistics)
         {
