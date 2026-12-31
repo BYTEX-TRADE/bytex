@@ -110,7 +110,13 @@ public sealed class EvaluationPlan
         IReadOnlyDictionary<string, decimal> numbers, IReadOnlyDictionary<string, string> texts)
     {
         var nodes = doc.Nodes.Where(n => !n.Disabled).ToDictionary(n => n.Id, StringComparer.Ordinal);
-        var upstream = doc.Edges.ToLookup(e => EdgeDef.Split(e.To).NodeId, e => EdgeDef.Split(e.From).NodeId, StringComparer.Ordinal);
+        var upstream = doc.Edges.Where(edge =>
+        {
+            // Trigger and level inputs may refer to other markets. The position owns the trade.
+            var (id, port) = EdgeDef.Split(edge.To);
+            return nodes.TryGetValue(id, out var node)
+                && (node.Type is not ("risk.exit" or "act.dca") || port == "position");
+        }).ToLookup(e => EdgeDef.Split(e.To).NodeId, e => EdgeDef.Split(e.From).NodeId, StringComparer.Ordinal);
         Dictionary<string, string?> sources = new(StringComparer.Ordinal);
         string? Source(string id)
         {

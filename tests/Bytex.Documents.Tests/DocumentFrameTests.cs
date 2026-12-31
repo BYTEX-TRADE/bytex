@@ -4,6 +4,7 @@ using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.TradingRuntime;
 using Bytex.Documents.Runtime;
@@ -78,6 +79,50 @@ public partial class DocumentFrameTests
         (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(Pulses(), 5);
         Assert.Equal(5m, strategy.LastValues["n:count"]);
         Assert.Equal(5, result.Fills.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StopLevelFromAnotherSeriesCannotChangeTheProtectedMarket(bool positionFirst)
+    {
+        using NodeHarness h = new();
+        using var engine = Engine();
+        var reference = new CurrencyPair(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD"), Fixtures.Sim), AssetClass = AssetClass.Crypto,
+            InstrumentClass = InstrumentClass.Spot, BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD,
+            PricePrecision = 2, PriceIncrement = Price.Parse("0.01"), SizePrecision = 3, SizeIncrement = Quantity.Parse("0.001"),
+        });
+        engine.AddInstrument(reference);
+        var position = Wire("buy:position", "exit:position");
+        var level = Wire("benchmark:close", "exit:stopLevel");
+        var leg = Wire("buy:position", "add:position");
+        var trigger = Wire("dip:out", "add:trigger");
+        var document = Document(
+            [Node("signal", "cond.compare", new { op = "gt", value = 50 }),
+             Node("benchmark", "data.bars", new { candleSeries = "reference" }),
+             Node("dip", "cond.compare", new { op = "lt", value = 97 }),
+             Node("add", "act.dca", new { count = 1, firstStep = new { unit = "percent", value = 2 } }),
+             Node("exit", "risk.exit", new { stop = new { anchor = "level", offset = new { unit = "price", value = 0 } },
+                 target = new { unit = "none" } })],
+            [Wire("bars:close", "signal:a"), Wire("signal:out", "buy:trigger"),
+             Wire("benchmark:close", "dip:a"), positionFirst ? leg : trigger, positionFirst ? trigger : leg,
+             positionFirst ? position : level, positionFirst ? level : position]) with
+        {
+            Instruments = [Sample.Instruments[0], new InstrumentRef { Ref = "ref", MarketKey = reference.Id.Value }],
+            CandleSeriesDefinitions = [Sample.CandleSeriesDefinitions[0], new CandleSeriesRef { Ref = "reference", Instrument = "ref" }],
+        };
+        engine.AddStrategy(new DocumentStrategy(new DocumentStrategyConfig { Document = document }));
+        engine.AddData([h.Candle(1, 95m) with { CandleSeries = Fixtures.MinuteBars(reference) }, h.Candle(1, 100m)]);
+        engine.Run();
+
+        var stop = Assert.Single(engine.Cache.Orders(), o => o.IsReduceOnly);
+        Assert.Equal(h.Market.Id, stop.MarketKey);
+        Assert.Equal(95m, stop.TriggerPrice?.Value);
+        var add = Assert.Single(engine.Cache.Orders(), o => o.Tags.Contains("node:add"));
+        Assert.Equal(h.Market.Id, add.MarketKey);
+        Assert.Equal(98m, add.Price?.Value);
     }
 
     [Fact]
