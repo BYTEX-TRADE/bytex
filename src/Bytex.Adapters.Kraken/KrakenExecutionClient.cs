@@ -895,7 +895,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         Dictionary<string, string> form = new(StringComparer.Ordinal);
         if (start is { } from) { form["start"] = (from.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture); }
         if (end is { } to) { form["end"] = decimal.Ceiling((decimal)to.Value / UnixNanos.NanosPerSecond).ToString(CultureInfo.InvariantCulture); }
-        if (group == "trades") { form["with_cursor"] = "true"; }
+        bool closedOrders = group == "closed";
+        if (closedOrders || group == "trades") { form["with_cursor"] = "true"; }
         int offset = 0;
         HashSet<string> rows = new(StringComparer.Ordinal);
         HashSet<string> cursors = new(StringComparer.Ordinal);
@@ -915,16 +916,27 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                 if (rows.Add(row.Name)) { yield return row; }
             }
             offset = checked(offset + count);
-            if (data.TryGetProperty("cursor", out var cursor) && cursor.ValueKind == JsonValueKind.Object)
+            bool cursorPage = data.TryGetProperty("cursor", out var cursor) && cursor.ValueKind == JsonValueKind.Object;
+            string next = cursorPage ? cursor.Str("next") : string.Empty;
+            if (closedOrders && !cursorPage)
             {
-                if (cursor.Str("next") is not { Length: > 0 } next) { yield break; }
+                next = data.Str("next_cursor") is { Length: > 0 } token ? token : data.Str("cursor");
+            }
+            if (next.Length > 0 && (!closedOrders || !form.ContainsKey("ofs")))
+            {
                 if (!cursors.Add(next)) { throw new InvalidDataException("Repeated Kraken history cursor."); }
                 form["cursor"] = next;
             }
             else
             {
-                if (offset >= data.Long("count")) { yield break; }
+                if (cursorPage || offset >= data.Long("count")) { yield break; }
                 if (rows.Count == previous) { throw new InvalidDataException("Stalled Kraken history offset."); }
+                // ClosedOrders forbids a nonzero offset in cursor mode. Keep TradesHistory unchanged.
+                if (closedOrders)
+                {
+                    form.Remove("with_cursor");
+                    form.Remove("cursor");
+                }
                 form["ofs"] = offset.ToString(CultureInfo.InvariantCulture);
             }
         }
