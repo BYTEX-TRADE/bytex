@@ -638,12 +638,15 @@ public sealed class OkxDataClient : DataClientBase
                 continue;
             }
 
+            long settlement = d.Long("fundingTime");
+            long observed = d.Long("ts");
+            UnixNanos now = Clock.Timestamp;
             HandleData(new FundingRateUpdate(
                 instrument.Id,
                 rate,
-                d.Filled("fundingTime") ? d.Ms("fundingTime") : null,
-                d.Filled("ts") ? d.Ms("ts") : Clock.Timestamp,
-                Clock.Timestamp));
+                settlement > 0 ? UnixNanos.FromMilliseconds(settlement) : null,
+                observed > 0 ? UnixNanos.FromMilliseconds(observed) : now,
+                now));
         }
     }
 

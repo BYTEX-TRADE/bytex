@@ -408,6 +408,24 @@ public sealed partial class OkxDataClientTests
     // ----- derivative-only data -----
 
     [Fact]
+    public async Task Funding_placeholder_times_do_not_create_an_epoch_settlement()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(new SubscribeFundingRates(_perpetual, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Public.SendTextAsync("""
+            {"arg":{"channel":"funding-rate","instId":"BTC-USDT-SWAP"},
+             "data":[{"instId":"BTC-USDT-SWAP","fundingRate":"0","fundingTime":"0","ts":"0"}]}
+            """);
+
+        var funding = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0m, funding.Rate);
+        Assert.Null(funding.NextFundingTime);
+        Assert.Equal(funding.CreatedTime, funding.EventTime);
+        Assert.True(funding.EventTime > UnixNanos.Zero);
+    }
+
+    [Fact]
     public async Task A_funding_rate_carries_the_next_settlement_time_this_venue_publishes()
     {
         // Unlike the other venues here, whose funding channels carry a rate and nothing else, so this is the one
