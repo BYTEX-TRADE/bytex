@@ -1110,6 +1110,11 @@ public sealed class MarketArchive
             {
                 throw new InvalidDataException($"Missing or inconsistent unsigned marker for book delta order ID or sequence in {Location()}. Check the original identifiers before importing.");
             }
+            if (PricePrecision > Bytex.Core.Model.Primitives.Price.MaxPrecision || SizePrecision > Quantity.MaxPrecision ||
+                decimal.Round(Price, PricePrecision) != Price || decimal.Round(Size, SizePrecision) != Size)
+            {
+                throw new InvalidDataException($"Book delta price or size cannot be represented at its declared precision in {Location()}.");
+            }
 
             string Location() => rowNumber > 0 ? $"{source}, row {rowNumber}" : source;
         }
