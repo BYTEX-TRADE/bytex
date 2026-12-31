@@ -432,6 +432,10 @@ published: asked to edit order `abc` it answered "Invalid UUID string: abc"
 **before** it refused the credentials, which a path that does not exist cannot do
 - that answers `404 NOT_FOUND` instead.
 
+An amended `size` is sent with `qtyMode=ABSOLUTE`, so it is the order's total
+including what has already filled, which is what an amended quantity means to
+the engine. The venue's default, `RELATIVE`, would read it as the quantity still open.
+
 Cancel-all names the contract, because this platform's `cancelallorders` takes a
 symbol where its spot sibling's does not.
 
