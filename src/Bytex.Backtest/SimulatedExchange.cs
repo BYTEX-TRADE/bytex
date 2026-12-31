@@ -459,8 +459,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void ProcessBar(Bar bar)
     {
-        MarketKey? closing = bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark
-            ? bar.CandleSeries.MarketKey : null;
+        MarketKey? closing = IsMatchingClose(bar) ? bar.CandleSeries.MarketKey : null;
         ProcessDueCommands(bar.EventTime, closing);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
@@ -474,7 +473,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
         if (closing is { } market)
         {
-            _pendingBarCloses.Remove(market);
+            if (AwaitingBarClose(market, bar.EventTime)) { _pendingBarCloses.Remove(market); }
             ExpireOrders(bar.EventTime, null);
         }
     }
@@ -789,7 +788,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     private readonly Dictionary<MarketKey, UnixNanos> _pendingBarCloses = new();
 
-    internal void ExpectBarClose(MarketKey market, UnixNanos time) => _pendingBarCloses[market] = time;
+    // A coarser signal bar cannot consume the matching interval's expiry deferral.
+    private bool IsMatchingClose(Bar bar) =>
+        bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark &&
+        _engines.TryGetValue(bar.CandleSeries.MarketKey, out var engine) &&
+        engine.CanMatchInterval(bar.CandleSeries.Spec.IntervalNanos);
+
+    internal void ExpectBarClose(Bar bar)
+    {
+        if (IsMatchingClose(bar)) { _pendingBarCloses[bar.CandleSeries.MarketKey] = bar.EventTime; }
+    }
 
     private bool AwaitingBarClose(MarketKey market, UnixNanos time) =>
         _pendingBarCloses.TryGetValue(market, out var close) && close == time;

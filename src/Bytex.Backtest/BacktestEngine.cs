@@ -352,10 +352,9 @@ public sealed class BacktestEngine : IDisposable
                 for (nextTimestamp = i; nextTimestamp < _sorted.Count && _sorted[nextTimestamp].CreatedTime == ts; nextTimestamp++)
                 {
                     if (_sorted[nextTimestamp] is Bar closing && closing.EventTime == ts &&
-                        closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark &&
                         _exchanges.TryGetValue(closing.CandleSeries.MarketKey.Venue, out var venue))
                     {
-                        venue.ExpectBarClose(closing.CandleSeries.MarketKey, ts);
+                        venue.ExpectBarClose(closing);
                     }
                 }
             }
