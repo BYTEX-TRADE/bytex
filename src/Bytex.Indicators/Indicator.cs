@@ -296,4 +296,66 @@ public static class DecimalMath
 
         return x;
     }
+
+    // ln(10) to the 28 significant digits a decimal carries.
+    private const decimal Ln10 = 2.3025850929940456840179914547m;
+
+    /// <summary>
+    /// Base-10 logarithm in decimal arithmetic, for indicators defined through one (CHOP).
+    /// The argument is scaled into [1, 10), rooted five times so the atanh series
+    /// <c>ln(y) = 2(t + t^3/3 + t^5/5 + ...)</c> with <c>t = (y-1)/(y+1)</c> converges in a
+    /// handful of terms, then unscaled. No <see cref="double"/> touches the value.
+    /// </summary>
+    public static decimal Log10(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value));
+        }
+
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int exponent = 0;
+        decimal x = value;
+        while (x >= 10m)
+        {
+            x /= 10m;
+            exponent++;
+        }
+
+        while (x < 1m)
+        {
+            x *= 10m;
+            exponent--;
+        }
+
+        // y = x^(1/32) lies in [1, 10^(1/32)), so t <= 0.036 and each series term shrinks
+        // by t^2 <= 0.0013; ln(x) = 32 * ln(y) = 64 * (t + t^3/3 + ...).
+        decimal y = x;
+        for (int i = 0; i < 5; i++)
+        {
+            y = Sqrt(y);
+        }
+
+        decimal t = (y - 1m) / (y + 1m);
+        decimal tSquared = t * t;
+        decimal term = t;
+        decimal sum = 0m;
+        for (int n = 1; n < 100; n += 2)
+        {
+            decimal add = term / n;
+            sum += add;
+            if (add < 0.0000000000000000000000000001m)
+            {
+                break;
+            }
+
+            term *= tSquared;
+        }
+
+        return exponent + 64m * sum / Ln10;
+    }
 }
