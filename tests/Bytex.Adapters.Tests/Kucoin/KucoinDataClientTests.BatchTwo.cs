@@ -139,10 +139,24 @@ public sealed partial class KucoinDataClientTests
                 await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "105", "150", "115", "104", "18"));
             }
             await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart + Minute, "111", "112", "112", "110", "1"));
+            await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart + 2 * Minute, "112", "113", "113", "112", "2"));
 
             Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
-            Assert.Equal(invalidSeed ? 100m : 111m, bar.Close.Value);
-            Assert.Equal(invalidSeed ? 0m : 17m, bar.Volume.Value);
+            Assert.Equal(At(FormingStart + (invalidSeed ? 2 : 1) * Minute), bar.EventTime);
+            Assert.Equal(invalidSeed ? 112m : 111m, bar.Close.Value);
+            Assert.Equal(invalidSeed ? 1m : 17m, bar.Volume.Value);
+        }
+
+        [Fact]
+        public async Task Missing_spot_interval_can_still_seed_from_the_previous_close()
+        {
+            await using Rig rig = await new Rig(Written((FormingStart - Minute, "100"))).ConnectAsync();
+            await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), default);
+            await OfflineVenue.Delegate<Func<CandleSeries, CancellationToken, Task>>(rig.Client, "SeedAsync")(_candleSeries, default);
+            await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart + Minute, "111", "112", "112", "110", "1"));
+
+            Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+            Assert.Equal((At(FormingStart + Minute), 100m, 0m), (bar.EventTime, bar.Close.Value, bar.Volume.Value));
         }
 
         [Fact]

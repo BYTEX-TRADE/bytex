@@ -51,16 +51,20 @@ public static class KucoinHistory
         long through = now.Value / UnixNanos.NanosPerSecond;
         long from = Math.Max(0, through - (Page - 1) * (series.Spec.IntervalNanos / UnixNanos.NanosPerSecond));
         JsonElement rows = await CandlesAsync(http, series, from, through, ct).ConfigureAwait(false);
+        long forming = OpenSeconds(series.Spec, now);
+        bool currentReported = false;
         JsonElement? latest = null;
         long newest = -1;
         foreach (JsonElement row in rows.EnumerateArray())
         {
-            if (!ValidSpotCandle(row)) { continue; }
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() == 0) { continue; }
             long open = row[0].LongValue();
-            if (open <= through && open > newest) { newest = open; latest = row; }
+            if (open == forming) { currentReported = true; }
+            if (open <= forming && open > newest && ValidSpotCandle(row)) { newest = open; latest = row; }
         }
 
-        return latest;
+        // Carry the previous close only across an absent interval. A damaged candle may contain trades.
+        return currentReported && newest != forming ? null : latest;
     }
 
 
