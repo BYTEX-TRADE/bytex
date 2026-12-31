@@ -264,12 +264,10 @@ internal static class ConditionNodes
 
             if (ctx.Dec("value") is not { } v || ctx.Dec("reference") is not { } r)
             {
-                // A missing sample breaks the pair. The next valid observation
-                // establishes a side before a crossing can be confirmed again.
-                _hasPrevious = false;
+                // Clear the current output, but keep the last observed sign for the next comparison.
                 _above = false;
                 ctx.Set("out", false);
-                ctx.Set("above", false);
+                ctx.Set("above", _above);
                 return;
             }
 
