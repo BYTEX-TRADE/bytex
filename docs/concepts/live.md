@@ -45,6 +45,14 @@ orders, recent fills, positions). The order coordinator then:
    difference, booking it as a fill on an order of its own so that a position
    the node was not carrying exists with the venue's average price behind it.
 
+A mass status lists what the venue is still working. An order the node holds
+open that is missing from that list is asked for by name before the coordinator
+runs, so one that was cancelled or expired while nobody was listening is closed
+rather than left open. Fills are still learnt from the fill reports only: an
+answer that counts more filled quantity than the node and this check's fills can
+show is left alone. That is one request per unlisted order, and it takes an
+adapter whose `GenerateOrderStatusReportAsync` can answer for a closed order.
+
 Reconciliation is the only place an external order is adopted. A venue's
 private stream carries everything that happens to an **account** - a person
 trading the same key by hand, another node on the same key, an order left

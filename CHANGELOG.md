@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Orders closed while the node was not listening
+
+- Reconciliation now asks the venue by name for an order the node holds open that the mass status does not list. An order cancelled or expired at the venue while its event was lost stayed open in the node for good, on start-up and on every periodic check.
+
 ## [1.0.3]
 
 ### Node control on macOS

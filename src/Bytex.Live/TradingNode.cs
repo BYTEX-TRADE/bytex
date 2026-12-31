@@ -947,6 +947,7 @@ public sealed class TradingNode : IAsyncDisposable
                     continue;
                 }
 
+                status = await WithClosedOrdersAsync(client, status, ct).ConfigureAwait(false);
                 bool applied = await _loop.InvokeAsync(() =>
                 {
                     if (periodic && (!_running || revision != _executionRevisions.GetValueOrDefault(client.AccountId)
@@ -978,6 +979,52 @@ public sealed class TradingNode : IAsyncDisposable
             _reconciledTo = now;
             _unverifiedFrom = null;
         }
+    }
+
+    /// <summary>
+    /// A mass status lists what the venue is working. An order this node holds open that is no longer on that list
+    /// may have been cancelled while nobody was listening, and only asking for it by name says so.
+    /// <para>
+    /// Only a cancellation that brings no quantity this check cannot show is taken. The positions of the mass status
+    /// were read before the question was asked: a fill learnt from the answer would be booked and then counted
+    /// again against a position that does not have it yet.
+    /// </para>
+    /// </summary>
+    private async Task<ExecutionMassStatus> WithClosedOrdersAsync(IExecutionClient client, ExecutionMassStatus status, CancellationToken ct)
+    {
+        var unlisted = await _loop.InvokeAsync(() => _tradingRuntime.Cache.OrdersOpen()
+            .Where(o => o.AccountId == client.AccountId && o.MarketKey.Venue == client.Venue && o.VenueOrderId is { } venueId
+                && !status.OrderReports.Any(r => r.ClientOrderId == o.ClientOrderId || (r.MarketKey == o.MarketKey && r.VenueOrderId == venueId)))
+            .Select(o => (o.MarketKey, o.ClientOrderId, VenueOrderId: o.VenueOrderId!.Value,
+                Filled: o.FilledQuantity.Value + status.FillsForOrder(o.VenueOrderId!.Value)
+                    .Where(f => f.MarketKey == o.MarketKey && !o.Events.OfType<OrderFilled>().Any(applied => applied.TradeId == f.TradeId))
+                    .DistinctBy(f => f.TradeId)
+                    .Sum(f => f.LastQty.Value)))
+            .ToList()).ConfigureAwait(false);
+
+        List<OrderStatusReport> closed = new();
+        foreach (var (marketKey, clientOrderId, venueOrderId, filled) in unlisted)
+        {
+            try
+            {
+                OrderStatusReport? report = await client.GenerateOrderStatusReportAsync(marketKey, clientOrderId, venueOrderId, ct).ConfigureAwait(false);
+
+                // Only the very order asked about: an answer about a replaced leg of the same client order id must
+                // not close the one that is working now.
+                if (report is { OrderStatus: OrderStatus.Canceled or OrderStatus.Expired or OrderStatus.Rejected }
+                    && report.MarketKey == marketKey && report.VenueOrderId == venueOrderId && report.FilledQuantity.Value <= filled)
+                {
+                    closed.Add(report with { ClientOrderId = clientOrderId });
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // The order stays as it is and is asked about again at the next check.
+                _log.LogWarning(e, "{ClientId} could not say what became of {ClientOrderId}", client.ClientId, clientOrderId);
+            }
+        }
+
+        return closed.Count == 0 ? status : status with { OrderReports = [.. status.OrderReports, .. closed] };
     }
 
     private void StopJournal()
