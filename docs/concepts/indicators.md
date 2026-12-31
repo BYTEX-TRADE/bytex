@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -35,6 +36,8 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | Parabolic SAR | `ParabolicSar(step, maximum)` | `Value`, `Direction`, `Flipped` |
 | Ichimoku | `Ichimoku(conversion, base, spanB, displacement)` | `ConversionLine`, `BaseLine`, `CloudTop`, `CloudBottom`, `SpanAAhead`, `SpanBAhead`, `ChikouReference`, `CloudIsBullish` |
 | Book imbalance | `BookImbalance(levels)` | `Value` −1–1, `BidSize`, `AskSize` |
+
+TEMA is `3*EMA1 - 3*EMA2 + EMA3` over three EMAs of the same period, each seeded with its first input like DEMA; it reports initialized once the third stage has seen `period` inputs and keeps settling for some bars after that, and period 1 reproduces the input price.
 
 With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
