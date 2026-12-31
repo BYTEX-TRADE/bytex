@@ -1,0 +1,444 @@
+{
+  "schemaVersion": "2.0",
+  "id": "sanusinakamoto-squeeze-release",
+  "name": "Squeeze release with trend-quality gate",
+  "description": "Long only. Arms only while Bollinger Bands sit inside the Keltner Channel for at least five bars (volatility compression), then buys the first close above the upper Bollinger Band while ADX is above 25 and +DI is above -DI. Stop one ATR below the Bollinger middle, 2R target, breakeven trail after 1R, 240-bar time stop, 60-bar cooldown after a loss.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "volatility",
+      "squeeze",
+      "breakout",
+      "community"
+    ],
+    "createdWith": "hand-written JSON, checked against docs/concepts/documents.md and the node catalog",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "volatility-expansion"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bandPeriod",
+      "type": "int",
+      "label": "Bollinger/Keltner period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "bbK",
+      "type": "decimal",
+      "label": "Bollinger width (sigma)",
+      "value": "2",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "kcK",
+      "type": "decimal",
+      "label": "Keltner width (ATR)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "squeezeBars",
+      "type": "int",
+      "label": "Minimum squeeze duration (bars)",
+      "value": "5",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "25",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop below Bollinger middle (ATR)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance, ceiling)",
+      "value": "0.5",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bandPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "kc",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "bandPeriod"
+        },
+        "k": {
+          "$param": "kcK"
+        },
+        "atrPeriod": 10
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "sqUpper",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "sqLower",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "squeeze",
+      "type": "cond.all"
+    },
+    {
+      "id": "squeezeHeld",
+      "type": "cond.holdFor",
+      "params": {
+        "bars": {
+          "$param": "squeezeBars"
+        }
+      }
+    },
+    {
+      "id": "release",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "entryCore",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 60,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "atrScaled",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtr"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "kc:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bb:upper",
+      "to": "sqUpper:a"
+    },
+    {
+      "from": "kc:upper",
+      "to": "sqUpper:b"
+    },
+    {
+      "from": "bb:lower",
+      "to": "sqLower:a"
+    },
+    {
+      "from": "kc:lower",
+      "to": "sqLower:b"
+    },
+    {
+      "from": "sqUpper:out",
+      "to": "squeeze:a"
+    },
+    {
+      "from": "sqLower:out",
+      "to": "squeeze:b"
+    },
+    {
+      "from": "squeeze:out",
+      "to": "squeezeHeld:in"
+    },
+    {
+      "from": "bars:close",
+      "to": "release:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "release:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diUp:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diUp:b"
+    },
+    {
+      "from": "squeezeHeld:out",
+      "to": "entryCore:a"
+    },
+    {
+      "from": "release:out",
+      "to": "entryCore:b"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "entryCore:c"
+    },
+    {
+      "from": "diUp:out",
+      "to": "entryCore:d"
+    },
+    {
+      "from": "entryCore:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrScaled:a"
+    },
+    {
+      "from": "bb:middle",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrScaled:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:middle",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "sqUpper",
+        "sqLower",
+        "squeeze",
+        "squeezeHeld",
+        "release",
+        "adxStrong",
+        "diUp",
+        "entryCore",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
