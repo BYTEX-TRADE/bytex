@@ -83,4 +83,37 @@ public sealed partial class KucoinExecutionClientTests
         await rig.Session.SendTextAsync(match);
         Assert.Equal("once", (await rig.Sink.NextOrderEventAsync<OrderFilled>()).TradeId.Value);
     }
+
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Uncertain_placement_is_sent_once_and_not_reported_as_rejected(bool visible, bool gatewayPage)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(50_000m),
+            clientOrderId: new ClientOrderId("O-1")));
+        rig.Routes.On("POST", "/api/v1/hf/orders", _ => StubResponse.Error(503,
+            gatewayPage ? "<html>Service Unavailable</html>" : KucoinPayloads.Error("500000", "Internal Server Error")));
+        rig.Routes.On("GET", "/api/v1/hf/orders/client-order/O-1", KucoinPayloads.Envelope(visible
+            ? """{"id":"417","clientOid":"O-1","symbol":"BTC-USDT","type":"limit","side":"buy","price":"50000","size":"0.5","dealSize":"0","dealFunds":"0","timeInForce":"GTC","active":true,"createdAt":1729235902748,"lastUpdatedAt":1729235909862}"""
+            : "null"));
+        rig.Routes.On("GET", "/api/v1/hf/fills", KucoinPayloads.Envelope("""{"items":[]}"""));
+
+        await rig.SubmitAsync(order);
+
+        Assert.Single(rig.Server.RequestsTo("/api/v1/hf/orders"), r => r.Method == "POST");
+        Assert.Single(rig.Server.RequestsTo("/api/v1/hf/orders/client-order/O-1"));
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected);
+        if (visible)
+        {
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            Assert.Equal(new VenueOrderId("417"), order.VenueOrderId);
+        }
+        else
+        {
+            Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+    }
 }

@@ -84,4 +84,37 @@ public sealed partial class GateExecutionClientTests
         Assert.Equal("903", first.TradeId.Value);
         Assert.Equal("904", next.TradeId.Value);
     }
+
+
+    [Theory]
+    [InlineData(GateProductType.Spot, true)]
+    [InlineData(GateProductType.Spot, false)]
+    [InlineData(GateProductType.Futures, true)]
+    [InlineData(GateProductType.Futures, false)]
+    public async Task Uncertain_placement_is_sent_once_and_not_reported_as_rejected(GateProductType product, bool visible)
+    {
+        await using Rig rig = await new Rig(product).ConnectAsync();
+        bool spot = product == GateProductType.Spot;
+        var order = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Buy, spot ? rig.Qty(1m) : rig.Qty(0.05m), rig.Px(83_000m),
+            clientOrderId: new ClientOrderId("O-1")));
+        rig.Routes.On("POST", rig.Prefix + "/orders", _ => StubResponse.Error(503, GatePayloads.Error("SERVER_ERROR", "Internal server error")));
+        rig.Routes.On("GET", rig.Prefix + "/orders/t-O-1", _ => !visible
+            ? StubResponse.Error(404, GatePayloads.Error("ORDER_NOT_FOUND", "Order not found"))
+            : StubResponse.Json(spot ? GatePayloads.SpotOrder("t-O-1", left: "1") : GatePayloads.FuturesOrder("t-O-1", 500, left: 500)));
+
+        await rig.SubmitAsync(order);
+
+        Assert.Single(rig.Server.RequestsTo(rig.Prefix + "/orders"), r => r.Method == "POST");
+        Assert.Single(rig.Server.RequestsTo(rig.Prefix + "/orders/t-O-1"));
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected);
+        if (visible)
+        {
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            Assert.Equal(new VenueOrderId(spot ? "170000001" : "900000001"), order.VenueOrderId);
+        }
+        else
+        {
+            Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+    }
 }

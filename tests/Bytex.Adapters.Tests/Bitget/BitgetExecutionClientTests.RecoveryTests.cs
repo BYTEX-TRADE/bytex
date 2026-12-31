@@ -68,4 +68,41 @@ public sealed partial class BitgetExecutionClientTests
             Assert.False(body.RootElement.TryGetProperty("clientOid", out _));
         }
     }
+
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot, true, false)]
+    [InlineData(BitgetProductType.Spot, false, false)]
+    [InlineData(BitgetProductType.Spot, true, true)]
+    [InlineData(BitgetProductType.UsdtFutures, true, false)]
+    [InlineData(BitgetProductType.UsdtFutures, false, false)]
+    public async Task Uncertain_placement_is_sent_once_and_not_reported_as_rejected(BitgetProductType type, bool visible, bool gatewayPage)
+    {
+        await using Rig rig = await new Rig(type).ConnectAsync();
+        bool spot = type == BitgetProductType.Spot;
+        string place = spot ? SpotPlaceOrder : FuturesPlaceOrder;
+        string lookup = spot ? "/api/v2/spot/trade/orderInfo" : "/api/v2/mix/order/detail";
+        LimitOrder order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.05m), rig.At(80_000m),
+            clientOrderId: new ClientOrderId("O-1"));
+        rig.Routes.On("POST", place, _ => StubResponse.Error(503,
+            gatewayPage ? "<html>Service Unavailable</html>" : BitgetPayloads.Error("40015", "System error")));
+        const string row = """{"symbol":"BTCUSDT","orderId":"417","clientOid":"O-1","price":"80000","size":"0.05","orderType":"limit","side":"buy","status":"live","state":"live","baseVolume":"0","force":"gtc","cTime":"1700000000000","uTime":"1700000000000"}""";
+        rig.Routes.On("GET", lookup, BitgetPayloads.Envelope(visible ? (spot ? "[" + row + "]" : row) : (spot ? "[]" : "{}")));
+        rig.Routes.On("GET", spot ? SpotFills : FuturesFills, BitgetPayloads.Envelope(spot ? "[]" : """{"fillList":[]}"""));
+
+        await rig.SubmitAsync(order);
+
+        Assert.Single(rig.Server.RequestsTo(place));
+        Assert.Single(rig.Server.RequestsTo(lookup));
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected);
+        if (visible)
+        {
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            Assert.Equal(new VenueOrderId("417"), order.VenueOrderId);
+        }
+        else
+        {
+            Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+    }
 }

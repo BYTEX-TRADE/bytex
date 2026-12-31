@@ -393,6 +393,14 @@ public sealed class GateHttp : IDisposable
     public Task<JsonElement> PostSignedAsync(string path, object? body, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, path, query, body is null ? string.Empty : JsonSerializer.Serialize(body), signed: true, ct);
 
+    // Placement is sent once: after a transport failure or a 5xx the venue may already hold the order.
+    internal Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct, bool retry) =>
+        SendAsync(HttpMethod.Post, path, null, JsonSerializer.Serialize(body), signed: true, ct, retry);
+
+    internal static bool IsPlacementOutcomeUnknown(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested)
+        || e is GateApiException { HttpStatus: >= 500 };
+
     public Task<JsonElement> PutSignedAsync(string path, object? body, IReadOnlyDictionary<string, string>? query = null, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Put, path, query, body is null ? string.Empty : JsonSerializer.Serialize(body), signed: true, ct);
 
@@ -422,7 +430,7 @@ public sealed class GateHttp : IDisposable
     /// <summary>Re-measures only when the offset is stale - after a refusal, or once it has aged out.</summary>
     private Task SyncClockAsync(CancellationToken ct) => _clock.EnsureFreshAsync(ReadVenueTimeMsAsync, ct);
 
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct, bool retry = true)
     {
         if (signed)
         {
@@ -440,7 +448,7 @@ public sealed class GateHttp : IDisposable
         try
         {
             text = await _http
-                .SendAsync(method, queryString.Length > 0 ? endpoint + "?" + queryString : endpoint, null, content, headers, 1, ct)
+                .SendAsync(method, queryString.Length > 0 ? endpoint + "?" + queryString : endpoint, null, content, headers, 1, ct, retry)
                 .ConfigureAwait(false);
         }
         catch (VenueHttpException e)

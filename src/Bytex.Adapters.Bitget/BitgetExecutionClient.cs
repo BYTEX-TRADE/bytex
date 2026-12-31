@@ -805,7 +805,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(IsFutures ? FuturesPlaceOrderPath : SpotPlaceOrderPath, Body(order, instrument), ct).ConfigureAwait(false);
+            await _http.PostSignedAsync(IsFutures ? FuturesPlaceOrderPath : SpotPlaceOrderPath, Body(order, instrument), ct, retry: false).ConfigureAwait(false);
+        }
+        catch (Exception e) when (BitgetHttp.IsPlacementOutcomeUnknown(e, ct))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
         }
         catch (BitgetApiException e)
         {
@@ -814,6 +818,22 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may hold the order even though its answer was lost. A lookup that finds nothing does not prove
+        // the order never arrived, so it is left submitted instead of rejected.
+        Log.LogWarning("Bitget placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("Bitget could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 

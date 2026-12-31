@@ -30,4 +30,36 @@ public sealed partial class KucoinFuturesExecutionClientTests
         var canceled = await rig.Sink.NextOrderEventAsync<OrderCanceled>();
         Assert.Equal(order.ClientOrderId, canceled.ClientOrderId);
     }
+
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Uncertain_placement_is_sent_once_and_not_reported_as_rejected(bool visible, bool gatewayPage)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        LimitOrder order = rig.Track(rig.Orders.Limit(rig.Contract.Id, OrderSide.Buy, rig.Qty(0.05m), rig.Px(80_000m),
+            clientOrderId: new ClientOrderId("O-1")));
+        rig.Routes.On("POST", "/api/v1/orders", _ => StubResponse.Error(503,
+            gatewayPage ? "<html>Service Unavailable</html>" : KucoinPayloads.Error("500000", "Internal Server Error")));
+        rig.Routes.On("GET", "/api/v1/orders/byClientOid", KucoinPayloads.Envelope(visible
+            ? """{"id":"417","clientOid":"O-1","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"80000","size":50,"dealSize":0,"timeInForce":"GTC","isActive":true,"createdAt":1729235902748,"updatedAt":1729235909862}"""
+            : "null"));
+
+        await rig.SubmitAsync(order);
+
+        Assert.Single(rig.Server.RequestsTo("/api/v1/orders"), r => r.Method == "POST");
+        Assert.Single(rig.Server.RequestsTo("/api/v1/orders/byClientOid"));
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderRejected);
+        if (visible)
+        {
+            Assert.Equal(OrderStatus.Accepted, order.Status);
+            Assert.Equal(new VenueOrderId("417"), order.VenueOrderId);
+        }
+        else
+        {
+            Assert.IsType<OrderSubmitted>(Assert.Single(rig.Sink.AllOrderEvents));
+        }
+    }
 }

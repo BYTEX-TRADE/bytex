@@ -664,6 +664,15 @@ public sealed class BitgetHttp : IDisposable
     public Task<JsonElement> PostSignedAsync(string path, object? body, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, path, null, body is null ? string.Empty : JsonSerializer.Serialize(body), signed: true, ct);
 
+    // Placement is sent once: after a transport failure or a 5xx the venue may already hold the order.
+    internal Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct, bool retry) =>
+        SendAsync(HttpMethod.Post, path, null, JsonSerializer.Serialize(body), signed: true, ct, retry);
+
+    internal static bool IsPlacementOutcomeUnknown(Exception e, CancellationToken ct) =>
+        e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested)
+        || e is BitgetApiException { HttpStatus: >= 500 }
+        || e is VenueHttpException transport && (int)transport.StatusCode >= 500;
+
 
     /// <summary>
     /// The venue's own clock, so a signed request is stamped with its time rather than this machine's. Public, so
@@ -685,7 +694,7 @@ public sealed class BitgetHttp : IDisposable
     /// <summary>Re-measures only when the offset is stale - after a refusal, or once it has aged out.</summary>
     private Task SyncClockAsync(CancellationToken ct) => _clock.EnsureFreshAsync(ReadVenueTimeMsAsync, ct);
 
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, IReadOnlyDictionary<string, string>? query, string? json, bool signed, CancellationToken ct, bool retry = true)
     {
         if (signed)
         {
@@ -707,7 +716,7 @@ public sealed class BitgetHttp : IDisposable
         string text;
         try
         {
-            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct).ConfigureAwait(false);
+            text = await _http.SendAsync(method, endpoint, null, content, headers.Count > 0 ? headers : null, 1, ct, retry).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (TryError(e.Body) is { } error)
         {

@@ -619,7 +619,11 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         GenerateOrderSubmitted(order.StrategyId, order.MarketKey, order.ClientOrderId, Clock.Timestamp);
         try
         {
-            await _http.PostSignedAsync(Prefix + "/orders", body, null, ct).ConfigureAwait(false);
+            await _http.PostSignedAsync(Prefix + "/orders", body, ct, retry: false).ConfigureAwait(false);
+        }
+        catch (Exception e) when (GateHttp.IsPlacementOutcomeUnknown(e, ct))
+        {
+            await ResolveUncertainPlacementAsync(order, ct).ConfigureAwait(false);
         }
         catch (GateApiException e)
         {
@@ -628,6 +632,22 @@ public class GateFuturesExecutionClient : ExecutionClientBase
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Message, Clock.Timestamp);
+        }
+    }
+
+    private async Task ResolveUncertainPlacementAsync(Order order, CancellationToken ct)
+    {
+        // The venue may hold the order even though its answer was lost. A lookup that finds nothing does not prove
+        // the order never arrived, so it is left submitted instead of rejected.
+        Log.LogWarning("Gate placement of {ClientOrderId} is unconfirmed. Checking order status", order.ClientOrderId);
+        try
+        {
+            await QueryOrderAsync(new QueryOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, null, ClientId, Guid.NewGuid(), Clock.Timestamp), ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Log.LogWarning("Gate could not confirm {ClientOrderId}. Check the venue and reconcile before retrying", order.ClientOrderId);
         }
     }
 
