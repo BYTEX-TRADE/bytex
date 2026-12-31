@@ -1,0 +1,11 @@
+{
+  "data": "SYNTHETIC engine sample catalog, 20000 1-minute bars (not real market data)",
+  "bars": 20000,
+  "closed_trades": 95,
+  "open_at_end": true,
+  "win_rate_pct": 49.5,
+  "net_pnl_usdt": 2965.89,
+  "return_pct_on_100k": 2.97,
+  "max_drawdown_usdt_approx": 1293.95,
+  "fees": "0.10% per side modelled"
+}

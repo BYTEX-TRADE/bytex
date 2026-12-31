@@ -1,0 +1,9 @@
+Backtest cloud-reclaim-pinbar-sample (BACKTESTER-001)
+  Period:      2025-01-01T00:01:00.0000000Z -> 2025-01-14T21:20:00.0000000Z
+  Iterations:  20000 in 1.789s
+  Orders:      306   Positions: 95 (closed 94, open 1)
+  Win rate:    53.2 %   Winners: 50   Losers: 44   Avg duration: 01:59:33.8297872
+  [USDT] start 100,000.00  end 77,242.36000441  pnl 3,031.35064269 (3.03%)  realized 2,999.82162441  unrealized 31.52901828  fees 4,808.46492725
+           max drawdown 1,113.95034854 (1.09%)  sharpe 5.58  sortino 11.87  profit factor 1.46  expectancy 32.19
+  [BTC] start 1.00  end 1.272436  pnl 0.00 (27.24%)  realized 0.00  unrealized 0.00  fees 0.00
+           max drawdown 0.00 (0.00%)  sharpe 0.00  sortino 0.00  profit factor 0.00  expectancy 0.00
