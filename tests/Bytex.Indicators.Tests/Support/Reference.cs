@@ -132,6 +132,23 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// Stochastic RSI: 100 * (RSI - lowest) / (highest - lowest) over the last M Wilder RSI readings, 50 when they are equal.
+    /// </summary>
+    public static decimal?[] StochasticRsi(IReadOnlyList<decimal> x, int rsiPeriod, int rangePeriod)
+    {
+        decimal?[] rsi = RsiWilder(x, rsiPeriod);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = rsiPeriod + rangePeriod - 1; i < x.Count; i++)
+        {
+            decimal[] readings = rsi.Skip(i - rangePeriod + 1).Take(rangePeriod).Select(r => r!.Value).ToArray();
+            decimal spread = readings.Max() - readings.Min();
+            result[i] = spread == 0m ? 50m : 100m * (readings[^1] - readings.Min()) / spread;
+        }
+
+        return result;
+    }
+
     /// <summary>MACD line = EMA(fast) - EMA(slow); signal = EMA(signal) of the MACD line; first-value seeding throughout.</summary>
     public static (decimal[] Macd, decimal[] Signal) Macd(IReadOnlyList<decimal> x, int fast, int slow, int signal)
     {

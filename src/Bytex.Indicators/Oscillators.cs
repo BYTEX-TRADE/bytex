@@ -234,6 +234,75 @@ public sealed class Stochastics : Indicator
 }
 
 /// <summary>
+/// Stochastic RSI: where the current Wilder RSI sits inside its own recent range, unsmoothed, from 0 to 100.
+///
+/// <para>
+/// The two lookbacks are separate. The first RSI reading needs <c>rsiPeriod + 1</c> prices and the range needs
+/// <c>rangePeriod</c> readings, so the first value arrives on price <c>rsiPeriod + rangePeriod</c>. RSI readings taken
+/// while the RSI is still warming up never enter the range.
+/// </para>
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The value when the range is flat: the RSI is at its high and at its low at once, so it reads as the middle.</summary>
+    private const decimal NeutralValue = 50m;
+
+    /// <summary>The RSI lookback this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The number of RSI readings in the range this indicator is conventionally used with.</summary>
+    public const int DefaultRangePeriod = 14;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _readings;
+
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _readings = new RollingWindow(rangePeriod);
+    }
+
+    public int RsiPeriod => _rsi.Period;
+
+    public int RangePeriod => _readings.Capacity;
+
+    /// <summary>Value from 0 to 100; 50 when every RSI reading in the range is the same.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _readings.Add(_rsi.Value);
+        if (!_readings.IsFull)
+        {
+            return;
+        }
+
+        decimal lowest = _readings.Min();
+        decimal range = _readings.Max() - lowest;
+        Value = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _readings.Clear();
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// On-balance volume.
 /// </summary>
 public sealed class OnBalanceVolume : Indicator

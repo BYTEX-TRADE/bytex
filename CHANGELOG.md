@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Data and calculations
+
+- Add `StochasticRelativeStrengthIndex` to `Bytex.Indicators`, available from the built-in factory as `STOCHRSI`.
+
 ## [1.0.3]
 
 ### Node control on macOS
