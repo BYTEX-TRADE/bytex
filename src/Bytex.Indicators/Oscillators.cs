@@ -298,3 +298,75 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// TRIX: the one-bar percentage change of a triple-smoothed exponential moving average.
+/// Each smoothing stage is fed only once the stage before it is initialized, so the
+/// reported value never comes from an average that is still settling (the same rule
+/// <see cref="HullMovingAverage"/> follows). With period N the first initialized
+/// value lands on bar 3N-1 (1-based): N bars fill stage one, N-1 more fill stage
+/// two, N-1 more fill stage three, and one further bar gives its change.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _stage1;
+    private readonly ExponentialMovingAverage _stage2;
+    private readonly ExponentialMovingAverage _stage3;
+    private decimal _previousStage3;
+    private bool _hasPreviousStage3;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _stage1 = new ExponentialMovingAverage(period);
+        _stage2 = new ExponentialMovingAverage(period);
+        _stage3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>One-bar percentage change of the triple-smoothed average.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _stage1.UpdateRaw(value);
+        if (_stage1.IsInitialized)
+        {
+            _stage2.UpdateRaw(_stage1.Value);
+        }
+
+        if (_stage2.IsInitialized)
+        {
+            _stage3.UpdateRaw(_stage2.Value);
+            if (_hasPreviousStage3)
+            {
+                Value = _previousStage3 == 0m
+                    ? 0m
+                    : (_stage3.Value - _previousStage3) / _previousStage3 * Scales.Percent;
+            }
+
+            _previousStage3 = _stage3.Value;
+            _hasPreviousStage3 = true;
+        }
+
+        HasInputs = true;
+        IsInitialized = _stage3.IsInitialized && _stage3.Count > Period;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _stage1.Reset();
+        _stage2.Reset();
+        _stage3.Reset();
+        _previousStage3 = 0m;
+        _hasPreviousStage3 = false;
+        Value = 0m;
+    }
+}
