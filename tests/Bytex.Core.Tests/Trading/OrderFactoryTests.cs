@@ -37,6 +37,23 @@ public class OrderFactoryTests
         return new OrderFactory(new ModuleHostId("TESTER-001"), new StrategyId("EMACross-007"), clock, useHyphens: useHyphens);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExhaustedOrderSequencesCannotWrapAndReuseCompactIds(bool list)
+    {
+        TestClock clock = new(TestOrders.T0);
+        var orders = new ClientOrderIdGenerator(TestIds.ModuleHost, TestIds.Strategy, clock, int.MaxValue - 1, useHyphens: false);
+        var lists = new OrderListIdGenerator(TestIds.ModuleHost, TestIds.Strategy, clock, int.MaxValue - 1);
+        string Next() => list ? lists.Generate().Value : orders.Generate().Value;
+
+        Assert.EndsWith("2147483647", Next(), StringComparison.Ordinal);
+        // Removing hyphens would turn a wrapped -2147483647 into the ID just issued.
+        Assert.Throws<OverflowException>(() => Next());
+        Assert.Throws<OverflowException>(() => Next());
+        Assert.Equal(int.MaxValue, list ? lists.Count : orders.Count);
+    }
+
     [Fact]
     public void Client_order_ids_follow_the_documented_format_and_count_up()
     {
