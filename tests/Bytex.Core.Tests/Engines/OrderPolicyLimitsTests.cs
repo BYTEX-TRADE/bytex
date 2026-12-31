@@ -101,6 +101,26 @@ public class OrderPolicyLimitsTests
     }
 
     [Fact]
+    public void A_partly_filled_closing_order_adds_no_exposure()
+    {
+        // 0.006 of a 0.010 close has filled: 0.004 is still held, and the 0.004 still working can only sell it.
+        RiskHarness h = new(new OrderPolicyConfig { Limits = new RiskLimits { MaxExposure = RiskLimit.Of(Thousand) } });
+        h.Cache.AddInstrument(TestInstruments.BtcUsdt());
+        h.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount, (Currencies.USDT, 10_000m, 0m), (Currencies.BTC, 0.004m, 0m))));
+        h.AddPosition(TestInstruments.BtcUsdt(), OrderSide.Buy, "0.004", "50000.00");
+        Price50k(h);
+        LimitOrder closing = h.AddAccepted(TestOrders.Limit("O-CLOSING", TestIds.BtcUsdt, OrderSide.Sell, "0.010", "51000.00"));
+        closing.Apply(TestEvents.Filled(closing, "T-1", "0.006", "51000.00"));
+        h.Cache.UpdateOrder(closing);
+
+        // 200 carried and 750 more is within the 1,000 allowed.
+        h.Submit(TestOrders.Limit("O-1", TestIds.BtcUsdt, OrderSide.Buy, "0.015", "50000.00"));
+
+        Assert.Empty(h.Denied);
+        Assert.Single(h.Forwarded);
+    }
+
+    [Fact]
     public void The_loss_is_measured_from_where_the_period_opened()
     {
         // The account lost 1,200 before this period: the limit is about what the period loses, so the period that
