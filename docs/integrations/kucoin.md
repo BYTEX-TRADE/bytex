@@ -270,6 +270,9 @@ both markets.
 it rises to it: a sell stop and a buy if-touched are `loss`, a buy stop and a
 sell if-touched are `entry`.
 
+Spot stops trigger on the last price. A spot stop asking for `BidAsk`,
+`MarkPrice` or `IndexPrice` is rejected.
+
 A stop order lives in the venue's stop order list until it triggers, and the
 venue has no way to change it there. A modification of a stop order (a trailing
 stop moving, a resize after a partial exit) is therefore a cancel followed by a

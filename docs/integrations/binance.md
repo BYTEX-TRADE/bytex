@@ -119,6 +119,9 @@ credentials. The execution
 client adds `defaultTriggerType` (`lastPrice` or `markPrice`, futures) and
 `recvWindowMs`.
 
+Spot stops trigger on the last price. A spot stop asking for `BidAsk`,
+`MarkPrice` or `IndexPrice` is rejected.
+
 **Broker id:** `brokerId` in the execution client config PREFIXES the client
 order id on every order this adapter sends, which is how this venue carries a
 broker id. That id is the key reconciliation matches an order on, so the

@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Spot stop triggers on Binance and KuCoin
+
+- A Binance or KuCoin spot stop that asks for `BidAsk`, `MarkPrice` or `IndexPrice` is now rejected. It used to be sent as an ordinary stop on the last price, without a word. `LastPrice` and an unset trigger type are sent as before.
+
 ## [1.0.3]
 
 ### Node control on macOS
