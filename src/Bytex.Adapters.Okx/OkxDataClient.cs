@@ -73,6 +73,7 @@ public sealed class OkxDataClient : DataClientBase
     private readonly HashSet<(string Channel, string InstId)> _publicTopics = [];
     private readonly HashSet<(string Channel, string InstId)> _businessTopics = [];
     private readonly Dictionary<(string Channel, string InstId), CandleSeries> _candleTopics = [];
+    private readonly Dictionary<(string Channel, string InstId), UnixNanos> _lastClosed = [];
     private readonly HashSet<(string Index, MarketKey Contract)> _indexConsumers = [];
     private readonly Dictionary<string, long> _deepSequences = new(StringComparer.Ordinal);
     private readonly HashSet<string> _awaitingSnapshot = new(StringComparer.Ordinal);
@@ -369,6 +370,7 @@ public sealed class OkxDataClient : DataClientBase
         {
             removed = _publicTopics.Remove((channel, instId)) | _businessTopics.Remove((channel, instId));
             _candleTopics.Remove((channel, instId));
+            _lastClosed.Remove((channel, instId));
             if (channel == ChannelBooks)
             {
                 _deepSequences.Remove(instId);
@@ -742,6 +744,12 @@ public sealed class OkxDataClient : DataClientBase
                 close,
                 Clock.Timestamp);
 
+            lock (_gate)
+            {
+                if (!_candleTopics.ContainsKey((channel, instId))) { return; }
+                if (_lastClosed.TryGetValue((channel, instId), out var last) && close <= last) { continue; }
+                if (closed) { _lastClosed[(channel, instId)] = close; }
+            }
             HandleData(closed ? bar : bar with { IsRevision = true });
         }
     }

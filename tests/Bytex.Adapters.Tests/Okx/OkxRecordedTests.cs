@@ -150,6 +150,22 @@ public sealed partial class OkxRecordedTests
     }
 
     [Fact]
+    public async Task Repeated_confirmations_emit_one_closed_bar_per_interval()
+    {
+        using Fixture f = new();
+        await f.Feed.Instruments.LoadAllAsync(default);
+        await f.Feed.SubscribeAsync(Commands.Bars(Series(SamplingMethod.Minute)), default);
+        const string closed = """
+            {"arg":{"channel":"candle1m","instId":"BTC-USDT"},"data":[["120000","100","110","90","101","1","1","1","1"]]}
+            """;
+        await f.Market(closed);
+        await f.Market(closed);
+        await f.Market(closed.Replace("120000", "180000", StringComparison.Ordinal));
+
+        Assert.Equal([180000L, 240000L], f.Data.TakeData().OfType<Bar>().Select(b => b.EventTime.ToMilliseconds()));
+    }
+
+    [Fact]
     public async Task An_anchored_candle_limit_reaches_past_the_newest_page()
     {
         using Fixture f = new();

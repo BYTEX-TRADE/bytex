@@ -119,6 +119,22 @@ public sealed partial class BybitRecordedTests
     }
 
     [Fact]
+    public async Task Repeated_confirmations_emit_one_closed_bar_per_interval()
+    {
+        using Fixture f = new();
+        CandleSeries series = new(f.Key, new SamplingRule(5, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), default);
+        string closed = BybitPayloads.KlineConfirmed;
+        await f.Market(closed);
+        await f.Market(closed);
+        await f.Market(closed.Replace("1672324800000", "1672325100000", StringComparison.Ordinal)
+            .Replace("1672325099999", "1672325399999", StringComparison.Ordinal));
+
+        Assert.Equal([1672325100000L, 1672325400000L],
+            f.Data.TakeData().OfType<Bar>().Select(b => b.EventTime.ToMilliseconds()));
+    }
+
+    [Fact]
     public async Task The_incomplete_latest_candle_does_not_consume_a_closed_slot()
     {
         using Fixture f = new();

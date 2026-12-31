@@ -24,6 +24,7 @@ public sealed class BybitDataClient : DataClientBase
     private readonly HashSet<(MarketKey Id, Type Kind)> _tickerConsumers = [];
     private readonly HashSet<string> _topics = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CandleSeries> _klineTopics = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, UnixNanos> _lastClosed = new(StringComparer.Ordinal);
     private readonly Dictionary<MarketKey, UnixNanos> _nextFunding = new();
     private readonly Dictionary<MarketKey, (decimal Bid, decimal Ask, decimal BidSize, decimal AskSize)> _bookTops = new();
 
@@ -288,6 +289,7 @@ public sealed class BybitDataClient : DataClientBase
         if (_topics.Remove(topic))
         {
             _klineTopics.Remove(topic);
+            _lastClosed.Remove(topic);
             Send(new { op = "unsubscribe", args = new[] { topic } });
         }
     }
@@ -488,8 +490,15 @@ public sealed class BybitDataClient : DataClientBase
                 continue;
             }
 
-            HandleData(new Bar(candleSeries, instrument.MakePrice(k.Dec("open")), instrument.MakePrice(k.Dec("high")), instrument.MakePrice(k.Dec("low")), instrument.MakePrice(k.Dec("close")),
-                instrument.MakeQuantity(k.Dec("volume")), UnixNanos.FromMilliseconds(k.Long("end") + 1), Clock.Timestamp, IsRevision: !confirmed));
+            Bar bar = new(candleSeries, instrument.MakePrice(k.Dec("open")), instrument.MakePrice(k.Dec("high")), instrument.MakePrice(k.Dec("low")), instrument.MakePrice(k.Dec("close")),
+                instrument.MakeQuantity(k.Dec("volume")), UnixNanos.FromMilliseconds(k.Long("end") + 1), Clock.Timestamp, IsRevision: !confirmed);
+            lock (_subscriptions)
+            {
+                if (!_klineTopics.ContainsKey(topic)) { return; }
+                if (_lastClosed.TryGetValue(topic, out var last) && bar.EventTime <= last) { continue; }
+                if (confirmed) { _lastClosed[topic] = bar.EventTime; }
+            }
+            HandleData(bar);
         }
     }
 

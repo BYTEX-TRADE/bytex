@@ -180,6 +180,22 @@ public sealed partial class BinanceRecordedTests
     }
 
     [Fact]
+    public async Task Repeated_confirmations_emit_one_closed_bar_per_interval()
+    {
+        using Fixture f = new();
+        CandleSeries series = new(f.Key, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), default);
+        string closed = BinancePayloads.KlineClosed;
+        await f.Market(closed);
+        await f.Market(closed);
+        await f.Market(closed.Replace("1672515780000", "1672515840000", StringComparison.Ordinal)
+            .Replace("1672515839999", "1672515899999", StringComparison.Ordinal));
+
+        Assert.Equal([1672515840000L, 1672515900000L],
+            f.Data.TakeData().OfType<Bar>().Select(b => b.EventTime.ToMilliseconds()));
+    }
+
+    [Fact]
     public async Task The_unfinished_newest_bar_does_not_consume_the_requested_count()
     {
         using Fixture f = new();
