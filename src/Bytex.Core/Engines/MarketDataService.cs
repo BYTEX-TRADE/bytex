@@ -41,6 +41,7 @@ public sealed class MarketDataService : Component, IDataClientSink
     private readonly Dictionary<Venue, IDataClient> _routing = new();
     private readonly Dictionary<string, int> _subscriptionCounts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SubscribeCommand> _subscriptions = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _unrouted = new(StringComparer.Ordinal);
     private readonly Dictionary<CandleSeries, BarAggregator> _aggregators = new();
     // Closing a bar can synchronously add another series. Snapshot membership only
     // when it changes so each input is dispatched once to the original series.
@@ -214,6 +215,7 @@ public sealed class MarketDataService : Component, IDataClientSink
         StopTimers();
         _subscriptionCounts.Clear();
         _subscriptions.Clear();
+        _unrouted.Clear();
         _aggregators.Clear();
         _activeAggregators = [];
         _bookTypes.Clear();
@@ -270,7 +272,8 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
 
         _subscriptionCounts[key] = _subscriptionCounts.GetValueOrDefault(key) + 1;
-        if (_subscriptionCounts[key] > 1)
+        // A remembered topic may never have reached a client. Let the first routable subscriber start it.
+        if (_subscriptionCounts[key] > 1 && (!_unrouted.Contains(key) || ClientFor(command.ClientId, command.Venue) is null))
         {
             return;
         }
@@ -319,10 +322,12 @@ public sealed class MarketDataService : Component, IDataClientSink
         IDataClient? client = ClientFor(command.ClientId, command.Venue);
         if (client is null)
         {
+            _unrouted.Add(key);
             Log.LogWarning("No data client for {Topic} (client={ClientId}, venue={Venue})", key, command.ClientId, command.Venue);
             return;
         }
 
+        _unrouted.Remove(key);
         Dispatch(() => client.SubscribeAsync(command, CancellationToken.None), $"subscribe {key}");
     }
 
@@ -343,6 +348,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
         _subscriptionCounts.Remove(key);
         _subscriptions.Remove(key, out var original);
+        if (_unrouted.Remove(key)) { return; }
         if (_config.LogCommands)
         {
             Log.LogDebug("Unsubscribe {Topic}", key);
@@ -786,6 +792,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
             if (ReferenceEquals(ClientFor(command.ClientId, command.Venue), client))
             {
+                _unrouted.Remove(command.Topic);
                 Dispatch(() => client.SubscribeAsync(command, CancellationToken.None), $"resubscribe {command.Topic}");
             }
         }

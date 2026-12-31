@@ -329,6 +329,26 @@ public class MarketDataServiceTests
         Assert.Single(fallback.Subscriptions);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LaterSubscriberStartsAnUnroutedFeedAndRetainsBothReferences(bool missingExplicitClient)
+    {
+        Harness h = new(registerClient: missingExplicitClient);
+        h.Execute(SubscribeQuotes(missingExplicitClient ? new ClientId("missing") : null));
+        Assert.Empty(h.Client.Subscriptions);
+        Assert.Single(h.Engine.SubscribedTopics);
+        if (!missingExplicitClient) { h.Engine.RegisterClient(h.Client); }
+
+        h.Execute(SubscribeQuotes(h.Client.ClientId));
+        Assert.Equal(h.Client.ClientId, Assert.Single(h.Client.Subscriptions).ClientId);
+        h.Execute(UnsubscribeQuotes());
+        Assert.Empty(h.Client.Unsubscriptions);
+        h.Execute(UnsubscribeQuotes());
+        Assert.Equal(h.Client.ClientId, Assert.Single(h.Client.Unsubscriptions).ClientId);
+        Assert.Empty(h.Engine.SubscribedTopics);
+    }
+
     [Fact]
     public void Subscription_without_any_client_is_remembered_but_goes_nowhere()
     {
