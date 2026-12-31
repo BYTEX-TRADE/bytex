@@ -644,6 +644,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.TimeInForce == TimeInForce.Fok
+            && order.Type is (OrderType.Market or OrderType.StopMarket or OrderType.MarketIfTouched or OrderType.TrailingStopMarket))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "Binance cannot enforce fill-or-kill on a market order.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsPostOnly && (order.TimeInForce != TimeInForce.Gtc || (!_futures && order.Type != OrderType.Limit)))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Binance cannot preserve post-only for this lifetime and order type.", Clock.Timestamp);

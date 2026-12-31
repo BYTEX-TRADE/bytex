@@ -326,6 +326,19 @@ public sealed partial class KucoinExecutionClientTests
 
     /// <summary>And the market order it does fit still carries it, under the field that means quote.</summary>
     [Fact]
+    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+        var order = rig.Track(rig.Orders.Market(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), TimeInForce.Fok));
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders"));
+    }
+
+    [Fact]
     public async Task A_quote_quantity_on_a_market_order_is_still_sent_as_funds()
     {
         await using Rig rig = await new Rig().ConnectAsync();

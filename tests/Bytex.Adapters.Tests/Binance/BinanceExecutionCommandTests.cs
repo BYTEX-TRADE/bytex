@@ -185,6 +185,24 @@ public sealed partial class BinanceExecutionCommandTests
         Assert.Equal(new VenueOrderId("28"), order.VenueOrderId);
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, false)]
+    [InlineData(BinanceAccountType.UsdMFutures, false)]
+    [InlineData(BinanceAccountType.Spot, true)]
+    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order(BinanceAccountType account, bool stop)
+    {
+        await using BinanceExecRig rig = new(account);
+        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        Order order = stop
+            ? rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(27000m), timeInForce: TimeInForce.Fok)
+            : rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), TimeInForce.Fok);
+
+        await rig.SubmitAsync(order);
+
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Empty(rig.Server.RequestsTo(rig.OrderPath));
+    }
+
     [Fact]
     public async Task An_order_type_the_venue_does_not_offer_is_rejected_locally_without_any_request()
     {

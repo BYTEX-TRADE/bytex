@@ -138,6 +138,21 @@ public sealed partial class BybitExecutionClientTests
         Assert.Equal(message, ((OrderRejected)rig.Sink.AllOrderEvents[1]).Reason);
     }
 
+    [Theory]
+    [InlineData(BybitProductType.Spot)]
+    [InlineData(BybitProductType.Linear)]
+    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order(BybitProductType product)
+    {
+        await using BybitExecRig rig = new(product);
+        rig.Routes.On("POST", "/v5/order/create", _ok);
+        var order = rig.Orders.Market(rig.Instrument.Id, OrderSide.Sell, rig.Qty(0.5m), TimeInForce.Fok);
+
+        await rig.SubmitAsync(order);
+
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/create"));
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+    }
+
     [Fact]
     public async Task An_unsupported_order_type_is_rejected_locally_without_any_request()
     {
