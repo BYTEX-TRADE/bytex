@@ -1,0 +1,308 @@
+{
+  "schemaVersion": "2.0",
+  "id": "pedieth-market-confirmed-momentum",
+  "name": "Market-confirmed ETH momentum",
+  "description": "Time-series momentum on ETH/USDT daily candles that only takes a long while the market factor (BTC/USDT) is trending the same way. Size is set by an ATR stop so each trade risks a fixed share of the balance (inverse-volatility sizing). The trade ends when either asset's 28-day momentum turns negative, or on a 3.5 ATR stop that trails behind the close and never loosens.",
+  "metadata": {
+    "tags": [
+      "momentum",
+      "trend",
+      "multi-asset",
+      "volatility-sizing",
+      "long-only",
+      "spot"
+    ],
+    "createdWith": "hand-written",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "eth",
+      "marketKey": "bx-market:v2/BINANCE/ETHUSDT"
+    },
+    {
+      "ref": "btc",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "ethDaily",
+      "instrument": "eth",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    },
+    {
+      "ref": "btcDaily",
+      "instrument": "btc",
+      "step": 1,
+      "aggregation": "day",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "lookback",
+      "type": "int",
+      "label": "Momentum lookback (days), both assets",
+      "value": "28",
+      "min": "7",
+      "max": "120",
+      "step": "7"
+    },
+    {
+      "name": "btcFloor",
+      "type": "decimal",
+      "label": "BTC momentum must be above (%); -100 switches the market filter off",
+      "value": "0",
+      "min": "-100",
+      "max": "20",
+      "step": "1"
+    },
+    {
+      "name": "atrMult",
+      "type": "decimal",
+      "label": "Stop and trail distance (x ATR 14)",
+      "value": "3.5",
+      "min": "1.5",
+      "max": "6",
+      "step": "0.5"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Balance at risk per trade (%)",
+      "value": "2",
+      "min": "0.25",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "maxAlloc",
+      "type": "decimal",
+      "label": "Largest position (% of free balance)",
+      "value": "95",
+      "min": "10",
+      "max": "100",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "eth",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "ethDaily"
+      }
+    },
+    {
+      "id": "btc",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "btcDaily"
+      }
+    },
+    {
+      "id": "ethMom",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "lookback"
+        }
+      }
+    },
+    {
+      "id": "btcMom",
+      "type": "ind.roc",
+      "params": {
+        "period": {
+          "$param": "lookback"
+        }
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "stopDistance",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrMult"
+        }
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "ethUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "btcUp",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "btcFloor"
+        }
+      }
+    },
+    {
+      "id": "regime",
+      "type": "cond.all"
+    },
+    {
+      "id": "regimeOff",
+      "type": "cond.not"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "maxAlloc"
+          }
+        },
+        "onlyWhenFlat": true,
+        "tag": "momentum-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "none",
+          "value": "0"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "0",
+          "to": "atr",
+          "value": {
+            "$param": "atrMult"
+          }
+        },
+        "timeStopBars": 0
+      }
+    },
+    {
+      "id": "exitOnRegime",
+      "type": "act.close"
+    }
+  ],
+  "edges": [
+    {
+      "from": "eth:bars",
+      "to": "ethMom:bars"
+    },
+    {
+      "from": "btc:bars",
+      "to": "btcMom:bars"
+    },
+    {
+      "from": "eth:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "eth:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "ethMom:value",
+      "to": "ethUp:a"
+    },
+    {
+      "from": "btcMom:value",
+      "to": "btcUp:a"
+    },
+    {
+      "from": "ethUp:out",
+      "to": "regime:a"
+    },
+    {
+      "from": "btcUp:out",
+      "to": "regime:b"
+    },
+    {
+      "from": "regime:out",
+      "to": "regimeOff:in"
+    },
+    {
+      "from": "regime:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "regimeOff:out",
+      "to": "exitOnRegime:trigger"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
