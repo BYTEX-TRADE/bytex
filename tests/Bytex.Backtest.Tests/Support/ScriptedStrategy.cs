@@ -49,6 +49,8 @@ public sealed class ScriptedStrategy : Strategy<ScriptedStrategyConfig>
 
     public Action<ScriptedStrategy>? StopHandler { get; set; }
 
+    public Action<ScriptedStrategy, OrderEvent>? OrderHandler { get; set; }
+
     public OrderFactory Orders => OrderFactory;
 
     public ICache Store => Cache;
@@ -152,7 +154,11 @@ public sealed class ScriptedStrategy : Strategy<ScriptedStrategyConfig>
 
     protected override void OnTimeEvent(TimeEvent e) => Note($"timer {e.Name[(e.Name.IndexOf(':', StringComparison.Ordinal) + 1)..]} due {Offset(e.EventTime)}");
 
-    protected override void OnOrderEvent(OrderEvent e) => Note(e.GetType().Name);
+    protected override void OnOrderEvent(OrderEvent e)
+    {
+        Note(e.GetType().Name);
+        OrderHandler?.Invoke(this, e);
+    }
 
     private string Stamp(string text) => Offset(Clock.Timestamp) + "|" + text;
 
