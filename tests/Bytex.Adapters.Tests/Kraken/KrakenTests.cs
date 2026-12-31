@@ -201,32 +201,66 @@ public sealed class KrakenTests
         Assert.Equal(btc.TakerFee, spot.DefaultFees.Taker);
     }
 
-    [Fact]
-    public async Task Kraken_spot_uses_the_pair_fee_schedule_for_stablecoin_and_fx_trades()
+    private static async Task<Instrument> SpotPairAsync(string wsName)
     {
-        const string pairs = """
-            {
-              "USDTZUSD":{"wsname":"USDT/USD","tick_size":"0.00001","pair_decimals":5,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]},
-              "ZEURZUSD":{"wsname":"EUR/USD","tick_size":"0.00001","pair_decimals":5,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]},
-              "XBTUSDT":{"wsname":"XBT/USDT","tick_size":"0.1","pair_decimals":1,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]},
-              "USDGUSD":{"wsname":"USDG/USD","tick_size":"0.0001","pair_decimals":4,"lot_decimals":5,"status":"online","fees":[],"fees_maker":[]},
-              "USDEUSD":{"wsname":"USDE/USD","tick_size":"0.0001","pair_decimals":4,"lot_decimals":5,"status":"online","fees":[],"fees_maker":[]},
-              "WBTCXBT":{"wsname":"WBTC/XBT","tick_size":"0.00001","pair_decimals":5,"lot_decimals":8,"status":"online","fees":[],"fees_maker":[]}
-            }
+        string pairs = $$$"""
+            {"pair":{"wsname":"{{{wsName}}}","tick_size":"0.00001","pair_decimals":5,
+                     "lot_decimals":8,"status":"online","fees":[],"fees_maker":[]}}
             """;
         await using LoopbackServer server = new(new Routes().On("GET", "/0/public/AssetPairs", KrakenPayloads.Envelope(pairs)).Handle);
-        KrakenInstrumentProvider provider = await LoadedAsync(server);
-        Instrument Pair(string name) => provider.Find(KrakenVenue.ToMarketKey(name))!;
+        return Assert.Single((await LoadedAsync(server)).GetAll());
+    }
 
-        Instrument tether = Pair("USDT/USD");
-        Assert.Equal(20m, tether.CalculateCommission(tether.MakeQuantity(10_000m), tether.MakePrice(1m), LiquiditySide.Taker).Amount);
-        Assert.Equal(0.002m, tether.MakerFee);
-        Assert.Equal(0.002m, Pair("EUR/USD").TakerFee);
-        Assert.Equal(0.002m, Pair("WBTC/BTC").MakerFee);
-        Assert.Equal(0m, Pair("USDG/USD").MakerFee);
-        Assert.Equal(0.0001m, Pair("USDG/USD").TakerFee);
-        Assert.Equal(0m, Pair("USDE/USD").TakerFee);
-        Assert.Equal(KrakenVenue.DefaultTakerFee, Pair("BTC/USDT").TakerFee);
+    [Theory]
+    [InlineData("USDT/USD")]
+    [InlineData("USDC/EUR")]
+    [InlineData("USDC/USDT")]
+    [InlineData("USDG/USDC")]
+    [InlineData("DAI/USD")]
+    [InlineData("EUR/USD")]
+    [InlineData("USD/JPY")]
+    [InlineData("WBTC/XBT")]
+    [InlineData("TBTC/XBT")]
+    public async Task Listed_stablecoin_fx_and_pegged_pairs_use_the_entry_tier(string name)
+    {
+        Instrument pair = await SpotPairAsync(name);
+        Assert.Equal((0.002m, 0.002m), (pair.MakerFee, pair.TakerFee));
+        Assert.Equal(20m, pair.CalculateCommission(pair.MakeQuantity(10_000m), pair.MakePrice(1m), LiquiditySide.Taker).Amount);
+    }
+
+    [Theory]
+    [InlineData("USDE/USD")]
+    [InlineData("USDE/EUR")]
+    [InlineData("USDE/USDC")]
+    [InlineData("USDE/USDT")]
+    public async Task Listed_USDe_pairs_waive_both_fees(string name)
+    {
+        Instrument pair = await SpotPairAsync(name);
+        Assert.Equal((0m, 0m), (pair.MakerFee, pair.TakerFee));
+    }
+
+    [Fact]
+    public async Task USDG_USD_waives_only_the_maker_fee()
+    {
+        Instrument pair = await SpotPairAsync("USDG/USD");
+        Assert.Equal((0m, 0.0001m), (pair.MakerFee, pair.TakerFee));
+    }
+
+    [Theory]
+    [InlineData("XBT/USDT")]
+    [InlineData("XBT/USDE")]
+    [InlineData("USDE/XBT")]
+    [InlineData("USD/USDE")]
+    [InlineData("USDT/USDE")]
+    [InlineData("USDT/CUSTOM")]
+    [InlineData("CUSTOM/USDE")]
+    [InlineData("USDE/CUSTOM")]
+    [InlineData("WBTC/USD")]
+    [InlineData("USD/EUR")]
+    public async Task Ordinary_and_unverified_pairs_keep_both_default_spot_fees(string name)
+    {
+        Instrument pair = await SpotPairAsync(name);
+        Assert.Equal((KrakenVenue.DefaultMakerFee, KrakenVenue.DefaultTakerFee), (pair.MakerFee, pair.TakerFee));
     }
 
     [Fact]
