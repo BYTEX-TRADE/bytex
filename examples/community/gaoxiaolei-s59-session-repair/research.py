@@ -37,7 +37,7 @@ def strategy(asset, key, variant="plain"):
     params["excursion"]["value"] = str(-D(depth)/10)
     params["confirmBars"]["value"] = str(closes)
     nodes = {p["id"]: p["params"] for p in doc["nodes"] if "params" in p}
-    nodes["enter"]["sizing"]["value"] = {"BTC": "0.05", "ETH": "1", "SOL": "20", "BNB": "10"}[asset]
+    nodes["enter"]["sizing"]["value"] = {"BTC": "0.05", "ETH": "1", "SOL": "20", "BNB": "10", "LTC": "20"}[asset]
     nodes["protect"]["stop"]["offset"]["value"] = str(D(stop)/10)
     nodes["protect"]["target"]["value"] = str(D(stop)/5)
     if variant != "plain":
@@ -64,7 +64,7 @@ def prepare(work, cache, asset, year):
     import_market(folder, asset)
 
 
-def import_market(folder, asset, precision=None):
+def import_market(folder, asset, precision=None, step=1):
     source = folder/"minutes.csv"
     market = json.loads((ENTRY/"spot.instrument").read_text().replace("BTC", asset))
     if asset == "SOL":
@@ -77,7 +77,7 @@ def import_market(folder, asset, precision=None):
     run("catalog", "add-instrument", "--path", catalog, "--file", instrument)
     run("catalog", "import-csv", "--kind", "bars", "--path", catalog, "--file", source,
         "--instrument", market["id"], "--timestamp-format", "unix_ms", "--candle-series",
-        f"bx-candle:v2/SIM/{asset}USDT/minute/1/last/provider")
+        f"bx-candle:v2/SIM/{asset}USDT/minute/{step}/last/provider")
     run("catalog", "check", "--path", catalog)
     print(asset, folder.name, "catalog OK", flush=True)
 

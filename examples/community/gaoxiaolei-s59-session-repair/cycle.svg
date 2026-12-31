@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="sans-serif">
+<title>First recovery   /   Six-hour change in basis points</title>
+<rect width="100%" height="100%" fill="#f7fafc"/>
+<text x="25" y="34" font-size="21" fill="#213344" text-anchor="start">First recovery   /   Six-hour change in basis points</text>
+<text x="25" y="60" font-size="14" fill="#486581" text-anchor="start">BTC, ETH and LTC, 2018–19. Points show means. Lines show 95% intervals from resampling whole months.</text>
+<path d="M182 112 V414" stroke="#dce6ed"/>
+<text x="182" y="98" font-size="13" fill="#415972" text-anchor="middle">-50</text>
+<path d="M262 112 V414" stroke="#dce6ed"/>
+<text x="262" y="98" font-size="13" fill="#415972" text-anchor="middle">-40</text>
+<path d="M342 112 V414" stroke="#dce6ed"/>
+<text x="342" y="98" font-size="13" fill="#415972" text-anchor="middle">-30</text>
+<path d="M422 112 V414" stroke="#dce6ed"/>
+<text x="422" y="98" font-size="13" fill="#415972" text-anchor="middle">-20</text>
+<path d="M502 112 V414" stroke="#dce6ed"/>
+<text x="502" y="98" font-size="13" fill="#415972" text-anchor="middle">-10</text>
+<path d="M582 112 V414" stroke="#415972"/>
+<text x="582" y="98" font-size="13" fill="#415972" text-anchor="middle">0</text>
+<path d="M662 112 V414" stroke="#dce6ed"/>
+<text x="662" y="98" font-size="13" fill="#415972" text-anchor="middle">+10</text>
+<path d="M742 112 V414" stroke="#dce6ed"/>
+<text x="742" y="98" font-size="13" fill="#415972" text-anchor="middle">+20</text>
+<path d="M822 112 V414" stroke="#dce6ed"/>
+<text x="822" y="98" font-size="13" fill="#415972" text-anchor="middle">+30</text>
+<path d="M902 112 V414" stroke="#dce6ed"/>
+<text x="902" y="98" font-size="13" fill="#415972" text-anchor="middle">+40</text>
+<text x="26" y="136" font-size="16" fill="#213344" text-anchor="start">Net after 10 bp per side</text>
+<text x="26" y="180" font-size="15" fill="#146980" text-anchor="start">1m   (1,579)</text>
+<path d="M283.05 175 H518.78" stroke="#146980" stroke-width="3"/>
+<circle cx="397.36" cy="175" r="6" fill="#146980"/>
+<text x="530.7776" y="180" font-size="14" fill="#146980" text-anchor="start">-23.08</text>
+<text x="26" y="235" font-size="15" fill="#9e4729" text-anchor="start">15m   (1,319)</text>
+<path d="M222.88 230 H506.78" stroke="#9e4729" stroke-width="3"/>
+<circle cx="358.90" cy="230" r="6" fill="#9e4729"/>
+<text x="518.7832" y="235" font-size="14" fill="#9e4729" text-anchor="start">-27.89</text>
+<text x="26" y="290" font-size="16" fill="#213344" text-anchor="start">Difference vs the same time one week earlier</text>
+<text x="26" y="334" font-size="15" fill="#146980" text-anchor="start">1m   (1,505)</text>
+<path d="M460.34 329 H746.41" stroke="#146980" stroke-width="3"/>
+<circle cx="600.71" cy="329" r="6" fill="#146980"/>
+<text x="758.4056" y="334" font-size="14" fill="#146980" text-anchor="start">+2.34</text>
+<text x="26" y="389" font-size="15" fill="#9e4729" text-anchor="start">15m   (1,250)</text>
+<path d="M381.19 384 H701.77" stroke="#9e4729" stroke-width="3"/>
+<circle cx="536.96" cy="384" r="6" fill="#9e4729"/>
+<text x="713.7688" y="389" font-size="14" fill="#9e4729" text-anchor="start">-5.63</text>
+<text x="26" y="448" font-size="14" fill="#213344" text-anchor="start">Counts are events. Matching excludes dates without a complete comparison day in the same year.</text>
+</svg>

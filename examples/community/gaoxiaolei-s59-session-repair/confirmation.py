@@ -93,10 +93,10 @@ def promote(refs, tests):
             and max(r["drawdown"] for r in tests)<=max(r["drawdown"] for r in refs))
 
 
-def holdout_bars(cache, asset, year, omitted):
+def holdout_bars(cache, asset, year, omitted, checksums="holdout.sha256"):
     """Reject corrupt rows and omit entire UTC dates with missing minutes."""
     manifest = {n:h for h,n in (line.split() for line in
-                              (ENTRY/"holdout.sha256").read_text().splitlines())}
+                              (ENTRY/checksums).read_text().splitlines())}
     day = timegm(date(year,1,1).timetuple())*1000
     end = timegm(date(year+1,1,1).timetuple())*1000
     rows = []
@@ -107,7 +107,7 @@ def holdout_bars(cache, asset, year, omitted):
             with archive.open(name[:-3]+"csv") as stream:
                 for row in csv.reader(io.TextIOWrapper(stream, encoding="ascii")):
                     t = int(row[0])
-                    require(previous<t<end and t%MINUTE==0, (name,t))
+                    require(previous<t<end, (name,t))
                     previous = t
                     while t>=day+DAY:
                         if complete(rows,day):
@@ -118,7 +118,7 @@ def holdout_bars(cache, asset, year, omitted):
                         rows = []
                     # Maintenance can truncate the final minute before a gap.
                     # Its absence makes complete() reject the entire UTC date.
-                    if int(row[6])!=t+MINUTE-1:
+                    if t%MINUTE or int(row[6])!=t+MINUTE-1:
                         continue
                     o,h,low,c,v = map(D,row[1:6])
                     require(0<low<=min(o,c)<=max(o,c)<=h and v>=0, row)

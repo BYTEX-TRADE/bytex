@@ -109,9 +109,9 @@ def candidates(path):
             yield i, day, stamp, close, covers(high, close)
 
 
-def audit(path, asset, arm, entries):
+def audit(path, asset, arm, entries, *, step=1, stress=False):
     orders = [o for o in read(path/"orders.csv") if o["Side"]=="Buy"]
-    rate = D("0.002" if arm=="stress" else "0.001")
+    rate = D("0.002" if stress or arm=="stress" else "0.001")
     for fill in read(path/"fills.csv"):
         expected = D(fill["LastQty"])*D(fill["LastPx"])*rate
         fee = D(fill["Commission"].split()[0])
@@ -138,7 +138,7 @@ def audit(path, asset, arm, entries):
                 halved += 1
         require(actual[cursor:cursor+1]==[t], (path, cursor, t, actual[cursor:cursor+1]))
         p = trades[cursor]
-        cap = min({"BTC":D(".05"), "ETH":1, "SOL":20, "BNB":10}[asset], equity*D(".05")/close, 5000/close)
+        cap = min({"BTC":D(".05"), "ETH":1, "SOL":20, "BNB":10, "LTC":20}[asset], equity*D(".05")/close, 5000/close)
         size = (cap*scale).quantize(D(".000001"), rounding="ROUND_DOWN")
         require(D(orders[cursor]["Quantity"])==size, (path, cursor, size, orders[cursor]["Quantity"]))
         net = D(p["RealizedPnl"].split()[0])
@@ -148,7 +148,7 @@ def audit(path, asset, arm, entries):
         exit_ms = int(exit_time.timestamp())*1000
         if net < 0:
             # Stop exits precede this bar's evaluation. A time exit fills after it.
-            cooldown = i+(exit_ms-t)//60000+1440+(p["ExitReason"]=="market")
+            cooldown = i+(exit_ms-t)//(60000*step)+1440//step+(p["ExitReason"]=="market")
         streak = streak+1 if net<0 else 0
         if streak==3:
             resume = (exit_ms-1)//86400000+3
