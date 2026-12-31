@@ -174,7 +174,11 @@ A stop is reached when the market trades at its trigger or through it; an
 if-touched order is the mirror, reached when the market comes back to it. A
 `BidAsk` trigger reads the side the order would have to cross - the ask for a
 buy, the bid for a sell. A trigger the market has already passed is reached the
-moment the order arrives, rather than on the next tick.
+moment the order arrives, rather than on the next tick. A `LastPrice` trigger
+reads the high and the low of a candle, except where they may be older than the
+order or its latest trigger price: of a candle that had already closed, or that
+was under way while trades or finer candles were also arriving, only the close is
+read.
 
 Only stop-market, stop-limit, market-if-touched and limit-if-touched can be
 triggered here; anything else asking for it is denied with
