@@ -475,6 +475,22 @@ public sealed partial class BybitExecutionClientTests
     }
 
     [Theory]
+    [InlineData("Cancelled", "CancelByUser", "EC_NoError", "CancelByUser")]
+    [InlineData("Rejected", "UNKNOWN", "EC_PostOnlyWillTakeLiquidity", "EC_PostOnlyWillTakeLiquidity")]
+    [InlineData("New", "UNKNOWN", "EC_NoError", null)]
+    public async Task Cancellation_reports_preserve_the_venue_cancel_type(string status, string cancel, string rejection, string? expected)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        var row = System.Text.Json.Nodes.JsonNode.Parse(OrderRow(status: status))!;
+        row["cancelType"] = cancel;
+        row["rejectReason"] = rejection;
+
+        OrderStatusReport report = await SingleReportAsync(rig, row.ToJsonString());
+
+        Assert.Equal(expected, report.CancelReason);
+    }
+
+    [Theory]
     [InlineData("New", OrderStatus.Accepted)]
     [InlineData("Untriggered", OrderStatus.Accepted)]
     [InlineData("Triggered", OrderStatus.Triggered)]
