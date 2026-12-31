@@ -538,7 +538,12 @@ internal static class ConditionNodes
             TimeOnly now = TimeOnly.FromDateTime(t.UtcDateTime);
             TimeOnly start = P.Time("start", new TimeOnly(0, 0));
             TimeOnly end = P.Time("end", new TimeOnly(23, 59));
-            bool inside = start <= end ? now >= start && now <= end : now >= start || now <= end;
+            bool Within(TimeOnly time) => start <= end ? time >= start && time <= end : time >= start || time <= end;
+            long barNanos = ctx.Bar.CandleSeries.Spec.IsTimeAggregated ? ctx.Bar.CandleSeries.Spec.IntervalNanos : 0L;
+            // A time bar traded up to its stamp, so the one stamped at the start traded before the session, unless the
+            // session was already running then: a whole-day session has no first bar to leave out.
+            bool beforeStart = barNanos > 0 && ctx.IsBarClose && now == start && !Within(start.Add(TimeSpan.FromMinutes(-1)));
+            bool inside = Within(now) && !beforeStart;
             DateOnly day = DateOnly.FromDateTime((t - start.ToTimeSpan()).UtcDateTime);
             if (_day != day)
             {
@@ -552,7 +557,6 @@ internal static class ConditionNodes
             }
 
             int bars = P.Int("bars", 4);
-            long barNanos = ctx.Bar.CandleSeries.Spec.IsTimeAggregated ? ctx.Bar.CandleSeries.Spec.IntervalNanos : 0L;
             TimeSpan toEnd = end.ToTimeSpan() - now.ToTimeSpan();
             if (toEnd < TimeSpan.Zero)
             {

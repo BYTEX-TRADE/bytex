@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- `cond.time.session` no longer counts the time bar stamped at the session start as inside the session: it traded before the session opened. This affects the `inside` and `outside` phases; the `open` phase already excluded it. A session that was running a minute before its start, such as the default whole day, is unchanged.
+
 ## [1.0.3]
 
 ### Node control on macOS
