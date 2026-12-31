@@ -71,6 +71,22 @@ public abstract class FeeModel
 {
     public abstract Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide);
 
+    internal static Money AtRate(Instrument instrument, Quantity quantity, Price price, decimal rate)
+    {
+        // The built-in contracts use standard pricing. Custom contracts can define their own notional.
+        decimal notional;
+        if (instrument is CurrencyPair or CryptoPerpetual or CryptoFuture or Equity or FuturesContract or OptionContract)
+        {
+            if (instrument.IsInverse) { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price.Value, nameof(price)); }
+            notional = instrument.CommissionNotional(quantity, price);
+        }
+        else
+        {
+            notional = instrument.NotionalValue(quantity, price).Amount;
+        }
+        return new Money(Math.Abs(notional) * rate, instrument.SettlementCurrency);
+    }
+
     /// <summary>
     /// The model for a document's or a venue config's fee settings: null (the exchange's default, the instrument's stored rates)
     /// for venue mode or no settings; the user's rates for custom; a flat amount per fill for fixed.
@@ -119,8 +135,7 @@ public sealed class RateFeeModel : FeeModel
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
-        Money notional = instrument.NotionalValue(lastQty, lastPx);
-        return new Money(Math.Abs(notional.Amount) * (liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate), instrument.SettlementCurrency);
+        return AtRate(instrument, lastQty, lastPx, liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate);
     }
 }
 
@@ -181,8 +196,7 @@ public sealed class PercentFeeModel : FeeModel
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
-        Money notional = instrument.NotionalValue(lastQty, lastPx);
-        return new Money(Math.Abs(notional.Amount) * _rate, instrument.SettlementCurrency);
+        return AtRate(instrument, lastQty, lastPx, _rate);
     }
 }
 
