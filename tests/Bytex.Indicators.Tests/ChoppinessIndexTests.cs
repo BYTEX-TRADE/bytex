@@ -193,6 +193,88 @@ public class ChoppinessIndexTests
     }
 
     [Theory]
+    // A close `ratio` + 9 before two bars from 10 to 11 makes the true ranges ratio - 1 and 1 over a range of 1, and with
+    // a period of 2 the value is 100 * log2(ratio).
+    [InlineData(3, "158.49625007211561814537389439")] // log2(3), OEIS A020857
+    [InlineData(5, "232.19280948873623478703194295")] // log2(5), OEIS A020858
+    [InlineData(7, "280.73549220576041074419693172")] // log2(7), OEIS A020860
+    [InlineData(10, "332.19280948873623478703194295")] // log2(10), OEIS A020862
+    [InlineData(100, "664.38561897747246957406388589")] // 2 * log2(10)
+    public void The_logarithm_agrees_with_printed_constants(int ratio, string expected)
+    {
+        ChoppinessIndex chop = new(2);
+        chop.UpdateRaw(ratio + 9m);
+        chop.Update(Make.Bar(11m, 10m, 10.5m));
+        chop.Update(Make.Bar(11m, 10m, 10.5m));
+
+        Check.Close(Series.Parse(expected)[0], chop.Value, 0.000000000000000000000001m);
+    }
+
+    [Fact]
+    public void Bars_with_the_high_below_the_low_read_as_no_range_and_leave_with_the_window()
+    {
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(10m, 11m, 10.5m));
+        chop.Update(Make.Bar(10m, 11m, 10.5m)); // highest high 10, lowest low 11
+        Assert.True(chop.IsInitialized);
+        Assert.Equal(100m, chop.Value);
+
+        chop.Update(Make.Bar(12m, 11m, 11m)); // the bad bar's low is no lower: range 12 - 11
+        Assert.InRange(chop.Value, 0m, 200m);
+
+        chop.Update(Make.Bar(12m, 11m, 12m));
+        chop.Update(Make.Bar(13m, 12m, 13m)); // true ranges 1 + 1, range 2: only sound bars are left
+        Assert.Equal(0m, chop.Value);
+    }
+
+    [Fact]
+    public void One_bad_bar_among_sound_ones_never_stops_the_indicator()
+    {
+        const int period = 5;
+        for (int bad = 0; bad < 30; bad++)
+        {
+            ChoppinessIndex chop = new(period);
+            ChoppinessIndex sound = new(period);
+            for (int i = 0; i < 30; i++)
+            {
+                Ohlcv bar = Series.Bars[i];
+                sound.Update(Make.Bar(bar));
+                chop.Update(i == bad ? Make.Bar(bar.Low, bar.High, bar.Close) : Make.Bar(bar));
+
+                Assert.True(chop.Value >= 0m, $"{chop.Value} at bar {i}, bad bar {bad}");
+                if (i >= bad + period || i < bad)
+                {
+                    Assert.Equal(sound.Value, chop.Value);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_close_outside_its_own_bar_does_not_take_the_value_below_0()
+    {
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(11m, 10m, 20m)); // closes above its high, so the way up to 20 is in no true range
+        chop.Update(Make.Bar(21m, 20m, 20.5m)); // travelled 1 + 1, range 21 - 10
+
+        Assert.Equal(0m, chop.Value);
+    }
+
+    [Fact]
+    public void Zero_and_negative_prices_are_measured_like_any_others()
+    {
+        ChoppinessIndex chop = new(2);
+        chop.Update(Make.Bar(1m, -1m, 0m));
+        chop.Update(Make.Bar(1m, -1m, 0m)); // travelled 2 + 2, range 2
+        Assert.Equal(100m, chop.Value);
+
+        chop.Reset();
+        chop.Update(Make.Bar(0m, 0m, 0m));
+        chop.Update(Make.Bar(0m, 0m, 0m));
+        Assert.Equal(100m, chop.Value);
+    }
+
+    [Theory]
     [InlineData(1)]
     [InlineData(0)]
     [InlineData(-14)]

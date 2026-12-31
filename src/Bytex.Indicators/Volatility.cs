@@ -134,7 +134,8 @@ public sealed class ChoppinessIndex : Indicator
 
     private decimal Measure(decimal travelled, decimal range)
     {
-        if (range == 0m)
+        // Below zero when every high in the window lies under every low: such bars say nothing about a range.
+        if (range <= 0m)
         {
             return Scales.Percent;
         }
