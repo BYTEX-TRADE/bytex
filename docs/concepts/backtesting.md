@@ -510,7 +510,9 @@ venue. Read results with them in mind.
   said from a book and a print feed, and it says it the pessimistic way - an
   order is never further forward than the data proves. With no book data every
   resting order is at the front of its queue, which is how the simulator
-  behaved before 0.6.
+  behaved before 0.6. An order restored after a restart has no book yet, so it
+  takes its place behind the first one that reaches its price; a part-filled
+  one stays at the front.
 - **A part-filled order stops holding for its remainder.** A fill releases the
   whole hold the order was carrying and nothing re-reserves what is left, so the
   unfilled part of a part-filled order rests unheld until it fills. The account

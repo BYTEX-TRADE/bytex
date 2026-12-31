@@ -41,7 +41,7 @@ public sealed class OwnOrderBook
 
         public required decimal Price { get; init; }
 
-        public required decimal AheadAtJoin { get; init; }
+        public required decimal AheadAtJoin { get; set; }
 
         public decimal Ahead { get; set; }
 
@@ -84,6 +84,14 @@ public sealed class OwnOrderBook
     {
         _entries.Clear();
         _sequence = 0;
+    }
+
+    internal void Behind(ClientOrderId id, decimal size)
+    {
+        if (_entries.TryGetValue(id, out Entry? entry))
+        {
+            entry.Ahead = entry.Untraded = entry.AheadAtJoin = size;
+        }
     }
 
     internal void ReachedFront(ClientOrderId id)

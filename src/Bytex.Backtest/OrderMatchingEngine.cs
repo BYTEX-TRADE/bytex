@@ -132,6 +132,7 @@ internal sealed class OrderMatchingEngine
     /// the queue the print itself emptied.
     /// </summary>
     private readonly OwnOrderBook _queue = new();
+    private readonly HashSet<ClientOrderId> _awaitingBook = new();
 
     public OrderMatchingEngine(Instrument instrument, IMatchingEngineHost host, FillModel fillModel, BarExecutionMode barMode, bool rejectStopOrdersAtMarket = true, OmsType oms = OmsType.Netting, FillSizing fillSizing = FillSizing.AvailableSize, decimal? barVolumeShare = null, int maxBarWalkSteps = 10_000, TradingSession session = default, bool liveBook = false)
     {
@@ -238,6 +239,7 @@ internal sealed class OrderMatchingEngine
             _book ??= new OrderBook(quote.MarketKey, BookType.L1);
             _book.Apply(quote);
             _bookFromQuote = true;
+            StandBehind(_book);
             _queue.Observe(_book);
         }
 
@@ -474,6 +476,7 @@ internal sealed class OrderMatchingEngine
         _fromBar = false;
         _closingBar = null;
         _quoted |= _bid is not null || _ask is not null;
+        StandBehind(book);
         _queue.Observe(book);
         NewTouch();
         Iterate();
@@ -807,6 +810,8 @@ internal sealed class OrderMatchingEngine
 
         _venueIds[order.ClientOrderId] = venueOrderId;
         _orders.Add(order);
+        // A venue just restored has no depth to queue behind yet. A part-filled order has already reached the front.
+        if (order.FilledQuantity.IsZero && (_book is null || _bookFromQuote)) { _awaitingBook.Add(order.ClientOrderId); }
         if (order.Status == OrderStatus.Triggered || order.Events.Any(e => e is OrderTriggered) ||
             (!order.FilledQuantity.IsZero && order.TriggerPrice is not null))
         {
@@ -940,6 +945,35 @@ internal sealed class OrderMatchingEngine
         }
     }
 
+    /// <summary>
+    /// Restored orders were queued when there was no depth to queue behind, which left them at the front. Each takes its
+    /// place behind the first book that reaches its price: an order is never further forward than the data proves.
+    /// </summary>
+    private void StandBehind(OrderBook book)
+    {
+        if (_awaitingBook.Count == 0)
+        {
+            return;
+        }
+
+        foreach (Order order in _orders.Where(o => _awaitingBook.Contains(o.ClientOrderId)))
+        {
+            if (!order.FilledQuantity.IsZero)
+            {
+                _awaitingBook.Remove(order.ClientOrderId);
+                continue;
+            }
+
+            // A book says nothing about a price beyond its worst level on that side: keep waiting.
+            if (_queue.PriceOf(order.ClientOrderId) is { } price &&
+                (order.IsBuy ? book.Bids() : book.Asks()).Any(level => order.IsBuy ? level.Price.Value <= price : level.Price.Value >= price))
+            {
+                _queue.Behind(order.ClientOrderId, book.SizeAt(order.Side, price));
+                _awaitingBook.Remove(order.ClientOrderId);
+            }
+        }
+    }
+
     private void RejoinQueue(Order order, decimal? amendedPrice = null)
     {
         if (_queue.PriceOf(order.ClientOrderId) is not null && _orders.Remove(order))
@@ -977,6 +1011,9 @@ internal sealed class OrderMatchingEngine
             if (_queue.PriceOf(order.ClientOrderId) != price)
             {
                 _queue.Joined(order, price, _book, _now);
+
+                // With nothing to queue behind, an order joining after a restored one must not get ahead of it.
+                if (_book is null && _awaitingBook.Count > 0) { _awaitingBook.Add(order.ClientOrderId); }
             }
         }
 
