@@ -136,6 +136,27 @@ public class NodeBoundaryTests
         Assert.Equal(false, h.Eval(node, 961)["out"]);
     }
 
+    [Theory]
+    [InlineData("inside", "08:00", "16:00", new[] { false, true, true, false })]
+    [InlineData("outside", "08:00", "16:00", new[] { true, false, false, true })]
+    [InlineData("inside", "08:00", "02:00", new[] { false, true, true, true })]
+    public void The_bar_that_closes_at_the_session_start_traded_before_it(string phase, string start, string end, bool[] expected)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.session", new { start, end, phase });
+        // Minute bars stamped 08:00, 08:01, 16:00 and 16:01: each traded during the minute that ends at its stamp.
+        Assert.Equal(expected, new[] { 480, 481, 960, 961 }.Select(minute => (bool)h.Eval(node, minute)["out"]!));
+    }
+
+    [Fact]
+    public void A_whole_day_session_still_holds_on_the_bar_that_closes_at_midnight()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.session", new { });
+        Assert.Equal(true, h.Eval(node, 1440)["out"]);
+        Assert.Equal(true, h.Eval(node, 1441)["out"]);
+    }
+
     [Fact]
     public void Open_window_is_measured_from_session_start_even_when_inactive()
     {
