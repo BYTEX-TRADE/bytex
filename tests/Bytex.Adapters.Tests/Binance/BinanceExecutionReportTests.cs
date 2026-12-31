@@ -219,6 +219,27 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Fact]
+    public async Task Unusable_fill_rows_leave_the_trade_id_available_for_a_valid_execution()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("GET", "/fapi/v1/userTrades", """
+            [
+              {"id":71,"orderId":101,"symbol":"BTCUSDT","qty":"0.002","price":"0","commission":"0","side":"BUY","time":1569514978020},
+              {"id":72,"orderId":101,"symbol":"BTCUSDT","qty":"0.0001","price":"7819","commission":"0","side":"BUY","time":1569514978021},
+              {"id":72,"orderId":101,"symbol":"BTCUSDT","qty":"0.002","price":"7819","commission":"0.01","side":"BUY","time":1569514978021},
+              {"id":72,"orderId":101,"symbol":"BTCUSDT","qty":"0.002","price":"7819","commission":"0.01","side":"BUY","time":1569514978021}
+            ]
+            """);
+
+        var fills = await rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, null, null, null, CancellationToken.None);
+
+        var fill = Assert.Single(fills);
+        Assert.Equal("72", fill.TradeId.Value);
+        Assert.Equal(0.002m, fill.LastQty.Value);
+        Assert.Equal(0.01m, fill.Commission.Amount);
+    }
+
+    [Fact]
     public async Task Futures_fills_use_the_userTrades_field_names()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
