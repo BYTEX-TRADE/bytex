@@ -70,6 +70,7 @@ number.
 
 ## Configuration
 
+Use the sandbox execution client with the Bybit data client for paper trading: `examples/configs/sandbox-bybit-ema-cross.json` is that node, ready to run with `bytex run --config`.
 ```json
 { "factory": "BYBIT", "clientId": "BYBIT", "config": {
     "productType": "linear",
