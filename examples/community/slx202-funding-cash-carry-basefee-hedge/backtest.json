@@ -1,0 +1,82 @@
+{
+  "engine": {
+    "runId": "funding-cash-carry-basefee-hedge",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "start": 1735689600000000000,
+  "end": 1767225600000000000,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 103,
+      "feeModel": {
+        "kind": "perContract",
+        "makerAmount": "0.0008 ETH",
+        "amount": "0.001 ETH"
+      }
+    },
+    {
+      "venue": "BINANCEUSDM",
+      "accountType": "margin",
+      "omsType": "netting",
+      "startingBalances": [
+        "50000 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0002,
+        "taker": 0.0005
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 103,
+      "defaultLeverage": 1,
+      "liquidate": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCEUSDM/ETHUSDT-PERP/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "funding",
+      "marketKey": "bx-market:v2/BINANCEUSDM/ETHUSDT-PERP"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.FundingCarry.CarryStrategy",
+      "payload": {
+        "strategyId": "FundingCarry-103",
+        "projectionDays": 18,
+        "legBudget": 8000,
+        "windDown": 1767182400000000000
+      }
+    }
+  ]
+}
