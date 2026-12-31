@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "tweezer-bottom",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Tweezer bottom reversal",
+      "payload": {
+        "documentPath": "./examples/community/cryptox076-ux-tweezer-bottom/strategy.json",
+        "strategyId": "TweezerBottom-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
