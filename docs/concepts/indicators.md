@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `TripleExponentialRateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -40,6 +41,21 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### TRIX: the wait and the zero base
+
+`TRIX` changes a triple-smoothed EMA once more, so its first value arrives on
+input `period + 1`, the same wait `ROC` has. Each of the three stages is
+seeded with its first input, which means the third stage reports a value long
+before it means anything; `IsInitialized` waits until that stage covers a full
+window **and** the input before it exists, so a reading is never taken while
+the smoothing is still the seed.
+
+A third-stage value of exactly zero leaves that step undefined - `100 * (x / 0
+- 1)` is not a number. The step is skipped the way `ROC` skips a zero base
+price: `Value` keeps what it last read and `IsInitialized` stays false until a
+step whose previous value is non-zero. A period of one passes the price through
+all three stages, which makes `TRIX(1)` the plain rate of change.
 
 ### Ichimoku: which cloud
 

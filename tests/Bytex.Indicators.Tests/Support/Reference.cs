@@ -154,6 +154,27 @@ internal static class Reference
     }
 
     /// <summary>
+    /// TRIX: the percentage change between consecutive values of an EMA that has been smoothed three times. Undefined
+    /// until the third stage has a previous value, and on a step whose previous value is zero.
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = period; i < x.Count; i++)
+        {
+            if (third[i - 1] != 0m)
+            {
+                result[i] = (third[i] - third[i - 1]) / third[i - 1] * 100m;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Lane's stochastic: %K = (close - lowest low) / (highest high - lowest low) * 100 over kPeriod bars,
     /// %D = SMA(dPeriod) of %K. A zero range is reported as the 50 midpoint.
     /// </summary>
