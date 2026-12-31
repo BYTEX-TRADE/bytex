@@ -147,6 +147,21 @@ public sealed partial class GateRecordedExecutionTests
     }
 
     [Fact]
+    public async Task Negative_availability_does_not_create_extra_locked_collateral()
+    {
+        using Fixture f = new();
+        f.Reply = _ => """{"currency":"USDT","total":"60","available":"-20"}""";
+        await OfflineVenue.Delegate<Func<CancellationToken, Task<string?>>>(f.Client, "PublishAccountStateAsync")(default);
+        var snapshot = Assert.Single((await f.Sink.NextAccountStateAsync()).Balances);
+        f.Push("HandleBalance", """{"balance":"60","available":"-20"}""");
+        var update = Assert.Single((await f.Sink.NextAccountStateAsync()).Balances);
+
+        Assert.Equal(60m, snapshot.Locked.Amount);
+        Assert.Equal(0m, snapshot.Free.Amount);
+        Assert.Equal(update, snapshot);
+    }
+
+    [Fact]
     public async Task A_balance_only_push_preserves_margin_in_use_and_clamps_it_to_the_new_total()
     {
         using Fixture f = new();
