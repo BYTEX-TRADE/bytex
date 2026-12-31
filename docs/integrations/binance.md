@@ -202,7 +202,9 @@ every 30 minutes and recreated on expiry.
 
 Mass status combines open orders, recent trades per instrument, and (futures)
 position risk. Order reports carry the client order id so reconciliation can
-match cached orders.
+match cached orders. A position this node holds that the venue reports empty is
+reported flat, so reconciliation can close it, and the close is booked at the
+row's mark price rather than at the price the venue closed it at.
 
 ## Notes
 
