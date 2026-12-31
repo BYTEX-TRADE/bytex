@@ -148,6 +148,27 @@ public class AverageDirectionalIndexTests
     }
 
     [Fact]
+    public void Nonzero_inside_ranges_preserve_DX_when_both_directional_shares_round_away()
+    {
+        AverageDirectionalIndex adx = new(2);
+        adx.Update(100m, 80m, 90m);
+        adx.Update(103m, 81m, 91m); // +DM = 3
+        adx.Update(102m, 80m, 90m); // -DM = 1
+
+        // Each bar trades a wide range without extending either extreme. Both weights
+        // decay by the same factor, so DX stays at 100 * (3 - 1) / (3 + 1) = 50.
+        for (int i = 0; i < 150; i++)
+        {
+            adx.Update(101m, 81m, i % 2 == 0 ? 82m : 100m);
+        }
+
+        Assert.True(adx.IsInitialized);
+        Check.Close(50m, adx.Value);
+        adx.Update(102m, 81m, 100m);
+        Check.Close(75m, adx.Value);
+    }
+
+    [Fact]
     public void Bars_without_any_range_leave_every_output_at_zero()
     {
         AverageDirectionalIndex adx = new(3);
