@@ -18,8 +18,9 @@ public static class KucoinHistory
     private const int Page = KucoinVenue.CandlePage;
     private const int SeedPages = 5;
 
-    // The exchange opens weeks on Monday (four days after the Unix epoch) and months on day one.
-    internal static long OpenSeconds(SamplingRule spec, UnixNanos timestamp)
+    // Spot weeks open on Thursday, the weekday of the Unix epoch; futures weeks open on Monday, four days later.
+    // Months open on day one on both.
+    internal static long OpenSeconds(SamplingRule spec, KucoinProductType product, UnixNanos timestamp)
     {
         if (spec.Aggregation == SamplingMethod.Month)
         {
@@ -27,7 +28,7 @@ public static class KucoinHistory
             return new DateTimeOffset(utc.Year, utc.Month, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
         }
 
-        long offset = spec.Aggregation == SamplingMethod.Week ? 4 * UnixNanos.NanosPerDay : 0;
+        long offset = spec.Aggregation == SamplingMethod.Week && product == KucoinProductType.Futures ? 4 * UnixNanos.NanosPerDay : 0;
         return ((timestamp.Value - offset) / spec.IntervalNanos * spec.IntervalNanos + offset) / UnixNanos.NanosPerSecond;
     }
 
@@ -98,8 +99,8 @@ public static class KucoinHistory
 
         long intervalSeconds = interval / UnixNanos.NanosPerSecond;
         long lastOpen = Math.Min((end ?? now).Value, now.Value);
-        long lastClose = Math.Min(NextOpen(candleSeries.Spec, OpenSeconds(candleSeries.Spec, new(lastOpen))),
-            OpenSeconds(candleSeries.Spec, now)) * UnixNanos.NanosPerSecond;
+        long lastClose = Math.Min(NextOpen(candleSeries.Spec, OpenSeconds(candleSeries.Spec, KucoinProductType.Spot, new(lastOpen))),
+            OpenSeconds(candleSeries.Spec, KucoinProductType.Spot, now)) * UnixNanos.NanosPerSecond;
         long endAt = lastOpen / UnixNanos.NanosPerSecond + 1;
         bool monthly = candleSeries.Spec.Aggregation == SamplingMethod.Month;
         long lookback = monthly ? 31L * 86_400 : intervalSeconds;
@@ -155,7 +156,7 @@ public static class KucoinHistory
 
         if (start is { } windowStart)
         {
-            long floor = OpenSeconds(candleSeries.Spec, windowStart) * UnixNanos.NanosPerSecond;
+            long floor = OpenSeconds(candleSeries.Spec, KucoinProductType.Spot, windowStart) * UnixNanos.NanosPerSecond;
             long firstClose = floor == windowStart.Value ? floor : floor + interval;
             if (firstClose <= lastClose && (ordered.Count == 0 || ordered[0].EventTime.Value > firstClose)
                 && await CloseBeforeAsync(http, candleSeries, instrument, firstClose - interval, ct).ConfigureAwait(false) is { } before)

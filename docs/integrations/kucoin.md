@@ -256,6 +256,8 @@ both markets.
   joins the live bars without a gap.
 - Supported bar intervals: 1, 3, 5, 15, 30 minutes, 1, 2, 4, 6, 8, 12 hours,
   daily, weekly, monthly.
+- Weekly bars follow the venue's own grid: spot weeks open on Thursday 00:00
+  UTC, futures weeks on Monday 00:00 UTC.
 
 ## Execution
 

@@ -585,7 +585,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
                 return;
             }
 
-            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, Clock.Timestamp);
+            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, KucoinProductType.Futures, Clock.Timestamp);
             decimal close = last[^1].Close.Value;
             lock (_gate)
             {

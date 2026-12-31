@@ -135,9 +135,43 @@ public sealed partial class KucoinDataClientTests
             Assert.Equal((105m, 115m, 104m, 111m, 17m), (bar.Open.Value, bar.High.Value, bar.Low.Value, bar.Close.Value, bar.Volume.Value));
         }
 
+        // KuCoin spot opens its weeks on Thursday (the Unix epoch's weekday), unlike its futures weeks.
+        [Fact]
+        public async Task Spot_week_history_adds_no_bar_between_the_venues_thursday_weeks()
+        {
+            DateTimeOffset week = new(2026, 11, 5, 0, 0, 0, TimeSpan.Zero);
+            var series = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/week/1/last/provider");
+            await using Rig rig = await new Rig(Written(
+                (week.ToUnixTimeSeconds(), "50"),
+                (week.AddDays(7).ToUnixTimeSeconds(), "60"),
+                (week.AddDays(14).ToUnixTimeSeconds(), "70"))).ConnectAsync();
+            rig.TradingRuntime.Clock.SetTime(UnixNanos.FromDateTimeOffset(week.AddDays(22)));
+            await rig.Client.RequestAsync(Commands.RequestBars(series, UnixNanos.FromDateTimeOffset(week.AddDays(8)), null, null), default);
+            var bars = (await rig.Sink.NextResponseAsync()).Data.Cast<Bar>().ToArray();
+            Assert.Equal([UnixNanos.FromDateTimeOffset(week.AddDays(14)), UnixNanos.FromDateTimeOffset(week.AddDays(21))], bars.Select(x => x.EventTime));
+            Assert.Equal([60m, 70m], bars.Select(x => x.Close.Value));
+        }
+
+        [Fact]
+        public async Task Spot_week_seeded_on_a_monday_keeps_the_venues_current_week()
+        {
+            DateTimeOffset week = new(2026, 11, 19, 0, 0, 0, TimeSpan.Zero);
+            var series = CandleSeries.Parse("bx-candle:v2/KUCOIN/BTC-USDT/week/1/last/provider");
+            await using Rig rig = await new Rig(Written((week.ToUnixTimeSeconds(), "100"))).ConnectAsync();
+            rig.TradingRuntime.Clock.SetTime(UnixNanos.FromDateTimeOffset(week.AddDays(4)));
+            await rig.Client.SubscribeAsync(Commands.Bars(series), default);
+            await OfflineVenue.Delegate<Func<CandleSeries, CancellationToken, Task>>(rig.Client, "SeedAsync")(series, default);
+            var update = OfflineVenue.Delegate<Action<string, JsonElement>>(rig.Client, "HandleCandle");
+            update("/market/candles:BTC-USDT_1week", JsonSerializer.SerializeToElement(new { candles = new long[] { week.ToUnixTimeSeconds(), 100, 105, 108, 99, 7 } }));
+            update("/market/candles:BTC-USDT_1week", JsonSerializer.SerializeToElement(new { candles = new long[] { week.AddDays(7).ToUnixTimeSeconds(), 105, 106, 106, 105, 1 } }));
+            var closed = Assert.Single(rig.Sink.TakeData().OfType<Bar>());
+            Assert.Equal(UnixNanos.FromDateTimeOffset(week.AddDays(7)), closed.EventTime);
+            Assert.Equal((105m, 7m), (closed.Close.Value, closed.Volume.Value));
+        }
+
         [Theory]
         [InlineData("month", "1month", 1)]
-        [InlineData("week", "1week", 26)]
+        [InlineData("week", "1week", 22)]
         public async Task Issue3608_Stream_and_history_close_on_the_same_calendar_boundary(string unit, string channel, int day)
         {
             DateTimeOffset start = new(2024, 2, day, 0, 0, 0, TimeSpan.Zero);
