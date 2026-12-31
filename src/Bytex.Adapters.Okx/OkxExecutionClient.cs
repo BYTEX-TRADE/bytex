@@ -391,6 +391,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
                 break;
 
+            // The venue shrinks a spot market order the balance cannot cover and fills what is left of it. Nothing
+            // further follows, so the part that was cut is closed here. A quote-sized order is counted in another unit.
+            case "filled" when IsSpot && order.Type == OrderType.Market && !order.IsQuoteQuantity && !order.IsClosed && o.Str("amendResult") != "0"
+                && o.Dec("accFillSz") is > 0m and var executed && instrument.MakeQuantity(executed) < order.Quantity:
+                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                break;
+
             case "filled":
             case "partially_filled":
                 // The fill above is the event; the state only repeats what it already said.

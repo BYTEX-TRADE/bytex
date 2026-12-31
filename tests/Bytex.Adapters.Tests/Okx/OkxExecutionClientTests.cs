@@ -689,6 +689,27 @@ public sealed partial class OkxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_spot_market_order_the_venue_cut_down_is_closed_after_its_fill()
+    {
+        // With banAmend at its default the venue shrinks a spot market order the balance cannot cover and fills what
+        // is left, so the message says "filled" with less than was asked for and nothing else ever follows it.
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+
+        MarketOrder order = rig.Orders.Market(_pair, OrderSide.Sell, rig.Instrument(_pair).MakeQuantity(1m));
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+
+        await rig.Session.SendTextAsync(OkxPayloads.OrderFilled(order.ClientOrderId.Value)
+            .Replace("\"ordType\":\"limit\",\"side\":\"buy\"", "\"ordType\":\"market\",\"side\":\"sell\"", StringComparison.Ordinal)
+            .Replace("\"sz\":\"1\"", "\"sz\":\"0.6\"", StringComparison.Ordinal)
+            .Replace("\"accFillSz\":\"1\"", "\"accFillSz\":\"0.6\"", StringComparison.Ordinal)
+            .Replace("\"fillSz\":\"1\"", "\"fillSz\":\"0.6\"", StringComparison.Ordinal));
+
+        Assert.Equal(0.6m, (await rig.Sink.NextOrderEventAsync<OrderFilled>()).LastQty.Value);
+        Assert.Equal(order.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+    }
+
+    [Fact]
     public async Task A_derivative_fills_size_is_contracts_and_becomes_base_currency()
     {
         await using Rig rig = new(OkxInstrumentType.Swap);
