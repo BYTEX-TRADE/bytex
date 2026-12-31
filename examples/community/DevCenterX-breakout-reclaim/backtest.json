@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/day/1/last/provider",
+      "catalogPath": "./catalog-devcenterx-breakout-reclaim",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "devcenterx-breakout-reclaim",
+    "tradingRuntime": {
+      "environment": "backtest",
+      "loadState": false,
+      "moduleHostId": "BACKTESTER-001",
+      "orderCoordinator": {
+        "logEvents": false
+      },
+      "saveState": false
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "55-day breakout with exit-price reclaim re-entry",
+      "payload": {
+        "documentPath": "examples/community/DevCenterX-breakout-reclaim/strategy.json",
+        "strategyId": "DevCenterXBreakoutReclaim-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "SIM"
+    }
+  ]
+}
