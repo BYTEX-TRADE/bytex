@@ -1150,10 +1150,13 @@ public sealed class BitgetExecutionClientTests
 
         Assert.Equal(eth, order?.MarketKey);
         Assert.Equal(OrderStatus.Filled, order!.OrderStatus);
+        Assert.Equal(orderId, order.VenueOrderId);
         var fill = Assert.Single(fills);
         Assert.Equal(eth, fill.MarketKey);
+        Assert.Equal(orderId, fill.VenueOrderId);
         Assert.Equal(1m, fill.LastQty.Value);
         Assert.Equal(1.14m, fill.Commission.Amount);
+        Assert.Equal("USDT", fill.Commission.Currency.Code);
     }
 
     [Fact]
@@ -1183,6 +1186,24 @@ public sealed class BitgetExecutionClientTests
         FillReport fromFutures = Assert.Single(await futures.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
         Assert.Equal(0.30m, fromFutures.Commission.Amount);
         Assert.Equal(LiquiditySide.Taker, fromFutures.LiquiditySide);
+    }
+
+    [Fact]
+    public async Task A_lowercase_position_cannot_flatten_an_exact_catalog_match()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", FuturesPositions, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","holdSide":"long","total":"1","openPriceAvg":"50000"},
+             {"symbol":"btcusdt","holdSide":"long","total":"0","openPriceAvg":"0"},
+             {"symbol":"ETHUSDT","holdSide":"long","total":"0","openPriceAvg":"0"}]
+            """));
+
+        var reports = await rig.Client.GeneratePositionStatusReportsAsync(rig.Instrument, null, null, CancellationToken.None);
+
+        var position = Assert.Single(reports);
+        Assert.Equal(rig.Instrument, position.MarketKey);
+        Assert.Equal(PositionSide.Long, position.PositionSide);
+        Assert.Equal(1m, position.Quantity.Value);
     }
 
     [Fact]

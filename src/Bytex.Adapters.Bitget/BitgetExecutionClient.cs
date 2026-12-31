@@ -714,8 +714,8 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private Instrument? Find(MarketKey id) =>
         (_instruments.Find(id) ?? Services.Cache.Instrument(id)) is { } instrument && BelongsHere(instrument) ? instrument : null;
 
-    // The futures REST reports can spell a catalog symbol such as ETHUSDT in lowercase.
-    private Instrument? FindReported(string symbol) =>
+    // The v2 futures order and fill examples spell ETHUSDT as ethusdt. Positions require an exact match.
+    private Instrument? FindOrderOrFillInstrument(string symbol) =>
         Find(_http.ToMarketKey(symbol)) ?? (IsFutures ? Find(_http.ToMarketKey(symbol.ToUpperInvariant())) : null);
 
     private string Raw(MarketKey id) => _http.ToRawSymbol(id);
@@ -1154,7 +1154,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<FillReport> fills = [];
         await foreach (JsonElement x in ReportRows(path, parameters, "tradeId", ct).ConfigureAwait(false))
         {
-            Instrument? instrument = FindReported(x.Str("symbol"));
+            Instrument? instrument = FindOrderOrFillInstrument(x.Str("symbol"));
             if (instrument is null)
             {
                 continue;
@@ -1227,7 +1227,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         List<PositionStatusReport> reports = [];
         foreach (JsonElement p in Items(data))
         {
-            Instrument? instrument = FindReported(p.Str("symbol"));
+            Instrument? instrument = Find(_http.ToMarketKey(p.Str("symbol")));
             if (instrument is null || (marketKey is { } wanted && instrument.Id != wanted))
             {
                 continue;
@@ -1343,7 +1343,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     private OrderStatusReport? ParseOrder(JsonElement o, bool openOnly = false)
     {
-        Instrument? instrument = FindReported(o.Str("symbol"));
+        Instrument? instrument = FindOrderOrFillInstrument(o.Str("symbol"));
         if (instrument is null)
         {
             return null;
