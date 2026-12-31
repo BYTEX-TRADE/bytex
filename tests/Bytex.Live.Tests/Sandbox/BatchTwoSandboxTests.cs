@@ -260,6 +260,44 @@ public sealed partial class SandboxExecutionClientTests
         }
 
         [Fact]
+        public async Task MarkCandleCannotDisplaceTheExecutableRecoveryClose()
+        {
+            using Checkpoint root = new();
+            using (Harness first = new())
+            {
+                root.Attach(first);
+                await first.ConnectAsync();
+                first.Client.OnHostReconciled();
+                first.Quote(99m, 100m, 1);
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Instrument.Id, OrderSide.Buy,
+                    first.Instrument.MakeQuantity(1m)));
+                Assert.Single(first.TradingRuntime.Cache.PositionsOpen());
+            }
+
+            using Harness restored = new();
+            root.Attach(restored);
+            restored.Client.RequireRecoveryCloseOnly();
+            await restored.ConnectAsync();
+            restored.Client.OnHostReconciled();
+            var runtime = restored.TradingRuntime;
+            var market = restored.Instrument;
+            var at = _t0.Add(TimeSpan.FromMinutes(2));
+            restored.Clock.SetTime(at);
+            var marks = new CandleSeries(market.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark));
+            var mark = market.MakePrice(120m);
+            runtime.MarketDataService.Process(new Bar(marks, mark, mark, mark, mark, market.MakeQuantity(0), at, at));
+            Publish(restored, 120);
+            runtime.OrderPolicy.SetTradingState(TradingState.Reducing);
+            var position = Assert.Single(runtime.Cache.PositionsOpen());
+            var reduction = restored.Client.CloseSandboxPosition(runtime, position);
+
+            Assert.Equal(OrderStatus.Filled, reduction.Status);
+            // A market sell at this close fills halfway from 100 to the candle low of 88.
+            Assert.Equal(94m, reduction.AvgPx);
+            Assert.Empty(runtime.Cache.PositionsOpen());
+        }
+
+        [Fact]
         public async Task Issue5976_ResubscribeTheRetainedVenueWithoutColdRestoringItsCache()
         {
             using Checkpoint root = new();
