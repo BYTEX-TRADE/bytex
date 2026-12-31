@@ -131,6 +131,10 @@ public sealed class Position
 
     public Price LastPx => LastEvent.LastPx;
 
+    internal decimal BaseFeeQuantity(Money fee) =>
+        Instrument is CurrencyPair && Instrument.BaseCurrency == fee.Currency && !Instrument.Multiplier.IsZero
+            ? fee.Amount / Instrument.Multiplier.Value : 0m;
+
     /// <summary>
     /// Applies a fill to the position.
     /// </summary>
@@ -171,10 +175,10 @@ public sealed class Position
 
         byte precision = Math.Max(Quantity.Precision, fill.LastQty.Precision);
         decimal previous = _signedQuantity;
-        decimal change = fill.IsBuy ? lastQty : -lastQty;
-        if (Instrument is CurrencyPair && Instrument.BaseCurrency == fill.Commission.Currency && !Instrument.Multiplier.IsZero)
+        decimal baseFee = BaseFeeQuantity(fill.Commission);
+        decimal change = (fill.IsBuy ? lastQty : -lastQty) - baseFee;
+        if (baseFee != 0m)
         {
-            change -= fill.Commission.Amount / Instrument.Multiplier.Value;
             precision = Math.Max(precision, Quantity.FromDecimal(Math.Abs(change)).Precision);
         }
         decimal positionQty = Math.Abs(change);
