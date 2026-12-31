@@ -149,6 +149,37 @@ public sealed class Batch1ExitTests
         Assert.Equal(1, h.CloseRequests);
     }
 
+    [Fact]
+    public void ScaleInBeforeAcceptanceStillRepricesBothExits()
+    {
+        using NodeHarness h = new();
+        h.OnSubmit = order =>
+        {
+            order.Apply(new OrderSubmitted(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, new AccountId("SIM-001"), Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(order);
+        };
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit", new
+        {
+            anchor = "averageEntry", stop = new { anchor = "percent", offset = new { value = 5m } },
+            target = new { unit = "r", value = 2m }, trail = new { enabled = false },
+        });
+        Attach(h, exit, position);
+        h.Change(position, 1m, 120m, exit);
+        Assert.Empty(h.Modified);
+        foreach (var order in h.Orders) { Batch1NodeServices.Accept(h, order); }
+
+        h.Eval(exit, 1, bar: h.Candle(1, 110m));
+
+        var stop = Assert.Single(h.Modified, m => m.Order.Type == OrderType.StopMarket);
+        var target = Assert.Single(h.Modified, m => m.Order.Type == OrderType.Limit);
+        Assert.Equal(104.50m, stop.Trigger?.Value);
+        Assert.Equal(121m, target.Price?.Value);
+        Assert.Equal(position.Quantity, stop.Quantity);
+        Assert.Equal(position.Quantity, target.Quantity);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -732,11 +732,13 @@ internal static class RiskNodes
 
         private void AdjustProtection(Instrument instrument, Position position)
         {
+            bool AwaitingVenue(ClientOrderId? id) => id is { } orderId &&
+                Services.Cache.Order(orderId) is { IsPending: true } or { Status: OrderStatus.Submitted };
+
             if (P.Str("anchor", "entry") == "averageEntry" && position.AvgPxOpen != _entry &&
-                !(_stopOrder is { } stop && Services.Cache.Order(stop) is { IsPending: true }) &&
-                !(_targetOrder is { } target && Services.Cache.Order(target) is { IsPending: true }))
+                !AwaitingVenue(_stopOrder) && !AwaitingVenue(_targetOrder))
             {
-                // A venue can reject a second amendment while the first one is pending.
+                // Keep the old anchor until the venue can accept both price amendments.
                 Reprice(instrument, position);
                 return;
             }
