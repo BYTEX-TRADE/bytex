@@ -43,8 +43,10 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Equal(trigger ? 3 : 2, rig.Sink.AllOrderEvents.Count);
     }
 
-    [Fact]
-    public async Task Spot_stop_that_fails_when_triggered_is_closed_with_the_venues_reason()
+    [Theory]
+    [InlineData("triggered")]
+    [InlineData("TRIGGERED")]
+    public async Task Spot_stop_that_fails_when_triggered_is_closed_with_the_venues_reason(string eventType)
     {
         await using Rig rig = new();
         var stop = rig.Track(rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(.02m), rig.Px(80000m)));
@@ -55,7 +57,7 @@ public sealed partial class KucoinExecutionClientTests
 
         OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleStopOrder")(JsonSerializer.SerializeToElement(new
         {
-            type = "triggered", orderId = "783", clientOid = stop.ClientOrderId.Value,
+            type = eventType, orderId = "783", clientOid = stop.ClientOrderId.Value,
             triggerSuccess = false, error = "error.createOrder.accountBalanceInsufficient",
         }));
 

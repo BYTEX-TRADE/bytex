@@ -277,7 +277,7 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
                 break;
             // The venue could not place the order the stop was to become, so nothing is working for it any more.
-            case "triggered" when o.Has("triggerSuccess") && !o.Bool("triggerSuccess"):
+            case "triggered" or "TRIGGERED" when o.Has("triggerSuccess") && !o.Bool("triggerSuccess"):
                 GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, o.Str("error") is { Length: > 0 } reason ? reason : "KuCoin could not place the triggered order.", ts);
                 break;
             case "triggered" when !order.Events.Any(e => e is OrderTriggered or OrderFilled):
