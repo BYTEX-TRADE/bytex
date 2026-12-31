@@ -41,6 +41,63 @@ public class PluginRegistryTests
         }
     }
 
+    private sealed class StubRuntimeModuleProvider : IRuntimeModuleProvider
+    {
+        public StubRuntimeModuleProvider(string id, ValidationResult? validation = null)
+        {
+            Id = id;
+            Validation = validation ?? ValidationResult.Valid;
+        }
+
+        public string Id { get; }
+
+        public ValidationResult Validation { get; }
+
+        public List<RuntimeModuleDefinition> Created { get; } = new();
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => [new StrategyDescriptor("stub", "Stub", null, null)];
+
+        public ValidationResult Validate(RuntimeModuleDefinition definition) => Validation;
+
+        public RuntimeModule Create(RuntimeModuleDefinition definition)
+        {
+            Created.Add(definition);
+            return new ProbeRuntimeModule(definition.Config);
+        }
+    }
+
+    private sealed class StubOrderSchedule : OrderSchedule
+    {
+        protected override void OnOrder(Bytex.Core.Model.Orders.Order order)
+        {
+        }
+    }
+
+    private sealed class StubOrderScheduleProvider : IOrderScheduleProvider
+    {
+        public StubOrderScheduleProvider(string id, ValidationResult? validation = null)
+        {
+            Id = id;
+            Validation = validation ?? ValidationResult.Valid;
+        }
+
+        public string Id { get; }
+
+        public ValidationResult Validation { get; }
+
+        public List<OrderScheduleDefinition> Created { get; } = new();
+
+        public IReadOnlyList<StrategyDescriptor> Describe() => [new StrategyDescriptor("stub", "Stub", null, null)];
+
+        public ValidationResult Validate(OrderScheduleDefinition definition) => Validation;
+
+        public OrderSchedule Create(OrderScheduleDefinition definition)
+        {
+            Created.Add(definition);
+            return new StubOrderSchedule();
+        }
+    }
+
     private sealed class StubIndicatorFactory : IIndicatorFactory
     {
         public StubIndicatorFactory(params string[] names) => Names = names;
@@ -148,6 +205,28 @@ public class PluginRegistryTests
         Assert.Contains("MyStrategy", e.Message, StringComparison.Ordinal);
         Assert.Contains("period must be positive; instrument missing", e.Message, StringComparison.Ordinal);
         Assert.Empty(provider.Created);
+    }
+
+    [Fact]
+    public void Runtime_module_and_order_schedule_definitions_rejected_by_their_provider_are_not_created()
+    {
+        PluginRegistry registry = new();
+        StubRuntimeModuleProvider moduleProvider = new("strict.module", ValidationResult.Invalid("instrument missing"));
+        StubOrderScheduleProvider scheduleProvider = new("strict.schedule", ValidationResult.Invalid("horizon must be positive"));
+        registry.AddRuntimeModuleProvider(moduleProvider);
+        registry.AddOrderScheduleProvider(scheduleProvider);
+
+        InvalidOperationException moduleError = Assert.Throws<InvalidOperationException>(
+            () => registry.CreateRuntimeModule(new RuntimeModuleDefinition("strict.module", "MyModule", Json("{}"))));
+        InvalidOperationException scheduleError = Assert.Throws<InvalidOperationException>(
+            () => registry.CreateOrderSchedule(new OrderScheduleDefinition("strict.schedule", "MySchedule", Json("{}"))));
+
+        Assert.Contains("MyModule", moduleError.Message, StringComparison.Ordinal);
+        Assert.Contains("instrument missing", moduleError.Message, StringComparison.Ordinal);
+        Assert.Contains("MySchedule", scheduleError.Message, StringComparison.Ordinal);
+        Assert.Contains("horizon must be positive", scheduleError.Message, StringComparison.Ordinal);
+        Assert.Empty(moduleProvider.Created);
+        Assert.Empty(scheduleProvider.Created);
     }
 
     [Fact]
