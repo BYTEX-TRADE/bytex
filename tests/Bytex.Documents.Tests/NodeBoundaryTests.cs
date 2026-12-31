@@ -1,3 +1,4 @@
+using Bytex.Core.Indicators;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
@@ -9,6 +10,33 @@ namespace Bytex.Documents.Tests;
 
 public class NodeBoundaryTests
 {
+    [Fact]
+    public void Tema_publishes_the_value_only_after_its_period()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("ind.tema", new { period = 3 });
+        IIndicatorHost host = Assert.IsAssignableFrom<IIndicatorHost>(node);
+        IIndicator indicator = Assert.Single(host.Indicators).Indicator;
+        decimal[] closes = [2m, 4m, 8m, 16m];
+        decimal[] expected = [2m, 3.75m, 7.625m, 15.375m];
+
+        for (int i = 0; i < closes.Length; i++)
+        {
+            Bar bar = h.Candle(i + 1, closes[i]);
+            indicator.Update(bar);
+            IReadOnlyDictionary<string, object?> output = h.Eval(node, i + 1, bar: bar);
+            Assert.Equal(i >= 2, Assert.IsType<bool>(output["ready"]));
+            if (i >= 2)
+            {
+                Assert.Equal(expected[i], Assert.IsType<decimal>(output["value"]));
+            }
+            else
+            {
+                Assert.False(output.ContainsKey("value"));
+            }
+        }
+    }
+
     [Fact]
     public void Restart_preserves_delayed_pulses_and_elapsed_bars()
     {

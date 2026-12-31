@@ -3,10 +3,10 @@
 `Bytex.Indicators` provides decimal-based indicators that update from bars,
 quotes, trades, or raw values. Each exposes `IsInitialized` (enough input
 received), `HasInputs`, `Reset()`, and its values. A period below one is
-refused by the constructor, and `IsInitialized` means the value is the one the
-textbook defines - an indicator built from other averages waits for those to
-fill rather than reporting a value that is still settling. ADX is seeded the
-way Wilder defined it, so its first value is on bar 2N-1.
+refused by the constructor. EMA, DEMA, and TEMA seed each internal EMA from
+its first input and become initialized after `period` inputs. HMA waits for
+its final weighted window to fill. ADX is seeded the way Wilder defined it,
+so its first value is on bar 2N-1.
 
 | Name | Class | Values |
 |---|---|---|
@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| TEMA | `TripleExponentialMovingAverage(period)` | `Value` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
