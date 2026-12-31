@@ -807,6 +807,25 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         }
     }
 
+    // Kraken Pro Stablecoins & FX, $0+ 30-day volume tier (USDe at any tier), as of 2026-12-31.
+    // https://www.kraken.com/pro/fees. Match only verified AssetPairs listings in their quoted direction.
+    private static (decimal Maker, decimal Taker) SpotFees(string pair) => pair switch
+    {
+        "USDE/USD" or "USDE/EUR" or "USDE/USDC" or "USDE/USDT" => (0m, 0m),
+        "USDG/USD" => (0m, 0.0001m),
+        "AUD/JPY" or "AUD/USD" or "EUR/AUD" or "EUR/CAD" or "EUR/CHF" or "EUR/GBP" or "EUR/JPY" or "EUR/USD"
+            or "GBP/USD" or "USD/AED" or "USD/CAD" or "USD/CHF" or "USD/JPY"
+            or "TBTC/BTC" or "WBTC/BTC"
+            or "BRL1/USD" or "DAI/EUR" or "DAI/USD" or "DAI/USDT" or "EURC/EUR" or "EURC/USD" or "EURC/USDC"
+            or "EUROP/EUR" or "EUROP/USD" or "EUROP/USDC" or "EURQ/EUR" or "EURQ/USD"
+            or "PYUSD/USD" or "QCAD/USD" or "RLUSD/USD" or "RLUSD/USDC" or "RLUSD/USDT" or "TGBP/USD"
+            or "USDC/AUD" or "USDC/CAD" or "USDC/CHF" or "USDC/EUR" or "USDC/GBP" or "USDC/USD" or "USDC/USDT"
+            or "USDD/EUR" or "USDD/USD" or "USDG/USDC" or "USDG/USDT" or "USDQ/USD" or "USDQ/USDC" or "USDQ/USDT"
+            or "USDS/EUR" or "USDS/USD" or "USDT/AUD" or "USDT/CAD" or "USDT/CHF" or "USDT/EUR" or "USDT/GBP"
+            or "USDT/JPY" or "USDT/USD" => (0.002m, 0.002m),
+        _ => (KrakenVenue.DefaultMakerFee, KrakenVenue.DefaultTakerFee),
+    };
+
     private static Instrument? Parse(JsonElement item, ref int notTrading)
     {
         if (!item.Str("status").Equals(KrakenVenue.TradingStatus, StringComparison.Ordinal))
@@ -843,6 +862,7 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         Currency quote = Currency.FromCode(wire[(slash + 1)..], 8);
         decimal minQty = item.Dec("ordermin");
         decimal minCost = item.Dec("costmin");
+        var fees = SpotFees(wire);
         UnixNanos now = UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow);
 
         return new CurrencyPair(new InstrumentSpec
@@ -861,10 +881,8 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
             MinQuantity = minQty > 0m ? new Quantity(minQty, sizePrecision) : null,
             MinNotional = minCost > 0m ? new Money(minCost, quote) : null,
 
-            // The venue's own per-pair fee arrays are empty on every pair it lists, so there is nothing to read and
-            // the published schedule stands in. See KrakenVenue.DefaultMakerFee.
-            MakerFee = KrakenVenue.DefaultMakerFee,
-            TakerFee = KrakenVenue.DefaultTakerFee,
+            MakerFee = fees.Maker,
+            TakerFee = fees.Taker,
             // Nothing is borrowed on a cash pair, so the absent margin above is a fact about spot and not a figure
             // nobody read. Said here because the default is "unrecorded", which would be a different claim.
             MarginSource = MarginSource.NotMargined,

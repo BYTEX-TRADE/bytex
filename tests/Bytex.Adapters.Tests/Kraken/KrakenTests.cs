@@ -201,6 +201,68 @@ public sealed partial class KrakenTests
         Assert.Equal(btc.TakerFee, spot.DefaultFees.Taker);
     }
 
+    private static async Task<Instrument> SpotPairAsync(string wsName)
+    {
+        string pairs = $$$"""
+            {"pair":{"wsname":"{{{wsName}}}","tick_size":"0.00001","pair_decimals":5,
+                     "lot_decimals":8,"status":"online","fees":[],"fees_maker":[]}}
+            """;
+        await using LoopbackServer server = new(new Routes().On("GET", "/0/public/AssetPairs", KrakenPayloads.Envelope(pairs)).Handle);
+        return Assert.Single((await LoadedAsync(server)).GetAll());
+    }
+
+    [Theory]
+    [InlineData("USDT/USD")]
+    [InlineData("USDC/EUR")]
+    [InlineData("USDC/USDT")]
+    [InlineData("USDG/USDC")]
+    [InlineData("DAI/USD")]
+    [InlineData("EUR/USD")]
+    [InlineData("USD/JPY")]
+    [InlineData("WBTC/XBT")]
+    [InlineData("TBTC/XBT")]
+    public async Task Listed_stablecoin_fx_and_pegged_pairs_use_the_entry_tier(string name)
+    {
+        Instrument pair = await SpotPairAsync(name);
+        Assert.Equal((0.002m, 0.002m), (pair.MakerFee, pair.TakerFee));
+        Assert.Equal(20m, pair.CalculateCommission(pair.MakeQuantity(10_000m), pair.MakePrice(1m), LiquiditySide.Taker).Amount);
+    }
+
+    [Theory]
+    [InlineData("USDE/USD")]
+    [InlineData("USDE/EUR")]
+    [InlineData("USDE/USDC")]
+    [InlineData("USDE/USDT")]
+    public async Task Listed_USDe_pairs_waive_both_fees(string name)
+    {
+        Instrument pair = await SpotPairAsync(name);
+        Assert.Equal((0m, 0m), (pair.MakerFee, pair.TakerFee));
+    }
+
+    [Fact]
+    public async Task USDG_USD_waives_only_the_maker_fee()
+    {
+        Instrument pair = await SpotPairAsync("USDG/USD");
+        Assert.Equal((0m, 0.0001m), (pair.MakerFee, pair.TakerFee));
+    }
+
+    [Theory]
+    [InlineData("XBT/USDT")]
+    [InlineData("XBT/USDE")]
+    [InlineData("USDE/XBT")]
+    [InlineData("USD/USDE")]
+    [InlineData("USDT/USDE")]
+    [InlineData("USDT/CUSTOM")]
+    [InlineData("CUSTOM/USDE")]
+    [InlineData("USDE/CUSTOM")]
+    [InlineData("WBTC/USD")]
+    [InlineData("USD/EUR")]
+    public async Task Ordinary_and_unverified_pairs_keep_both_default_spot_fees(string name)
+    {
+        Instrument pair = await SpotPairAsync(name);
+        Assert.Equal((KrakenVenue.DefaultMakerFee, KrakenVenue.DefaultTakerFee), (pair.MakerFee, pair.TakerFee));
+    }
+
     [Fact]
     public async Task Loading_one_pair_loads_one()
     {
