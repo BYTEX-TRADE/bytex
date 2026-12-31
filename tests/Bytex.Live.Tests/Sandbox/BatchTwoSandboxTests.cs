@@ -187,6 +187,60 @@ public sealed partial class SandboxExecutionClientTests
             Assert.Equal(OrderStatus.Filled, order.Status);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task OlderExecutionTicksCannotFillANewerSandboxLimit(bool trade)
+        {
+            using Harness h = new();
+            await h.ConnectAsync();
+            var market = h.Instrument;
+            void PublishTick(int second, int arrival, decimal price)
+            {
+                var time = _t0.Add(TimeSpan.FromSeconds(second));
+                var received = _t0.Add(TimeSpan.FromSeconds(arrival));
+                h.Clock.SetTime(received);
+                IData tick = trade
+                    ? new TradeTick(market.Id, market.MakePrice(price), market.MakeQuantity(3m),
+                        AggressorSide.Seller, new TradeId($"trade-{second}"), time, received)
+                    : TestInstruments.Quote(market, price - 1m, price, time) with { CreatedTime = received };
+                h.TradingRuntime.MarketDataService.Process(tick);
+            }
+
+            PublishTick(20, 20, 100m);
+            h.Clock.SetTime(_t0.Add(TimeSpan.FromSeconds(30)));
+            var buy = BuyLow(h);
+            PublishTick(10, 40, 89m);
+            Assert.Equal(OrderStatus.Accepted, buy.Status);
+            Assert.Equal(0m, buy.FilledQuantity.Value);
+
+            PublishTick(50, 50, 89m);
+            Assert.Equal(OrderStatus.Filled, buy.Status);
+            Assert.Equal(_t0.Add(TimeSpan.FromSeconds(50)), Assert.Single(buy.Events.OfType<OrderFilled>()).EventTime);
+        }
+
+        [Fact]
+        public async Task CachedQuoteAtActivationPrecedesDelayedTrades()
+        {
+            using Harness h = new(new SandboxExecutionClientConfig
+            {
+                Venue = "BINANCE", StartingBalances = ["10000 USDT"], MatchAgainstBook = true,
+            });
+            var market = h.Instrument;
+            var quote = _t0.Add(TimeSpan.FromSeconds(20));
+            h.Clock.SetTime(quote);
+            h.TradingRuntime.Cache.AddQuoteTick(TestInstruments.Quote(market, 99m, 100m, quote));
+            await h.ConnectAsync();
+            var buy = BuyLow(h);
+            var received = _t0.Add(TimeSpan.FromSeconds(30));
+            h.Clock.SetTime(received);
+            h.TradingRuntime.MarketDataService.Process(new TradeTick(market.Id, market.MakePrice(89m),
+                market.MakeQuantity(3m), AggressorSide.Seller, new TradeId("delayed"), _t0, received));
+            Assert.Equal(OrderStatus.Accepted, buy.Status);
+            h.Quote(89m, 90m, 40);
+            Assert.Equal(OrderStatus.Filled, buy.Status);
+        }
+
         [Fact]
         public async Task Issue5961_RepublishingAnUnchangedBookDoesNotRenewItsDepth()
         {

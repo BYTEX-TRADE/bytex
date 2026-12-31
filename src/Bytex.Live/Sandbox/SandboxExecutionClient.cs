@@ -515,7 +515,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             else if (CurrentQuote(instrument.Id) is { } quote)
             {
-                _exchange.ProcessQuoteTick(quote);
+                ProcessQuote(quote);
             }
         }
     }
@@ -596,9 +596,18 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         Log.LogInformation("Asked {Venue} for the book of {MarketKey}: this node's paper venue matches against it", Venue, marketKey);
     }
 
+    private void ProcessQuote(QuoteTick quote)
+    {
+        _lastTicks[quote.MarketKey] = quote.EventTime;
+        _exchange.ProcessQuoteTick(quote);
+    }
+
     private void OnMarketData(IData data)
     {
         if (_durable != null && !_durableReady) { return; }
+        // A delayed print or quote cannot offer liquidity from before the latest executable tick.
+        if (data is QuoteTick or TradeTick && data.MarketKey is { } marketKey
+            && _lastTicks.TryGetValue(marketKey, out var tickTime) && data.EventTime < tickTime) { return; }
         if (_marketAfter is { } cutoff)
         {
             if (data.EventTime <= cutoff) { return; }
@@ -658,12 +667,6 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             AskForTheBook(from);
         }
 
-        if (data is QuoteTick or TradeTick && data.MarketKey is { } marketKey
-            && (!_lastTicks.TryGetValue(marketKey, out var tickTime) || tickTime < data.EventTime))
-        {
-            _lastTicks[marketKey] = data.EventTime;
-        }
-
         switch (data)
         {
             case MarkPriceUpdate mark:
@@ -676,10 +679,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _exchange.ProcessFundingRate(funding);
                 break;
             case QuoteTick quote:
-                _exchange.ProcessQuoteTick(quote);
+                ProcessQuote(quote);
                 _cleanupTouches[quote.MarketKey] = ("quote", quote.EventTime.Value);
                 break;
             case TradeTick trade:
+                _lastTicks[trade.MarketKey] = trade.EventTime;
                 _exchange.ProcessTradeTick(trade);
                 _cleanupTouches[trade.MarketKey] = ("trade", trade.EventTime.Value);
                 break;
@@ -755,7 +759,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             else if (CurrentQuote(market) is { } quote)
             {
-                if (NewRecoveryTouch(market, (false, quote.EventTime.Value))) { _exchange.ProcessQuoteTick(quote); }
+                if (NewRecoveryTouch(market, (false, quote.EventTime.Value))) { ProcessQuote(quote); }
             }
             else
             {
