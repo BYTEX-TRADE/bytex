@@ -789,6 +789,93 @@ public class OrderCoordinatorReconciliationTests
         Assert.Equal(1, h.Engine.ReconciledDifferences);
     }
 
+    private static void AcceptAtVenue(ExecHarness h, Order order, string venueId, AccountId account)
+    {
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order) with { AccountId = account });
+        h.Engine.Process(TestEvents.Accepted(order, venueId) with { AccountId = account });
+    }
+
+    [Fact]
+    public void Fill_only_reconciliation_scopes_reused_venue_order_ids_by_market()
+    {
+        ExecHarness h = new();
+        var btc = TestOrders.Limit("BTC", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        var eth = TestOrders.Limit("ETH", TestIds.EthUsdt, OrderSide.Buy, "2.000", "2500.00");
+        AcceptAtVenue(h, btc, "42", TestIds.BinanceAccount);
+        AcceptAtVenue(h, eth, "42", TestIds.BinanceAccount);
+        Assert.Same(eth, h.Cache.OrderForVenueId(new VenueOrderId("42")));
+
+        // Both orders finished offline and are absent from the open-order snapshot.
+        ExecutionMassStatus status = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [],
+            [Fill("42", "B", "1.000", "49999.00", 2),
+                Fill("42", "E", "2.000", "2499.00", 3) with { MarketKey = TestIds.EthUsdt }],
+            [], At(10), Guid.NewGuid());
+        h.Engine.ReconcileMassStatus(status);
+        h.Engine.ReconcileMassStatus(status);
+
+        Assert.Equal(OrderStatus.Filled, btc.Status);
+        Assert.Equal(OrderStatus.Filled, eth.Status);
+        Assert.Equal(49999m, h.Cache.PositionForOrder(btc.ClientOrderId)!.AvgPxOpen);
+        Assert.Equal(2499m, h.Cache.PositionForOrder(eth.ClientOrderId)!.AvgPxOpen);
+        Assert.Equal(2, h.Engine.ReconciledDifferences);
+        Assert.Equal([btc.ClientOrderId, eth.ClientOrderId], h.OrderEvents.Of<OrderFilled>().Select(f => f.ClientOrderId));
+    }
+
+    [Fact]
+    public void Fill_only_reconciliation_scopes_same_market_venue_ids_by_account()
+    {
+        ExecHarness h = new(clientOms: OmsType.Hedging);
+        AccountId other = new("BINANCE-002");
+        var first = TestOrders.Limit("A", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        var second = TestOrders.Limit("B", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        AcceptAtVenue(h, first, "42", TestIds.BinanceAccount);
+        AcceptAtVenue(h, second, "42", other);
+        Assert.Same(second, h.Cache.OrderForVenueId(new VenueOrderId("42")));
+
+        ExecutionMassStatus a = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [],
+            [Fill("42", "TA", "1.000", "49999.00", 2)], [], At(10), Guid.NewGuid());
+        ExecutionMassStatus b = new(h.Client.ClientId, other, TestIds.Binance, [],
+            [Fill("42", "TB", "1.000", "49998.00", 3) with { AccountId = other }], [], At(10), Guid.NewGuid());
+
+        h.Engine.ReconcileMassStatus(a);
+        Assert.Equal(OrderStatus.Filled, first.Status);
+        Assert.Equal(OrderStatus.Accepted, second.Status);
+        h.Engine.ReconcileMassStatus(b);
+        h.Engine.ReconcileMassStatus(a);
+        h.Engine.ReconcileMassStatus(b);
+
+        Assert.Equal(OrderStatus.Filled, second.Status);
+        Assert.Equal(new TradeId("TA"), Assert.Single(first.TradeIds));
+        Assert.Equal(new TradeId("TB"), Assert.Single(second.TradeIds));
+        Assert.Equal(TestIds.BinanceAccount, h.Cache.PositionForOrder(first.ClientOrderId)!.AccountId);
+        Assert.Equal(other, h.Cache.PositionForOrder(second.ClientOrderId)!.AccountId);
+        Assert.Equal(2, h.Engine.ReconciledDifferences);
+        Assert.Equal([first.ClientOrderId, second.ClientOrderId], h.OrderEvents.Of<OrderFilled>().Select(f => f.ClientOrderId));
+    }
+
+    [Theory]
+    [InlineData(OrderSide.Sell, "42")]
+    [InlineData(OrderSide.Buy, "43")]
+    public void A_fill_without_an_order_report_checks_the_indexed_side_and_current_id(OrderSide side, string currentId)
+    {
+        ExecHarness h = new();
+        var buy = TestOrders.Limit("buy", TestIds.BtcUsdt, OrderSide.Buy, "1.000", "50000.00");
+        var indexed = TestOrders.Limit("other", TestIds.BtcUsdt, side, "1.000", "50000.00");
+        AcceptAtVenue(h, buy, "42", TestIds.BinanceAccount);
+        AcceptAtVenue(h, indexed, "42", TestIds.BinanceAccount);
+        // An amendment can leave the old number in the venue ID index.
+        h.Engine.Process(TestEvents.Updated(indexed, "1.000") with { VenueOrderId = new VenueOrderId(currentId) });
+        Assert.Same(indexed, h.Cache.OrderForVenueId(new VenueOrderId("42")));
+
+        h.Engine.ReconcileMassStatus(new ExecutionMassStatus(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance, [],
+            [Fill("42", "T", "1.000", "49999.00", 2)], [], At(10), Guid.NewGuid()));
+
+        Assert.Equal(OrderStatus.Filled, buy.Status);
+        Assert.Equal(OrderStatus.Accepted, indexed.Status);
+        Assert.Equal(buy.ClientOrderId, Assert.Single(h.OrderEvents.Of<OrderFilled>()).ClientOrderId);
+    }
+
     [Fact]
     public void Fill_history_alone_cannot_overwrite_a_different_account_market_or_synthetic_delta()
     {

@@ -1554,7 +1554,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
 
             Order? cached = trade.ClientOrderId is { } id ? _cache.Order(id) : null;
-            cached ??= _cache.OrderForVenueId(trade.VenueOrderId);
+            cached ??= OrderForOrphanFill(trade);
             if (cached is not null && (cached.SyntheticThrough is not { } through || trade.EventTime > through))
             {
                 timeline.Add((trade.EventTime, () => ReconcileTrade(cached, trade)));
@@ -1573,6 +1573,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Log.LogWarning("Reconciled {Venue} with {Differences} difference(s) between what it reported and what this node held", status.Venue, differences);
         }
+    }
+
+    private Order? OrderForOrphanFill(FillReport fill)
+    {
+        // The venue ID index has one owner, even when markets or accounts reuse the number.
+        // Only a conflicting hit needs a search through the cached orders.
+        Order? indexed = _cache.OrderForVenueId(fill.VenueOrderId);
+        if (indexed is null || (indexed.MarketKey == fill.MarketKey && indexed.Side == fill.OrderSide &&
+            indexed.AccountId == fill.AccountId && indexed.VenueOrderId == fill.VenueOrderId))
+        {
+            return indexed;
+        }
+
+        return _cache.Orders(marketKey: fill.MarketKey, side: fill.OrderSide)
+            .FirstOrDefault(o => o.AccountId == fill.AccountId && o.VenueOrderId == fill.VenueOrderId);
     }
 
     private void ReconcileTrade(Order order, FillReport fill)
