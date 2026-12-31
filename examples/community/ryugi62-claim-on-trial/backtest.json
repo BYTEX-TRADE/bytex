@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "claim-on-trial",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "probSlippage": 1,
+      "fillModelSeed": 7,
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./claim-data/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Ryugi62.ClaimOnTrial.ClaimOnTrial",
+      "payload": {
+        "strategyId": "ClaimOnTrial-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "channelBars": 20,
+        "atrBars": 20,
+        "riskAtrs": 2,
+        "riskPercent": 0.5,
+        "maxBalancePercent": 25,
+        "claim": 0.25,
+        "stake": 0.25,
+        "falseStop": 0.10,
+        "stopWhenRefuted": true
+      }
+    }
+  ],
+  "closePositionsAtEnd": true,
+  "outputDirectory": "./reports"
+}
