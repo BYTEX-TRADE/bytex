@@ -56,7 +56,9 @@ flow, events).
   and `act.bracket` their submission, fill and rejection, `act.close` the price
   it got the position out at. A node that owns its orders can also find them
   again after a restart, which is how an exit goes on protecting a position the
-  node did not open in this run.
+  node did not open in this run. A bracket's stop and target belong to its
+  position: when another order closes that position while the strategy runs,
+  `act.bracket` cancels them, so they cannot close the next one.
 - **Layout** is whatever a builder needs to redraw the graph. The engine reads
   and preserves it and never interprets it.
 

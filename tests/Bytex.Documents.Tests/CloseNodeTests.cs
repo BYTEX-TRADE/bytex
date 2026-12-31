@@ -49,6 +49,52 @@ public sealed class CloseNodeTests
         }
         """;
 
+    private const string BracketThenClose = """
+        {
+          "schemaVersion": "2.0",
+          "id": "bracket-then-close",
+          "name": "Bracket in, close on the cross back",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "fast", "type": "ind.ema", "params": { "period": 5 } },
+            { "id": "slow", "type": "ind.ema", "params": { "period": 20 } },
+            { "id": "crossUp", "type": "cond.cross", "params": { "direction": "above" } },
+            { "id": "crossDown", "type": "cond.cross", "params": { "direction": "below" } },
+            { "id": "stopAt", "type": "level.pinned", "params": { "price": 100 } },
+            { "id": "targetAt", "type": "level.pinned", "params": { "price": 10000000 } },
+            { "id": "buy", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": "0.05" }, "onlyWhenFlat": true } },
+            { "id": "closer", "type": "act.close" }
+          ],
+          "edges": [
+            { "from": "bars:bars", "to": "fast:bars" },
+            { "from": "bars:bars", "to": "slow:bars" },
+            { "from": "fast:value", "to": "crossUp:value" },
+            { "from": "slow:value", "to": "crossUp:reference" },
+            { "from": "fast:value", "to": "crossDown:value" },
+            { "from": "slow:value", "to": "crossDown:reference" },
+            { "from": "crossUp:out", "to": "buy:trigger" },
+            { "from": "crossDown:out", "to": "closer:trigger" },
+            { "from": "stopAt:price", "to": "buy:stop" },
+            { "from": "targetAt:price", "to": "buy:target" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    [Fact]
+    public void Closing_a_bracket_position_leaves_none_of_its_stop_or_target_working()
+    {
+        (BacktestResult result, _, ICache cache) = Run(BracketThenClose);
+
+        Assert.True(result.TotalPositions > 1, "the document should have completed several round trips");
+        IReadOnlyList<Order> exits = cache.Orders().Where(o => o.ParentOrderId is not null).ToList();
+        // Only a position that is still open at the end may still have its stop and its target.
+        int expected = 2 * cache.PositionsOpenCount();
+        Assert.Equal(expected, exits.Count(o => !o.IsClosed));
+    }
+
     /// <summary>
     /// Runs the document and hands back the cache as well: a report row carries neither the tags nor the reduce-only
     /// flag, and both are the point here.
