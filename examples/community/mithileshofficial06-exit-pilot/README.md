@@ -193,7 +193,7 @@ A flat share of cash did as well as the guide. The guide tells you how much a wa
 
 The worst receipt of all, validator 1244011: promised 98,374.40, ETH sold for 120,479.68, loss of the short 27,868.48, funding 122.65, fees 232.75, transfers 9.00, delivered 92,492.10 USDT.
 
-`results/study-369.csv` has one line for each validator.
+`results/study-369.csv` has one line for each validator. Binance had not published the funding rates of December 2026 yet, so the last two of the 369 (exits of 26 and 30 November) are calculated without their last four and three funding payments.
 
 ### Ten open promises
 

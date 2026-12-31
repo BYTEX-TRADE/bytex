@@ -17,4 +17,12 @@ RootCommand root = new("Command-line tools of ExitPilot. Run them from the root 
     WorstFunding.Command(),
     Charts.Command(),
 };
-return await root.Parse(args).InvokeAsync();
+try
+{
+    return await root.Parse(args).InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
+}
+catch (Exception e) when (e is InvalidOperationException or IOException or FormatException or HttpRequestException)
+{
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
