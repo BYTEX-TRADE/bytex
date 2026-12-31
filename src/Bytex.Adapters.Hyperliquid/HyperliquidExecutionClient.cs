@@ -53,6 +53,8 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly Dictionary<string, ClientOrderId> _byCloid = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
     private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
+    private readonly Dictionary<ClientOrderId, decimal> _streamFilled = new();
+    private readonly Dictionary<ClientOrderId, (decimal Filled, VenueOrderId VenueId, UnixNanos Ts)> _endedInPart = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
 
@@ -458,9 +460,15 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                 GenerateOrderRejected(strategyId, instrument.Id, id, "Hyperliquid rejected the order", ts);
                 break;
 
-            // The fills carry this one; a filled status is the venue saying the order is done, which the fills
-            // already said.
+            // The fills carry this one, unless the venue ran an immediate order only in part: that ends "filled" as
+            // well, with what it dropped still in "sz", and the fills never add up to the order.
             case HyperliquidChannels.StatusFilled:
+                decimal dropped = o.Dec(HyperliquidChannels.Size), asked = o.Dec(OriginalSize);
+                if (dropped > 0m && dropped < asked)
+                {
+                    CancelAfterFills(order, asked - dropped, venueOrderId, ts);
+                }
+
                 break;
 
             default:
@@ -542,6 +550,39 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             new Money(f.Dec(HyperliquidChannels.Fee), fee),
             f.Bool(HyperliquidChannels.Crossed) ? LiquiditySide.Taker : LiquiditySide.Maker,
             f.Ms(HyperliquidChannels.Time));
+
+        (decimal Filled, VenueOrderId VenueId, UnixNanos Ts) ended;
+        lock (_gate)
+        {
+            decimal filled = _streamFilled.GetValueOrDefault(id) + quantity.Value;
+            _streamFilled[id] = filled;
+            if (!_endedInPart.TryGetValue(id, out ended) || filled < ended.Filled)
+            {
+                return;
+            }
+
+            _endedInPart.Remove(id);
+        }
+
+        GenerateOrderCanceled(order.StrategyId, instrument.Id, id, ended.VenueId, ended.Ts);
+    }
+
+    /// <summary>
+    /// Ends an order the venue ran only in part, once the fills for that part have been reported. The two arrive on
+    /// different subscriptions, and a fill applied after the cancellation would reopen the order.
+    /// </summary>
+    private void CancelAfterFills(Order order, decimal filled, VenueOrderId venueOrderId, UnixNanos ts)
+    {
+        lock (_gate)
+        {
+            if (Math.Max(_streamFilled.GetValueOrDefault(order.ClientOrderId), order.FilledQuantity.Value) < filled)
+            {
+                _endedInPart[order.ClientOrderId] = (filled, venueOrderId, ts);
+                return;
+            }
+        }
+
+        GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, ts);
     }
 
     private static bool ValidFill(JsonElement row) =>
@@ -1233,7 +1274,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             status switch
             {
                 HyperliquidChannels.StatusOpen => original > size ? OrderStatus.PartiallyFilled : OrderStatus.Accepted,
-                HyperliquidChannels.StatusFilled => OrderStatus.Filled,
+                HyperliquidChannels.StatusFilled => size > 0m && size < original ? OrderStatus.Canceled : OrderStatus.Filled,
                 HyperliquidChannels.StatusTriggered => OrderStatus.Triggered,
                 _ when status.EndsWith("Rejected", StringComparison.OrdinalIgnoreCase) => OrderStatus.Rejected,
                 _ => OrderStatus.Canceled,
