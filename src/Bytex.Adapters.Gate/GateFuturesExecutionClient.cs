@@ -925,7 +925,9 @@ public class GateFuturesExecutionClient : ExecutionClientBase
 
         decimal contracts = o.Dec("size");
         if (contracts == 0m) { return null; }
-        decimal left = o.Dec("left");
+        // Only a confirmed fill establishes zero remaining contracts when the venue omits left.
+        decimal left = o.Str("left").Length > 0 ? o.Dec("left")
+            : o.Str("finish_as") == "filled" ? 0m : contracts;
         Quantity size = GateFuturesVenue.MarketQuantity(instrument, Math.Abs(contracts));
         Quantity filled = GateFuturesVenue.MarketQuantity(instrument, Math.Max(0m, Math.Abs(contracts) - Math.Abs(left)));
         decimal price = o.Dec("price");

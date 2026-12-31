@@ -91,6 +91,28 @@ public sealed partial class GateRecordedExecutionTests
         Assert.Equal(82000m, amended.Price!.Value.Value);
     }
 
+    [Theory]
+    [InlineData("open", "", OrderStatus.Accepted, 0)]
+    [InlineData("finished", "cancelled", OrderStatus.Canceled, 0)]
+    [InlineData("finished", "filled", OrderStatus.Filled, 500)]
+    public async Task Missing_contract_remainder_is_not_evidence_of_a_fill(
+        string status, string reason, OrderStatus expected, int executed)
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(default);
+        f.Reply = _ => JsonSerializer.Serialize(new[]
+        {
+            new { id = 42, contract = "BTC_USDT", size = -500, price = "83000", status,
+                finish_as = reason, create_time = 1790350000 },
+        });
+
+        var report = Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, default));
+
+        Assert.Equal(expected, report.OrderStatus);
+        Assert.Equal(OrderSide.Sell, report.OrderSide);
+        Assert.Equal(executed * 0.0001m, report.FilledQuantity.Value);
+    }
+
     [Fact]
     public async Task A_zero_completion_time_preserves_the_creation_time_and_an_open_order_survives_the_lookback()
     {
