@@ -11,16 +11,13 @@ namespace Bytex.Core.Tests.Plugins;
 public sealed class ImportablePluginTypeTests
 {
     [Theory]
-    [InlineData("MyStrategies.EmaCross, {0}")]
-    [InlineData("MyStrategies.EmaCross, {0}, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null")]
-    [InlineData("MyStrategies.EmaCross")]
+    [InlineData("{0}.EmaCross, {0}")]
+    [InlineData("{0}.EmaCross, {0}, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null")]
+    [InlineData("{0}.EmaCross")]
     public void A_strategy_loaded_from_a_plugin_assembly_is_created_from_its_name(string nameFormat)
     {
-        string assemblyName = "MyStrategies" + Guid.NewGuid().ToString("N");
-        PluginLoader.LoadFromAssembly(BuildPlugin(assemblyName));
-        var definition = new StrategyDefinition(ImportableStrategyProvider.ProviderId,
-            string.Format(System.Globalization.CultureInfo.InvariantCulture, nameFormat, assemblyName),
-            JsonDocument.Parse("{}").RootElement.Clone());
+        string assemblyName = LoadPlugin();
+        StrategyDefinition definition = Definition(nameFormat, assemblyName);
         var provider = new ImportableStrategyProvider();
 
         ValidationResult validation = provider.Validate(definition);
@@ -29,12 +26,33 @@ public sealed class ImportablePluginTypeTests
         Assert.Equal(assemblyName, provider.Create(definition).GetType().Assembly.GetName().Name);
     }
 
-    /// <summary>Writes a dll holding <c>MyStrategies.EmaCross : Strategy</c>, which no load context knows about yet.</summary>
+    [Theory]
+    [InlineData("{0}.EmaCross, {0}, Version=2.0.0.0")]
+    [InlineData("{0}.EmaCross, {0}, PublicKeyToken=b03f5f7f11d50a3a")]
+    public void A_name_asking_for_another_build_of_the_plugin_is_refused(string nameFormat)
+    {
+        StrategyDefinition definition = Definition(nameFormat, LoadPlugin());
+
+        Assert.False(new ImportableStrategyProvider().Validate(definition).IsValid);
+    }
+
+    private static StrategyDefinition Definition(string nameFormat, string assemblyName) => new(ImportableStrategyProvider.ProviderId,
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, nameFormat, assemblyName),
+        JsonDocument.Parse("{}").RootElement.Clone());
+
+    private static string LoadPlugin()
+    {
+        string assemblyName = "MyStrategies" + Guid.NewGuid().ToString("N");
+        PluginLoader.LoadFromAssembly(BuildPlugin(assemblyName));
+        return assemblyName;
+    }
+
+    /// <summary>Writes a dll holding <c>{assemblyName}.EmaCross : Strategy</c>, which no load context knows about yet.</summary>
     private static string BuildPlugin(string assemblyName)
     {
         var assembly = new PersistedAssemblyBuilder(new AssemblyName(assemblyName) { Version = new Version(1, 0, 0, 0) }, typeof(object).Assembly);
         TypeBuilder type = assembly.DefineDynamicModule(assemblyName)
-            .DefineType("MyStrategies.EmaCross", TypeAttributes.Public | TypeAttributes.Class, typeof(Strategy));
+            .DefineType(assemblyName + ".EmaCross", TypeAttributes.Public | TypeAttributes.Class, typeof(Strategy));
         ILGenerator il = type.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, Type.EmptyTypes).GetILGenerator();
         il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Ldnull);

@@ -319,8 +319,15 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
         return null;
     }
 
+    // Match what the default binder accepts: a request for a newer version or another key is not this assembly.
     private static Assembly? FindLoadedAssembly(AssemblyName wanted) =>
-        AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(assembly => AssemblyName.ReferenceMatchesDefinition(wanted, assembly.GetName()));
+        AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(assembly =>
+        {
+            AssemblyName loaded = assembly.GetName();
+            return AssemblyName.ReferenceMatchesDefinition(wanted, loaded) &&
+                (wanted.Version is null || loaded.Version >= wanted.Version) &&
+                (wanted.GetPublicKeyToken() is not { Length: > 0 } token || token.AsSpan().SequenceEqual(loaded.GetPublicKeyToken()));
+        });
 }
 
 public sealed class ImportableRuntimeModuleProvider : IRuntimeModuleProvider
