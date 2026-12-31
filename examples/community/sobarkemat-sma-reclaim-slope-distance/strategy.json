@@ -1,0 +1,303 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Buys the bar where the close crosses back above the simple moving average (50), only while that average itself is still rising over the last 20 bars and the close is no more than 0.5 percent above it. An SMA gives every bar in the window the same weight, so a reclaim of a 50-bar SMA is a slower, blunter event than reclaiming a weighted average: price has to get back over the plain mean of the last 50 closes. On its own that also fires when the average is rolling over and price is just bouncing into a falling mean. The slope node is the regime check, measured on the SMA itself rather than on price, in percent per bar over 20 bars, so the entry only counts while the mean it reclaimed is still climbing. The distance node is the stretch check in plain percent: a cross that lands more than 0.5 percent above the mean in one bar is a jump, not a reclaim, and a fresh entry there is chasing the jump. Below that cap the entry is still near the mean it just crossed, which is where the stop underneath it stays honest.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "sma:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atrRisk:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "cross:value"
+    },
+    {
+      "from": "sma:value",
+      "to": "cross:reference"
+    },
+    {
+      "from": "sma:value",
+      "to": "smaSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "dist:value"
+    },
+    {
+      "from": "sma:value",
+      "to": "dist:reference"
+    },
+    {
+      "from": "smaSlope:value",
+      "to": "slopeUp:a"
+    },
+    {
+      "from": "dist:value",
+      "to": "distRoom:a"
+    },
+    {
+      "from": "cross:out",
+      "to": "signal:a"
+    },
+    {
+      "from": "slopeUp:out",
+      "to": "signal:b"
+    },
+    {
+      "from": "distRoom:out",
+      "to": "signal:c"
+    },
+    {
+      "from": "signal:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atrRisk:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "sobarkemat-sma-reclaim-slope-distance",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "sma",
+      "slope",
+      "distance",
+      "pullback",
+      "trend",
+      "community"
+    ]
+  },
+  "name": "SMA reclaim with rising slope and distance room",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "sma",
+      "params": {
+        "period": {
+          "$param": "smaPeriod"
+        }
+      },
+      "type": "ind.sma"
+    },
+    {
+      "id": "smaSlope",
+      "params": {
+        "lookback": {
+          "$param": "slopeLookback"
+        },
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "dist",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "atrRisk",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "cross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "slopeUp",
+      "params": {
+        "op": "gt",
+        "value": 0
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "distRoom",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxDistancePct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": true,
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "signal",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": 480,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "SMA period (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "smaPeriod",
+      "step": "5",
+      "type": "int",
+      "value": "50"
+    },
+    {
+      "label": "SMA slope lookback (bars)",
+      "max": "100",
+      "min": "2",
+      "name": "slopeLookback",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Maximum distance above SMA at entry (percent)",
+      "max": "3",
+      "min": "0.05",
+      "name": "maxDistancePct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.5"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "6",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2"
+    },
+    {
+      "label": "Target (multiples of risk)",
+      "max": "10",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.5",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Cooldown after a close (bars)",
+      "max": "500",
+      "min": "0",
+      "name": "cooldownBars",
+      "step": "10",
+      "type": "int",
+      "value": "240"
+    },
+    {
+      "label": "Trade size (BTC)",
+      "max": "10",
+      "min": "0.001",
+      "name": "size",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0"
+}
