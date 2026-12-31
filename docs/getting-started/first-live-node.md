@@ -32,6 +32,25 @@ fills orders exactly as the backtest venue would.
 bytex --plugins ./plugins run --config sandbox-binance-ema-cross.json
 ```
 
+### OKX spot with the EMA example
+
+From the repository root, build the example plugin and run the sandbox for
+12 minutes. This uses public BTC-USDT trades and a local simulated cash
+account. No OKX credentials are needed.
+
+```bash
+dotnet build -c Release
+mkdir -p plugins
+cp examples/Bytex.Examples/bin/Release/net10.0/Bytex.Examples.dll plugins/
+dotnet run -c Release --no-build --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-okx-ema-cross.json --duration 00:12:00
+```
+
+Look for `OKX-SANDBOX` as the execution client and a rising `data` count
+in the 30-second heartbeats. The node computes one-minute candles locally.
+The two- and four-bar EMAs need four completed bars before the first decision.
+A 0.01 BTC order may fill in several pieces against the streamed book.
+Whether a trade occurs depends on the price path.
+
 ## Live: real account
 
 `examples/configs/live-bybit-ema-cross.json` trades a Bybit account. Start with
