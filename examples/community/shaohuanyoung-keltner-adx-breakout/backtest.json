@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "shaohuanyoung-keltner-adx-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT",
+        "0 BTC"
+      ],
+      "omsType": "netting",
+      "defaultLeverage": 1,
+      "barExecution": "ohlcPath",
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 42,
+      "latency": "00:00:00",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./examples/community/shaohuanyoung-keltner-adx-breakout/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "payload": {
+        "documentPath": "./examples/community/shaohuanyoung-keltner-adx-breakout/strategy.json",
+        "strategyId": "KeltnerAdx-001"
+      }
+    }
+  ],
+  "outputDirectory": "./examples/community/shaohuanyoung-keltner-adx-breakout/reports"
+}
