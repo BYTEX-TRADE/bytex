@@ -588,9 +588,30 @@ internal static class ActionNodes
 
         public void OnPositionEvent(PositionEvent e)
         {
-            if (e is PositionClosed closed && _entry.PositionId is { } pid && closed.PositionId == pid)
+            if (e is not PositionClosed closed)
+            {
+                return;
+            }
+
+            if (_entry.PositionId is { } pid && closed.PositionId == pid)
             {
                 _pendingClosed = true;
+            }
+
+            CancelStrandedExits(closed.PositionId);
+        }
+
+        // Another action may flatten what a bracket opened. Its stop and target then protect nothing, and left working
+        // they would close the next position instead. An entry that is still filling keeps its exits.
+        private void CancelStrandedExits(PositionId position)
+        {
+            foreach (Order exit in Services.Cache.OrdersOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId).ToArray())
+            {
+                if (!exit.IsClosed && exit.IsReduceOnly && exit.Status != OrderStatus.PendingCancel && exit.ParentOrderId is { } parent &&
+                    Services.Cache.Order(parent) is { IsClosed: true } entry && entry.PositionId == position)
+                {
+                    Services.CancelOrder(exit);
+                }
             }
         }
 
