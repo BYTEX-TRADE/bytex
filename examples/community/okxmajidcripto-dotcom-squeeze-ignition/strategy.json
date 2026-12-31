@@ -1,0 +1,389 @@
+{
+  "schemaVersion": "2.0",
+  "id": "okxmajidcripto-dotcom-squeeze-ignition",
+  "name": "Squeeze ignition with trend-quality gate",
+  "description": "Long only. Buys when price closes through the upper Keltner channel while Bollinger bandwidth is still compressed, ADX shows a developing trend, and RSI is not yet stretched. The trade is protected by an ATR stop, a 2.2R target, a breakeven trail after 1R, a 90-bar time stop, a post-loss cooldown, a daily loss limit and a one-position cap.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "volatility-compression",
+      "community"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "maxWidth",
+      "type": "decimal",
+      "label": "Maximum Bollinger bandwidth (ratio)",
+      "value": "0.008",
+      "min": "0.001",
+      "max": "0.1",
+      "step": "0.001"
+    },
+    {
+      "name": "keltnerPeriod",
+      "type": "int",
+      "label": "Keltner EMA period (bars)",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "adxFloor",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "25",
+      "min": "5",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "rsiCap",
+      "type": "decimal",
+      "label": "Maximum RSI at entry",
+      "value": "68",
+      "min": "50",
+      "max": "95",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of balance at the stop)",
+      "value": "0.5",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR multiples)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": "2"
+      }
+    },
+    {
+      "id": "keltner",
+      "type": "ind.keltner",
+      "params": {
+        "period": {
+          "$param": "keltnerPeriod"
+        },
+        "k": "1.5",
+        "atrPeriod": 10
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "ignition",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "compressed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxWidth"
+        }
+      }
+    },
+    {
+      "id": "trendQuality",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxFloor"
+        }
+      }
+    },
+    {
+      "id": "notStretched",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 30,
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "1",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "onePosition",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "gated",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "25"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.2"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 90
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "keltner:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "ignition:value"
+    },
+    {
+      "from": "keltner:upper",
+      "to": "ignition:reference"
+    },
+    {
+      "from": "bb:width",
+      "to": "compressed:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendQuality:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "notStretched:a"
+    },
+    {
+      "from": "ignition:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "compressed:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "trendQuality:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "notStretched:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "gated:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "gated:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "gated:c"
+    },
+    {
+      "from": "onePosition:ok",
+      "to": "gated:d"
+    },
+    {
+      "from": "gated:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "keltner:lower",
+      "to": "buy:stop"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": [
+        "ignition",
+        "compressed",
+        "trendQuality",
+        "notStretched",
+        "setup",
+        "gated"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
