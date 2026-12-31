@@ -1,0 +1,182 @@
+# Crowded Longs
+
+**Sell short the perpetuals whose traders are unusually long. Buy those where they are unusually few.**
+
+Every five minutes Binance publishes how many accounts are long a perpetual and how many are short, and the same for the
+positions of its largest traders. This strategy reads both once a day and compares each coin with its own past year. Of the 30
+most traded coins it buys the 6 least crowded and sells the 6 most crowded, in equal dollar amounts. No price, trend or
+indicator decides what to trade.
+
+**Read this first.** I chose the rule on data up to 2024 and then opened 2025 and 2026 once. It failed one of the seven marks I
+had written down, the drawdown, and I changed two things afterwards. The column "From 2025" includes both changes, so it is
+**not a clean test on unseen data**. [The details](#how-the-rule-was-chosen) are below.
+
+| 1 March 2022 to 30 November 2026, after fees, slippage and funding | All | To 2024 | From 2025 |
+| --- | ---: | ---: | ---: |
+| **Return on 100,000 USDT** | **+126.8%** | +73.8% | **+30.7%** |
+| **Sharpe ratio** (365 days) | **1.25** | 1.51 | **0.94** |
+| **Largest drawdown**, marked hourly | **16.1%** | 14.0% | **16.1%** |
+| BTC | +38% | +117% | -36% |
+
+The whole-period return is the Engine's. The strategy's other figures come from [audit.py](audit.py), a second calculation that
+shares no code with the strategy and ends within 0.2% of the Engine. The BTC row is the change in its daily close.
+
+Is it luck? Thirty random rankings with the same costs had a median return of -19.3% and a best Sharpe ratio of 0.45. From 2025
+alone the best of them reached 0.91, close to the strategy's 0.94, so two years prove little. The gap over the whole period is
+large, but most of that period is the data I chose the rule on, and that favors the strategy.
+
+## Why it might work
+
+This is a guess, not something I have shown. Every perpetual has a buyer for each seller. When more accounts than usual are long,
+many small buyers may face a few larger sellers. If the small ones came late and use leverage, they leave together when the
+price turns, and until then they often pay funding. Of the 127,000 USDT profit, 45,000 came from funding and 82,000 from prices after costs.
+
+This covers the accounts ratio only. I included the top trader ratio because it worked up to 2024, not because of this story.
+
+## Rules
+
+| | |
+| --- | --- |
+| Universe | The 30 USDT perpetuals on Binance with the highest average turnover over 90 days, including those delisted since. No stocks, gold, stablecoins or indexes |
+| Crowding | Average log ratio of the last 7 days minus the coin's own average of the last 365 (at least 60) |
+| Two ratios | Long to short **accounts**, and long to short **positions of top traders**. Each is turned into a rank, and the ranks are averaged. A ratio needs 5 of the 7 days, and is skipped on a day when fewer than 20 coins have it |
+| Buy / sell short | The 6 lowest / the 6 highest. Weights are 1 / 60-day volatility |
+| Size | 35% of equity long and 35% short, so there is no leverage. It holds about 22 coins, most of them 0.5% to 7% of equity |
+| Holding | 14 days. The book is 14 slices and one is renewed each day, so the result does not depend on which day you start |
+| Timing | Decided on data up to 00:00 UTC, filled at the 01:00 price |
+| Costs | 0.15% a trade (0.05% fee, 0.10% slippage) and every funding payment |
+
+**There is no stop, and a short has no maximum loss.** Size is the only protection: a 5% short that doubles costs 5% of equity,
+and one that rises sevenfold costs 30%. A calm coin that is picked many days in a row can grow larger. The largest position at
+the end of a day was 23% of equity.
+
+It is written in C# because a JSON strategy document cannot rank 30 instruments against each other or hold 14 overlapping portfolios.
+
+## Reproduce
+
+Needs the .NET 10 SDK, and Python 3.9 or later without packages. No account or key. From the repository root:
+
+```sh
+dotnet run -c Release --project examples/community/astrorehan-crowded-longs/Prepare
+
+dotnet build -c Release examples/community/astrorehan-crowded-longs/Strategy -o artifacts/crowded-longs/plugins/crowded-longs
+
+dotnet run -c Release --project src/Bytex.Cli -- --log-level Warning --plugins artifacts/crowded-longs/plugins backtest --config examples/community/astrorehan-crowded-longs/backtest.json
+
+python examples/community/astrorehan-crowded-longs/audit.py
+
+dotnet test -c Release examples/community/astrorehan-crowded-longs/Tests
+```
+
+**The first command is slow, 15 minutes here.** Binance keeps the ratios in one small file per coin and day, so it asks for about
+164,000 files. It keeps 370 MB in `artifacts/` and continues where it stopped if you interrupt it. It fails if a coin's data does
+not match the SHA-256 in [data/symbols.csv](data/symbols.csv). The backtest took 90 seconds, the audit 40. The
+audit tells you whether your run equals [result.json](result.json).
+
+| Figure to check | Value |
+| --- | ---: |
+| Ending balance | 226,806.5920932 USDT |
+| Orders | 30,085, none rejected |
+| Closed positions | 1,030 (496 winners), none left open |
+| Fees and slippage | 21,919.45 USDT |
+| Maximum drawdown in the Engine | 15.63% (marked a few times a day, so lower than the hourly 16.1%) |
+
+The Engine prints a Sharpe ratio of 0.92. It uses 252 days a year and counts the first 12 months, which only fill the averages.
+
+Run on Engine commit `3019939` (1.0.3), Windows 11, SDK 10.0.405. `result.json` is the Engine's report with the long tables
+emptied and one equity point a day; the full file is 110 MB.
+
+**The data** is [Binance Vision](https://data.binance.vision/)'s: hourly candles, funding and ratios of USDT perpetuals, from March
+2021 to November 2026. It comes under
+[CC BY-NC-SA 4.0 and Binance's dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md),
+which do not allow commercial use. For that reason it is downloaded and not part of this entry. The numbers in `result.json` were
+calculated from it. Binance has no part in this work.
+
+**The list of coins** has the 257 that were ever among the first 36, so that the stress test below can rank 36. The strategy itself
+finds the first 30 every day. The list can be rebuilt with
+`python examples/community/astrorehan-crowded-longs/check_symbols.py`, which ranks every contract again and took three minutes here. Three
+contracts that would have ranked are left out: gold (PAXG, 180 days), and two coins whose tickers are not in Latin letters (80 and 49
+days). With gold, the audit gives +123.1% instead of +127.2%. I did not run the other two.
+
+**The audit** starts from the raw price and funding files and rebuilds every ranking, order, payment and balance. It takes the
+ratios as Prepare stored them, one reading a day, so it does not check that step again. It finds 30,059 of the
+Engine's 30,080 trades on the same coin and day, 30,054 of them at the same price. Nearly all other differences are single lots,
+rounded up in one and down in the other. The five trades at another price close coins that Binance had delisted (FTT, TOMO, FTM,
+EOS, TON). Their data has ended, so the Engine fills them inside the range of the last candle, two better and three worse than the
+last price. In the market you would have to leave before the delisting.
+
+## Year by year
+
+| | Return | Sharpe | Drawdown |
+| --- | ---: | ---: | ---: |
+| 2022, from March | +20.3% | 1.97 | 4.9% |
+| 2023 | +23.7% | 1.64 | 8.0% |
+| 2024 | +16.8% | 1.11 | 14.0% |
+| 2025 | +2.3% | 0.23 | 16.1% |
+| 2026, to November | +27.8% | 1.60 | 15.4% |
+
+## Stress
+
+Every line is a full rerun by `audit.py --stress`.
+
+| | Return | Sharpe | Drawdown | Return from 2025 | Sharpe from 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **As submitted** | **+127.2%** | **1.25** | **16.1%** | **+30.7%** | **0.94** |
+| Fee tripled | +106.6% | 1.11 | 16.8% | +26.0% | 0.83 |
+| Fee and slippage tripled, 0.45% a trade | +70.9% | 0.84 | 18.2% | +17.1% | 0.60 |
+| Orders 1 hour later | +125.7% | 1.24 | 16.0% | +30.2% | 0.93 |
+| Orders 6 hours later | +125.0% | 1.23 | 16.2% | +29.6% | 0.91 |
+| Orders 22 hours later | +120.5% | 1.20 | 16.9% | +30.0% | 0.90 |
+| 10 other settings, each number about 20% lower or higher | +99% to +147% | 1.08 to 1.40 | 14.9% to 18.5% | +17% to +35% | 0.63 to 1.02 |
+| Two slices, one renewed a week, all seven weekdays | +90% to +164% | 0.97 to 1.40 | 14.9% to 20.3% | +17% to +46% | 0.59 to 1.23 |
+| One slice, renewed every 14 days, all 14 starting days | +47% to +288% | 0.54 to 1.75 | 16.1% to 32.9% | -3% to +69% | 0.04 to 1.56 |
+| Equal weights instead of volatility | +205.4% | 1.19 | 25.8% | +91.1% | 1.33 |
+| 50% long and 50% short | +213.5% | 1.25 | 22.3% | +44.5% | 0.94 |
+| BTC and ETH, two of its best coins, never held | +110.6% | 1.10 | 22.2% | +20.2% | 0.66 |
+| Accounts ratio only | +131.7% | 1.19 | 17.4% | +47.6% | 1.21 |
+| Top trader ratio only | +61.6% | 0.89 | 15.3% | +9.2% | 0.39 |
+| Ranked by 7-day funding instead | +91.4% | 0.88 | 21.9% | +34.7% | 0.84 |
+| 30 random rankings, median | -19.3% | -0.35 | | -5.3% | -0.21 |
+
+Of 195 coins held, 105 made money. BTC, TRB and ZEC earned the most, 19,200, 14,400 and 14,400 USDT. ENA lost the most, 18,300.
+
+## How the rule was chosen
+
+1. About ten other ideas failed before this one, on option volatility, stablecoin supply, forced selling and more.
+2. On data up to 2024 I tried some 60 versions of this rule. Nearly all made money. I took one from the middle of the range.
+3. Before opening 2025 and 2026 I wrote down seven marks, all at 50% long and 50% short: a Sharpe ratio above 0.5, a profit, a
+   profit with the fee tripled, with orders a day late and without the best coin, a median Sharpe ratio above 0.3 over 14
+   starting days, and **a drawdown below 20%. It was 20.5%.** The other six passed, the Sharpe ratio with 0.72.
+
+These two figures come from my first, simpler calculation of 2025 and 2026, which valued the account once a day. The final version at
+the same 50% size has a drawdown of 22.3%, valued every hour.
+
+After seeing that, I made two changes:
+
+- **Size.** I cut it from 50% to 35% a side, once, without trying others. This lowers the return and the drawdown and leaves the
+  Sharpe ratio almost as it was.
+- **Stocks removed.** With the code finished I downloaded December 2026, and the run lost 14.6%, nearly all on one short that rose
+  669% in a day. It was a leveraged stock fund. Ten such contracts had passed my list of names since May 2026, so the universe now
+  follows Binance's own classification. **Before this fix, 2025 to November 2026 showed +20.0% and a Sharpe ratio of 0.66.**
+
+I also repaired the input. My first copy of the ratios lacked 6,000 readings, about 5%, that Binance does have, and two coins that
+belonged in the first 30 for 21 days. Together this lowered the whole period from +139.7% to +126.8%, and raised 2025 and 2026 from
++28.9% to +30.7%.
+
+With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. That is one month and proves little. It is not in
+`result.json`, because Binance had not yet published its monthly files.
+
+## When it fails
+
+- **2025 made 2%,** and timing matters. With a single slice, two of the 14 starting days lost up to 3% after 2024 while the best
+  made 69%. Using 14 slices averages these starting days.
+- **Shorts can explode.** Several coins doubled in days during these years, and the stock fund above shows what one can cost.
+- **The top trader ratio has hurt since 2025:** +30.7% with it, +47.6% without. It is also missing for most of 2022. I kept it.
+  I also kept the volatility weights, although equal weights earned more. Changing either now would be choosing after seeing the
+  result.
+- **It overlaps with funding.** Ranking by funding did about as well after 2024, with a larger drawdown.
+- **It needs many small orders,** 17 a day with a median near 410 USDT at this size, and data that one exchange could stop
+  publishing.
+- **It is a backtest only.** The Engine has no live source for the two ratios.
+
+This is a historical simulation, not advice.
