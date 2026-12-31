@@ -19,6 +19,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
+| TRIX | `Trix(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
@@ -58,6 +59,17 @@ here, named for which they are:
 `IsInitialized` waits for the cloud over the current bar to exist, not only for
 the longest line to fill: an Ichimoku without its cloud is not one, and a
 strategy waiting on the flag would otherwise be answered from zeroes.
+
+### TRIX: warm-up and the zero previous value
+
+`Trix(period)` chains three `ExponentialMovingAverage`s of the same period, each
+with the engine's first-value seed, and reports `100 × (EMA3_t / EMA3_{t-1} − 1)`.
+Its first value is on the **(period + 1)-th** input: the third EMA has to be
+initialized on two consecutive inputs before there is a change to measure, so
+`IsInitialized` stays false through input `period`. When the previous third-stage
+EMA is zero there is no percentage change to report: `Value` reads 0 and
+`IsInitialized` stays false until a non-zero previous value is seen (the same
+convention as `RateOfChange`).
 
 ### Indicators that refuse what they cannot measure
 

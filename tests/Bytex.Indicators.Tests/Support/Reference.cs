@@ -362,6 +362,27 @@ internal static class Reference
         return (upValues, downValues);
     }
 
+    /// <summary>
+    /// TRIX: the one-period percentage change of the third of three EMAs of the same period, each seeded with its first
+    /// value. Defined from input period + 1 (index period) while the previous third-stage EMA is non-zero.
+    /// </summary>
+    public static decimal?[] Trix(IReadOnlyList<decimal> x, int period)
+    {
+        decimal[] first = EmaSeededWithFirstValue(x, period);
+        decimal[] second = EmaSeededWithFirstValue(first, period);
+        decimal[] third = EmaSeededWithFirstValue(second, period);
+        decimal?[] result = new decimal?[x.Count];
+        for (int i = period; i < x.Count; i++)
+        {
+            if (third[i - 1] != 0m)
+            {
+                result[i] = (third[i] - third[i - 1]) / third[i - 1] * 100m;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Square root by interval halving; slow, but obviously correct and independent of the engine's Newton iteration.</summary>
     public static decimal SqrtByBisection(decimal value)
     {
