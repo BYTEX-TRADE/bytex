@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Do not liquidate a simulated margin account while one of its positions has no price yet. A restored or resumed sandbox hears its instruments one at a time, and judged a healthy cross-margin account on only part of its positions.
+
 ## [1.0.3]
 
 ### Node control on macOS
