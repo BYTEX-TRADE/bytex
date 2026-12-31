@@ -188,6 +188,44 @@ public class OrderScheduleTests
         Assert.Empty(h.Client.Commands);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_instruction_the_schedule_cannot_work_is_cancelled(bool faults)
+    {
+        using Fixture f = new();
+        if (faults)
+        {
+            f.Algorithm.Throw = true;
+        }
+        else
+        {
+            f.Algorithm.Stop();
+        }
+
+        MarketOrder parent = SubmitParent(f.Strategy);
+
+        Assert.Equal(OrderStatus.Canceled, parent.Status);
+        Assert.Contains("OnOrderCanceled", f.Strategy.Calls);
+        Assert.Empty(f.Harness.Client.Commands);
+    }
+
+    [Fact]
+    public void A_linked_leg_the_schedule_cannot_work_does_not_take_its_sibling_with_it()
+    {
+        using Fixture f = new();
+        f.Algorithm.Stop();
+        LimitOrder stop = LimitOrder.Create(TestOrders.Params("SL", TestIds.BtcUsdt, OrderSide.Sell, "1.000",
+            contingency: ContingencyType.Ouo, linked: [new ClientOrderId("TP")]), Price.Parse("51000.00"));
+        LimitOrder profit = LimitOrder.Create(TestOrders.Params("TP", TestIds.BtcUsdt, OrderSide.Sell, "1.000",
+            contingency: ContingencyType.Ouo, linked: [new ClientOrderId("SL")], orderScheduleId: f.Algorithm.OrderScheduleId), Price.Parse("52000.00"));
+
+        f.Strategy.DoSubmitList(new OrderList(new OrderListId("OL-1"), [stop, profit]));
+
+        Assert.Equal(OrderStatus.Initialized, profit.Status);
+        Assert.Empty(f.Harness.Client.Received<CancelOrder>());
+    }
+
     [Fact]
     public void Order_list_with_the_algorithm_id_hands_every_order_to_the_algorithm()
     {
