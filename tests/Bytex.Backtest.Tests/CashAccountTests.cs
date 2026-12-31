@@ -38,6 +38,40 @@ public sealed class CashAccountTests
         Assert.Equal(0m, sim.Account.BalanceLocked(Currencies.USDT)?.Amount);
     }
 
+    [Theory]
+    [InlineData(0, OrderStatus.Rejected)]
+    [InlineData(1.90, OrderStatus.Accepted)]
+    public void CashFillOrKillReservesAllRemainingLevelsBeforeEachFillCallback(decimal surplus, OrderStatus expected)
+    {
+        using var sim = SimHarness.Spot(new SimOptions
+        {
+            BypassRisk = true,
+            StartingBalances = [new Money(404.06m + surplus, Currencies.USDT)],
+            FeeModel = new FixedQuoteFeeModel(1m),
+        });
+        LimitOrder? order = null, competing = null;
+        List<decimal> holds = [];
+        sim.Engine.TradingRuntime.MessageBus.Subscribe("events.*", message =>
+        {
+            if (message is not OrderFilled fill || fill.ClientOrderId != order?.ClientOrderId) { return; }
+            holds.Add(sim.Account.BalanceLocked(Currencies.USDT)!.Value.Amount);
+            competing ??= sim.Strategy.Submit(sim.Strategy.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(0.01m), sim.Px(90)));
+        });
+        sim.BookDepth(1000, 99.99m, 100m, 1m, 4)
+            .At(1100, s =>
+            {
+                order = s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(4), sim.Px(100.03m), TimeInForce.Fok);
+                s.Submit(order);
+            })
+            .BookSnapshot(2000, 99.99m, 100m, 1m, 4).Run();
+
+        Assert.Equal(OrderStatus.Filled, order!.Status);
+        Assert.Equal(expected, competing!.Status);
+        Assert.Equal([303.06m, 202.05m + surplus, 101.03m + surplus, surplus], holds);
+        Assert.Equal(surplus, sim.Balance(Currencies.USDT));
+        Assert.Equal(4m, sim.Balance(Currencies.BTC));
+    }
+
     [Fact]
     public void An_equity_purchase_does_not_create_quote_cash_for_the_shares()
     {
