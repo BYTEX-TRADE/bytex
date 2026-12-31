@@ -31,8 +31,10 @@ public sealed class UnpricedPositionLiquidationTests
         TakerFee = 0.0005m,
     });
 
-    [Fact]
-    public void A_healthy_cross_margin_account_is_not_liquidated_while_one_of_its_positions_has_no_price_yet()
+    [Theory]
+    [InlineData(60_000, 0)] // BTC is up 1 000: equity 900 against maintenance 197.5.
+    [InlineData(50_000, 2)] // BTC is flat: equity -100, so the whole account goes once it can be judged.
+    public void A_cross_margin_account_is_judged_only_once_all_of_its_positions_have_a_price(int btcAfterwards, int closed)
     {
         CryptoPerpetual eth = EthPerp();
         using SimHarness sim = SimHarness.Perp(new SimOptions
@@ -47,16 +49,16 @@ public sealed class UnpricedPositionLiquidationTests
             {
                 s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.1m)));
                 s.Submit(s.Orders.Market(eth.Id, OrderSide.Buy, eth.MakeQuantity(1m)));
-            });
-        // BTC is up 1 000, so equity is 1 000 + 1 000 - 1 100 = 900 against a small maintenance figure.
-        sim.Engine.AddData([Scripted.Quote(eth, 3000, 1_900m, 1_900m)]);
-        sim.Quote(2000, 60_000m, 60_000m)
+            })
+            .Quote(2000, 60_000m, 60_000m)
             .At(2500, _ => sim.Exchange.ForgetMarket());
-        sim.Run();
+        sim.Engine.AddData([Scripted.Quote(eth, 3000, 1_900m, 1_900m)]);
+        int closedOnPartialData = -1;
+        sim.At(3500, _ => closedOnPartialData = sim.Exchange.Liquidations.Count)
+            .Quote(4000, btcAfterwards, btcAfterwards)
+            .Run();
 
-        Assert.Empty(sim.Exchange.Liquidations);
-        Assert.Equal(1m, sim.Exchange.NetPosition(eth.Id));
-        Assert.Equal(0.1m, sim.Exchange.NetPosition(sim.Id));
-        Assert.Equal(1_000m, sim.Balance(Currencies.USDT));
+        Assert.Equal(0, closedOnPartialData);
+        Assert.Equal(closed, sim.Exchange.Liquidations.Count);
     }
 }

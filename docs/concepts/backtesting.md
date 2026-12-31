@@ -527,10 +527,13 @@ venue. Read results with them in mind.
   its maintenance margin on every price the venue sees, at that price rather
   than at a mark price of the venue's own, and a position it can no longer carry
   is closed with a market order tagged `LIQUIDATION` after its working orders
-  are cancelled. A real venue has an insurance fund, a liquidation fee, partial
-  liquidations and a mark price that lags the last trade; this has none of
-  those, so treat a liquidation here as "the account would have been closed out
-  about here" rather than as the price it would have got.
+  are cancelled. Positions that share a settlement currency are not judged while
+  one of them has no price, as after a sandbox restores or resumes, so an
+  instrument that never prints again suspends the check for that currency. A
+  real venue has an insurance fund, a liquidation fee, partial liquidations and
+  a mark price that lags the last trade; this has none of those, so treat a
+  liquidation here as "the account would have been closed out about here"
+  rather than as the price it would have got.
 - **Funding needs funding data.** A perpetual position is charged only for the
   rates a run was given. With no funding data in the catalog the position is
   held for nothing, which flatters anything that holds one for long - so read a
