@@ -477,6 +477,26 @@ public sealed partial class KrakenHistoryTests
             m => m.Name == nameof(KrakenHistory.FetchFundingRatesAsync));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Empty_candle_windows_do_not_query_the_spot_or_futures_market(bool futures)
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("GET", "/0/public/OHLC", KrakenPayloads.Ohlc)
+            .On("GET", CandlesPath, KrakenPayloads.Candles).Handle);
+        using KrakenHttp http = futures ? FuturesHttp(server) : SpotHttp(server);
+        var instrument = futures ? Futures() : Spot();
+        var series = futures ? _futuresBars : _spotBars;
+        var now = futures ? _futuresNow : _spotNow;
+        var end = now.AddNanos(-Hour);
+
+        Assert.Empty(await KrakenHistory.FetchBarsAsync(http, instrument, series, null, end, 0, now));
+        Assert.Empty(await KrakenHistory.FetchBarsAsync(http, instrument, series, end.AddNanos(1), end, 1, now));
+        Assert.Empty(await KrakenHistory.FetchBarsAsync(http, instrument, series, now.AddNanos(1), null, 1, now));
+        Assert.Empty(server.Requests);
+    }
+
     [Fact]
     public async Task One_entry_point_answers_for_both_platforms()
     {

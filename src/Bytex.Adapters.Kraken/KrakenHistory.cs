@@ -54,6 +54,8 @@ public static class KrakenHistory
             throw new ArgumentException($"Bar type {candleSeries} is not time-aggregated; Kraken history has time bars only.", nameof(candleSeries));
         }
 
+        if (limit is <= 0 || start > end || start > now) { return []; }
+
         return http.ProductType == KrakenProductType.Futures
             ? await FetchFuturesBarsAsync(http, instrument, candleSeries, start, end, limit, now, ct).ConfigureAwait(false)
             : await FetchSpotBarsAsync(http, instrument, candleSeries, start, end, limit, now, ct).ConfigureAwait(false);
