@@ -312,6 +312,42 @@ public class OrderScheduleTests
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_slice_still_out_when_its_bracket_entry_is_cancelled_keeps_the_exits_waiting_for_it(bool fills, bool managed)
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageContingentOrders = managed });
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+        Order slice = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(slice);
+
+        strategy.DoCancel(bracket.First);
+        if (fills)
+        {
+            h.Client.EmitFilled(slice, "T1", "0.500", "50000.00");
+        }
+        else
+        {
+            h.Client.EmitCanceled(slice);
+        }
+
+        Assert.Equal(OrderStatus.Canceled, bracket.First.Status);
+        Assert.All(bracket.Orders.Skip(1), exit =>
+        {
+            // The filled slice opened a position, so its stop and target go out; with nothing filled they are dropped.
+            Assert.Equal(fills ? 1 : 0, h.Client.Received<SubmitOrder>().Count(c => c.Order == exit));
+            Assert.Equal(!fills, exit.IsClosed);
+        });
+    }
+
+    [Theory]
     [InlineData("0.001", "0.001", "0.001", 1)]
     [InlineData("0.003", "0.001", "0.001", 3)]
     [InlineData("2147483.648", "0.001", "0.001", 10)]
