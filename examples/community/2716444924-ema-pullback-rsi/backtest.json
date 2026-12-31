@@ -1,0 +1,17 @@
+{
+  "engine": { "runId": "ema-pullback-rsi", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "SIM", "accountType": "cash", "startingBalances": ["1000000 USDT", "10 BTC"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "EMA pullback with RSI band",
+      "payload": { "documentPath": "./examples/community/2716444924-ema-pullback-rsi/strategy.json", "strategyId": "EmaPullbackRsi-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
