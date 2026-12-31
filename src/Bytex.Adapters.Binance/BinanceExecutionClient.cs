@@ -1293,14 +1293,18 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         string path = BinanceVenue.UserTradesPath(_config.AccountType);
         List<FillReport> fills = new();
+        HashSet<long> seen = [];
         await foreach (var t in FillRows(path, q, start, end, ct).ConfigureAwait(false))
         {
             if (venueOrderId is { } requested && t.Long("orderId").ToString(CultureInfo.InvariantCulture) != requested.Value) { continue; }
+            var quantity = instrument.MakeQuantity(t.Dec("qty"));
+            var price = instrument.MakePrice(t.Dec("price"));
+            if (quantity.Value <= 0m || price.Value <= 0m || !seen.Add(t.Long("id"))) { continue; }
             bool isBuyer = t.Has("isBuyer") ? t.Bool("isBuyer") : t.StrOpt("side") == "BUY";
             bool isMaker = t.Has("isMaker") ? t.Bool("isMaker") : t.Bool("maker");
             Currency commissionCurrency = CommissionCurrency(t.StrOpt("commissionAsset"), instrument);
             fills.Add(new FillReport(AccountId, marketKey.Value, new VenueOrderId(t.Long("orderId").ToString(CultureInfo.InvariantCulture)), new TradeId(t.Long("id").ToString(CultureInfo.InvariantCulture)),
-                isBuyer ? OrderSide.Buy : OrderSide.Sell, instrument.MakeQuantity(t.Dec("qty")), instrument.MakePrice(t.Dec("price")), new Money(t.Dec("commission"), commissionCurrency),
+                isBuyer ? OrderSide.Buy : OrderSide.Sell, quantity, price, new Money(t.Dec("commission"), commissionCurrency),
                 isMaker ? LiquiditySide.Maker : LiquiditySide.Taker, t.Ms("time"), Clock.Timestamp, Guid.NewGuid()));
         }
 
@@ -1315,7 +1319,6 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
     {
         const int pageSize = 1000;
         long cursor = -1;
-        HashSet<long> seen = [];
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -1329,7 +1332,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 newest = Math.Max(newest, id);
                 UnixNanos at = row.Ms("time");
                 if (end.HasValue && at > end.Value) { pastEnd = true; continue; }
-                if ((start.HasValue && at < start.Value) || !seen.Add(id)) { continue; }
+                if (start.HasValue && at < start.Value) { continue; }
                 yield return row;
             }
             if (!start.HasValue || doc.RootElement.GetArrayLength() < pageSize || pastEnd) { yield break; }
