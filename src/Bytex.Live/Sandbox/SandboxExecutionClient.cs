@@ -576,6 +576,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         if (RecoveryCloseOnly || _durable != null && !_durableReady) { return; }
         HandOverRestoredOrders();
         _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
+        ScheduleCommands();
         SaveChangedCheckpoint();
     }
 
@@ -688,12 +689,17 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _cleanupTouches[bar.CandleSeries.MarketKey] = ("bar", bar.EventTime.Value);
                 break;
         }
+        // Data hands restored orders back and releases held ones, either of which can bring a new expiry.
+        ScheduleCommands();
         SaveChangedCheckpoint();
     }
 
+    // The venue's next due time is a command in flight or an order's expiry, so it is waited for without latency too.
     private void ScheduleCommands()
     {
-        if (_config.Latency == TimeSpan.Zero || !IsConnected || _exchange.NextDueTime is not { } due || _scheduled == due)
+        // A recovery leaves the retained orders alone until they are dealt with. Only a delayed command needs the clock then.
+        if (!IsConnected || (RecoveryCloseOnly && _config.Latency == TimeSpan.Zero)
+            || _exchange.NextDueTime is not { } due || _scheduled == due)
         {
             return;
         }
@@ -706,6 +712,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             _scheduled = null;
             _exchange.ProcessDueCommands(Services.Clock.Timestamp);
             ScheduleCommands();
+            SaveChangedCheckpoint();
         });
     }
 

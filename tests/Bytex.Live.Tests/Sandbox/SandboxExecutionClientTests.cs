@@ -696,6 +696,28 @@ public sealed partial class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_resting_order_expires_on_the_clock_without_latency_or_new_market_data()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        UnixNanos expiry = _t0.Add(TimeSpan.FromSeconds(60));
+        var order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.5m),
+            h.Instrument.MakePrice(20000m), TimeInForce.Gtd, expiry);
+        h.Strategy.Submit(order);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+
+        foreach (var timer in h.Clock.AdvanceTime(_t0.Add(TimeSpan.FromSeconds(120)), setTime: false))
+        {
+            h.Clock.SetTime(timer.Event.EventTime);
+            timer.Handle();
+        }
+
+        Assert.Equal(OrderStatus.Expired, order.Status);
+        Assert.Equal(expiry, Assert.Single(h.Strategy.OrderEvents.OfType<OrderExpired>()).EventTime);
+    }
+
+    [Fact]
     public async Task Latency_fills_on_the_clock_before_the_next_market_publication()
     {
         using Harness h = new(new SandboxExecutionClientConfig
