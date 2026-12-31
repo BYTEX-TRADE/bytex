@@ -105,12 +105,13 @@ internal sealed class Chain : IDisposable
     {
         Option<string> exits = new("--exits") { Description = "List of exits", DefaultValueFactory = _ => Options.List("exits.csv") };
         Option<string> output = new("--output") { Description = "CSV file to write", DefaultValueFactory = _ => $"{Options.DataFolder}/payments.csv" };
+        Option<string> readings = new("--line") { Description = "Readings of the payout line, up to the payouts", DefaultValueFactory = _ => Options.List("payout-line.csv") };
         Option<bool> all = new("--all") { Description = "Every validator of the list, not only the picks" };
-        Command command = new("payments", "Find every payment to the picked validators, from the exit to the payout.") { exits, output, all };
+        Command command = new("payments", "Find every payment to the picked validators, from the exit to the payout.") { exits, readings, output, all };
         command.SetAction(async (parse, ct) =>
         {
             using Chain chain = new();
-            IReadOnlyList<LineReading> line = Lists.ReadLine(Options.List("payout-line.csv"));
+            IReadOnlyList<LineReading> line = Lists.ReadLine(parse.GetValue(readings)!);
             List<ExitEntry> wanted = [];
             foreach (IGrouping<string, ExitEntry> day in Lists.ReadExits(parse.GetValue(exits)!).GroupBy(e => e.Day))
             {

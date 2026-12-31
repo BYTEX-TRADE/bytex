@@ -30,8 +30,9 @@ internal sealed class Check
     public static Command Command()
     {
         Option<string> config = new("--config") { Description = "Configuration of the run", DefaultValueFactory = _ => $"{Options.Entry}/backtest.json" };
-        Command command = new("check", "Recalculate every receipt of a finished run from Bytex's own report files.") { config };
-        command.SetAction(parse => new Check().Run(parse.GetValue(config)!));
+        Option<string?> result = new("--same-as") { Description = "A result.json. Compares it with the one of this run, without the time of day at which the runs took place" };
+        Command command = new("check", "Recalculate every receipt of a finished run from Bytex's own report files.") { config, result };
+        command.SetAction(parse => Math.Max(new Check().Run(parse.GetValue(config)!), parse.GetValue(result) is { } other ? Compare(parse.GetValue(config)!, other) : 0));
         return command;
     }
 
@@ -68,6 +69,24 @@ internal sealed class Check
             ? string.Create(CultureInfo.InvariantCulture, $"{name}: {receipts.Count} receipts and {_compared} amounts match Bytex's files to the cent. The accounts went from {start:N2} to {end:N2} USDT, exactly the sum of all receipts{(_unclaimed == 0m ? string.Empty : $" less {_unclaimed:N2} without a receipt")}.")
             : $"{name}: {_problems.Count} differences.");
         return _problems.Count == 0 ? 0 : 1;
+    }
+
+    private static int Compare(string config, string other)
+    {
+        JsonNode root = JsonNode.Parse(File.ReadAllText(config))!;
+        string own = Path.Combine(root["outputDirectory"]!.GetValue<string>(), root["engine"]!["runId"]!.GetValue<string>(), "result.json");
+        JsonNode[] results = [.. new[] { own, other }.Select(path => JsonNode.Parse(File.ReadAllBytes(path))!)];
+        foreach (JsonNode result in results)
+        {
+            foreach (string clock in (string[])["runStarted", "runFinished", "elapsedSeconds"])
+            {
+                result.AsObject().Remove(clock);
+            }
+        }
+
+        bool same = JsonNode.DeepEquals(results[0], results[1]);
+        Console.WriteLine($"{own} and {other} {(same ? "are the same, except for the time of day at which the runs took place" : "are different")}.");
+        return same ? 0 : 1;
     }
 
     private void Read(string folder, IReadOnlyList<ExitEntry> exits, List<Row> receipts)

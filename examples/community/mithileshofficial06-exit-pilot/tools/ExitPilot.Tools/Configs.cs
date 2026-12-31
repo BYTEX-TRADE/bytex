@@ -31,7 +31,7 @@ internal static class Configs
     private static readonly long From = Seconds("2025-07-24T21:00:00Z");
     private static readonly long To = Seconds("2025-12-20T00:00:00Z");
 
-    /// <summary>The minute of 10 October 2025 with the lowest price.</summary>
+    /// <summary>In the middle of the crash of 10 October 2025, ten minutes before the lowest price.</summary>
     private static readonly long Crash = Seconds("2025-10-10T21:10:00Z");
 
     public static Command Command()

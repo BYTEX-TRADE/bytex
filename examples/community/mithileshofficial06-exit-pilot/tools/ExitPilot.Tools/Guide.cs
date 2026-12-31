@@ -101,7 +101,9 @@ internal sealed class Guide
         return (needs[Math.Min(needs.Count - 1, (int)(Certainty * needs.Count))], needs.Count);
     }
 
-    private decimal PriceBefore(long now) => _spot[(now / Hour) - 1].Close;
+    private decimal PriceBefore(long now) => _spot.TryGetValue((now / Hour) - 1, out Candle candle)
+        ? candle.Close
+        : throw new InvalidOperationException("The downloaded files have no price for that time. Name one with --price.");
 
     /// <summary>The most money that a short of 1 ETH needed during a wait, as a share of the ETH's value at the start.</summary>
     private decimal Need(long start, int length)
