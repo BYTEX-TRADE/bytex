@@ -357,6 +357,24 @@ public sealed partial class BybitDataClientTests
 
     // ----- History -----
 
+    [Theory]
+    [InlineData(BybitProductType.Spot, "BTCUSDT", "spot")]
+    [InlineData(BybitProductType.Linear, "BTCUSDT-26SEP25", "linear")]
+    public async Task Kline_history_requires_a_matching_category_and_contract(BybitProductType type, string symbol, string category)
+    {
+        await using Rig rig = new(barsAtVenue: 2, type: type,
+            instrumentsAtVenue: type == BybitProductType.Spot ? BybitPayloads.SpotInstruments : BybitPayloads.LinearInstrumentsPage2);
+        var series = CandleSeries.Parse($"bx-candle:v2/BYBIT/{symbol}/minute/5/last/provider");
+
+        var response = await rig.RequestAsync(Commands.RequestBars(series, null, UnixNanos.FromMilliseconds(OpenOf(2)), 10));
+
+        var request = Assert.Single(rig.Server.RequestsTo("/v5/market/kline"));
+        Assert.Equal(category, request.Query("category"));
+        Assert.Equal(symbol, request.Query("symbol"));
+        Assert.False(response.IsError);
+        Assert.Empty(response.Data);
+    }
+
     [Fact]
     public async Task A_kline_row_becomes_a_bar_stamped_with_start_plus_interval_and_rows_are_returned_oldest_first()
     {

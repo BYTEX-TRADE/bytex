@@ -94,6 +94,11 @@ public static class BybitHistory
             }
 
             JsonElement result = await http.GetPublicAsync("/v5/market/kline", query, ct).ConfigureAwait(false);
+            if ((result.Has("category") && result.Str("category") != http.Category)
+                || (result.Has("symbol") && result.Str("symbol") != query["symbol"]))
+            {
+                break;
+            }
             List<Bar> page = new();
             long oldest = long.MaxValue;
             int received = 0;
