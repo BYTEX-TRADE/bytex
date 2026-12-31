@@ -86,6 +86,7 @@ public sealed partial class BybitExecutionClientTests
     [InlineData("stop-market-buy-mark", "category=spot;orderType=Market;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
     [InlineData("market-if-touched-sell", "category=spot;orderType=Market;orderFilter=StopOrder;marketUnit=baseCoin", "reduceOnly")]
     [InlineData("limit-gtc", "category=spot;orderType=Limit", "marketUnit")]
+    [InlineData("limit-fok", "category=spot;orderType=Limit;timeInForce=FOK", "marketUnit")]
     public async Task Spot_orders_carry_the_spot_category_and_spot_only_fields(string kind, string expected, string absent)
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);
@@ -136,6 +137,31 @@ public sealed partial class BybitExecutionClientTests
 
         Assert.Equal([typeof(OrderSubmitted), typeof(OrderRejected)], rig.Sink.AllOrderEvents.Select(e => e.GetType()));
         Assert.Equal(message, ((OrderRejected)rig.Sink.AllOrderEvents[1]).Reason);
+    }
+
+    [Theory]
+    [InlineData(BybitProductType.Spot, OrderType.Market)]
+    [InlineData(BybitProductType.Spot, OrderType.StopMarket)]
+    [InlineData(BybitProductType.Spot, OrderType.MarketIfTouched)]
+    [InlineData(BybitProductType.Linear, OrderType.Market)]
+    [InlineData(BybitProductType.Linear, OrderType.StopMarket)]
+    [InlineData(BybitProductType.Linear, OrderType.MarketIfTouched)]
+    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order(BybitProductType product, OrderType type)
+    {
+        await using BybitExecRig rig = new(product);
+        rig.Routes.On("POST", "/v5/order/create", _ok);
+        var id = rig.Instrument.Id;
+        Order order = type switch
+        {
+            OrderType.StopMarket => rig.Orders.StopMarket(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(24_000m), timeInForce: TimeInForce.Fok),
+            OrderType.MarketIfTouched => rig.Orders.MarketIfTouched(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(26_000m), timeInForce: TimeInForce.Fok),
+            _ => rig.Orders.Market(id, OrderSide.Sell, rig.Qty(0.5m), TimeInForce.Fok),
+        };
+
+        await rig.SubmitAsync(order);
+
+        Assert.Empty(rig.Server.RequestsTo("/v5/order/create"));
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
     }
 
     [Fact]

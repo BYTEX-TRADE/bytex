@@ -408,6 +408,14 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.TimeInForce == TimeInForce.Fok
+            && order.Type is (OrderType.Market or OrderType.StopMarket or OrderType.MarketIfTouched))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "Bybit cannot enforce fill-or-kill on a market order.", Clock.Timestamp);
+            return;
+        }
+
         if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "Bybit cannot represent this order lifetime.", Clock.Timestamp);

@@ -349,6 +349,14 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.TimeInForce == TimeInForce.Fok
+            && order.Type is (OrderType.Market or OrderType.StopMarket or OrderType.MarketIfTouched))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                "KuCoin spot cannot enforce fill-or-kill on a market order.", Clock.Timestamp);
+            return;
+        }
+
         if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Gtd or TimeInForce.Ioc or TimeInForce.Fok)
             || (order.TimeInForce == TimeInForce.Gtd && (order.ExpireTime is not { } expiry || expiry <= Clock.Timestamp
                 || order.Type is OrderType.Market or OrderType.MarketIfTouched or OrderType.StopMarket)))

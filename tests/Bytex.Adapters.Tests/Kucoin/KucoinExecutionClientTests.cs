@@ -324,6 +324,29 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders"));
     }
 
+    [Theory]
+    [InlineData(OrderType.Market)]
+    [InlineData(OrderType.StopMarket)]
+    [InlineData(OrderType.MarketIfTouched)]
+    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order(OrderType type)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("POST", "/api/v1/hf/orders", KucoinPayloads.Envelope("""{"orderId":"1","clientOid":"x"}"""));
+        var id = rig.Instrument.Id;
+        Order order = type switch
+        {
+            OrderType.StopMarket => rig.Orders.StopMarket(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(49_000m), timeInForce: TimeInForce.Fok),
+            OrderType.MarketIfTouched => rig.Orders.MarketIfTouched(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(51_000m), timeInForce: TimeInForce.Fok),
+            _ => rig.Orders.Market(id, OrderSide.Sell, rig.Qty(0.5m), TimeInForce.Fok),
+        };
+
+        await rig.SubmitAsync(rig.Track(order));
+
+        Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/hf/orders"));
+        Assert.Empty(rig.Server.RequestsTo("/api/v1/stop-order"));
+    }
+
     /// <summary>And the market order it does fit still carries it, under the field that means quote.</summary>
     [Fact]
     public async Task A_quote_quantity_on_a_market_order_is_still_sent_as_funds()
