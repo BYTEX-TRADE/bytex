@@ -1,10 +1,12 @@
 using System.Reflection;
+using System.Text.Json;
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
 
 namespace Bytex.Backtest.Tests;
 
@@ -111,6 +113,41 @@ public sealed class BatchTwoRecoveryTests
         next.Quote(400, 100m, 100m).At(500, s => s.Submit(s.Orders.Market(next.Id, OrderSide.Sell, next.Qty(2)), longId)).Engine.Run(end: Scripted.Ms(501));
         var survivor = Assert.Single(next.Exchange.GenerateMassStatus().PositionReports);
         Assert.Equal((shortId, -2m), (survivor.VenuePositionId, survivor.SignedQuantity));
+    }
+
+    [Fact]
+    public void Resting_exit_keeps_its_intended_hedge_leg_across_a_checkpoint()
+    {
+        using var first = HedgeVenue();
+        first.Quote(100, 100m, 100m)
+            .At(200, s => s.Submit(s.Orders.Market(first.Id, OrderSide.Buy, first.Qty(1))))
+            .At(300, s => s.Submit(s.Orders.Market(first.Id, OrderSide.Buy, first.Qty(2))))
+            .At(400, s =>
+            {
+                var target = Assert.Single(s.Store.PositionsOpen(), p => p.SignedQuantity == 2m);
+                s.Submit(s.Orders.Limit(first.Id, OrderSide.Sell, first.Qty(2), first.Px(110), reduceOnly: true), target.Id);
+            }).Engine.Run(end: Scripted.Ms(401));
+        var resting = Assert.Single(first.Engine.Cache.OrdersOpen());
+        var intended = Assert.Single(first.Positions, p => p.SignedQuantity == 2m).Id;
+        var untouched = Assert.Single(first.Positions, p => p.SignedQuantity == 1m).Id;
+        Assert.Null(resting.PositionId);
+        Assert.Equal(intended, first.Engine.Cache.PositionIdFor(resting.ClientOrderId));
+
+        using var next = HedgeVenue();
+        foreach (var position in first.Positions)
+        {
+            next.Engine.Cache.AddPosition(new(next.Instrument, position.LastEvent));
+        }
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(first.Exchange.CaptureDurableState(), BytexJson.Options);
+        var snapshot = JsonSerializer.Deserialize<SimulatedVenueSnapshot>(bytes, BytexJson.Strict);
+        var restored = Assert.Single(Recover(next, snapshot!));
+        next.Quote(500, 110m, 111m).Run();
+
+        Assert.Equal(OrderStatus.Filled, restored.Status);
+        var survivor = Assert.Single(next.Exchange.GenerateMassStatus().PositionReports);
+        Assert.Equal((untouched, 1m), (survivor.VenuePositionId, survivor.SignedQuantity));
+        Assert.Equal(intended, restored.PositionId);
+        Assert.True(next.Engine.Cache.IsPositionClosed(intended));
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
@@ -10,7 +12,8 @@ namespace Bytex.Backtest;
 
 internal sealed record SimulatedEventSnapshot(string Kind, JsonElement Data);
 internal sealed record SimulatedOrderSnapshot(VenueOrderId NativeId, IReadOnlyList<SimulatedEventSnapshot> Events,
-    IReadOnlyList<ClientOrderId> Linked, SimulatedMatchingSnapshot? Matching = null);
+    IReadOnlyList<ClientOrderId> Linked, SimulatedMatchingSnapshot? Matching = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PositionId? IntendedPosition = null);
 internal sealed record SimulatedMatchingSnapshot(decimal? DisplayLeft, bool Taking, bool Participating, decimal? QuoteBudget);
 internal sealed record SimulatedHedgeSnapshot(MarketKey Instrument, PositionId? Id, decimal SignedQuantity, decimal AveragePrice);
 internal sealed record SimulatedBalanceSnapshot(Currency Currency, decimal Amount);
@@ -28,18 +31,20 @@ public sealed partial class SimulatedExchange
     {
         if (_inflight.Count != 0 || _config.Modules.Count != 0)
         { throw new NotSupportedException("Durable sandbox recovery cannot discard pending latency or module state."); }
+        // Until the first execution, the target leg is a cache binding and has no fill event to replay.
+        PositionId? Intent(Order order) => order.PositionId is null ? _services.Cache.PositionIdFor(order.ClientOrderId) : null;
         var orders = _engines.Values.SelectMany(engine => engine.OpenOrders.Select(order =>
             new SimulatedOrderSnapshot(engine.VenueOrderIdFor(order.ClientOrderId)
                 ?? throw new InvalidDataException("Open sandbox order has no native identity."),
                 order.Events.Select(e => new SimulatedEventSnapshot(e.GetType().Name,
                     JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray(),
-                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray(), engine.CaptureMatching(order))))
+                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray(), engine.CaptureMatching(order), Intent(order))))
             .Concat(_pendingChildren.Select(order => new SimulatedOrderSnapshot(
                 _announcedChildren.TryGetValue(order.ClientOrderId, out var announced) ? announced
                     : throw new InvalidDataException("Pending sandbox child has no announced native identity."),
                 order.Events.Select(e => new SimulatedEventSnapshot(e.GetType().Name,
                     JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray(),
-                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray()))).ToArray();
+                order.LinkedOrderIds.Union(_restoredLinks.GetValueOrDefault(order.ClientOrderId) ?? []).ToArray(), IntendedPosition: Intent(order)))).ToArray();
         return new(Venue, _config.AccountType, _config.OmsType,
             _balances.Select(row => new SimulatedBalanceSnapshot(row.Key, row.Value)).ToArray(),
             _positions.Where(row => row.Value.SignedQuantity != 0).Select(row =>
@@ -128,6 +133,10 @@ public sealed partial class SimulatedExchange
         for (int index = 0; index < orders.Length; index++)
         {
             Order order = orders[index]; var evidence = snapshot.Orders[index];
+            if (evidence.IntendedPosition is { } target && _services.Cache is Cache cache)
+            {
+                cache.BindPosition(order, target);
+            }
             if (!pending.Contains(order.ClientOrderId)) { RestoreOrder(order, evidence.NativeId, evidence.Linked, evidence.Matching); continue; }
             _orders.Add(order.ClientOrderId, order); _pendingChildren.Add(order);
             _announcedChildren.Add(order.ClientOrderId, evidence.NativeId);
