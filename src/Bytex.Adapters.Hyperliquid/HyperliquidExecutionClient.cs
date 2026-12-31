@@ -52,6 +52,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     private readonly HyperliquidCredentials _credentials;
     private readonly Dictionary<string, ClientOrderId> _byCloid = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ClientOrderId, VenueOrderId> _venueIds = new();
+    private readonly Dictionary<(MarketKey, VenueOrderId), decimal> _cappedReductions = new();
     private readonly HashSet<(ClientOrderId Order, string Trade)> _seenTrades = new();
     private readonly object _gate = new();
     private WebSocketClient? _ws;
@@ -623,10 +624,18 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         try
         {
             var response = await _http.ExchangeAsync(HyperliquidActions.Order([wire]), _http.NextNonce(), ct).ConfigureAwait(false);
-            if (CheckStatus(response) is { } venueId)
+            var (acknowledged, executed) = CheckStatus(response);
+            if (acknowledged is { } venueId)
             {
                 // A stream update racing the HTTP reply may already have advanced the mapping.
-                lock (_gate) { _venueIds.TryAdd(order.ClientOrderId, venueId); }
+                lock (_gate)
+                {
+                    _venueIds.TryAdd(order.ClientOrderId, venueId);
+                    if (order.IsReduceOnly && executed > 0m && executed < order.Quantity.Value)
+                    {
+                        _cappedReductions[(order.MarketKey, venueId)] = executed;
+                    }
+                }
             }
         }
         catch (HyperliquidApiException e)
@@ -861,12 +870,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>The exchange can acknowledge transport while refusing one or more actions.</summary>
-    private static VenueOrderId? CheckStatus(JsonElement response, bool requireAcknowledgement = false)
+    private static (VenueOrderId? Id, decimal Executed) CheckStatus(JsonElement response, bool requireAcknowledgement = false)
     {
         if (response.ValueKind != JsonValueKind.Object)
         {
             if (requireAcknowledgement) { throw new HyperliquidApiException("Missing amendment response.", 200); }
-            return null;
+            return default;
         }
 
         if (response.Str("error") is { Length: > 0 } refusal)
@@ -876,6 +885,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
 
         bool acknowledged = false;
         VenueOrderId? venueId = null;
+        decimal executed = 0m;
         if (response.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
             && data.TryGetProperty("statuses", out var statuses) && statuses.ValueKind == JsonValueKind.Array)
         {
@@ -896,6 +906,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
                     && ulong.TryParse(accepted.Str(Oid), NumberStyles.None, CultureInfo.InvariantCulture, out var oid) && oid > 0)
                 {
                     venueId = new VenueOrderId(accepted.Str(Oid));
+                    executed = status.Has("filled") ? accepted.Dec("totalSz") : 0m;
                     acknowledged = true;
                 }
             }
@@ -906,7 +917,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             throw new HyperliquidApiException("No acknowledgement for the amendment.", 200);
         }
 
-        return venueId;
+        return (venueId, executed);
     }
 
     private VenueOrderId? VenueId(ClientOrderId id)
@@ -1208,6 +1219,15 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         bool isMarket = o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
+        VenueOrderId venueId = new(o.Str(HyperliquidChannels.Oid));
+        if (status == HyperliquidChannels.StatusFilled && o.Bool(ReduceOnly) && size == 0m)
+        {
+            // A capped reduction can retain the requested origSz after the smaller position is fully closed.
+            lock (_gate)
+            {
+                if (_cappedReductions.TryGetValue((instrument.Id, venueId), out var executed)) { original = executed; }
+            }
+        }
 
         bool takeProfit = o.Str(OrderTypeField).Contains("Take Profit", StringComparison.OrdinalIgnoreCase);
         OrderType type = (isTrigger || takeProfit, isMarket) switch
@@ -1225,7 +1245,7 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             AccountId,
             instrument.Id,
             Resolve(o.Str(HyperliquidChannels.Cloid)),
-            new VenueOrderId(o.Str(HyperliquidChannels.Oid)),
+            venueId,
             o.Str(HyperliquidChannels.Side) == HyperliquidChannels.BuyAggressor ? OrderSide.Buy : OrderSide.Sell,
             type,
 

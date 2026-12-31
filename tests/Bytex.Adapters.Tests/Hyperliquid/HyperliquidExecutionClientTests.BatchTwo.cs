@@ -92,6 +92,32 @@ public sealed partial class HyperliquidExecutionClientTests
         }));
 
     [Fact]
+    public async Task Filled_reduction_uses_the_acknowledged_size_when_the_position_was_smaller()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Track(rig.Orders.Limit(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(1m),
+            rig.Btc.MakePrice(80000m), TimeInForce.Ioc, reduceOnly: true));
+        rig.Server.Handler = request => StubResponse.Json(request.Path == HyperliquidVenue.ExchangePath
+            ? """
+                {"status":"ok","response":{"type":"order","data":{"statuses":[
+                  {"filled":{"oid":42,"totalSz":"0.3","avgPx":"80100"}}]}}}
+                """
+            : """
+                {"status":"order","order":{"order":{"coin":"BTC","oid":42,"side":"A","orderType":"Limit",
+                  "limitPx":"80000","origSz":"1","sz":"0","tif":"Ioc","reduceOnly":true,"timestamp":1780000000000},
+                  "status":"filled","statusTimestamp":1780000000100}}
+                """);
+
+        await rig.SubmitAsync(order);
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, order.ClientOrderId, null, default);
+
+        Assert.NotNull(report);
+        Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+        Assert.Equal(0.3m, report.FilledQuantity.Value);
+        Assert.Equal(0m, report.LeavesQuantity.Value);
+    }
+
+    [Fact]
     public async Task Issue3476_BatchTwo_RecoveryRecognizesFrontendMarket()
     {
         await using var rig = await new Rig().ConnectAsync();
