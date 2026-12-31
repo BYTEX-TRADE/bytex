@@ -234,6 +234,49 @@ public sealed class ShippedExampleTests
             "accountId", "timestamp", "currency", "total", "locked", "free");
     }
 
+    public static TheoryData<string> SandboxConfigFiles()
+    {
+        TheoryData<string> data = new();
+        foreach (string relative in ShippedJson().Where(f => Path.GetFileName(f).StartsWith("sandbox-", StringComparison.Ordinal)))
+        {
+            data.Add(relative);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(SandboxConfigFiles))]
+    public void A_sandbox_example_trades_the_market_it_loads_with_simulated_execution_and_no_keys(string relative)
+    {
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Examples().FullName, relative)));
+        JsonElement root = doc.RootElement;
+        JsonElement data = Assert.Single(root.GetProperty("dataClients").EnumerateArray());
+        JsonElement execution = Assert.Single(root.GetProperty("executionClients").EnumerateArray());
+        JsonElement payload = Assert.Single(root.GetProperty("strategies").EnumerateArray()).GetProperty("payload");
+        string venue = data.GetProperty("factory").GetString()!;
+        string market = payload.GetProperty("marketKey").GetString()!;
+
+        Assert.Equal("sandbox", root.GetProperty("tradingRuntime").GetProperty("environment").GetString());
+        Assert.Equal("SANDBOX", execution.GetProperty("factory").GetString());
+
+        // A venue or market that does not line up still loads: the node connects and then never trades.
+        Assert.Equal(venue, execution.GetProperty("config").GetProperty("venue").GetString());
+        Assert.StartsWith($"bx-market:v2/{venue}/", market, StringComparison.Ordinal);
+        Assert.Contains(
+            market,
+            data.GetProperty("config").GetProperty("instrumentProvider").GetProperty("loadIds").EnumerateArray().Select(id => id.GetString()));
+        Assert.StartsWith(
+            market.Replace("bx-market:", "bx-candle:", StringComparison.Ordinal) + "/",
+            payload.GetProperty("candleSeries").GetString(),
+            StringComparison.Ordinal);
+
+        string[] credentials = ["key", "secret", "passphrase"];
+        Assert.DoesNotContain(
+            data.GetProperty("config").EnumerateObject().Concat(execution.GetProperty("config").EnumerateObject()),
+            p => credentials.Any(c => p.Name.EndsWith(c, StringComparison.OrdinalIgnoreCase)));
+    }
+
     [Fact]
     public void Every_shipped_node_example_survives_a_round_trip()
     {
