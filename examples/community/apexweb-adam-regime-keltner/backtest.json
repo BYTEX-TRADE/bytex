@@ -1,0 +1,22 @@
+{
+  "engine": { "runId": "apexweb-adam-regime-keltner", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    {
+      "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USDT"],
+      "probFillOnLimit": 1, "probSlippage": 0, "fillModelSeed": 42, "latency": "00:00:00", "barVolumeShare": 0.10
+    }
+  ],
+  "data": [
+    { "catalogPath": "./data/apexweb-adam-regime-keltner/catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Two-regime Keltner",
+      "payload": { "documentPath": "./examples/community/apexweb-adam-regime-keltner/strategy.json", "strategyId": "RegimeKeltner-001" }
+    }
+  ],
+  "start": "2020-01-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "outputDirectory": "./reports"
+}
