@@ -248,6 +248,12 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
                 return new(time, Kind.Tick, market, rank, Portion: Part.Trade);
             case OrderBookDepth depth when depth.Bids.All(level => level.Price.Value > 0m) &&
                                           depth.Asks.All(level => level.Price.Value > 0m):
+                // Depth can arrive in either order. Empty levels do not contribute to the touch.
+                decimal bestBid = depth.Bids.Max(level => level.Size.IsPositive ? level.Price.Value : (decimal?)null) ?? 0m;
+                if (depth.Asks.Any(level => level.Size.IsPositive && level.Price.Value < bestBid))
+                {
+                    throw new InvalidDataException("Historical depth cannot have an executable bid above its ask.");
+                }
                 return new(time, Kind.Book, market, rank, depth.Sequence, Part.Depth);
             case OrderBookDelta delta when delta.Action == BookAction.Clear:
                 return new(time, Kind.Book, market, rank, delta.Sequence, Part.Clear);

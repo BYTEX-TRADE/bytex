@@ -72,6 +72,26 @@ public sealed class HistoricalInputsTests
     }
 
     [Fact]
+    public void HistoricalReplayRejectsCrossedExecutableDepthInUnsortedLadders()
+    {
+        using var inputs = Inputs();
+        var crossed = Depth with
+        {
+            Bids = [new(P(98), Q(1)), new(P(102), Q(2))],
+            Asks = [new(P(104), Q(1)), new(P(101), Q(2))],
+        };
+        var book = new OrderBook(Key, BookType.L2);
+        book.Apply(crossed);
+        Assert.Equal(P(101), book.SimulateAveragePrice(OrderSide.Buy, Q(1)));
+        Assert.Equal(P(102), book.SimulateAveragePrice(OrderSide.Sell, Q(1)));
+
+        Assert.Throws<InvalidDataException>(() => inputs.Order([inputs.Normalize(crossed)]));
+        var locked = crossed with { Bids = [new(P(101), Q(1)), new(P(102), Q(0))] };
+        Assert.Single(inputs.Order([inputs.Normalize(locked)]));
+        Assert.Single(inputs.Order([inputs.Normalize(crossed with { Asks = [] })]));
+    }
+
+    [Fact]
     public void Tied_candles_use_the_ordinal_native_series_even_if_internal_keys_sort_differently()
     {
         var eth = MarketKey.Parse("bx-market:v2/OKX/AAA");
