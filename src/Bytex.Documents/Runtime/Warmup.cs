@@ -110,13 +110,16 @@ internal static class WarmupPlan
             int lookback = Lookback(node.Descriptor, p);
             needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), lookback);
 
-            // A sampled node consumes a source close only at the next primary evaluation.
+            // A sampled node needs both a new source close and a primary evaluation.
+            // Retain the same lookback span on both streams, whichever one is faster.
             CandleSeries primary = plan.PrimaryCandleSeries;
             if (node.SamplesBars && lookback > 0 && primary.Spec.IsTimeAggregated && candleSeries.Spec.IsTimeAggregated
-                && primary.Spec.IntervalNanos > 0 && candleSeries.Spec.IntervalNanos > primary.Spec.IntervalNanos)
+                && primary.Spec.IntervalNanos > 0 && candleSeries.Spec.IntervalNanos > 0)
             {
-                decimal span = (decimal)lookback * candleSeries.Spec.IntervalNanos / primary.Spec.IntervalNanos;
-                needed[primary] = Math.Max(needed[primary], (int)Math.Min(int.MaxValue - 1m, decimal.Ceiling(span)));
+                decimal span = (decimal)lookback * Math.Max(primary.Spec.IntervalNanos, candleSeries.Spec.IntervalNanos);
+                int Bars(CandleSeries series) => (int)Math.Min(int.MaxValue - 1m, decimal.Ceiling(span / series.Spec.IntervalNanos));
+                needed[primary] = Math.Max(needed[primary], Bars(primary));
+                needed[candleSeries] = Math.Max(needed[candleSeries], Bars(candleSeries));
             }
         }
 

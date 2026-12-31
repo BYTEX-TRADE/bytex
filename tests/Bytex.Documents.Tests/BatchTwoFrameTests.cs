@@ -262,6 +262,36 @@ public partial class DocumentFrameTests
         }
 
         [Fact]
+        public void Faster_input_history_covers_the_primary_samples_needed_for_the_first_signal()
+        {
+            using NodeHarness h = new();
+            var d = Document(
+                [Node("slope", "ind.slope", new { lookback = 4 }), Node("up", "cond.compare", new { op = "gt", value = 0 })],
+                [Wire("bars:close", "slope:value"), Wire("slope:value", "up:a"), Wire("up:out", "buy:trigger")]);
+            var minute = Sample.CandleSeriesDefinitions[0];
+            d = d with
+            {
+                CandleSeriesDefinitions = [minute with { Step = 5 }, minute with { Ref = "fast" }],
+                Nodes = d.Nodes.Select(n => n.Id == "bars" ? Node("bars", "data.bars", new { candleSeries = "fast" }) : n).ToList(),
+            };
+            var primary = DocumentValidator.ToCandleSeries(d.CandleSeriesDefinitions[0], h.Market.Id);
+            List<Bar> bars = [];
+            for (int i = 1; i <= 35; i++)
+            {
+                bars.Add(h.Candle(i, i == 35 ? 120m : 100m - i));
+                if (i % 5 == 0) { bars.Add(h.Candle(i, 100m) with { CandleSeries = primary }); }
+            }
+
+            var continuous = Run(d, bars.Cast<IData>());
+            var warmed = Run(d, bars.TakeLast(6).Cast<IData>(), bars.SkipLast(6).ToArray());
+
+            Assert.Single(continuous.Result.Fills);
+            Assert.Equal(true, warmed.Strategy.LastValues["slope:ready"]);
+            Assert.Equal(continuous.Strategy.LastValues["slope:value"], warmed.Strategy.LastValues["slope:value"]);
+            Assert.Equal(continuous.Result.Fills[0].EventTime, Assert.Single(warmed.Result.Fills).EventTime);
+        }
+
+        [Fact]
         public void Issue5904_WarmedSlowerSeriesMatchesContinuousFrameSampling()
         {
             using NodeHarness h = new();
