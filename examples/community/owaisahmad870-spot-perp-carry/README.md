@@ -4,7 +4,7 @@ Buys a coin and shorts the same number of coins of its perpetual. Price moves ca
 
 **The idea.** When many traders want leveraged longs, the perpetual's funding rate goes up and shorts are paid for taking the other side. Holding the coin itself against that short removes the bet on price.
 
-**What to expect.** It pays when the market is crowded with longs and almost nothing when it is not: +73.9% in 2021, +23.3% in 2024, but +1.4% in 2022 and about +0.4% a year in 2025 and 2026. That last figure is less than a savings account. The risk it keeps is a contract being delisted while the pair is open, which caused its worst day, -2.6%.
+**What to expect.** It pays when the market is crowded with longs and almost nothing when it is not: +73.9% in 2021, +23.3% in 2024, but +1.4% in 2022 and about +0.4% a year in 2025 and 2026. That last figure is less than a savings account. The risk it keeps is a contract being delisted while the pair is open, which caused its worst day, -2.6%. Engine 1.0.1 and later assume much costlier fills, and there it loses in both periods (see below).
 
 | | |
 |---|---|
@@ -43,7 +43,23 @@ By year: 2021 +73.9%, 2022 +1.4%, 2023 +11.0%, 2024 +23.3%, 2025 +0.4%, 2026 +0.
 
 **The worst week.** FTM's perpetual stopped trading on 2025-01-07. The strategy saw the missing candle a day later and sold the coin 12% lower, with nothing left to offset it. Venues announce delistings in advance; the strategy does not read announcements.
 
-> The summary in `result.json` shows a loss of 6,498 USDT and a 6.4% drawdown because the engine's P&L leaves funding out (issue #64). `endingBalance` includes it. `verify.py` adds funding back and prints the strategy's figures above.
+> The summary in `result.json` shows a loss of 6,498 USDT and a 6.4% drawdown because the P&L of engines before 1.0.1 leaves funding out (issue #64). `endingBalance` includes it. `verify.py` adds funding back where it is missing and prints the strategy's figures above.
+
+### On engine 1.0.1 and later
+
+The figures above come from engine commit `a0e400c`, which fills at the last close. Since 1.0.1 the engine fills a market order sent on a candle close halfway from that close to the candle's high (buy) or low (sell). On daily candles that is a large cost on every trade. Same code, data and settings on 1.0.3:
+
+| | 2021-2022 | 2023-2026 |
+|---|---|---|
+| **Strategy** | **-13.0%** (86,984.58 USDT) | **-24.4%** (75,604.31 USDT) |
+| From price / funding / fees, USDT | -83,608 / +72,991 / -2,398 | -63,001 / +41,159 / -2,554 |
+| Worst week | -17.6% | -3.6% |
+| Largest weekly drawdown | 41.5% | 37.3% |
+| Pairs opened | 97 | 109 |
+
+Both legs pay that cost, when a pair opens and again when it closes, and it is more than the funding collected.
+
+The truth depends on how close to the daily close the orders can really be filled, which daily candles cannot show.
 
 ## Limits
 
@@ -55,7 +71,7 @@ By year: 2021 +73.9%, 2022 +1.4%, 2023 +11.0%, 2024 +23.3%, 2025 +0.4%, 2026 +0.
 
 ## Run it
 
-Engine commit `a0e400c` (0.11.0), .NET SDK 10.0.405. Run from the repository root. The data comes from Binance's public endpoints and needs no key; each fetch takes about three minutes. If one is cut off, run it again. Keep it outside `examples/`, where the test suite would read it.
+Engine commit `a0e400c` (0.11.0) for the main figures, 1.0.3 for the second table; .NET SDK 10.0.405. Run from the repository root. The data comes from Binance's public endpoints and needs no key; each fetch takes about three minutes. If one is cut off, run it again. Keep it outside `examples/`, where the test suite would read it.
 
 ```sh
 DIR=examples/community/owaisahmad870-spot-perp-carry
@@ -70,9 +86,9 @@ python $DIR/verify.py reports/spot-perp-carry-2021/result.json
 
 The last line of each check is a checksum of the result without its three wall-clock fields:
 
-| Period | Data fetched | Checksum |
-|---|---|---|
-| 2023-2026 | 79549 bars, 132158 funding rates | `09045e133d097a21a105aea6ccbac7f833b0fd9653e8cd52bc6254c207dd6795` |
-| 2021-2022 | 43980 bars, 65790 funding rates | `c939bda6a3ac02596d3c4ea77007326872492380d8405fb299757807c683bf79` |
+| Period | Data fetched | Checksum on `a0e400c` | Checksum on 1.0.3 |
+|---|---|---|---|
+| 2023-2026 | 79549 bars, 132158 funding rates | `09045e133d097a21a105aea6ccbac7f833b0fd9653e8cd52bc6254c207dd6795` | `c39677998918c15223a1fabe46622ae626f61f75761d2df805a049d8fce88f19` |
+| 2021-2022 | 43980 bars, 65790 funding rates | `c939bda6a3ac02596d3c4ea77007326872492380d8405fb299757807c683bf79` | `7ccab5f178b029c8fe85c6450c51c8e93807e749bc5192ca7257d1fec33224f7` |
 
-The committed `result.json`, for 2023-2026, drops the long lists (`equityCurves`, `orders`, `fills`, `positions`, `accounts`, `funding`) and leaves everything else as the engine wrote it. The 2021-2022 run is covered by its checksum. The settings are in the configuration: `maxPairs`, `legShare`, `roundTripCost` and `paybackWeeks`.
+The committed `result.json`, for 2023-2026 on `a0e400c`, leaves the long lists empty (`equityCurves`, `orders`, `fills`, `positions`, `accounts`, `funding`) and keeps everything else as the engine wrote it. The 2021-2022 run is covered by its checksum. The settings are in the configuration: `maxPairs`, `legShare`, `roundTripCost` and `paybackWeeks`.

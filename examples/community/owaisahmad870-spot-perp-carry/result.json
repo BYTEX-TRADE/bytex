@@ -589,5 +589,11 @@
     "barVolumeShare": 0.1,
     "boundedFills": 0,
     "boundedQuantity": 0
-  }
+  },
+  "equityCurves": {},
+  "orders": [],
+  "fills": [],
+  "positions": [],
+  "accounts": [],
+  "funding": []
 }

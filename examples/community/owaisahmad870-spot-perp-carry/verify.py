@@ -14,9 +14,12 @@ funding = sum(f["amount"] for f in result["funding"])
 end = result["currencies"][0]["endingBalance"]
 print(f"end {end:,.2f} = 100,000.00 + price {end - 100_000 - funding + fees:,.2f} + funding {funding:,.2f} - fees {fees:,.2f}")
 
-# The engine's equity curve leaves funding out, so it is added back before anything is measured.
+# Before engine 1.0.1 the equity curve left funding out (issue #64). It is added back only where it is missing.
 paid_at = [f["timestamp"] for f in result["funding"]]
 paid = [0.0, *itertools.accumulate(f["amount"] for f in result["funding"])]
+last = result["equityCurves"]["USDT"][-1]["equity"]
+if abs(last - end) < abs(last + paid[-1] - end):
+    paid = [0.0] * len(paid)
 curve = [(p["timestamp"], p["equity"] + paid[bisect.bisect_right(paid_at, p["timestamp"])]) for p in result["equityCurves"]["USDT"]]
 times = [t for t, _ in curve]
 
