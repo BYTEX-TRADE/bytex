@@ -1,0 +1,92 @@
+[
+  {
+    "engine": {
+      "runId": "weekend-box-tuning",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./weekend-box-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./weekend-box-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Weekend box",
+        "payload": {
+          "documentPath": "examples/community/yipchiuwong-weekend-box/strategy.json",
+          "strategyId": "WeekendBox-001"
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "end": "2025-01-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "weekend-box-holdout",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./weekend-box-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./weekend-box-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Weekend box",
+        "payload": {
+          "documentPath": "examples/community/yipchiuwong-weekend-box/strategy.json",
+          "strategyId": "WeekendBox-001"
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "start": "2025-01-01T00:00:00Z",
+    "outputDirectory": "./reports"
+  }
+]
