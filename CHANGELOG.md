@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Execution and safeguards
+
+- Cancel `act.grid` orders that are sent but not yet reported by the venue when the grid is switched off, its phase ends or the strategy stops. See [#6184](https://github.com/BYTEX-TRADE/bytex/issues/6184).
+
 ## [1.0.3]
 
 ### Node control on macOS

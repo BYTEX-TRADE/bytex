@@ -1278,7 +1278,8 @@ internal static class ActionNodes
             {
                 foreach (TrackedOrder tracked in new[] { level.Entry, level.Exit })
                 {
-                    if (tracked.Id is { } id && Services.Cache.Order(id) is { } order && CanCancel(order))
+                    // An order sent but not yet reported by the venue client still reads Initialized, and it must not stay behind.
+                    if (tracked.Id is { } id && Services.Cache.Order(id) is { IsClosed: false } order && order.Status != OrderStatus.PendingCancel)
                     {
                         Services.CancelOrder(order);
                         cancelled++;
