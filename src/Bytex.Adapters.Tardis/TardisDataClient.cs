@@ -549,7 +549,9 @@ public sealed class TardisDataClient : DataClientBase
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
         var through = end ?? Clock.Timestamp;
         if (start > through) { yield break; }
-        if (normalized is "SPOT" or "FUTURES" or "OPTIONS" or "PERPETUALS" or "COMBOS")
+        const string optionGroup = "OPTIONS_";
+        if (normalized is "SPOT" or "FUTURES" or "OPTIONS" or "PERPETUALS" or "COMBOS" or "PREDICTIONS"
+            || (normalized.Length > optionGroup.Length && normalized.StartsWith(optionGroup, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException(
                 $"Tardis {normalized} combines multiple instruments. Request a single symbol for {instrument.Id}.");
