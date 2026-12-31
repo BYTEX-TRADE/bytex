@@ -1857,7 +1857,10 @@ public sealed class OrderPolicy : Component
             return null;
         }
 
-        decimal booked = targetQuantity ?? Math.Abs(BookedPosition(order.MarketKey, AccountFor(order.MarketKey.Venue, clientId)));
+        // Only a book this order closes bounds it. A spot sale of held coins books a short, which counts what was already
+        // sold and says nothing about what is left to sell.
+        decimal book = BookedPosition(order.MarketKey, AccountFor(order.MarketKey.Venue, clientId));
+        decimal booked = targetQuantity ?? (Opposes(order, book) ? Math.Abs(book) : 0m);
         if (booked <= 0m)
         {
             booked = Math.Abs(Holding(instrument, clientId));
