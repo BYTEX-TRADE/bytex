@@ -1,0 +1,330 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 60
+    }
+  ],
+  "description": "Long only mean reversion for ranging markets. Waits for price to close back above the lower Bollinger band after stretching below it, requires the stochastic %K to cross above %D while still oversold (< 20) and ADX below 25 so it does not fade a strong downtrend. Targets the Bollinger middle band, stops 1.5 ATR below entry, time-stops after 48 bars.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "stoch:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "bb:lower",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "stoch:k",
+      "to": "stochTurn:value"
+    },
+    {
+      "from": "stoch:d",
+      "to": "stochTurn:reference"
+    },
+    {
+      "from": "stoch:k",
+      "to": "oversold:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "notTrending:a"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "stochTurn:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "oversold:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "notTrending:out",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "bb:middle",
+      "to": "protect:targetLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "bollinger-stoch-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "bollinger",
+      "stochastic",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Bollinger lower-band reclaim with stochastic turn",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "bb",
+      "params": {
+        "k": {
+          "$param": "bbK"
+        },
+        "period": {
+          "$param": "bbPeriod"
+        }
+      },
+      "type": "ind.bbands"
+    },
+    {
+      "id": "stoch",
+      "params": {
+        "d": 3,
+        "k": 14
+      },
+      "type": "ind.stoch"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "stochTurn",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "oversold",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "stochCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "notTrending",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "adxMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "level",
+          "value": "0"
+        },
+        "timeStopBars": 48,
+        "trail": {
+          "afterR": "1",
+          "enabled": false,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Bollinger period (bars)",
+      "max": "100",
+      "min": "5",
+      "name": "bbPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "20"
+    },
+    {
+      "label": "Bollinger width (sigma)",
+      "max": "4",
+      "min": "0.5",
+      "name": "bbK",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Stochastic oversold cap",
+      "max": "50",
+      "min": "10",
+      "name": "stochCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "Maximum ADX for entry",
+      "max": "50",
+      "min": "10",
+      "name": "adxMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "25"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "stopAtr",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "1.5"
+    },
+    {
+      "label": "Position size (% of balance)",
+      "max": "100",
+      "min": "1",
+      "name": "sizePct",
+      "step": "1",
+      "type": "decimal",
+      "value": "25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "stochTurn",
+        "oversold",
+        "notTrending",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
