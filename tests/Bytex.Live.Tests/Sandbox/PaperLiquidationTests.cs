@@ -22,14 +22,43 @@ public sealed partial class SandboxExecutionClientTests
         MarginInit = .05m, MarginMaint = .025m, MakerFee = 0m, TakerFee = 0m,
     });
 
-    [Theory]
-    [InlineData(OmsType.Netting)]
-    [InlineData(OmsType.Hedging)]
-    public async Task A_paper_liquidation_closes_the_position_the_engine_holds(OmsType oms)
+    [Fact]
+    public async Task A_paper_liquidation_closes_each_strategys_position()
     {
         using Harness h = new(new SandboxExecutionClientConfig
         {
-            Venue = "BINANCE", OmsType = oms, AccountType = AccountType.Margin, StartingBalances = ["2600 USDT"], Leverage = 20m,
+            Venue = "BINANCE", AccountType = AccountType.Margin, StartingBalances = ["2600 USDT"], Leverage = 20m,
+        });
+        CryptoPerpetual perpetual = Perpetual();
+        h.TradingRuntime.Cache.AddInstrument(perpetual);
+        ProbeStrategy second = new("Probe-002");
+        h.TradingRuntime.ModuleHost.AddStrategy(second);
+        second.Start();
+        await h.ConnectAsync();
+        void Quote(decimal price, int seconds)
+        {
+            UnixNanos ts = _t0.Add(TimeSpan.FromSeconds(seconds));
+            h.Clock.SetTime(ts);
+            h.TradingRuntime.MarketDataService.OnData(TestInstruments.Quote(perpetual, price, price, ts));
+        }
+
+        Quote(50_000m, 1);
+        h.Strategy.Submit(h.Strategy.Orders.Market(perpetual.Id, OrderSide.Buy, perpetual.MakeQuantity(.5m)));
+        second.Submit(second.Orders.Market(perpetual.Id, OrderSide.Buy, perpetual.MakeQuantity(.5m)));
+        Assert.Equal(2, h.TradingRuntime.Cache.PositionsOpen(marketKey: perpetual.Id).Count);
+
+        Quote(47_300m, 2);
+
+        Assert.Equal(0m, h.Client.Exchange.NetPosition(perpetual.Id));
+        Assert.Empty(h.TradingRuntime.Cache.PositionsOpen(marketKey: perpetual.Id));
+    }
+
+    [Fact]
+    public async Task A_paper_liquidation_in_hedging_mode_closes_the_position_instead_of_opening_another()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", OmsType = OmsType.Hedging, AccountType = AccountType.Margin, StartingBalances = ["2600 USDT"], Leverage = 20m,
         });
         CryptoPerpetual perpetual = Perpetual();
         h.TradingRuntime.Cache.AddInstrument(perpetual);
