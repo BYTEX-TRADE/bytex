@@ -36,20 +36,35 @@ public static class KucoinHistory
             ? DateTimeOffset.FromUnixTimeSeconds(openSeconds).AddMonths(spec.Step).ToUnixTimeSeconds()
             : openSeconds + spec.IntervalNanos / UnixNanos.NanosPerSecond;
 
+    internal static bool ValidSpotCandle(JsonElement row)
+    {
+        if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() < 6) { return false; }
+        decimal open = row[1].DecValue();
+        decimal close = row[2].DecValue();
+        decimal low = row[4].DecValue();
+        return low > 0m && low <= Math.Min(open, close) && row[3].DecValue() >= Math.Max(open, close)
+            && row[5].DecValue() >= 0m;
+    }
+
     internal static async Task<JsonElement?> SpotSeedAsync(KucoinHttp http, CandleSeries series, UnixNanos now, CancellationToken ct)
     {
         long through = now.Value / UnixNanos.NanosPerSecond;
         long from = Math.Max(0, through - (Page - 1) * (series.Spec.IntervalNanos / UnixNanos.NanosPerSecond));
         JsonElement rows = await CandlesAsync(http, series, from, through, ct).ConfigureAwait(false);
+        long forming = OpenSeconds(series.Spec, now);
+        bool currentReported = false;
         JsonElement? latest = null;
         long newest = -1;
         foreach (JsonElement row in rows.EnumerateArray())
         {
+            if (row.ValueKind != JsonValueKind.Array || row.GetArrayLength() == 0) { continue; }
             long open = row[0].LongValue();
-            if (open <= through && open > newest) { newest = open; latest = row; }
+            if (open == forming) { currentReported = true; }
+            if (open <= forming && open > newest && ValidSpotCandle(row)) { newest = open; latest = row; }
         }
 
-        return latest;
+        // Carry the previous close only across an absent interval. A damaged candle may contain trades.
+        return currentReported && newest != forming ? null : latest;
     }
 
 
