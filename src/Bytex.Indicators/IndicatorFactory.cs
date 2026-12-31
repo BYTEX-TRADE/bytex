@@ -48,7 +48,20 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
             throw new ArgumentException($"Unknown indicator '{name}'.", nameof(name));
         }
 
-        return builder(parameters ?? new Dictionary<string, string>());
+        // Parameter names match case-insensitively, like the indicator name itself: a caller
+        // writing "Period" means the period, and silently building at the default instead would
+        // trade on a number nobody asked for. Keys an indicator does not know stay ignored, so
+        // one dictionary can serve every indicator.
+        Dictionary<string, string> normalized = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, string value) in parameters ?? new Dictionary<string, string>())
+        {
+            if (!normalized.TryAdd(key, value))
+            {
+                throw new ArgumentException($"Duplicate parameter '{key}' for indicator '{name}'.", key);
+            }
+        }
+
+        return builder(normalized);
     }
 
     private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback) =>

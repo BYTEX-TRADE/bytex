@@ -154,6 +154,14 @@ public class BuiltinIndicatorFactoryTests
     }
 
     [Fact]
+    public void Parameter_names_are_matched_case_insensitively_like_indicator_names()
+    {
+        Assert.Equal("SMA(5)", _factory.Create("SMA", Parameters("Period=5")).Name);
+        Assert.Throws<ArgumentException>(() =>
+            _factory.Create("SMA", new Dictionary<string, string> { ["period"] = "5", ["Period"] = "6" }));
+    }
+
+    [Fact]
     public void An_out_of_range_parameter_surfaces_the_constructor_error()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _factory.Create("EMA", Parameters("period=0")));
