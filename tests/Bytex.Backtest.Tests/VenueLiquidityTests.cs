@@ -37,6 +37,27 @@ public sealed class VenueLiquidityTests
     }
 
     [Fact]
+    public void Equal_bid_and_ask_prices_have_independent_depth_budgets()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? buy = null, sell = null, nextBuy = null, nextSell = null;
+        sim.BookDepth(1000, bid: 100m, ask: 100m, size: 1m, levels: 2)
+            .At(1200, s =>
+            {
+                buy = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+                sell = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m)));
+                nextBuy = s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+                nextSell = s.Submit(s.Orders.Market(sim.Id, OrderSide.Sell, sim.Qty(1m)));
+            })
+            .Quote(1500, 99m, 101m).Run();
+
+        Assert.Equal(100m, sim.SingleFill(buy!).LastPx.Value);
+        Assert.Equal(100m, sim.SingleFill(sell!).LastPx.Value);
+        Assert.Equal(100.01m, sim.SingleFill(nextBuy!).LastPx.Value);
+        Assert.Equal(99.99m, sim.SingleFill(nextSell!).LastPx.Value);
+    }
+
+    [Fact]
     public void A_trade_cannot_replenish_levels_a_taker_already_consumed()
     {
         using SimHarness sim = SimHarness.Spot();
