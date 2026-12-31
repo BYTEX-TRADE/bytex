@@ -63,6 +63,12 @@ Credentials: `GATE_API_KEY` and `GATE_API_SECRET`. **A Gate key has two parts
 and no more** - there is no passphrase and no key version, unlike the three
 venues either side of this one. `bytex verify-keys --venue GATE` checks it.
 
+Use the sandbox execution client with the Gate spot data client for paper
+trading: `examples/configs/sandbox-gate-ema-cross.json` is that node - live
+public `BTC_USDT` data, local simulated fills, no credentials - ready to run
+with `bytex run --config` after `examples/Bytex.Examples` is built into
+`./plugins`.
+
 Requests are signed with five lines joined by newlines: the method, the path
 *including* its `/api/v4` prefix, the query string exactly as sent, the hex
 SHA-512 of the body, and the timestamp **in seconds**. The body's hash is the
