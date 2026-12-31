@@ -132,7 +132,7 @@ dotnet run --project $entry/Floorkeeper.Tool -- verify --expected $entry/tables/
 
 ## How likely a rise must be
 
-In most treasuries the guard leaves more than dollars on day one when the coin rises by half or more, and less when it does not. This is the difference between the two in the same treasury, at the median and as a share of the starting money. The fourth column is the chance of such a rise at which gain and loss are even, the last one how often it came:
+In most treasuries the guard leaves more than dollars on day one when the coin rises by half or more, and less when it does not. Over all treasuries the dollars left more, in 1029 of the 1344 of the first test and in 162 of the 183 of the second. The table shows the difference between the two in the same treasury, at the median and as a share of the starting money. The fourth column is the chance of such a rise at which gain and loss are even, the last one how often it came:
 
 | Treasuries | The guard left, with such a rise | Without it | Even at a chance of | It came in |
 |---|---|---|---|---|

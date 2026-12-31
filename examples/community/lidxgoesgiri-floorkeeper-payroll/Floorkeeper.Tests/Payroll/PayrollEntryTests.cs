@@ -193,6 +193,9 @@ public sealed class PayrollEntryTests
             + "So such a rise [needs a chance of about one in four](STUDY.md#how-likely-a-rise-must-be), and of one in three by the second test. "
             + $"It came in {Came(test)} of the {test.Length} treasuries, and in only {Came(before)} of the {before.Length} in [the second test](STUDY.md#the-result-of-this-test), where the coin fell in {before.Count(IsDown)}.");
 
+        static int LeftLess(Treasury[] all) => all.Count(treasury => Money(treasury.With) < Money(treasury.Dollars));
+        AssertPageSays("STUDY.md", $"Over all treasuries the dollars left more, in {LeftLess(test)} of the {test.Length} of the first test and in {LeftLess(before)} of the {before.Length} of the second.");
+
         Treasury[] steep = [.. test.Where(treasury => treasury.Growth >= 5m)];
         Assert.True(steep.Sum(Lead) > test.Sum(Lead));
         AssertPageSays(
