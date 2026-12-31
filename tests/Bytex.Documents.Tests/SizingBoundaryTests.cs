@@ -166,4 +166,25 @@ public sealed class SizingBoundaryTests
             Assert.Empty(h.Orders);
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Hedging_mode_only_counts_opposite_position_as_closing_when_reduce_only(bool reduceOnly)
+    {
+        using NodeHarness h = new(Perp()) { OmsType = OmsType.Hedging };
+        Fund(h, 5m);
+        h.Open(2m, 100m);
+        var order = h.Create("act.order", new { side = "sell", onlyWhenFlat = false, reduceOnly, sizing = new { value = 3m } });
+        h.Eval(order, 1, new() { ["trigger"] = true }, h.Candle(1, 100m));
+        decimal submitted = Assert.Single(h.Orders).Quantity.Value;
+        if (reduceOnly)
+        {
+            Assert.Equal(2m, submitted);
+        }
+        else
+        {
+            Assert.True(submitted > 0m && submitted < 1m, $"Expected opening size < 1, got {submitted}");
+        }
+    }
 }

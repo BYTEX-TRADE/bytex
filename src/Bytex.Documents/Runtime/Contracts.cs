@@ -118,6 +118,8 @@ public interface IStrategyServices
 
     TradingEnvironment Environment { get; }
 
+    OmsType OmsType => OmsType.Unspecified;
+
     void SubmitOrder(Order order);
 
     void SubmitOrderList(OrderList list);

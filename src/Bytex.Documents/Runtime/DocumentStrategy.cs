@@ -1251,6 +1251,8 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
 
         public TradingEnvironment Environment => _s.Mode;
 
+        public OmsType OmsType => _s.OmsType;
+
         public IReadOnlyList<Annotation> Annotations => _s._annotations;
 
         // A warm-up frame has no effect outside the strategy, whatever node asks for one.

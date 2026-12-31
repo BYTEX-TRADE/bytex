@@ -44,6 +44,7 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
     public StrategyId StrategyId { get; } = new("Doc-001");
     public OrderFactory OrderFactory { get; }
     public TradingEnvironment Environment => TradingEnvironment.Backtest;
+    public OmsType OmsType { get; set; } = OmsType.Unspecified;
     public IReadOnlyList<Annotation> Annotations { get; set; } = [];
     public List<Order> Orders { get; } = [];
     public List<Order> Canceled { get; } = [];

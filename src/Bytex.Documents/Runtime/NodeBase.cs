@@ -362,7 +362,7 @@ internal static class Sizing
         }
 
         decimal closing = 0m;
-        if (side.HasValue)
+        if (side.HasValue && (reduceOnly || services.OmsType != OmsType.Hedging))
         {
             decimal net = services.Cache.PositionsOpen(marketKey: instrument.Id, strategyId: services.StrategyId)
                 .Sum(position => position.SignedQuantity);
