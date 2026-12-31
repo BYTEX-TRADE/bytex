@@ -28,11 +28,29 @@ public sealed class LoopShutdownTests
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => invocation.WaitAsync(Limit));
                 Assert.True(invocation.IsCanceled);
             }
-            Assert.False(stop.IsCompleted);
-            release.Set();
+            // The drain timeout bounds StopAsync even while the active action is still running.
             await stop.WaitAsync(Limit);
+            release.Set();
             Assert.Equal(0, ran);
             Assert.Equal(0, loop.Pending);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task StopAsync_timeout_is_not_extended_by_a_hanging_active_callback()
+    {
+        using LiveTradingRuntimeLoop loop = new();
+        using ManualResetEventSlim busy = new();
+        using ManualResetEventSlim release = new();
+        loop.Start();
+        loop.Post(() => { busy.Set(); release.Wait(Limit); });
+        Assert.True(busy.Wait(Limit));
+        try
+        {
+            // Before the fix this awaited the loop thread without bound after the
+            // 100 ms drain timeout, so it only returned once the callback exited.
+            await loop.StopAsync(TimeSpan.FromMilliseconds(100)).WaitAsync(TimeSpan.FromSeconds(2));
         }
         finally { release.Set(); }
     }
