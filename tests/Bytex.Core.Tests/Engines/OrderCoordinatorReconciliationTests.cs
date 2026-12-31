@@ -692,6 +692,69 @@ public class OrderCoordinatorReconciliationTests
     }
 
     [Fact]
+    public void A_quote_order_restated_in_base_units_by_the_venue_books_every_trade()
+    {
+        ExecHarness h = new();
+        MarketOrder order = TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "100.00", quoteQuantity: true);
+        h.Submit(order);
+        h.Engine.Process(TestEvents.Submitted(order));
+
+        // Binance answers a 100 USDT market buy with the size it executed in base units.
+        h.Engine.ReconcileOrderReport(Report("V-A", OrderStatus.Filled, "0.002", "0.002", "A", type: OrderType.Market, price: null, avgPx: 50000m),
+            [Fill("V-A", "T1", "0.001", "50000.00", 2), Fill("V-A", "T2", "0.001", "50000.00", 3)]);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(0.002m, order.FilledQuantity.Value);
+        Assert.Equal(0m, order.LeavesQuantity.Value);
+        Assert.Equal(0.002m, Assert.Single(h.Cache.PositionsOpen()).SignedQuantity);
+    }
+
+    [Fact]
+    public void A_quote_order_completes_when_the_venue_restates_it_after_its_trades_arrived()
+    {
+        ExecHarness h = new();
+        MarketOrder order = h.SubmitAndAccept(TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "100.00", quoteQuantity: true));
+        // The venue's lot rounding leaves a little of the budget unspent: 99.95 of 100 USDT.
+        h.Engine.Process(TestEvents.Filled(order, "T1", "0.001999", "50000.00"));
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+
+        h.Engine.ReconcileOrderReport(Report("V-A", OrderStatus.Filled, "0.001999", "0.001999", "A", type: OrderType.Market, price: null, avgPx: 50000m), []);
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(0m, order.LeavesQuantity.Value);
+    }
+
+    [Fact]
+    public void A_quote_budget_echoed_at_the_venue_size_precision_stays_a_quote_budget()
+    {
+        ExecHarness h = new();
+        MarketOrder order = h.SubmitAndAccept(TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "100.0000004", quoteQuantity: true));
+
+        h.Engine.ReconcileOrderReport(Report("V-A", OrderStatus.PartiallyFilled, "100.000000", "0.001", "A", type: OrderType.Market, price: null, avgPx: 50000m),
+            [Fill("V-A", "T1", "0.001", "50000.00", 2)]);
+
+        Assert.Equal(OrderStatus.PartiallyFilled, order.Status);
+        Assert.Equal(50m, order.LeavesQuantity.Value);
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.PartiallyFilled)]
+    [InlineData(OrderStatus.Canceled)]
+    [InlineData(OrderStatus.Expired)]
+    public void An_unfinished_quote_order_restated_as_its_executed_size_is_not_completed(OrderStatus status)
+    {
+        ExecHarness h = new();
+        MarketOrder order = h.SubmitAndAccept(TestOrders.Market("A", TestIds.BtcUsdt, OrderSide.Buy, "100.00", quoteQuantity: true));
+        h.Engine.Process(TestEvents.Filled(order, "T1", "0.001", "50000.00"));
+
+        // Some venues report only what has executed as the order's quantity.
+        h.Engine.ReconcileOrderReport(Report("V-A", status, "0.001", "0.001", "A", type: OrderType.Market, price: null, avgPx: 50000m), []);
+
+        Assert.Equal(status, order.Status);
+        Assert.Equal(50m, order.LeavesQuantity.Value);
+    }
+
+    [Fact]
     public void A_split_reversal_reconciles_without_a_new_difference()
     {
         ExecHarness h = new();

@@ -1685,8 +1685,20 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             (report.Price is { } px && (order.Price is not null || order is MarketToLimitOrder) && order.Price?.Value != px.Value) ||
             (report.TriggerPrice is { } tpx && order.TriggerPrice is { } current && tpx.Value != current.Value)))
         {
-            ApplyReported(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId,
-                report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true));
+            // A venue may restate a quote-sized order as the base size it executes, which is not a new quote budget.
+            // A budget echoed at the venue's lot step differs by less than one step. Some venues restate only the part
+            // executed so far, so the size is the order's new total only once the venue calls it filled.
+            decimal step = _cache.Instrument(order.MarketKey)?.SizeIncrement.Value ?? new decimal(1, 0, 0, false, report.Quantity.Precision);
+            bool restatedInBase = order.IsQuoteQuantity && report.Quantity.Value > 0m &&
+                Math.Abs(report.Quantity.Value - order.Quantity.Value) >= step;
+            if (!restatedInBase || report.OrderStatus == OrderStatus.Filled)
+            {
+                ApplyReported(new OrderUpdated(order.ModuleHostId, order.StrategyId, order.MarketKey, order.ClientOrderId, report.VenueOrderId,
+                    report.AccountId, report.Quantity, report.Price, report.TriggerPrice, Guid.NewGuid(), report.TsLast, Clock.Timestamp, true)
+                {
+                    QuantityInBase = restatedInBase,
+                });
+            }
         }
 
         // Status may lead the trade page. Once a status delta was synthesised, the previously
