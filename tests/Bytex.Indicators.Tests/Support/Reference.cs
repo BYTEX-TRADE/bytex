@@ -220,6 +220,47 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>
+    /// Common logarithm of a value of at least one, one decimal digit at a time: the whole part is the number of times
+    /// ten divides the value, and raising what is left to the tenth power moves the next digit in front of the point.
+    /// </summary>
+    public static decimal Log10ByDigits(decimal value)
+    {
+        decimal result = 0m;
+        decimal place = 1m;
+        for (int digit = 0; digit < 24; digit++, place /= 10m)
+        {
+            while (value >= 10m)
+            {
+                value /= 10m;
+                result += place;
+            }
+
+            decimal left = value;
+            for (int i = 1; i < 10; i++)
+            {
+                value *= left;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Choppiness from its definition, each window summed and searched from scratch.</summary>
+    public static decimal?[] Choppiness(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal[] tr = TrueRange(bars);
+        decimal?[] result = new decimal?[bars.Count];
+        for (int i = period - 1; i < bars.Count; i++)
+        {
+            Ohlcv[] window = bars.Skip(i - period + 1).Take(period).ToArray();
+            decimal range = window.Max(b => b.High) - window.Min(b => b.Low);
+            result[i] = 100m * Log10ByDigits(tr.Skip(i - period + 1).Take(period).Sum() / range) / Log10ByDigits(period);
+        }
+
+        return result;
+    }
+
     /// <summary>Wilder ATR: simple mean of the first N true ranges, then (previous * (N - 1) + TR) / N.</summary>
     public static decimal?[] AtrWilder(IReadOnlyList<Ohlcv> bars, int period)
     {

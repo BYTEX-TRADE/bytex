@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `ChoppinessIndex`, created as `CHOP` by the built-in indicator factory. See the [indicator guide](docs/concepts/indicators.md) for its warm-up, values above 100 and a window without any range.
+
 ## [1.0.3]
 
 ### Node control on macOS

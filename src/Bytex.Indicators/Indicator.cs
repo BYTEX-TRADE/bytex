@@ -319,6 +319,32 @@ public static class DecimalMath
             : (difference ? positive - negative : positive) / total;
     }
 
+    /// <summary>
+    /// The natural logarithm of a value of at least one. Halving brings the value within a third of one, where
+    /// 2 * atanh((x - 1) / (x + 1)) gains more than a digit with every term, to the last digit a decimal holds.
+    /// </summary>
+    internal static decimal LogFromOne(decimal value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1m);
+        const decimal logOfTwo = 0.6931471805599453094172321215m;
+        int halvings = 0;
+        for (; value > 4m / 3m; value /= 2m)
+        {
+            halvings++;
+        }
+
+        decimal power = (value - 1m) / (value + 1m);
+        decimal square = power * power;
+        decimal sum = 0m;
+        for (int n = 1; power != 0m; n += 2)
+        {
+            sum += power / n;
+            power *= square;
+        }
+
+        return 2m * sum + halvings * logOfTwo;
+    }
+
     public static decimal Sqrt(decimal value)
     {
         if (value < 0m)
