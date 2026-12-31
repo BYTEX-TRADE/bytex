@@ -860,7 +860,6 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     private async IAsyncEnumerable<JsonElement> FillsAsync(UnixNanos? start,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        HashSet<string> ids = new(StringComparer.Ordinal);
         Dictionary<string, string> query = new(StringComparer.Ordinal);
         UnixNanos? before = null;
         while (true)
@@ -875,7 +874,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             foreach (var fill in page.EnumerateArray())
             {
                 if (oldest.ValueKind == JsonValueKind.Undefined || fill.Iso("fillTime") < oldest.Iso("fillTime")) { oldest = fill; }
-                if (ids.Add(fill.Str("fill_id"))) { yield return fill; }
+                yield return fill;
             }
             if (page.GetArrayLength() < 100) { yield break; }
             UnixNanos at = oldest.Iso("fillTime");
@@ -892,6 +891,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
         List<FillReport> reports = new();
+        HashSet<string> ids = new(StringComparer.Ordinal);
         await foreach (var f in FillsAsync(start, ct).ConfigureAwait(false))
         {
             if (FindByRaw(f.Str("symbol")) is not { } instrument)
@@ -921,6 +921,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             if (volume <= 0m || executionPrice <= 0m) { continue; }
             Quantity size = instrument.MakeQuantity(volume);
             Price price = instrument.MakePrice(executionPrice);
+            if (size.Value <= 0m || price.Value <= 0m || !ids.Add(f.Str("fill_id"))) { continue; }
             LiquiditySide liquidity = f.Str("fillType").Contains("maker", StringComparison.OrdinalIgnoreCase)
                 ? LiquiditySide.Maker
                 : LiquiditySide.Taker;
