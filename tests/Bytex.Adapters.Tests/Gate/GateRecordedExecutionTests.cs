@@ -135,6 +135,29 @@ public sealed partial class GateRecordedExecutionTests
         Assert.Equal(OrderStatus.Canceled, Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None)).OrderStatus);
     }
 
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
+    public async Task Gate_order_reports_preserve_iceberg_display_size_in_base_units(GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        bool spot = product == GateProductType.Spot;
+        string order = spot ? GatePayloads.SpotOrder("t-O-1") : GatePayloads.FuturesOrder("t-O-1", -500, left: -250);
+        // 50 contracts of 0.0001 BTC each on the perpetual. Spot already reports BTC.
+        string display = spot ? "0.1" : "50";
+        f.Reply = _ => $"[{order[..^1]},\"iceberg\":\"{display}\"}}]";
+
+        var report = Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, true, CancellationToken.None));
+
+        Assert.Equal(spot ? 0.1m : 0.005m, report.DisplayQuantity?.Value);
+        Assert.Equal(spot ? 1m : 0.05m, report.Quantity.Value);
+        Assert.Equal(spot ? 0.5m : 0.025m, report.FilledQuantity.Value);
+
+        f.Reply = _ => $"[{order[..^1]},\"iceberg\":\"0\"}}]";
+        Assert.Null(Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, true, CancellationToken.None)).DisplayQuantity);
+    }
+
     [Fact]
     public async Task Spot_open_orders_precede_the_window_but_remain_in_the_snapshot()
     {
