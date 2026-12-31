@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "community-wick-reclaim",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog-wick-reclaim",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Wick Reclaim",
+      "payload": {
+        "documentPath": "./examples/community/Suryansh00769-wick-reclaim/strategy.json",
+        "strategyId": "WickReclaim-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
