@@ -37,6 +37,30 @@ public class OrderEmulationTests
     /// <summary>The order the venue was told about, which is never the one that was held.</summary>
     private static Order Routed(ExecHarness h) => Assert.Single(h.Client.Received<SubmitOrder>()).Order;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClientScopedCancelAllOnlyRemovesStopsHeldForThatClient(bool cancelSecondary)
+    {
+        ExecHarness h = new();
+        RecordingExecutionClient other = new(h.Services, TestIds.Binance, clientId: "secondary");
+        h.Engine.RegisterClient(other);
+        var first = StopMarketOrder.Create(Emulated("first", OrderSide.Buy), Price.Parse("51000.00"));
+        var second = StopMarketOrder.Create(Emulated("second", OrderSide.Buy), Price.Parse("51000.00"));
+        h.Submit(first);
+        h.Submit(second, clientId: other.ClientId);
+
+        h.Engine.Execute(new CancelAllOrders(TestIds.ModuleHost, TestIds.Strategy, TestIds.BtcUsdt, null,
+            cancelSecondary ? other.ClientId : h.Client.ClientId, Guid.NewGuid(), h.Clock.Timestamp));
+
+        Assert.Equal(OrderStatus.Canceled, (cancelSecondary ? second : first).Status);
+        Assert.Equal(OrderStatus.Emulated, (cancelSecondary ? first : second).Status);
+        Assert.Equal(1, h.Engine.OrdersHeldLocally);
+        Traded(h, "51000.00");
+        Assert.Single((cancelSecondary ? h.Client : other).Received<SubmitOrder>());
+        Assert.Empty((cancelSecondary ? other : h.Client).Commands);
+    }
+
     [Fact]
     public void An_order_triggered_here_is_held_and_the_venue_is_told_nothing()
     {
