@@ -508,7 +508,15 @@ public sealed partial class BacktestNode
     {
         ArgumentNullException.ThrowIfNull(search);
         ArgumentNullException.ThrowIfNull(fitness);
+        return await RunSearchCoreAsync(search, currency, row => fitness(row), ct).ConfigureAwait(false);
+    }
 
+    private async Task<BacktestSearch> RunSearchCoreAsync(
+        BacktestSearchConfig search,
+        Currency currency,
+        Func<BacktestBatchRow, decimal?> fitness,
+        CancellationToken ct)
+    {
         // Checked before anything runs: a space that cannot be drawn from is refused now rather than after a
         // generation of runs has been paid for.
         BacktestSearchPlanner.Validate(search);
@@ -646,7 +654,11 @@ public sealed partial class BacktestNode
         BacktestSearchObjective objective = search.Objective
             ?? throw new InvalidOperationException("This search has no objective, so there is nothing to judge a candidate by.");
 
-        return RunSearchAsync(search, Currency.FromCode(objective.Currency), objective.Fitness(), ct);
+        Func<BacktestBatchRow, decimal> score = objective.Fitness();
+        bool custom = !BacktestSearchObjective.Figures.ContainsKey(objective.Figure);
+        // A missing statistic has no score to carry into selection, even when every run lacks it.
+        return RunSearchCoreAsync(search, Currency.FromCode(objective.Currency),
+            row => custom && row.Custom.GetValueOrDefault(objective.Figure) is null ? null : score(row), ct);
     }
 
     public async Task<BacktestResult> RunAsync(BacktestRunConfig run, CancellationToken ct = default)

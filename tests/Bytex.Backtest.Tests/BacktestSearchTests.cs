@@ -628,6 +628,33 @@ public sealed class BacktestSearchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_search_cannot_select_or_breed_a_winner_without_a_measured_objective()
+    {
+        await WriteCatalogAsync();
+        BacktestRunConfig run = Run();
+        var statistic = new PerformanceStatistic("hundredTradeMean", input =>
+            input.Closed.Count() < 100 ? null : input.Built.Expectancy);
+        var search = Search() with
+        {
+            Run = run with { Engine = run.Engine with { Statistics = [statistic] } },
+            Objective = new BacktestSearchObjective { Figure = statistic.Name, Custom = [statistic.Name], Currency = "USDT" },
+            Generations = 2,
+        };
+
+        BacktestSearch result = await Node().RunSearchAsync(search);
+
+        Assert.All(result.Candidates, candidate =>
+        {
+            Assert.NotNull(candidate.Run.Result);
+            var stats = Assert.Single(candidate.Run.Result.Currencies, c => c.Currency == Currencies.USDT);
+            Assert.Null(stats.Custom[statistic.Name]);
+            Assert.Null(candidate.Fitness);
+        });
+        Assert.All(result.Generations, generation => Assert.Null(generation.Best));
+        Assert.Null(result.Best);
+    }
+
+    [Fact]
     public async Task A_search_with_no_objective_and_no_function_is_refused()
     {
         await WriteCatalogAsync();
