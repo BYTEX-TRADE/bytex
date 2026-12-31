@@ -57,6 +57,10 @@ flow, events).
   it got the position out at. A node that owns its orders can also find them
   again after a restart, which is how an exit goes on protecting a position the
   node did not open in this run.
+- **Identity.** A strategy that names no `strategyId` takes one from the
+  document's `name` and `id`. Without an `id` it is taken from the document's
+  content instead, so any edit makes it a different strategy: give a document an
+  `id` to keep its saved state across edits.
 - **Layout** is whatever a builder needs to redraw the graph. The engine reads
   and preserves it and never interprets it.
 
