@@ -1,0 +1,13 @@
+{
+  "strategy": "ayub222-vwap-cci-reclaim",
+  "author": "ayub222",
+  "data": {
+    "type": "synthetic",
+    "bars": 5000
+  },
+  "build": {
+    "status": "success",
+    "runtime": ".NET 10"
+  },
+  "issue": "https://github.com/BYTEX-TRADE/bytex/issues/3303"
+}
