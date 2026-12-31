@@ -272,10 +272,22 @@ public sealed class MarketDataService : Component, IDataClientSink
         }
 
         _subscriptionCounts[key] = _subscriptionCounts.GetValueOrDefault(key) + 1;
-        // A remembered topic may never have reached a client. Let the first routable subscriber start it.
-        if (_subscriptionCounts[key] > 1 && (!_unrouted.Contains(key) || ClientFor(command.ClientId, command.Venue) is null))
+        if (_subscriptionCounts[key] > 1)
         {
-            return;
+            if (_unrouted.Count == 0) { return; }
+
+            // A local series already owns one source reference. Retry that feed without recreating the series.
+            key = command switch
+            {
+                SubscribeBars { CandleSeries.IsComputed: true } bars => BarSource(bars).Topic,
+                SubscribeOrderBookSnapshots snapshots => Topics.BookDeltas(snapshots.MarketKey),
+                _ => key,
+            };
+            if (!_unrouted.Contains(key) || ClientFor(command.ClientId, command.Venue) is null) { return; }
+            command = _subscriptions[key] with
+            {
+                ClientId = command.ClientId, CommandId = command.CommandId, CreatedTime = command.CreatedTime,
+            };
         }
 
         _subscriptions[key] = command;
@@ -470,17 +482,21 @@ public sealed class MarketDataService : Component, IDataClientSink
             time.Start();
         }
 
-        // Subscribe to the underlying source.
-        SubscribeCommand source = candleSeries.Spec.PriceType switch
-        {
-            PriceType.Last => new SubscribeTradeTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
-            PriceType.Mark => new SubscribeMarkPrices(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
-            _ => new SubscribeQuoteTicks(candleSeries.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
-        };
-        try { HandleSubscribe(source); }
+        try { HandleSubscribe(BarSource(command)); }
         catch { aggregator.Stop(); throw; }
         _aggregators[candleSeries] = aggregator;
         _activeAggregators = _aggregators.Values.ToArray();
+    }
+
+    private static SubscribeCommand BarSource(SubscribeBars command)
+    {
+        CandleSeries series = command.CandleSeries;
+        return series.Spec.PriceType switch
+        {
+            PriceType.Last => new SubscribeTradeTicks(series.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+            PriceType.Mark => new SubscribeMarkPrices(series.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+            _ => new SubscribeQuoteTicks(series.MarketKey, command.ClientId, Guid.NewGuid(), command.CreatedTime),
+        };
     }
 
     private void StopAggregator(CandleSeries candleSeries, ClientId? clientId)
