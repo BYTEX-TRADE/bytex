@@ -10,7 +10,7 @@ public sealed class CascadeGuardPlugin : IPlugin, INodeTypeProvider
 
     public const string GuardType = Prefix + ".guard";
 
-    private const string DocumentResource = "CascadeGuard.Documents.guarded-dip-buyer.json";
+    private const string DocumentResource = "CascadeGuard.strategy.json";
 
     public string Id => "hareshjoven.cascade-guard";
 

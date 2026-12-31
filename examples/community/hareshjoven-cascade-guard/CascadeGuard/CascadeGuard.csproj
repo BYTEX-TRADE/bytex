@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Documents\guarded-dip-buyer.json" />
+    <EmbeddedResource Include="strategy.json" LogicalName="CascadeGuard.strategy.json" />
   </ItemGroup>
 
   <ItemGroup>

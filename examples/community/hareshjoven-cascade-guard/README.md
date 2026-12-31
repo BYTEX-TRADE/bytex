@@ -23,6 +23,8 @@ At `minSignals` warnings it trips. It releases after `cooldownBars` bars in a ro
 
 ## The example strategy
 
+The strategy document is [CascadeGuard/strategy.json](CascadeGuard/strategy.json). It uses the guard node, so it needs the plugin loaded.
+
 | | |
 | --- | --- |
 | Market | Bybit BTCUSDT linear perpetual, 5-minute bars |
@@ -39,6 +41,7 @@ From the repository root, with the .NET 10 SDK. The data comes from Bybit's publ
 ```sh
 dotnet build examples/community/hareshjoven-cascade-guard/CascadeGuard.Tests -c Release
 dotnet run -c Release --project examples/community/hareshjoven-cascade-guard/StressReplay -- fetch --catalog ./catalog --from 2025-08-25 --to 2026-12-22
+dotnet run -c Release --project src/Bytex.Cli -- --plugins examples/community/hareshjoven-cascade-guard/CascadeGuard/bin/Release/net10.0 documents validate --document examples/community/hareshjoven-cascade-guard/CascadeGuard/strategy.json
 dotnet run -c Release --project src/Bytex.Cli -- --plugins examples/community/hareshjoven-cascade-guard/CascadeGuard/bin/Release/net10.0 backtest --config examples/community/hareshjoven-cascade-guard/backtest.json --output ./reports
 ```
 
