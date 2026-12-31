@@ -1,0 +1,410 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry inside an established uptrend: price above the 60-bar EMA, ADX(14) above 20 with +DI above -DI, RSI(14) reclaiming 45 from below after a dip, and price not extended more than 1% above the trend EMA. Sized by risk percent against a stop 1.8 ATR below the signal close, target 2.5R, stop trailed to breakeven after 1R, 240-bar time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "extension:value"
+    },
+    {
+      "from": "trend:value",
+      "to": "extension:reference"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atrDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveTrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "aboveTrend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "trendStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "bullishDi:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "bullishDi:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiReclaimCross:value"
+    },
+    {
+      "from": "reclaimLevel:price",
+      "to": "rsiReclaimCross:reference"
+    },
+    {
+      "from": "extension:value",
+      "to": "notExtended:a"
+    },
+    {
+      "from": "aboveTrend:out",
+      "to": "trendGate:a"
+    },
+    {
+      "from": "trendStrong:out",
+      "to": "trendGate:b"
+    },
+    {
+      "from": "bullishDi:out",
+      "to": "trendGate:c"
+    },
+    {
+      "from": "notExtended:out",
+      "to": "trendGate:d"
+    },
+    {
+      "from": "trendGate:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "rsiReclaimCross:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "budigomes-adx-pullback-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "simple",
+    "marketRegime": "trending",
+    "tags": [
+      "trend",
+      "pullback",
+      "adx",
+      "rsi",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "ADX pullback reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "trend",
+      "params": {
+        "period": {
+          "$param": "trendEma"
+        }
+      },
+      "type": "ind.ema"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaimLevel",
+      "params": {
+        "price": {
+          "$param": "rsiReclaim"
+        }
+      },
+      "type": "level.pinned"
+    },
+    {
+      "id": "extension",
+      "params": {
+        "unit": "percent"
+      },
+      "type": "ind.distance"
+    },
+    {
+      "id": "atrDistance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "atrStopMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "aboveTrend",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendStrong",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "bullishDi",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiReclaimCross",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "notExtended",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "maxExtensionPct"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "trendGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "2",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Trend EMA (bars)",
+      "max": "400",
+      "min": "10",
+      "name": "trendEma",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "Minimum ADX",
+      "max": "60",
+      "min": "5",
+      "name": "adxMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "20"
+    },
+    {
+      "label": "RSI reclaim level",
+      "max": "70",
+      "min": "20",
+      "name": "rsiReclaim",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "Max extension above trend EMA (%)",
+      "max": "10",
+      "min": "0.1",
+      "name": "maxExtensionPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrStopMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.8"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "aboveTrend",
+        "trendStrong",
+        "bullishDi",
+        "rsiReclaimCross",
+        "notExtended",
+        "trendGate",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
