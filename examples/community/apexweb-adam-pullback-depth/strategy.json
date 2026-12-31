@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "2.0",
+  "id": "apexweb-adam-pullback-depth",
+  "name": "Pullback depth",
+  "description": "Buys a pullback in an uptrend only when its depth, measured in ATRs under the recent high, is neither noise nor a breakdown, and only once a bar closes above the high of the bar before it.",
+  "metadata": {"tags": ["pullback", "trend", "atr"], "marketRegime": "trending"},
+  "instruments": [{"ref": "primary", "marketKey": "bx-market:v2/BINANCE/ETHUSDT"}],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 4,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "minDepth",
+      "type": "decimal",
+      "label": "Shallowest pullback (ATR)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "maxDepth",
+      "type": "decimal",
+      "label": "Deepest pullback (ATR)",
+      "value": "5",
+      "min": "1",
+      "max": "20",
+      "step": "0.25"
+    },
+    {
+      "name": "settleBars",
+      "type": "int",
+      "label": "Bars spent at that depth",
+      "value": "3",
+      "min": "1",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop under the low (ATR)",
+      "value": "1.5",
+      "min": "0",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "3",
+      "min": "0.5",
+      "max": "10",
+      "step": "0.25"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "1",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {"id": "bars", "type": "data.bars", "params": {"candleSeries": "main"}},
+    {"id": "previous", "type": "level.prevBar"},
+    {"id": "fast", "type": "ind.ema", "params": {"period": 50}},
+    {"id": "slow", "type": "ind.ema", "params": {"period": 200}},
+    {"id": "slowSlope", "type": "ind.slope", "params": {"lookback": 30}},
+    {"id": "atr", "type": "ind.atr", "params": {"period": 14}},
+    {"id": "peak", "type": "ind.donchian", "params": {"period": 30}},
+    {"id": "low", "type": "level.range", "params": {"lookback": 5, "excludeCurrent": false}},
+    {"id": "drop", "type": "ind.math", "params": {"op": "subtract"}},
+    {"id": "depth", "type": "ind.math", "params": {"op": "divide"}},
+    {"id": "trendUp", "type": "cond.compare", "params": {"op": "gt"}},
+    {"id": "rising", "type": "cond.compare", "params": {"op": "gt", "value": "0"}},
+    {"id": "uptrend", "type": "cond.all"},
+    {"id": "deepEnough", "type": "cond.compare", "params": {"op": "gte", "value": {"$param": "minDepth"}}},
+    {"id": "notBroken", "type": "cond.compare", "params": {"op": "lte", "value": {"$param": "maxDepth"}}},
+    {"id": "inDepth", "type": "cond.all"},
+    {"id": "settled", "type": "cond.holdFor", "params": {"bars": {"$param": "settleBars"}}},
+    {"id": "turn", "type": "cond.compare", "params": {"op": "gt"}},
+    {"id": "cooldown", "type": "risk.cooldown", "params": {"bars": 6}},
+    {"id": "entry", "type": "cond.all"},
+    {"id": "stopGap", "type": "ind.math", "params": {"op": "multiply", "value": {"$param": "stopAtr"}}},
+    {"id": "stopPrice", "type": "ind.math", "params": {"op": "subtract"}},
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {"mode": "riskPercent", "value": {"$param": "riskPct"}, "maxPercentOfBalance": "95"},
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {"anchor": "level", "offset": {"unit": "price", "value": "0"}},
+        "target": {"unit": "r", "value": {"$param": "targetR"}},
+        "trail": {"enabled": false},
+        "timeStopBars": 60
+      }
+    },
+    {"id": "trendGone", "type": "cond.compare", "params": {"op": "lt"}},
+    {"id": "sell", "type": "act.close"}
+  ],
+  "edges": [
+    {"from": "bars:bars", "to": "previous:bars"},
+    {"from": "bars:bars", "to": "fast:bars"},
+    {"from": "bars:bars", "to": "slow:bars"},
+    {"from": "slow:value", "to": "slowSlope:value"},
+    {"from": "bars:bars", "to": "atr:bars"},
+    {"from": "bars:bars", "to": "peak:bars"},
+    {"from": "bars:bars", "to": "low:bars"},
+    {"from": "peak:upper", "to": "drop:a"},
+    {"from": "bars:close", "to": "drop:b"},
+    {"from": "drop:value", "to": "depth:a"},
+    {"from": "atr:value", "to": "depth:b"},
+    {"from": "fast:value", "to": "trendUp:a"},
+    {"from": "slow:value", "to": "trendUp:b"},
+    {"from": "slowSlope:value", "to": "rising:a"},
+    {"from": "trendUp:out", "to": "uptrend:a"},
+    {"from": "rising:out", "to": "uptrend:b"},
+    {"from": "depth:value", "to": "deepEnough:a"},
+    {"from": "depth:value", "to": "notBroken:a"},
+    {"from": "deepEnough:out", "to": "inDepth:a"},
+    {"from": "notBroken:out", "to": "inDepth:b"},
+    {"from": "inDepth:out", "to": "settled:in"},
+    {"from": "bars:close", "to": "turn:a"},
+    {"from": "previous:high", "to": "turn:b"},
+    {"from": "uptrend:out", "to": "entry:a"},
+    {"from": "settled:out", "to": "entry:b"},
+    {"from": "turn:out", "to": "entry:c"},
+    {"from": "cooldown:ok", "to": "entry:d"},
+    {"from": "atr:value", "to": "stopGap:a"},
+    {"from": "low:low", "to": "stopPrice:a"},
+    {"from": "stopGap:value", "to": "stopPrice:b"},
+    {"from": "entry:out", "to": "buy:trigger"},
+    {"from": "stopPrice:value", "to": "buy:stop"},
+    {"from": "buy:position", "to": "protect:position"},
+    {"from": "stopPrice:value", "to": "protect:stopLevel"},
+    {"from": "fast:value", "to": "trendGone:a"},
+    {"from": "slow:value", "to": "trendGone:b"},
+    {"from": "trendGone:out", "to": "sell:trigger"}
+  ],
+  "phases": [
+    {"id": "flat", "name": "Flat", "nodes": ["entry"], "initial": true},
+    {"id": "holding", "name": "In position", "nodes": ["trendGone"]}
+  ],
+  "transitions": [{"from": "flat", "to": "holding", "on": "buy:filled"}, {"from": "holding", "to": "flat", "on": "protect:closed"}],
+  "repeat": {"enabled": true},
+  "modes": {"live": {"allowAiAnnotationConditions": false}}
+}
