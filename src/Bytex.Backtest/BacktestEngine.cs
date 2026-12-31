@@ -514,7 +514,7 @@ public sealed class BacktestEngine : IDisposable
             next.Action != BookAction.Clear)
         {
             rows.Add(next);
-            flags |= next.Flags;
+            flags = next.Flags | (flags & RecordFlags.Snapshot);
             index++;
         }
 

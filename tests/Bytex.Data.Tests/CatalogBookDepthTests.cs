@@ -232,6 +232,7 @@ public sealed class CatalogBookDepthTests : IDisposable
         await new MarketArchive(_temp.Root).WriteAsync(
             [new OrderBookDeltas(Sample.Btc, deltas, RecordFlags.Snapshot, 2, Sample.At(-5), Sample.At(1_000_000_000))]);
 
-        Assert.Equal(deltas, await new MarketArchive(_temp.Root).OrderBookDeltasAsync(Sample.Btc));
+        Assert.Equal(new[] { deltas[0] with { Flags = RecordFlags.Snapshot }, deltas[1] },
+            await new MarketArchive(_temp.Root).OrderBookDeltasAsync(Sample.Btc));
     }
 }

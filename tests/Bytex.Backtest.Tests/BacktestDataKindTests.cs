@@ -1,5 +1,6 @@
 using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
+using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -31,6 +32,39 @@ public sealed class BacktestDataKindTests : IDisposable
     }
 
     private string CatalogPath => Path.Combine(_root, "catalog");
+
+    [Theory]
+    [InlineData(RecordFlags.None, RecordFlags.None)]
+    [InlineData(RecordFlags.TopOfBook, RecordFlags.MarketByOrder)]
+    public async Task Archived_snapshot_and_adjacent_update_are_dispatched_separately(RecordFlags first, RecordFlags final)
+    {
+        var time = Scripted.Ms(100);
+        var clear = OrderBookDelta.Clear(_spot.Id, 7, time, time);
+        OrderBookDelta Level(OrderSide side, decimal price, RecordFlags flags) => new(_spot.Id, BookAction.Add,
+            new BookOrder(side, _spot.MakePrice(price), _spot.MakeQuantity(1m), 0), flags, 7, time, time);
+        var snapshot = new OrderBookDeltas(_spot.Id,
+            [clear, Level(OrderSide.Buy, 101m, first), Level(OrderSide.Buy, 99m, final)],
+            RecordFlags.Snapshot | RecordFlags.Last, 7, time, time);
+        var ask = Level(OrderSide.Sell, 102m, RecordFlags.Last);
+        MarketArchive archive = new(CatalogPath);
+        await archive.WriteAsync([snapshot, ask]);
+
+        using BacktestEngine engine = new();
+        engine.AddVenue(new SimulatedVenueConfig { Venue = _spot.Venue });
+        engine.AddInstrument(_spot);
+        var book = engine.Cache.GetOrCreateOrderBook(_spot.Id, BookType.L1);
+        List<OrderBookDeltas> updates = [];
+        engine.TradingRuntime.MessageBus.Subscribe(Topics.BookDeltas(_spot.Id), item => updates.Add((OrderBookDeltas)item));
+        engine.AddData((await archive.OrderBookDeltasAsync(_spot.Id)).Cast<IData>());
+        engine.Run();
+
+        Assert.Equal(_spot.MakePrice(101m), book.BestBidPrice);
+        Assert.Equal(2, updates.Count);
+        Assert.Equal(3, updates[0].Deltas.Count);
+        Assert.Equal(RecordFlags.Snapshot | RecordFlags.Last | final, updates[0].Flags);
+        Assert.Equal(RecordFlags.Last, updates[1].Flags);
+        Assert.Equal(ask, Assert.Single(updates[1].Deltas));
+    }
 
     /// <summary>One record of every kind the catalog can store, so that every kind has a data set to be asked for.</summary>
     private async Task<MarketArchive> CatalogOfEveryKindAsync()
