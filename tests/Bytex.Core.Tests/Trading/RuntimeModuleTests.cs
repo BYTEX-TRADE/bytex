@@ -315,6 +315,53 @@ public class RuntimeModuleTests
         Assert.True(module.AllIndicatorsInitialized);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tick_indicators_match_history_by_trade_id_and_quote_occurrence(bool historyFirst)
+    {
+        Fixture f = new();
+        var module = f.Running();
+        CountingIndicator quotes = new("quotes");
+        CountingIndicator trades = new("trades");
+        module.DoRegisterForQuotes(TestIds.BtcUsdt, quotes);
+        module.DoRegisterForTrades(TestIds.BtcUsdt, trades);
+        var received = TestOrders.T0 + TimeSpan.FromSeconds(1);
+        var quote = Quote() with { Bid = Price.Parse("49990.0"), CreatedTime = received };
+        var trade = Trade() with { CreatedTime = received };
+
+        void History()
+        {
+            module.HandleDataResponse(new DataResponse(Guid.NewGuid(), new ClientId("BINANCE"), TestIds.Binance,
+                typeof(QuoteTick), [quote, quote], received, module.RuntimeModuleId));
+            module.HandleDataResponse(new DataResponse(Guid.NewGuid(), new ClientId("BINANCE"), TestIds.Binance,
+                typeof(TradeTick), [trade, trade], received, module.RuntimeModuleId));
+        }
+
+        if (historyFirst) { History(); }
+        module.HandleQuoteTick(Quote());
+        module.HandleTradeTick(Trade());
+        if (!historyFirst) { History(); }
+        History();
+        Assert.Equal((2, 1), (quotes.Count, trades.Count));
+        Assert.Equal(8, module.Calls.Count(call => call == "OnHistoricalData"));
+        Assert.Equal(4, module.Calls.Count(call => call == "OnDataResponse"));
+
+        module.HandleQuoteTick(Quote());
+        module.HandleTradeTick(Trade());
+        Assert.Equal((2, 1), (quotes.Count, trades.Count));
+        module.HandleQuoteTick(Quote() with { AskSize = Quantity.Parse("2.000") });
+        module.HandleTradeTick(Trade() with { TradeId = new TradeId("T-2") });
+        Assert.Equal((3, 2), (quotes.Count, trades.Count));
+
+        module.Stop();
+        module.Reset();
+        module.Start();
+        module.HandleQuoteTick(Quote());
+        module.HandleTradeTick(Trade());
+        Assert.Equal((1, 1), (quotes.Count, trades.Count));
+    }
+
     [Fact]
     public void Request_is_sent_with_the_runtimeModule_as_requester_and_completes_through_the_response_topic()
     {

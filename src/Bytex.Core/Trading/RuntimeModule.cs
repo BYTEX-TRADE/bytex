@@ -32,16 +32,20 @@ public abstract class RuntimeModule : Component
     private readonly List<(string Topic, Action<object> Handler, ClientId? Client, SubscribeCommand? Stream)> _subscriptions = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
-    private readonly Dictionary<MarketKey, UnixNanos> _quoteIndicatorTimes = new();
-    private readonly Dictionary<MarketKey, UnixNanos> _tradeIndicatorTimes = new();
+    private readonly Dictionary<MarketKey, IndicatorWindow<QuoteValue>> _quoteWindows = new();
+    private readonly Dictionary<MarketKey, IndicatorWindow<TradeId>> _tradeWindows = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
-    private readonly Dictionary<CandleSeries, IndicatorWindow> _indicatorWindows = new();
+    private readonly Dictionary<CandleSeries, IndicatorWindow<Bar>> _indicatorWindows = new();
 
-    private sealed class IndicatorWindow(UnixNanos time)
+    private readonly record struct QuoteValue(decimal Bid, decimal Ask, decimal BidSize, decimal AskSize)
     {
-        public UnixNanos Time { get; } = time;
-        public Dictionary<Bar, int> Live { get; } = new();
-        public Dictionary<Bar, int> History { get; } = new();
+        public static QuoteValue From(QuoteTick tick) => new(tick.Bid.Value, tick.Ask.Value, tick.BidSize.Value, tick.AskSize.Value);
+    }
+
+    private sealed class IndicatorWindow<T>(UnixNanos time) where T : notnull
+    {
+        public UnixNanos Time { get; set; } = time;
+        public Dictionary<T, (int Live, int Applied)> Counts { get; } = new();
     }
     private readonly Dictionary<MarketKey, List<IOrderBookIndicator>> _bookIndicators = new();
     private readonly List<IIndicator> _indicators = new();
@@ -128,8 +132,8 @@ public abstract class RuntimeModule : Component
         _pendingRequests.Clear();
         _startupResponses.Clear();
         _indicatorWindows.Clear();
-        _quoteIndicatorTimes.Clear();
-        _tradeIndicatorTimes.Clear();
+        _quoteWindows.Clear();
+        _tradeWindows.Clear();
 
         foreach (IIndicator indicator in _indicators)
         {
@@ -320,7 +324,7 @@ public abstract class RuntimeModule : Component
     public void HandleQuoteTick(QuoteTick tick) => Guarded(() =>
     {
         if (_quoteIndicators.TryGetValue(tick.MarketKey, out List<IIndicator>? indicators)
-            && AdvanceTickTime(_quoteIndicatorTimes, tick.MarketKey, tick.EventTime))
+            && AcceptOccurrence(_quoteWindows, tick.MarketKey, tick.EventTime, QuoteValue.From(tick), null))
         {
             foreach (IIndicator indicator in indicators)
             {
@@ -334,7 +338,7 @@ public abstract class RuntimeModule : Component
     public void HandleTradeTick(TradeTick tick) => Guarded(() =>
     {
         if (_tradeIndicators.TryGetValue(tick.MarketKey, out List<IIndicator>? indicators)
-            && AdvanceTickTime(_tradeIndicatorTimes, tick.MarketKey, tick.EventTime))
+            && AcceptOccurrence(_tradeWindows, tick.MarketKey, tick.EventTime, tick.TradeId, 1))
         {
             foreach (IIndicator indicator in indicators)
             {
@@ -418,45 +422,39 @@ public abstract class RuntimeModule : Component
         }
     }
 
-    private static bool AdvanceTickTime(Dictionary<MarketKey, UnixNanos> times, MarketKey market, UnixNanos time)
+    private static bool AcceptOccurrence<TStream, T>(Dictionary<TStream, IndicatorWindow<T>> windows,
+        TStream stream, UnixNanos time, T value, int? occurrence) where TStream : notnull where T : notnull
     {
-        // Several distinct trades or quotes can share one exchange timestamp.
-        if (times.TryGetValue(market, out var last) && time < last) { return false; }
-        times[market] = time;
-        return true;
+        if (!windows.TryGetValue(stream, out var window))
+        {
+            window = windows[stream] = new IndicatorWindow<T>(time);
+        }
+        if (time < window.Time) { return false; }
+        if (time > window.Time)
+        {
+            window.Time = time;
+            window.Counts.Clear();
+        }
+
+        // Each trade ID occurs once. Identical quotes and split bars can occur several times.
+        // Match the nth live occurrence to the nth occurrence in each history response.
+        var (live, applied) = window.Counts.GetValueOrDefault(value);
+        int count = occurrence ?? ++live;
+        window.Counts[value] = (live, Math.Max(count, applied));
+        return count > applied;
     }
 
     private void UpdateBarIndicators(Bar bar, int? historyOccurrence)
     {
-        if (bar.IsRevision || !_barIndicators.TryGetValue(bar.CandleSeries, out var indicators)) { return; }
-        if (!_indicatorWindows.TryGetValue(bar.CandleSeries, out var window) || bar.EventTime > window.Time)
-        {
-            window = _indicatorWindows[bar.CandleSeries] = new IndicatorWindow(bar.EventTime);
-        }
-        else if (bar.EventTime < window.Time)
-        {
-            return;
-        }
-
-        // Identical non-time bars can be legitimate siblings of the same volume split.
-        int live = window.Live.GetValueOrDefault(bar), history = window.History.GetValueOrDefault(bar);
-        if (historyOccurrence is { } count)
-        {
-            if (count <= history) { return; }
-            window.History[bar] = count;
-            if (count <= live) { return; }
-        }
-        else
-        {
-            window.Live[bar] = live + 1;
-            if (live + 1 <= history) { return; }
-        }
+        if (bar.IsRevision || !_barIndicators.TryGetValue(bar.CandleSeries, out var indicators)
+            || !AcceptOccurrence(_indicatorWindows, bar.CandleSeries, bar.EventTime, bar, historyOccurrence)) { return; }
         foreach (IIndicator indicator in indicators) { indicator.Update(bar); }
     }
 
     private void DeliverHistory(DataResponse response)
     {
         var occurrences = new Dictionary<Bar, int>();
+        var quotes = new Dictionary<(MarketKey, UnixNanos, QuoteValue), int>();
         foreach (IData item in response.Data)
         {
             switch (item)
@@ -465,16 +463,18 @@ public abstract class RuntimeModule : Component
                     int count = occurrences[bar] = occurrences.GetValueOrDefault(bar) + 1;
                     UpdateBarIndicators(bar, count);
                     break;
-                case QuoteTick quote when _quoteIndicators.TryGetValue(quote.MarketKey, out List<IIndicator>? qi)
-                    && AdvanceTickTime(_quoteIndicatorTimes, quote.MarketKey, quote.EventTime):
-                    foreach (IIndicator indicator in qi)
+                case QuoteTick quote when _quoteIndicators.TryGetValue(quote.MarketKey, out List<IIndicator>? qi):
+                    var value = QuoteValue.From(quote);
+                    var key = (quote.MarketKey, quote.EventTime, value);
+                    int number = quotes[key] = quotes.GetValueOrDefault(key) + 1;
+                    if (AcceptOccurrence(_quoteWindows, quote.MarketKey, quote.EventTime, value, number))
                     {
-                        indicator.Update(quote);
+                        foreach (IIndicator indicator in qi) { indicator.Update(quote); }
                     }
 
                     break;
                 case TradeTick trade when _tradeIndicators.TryGetValue(trade.MarketKey, out List<IIndicator>? ti)
-                    && AdvanceTickTime(_tradeIndicatorTimes, trade.MarketKey, trade.EventTime):
+                    && AcceptOccurrence(_tradeWindows, trade.MarketKey, trade.EventTime, trade.TradeId, 1):
                     foreach (IIndicator indicator in ti)
                     {
                         indicator.Update(trade);
