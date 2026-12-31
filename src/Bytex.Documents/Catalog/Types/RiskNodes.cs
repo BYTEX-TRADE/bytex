@@ -890,7 +890,7 @@ internal static class RiskNodes
             _targetOrder = null;
             foreach (ClientOrderId? id in ids)
             {
-                if (id is { } orderId && Services.Cache.Order(orderId) is { IsOpen: true } order)
+                if (id is { } orderId && Services.Cache.Order(orderId) is { } order && ActionNodes.CanCancel(order))
                 {
                     Services.CancelOrder(order);
                 }
