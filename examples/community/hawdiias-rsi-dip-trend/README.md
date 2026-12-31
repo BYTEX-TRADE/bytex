@@ -82,3 +82,66 @@ of the run as configured; the submission is the strategy, its trend filter,
 and a backtest anyone can reproduce, not a claim that it is profitable on a
 random walk. On real data the first things to change would be a longer bar
 interval and a fee assumption that matches the venue actually traded.
+
+## Real-data rerun (BTCUSDT 1h, 2025)
+
+The same document, unchanged parameters (RSI(7) below 30, close above
+EMA(50), exit RSI above 70, fixed 0.25 BTC), rerun in the Engine on real
+market data at a one-hour bar interval. The only document change is the
+candle aggregation (`strategy-real-1h.json`: `"aggregation": "hour"`).
+
+- **Data:** KuCoin public spot candles (`api.kucoin.com/api/v1/market/candles`,
+  BTC-USDT, 1hour, no API key), 2025-01-01T00:00Z to 2025-12-31T23:00Z,
+  8,760 hourly bars, no gaps. First close 94,398.6, last close 87,638.5
+  (buy & hold -7.16% over the period). CSV sha256:
+  `4a33db806c950c6381a6b9a336ec3c07457e4a349806ebde07090cbb844b088e`
+  (columns `timestamp,open,high,low,close,volume`, unix_ms).
+- **Import:** the SIM BTCUSDT instrument definition comes from
+  `write-sample-catalog`; the real bars replace the synthetic ones:
+
+```bash
+dotnet run --project examples/Bytex.Examples -- write-sample-catalog ./sample-catalog 10
+dotnet run --project src/Bytex.Cli -- catalog add-instrument --path ./catalog-real \
+  --file "./sample-catalog/instruments/bx-market%3Av2%2FSIM%2FBTCUSDT.json"
+dotnet run --project src/Bytex.Cli -- catalog import-csv --path ./catalog-real \
+  --file btcusdt-1h-2025.csv --kind bars \
+  --instrument bx-market:v2/SIM/BTCUSDT \
+  --candle-series bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider \
+  --timestamp-format unix_ms
+dotnet run --project src/Bytex.Cli -- documents validate \
+  --document examples/community/hawdiias-rsi-dip-trend/strategy-real-1h.json \
+  --catalog ./catalog-real
+dotnet run --project src/Bytex.Cli -- backtest \
+  --config examples/community/hawdiias-rsi-dip-trend/backtest-real-1h.json \
+  --output ./reports
+```
+
+`backtest-real-1h.json` keeps the same starting balances (1,000,000 USDT,
+10 BTC) and the engine's default fee and fill models. The run is
+deterministic: rerunning reproduces the figures below exactly (only run
+timestamps and elapsed time differ). The full Engine output is committed
+here as `result-real-1h-2025.json`.
+
+| Figure | Value |
+|---|---|
+| Iterations (bars) | 8,760 |
+| Orders | 22 |
+| Positions (closed / open) | 11 (11 / 0), all long |
+| Winners / losers | 8 / 3 (win rate 72.7%) |
+| Starting balance | 1,000,000 |
+| Ending balance | 998,168.64 |
+| Total PnL | -1,831.36 (-0.18%) |
+| Commissions | 555.18 |
+| Max drawdown | 2,756.44 (0.28%) |
+| Profit factor | 0.39 |
+
+Honest read: on real hourly data the strategy trades rarely (11 positions
+in a year) and wins most of them, but the three losers are much larger than
+the eight winners, so it still loses money: -1,831.36 USDT, of which
+555.18 is commissions. The one-minute synthetic run's problem was fee
+drag from overtrading; the hourly real-data problem is different — with no
+stop-loss node, a dip that keeps falling while RSI stays below 70 is held
+until RSI recovers, and that tail costs more than the small mean-reversion
+wins earn. Nothing was tuned after seeing this result; the parameters are
+exactly the submitted ones. A stop or a time exit would be the obvious
+next iteration, but that would be a different strategy document.
