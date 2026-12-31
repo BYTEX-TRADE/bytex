@@ -1,0 +1,487 @@
+{
+  "schemaVersion": "2.0",
+  "id": "vvlife-squeeze-obv-expansion",
+  "name": "Squeeze expansion with OBV accumulation",
+  "description": "Enters long only when a Bollinger bandwidth squeeze (rolling z-score below the compression threshold) resolves with a bar-close cross above the upper band, ADX confirms directional strength with +DI above -DI, and the z-score of the OBV slope confirms above-average net accumulation. Exits with a 2xATR stop, a 2.5R target, a 1.5xATR trailing stop after 1R and a 180-bar time stop, gated by a 2% daily loss limit and a 12-bar cooldown after any close.",
+  "metadata": {
+    "tags": [
+      "volatility-squeeze",
+      "bollinger-bandwidth",
+      "obv",
+      "adx",
+      "atr-trailing",
+      "long-only"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "volatility-expansion"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "bbPeriod",
+      "type": "int",
+      "label": "Bollinger period",
+      "value": "20",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "bbK",
+      "type": "decimal",
+      "label": "Bollinger sigma",
+      "value": "2",
+      "min": "1",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "widthZPeriod",
+      "type": "int",
+      "label": "Bandwidth z-score window",
+      "value": "60",
+      "min": "10",
+      "max": "300",
+      "step": "1"
+    },
+    {
+      "name": "widthZCap",
+      "type": "decimal",
+      "label": "Compression z-score ceiling",
+      "value": "-0.75",
+      "min": "-3",
+      "max": "0",
+      "step": "0.1"
+    },
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "18",
+      "min": "10",
+      "max": "40",
+      "step": "1"
+    },
+    {
+      "name": "obvSlopeLookback",
+      "type": "int",
+      "label": "OBV slope lookback",
+      "value": "8",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Balance share per entry (%)",
+      "value": "10",
+      "min": "1",
+      "max": "25",
+      "step": "1"
+    },
+    {
+      "name": "atrStop",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Profit target (R)",
+      "value": "2.5",
+      "min": "1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "180",
+      "min": "0",
+      "max": "1000",
+      "step": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "ind.bbands",
+      "params": {
+        "period": {
+          "$param": "bbPeriod"
+        },
+        "k": {
+          "$param": "bbK"
+        }
+      }
+    },
+    {
+      "id": "widthZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": {
+          "$param": "widthZPeriod"
+        }
+      }
+    },
+    {
+      "id": "squeezed",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "widthZCap"
+        }
+      }
+    },
+    {
+      "id": "breakUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "adxStrong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "diBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "obv",
+      "type": "ind.obv"
+    },
+    {
+      "id": "obvSlope",
+      "type": "ind.slope",
+      "params": {
+        "lookback": {
+          "$param": "obvSlopeLookback"
+        },
+        "percent": false
+      }
+    },
+    {
+      "id": "obvSlopeZ",
+      "type": "ind.zscore",
+      "params": {
+        "period": 30
+      }
+    },
+    {
+      "id": "accumulation",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      }
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "direction",
+      "type": "cond.all"
+    },
+    {
+      "id": "dailyGuard",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "coolGuard",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": "12",
+        "afterAnyClose": true
+      }
+    },
+    {
+      "id": "riskOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "setupGated",
+      "type": "flow.gate"
+    },
+    {
+      "id": "confirmed",
+      "type": "flow.gate"
+    },
+    {
+      "id": "entry",
+      "type": "flow.gate"
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          },
+          "maxPercentOfBalance": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrStop"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "atr",
+          "value": "1.5"
+        },
+        "anchor": "entry",
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "bb:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "obv:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bb:width",
+      "to": "widthZ:value"
+    },
+    {
+      "from": "widthZ:value",
+      "to": "squeezed:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "breakUp:value"
+    },
+    {
+      "from": "bb:upper",
+      "to": "breakUp:reference"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diBull:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diBull:b"
+    },
+    {
+      "from": "squeezed:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "breakUp:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "direction:a"
+    },
+    {
+      "from": "diBull:out",
+      "to": "direction:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "setupGated:in"
+    },
+    {
+      "from": "direction:out",
+      "to": "setupGated:enable"
+    },
+    {
+      "from": "obv:value",
+      "to": "obvSlope:value"
+    },
+    {
+      "from": "obvSlope:value",
+      "to": "obvSlopeZ:value"
+    },
+    {
+      "from": "obvSlopeZ:value",
+      "to": "accumulation:a"
+    },
+    {
+      "from": "dailyGuard:ok",
+      "to": "riskOk:a"
+    },
+    {
+      "from": "coolGuard:ok",
+      "to": "riskOk:b"
+    },
+    {
+      "from": "setupGated:out",
+      "to": "confirmed:in"
+    },
+    {
+      "from": "accumulation:out",
+      "to": "confirmed:enable"
+    },
+    {
+      "from": "confirmed:out",
+      "to": "entry:in"
+    },
+    {
+      "from": "riskOk:out",
+      "to": "entry:enable"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Squeeze breakout",
+      "nodes": [
+        "squeezed",
+        "breakUp",
+        "adxStrong",
+        "diBull",
+        "setup",
+        "direction",
+        "setupGated",
+        "accumulation",
+        "confirmed",
+        "riskOk",
+        "entry"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
