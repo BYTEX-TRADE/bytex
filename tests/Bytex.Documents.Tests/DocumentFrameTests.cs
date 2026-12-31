@@ -4,6 +4,7 @@ using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.TradingRuntime;
 using Bytex.Documents.Runtime;
@@ -264,6 +265,109 @@ public partial class DocumentFrameTests
         {
             strategy.Stop();
         }
+    }
+
+    [Fact]
+    public void A_stopped_strategy_started_again_goes_on_managing_its_position()
+    {
+        // Stopping leaves orders and positions as they are, so the instance that is started again has to be the one
+        // that was stopped: here its time stop still counts from the entry it made before.
+        const string Held = """
+            {
+              "schemaVersion": "2.0",
+              "id": "held-over-a-stop",
+              "name": "Buy once and leave after six bars",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "start", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+                { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true, "sizing": { "mode": "fixed", "value": "0.05" } } },
+                { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "40" } }, "timeStopBars": 6 } }
+              ],
+              "edges": [
+                { "from": "start:tick", "to": "buy:trigger" },
+                { "from": "buy:position", "to": "protect:position" }
+              ]
+            }
+            """;
+        StrategyDocument d = DocumentJson.Deserialize(Held);
+        IReadOnlyList<Bar> bars = Fixtures.RandomWalkBars(Fixtures.BtcUsdt(), Fixtures.MinuteBars(Fixtures.BtcUsdt()), 20);
+        using BacktestEngine engine = Engine();
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = d });
+        engine.AddStrategy(strategy);
+        engine.AddData(bars.Take(3).Cast<IData>());
+        engine.Run(streaming: true);
+        Assert.Single(engine.TradingRuntime.Cache.PositionsOpen());
+
+        strategy.Stop();
+        strategy.Start();
+        engine.AddData(bars.Skip(3).Cast<IData>());
+        engine.Run(streaming: true);
+
+        Assert.Empty(engine.TradingRuntime.Cache.PositionsOpen());
+        Assert.Empty(engine.TradingRuntime.Cache.OrdersOpen());
+        engine.End();
+    }
+
+    [Fact]
+    public void A_stopped_strategy_left_holding_nothing_starts_again_from_the_initial_phase()
+    {
+        // Its bracket is stopped out while it is stopped, where it cannot see it. Keeping the managing phase would leave
+        // it waiting for a close that has already happened.
+        const string Managed = """
+            {
+              "schemaVersion": "2.0",
+              "id": "stopped-out-over-a-stop",
+              "name": "Buy, then manage until out",
+              "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+              "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+              "phases": [ { "id": "entry", "initial": true, "nodes": [ "start" ] }, { "id": "manage" } ],
+              "transitions": [
+                { "from": "entry", "to": "manage", "on": "buy:filled" },
+                { "from": "manage", "to": "entry", "on": "buy:closed" }
+              ],
+              "nodes": [
+                { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+                { "id": "start", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+                { "id": "stop", "type": "level.pinned", "params": { "price": "45000" } },
+                { "id": "target", "type": "level.pinned", "params": { "price": "60000" } },
+                { "id": "buy", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": "0.05" } } }
+              ],
+              "edges": [
+                { "from": "start:tick", "to": "buy:trigger" },
+                { "from": "stop:price", "to": "buy:stop" },
+                { "from": "target:price", "to": "buy:target" }
+              ]
+            }
+            """;
+        Instrument instrument = Fixtures.BtcUsdt();
+        Bar Flat(int minute, decimal price)
+        {
+            UnixNanos time = UnixNanos.FromSeconds(60L * minute);
+            Price at = instrument.MakePrice(price);
+            return new Bar(Fixtures.MinuteBars(instrument), at, at, at, at, instrument.MakeQuantity(10m), time, time);
+        }
+
+        using BacktestEngine engine = Engine();
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = DocumentJson.Deserialize(Managed) });
+        engine.AddStrategy(strategy);
+        engine.AddData(new IData[] { Flat(1, 50_000m), Flat(2, 50_000m) });
+        engine.Run(streaming: true);
+        Assert.Equal("manage", strategy.CurrentPhase);
+
+        strategy.Stop();
+        engine.AddData(new IData[] { Flat(3, 40_000m), Flat(4, 50_000m) });
+        engine.Run(streaming: true);
+        Assert.Empty(engine.TradingRuntime.Cache.PositionsOpen());
+
+        strategy.Start();
+        engine.AddData(new IData[] { Flat(5, 50_000m), Flat(6, 50_000m) });
+        engine.Run(streaming: true);
+
+        Assert.Equal("manage", strategy.CurrentPhase);
+        Assert.Single(engine.TradingRuntime.Cache.PositionsOpen());
+        engine.End();
     }
 
     [Theory]

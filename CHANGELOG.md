@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- A strategy stopped while it still holds orders or positions now keeps its phase and saved node state when it is started again, as a restart from a checkpoint does, instead of starting over beside them. One that holds nothing starts fresh, as before.
+
 ## [1.0.3]
 
 ### Node control on macOS

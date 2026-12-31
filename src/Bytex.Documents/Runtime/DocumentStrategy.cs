@@ -334,6 +334,16 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         _lastBar = null;
         _stopAfterFrame = false;
         _leverageChecked = false;
+
+        // Stopped and started again while still holding orders or positions: this instance goes on managing them, so
+        // it carries its phase and node state into the new plan as a restart from a checkpoint would. With nothing held
+        // it starts afresh, rather than waiting for events it missed while stopped. A loaded checkpoint wins.
+        if (_pendingState is null && _plan is not null && HoldsSomething() && OnSave().TryGetValue("document", out byte[]? kept))
+        {
+            _pendingState = JsonSerializer.Deserialize<JsonElement>(kept);
+        }
+
+        _frame.Clear();
         _services = new ServicesImpl(this);
         _plan = EvaluationPlan.Compile(Document, _catalog, Config.ParameterOverrides, _services);
         _barObservers.Clear();
@@ -433,6 +443,9 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         Emit("lifecycle", "strategy", $"started with {_plan.Nodes.Count} nodes on {_plan.PrimaryCandleSeries}");
         StartWarmup();
     }
+
+    private bool HoldsSomething() =>
+        Cache.PositionsOpen(strategyId: StrategyId).Count > 0 || Cache.Orders(strategyId: StrategyId).Any(order => !order.IsClosed);
 
     protected override void OnStop()
     {
