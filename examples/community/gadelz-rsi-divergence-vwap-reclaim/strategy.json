@@ -1,0 +1,307 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only exhaustion snapback: buys when price prints a lower low over the lookback while RSI(14) prints a higher low (bullish divergence), RSI is still oversold, and the close has reclaimed the daily VWAP. ATR stop, 2R target, breakeven trail after 1R, time stop, cooldown after a losing close and a daily-loss governor.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "divergence:price"
+    },
+    {
+      "from": "rsi:value",
+      "to": "divergence:oscillator"
+    },
+    {
+      "from": "rsi:value",
+      "to": "oversold:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "aboveVwap:a"
+    },
+    {
+      "from": "vwap:value",
+      "to": "aboveVwap:b"
+    },
+    {
+      "from": "divergence:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "oversold:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "aboveVwap:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "entry:out",
+      "to": "entryGated:a"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGated:b"
+    },
+    {
+      "from": "entryGated:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "vwap:value",
+      "to": "buy:stop"
+    }
+  ],
+  "id": "rsi-divergence-vwap-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "divergence",
+      "vwap",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "RSI divergence VWAP reclaim",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "divergence",
+      "params": {
+        "lookback": {
+          "$param": "lookback"
+        },
+        "type": "bullish"
+      },
+      "type": "cond.pattern.divergence"
+    },
+    {
+      "id": "oversold",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "aboveVwap",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "bars": 120
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "5",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "atrMult"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    },
+    {
+      "id": "entryGated",
+      "type": "cond.all"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Divergence lookback (bars)",
+      "max": "200",
+      "min": "5",
+      "name": "lookback",
+      "step": "1",
+      "type": "int",
+      "value": "60"
+    },
+    {
+      "label": "RSI oversold cap",
+      "max": "60",
+      "min": "20",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "32"
+    },
+    {
+      "label": "Stop distance (ATR)",
+      "max": "5",
+      "min": "0.5",
+      "name": "atrMult",
+      "step": "0.25",
+      "type": "decimal",
+      "value": "2.5"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.25"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "divergence",
+        "oversold",
+        "aboveVwap",
+        "entry",
+        "entryGated"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
