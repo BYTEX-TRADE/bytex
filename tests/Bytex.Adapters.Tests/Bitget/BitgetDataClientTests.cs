@@ -291,6 +291,23 @@ public sealed partial class BitgetDataClientTests
         Assert.Equal(UnixNanos.FromMilliseconds(1_790_358_774_065), quote.EventTime);
     }
 
+    [Theory]
+    [InlineData("\"bidPr\":\"83692.3\"", "\"bidPr\":\"0.01\"")]
+    [InlineData("\"askPr\":\"83692.4\"", "\"askPr\":\"0.01\"")]
+    public async Task A_ticker_price_rounded_to_zero_suppresses_only_the_quote(string price, string smallPrice)
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Quotes(_perp), CancellationToken.None);
+        await rig.Session.SendTextAsync(BitgetPayloads.FuturesTicker.Replace(price, smallPrice, StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(BitgetPayloads.FuturesTicker);
+
+        Assert.IsType<MarkPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<IndexPriceUpdate>(await rig.Sink.NextDataAsync());
+        Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        var quote = Assert.IsType<QuoteTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal((83_692.3m, 83_692.4m), (quote.Bid.Value, quote.Ask.Value));
+    }
+
     [Fact]
     public async Task A_derivative_ticker_carries_four_kinds_of_data_on_one_channel()
     {

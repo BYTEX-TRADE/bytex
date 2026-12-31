@@ -473,13 +473,15 @@ public sealed class BitgetDataClient : DataClientBase
         decimal bid = d.Dec("bidPr");
         decimal ask = d.Dec("askPr");
         if (bid > 0m && ask > 0m && d.Dec("bidSz") > 0m && d.Dec("askSz") > 0m
+            && instrument.MakePrice(bid) is { Value: > 0m } bidPrice
+            && instrument.MakePrice(ask) is { Value: > 0m } askPrice
             && instrument.MakeQuantity(d.Dec("bidSz")) is { Value: > 0m } bidSize
             && instrument.MakeQuantity(d.Dec("askSz")) is { Value: > 0m } askSize)
         {
             HandleData(new QuoteTick(
                 instrument.Id,
-                instrument.MakePrice(bid),
-                instrument.MakePrice(ask),
+                bidPrice,
+                askPrice,
                 bidSize,
                 askSize,
                 ts,
