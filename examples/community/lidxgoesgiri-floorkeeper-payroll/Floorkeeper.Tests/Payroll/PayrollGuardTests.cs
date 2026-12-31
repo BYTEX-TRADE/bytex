@@ -72,6 +72,31 @@ public sealed class PayrollGuardTests
     }
 
     [Fact]
+    public async Task Without_rebalancing_a_fall_after_the_first_sale_is_left_alone()
+    {
+        // The first check sells what the guard sells. After that the next sale is the one for the second wage, at the price after the fall.
+        using SyntheticMarket market = new();
+        await FallOnTheSecondDayAsync(market);
+
+        BacktestResult result = await RunAsync(Config(market, rebalance: false));
+
+        Assert.Equal(["30 22:00 buy 0.2475", "30 23:00 sell 0.15681", "29 00:00 sell 0.07852", "02 01:00 sell 0.01217"], Orders(result));
+        Assert.Equal(873.53105m, Balance(result));
+    }
+
+    [Fact]
+    public async Task Without_rebalancing_a_rise_buys_nothing_back()
+    {
+        using SyntheticMarket market = new();
+        await market.WriteAsync("2025-10-28T22:00:00Z", [.. Hours(2, 100_000m), .. Hours(818, 250_000m)]);
+
+        BacktestResult result = await RunAsync(Config(market, rebalance: false));
+
+        Assert.Equal(["28 22:00 buy 0.2475", "28 23:00 sell 0.15681", "29 00:00 sell 0.01728", "02 01:00 sell 0.07341"], Orders(result));
+        Assert.Equal(18_540.3965m, Balance(result));
+    }
+
+    [Fact]
     public async Task Sales_that_fill_low_leave_every_wage_covered()
     {
         // The wage is raised two days ahead and fills 5% below the close. The check of the next day makes up for it, 5% too low again.
@@ -96,17 +121,19 @@ public sealed class PayrollGuardTests
         Assert.Equal(["28 22:00 buy 0.24752", "29 22:00 sell 0.15682"], Orders(result));
     }
 
-    [Fact]
-    public async Task A_restart_changes_nothing()
+    [Theory]
+    [InlineData(true, 4)]
+    [InlineData(false, 3)]
+    public async Task A_restart_changes_nothing(bool rebalance, int count)
     {
         // The 23 hours between two restarts move through the day and through the month, across both paydays. The second restart is after
         // the fall and before the next check: a strategy that forgot the last check would sell at once.
         using SyntheticMarket market = new();
         await FallOnTheSecondDayAsync(market);
-        string config = Config(market, closeAtEnd: false);
+        string config = Config(market, closeAtEnd: false, rebalance: rebalance);
         List<string> orders = Orders(await RunAsync(config));
 
-        Assert.Equal(4, orders.Count);
+        Assert.Equal(count, orders.Count);
         await Assert.AllAsync(Enumerable.Range(0, 33), async time => Assert.Equal(orders, Orders(await RestartAsync(config, afterHours: 23 * time))));
     }
 
@@ -194,21 +221,44 @@ public sealed class PayrollGuardTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_refused_sale_is_tried_again_with_the_next_candle(bool afterARestart)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task A_refused_sale_is_tried_again_with_the_next_candle(bool afterARestart, bool rebalance)
     {
         using SyntheticMarket market = new();
         await market.WriteAsync("2025-10-28T10:00:00Z", Hours(5, 100_000m));
         using EngineRun engine = new();
 
         BacktestResult result = await engine.RunWithHaltAsync(
-            Config(market, closeAtEnd: false),
+            Config(market, closeAtEnd: false, rebalance: rebalance),
             from: UnixNanos.Parse("2025-10-28T10:00:00Z"),
             to: UnixNanos.Parse("2025-10-28T11:00:00Z"),
             thenRestart: afterARestart);
 
         Assert.Equal(["28 10:00 buy 0.2475", "28 11:00 sell 0.15681", "28 12:00 sell 0.15681"], Orders(result));
+        Assert.Equal([OrderStatus.Filled, OrderStatus.Denied, OrderStatus.Filled], result.Orders.Select(order => order.Status));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Without_rebalancing_a_refused_sale_for_a_wage_is_tried_again_for_that_wage_only(bool afterARestart)
+    {
+        // With 50,000 for wages of 20,000 the first check needs no dollars. The price halves before the first wage is raised. Taken for a
+        // first check, the second try would sell 0.30458 for the wage after that as well.
+        using SyntheticMarket market = new();
+        await market.WriteAsync("2025-10-28T22:00:00Z", [.. Hours(3, 100_000m), .. Hours(47, 50_000m)]);
+        using EngineRun engine = new();
+
+        BacktestResult result = await engine.RunWithHaltAsync(
+            Config(market, closeAtEnd: false, money: "\"50000 USDT\"", rebalance: false),
+            from: UnixNanos.Parse("2025-10-29T23:00:00Z"),
+            to: UnixNanos.Parse("2025-10-30T00:00:00Z"),
+            thenRestart: afterARestart);
+
+        Assert.Equal(["28 22:00 buy 0.495", "30 00:00 sell 0.19539", "30 01:00 sell 0.19539"], Orders(result));
         Assert.Equal([OrderStatus.Filled, OrderStatus.Denied, OrderStatus.Filled], result.Orders.Select(order => order.Status));
     }
 
@@ -314,7 +364,7 @@ public sealed class PayrollGuardTests
         await market.WriteAsync("2025-10-01T01:00:00Z", prices ?? Hours(61 * 24, 100_000m));
         await File.WriteAllTextAsync($"{market.Root}/instruments.csv", $"""
             symbol,market,from,priceStep,sizeStep,marginInit,marginMaint,makerFee,takerFee{(lastMonth is null ? "" : ",to")}
-            BTCUSDT,spot,2025-10,0.01,0.00001,0.01,0.20,0.001,0.001{(lastMonth is null ? "" : $",{lastMonth}")}
+            BTCUSDT,spot,2025-10,0.01,0.00001,0.20,0.20,0.001,0.001{(lastMonth is null ? "" : $",{lastMonth}")}
             """);
         await File.WriteAllTextAsync($"{market.Root}/backtest.json", Config(market).Replace(
             "\"closePositionsAtEnd\"",
@@ -334,7 +384,7 @@ public sealed class PayrollGuardTests
 
     private static decimal[] Hours(int count, decimal price) => [.. Enumerable.Repeat(price, count)];
 
-    private static string Config(SyntheticMarket market, bool guard = true, bool closeAtEnd = true, string money = "\"25000 USDT\"") => $$"""
+    private static string Config(SyntheticMarket market, bool guard = true, bool closeAtEnd = true, string money = "\"25000 USDT\"", bool rebalance = true) => $$"""
         {
           "engine": {
             "runId": "payroll-test",
@@ -359,7 +409,7 @@ public sealed class PayrollGuardTests
             {
               "providerId": "bytex.importable", "name": "Floorkeeper.Strategies.Payroll.PayrollGuard",
               "payload": {
-                "strategyId": "PayrollGuard-001", "guard": {{(guard ? "true" : "false")}}, "openingShare": 0.99,
+                "strategyId": "PayrollGuard-001", "guard": {{(guard ? "true" : "false")}}, "rebalance": {{(rebalance ? "true" : "false")}}, "openingShare": 0.99,
                 "bars": "{{SyntheticMarket.SpotBars}}", "wage": 10000, "months": 2
               }
             }

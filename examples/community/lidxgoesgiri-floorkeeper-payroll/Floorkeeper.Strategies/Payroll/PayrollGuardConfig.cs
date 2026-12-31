@@ -17,6 +17,9 @@ public sealed record PayrollGuardConfig : StrategyConfig
     /// <summary>False sells only what the next payday needs, two days before it, which is what the rule is compared with.</summary>
     public bool Guard { get; init; } = true;
 
+    /// <summary>False keeps to the guard at the first check only and sells for the next payday after that, which is the other thing the rule is compared with.</summary>
+    public bool Rebalance { get; init; } = true;
+
     /// <summary>The share of the money that goes into the coin at the start if there is no coin yet. It is for a backtest; a treasury that is in the coin leaves it out.</summary>
     public decimal OpeningShare { get; init; }
 

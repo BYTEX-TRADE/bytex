@@ -24,6 +24,9 @@ public sealed class PayrollGuard : FloorStrategy<PayrollGuardConfig>
     /// <summary>What the last check decided to sell and has not been sold yet.</summary>
     private decimal _toSell;
 
+    /// <summary>True when the first check is over and what it sold has filled.</summary>
+    private bool _isSet;
+
     public PayrollGuard(PayrollGuardConfig config)
         : base(config)
     {
@@ -38,7 +41,7 @@ public sealed class PayrollGuard : FloorStrategy<PayrollGuardConfig>
         SubscribeBars(Config.Bars);
     }
 
-    protected override IDictionary<string, byte[]> OnSave() => ToState(new Memory(_firstBar, _toSell > 0m ? null : _checks.LastCheck));
+    protected override IDictionary<string, byte[]> OnSave() => ToState(new Memory(_firstBar, _toSell > 0m ? null : _checks.LastCheck, _isSet));
 
     protected override void OnLoad(IDictionary<string, byte[]> state)
     {
@@ -46,6 +49,7 @@ public sealed class PayrollGuard : FloorStrategy<PayrollGuardConfig>
         {
             _firstBar = memory.FirstBar;
             _checks.LastCheck = memory.LastCheck;
+            _isSet = memory.IsSet;
         }
     }
 
@@ -61,6 +65,7 @@ public sealed class PayrollGuard : FloorStrategy<PayrollGuardConfig>
         else if ((_checks.IsDue(bar.EventTime) || _toSell > 0m) && !IsAnOrderWorking())
         {
             // A sale that a venue refused or cancelled is still open here, and a new check decides on it.
+            _isSet |= _toSell <= 0m && _checks.LastCheck is not null;
             _checks.LastCheck = bar.EventTime;
             Check(bar, firstBar);
         }
@@ -98,7 +103,8 @@ public sealed class PayrollGuard : FloorStrategy<PayrollGuardConfig>
             WagesLeft: (Config.Months - paid) * Config.Wage,
             DueWithin48Hours: MonthCalendar.Due(firstBar, paid + 1) <= bar.EventTime.Add(TimeSpan.FromHours(48)) ? Config.Wage : 0m);
 
-        PayrollOrder decided = PayrollPlan.Decide(view, Config, _coin.SizeIncrement.Value);
+        PayrollGuardConfig rules = Config.Rebalance || !_isSet ? Config : Config with { Guard = false };
+        PayrollOrder decided = PayrollPlan.Decide(view, rules, _coin.SizeIncrement.Value);
         decimal size = Math.Abs(decided.Order);
         if (size < _coin.MinQuantity?.Value || size * bar.Close.Value < _coin.MinNotional?.Amount)
         {
@@ -129,6 +135,6 @@ public sealed class PayrollGuard : FloorStrategy<PayrollGuardConfig>
         Math.Max(-decided.Order, 0m),
         Math.Max(decided.Order, 0m));
 
-    /// <summary>What a restarted strategy has to know: when the first month began, and when it last looked.</summary>
-    private sealed record Memory(UnixNanos? FirstBar, UnixNanos? LastCheck);
+    /// <summary>What a restarted strategy has to know: when the first month began, when it last looked, and whether the first check is over.</summary>
+    private sealed record Memory(UnixNanos? FirstBar, UnixNanos? LastCheck, bool IsSet);
 }

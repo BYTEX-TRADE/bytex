@@ -1,12 +1,12 @@
 {
   "runId": "floorkeeper-payroll-eth-2023-no-guard",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798551230287498200,
-  "runFinished": 1798551230603630100,
+  "runStarted": 1798737301553673200,
+  "runFinished": 1798737301911658400,
   "backtestStart": 1696122000000000000,
   "backtestEnd": 1727740800000000000,
   "closePositionsAtEnd": true,
-  "elapsedSeconds": 0.3161332,
+  "elapsedSeconds": 0.357987,
   "iterations": 8784,
   "totalEvents": 117,
   "totalOrders": 21,
@@ -36807,17 +36807,7 @@
   "marginSources": [
     "unrecorded"
   ],
-  "leverages": [
-    {
-      "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
-      "requested": 1,
-      "applied": 1,
-      "marginInit": 0.01,
-      "marginSource": "unrecorded",
-      "marginModel": "rate",
-      "capped": false
-    }
-  ],
+  "leverages": [],
   "participation": {
     "barVolumeShare": 0.10,
     "boundedFills": 0,

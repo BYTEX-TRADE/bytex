@@ -44,7 +44,7 @@ The node saves in the folder of `store` in which month the strategy began and wh
 
 ## Before a real account
 
-Nobody has done this yet. The list comes from the source of the Engine, release 1.0.1, and from runs with the simulated account.
+Nobody has done this yet. The list comes from the source of the Engine, release 1.0.3, and from runs with the simulated account.
 
 - **Use the spot market of Binance.** On Gate and Bitget the strategy would sell and never buy back: the spot clients of the Engine for these two refuse a market purchase that is sized in coin. OKX refuses every order, unless the `payload` says `"useHyphensInClientOrderIds": false`.
 - **Give it an account of its own,** and leave `openingShare` out. It takes all of the coin and all of the USDT there for the treasury.

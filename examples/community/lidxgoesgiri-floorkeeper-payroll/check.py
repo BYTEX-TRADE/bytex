@@ -38,14 +38,17 @@ TABLES = {
     'eth-worst-drop-40': ('instruments.csv', {'worstDrop': '0.40'}),
     'eth-worst-drop-60': ('instruments.csv', {'worstDrop': '0.60'}),
     'eth-checks-hourly': ('instruments.csv', {'checkEveryHours': '1'}),
+    'eth-sold-once': ('instruments.csv', {'rebalance': False}),
     'eth-wages-in-dollars': ('instruments.csv', {'worstDrop': '1', 'safetyLine': '1'}),
     'eth-no-wages': ('instruments.csv', {'wage': '0.01', 'amount': '0.01'}),
     'test-payrolls-125': ('test-coins.csv', {}),
     'test-checks-hourly': ('test-coins.csv', {'checkEveryHours': '1'}),
+    'test-sold-once': ('test-coins.csv', {'rebalance': False}),
     'test-wages-in-dollars': ('test-coins.csv', {'worstDrop': '1', 'safetyLine': '1'}),
     'test-no-wages': ('test-coins.csv', {'wage': '0.01', 'amount': '0.01'}),
     'test-2017-payrolls-125': ('test-2017-coins.csv', {}),
     'test-2017-checks-hourly': ('test-2017-coins.csv', {'checkEveryHours': '1'}),
+    'test-2017-sold-once': ('test-2017-coins.csv', {'rebalance': False}),
     'test-2017-wages-in-dollars': ('test-2017-coins.csv', {'worstDrop': '1', 'safetyLine': '1'}),
     'test-2017-no-wages': ('test-2017-coins.csv', {'wage': '0.01', 'amount': '0.01'}),
 }
@@ -242,6 +245,8 @@ class Run:
                 slot = this_slot
                 if paydays:
                     check(account, time, rules, paydays)
+                    # Without rebalancing the first check is the only one of the guard. The later ones only raise the next wage.
+                    rules = {**rules, 'guard': rules['guard'] and rules['rebalance']}
             self.curve.append((time, account.equity()))
         self.take_wages(self.end, paydays, rules['amount'])
         self.close()

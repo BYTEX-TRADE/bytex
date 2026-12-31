@@ -35,6 +35,17 @@ public sealed class ConfigTests
         }
     }
 
+    /// <summary>Only the tables use most of the sheets, so no config above would show that the Engine refuses a market in one.</summary>
+    [Theory]
+    [MemberData(nameof(EntryFiles.Sheets), MemberType = typeof(EntryFiles))]
+    public void Every_market_of_a_sheet_is_one_the_engine_takes(string path)
+    {
+        IReadOnlyList<InstrumentRow> sheet = InstrumentSheet.Read($"{EntryFiles.Root}/{path}");
+
+        Assert.NotEmpty(sheet);
+        Assert.All(sheet, row => row.ToInstrument());
+    }
+
     [Fact]
     public void Pairs_differ_only_in_guard_and_run_id()
     {

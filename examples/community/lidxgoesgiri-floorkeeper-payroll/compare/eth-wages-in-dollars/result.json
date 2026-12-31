@@ -1,12 +1,12 @@
 {
   "runId": "floorkeeper-payroll-eth-wages-in-dollars",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798279232639051800,
-  "runFinished": 1798279232927970500,
+  "runStarted": 1798737303621900700,
+  "runFinished": 1798737303983816400,
   "backtestStart": 1759280400000000000,
   "backtestEnd": 1790812800000000000,
   "closePositionsAtEnd": true,
-  "elapsedSeconds": 0.2887342,
+  "elapsedSeconds": 0.361917,
   "iterations": 8760,
   "totalEvents": 37,
   "totalOrders": 5,
@@ -35720,17 +35720,7 @@
   "marginSources": [
     "unrecorded"
   ],
-  "leverages": [
-    {
-      "marketKey": "bx-market:v2/BINANCE/ETHUSDT",
-      "requested": 1,
-      "applied": 1,
-      "marginInit": 0.01,
-      "marginSource": "unrecorded",
-      "marginModel": "rate",
-      "capped": false
-    }
-  ],
+  "leverages": [],
   "participation": {
     "barVolumeShare": 0.10,
     "boundedFills": 0,

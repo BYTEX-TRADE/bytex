@@ -14,6 +14,21 @@ The [README](README.md) is about a treasury in ether. Here the same treasury is 
 
 A tenth of the treasuries ended at or below the *worst tenth*. *Better off percent* is the share of treasuries that the guard left with more money than they had without it. The means of the groups with other coins are mostly about a few treasuries: with 1.25 times the wages 67 of the 695 grew too large to be sold in an hour, and they hold 73% of all the money left without the guard and 71% with it. Every coin has its own row in the summaries, and every run in the tables they were made from.
 
+## 71 treasuries in ether
+
+The settings were chosen on these prices. *Sold once* is the guard with its first sale only (`rebalance: false`): after that it sells coin just for the next wage, as a treasury without a guard does.
+
+| 71 treasuries in ether | No guard | Sold once | Guard | Dollars on day one |
+|---|---|---|---|---|
+| Missed a wage | 20 | 5 | 0 | 0 |
+| Median when ether rose by half or more (30) | 0.85 | 0.54 | 0.51 | 0.39 |
+| Median when it rose by less (11) | 0.46 | 0.28 | 0.25 | 0.25 |
+| Median when it fell (30) | -0.05 | 0.06 | 0.06 | 0.12 |
+| Median drawdown, wages not counted as a loss | 49% | 28% | 26% | 16% |
+| Deepest drawdown, wages not counted as a loss | 67% | 55% | 56% | 50% |
+
+Next to no guard and dollars on day one, the guard left the most in none of the 71: it came second in 54 and last in 17. It left more than the dollars in 24 of the 30 in which ether rose by half or more, and in none of the 30 in which it fell. It left more than the treasury that sold once in 33 of the 71.
+
 All 36 ether treasuries opened since 2023 paid every wage with the guard, and 10 of them ran out of money without it. The guard left less than no guard in 23 of the 36, and less than dollars on day one in 21. In those years ether never fell by more than 15% from one daily check to the next, so they did not test the 50%.
 
 ## A test on 20 other coins
@@ -39,6 +54,7 @@ The years are the same as above, and so are the crashes of the whole market. Thi
 | all 20 coins since 2023 | 1.25 times the wages | 655 | 258 → 0 | 0.34 → 0.28 | 0.09 → 0.09 | -0.23 → 0.02 | `tables/test-payrolls-125-summary.csv` |
 | all 20 coins since 2023 | dollars on day one | 655 | 1 | 0.24 | 0.17 | 0.06 | `tables/test-wages-in-dollars-summary.csv` |
 | all 20 coins | a check every hour, after the test | 1344 | 555 → 0 | 0.74 → 0.44 | 0.09 → 0.07 | -0.28 → 0.01 | `tables/test-checks-hourly-summary.csv` |
+| all 20 coins | sold once, after the test | 1344 | 555 → 304 | 0.74 → 0.48 | 0.09 → 0.14 | -0.28 → -0.05 | `tables/test-sold-once-summary.csv` |
 
 The README shows the same test by what the coin did in the year: that a coin rose or fell comes from `tables/test-no-wages.csv`, a treasury without wages, which was made after the test.
 
@@ -54,6 +70,7 @@ The README shows the same test by what the coin did in the year: that a coin ros
 - **A check every hour would have saved both.** `checkEveryHours` is a setting of the strategy, and 1 was tried because of this result. Then all 1344 treasuries paid every wage. It left less than one check a day in 1022 of them, and had 135 orders in a treasury at the median, not 48. It was chosen after the test, on the same prices, so it is no test itself, and the submitted run keeps one check a day.
 - **No other coin lost more than half between two checks.** The next deepest falls were 49%, VET, and 48%, IOST, both on 13 March 2020.
 - **No run failed, and no order was refused.** In 33 treasuries the coin left Binance before the year was over. None of them missed a wage with the guard, and 10 did without it.
+- **Selling once was not enough.** *Sold once* was run after both tests, when these prices had been seen, to show what the daily check is for. 304 of the 1344 missed a wage that way. In all of them the coin had fallen over the year, and with the guard every wage was paid. The guard left more in 568 of the 1344: in 430 of the 776 whose coin fell, and in 127 of the 361 in which it rose by half or more.
 - **Dollars on day one missed a wage twice as well,** both times in WIN on the last payday. Its cash was less than a cent short, with coin still in the treasury. That plan has no margin.
 - **These coins trade less.** In 721 of the 1344 treasuries the coin that was left at the end, with the guard or without it, was more than a tenth of the last hour's volume. It counts at the last price. The wages were paid from coin that was sold.
 - **It is the same picture as with ether.** When the coin rose by half or more, the guard left more than dollars on day one in 267 of 361 treasuries. When it fell, the guard left less in all 776, and 540 of these ran out of money without it. With the wages not counted as a loss, the median drawdown was 56% without the guard, 29% with it and 20% with the dollars, and the deepest 90%, 90% and 84%.
@@ -95,11 +112,13 @@ The rules above are in commit `cad2a77` of the pull request. The test ran after 
 | all 21 coins | 1.25 times the wages | 183 | 120 → 0 | -0.06 → 0.11 | -0.18 → 0.04 | -0.42 → 0.01 | `tables/test-2017-payrolls-125-summary.csv` |
 | all 21 coins | dollars on day one | 183 | 0 | 0.14 | 0.11 | 0.05 | `tables/test-2017-wages-in-dollars-summary.csv` |
 | all 21 coins | a check every hour | 183 | 120 → 0 | -0.06 → 0.11 | -0.18 → 0.04 | -0.42 → 0.01 | `tables/test-2017-checks-hourly-summary.csv` |
+| all 21 coins | sold once, after the test | 183 | 120 → 63 | -0.06 → 0.10 | -0.18 → 0.04 | -0.42 → -0.09 | `tables/test-2017-sold-once-summary.csv` |
 
 - **With the guard no wage was missed, in ether or in any other coin.** Without it 120 of the 183 treasuries ran out of money, 10 of the 17 in ether among them. These years did not test the 50%: the deepest fall from one daily check to the next was 32%, BNB, on 16 January 2018.
-- **When the coin fell, dollars on day one left more than the guard in 144 of 145 treasuries,** as expected. 111 of the 145 ran out of money without a guard.
-- **When it rose by half or more, the guard left more than the dollars in 13 of 16,** as expected, and more than no guard in 8.
+- **When the coin fell, dollars on day one left more than the guard in 144 of 145 treasuries,** as expected: 0.09 at the median, against 0.03. 111 of the 145 ran out of money without a guard.
+- **When it rose by half or more, the guard left more than the dollars in 13 of 16,** as expected, and more than no guard in 8: 0.48 at the median, against 0.38 and 0.41.
 - **A check every hour was no better.** No wage was missed with it either. It left more than one check a day in 89 treasuries and less in 94, with 94 orders in a treasury at the median, not 41. So one check a day stays, for the same money with fewer orders.
+- **Sold once** was run after the test here too. 63 of the 183 missed a wage that way, and the guard left more in 99.
 - No run failed, and no order was refused. In 15 treasuries the coin left Binance before the year was over. None of them missed a wage with the guard, and 10 did without it. In 65 of the 183 the coin left at the end was too much for the last hour, with the guard or without it, and counts at the last price.
 
 These commands repeat the ether rows (28 files, 1 MB). Without `--symbols` they take all 21 coins (383 files, 14 MB):
@@ -125,7 +144,7 @@ By the averages a chance of 8% would do in the first test. But the 112 treasurie
 
 ## Other settings
 
-The same 71 ether treasuries, with the guard set for other falls than 50%, with a check every hour, and with all wages in dollars on day one:
+The same 71 ether treasuries, with the guard set for other falls than 50%, with a check every hour, with its first sale only, and with all wages in dollars on day one:
 
 | Group | Setting | Below zero | Mean | Median | Worst tenth | File |
 |---|---|---|---|---|---|---|
@@ -134,6 +153,7 @@ The same 71 ether treasuries, with the guard set for other falls than 50%, with 
 | ETH | set for a fall of 60% | 20 → 0 | 1.27 → 0.71 | 0.43 → 0.21 | -0.22 → 0.06 | `tables/eth-worst-drop-60-summary.csv` |
 | ETH | dollars on day one | 0 | 0.48 | 0.25 | 0.10 | `tables/eth-wages-in-dollars-summary.csv` |
 | ETH | a check every hour | 20 → 0 | 1.27 → 0.81 | 0.43 → 0.24 | -0.22 → 0.04 | `tables/eth-checks-hourly-summary.csv` |
+| ETH | sold once | 20 → 5 | 1.27 → 0.72 | 0.43 → 0.28 | -0.22 → 0.02 | `tables/eth-sold-once-summary.csv` |
 | ETH since 2023 | set for a fall of 50% | 10 → 0 | 0.32 → 0.25 | 0.40 → 0.25 | -0.09 → 0.05 | `tables/payrolls-125-summary.csv` |
 | ETH since 2023 | dollars on day one | 0 | 0.23 | 0.24 | 0.11 | `tables/eth-wages-in-dollars-summary.csv` |
 
@@ -155,6 +175,7 @@ Without `--symbols` they take all ten coins (30 MB). For the other tables add on
 | `payrolls-150`, `payrolls-200` | `--set strategy.wage=8333.33,charge.amount=8333.33`, or `6250` in both places |
 | `eth-worst-drop-40`, `-60` | `--set strategy.worstDrop=0.40` or `0.60` |
 | `eth-checks-hourly`, `test-checks-hourly` | `--set strategy.checkEveryHours=1` |
+| `eth-sold-once`, `test-sold-once` | `--set strategy.rebalance=false` |
 | `eth-wages-in-dollars`, `test-wages-in-dollars` | `--set strategy.worstDrop=1,strategy.safetyLine=1` |
 | `eth-no-wages`, `test-no-wages` | `--set strategy.wage=0.01,charge.amount=0.01`: the treasury without wages, which grows as its coin does |
 
@@ -216,6 +237,6 @@ done
 - With a thin coin the purchase that opens a treasury takes longer than an hour, more than six days with DOGE in April 2020. The first check comes after it.
 - Every coin has one price step and one size step for all years. The price step is the finest that its hourly candles show in these years, the size step that of the month with the coarsest. BNB is the exception: its size step is 0.001, and was 0.01 until August 2020.
 - After a change of the coin, `start` or `end`, run the `data` command again with `--record`, which adds the checksums of the new files. A longer run without that step goes on after the last price, and does not say so.
-- If the Engine has changed since release 1.0.1, `git restore --source 0cc833dadc17d5e616a2109f1c7f184541184ab8 -- src` brings back the version of these results.
+- If the Engine has changed since release 1.0.3, `git restore --source 861579d4de8e525087ecb58f7569b8584a2b1ac3 -- src` brings back the version of these results.
 - After a backtest that stopped, `verify` reads the report of an earlier run, if there is one.
 - `--plugins` wants the folder of one entry. With two of them in `./plugins`, the Engine finds the module twice and stops.
