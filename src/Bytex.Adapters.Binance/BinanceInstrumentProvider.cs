@@ -293,6 +293,7 @@ public sealed class BinanceInstrumentProvider : InstrumentProviderBase
         decimal contractSize = symbol.TryGetProperty(BinanceVenue.ContractSizeField, out JsonElement published)
             ? published.DecValue()
             : 0m;
+        if (coinMargined && contractSize <= 0m) { return null; }
 
         // Read once, used for the figure and for its provenance below.
         decimal? publishedInit = PublishedMargin(symbol, "requiredMarginPercent");

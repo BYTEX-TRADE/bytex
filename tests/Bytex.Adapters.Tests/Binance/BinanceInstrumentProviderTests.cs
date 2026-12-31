@@ -104,6 +104,24 @@ public sealed class BinanceInstrumentProviderTests
         Assert.NotNull(provider.Find(MarketKey.Parse("bx-market:v2/BINANCE/BTCUSDT-PERP")));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"contractSize\": 0,")]
+    [InlineData("\"contractSize\": -100,")]
+    public async Task Coin_margined_contracts_require_a_positive_face_value(string faceValue)
+    {
+        string catalog = BinancePayloads.CoinMExchangeInfo.Replace("\"contractSize\": 100,", faceValue, StringComparison.Ordinal);
+        await using LoopbackServer server = new(new Routes().On("GET", "/dapi/v1/exchangeInfo", catalog).Handle);
+        using BinanceHttp http = Http(server, BinanceAccountType.CoinMFutures);
+        BinanceInstrumentProvider provider = new(http, BinanceAccountType.CoinMFutures);
+
+        await provider.LoadAllAsync(CancellationToken.None);
+
+        Instrument contract = Assert.Single(provider.GetAll());
+        Assert.True(contract.IsInverse);
+        Assert.Equal(10m, contract.Multiplier.Value);
+    }
+
     [Fact]
     public async Task A_futures_perpetual_gets_the_PERP_suffix_swap_class_margin_asset_and_futures_fees()
     {
