@@ -599,6 +599,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private void OnMarketData(IData data)
     {
         if (_durable != null && !_durableReady) { return; }
+        // A delayed print or quote cannot offer liquidity from before the latest executable tick.
+        if (data is QuoteTick or TradeTick && data.MarketKey is { } marketKey)
+        {
+            if (_lastTicks.TryGetValue(marketKey, out var tickTime) && data.EventTime < tickTime) { return; }
+            if (_marketAfter is null || data.EventTime > _marketAfter) { _lastTicks[marketKey] = data.EventTime; }
+        }
         if (_marketAfter is { } cutoff)
         {
             if (data.EventTime <= cutoff) { return; }
@@ -656,12 +662,6 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             // that is producing data is one whose book can be asked for now. Idempotent - the venue remembers what it
             // has already asked for.
             AskForTheBook(from);
-        }
-
-        if (data is QuoteTick or TradeTick && data.MarketKey is { } marketKey
-            && (!_lastTicks.TryGetValue(marketKey, out var tickTime) || tickTime < data.EventTime))
-        {
-            _lastTicks[marketKey] = data.EventTime;
         }
 
         switch (data)
