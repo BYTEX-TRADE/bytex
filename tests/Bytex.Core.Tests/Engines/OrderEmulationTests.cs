@@ -190,6 +190,22 @@ public class OrderEmulationTests
         Assert.Empty(h.Client.Received<SubmitOrder>());
     }
 
+    [Theory]
+    [InlineData(TimeInForce.Day, TimeInForce.Gtc)]
+    [InlineData(TimeInForce.Ioc, TimeInForce.Ioc)]
+    [InlineData(TimeInForce.Fok, TimeInForce.Fok)]
+    public void A_released_market_order_carries_only_a_lifetime_a_market_order_can_have(TimeInForce held, TimeInForce sent)
+    {
+        ExecHarness h = new();
+        h.Submit(StopMarketOrder.Create(Emulated("O-1", OrderSide.Buy, timeInForce: held), Price.Parse("51000.00")));
+
+        Traded(h, "51000.00");
+
+        Order released = Routed(h);
+        Assert.Equal(OrderType.Market, released.Type);
+        Assert.Equal(sent, released.TimeInForce);
+    }
+
     [Fact]
     public void A_held_order_whose_own_time_runs_out_expires_here()
     {

@@ -920,7 +920,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             Quantity = held.Quantity,
 
             // A market order cannot carry the times in force that need a resting order; a released stop keeps its own.
-            TimeInForce = asMarket && held.TimeInForce is TimeInForce.Gtd or TimeInForce.AtTheOpen or TimeInForce.AtTheClose
+            TimeInForce = asMarket && held.TimeInForce is TimeInForce.Gtd or TimeInForce.Day or TimeInForce.AtTheOpen or TimeInForce.AtTheClose
                 ? TimeInForce.Gtc
                 : held.TimeInForce,
             PostOnly = held.IsPostOnly,
