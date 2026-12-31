@@ -1199,13 +1199,26 @@ internal static class ActionNodes
         {
             List<string> dead = new();
             bool allRefused = true;
+            // A level that holds something keeps the grid armed, so the empty ones cannot wait for it to arm again.
+            bool holding = _levels.All.Any(level => level.Exit.IsWorking || Uncovered(level) > 0m);
             foreach (NodeLevel level in _levels.All)
             {
                 allRefused &= level.Entry.PendingRejected;
                 if (Completed(level.Entry, Services))
                 {
                     _pendingFilled = true;
-                    Price target = Exit(ctx, instrument, level, level.Size);
+                    decimal size = level.Size;
+                    // A fill reported after the entry was cancelled finds the exit for its earlier part still out.
+                    if (level.Exit.IsWorking && level.Exit.Id is { } priorId && Services.Cache.Order(priorId) is { } prior)
+                    {
+                        size -= prior.FilledQuantity.Value;
+                        if (CanCancel(prior))
+                        {
+                            Services.CancelOrder(prior);
+                        }
+                    }
+
+                    Price target = Exit(ctx, instrument, level, size);
                     ctx.Emit("order", $"level {level.Key} entered at {F(level.Price)}; taking the profit at {F(target.Value)}");
                 }
 
@@ -1232,6 +1245,10 @@ internal static class ActionNodes
                     {
                         Price target = Exit(ctx, instrument, level, held);
                         ctx.Emit("order", $"level {level.Key} still holds {F(held)}; taking the profit at {F(target.Value)}");
+                    }
+                    else if (holding && level.Entry.Id is { } entryId && Services.Cache.Order(entryId) is { Status: OrderStatus.Expired })
+                    {
+                        Enter(instrument, level, ctx.Index);
                     }
                     else
                     {
