@@ -1,0 +1,376 @@
+{
+  "schemaVersion": "2.0",
+  "id": "gynius-84-ichimoku-aroon-kijun",
+  "name": "Ichimoku Aroon Kijun-risk trend",
+  "description": "Long-only trend continuation using Bytex's displaced Ichimoku cloud (close > cloudTop, Tenkan-sen > Kijun-sen, close > Chikou reference) paired with an Aroon trend-freshness gate (up >= 70 and up > down). Stop loss anchors structurally to the Kijun-sen minus 2.0x ATR(14); position sizing uses riskPercent (0.5% of free balance per trade, capped at 25% of free balance). Portfolio-level daily loss limit (2%) and post-loss cooldown (60 bars) bound adverse streaks; exits use a 3R target, breakeven trail (+0.1% lock-in) after +1.5R, and a 360-bar time stop.",
+  "metadata": {
+    "tags": [
+      "trend-following",
+      "ichimoku",
+      "aroon",
+      "kijun-stop",
+      "risk-sizing",
+      "long-only"
+    ],
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "ichiConv",
+      "type": "int",
+      "label": "Ichimoku conversion (Tenkan) period",
+      "value": "9",
+      "min": "2",
+      "max": "50",
+      "step": "1"
+    },
+    {
+      "name": "ichiBase",
+      "type": "int",
+      "label": "Ichimoku base (Kijun) period",
+      "value": "26",
+      "min": "5",
+      "max": "120",
+      "step": "1"
+    },
+    {
+      "name": "ichiSpanB",
+      "type": "int",
+      "label": "Ichimoku Span B period",
+      "value": "52",
+      "min": "10",
+      "max": "240",
+      "step": "1"
+    },
+    {
+      "name": "aroonPeriod",
+      "type": "int",
+      "label": "Aroon lookback period",
+      "value": "25",
+      "min": "5",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "aroonUpMin",
+      "type": "decimal",
+      "label": "Minimum Aroon Up for fresh trend",
+      "value": "70",
+      "min": "40",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "atrPeriod",
+      "type": "int",
+      "label": "ATR period",
+      "value": "14",
+      "min": "2",
+      "max": "100",
+      "step": "1"
+    },
+    {
+      "name": "stopAtrOffset",
+      "type": "decimal",
+      "label": "ATR buffer below Kijun-sen stop",
+      "value": "2.0",
+      "min": "0",
+      "max": "4",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target multiple (R)",
+      "value": "3",
+      "min": "1",
+      "max": "10",
+      "step": "0.5"
+    },
+    {
+      "name": "trailAfterR",
+      "type": "decimal",
+      "label": "Activate breakeven trail at (R)",
+      "value": "1.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.25"
+    },
+    {
+      "name": "trailLockPct",
+      "type": "decimal",
+      "label": "Breakeven lock-in (% above entry)",
+      "value": "0.1",
+      "min": "0",
+      "max": "2",
+      "step": "0.05"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "360",
+      "min": "0",
+      "max": "2000",
+      "step": "60"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (% of free balance)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "maxBalancePct",
+      "type": "decimal",
+      "label": "Notional cap (% of free balance)",
+      "value": "25",
+      "min": "5",
+      "max": "100",
+      "step": "5"
+    },
+    {
+      "name": "dailyLossPct",
+      "type": "decimal",
+      "label": "Daily realized loss limit (% of free balance)",
+      "value": "2",
+      "min": "0.5",
+      "max": "20",
+      "step": "0.5"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after losing trade (bars)",
+      "value": "60",
+      "min": "1",
+      "max": "240",
+      "step": "5"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "ichi",
+      "type": "ind.ichimoku",
+      "params": {
+        "conversion": { "$param": "ichiConv" },
+        "base": { "$param": "ichiBase" },
+        "spanB": { "$param": "ichiSpanB" },
+        "priceType": "last"
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "ind.aroon",
+      "params": {
+        "period": { "$param": "aroonPeriod" },
+        "priceType": "last"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": { "$param": "atrPeriod" },
+        "priceType": "last"
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": { "$param": "dailyLossPct" },
+        "unit": "percentOfBalance"
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": { "$param": "cooldownBars" },
+        "afterAnyClose": false
+      }
+    },
+    {
+      "id": "aboveCloud",
+      "type": "cond.compare",
+      "params": { "op": "gt" }
+    },
+    {
+      "id": "tkBull",
+      "type": "cond.compare",
+      "params": { "op": "gt" }
+    },
+    {
+      "id": "chikouBull",
+      "type": "cond.compare",
+      "params": { "op": "gt" }
+    },
+    {
+      "id": "aroonFresh",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": { "$param": "aroonUpMin" }
+      }
+    },
+    {
+      "id": "aroonLead",
+      "type": "cond.compare",
+      "params": { "op": "gt" }
+    },
+    {
+      "id": "ichiOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "guardsOk",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": { "$param": "stopAtrOffset" }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "breakeven",
+          "value": { "$param": "trailLockPct" }
+        },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "ichi:bars" },
+    { "from": "bars:bars", "to": "aroon:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+
+    { "from": "bars:close", "to": "aboveCloud:a" },
+    { "from": "ichi:cloudTop", "to": "aboveCloud:b" },
+
+    { "from": "ichi:conversion", "to": "tkBull:a" },
+    { "from": "ichi:base", "to": "tkBull:b" },
+
+    { "from": "bars:close", "to": "chikouBull:a" },
+    { "from": "ichi:chikouReference", "to": "chikouBull:b" },
+
+    { "from": "aroon:up", "to": "aroonFresh:a" },
+    { "from": "aroon:up", "to": "aroonLead:a" },
+    { "from": "aroon:down", "to": "aroonLead:b" },
+
+    { "from": "aboveCloud:out", "to": "ichiOk:a" },
+    { "from": "tkBull:out", "to": "ichiOk:b" },
+    { "from": "chikouBull:out", "to": "ichiOk:c" },
+
+    { "from": "dailyLoss:ok", "to": "guardsOk:a" },
+    { "from": "cooldown:ok", "to": "guardsOk:b" },
+
+    { "from": "ichiOk:out", "to": "setup:a" },
+    { "from": "aroonFresh:out", "to": "setup:b" },
+    { "from": "aroonLead:out", "to": "setup:c" },
+    { "from": "guardsOk:out", "to": "setup:d" },
+
+    { "from": "setup:out", "to": "buy:trigger" },
+    { "from": "ichi:base", "to": "buy:stop" },
+
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "ichi:base", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Wait for fresh cloud alignment",
+      "nodes": [
+        "aboveCloud",
+        "tkBull",
+        "chikouBull",
+        "aroonFresh",
+        "aroonLead",
+        "ichiOk",
+        "guardsOk",
+        "setup"
+      ],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "Position protected by Kijun stop",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    {
+      "from": "entry",
+      "to": "manage",
+      "on": "buy:filled"
+    },
+    {
+      "from": "manage",
+      "to": "entry",
+      "on": "protect:closed"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
