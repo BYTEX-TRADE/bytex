@@ -325,8 +325,9 @@ internal static class RiskNodes
                 return;
             }
 
-            Quantity wanted = UpdatedSize(order, position);
-            if (wanted.Value <= order.Quantity.Value)
+            // A fresh exit covers only the lots still held, excluding fills on the old order.
+            Quantity wanted = instrument is CurrencyPair ? instrument.MakeQuantity(position.Quantity.Value) : position.Quantity;
+            if (wanted <= order.LeavesQuantity)
             {
                 // Over-covering rather than under-covering, which reduce-only already caps: the venue will not close
                 // more than the position. Nothing to repair, and replacing it would risk the position for tidiness.
@@ -345,12 +346,12 @@ internal static class RiskNodes
             if (stop)
             {
                 Price trigger = _stop is { } wantedStop ? instrument.MakePrice(wantedStop) : order.TriggerPrice ?? instrument.MakePrice(position.AvgPxOpen);
-                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, position.Quantity, trigger, reduceOnly: true, tags: tags);
+                replacement = Services.OrderFactory.StopMarket(instrument.Id, exitSide, wanted, trigger, reduceOnly: true, tags: tags);
             }
             else
             {
                 Price limit = _target is { } wantedTarget ? instrument.MakePrice(wantedTarget) : order.Price ?? instrument.MakePrice(position.AvgPxOpen);
-                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, position.Quantity, limit, reduceOnly: true, tags: tags);
+                replacement = Services.OrderFactory.Limit(instrument.Id, exitSide, wanted, limit, reduceOnly: true, tags: tags);
             }
 
             Services.SubmitOrder(replacement, position.Id);
@@ -373,13 +374,13 @@ internal static class RiskNodes
             // A warning rather than a note: the venue refused something this node needed, and although the position
             // is covered again a person tuning a strategy on such a venue should see that it is happening.
             Services.Log.LogWarning(
-                "Node {Node}: the venue refused to resize the {Which} {Refused} to {Wanted} ({Reason}); {Replacement} was placed at that size and the refused one cancelled, so the whole position stays covered",
+                "Node {Node} replaced {Which} {Refused} with {Replacement} for {Wanted} remaining units after the venue refused the resize ({Reason})",
                 NodeId,
                 stop ? "stop" : "target",
                 rejectedId.Value,
+                replacement.ClientOrderId.Value,
                 F(wanted.Value),
-                reason,
-                replacement.ClientOrderId.Value);
+                reason);
         }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new

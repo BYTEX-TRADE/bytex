@@ -239,6 +239,56 @@ public sealed class Batch1ExitTests
         Assert.Empty(h.Modified);
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 0.25)]
+    [InlineData(false, 0.25)]
+    public void RefusedSpotResizeReplacesOnlyTheRemainingTradableLots(bool stop, decimal filled)
+    {
+        using var h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        Attach(h, exit, position);
+        var old = h.Orders[stop ? 0 : 1];
+        position.Apply(h.Fill(1m, 100m, position.Id) with { Commission = new Money(0.00000025m, Currencies.BTC) });
+        h.Store.UpdatePosition(position);
+        h.Eval(exit, 1);
+        Assert.Equal(h.Market.MakeQuantity(1.999999m), Assert.Single(h.Modified, m => m.Order == old).Quantity);
+
+        if (filled > 0m)
+        {
+            h.Execute(exit, old, filled, 100m);
+            h.Change(position, -filled, 100m);
+        }
+        RefuseAmend(exit, old);
+
+        var replacement = Assert.Single(h.Orders.Skip(2));
+        Assert.Equal(old.Type, replacement.Type);
+        Assert.True(replacement.IsReduceOnly);
+        Assert.Equal(h.Market.MakeQuantity(1.999999m - filled), replacement.Quantity);
+        Assert.Same(old, Assert.Single(h.Canceled));
+    }
+
+    [Fact]
+    public void RefusedSpotResizeKeepsExistingProtectionForLessThanOneLot()
+    {
+        using var h = Venue();
+        var position = h.Open(1m, 100m);
+        var exit = h.Create("risk.exit");
+        Attach(h, exit, position);
+        h.Change(position, 1m, 100m, exit);
+        position.Apply(h.Fill(-1.999999m, 100m, position.Id) with { Commission = new Money(0.00000025m, Currencies.BTC) });
+        h.Store.UpdatePosition(position);
+        Assert.Equal(0.00000075m, position.Quantity.Value);
+
+        RefuseAmend(exit, h.Orders[0]);
+        RefuseAmend(exit, h.Orders[1]);
+
+        Assert.Equal(2, h.Orders.Count);
+        Assert.Empty(h.Canceled);
+    }
+
     [Fact]
     public void Issue5910_Position_close_cancels_protection_without_another_phase_frame()
     {
