@@ -1159,6 +1159,23 @@ public sealed partial class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task Unknown_hold_sides_do_not_create_short_positions()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", FuturesPositions, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","total":"0.1"},
+             {"symbol":"BTCUSDT","holdSide":"unknown","total":"0.3"},
+             {"symbol":"BTCUSDT","holdSide":"Long","total":"0.2"},
+             {"symbol":"ETHUSDT","total":"0"}]
+            """));
+
+        var reports = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        Assert.Equal([PositionSide.Long, PositionSide.Flat], reports.Select(p => p.PositionSide));
+        Assert.Equal(0.2m, reports[0].SignedQuantity);
+    }
+
+    [Fact]
     public async Task Positions_come_back_with_the_side_the_venue_names_rather_than_a_sign()
     {
         await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();

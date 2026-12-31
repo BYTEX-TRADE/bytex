@@ -1279,7 +1279,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
 
             decimal total = p.Dec("total");
-            bool isLong = string.Equals(p.Str("holdSide"), LongSide, StringComparison.OrdinalIgnoreCase);
+            string side = p.Str("holdSide");
+            bool isLong = string.Equals(side, LongSide, StringComparison.OrdinalIgnoreCase);
+            if (total != 0m && !isLong && !string.Equals(side, ShortSide, StringComparison.OrdinalIgnoreCase)) { continue; }
             decimal average = p.Dec("openPriceAvg");
 
             reports.Add(new PositionStatusReport(
