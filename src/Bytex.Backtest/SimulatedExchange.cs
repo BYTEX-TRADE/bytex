@@ -1248,6 +1248,18 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
 
+    decimal? IMatchingEngineHost.CashSellCapacity(Order order)
+    {
+        Instrument instrument = _instruments[order.MarketKey];
+        if (_config.AccountType != AccountType.Cash || instrument.BaseCurrency is not { } asset)
+        {
+            return null;
+        }
+
+        decimal own = _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(asset) ?? 0m;
+        return instrument.MakeQuantity(Math.Max(0m, Free(asset) + own) / instrument.Multiplier.Value).Value;
+    }
+
     bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
     {
         if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||

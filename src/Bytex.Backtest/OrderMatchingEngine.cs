@@ -41,6 +41,8 @@ internal interface IMatchingEngineHost
 
     bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
 
+    decimal? CashSellCapacity(Order order) => null;
+
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
 
@@ -1426,6 +1428,12 @@ internal sealed class OrderMatchingEngine
         decimal planned = 0m;
         bool reduce = order.IsReduceOnly && !_hedging;
         decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
+        // Lower bids require more base to reach the same quote amount. Check the entire
+        // walk against available inventory before deciding whether a FOK can execute.
+        if (budget is not null && order.IsSell && _host.CashSellCapacity(order) is { } availableBase)
+        {
+            capacity = Math.Min(capacity, availableBase);
+        }
         if (reduce && capacity == 0m)
         {
             Close(order);
@@ -1571,6 +1579,12 @@ internal sealed class OrderMatchingEngine
         // reduced the position would close what was left and open the other side with the rest. It closes at most what
         // is there, and whatever it cannot close is cancelled, as a venue does.
         bool cancelRemainder = false;
+        if (!walking && order.IsQuoteQuantity && order.IsSell &&
+            _host.CashSellCapacity(order) is { } availableBase && availableBase < wanted)
+        {
+            wanted = availableBase;
+            cancelRemainder = true;
+        }
         if (order.IsReduceOnly && !_hedging)
         {
             decimal room = Math.Abs(_host.NetPosition(_instrument.Id));
