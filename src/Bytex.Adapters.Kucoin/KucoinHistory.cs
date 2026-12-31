@@ -439,6 +439,7 @@ public static class KucoinHistory
             foreach (JsonElement row in data.EnumerateArray())
             {
                 long time = row.Long("timepoint");
+                if (time <= 0) { continue; }
                 oldest = Math.Min(oldest, time);
                 if (time >= (startMs ?? 0) && time <= to)
                 {
