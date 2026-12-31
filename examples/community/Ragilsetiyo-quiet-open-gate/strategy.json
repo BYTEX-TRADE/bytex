@@ -1,0 +1,305 @@
+{
+  "schemaVersion": "2.0",
+  "id": "quiet-open-volatility-gate",
+  "name": "Quiet-open volatility gate",
+  "description": "Long only when fast EMA crosses above slow EMA while RSI sits in a calm 50-60 band (trend starting, not yet crowded); ATR stop, 2.5R target, breakeven trail after 1R, 180-bar time stop.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "rsi-band",
+      "community"
+    ],
+    "difficulty": "simple",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "fast",
+      "type": "int",
+      "label": "Fast EMA",
+      "value": "12",
+      "min": "2",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "slow",
+      "type": "int",
+      "label": "Slow EMA",
+      "value": "48",
+      "min": "3",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "rsiLow",
+      "type": "decimal",
+      "label": "RSI band low",
+      "value": "50",
+      "min": "30",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "rsiHigh",
+      "type": "decimal",
+      "label": "RSI band high",
+      "value": "60",
+      "min": "55",
+      "max": "85",
+      "step": "1"
+    },
+    {
+      "name": "riskPct",
+      "type": "decimal",
+      "label": "Risk per trade (%)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "fast"
+        }
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "slow"
+        }
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "crossUp",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above",
+        "confirm": "barClose"
+      }
+    },
+    {
+      "id": "rsiAboveLow",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "rsiLow"
+        }
+      }
+    },
+    {
+      "id": "rsiBelowHigh",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiHigh"
+        }
+      }
+    },
+    {
+      "id": "band",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          },
+          "maxPercentOfBalance": "10"
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "1.5"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.5"
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven",
+          "value": "0"
+        },
+        "timeStopBars": 180
+      }
+    },
+    {
+      "id": "priceNow",
+      "type": "data.price"
+    },
+    {
+      "id": "atr15",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": "1.5"
+      }
+    },
+    {
+      "id": "stopPrice",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "fast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "slow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "fast:value",
+      "to": "crossUp:value"
+    },
+    {
+      "from": "slow:value",
+      "to": "crossUp:reference"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiAboveLow:a"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiBelowHigh:a"
+    },
+    {
+      "from": "rsiAboveLow:out",
+      "to": "band:a"
+    },
+    {
+      "from": "rsiBelowHigh:out",
+      "to": "band:b"
+    },
+    {
+      "from": "crossUp:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "band:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "atr:value",
+      "to": "atr15:a"
+    },
+    {
+      "from": "priceNow:value",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "atr15:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  }
+}
