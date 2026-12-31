@@ -1,0 +1,96 @@
+{
+  "engine": {
+    "runId": "second-opinion",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "start": "2022-10-12T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "feeModel": {
+        "kind": "makerTaker"
+      },
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BNBUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/XRPUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ADAUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./second-opinion-work/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Tomiyato.SecondOpinion.SecondOpinion",
+      "payload": {
+        "strategyId": "SecondOpinion-001",
+        "candleSeries": [
+          "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/BNBUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/XRPUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/LTCUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/ADAUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/LINKUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider"
+        ],
+        "lookbackDays": [
+          10,
+          20,
+          40,
+          80
+        ],
+        "askOwn": true,
+        "askOthers": true,
+        "volatilityDays": 30,
+        "calmDayPercent": 2,
+        "capPercent": 12,
+        "stopDays": 4
+      }
+    }
+  ]
+}
