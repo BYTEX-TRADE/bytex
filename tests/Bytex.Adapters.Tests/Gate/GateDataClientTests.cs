@@ -393,6 +393,21 @@ public sealed partial class GateDataClientTests
     }
 
     [Fact]
+    public async Task Invalid_ticker_funding_is_absent_but_an_explicit_zero_is_published()
+    {
+        await using Rig rig = await ConnectAsync(GateProductType.Futures);
+        await rig.Session.SendTextAsync("""
+            {"channel":"futures.tickers","event":"update","result":[
+              {"contract":"BTC_USDT","funding_rate":"-","t":1790359194966},
+              {"contract":"BTC_USDT","funding_rate":"0","t":1790359194967}]}
+            """);
+
+        FundingRateUpdate rate = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(0m, rate.Rate);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_359_194_967), rate.EventTime);
+    }
+
+    [Fact]
     public async Task The_mark_price_the_index_and_the_funding_rate_arrive_on_one_channel()
     {
         await using Rig rig = await ConnectAsync(GateProductType.Futures);

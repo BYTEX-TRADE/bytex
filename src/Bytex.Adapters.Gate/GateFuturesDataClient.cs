@@ -581,23 +581,19 @@ public class GateFuturesDataClient : DataClientBase
             HandleData(new IndexPriceUpdate(instrument.Id, instrument.MakePrice(index), ts, Clock.Timestamp));
         }
 
-        if (Product == GateProductType.Futures && d.Str("funding_rate") is { Length: > 0 } rate)
+        if (Product == GateProductType.Futures && decimal.TryParse(d.Str("funding_rate"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out decimal rate))
         {
             // The rate the venue is currently charging, republished as it moves - not a settlement. What was
             // actually charged at each settlement comes from the funding history endpoint.
             HandleData(new FundingRateUpdate(
                 instrument.Id,
-                Parse(rate),
+                rate,
                 d.Long("funding_next_apply") > 0 ? d.Seconds("funding_next_apply") : null,
                 ts,
                 Clock.Timestamp));
         }
     }
-
-    private static decimal Parse(string value) =>
-        decimal.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out decimal d)
-            ? d
-            : 0m;
 
     /// <summary>
     /// A depth snapshot as a quote. The levels are objects with <c>p</c> and <c>s</c> here where spot sends
