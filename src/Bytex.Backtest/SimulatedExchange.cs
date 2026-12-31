@@ -1072,17 +1072,24 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public decimal NetPosition(MarketKey marketKey) => _positions.TryGetValue(marketKey, out VenuePosition? p) ? p.SignedQuantity : 0m;
 
-    decimal? IMatchingEngineHost.HedgePosition(Order order)
+    private PositionId? HedgePositionId(Order order)
     {
-        if ((order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId)) is not { } id)
+        PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
+        if (assigned is null && order.ParentOrderId is { } parent &&
+            _services.Cache.Order(parent) is { Contingency: ContingencyType.Oto } entry &&
+            entry.StrategyId == order.StrategyId && entry.MarketKey == order.MarketKey)
         {
-            return null;
+            assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
         }
 
-        return _services.Cache.Position(id) is { IsOpen: true } leg &&
-            leg.MarketKey == order.MarketKey && leg.StrategyId == order.StrategyId
-            ? leg.SignedQuantity : 0m;
+        return assigned;
     }
+
+    // An unbound fill in hedge mode would open a new leg. Never borrow room from the net position.
+    decimal IMatchingEngineHost.HedgePosition(Order order) =>
+        HedgePositionId(order) is { } id && _services.Cache.Position(id) is { IsOpen: true } leg &&
+        leg.MarketKey == order.MarketKey && leg.StrategyId == order.StrategyId && leg.AccountId == order.AccountId
+            ? leg.SignedQuantity : 0m;
 
     public void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts)
     {
@@ -1559,14 +1566,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 _hedges.Add(instrument.Id, legs);
             }
 
-            PositionId? assigned = order.PositionId ?? _services.Cache.PositionIdFor(order.ClientOrderId);
-            if (assigned is null && order.ParentOrderId is { } parent &&
-                _services.Cache.Order(parent) is { } entry && entry.StrategyId == order.StrategyId &&
-                entry.MarketKey == instrument.Id && entry.Contingency == ContingencyType.Oto)
-            {
-                assigned = entry.PositionId ?? _services.Cache.PositionIdFor(parent);
-            }
-
+            PositionId? assigned = HedgePositionId(order);
             VenuePosition? leg = legs.Find(p => p.Origin == order || (assigned is not null && p.Origin?.PositionId == assigned));
             if (leg is null && (order.IsReduceOnly || assigned is not null))
             {

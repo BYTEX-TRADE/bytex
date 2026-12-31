@@ -20,7 +20,7 @@ internal interface IMatchingEngineHost
 
     decimal NetPosition(MarketKey marketKey);
 
-    decimal? HedgePosition(Order order);
+    decimal HedgePosition(Order order);
 
     void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts);
 
@@ -650,7 +650,8 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (ReductionRoom(order) == 0m)
+        // A hedge stop can arrive before its leg is restored. Resolve the leg only at execution.
+        if (!_hedging && ReductionRoom(order) == 0m)
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
             return;
@@ -1458,9 +1459,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        // Reduce-only is checked when the order arrives and never again, so an order resting while something else
-        // reduced the position would close what was left and open the other side with the rest. It closes at most what
-        // is there, and whatever it cannot close is cancelled, as a venue does.
+        // A resting exit can outlive a scale-out. Recheck the remaining position at every price level.
         bool cancelRemainder = false;
         if (ReductionRoom(order) is { } room)
         {
@@ -1700,12 +1699,7 @@ internal sealed class OrderMatchingEngine
             return null;
         }
 
-        decimal? signed = _hedging ? _host.HedgePosition(order) : _host.NetPosition(_instrument.Id);
-        if (signed is not { } held)
-        {
-            return null;
-        }
-
+        decimal held = _hedging ? _host.HedgePosition(order) : _host.NetPosition(_instrument.Id);
         return Math.Max(0m, order.IsSell ? held : -held);
     }
 
