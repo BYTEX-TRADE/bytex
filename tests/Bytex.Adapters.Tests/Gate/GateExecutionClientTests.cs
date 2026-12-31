@@ -735,6 +735,25 @@ public sealed partial class GateExecutionClientTests
     // ----- reports -----
 
     [Fact]
+    public async Task Position_reports_distinguish_venue_update_time_from_local_receipt()
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/futures/usdt/positions", """
+            [{"contract":"BTC_USDT","size":-10,"entry_price":"83500","update_time":1684994406},
+             {"contract":"ETH_USDT","size":0,"update_time":1684994407}]
+            """);
+
+        var positions = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+        Assert.Equal(UnixNanos.FromSeconds(1_684_994_406), positions.Single(p => p.PositionSide == PositionSide.Short).TsLast);
+        Assert.Equal(UnixNanos.FromSeconds(1_684_994_407), positions.Single(p => p.PositionSide == PositionSide.Flat).TsLast);
+        Assert.All(positions, p => Assert.Equal(TestTradingRuntime.Now, p.CreatedTime));
+
+        rig.Routes.On("GET", "/api/v4/futures/usdt/positions", """[{"contract":"BTC_USDT","size":1,"update_time":0}]""");
+        var fallback = Assert.Single(await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None));
+        Assert.Equal(fallback.CreatedTime, fallback.TsLast);
+    }
+
+    [Fact]
     public async Task A_position_report_takes_its_side_from_the_sign_and_its_size_out_of_contracts()
     {
         // The venue signs a position: -500 contracts of 0.0001 BTC is 0.05 BTC short. Reading the magnitude without
