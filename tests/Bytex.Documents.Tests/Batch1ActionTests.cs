@@ -137,6 +137,29 @@ public sealed class Batch1ActionTests
         Assert.Equal(OrderStatus.Canceled, entry.Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeferredCloseCannotFlattenAReplacementPosition(bool restart)
+    {
+        using NodeHarness h = Venue();
+        var entry = OpeningRemainder(h, out var first);
+        var close = h.Create("act.close");
+        var waiting = h.Eval(close, 1, new() { ["trigger"] = true });
+        Assert.Equal(false, waiting["done"]);
+        Assert.Same(entry, Assert.Single(h.Canceled));
+        if (restart) { close = h.Restart(close, "act.close"); }
+
+        h.Cancel(close, entry);
+        h.Change(first, -1m, 99m);
+        var next = h.Open(2m, 101m);
+        h.Eval(close, 2);
+
+        Assert.DoesNotContain(h.Orders, o => o.IsReduceOnly);
+        h.Eval(close, 3, new() { ["trigger"] = true });
+        Assert.Equal(next.Quantity, Assert.Single(h.Orders, o => o.IsReduceOnly).Quantity);
+    }
+
     [Fact]
     public void Issue5732_Close_cancels_the_entry_remainder_before_flattening()
     {
