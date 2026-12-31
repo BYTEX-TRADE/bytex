@@ -42,6 +42,64 @@ public sealed partial class SandboxExecutionClientTests
             Assert.Equal(id, Assert.Single(mass.PositionReports).VenuePositionId);
         }
 
+        [Fact]
+        public async Task NamedHedgeLegsOnOneMarketRestoreWithDistinctOpeningFills()
+        {
+            var market = TestInstruments.BtcUsdt().Id;
+            var buy = new SandboxRestoredPosition
+            {
+                MarketKey = market.Value, Side = PositionSide.Long, Quantity = 1m, AvgPx = 100m,
+                PositionId = new PositionId("long-leg"),
+            };
+            var sell = buy with { PositionId = new PositionId("short-leg"), Side = PositionSide.Short, AvgPx = 105m };
+            SandboxExecutionClientConfig Config(SandboxRestoredPosition other) => new()
+            {
+                Venue = "BINANCE", OmsType = OmsType.Hedging, AccountType = AccountType.Margin,
+                StartingBalances = ["10000 USDT"], Restore = new SandboxRestoreConfig { Positions = [buy, other] },
+            };
+
+            using var h = new Harness(Config(sell));
+            await h.ConnectAsync();
+            var status = (await h.Client.GenerateMassStatusAsync(null, CancellationToken.None))!;
+            Assert.Equal(0m, h.Client.Exchange.NetPosition(market));
+            Assert.Equal(2, status.PositionReports.Count);
+            Assert.Contains(status.PositionReports, p => p.VenuePositionId == buy.PositionId && p.PositionSide == PositionSide.Long);
+            Assert.Contains(status.PositionReports, p => p.VenuePositionId == sell.PositionId && p.PositionSide == PositionSide.Short);
+            Assert.Equal(2, status.FillReports.Select(f => f.TradeId).Distinct().Count());
+            Assert.Equal(2, status.OrderReports.Select(o => o.VenueOrderId).Distinct().Count());
+            Assert.Equal(2, status.OrderReports.Select(o => o.ClientOrderId).Distinct().Count());
+
+            using var ambiguous = new Harness(Config(sell with { PositionId = null }));
+            await Assert.ThrowsAsync<InvalidOperationException>(ambiguous.ConnectAsync);
+            Assert.Equal(0m, ambiguous.Client.Exchange.NetPosition(market));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task A_hedge_opening_cannot_be_a_resting_order_or_its_sibling(bool sibling)
+        {
+            var market = TestInstruments.BtcUsdt().Id;
+            var leg = new SandboxRestoredPosition
+            {
+                MarketKey = market.Value, Side = PositionSide.Long, Quantity = 1m, AvgPx = 100m,
+                PositionId = new PositionId("long-leg"),
+            };
+            var order = sibling ? Limit with { LinkedOrderIds = ["HEDGE-long-leg"] }
+                : Limit with { ClientOrderId = "HEDGE-long-leg" };
+            using var h = new Harness(new SandboxExecutionClientConfig
+            {
+                Venue = "BINANCE", OmsType = OmsType.Hedging, AccountType = AccountType.Margin,
+                StartingBalances = ["10000 USDT"], Restore = new SandboxRestoreConfig { Positions = [leg], Orders = [order] },
+            });
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(h.ConnectAsync);
+            Assert.Contains(sibling ? "sibling" : "HEDGE-long-leg", error.Message, StringComparison.Ordinal);
+            Assert.False(h.Client.IsConnected);
+            Assert.Equal(0m, h.Client.Exchange.NetPosition(market));
+            Assert.Empty(h.TradingRuntime.Cache.PositionsOpen());
+        }
+
         private static SandboxRestoredOrder Limit => new()
         {
             MarketKey = TestInstruments.BtcUsdt().Id.Value, ClientOrderId = "restored",

@@ -324,7 +324,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         // venue IDs or subscribing to market data. A retry starts cleanly.
         List<(OrderStatusReport Order, FillReport Fill)> fills = [];
         List<RestoredOrder> orders = [];
-        HashSet<MarketKey> markets = [];
+        Dictionary<MarketKey, bool> namedPositions = [];
         HashSet<PositionId> legIds = [];
         HashSet<ClientOrderId> ids = [];
         UnixNanos now = Services.Clock.Timestamp;
@@ -348,16 +348,19 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             {
                 throw new InvalidOperationException($"Venue {Venue} has a cash account. Restore the base currency through the starting balances.");
             }
-            if (quantity.IsZero || price.Value <= 0m
-                || !markets.Add(instrument.Id) || _exchange.NetPosition(instrument.Id) != 0m)
+            if (quantity.IsZero || price.Value <= 0m || _exchange.NetPosition(instrument.Id) != 0m
+                || (namedPositions.TryGetValue(instrument.Id, out bool named) && (!named || p.PositionId is null)))
             {
                 throw new InvalidOperationException($"Cannot restore a unique margin position with positive price and size on {instrument.Id}.");
             }
+            namedPositions[instrument.Id] = p.PositionId.HasValue;
 
-            VenueOrderId venueOrderId = new($"V-RESTORED-{instrument.Id.Symbol}");
-            OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
+            // Reconciliation needs a separate opening order and trade for each named leg.
+            string opening = p.PositionId is { } positionId ? $"HEDGE-{positionId.Value}" : $"RESTORED-{instrument.Id.Symbol}";
+            VenueOrderId venueOrderId = new($"V-{opening}");
+            OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId(opening), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
                 OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: price.Value);
-            FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, price,
+            FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-{opening}"), side, quantity, price,
                 Money.Zero(instrument.SettlementCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId, p.PositionId);
             fills.Add((order, fill));
         }
@@ -412,6 +415,15 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
             orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
+        }
+
+        // Only resting orders can be siblings. Opening fills still need distinct client IDs.
+        foreach (var (opening, _) in fills)
+        {
+            if (opening.ClientOrderId is { } id && ids.Contains(id))
+            {
+                throw new InvalidOperationException($"Restored order {id} duplicates a position opening order.");
+            }
         }
 
         // Validate against the entire batch so forward references are valid.
