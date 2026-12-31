@@ -632,6 +632,13 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             // A mark close supplies a trigger reference, never a second executable OHLC path.
             if (stream.Spec.PriceType == PriceType.Mark)
             {
+                // A late close must not trigger against a newer touch or a newly accepted stop.
+                if ((_lastTicks.TryGetValue(stream.MarketKey, out var lastTick) && lastTick > final.EventTime)
+                    || Services.Cache.OrdersOpen(Venue, stream.MarketKey).Any(o =>
+                        o.TriggerType == TriggerType.MarkPrice && (o.TsAccepted ?? o.CreatedTime) > final.EventTime))
+                {
+                    return;
+                }
                 data = new MarkPriceUpdate(stream.MarketKey, final.Close, final.EventTime, final.CreatedTime);
             }
             // Matching has already consumed ticks inside this interval. A completed OHLC path

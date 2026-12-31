@@ -22,23 +22,40 @@ namespace Bytex.Live.Tests.Sandbox;
 // are three different claims.
 public sealed partial class SandboxExecutionClientTests
 {
-    [Fact]
-    public async Task MarkBarAfterQuoteTriggersStopAtExecutableAsk()
+    [Theory]
+    [InlineData(35, 35)]
+    [InlineData(70, 70)]
+    [InlineData(35, 70)]
+    public async Task MarkBarTriggersStopAtExecutableAskOnlyAfterAcceptance(int quoteSecond, int submitSecond)
     {
         using Harness h = new();
         await h.ConnectAsync();
         var instrument = h.Instrument;
-        h.Quote(99m, 100m, 35);
+        h.Quote(99m, 100m, quoteSecond);
+        h.Clock.SetTime(_t0.Add(TimeSpan.FromSeconds(submitSecond)));
         var stop = h.Strategy.Orders.StopMarket(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(1),
             instrument.MakePrice(105), TriggerType.MarkPrice);
         h.Strategy.Submit(stop);
         Assert.Equal(OrderStatus.Accepted, stop.Status);
 
-        var at = _t0.Add(TimeSpan.FromMinutes(1));
-        h.Clock.SetTime(at);
         CandleSeries series = new(instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark));
         var mark = instrument.MakePrice(107);
-        h.TradingRuntime.MarketDataService.OnData(new Bar(series, mark, mark, mark, mark, instrument.MakeQuantity(0), at, at));
+        void Publish(int minute)
+        {
+            var at = _t0.Add(TimeSpan.FromMinutes(minute));
+            if (at > h.Clock.Timestamp) { h.Clock.SetTime(at); }
+            h.TradingRuntime.MarketDataService.OnData(new Bar(series, mark, mark, mark, mark,
+                instrument.MakeQuantity(0), at, h.Clock.Timestamp));
+        }
+
+        Publish(1);
+        if (submitSecond > 60)
+        {
+            Assert.Equal(OrderStatus.Accepted, stop.Status);
+            h.Quote(99m, 100m, 80);
+            Assert.Empty(stop.Events.OfType<OrderFilled>());
+            Publish(2);
+        }
 
         Assert.Equal(OrderStatus.Filled, stop.Status);
         Assert.Equal(100m, Assert.Single(stop.Events.OfType<OrderFilled>()).LastPx.Value);
