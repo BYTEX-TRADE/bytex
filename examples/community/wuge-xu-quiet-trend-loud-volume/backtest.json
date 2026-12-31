@@ -1,0 +1,39 @@
+{
+  "engine": {
+    "runId": "quiet-trend-loud-volume-btcusdt-5m-20261201-20261222",
+    "tradingRuntime": { "moduleHostId": "bytex.node-registry" }
+  },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USDT"] }
+  ],
+  "data": [
+    {
+      "catalogPath": "examples/community/wuge-xu-quiet-trend-loud-volume/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/5/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Quiet Trend, Loud Volume",
+      "payload": {
+        "documentPath": "examples/community/wuge-xu-quiet-trend-loud-volume/strategy.json",
+        "strategyId": "quiet-trend-loud-volume",
+        "parameterOverrides": {
+          "fastPeriod": 34,
+          "slowPeriod": 89,
+          "rsiPeriod": 14,
+          "rsiFloor": 42,
+          "rsiCeiling": 62,
+          "cciPeriod": 20,
+          "mfiPeriod": 14,
+          "mfiFloor": 55,
+          "confirmBars": 2,
+          "riskPercent": 1
+        }
+      }
+    }
+  ],
+  "outputDirectory": "examples/community/wuge-xu-quiet-trend-loud-volume/reports"
+}
