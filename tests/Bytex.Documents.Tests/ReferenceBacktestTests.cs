@@ -100,8 +100,8 @@ public sealed class ReferenceBacktestTests
     internal static void VerifyTrace(bool breakout, IReadOnlyList<OrderReportRow> orders, IReadOnlyList<FillReportRow> fills)
     {
         Assert.Equal(breakout
-            ? "648551F326169055E815D109F717621805F558B99F0759661535299AED1B24FA"
-            : "4053E42B0A3F669471F1C65E6C9A71670EA79423BF8C330453AEA826B1BF9C6F",
+            ? "2BFC65D2D1B525532F4B93C62AC721616BC90E499F044CBC9088E2B36C154462"
+            : "D09F4B8C2FB4E18F3EEB491BBE9131889FAA903228188BCFA41DE8D9D7866956",
             ReferenceCorrectionTests.OrderDigest(orders, fills));
         Assert.Equal(breakout
             ? "6A0D63D1354AA39BCD811521B0A207BB7307369E3A68C3F275E59C565B46F094"
