@@ -930,6 +930,28 @@ public class MarketDataServiceTests
     }
 
     [Fact]
+    public void A_bar_handler_can_remove_a_later_series_without_restarting_its_timer()
+    {
+        Harness h = new();
+        CandleSeries tick = new(TestIds.BtcUsdt, new SamplingRule(1, SamplingMethod.Tick, PriceType.Last), CandleOrigin.Computed);
+        CandleSeries minute = Minutes(1, CandleOrigin.Computed);
+        h.Execute(new SubscribeBars(tick, null, Guid.NewGuid(), TestOrders.T0));
+        h.Execute(new SubscribeBars(minute, null, Guid.NewGuid(), TestOrders.T0));
+        var bars = h.Record(Topics.Bars(minute));
+        h.Bus.Subscribe(Topics.Bars(tick), _ =>
+            h.Execute(new UnsubscribeBars(minute, null, Guid.NewGuid(), h.Clock.Timestamp)));
+
+        h.Engine.Process(Trade("100", "2", At(0, 1)));
+        h.Clock.AdvanceAndRun(At(1, 0));
+
+        Assert.DoesNotContain(Topics.Bars(minute), h.Engine.SubscribedTopics);
+        Assert.Empty(bars.Messages);
+        Assert.False(h.Cache.HasBars(minute));
+        Assert.Empty(h.Clock.TimerNames);
+        Assert.Equal(1, h.Cache.BarCount(tick));
+    }
+
+    [Fact]
     public void New_aggregators_start_with_the_next_input_even_when_added_by_a_bar_handler()
     {
         Harness h = new();
