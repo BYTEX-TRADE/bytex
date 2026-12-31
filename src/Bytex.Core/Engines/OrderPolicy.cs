@@ -1220,7 +1220,8 @@ public sealed class OrderPolicy : Component
     }
 
     /// <summary>What the open-loss watch listens to: everything that changes what an open position is worth.</summary>
-    private static readonly string[] WatchedTopics = [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices];
+    private static readonly string[] WatchedTopics =
+        [Topics.AllQuotes, Topics.AllTrades, Topics.AllBars, Topics.AllMarkPrices, "data.book.deltas.*", "data.book.snapshots.*"];
 
     /// <summary>
     /// A price arrived. The watch runs at most once per <see cref="OrderPolicyConfig.LossWatchInterval"/> of the
