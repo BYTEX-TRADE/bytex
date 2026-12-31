@@ -136,10 +136,12 @@ public sealed class BybitVenueAndInstrumentTests
     }
 
     [Theory]
-    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxMarketOrderQty\": \"8\"", 12)]
-    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxOrderQty\": \"40\"", 12)]
+    [InlineData("\"maxLimitOrderQty\": \"12\"", 12)]
+    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxMarketOrderQty\": \"8\"", 8)]
+    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxMarketOrderQty\": \"15\"", 12)]
+    [InlineData("\"maxLimitOrderQty\": \"12\", \"maxOrderQty\": \"40\"", 40)]
     [InlineData("\"maxOrderQty\": \"40\"", 40)]
-    public async Task Spot_quantity_caps_prefer_maxLimitOrderQty_and_keep_legacy_limits(string limits, int expected)
+    public async Task Spot_quantity_caps_fall_back_to_the_tighter_order_limit(string limits, int expected)
     {
         string catalog = BybitPayloads.SpotInstruments.Replace("\"maxOrderQty\": \"71.73956243\"", limits, StringComparison.Ordinal);
         await using LoopbackServer server = new(new Routes().On("GET", "/v5/market/instruments-info", catalog).Handle);
