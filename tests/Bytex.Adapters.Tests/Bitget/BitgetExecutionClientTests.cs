@@ -147,6 +147,35 @@ public sealed partial class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task History_and_active_orders_keep_the_latest_fill_without_reopening_a_closed_order()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        static object Row(string orderId, string status, int update, string baseVolume) => new
+        {
+            symbol = "BTCUSDT", orderId, orderType = "limit", side = "buy", size = "1", price = "50000",
+            status, baseVolume, cTime = "1700000000000", uTime = 1700000000000L + update,
+        };
+        static string Rows(params object[] rows) => BitgetPayloads.Envelope(JsonSerializer.Serialize(rows));
+
+        rig.Routes.On("GET", "/api/v2/spot/trade/history-orders", Rows(
+            Row("1", "live", 1, "0"), Row("2", "partially_filled", 2, "0.3"),
+            Row("3", "partially_filled", 2, "0.1"), Row("4", "canceled", 1, "0.2"),
+            Row("5", "filled", 2, "1"), Row("5", "live", 3, "0")))
+            .On("GET", SpotOpenOrders, Rows(
+                Row("1", "partially_filled", 2, "0.2"), Row("2", "live", 1, "0"),
+                Row("3", "partially_filled", 2, "0.4"), Row("4", "partially_filled", 2, "0.5")));
+
+        var orders = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument, null, null, openOnly: false, default);
+        var byId = orders.ToDictionary(o => o.VenueOrderId.Value, StringComparer.Ordinal);
+        Assert.Equal(5, byId.Count);
+        Assert.Equal((OrderStatus.PartiallyFilled, 0.2m), (byId["1"].OrderStatus, byId["1"].FilledQuantity.Value));
+        Assert.Equal(0.3m, byId["2"].FilledQuantity.Value);
+        Assert.Equal(0.4m, byId["3"].FilledQuantity.Value);
+        Assert.Equal(OrderStatus.Canceled, byId["4"].OrderStatus);
+        Assert.Equal(OrderStatus.Filled, byId["5"].OrderStatus);
+    }
+
+    [Fact]
     public async Task Order_pages_keep_one_current_report_per_venue_id()
     {
         await using Rig rig = await new Rig().ConnectAsync();
