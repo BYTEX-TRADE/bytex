@@ -105,7 +105,7 @@ public static class KrakenHistory
             .ConfigureAwait(false);
 
         List<Bar> bars = new();
-        foreach (JsonElement row in Rows(result).SkipLast(1))
+        foreach (JsonElement row in Rows(result))
         {
             if (!ValidRange(row[1].DecValue(), row[2].DecValue(), row[3].DecValue(), row[4].DecValue())) { continue; }
             long openSeconds = row[0].LongValue();
@@ -144,7 +144,8 @@ public static class KrakenHistory
                 continue;
             }
 
-            foreach (JsonElement row in property.Value.EnumerateArray())
+            // The final slot is still forming, even if that row is incomplete.
+            foreach (JsonElement row in property.Value.EnumerateArray().SkipLast(1))
             {
                 if (row.ValueKind == JsonValueKind.Array && row.GetArrayLength() >= 7)
                 {
