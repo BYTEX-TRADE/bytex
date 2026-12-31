@@ -696,6 +696,56 @@ public sealed partial class SandboxExecutionClientTests
     }
 
     [Fact]
+    public async Task A_resting_order_expires_on_the_clock_without_latency_or_new_market_data()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        h.Quote(29999m, 30000m, 1);
+        UnixNanos expiry = _t0.Add(TimeSpan.FromSeconds(60));
+        var order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.5m),
+            h.Instrument.MakePrice(20000m), TimeInForce.Gtd, expiry);
+        h.Strategy.Submit(order);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+
+        foreach (var timer in h.Clock.AdvanceTime(_t0.Add(TimeSpan.FromSeconds(120)), setTime: false))
+        {
+            h.Clock.SetTime(timer.Event.EventTime);
+            timer.Handle();
+        }
+
+        Assert.Equal(OrderStatus.Expired, order.Status);
+        Assert.Equal(expiry, Assert.Single(h.Strategy.OrderEvents.OfType<OrderExpired>()).EventTime);
+    }
+
+    [Fact]
+    public async Task A_bar_closing_at_the_expiry_still_fills_a_resting_order_when_it_arrives_a_moment_later()
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = false,
+        });
+        await h.ConnectAsync();
+        UnixNanos expiry = _t0.Add(TimeSpan.FromSeconds(60));
+        var order = h.Strategy.Orders.Limit(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.5m),
+            h.Instrument.MakePrice(99m), TimeInForce.Gtd, expiry);
+        h.Strategy.Submit(order);
+
+        foreach (var timer in h.Clock.AdvanceTime(expiry.Add(TimeSpan.FromMilliseconds(300)), setTime: false))
+        {
+            h.Clock.SetTime(timer.Event.EventTime);
+            timer.Handle();
+        }
+
+        h.Clock.SetTime(expiry.Add(TimeSpan.FromMilliseconds(300)));
+        CandleSeries series = new(h.Instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        h.TradingRuntime.MarketDataService.OnData(new Bar(series,
+            h.Instrument.MakePrice(100m), h.Instrument.MakePrice(101m), h.Instrument.MakePrice(98m),
+            h.Instrument.MakePrice(100m), h.Instrument.MakeQuantity(5m), expiry, expiry));
+
+        Assert.Equal(OrderStatus.Filled, order.Status);
+    }
+
+    [Fact]
     public async Task Latency_fills_on_the_clock_before_the_next_market_publication()
     {
         using Harness h = new(new SandboxExecutionClientConfig
