@@ -594,6 +594,23 @@ public sealed partial class OkxDataClientTests
     }
 
     [Fact]
+    public async Task Recent_trades_exclude_a_different_okx_instrument()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        rig.Routes.On("GET", TradesPath, OkxPayloads.Envelope("""
+            [{"instId":"ETH-USDT-SWAP","tradeId":"102","px":"2100","sz":"20","side":"sell","ts":"1699999999000"},
+             {"instId":"BTC-USDT-SWAP","tradeId":"101","px":"42000","sz":"3","side":"buy","ts":"1699999998000"}]
+            """));
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(_perpetual), CancellationToken.None);
+
+        TradeTick trade = Assert.IsType<TradeTick>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+        Assert.Equal("101", trade.TradeId.Value);
+        Assert.Equal(0.03m, trade.Size.Value);
+    }
+
+    [Fact]
     public async Task A_trade_request_asks_for_no_more_than_the_page_the_venue_serves()
     {
         // Asked for 1000 the venue serves 500, so asking for more is a request that quietly answers fewer rows than

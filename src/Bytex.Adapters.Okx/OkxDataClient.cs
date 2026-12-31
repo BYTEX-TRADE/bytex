@@ -822,11 +822,12 @@ public sealed class OkxDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
+        string requested = Raw(request.MarketKey);
         JsonElement data = await _http.GetPublicAsync(
             "/api/v5/market/trades",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["instId"] = Raw(request.MarketKey),
+                ["instId"] = requested,
                 ["limit"] = Math.Min(request.Limit ?? OkxVenue.TradePage, OkxVenue.TradePage).ToString(CultureInfo.InvariantCulture),
             },
             ct).ConfigureAwait(false);
@@ -834,6 +835,7 @@ public sealed class OkxDataClient : DataClientBase
         List<TradeTick> trades = [];
         foreach (JsonElement row in Rows(data))
         {
+            if (row.Str("instId") is { Length: > 0 } id && !string.Equals(id, requested, StringComparison.OrdinalIgnoreCase)) { continue; }
             UnixNanos ts = row.Ms("ts");
             if ((request.Start is { } start && ts < start) || (request.End is { } end && ts > end))
             {

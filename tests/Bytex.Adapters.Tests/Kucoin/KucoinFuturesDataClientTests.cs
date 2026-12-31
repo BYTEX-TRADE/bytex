@@ -414,6 +414,22 @@ public sealed partial class KucoinFuturesDataClientTests
     // ----- REST -----
 
     [Fact]
+    public async Task Recent_trades_exclude_a_different_kucoin_contract_before_applying_the_limit()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = new Routes().On("GET", "/api/v1/trade/history", KucoinPayloads.Envelope("""
+            [{"symbol":"ETHUSDTM","side":"sell","size":20,"price":"2100","tradeId":"102","ts":1729177117878000000},
+             {"symbol":"XBTUSDTM","side":"buy","size":3,"price":"42000","tradeId":"101","ts":1729177117877000000}]
+            """)).Handle;
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(_btc, limit: 1), CancellationToken.None);
+
+        TradeTick trade = Assert.IsType<TradeTick>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+        Assert.Equal("101", trade.TradeId.Value);
+        Assert.Equal(0.003m, trade.Size.Value);
+    }
+
+    [Fact]
     public async Task Recent_trades_come_back_oldest_first_with_their_sizes_converted()
     {
         await using Rig rig = await new Rig().ConnectAsync();

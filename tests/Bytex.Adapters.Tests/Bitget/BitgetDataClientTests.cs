@@ -563,6 +563,26 @@ public sealed partial class BitgetDataClientTests
         Assert.NotNull(refused.Error);
     }
 
+    [Theory]
+    [InlineData(BitgetProductType.Spot)]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    public async Task Recent_trades_exclude_a_different_bitget_symbol(BitgetProductType type)
+    {
+        await using Rig rig = await new Rig(type).ConnectAsync();
+        bool spot = type == BitgetProductType.Spot;
+        string path = spot ? "/api/v2/spot/market/fills" : "/api/v2/mix/market/fills";
+        rig.Server.Handler = new Routes().On("GET", path, BitgetPayloads.Envelope("""
+            [{"symbol":"ETHUSDT","tradeId":"102","price":"2100","size":"2","ts":"1790359841571","side":"buy"},
+             {"symbol":"BTCUSDT","tradeId":"101","price":"42000","size":"0.1","ts":"1790359841500","side":"sell"}]
+            """)).Handle;
+
+        await rig.Client.RequestAsync(Commands.RequestTrades(spot ? _spot : _perp), CancellationToken.None);
+
+        TradeTick trade = Assert.IsType<TradeTick>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+        Assert.Equal("101", trade.TradeId.Value);
+        Assert.Equal(42_000m, trade.Price.Value);
+    }
+
     [Fact]
     public async Task Recent_trades_come_back_oldest_first()
     {

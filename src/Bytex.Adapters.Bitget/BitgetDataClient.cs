@@ -957,6 +957,11 @@ public sealed class BitgetDataClient : DataClientBase
 
         foreach (JsonElement row in data.EnumerateArray())
         {
+            if (row.Str("symbol") is { Length: > 0 } symbol && !string.Equals(symbol, query["symbol"], StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             UnixNanos ts = row.Ms("ts");
             if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to))
             {

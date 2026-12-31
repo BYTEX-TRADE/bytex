@@ -703,9 +703,10 @@ public sealed class KucoinFuturesDataClient : DataClientBase
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
+        string requested = Raw(request.MarketKey);
         JsonElement data = await _http.GetPublicAsync(
             "/api/v1/trade/history",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["symbol"] = Raw(request.MarketKey) },
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["symbol"] = requested },
             ct).ConfigureAwait(false);
 
         List<TradeTick> trades = new();
@@ -716,6 +717,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
 
         foreach (JsonElement row in data.EnumerateArray())
         {
+            if (row.Str("symbol") is { Length: > 0 } symbol && !string.Equals(symbol, requested, StringComparison.OrdinalIgnoreCase)) { continue; }
             UnixNanos ts = row.Ns("ts");
             if ((request.Start is { } from && ts < from) || (request.End is { } to && ts > to)
                 || row.Dec("price") <= 0m || row.Dec("size") <= 0m)
