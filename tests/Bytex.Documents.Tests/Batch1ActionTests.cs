@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
@@ -138,9 +139,10 @@ public sealed class Batch1ActionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DeferredCloseCannotFlattenAReplacementPosition(bool restart)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DeferredCloseCannotFlattenAReplacementPosition(bool restart, bool legacy)
     {
         using NodeHarness h = Venue();
         var entry = OpeningRemainder(h, out var first);
@@ -148,20 +150,37 @@ public sealed class Batch1ActionTests
         var waiting = h.Eval(close, 1, new() { ["trigger"] = true });
         Assert.Equal(false, waiting["done"]);
         Assert.Same(entry, Assert.Single(h.Canceled));
-        if (restart) { close = h.Restart(close, "act.close"); }
+        if (legacy)
+        {
+            var state = ((IStatefulNode)close).SaveState();
+            close = h.Create("act.close");
+            ((IStatefulNode)close).LoadState(JsonSerializer.SerializeToElement(new
+            {
+                order = state.GetProperty("order"), waitingForEntry = true,
+            }));
+            Assert.False(((IStatefulNode)close).SaveState().GetProperty("waitingForEntry").GetBoolean());
+        }
+        else if (restart)
+        {
+            close = h.Restart(close, "act.close");
+        }
 
         h.Cancel(close, entry);
         h.Change(first, -1m, 99m);
         var next = h.Open(2m, 101m);
-        h.Eval(close, 2);
+        h.Eval(close, 2, new() { ["trigger"] = true });
+        h.Eval(close, 3, new() { ["trigger"] = true });
 
         Assert.DoesNotContain(h.Orders, o => o.IsReduceOnly);
-        h.Eval(close, 3, new() { ["trigger"] = true });
+        h.Eval(close, 4, new() { ["trigger"] = false });
+        h.Eval(close, 5, new() { ["trigger"] = true });
         Assert.Equal(next.Quantity, Assert.Single(h.Orders, o => o.IsReduceOnly).Quantity);
     }
 
-    [Fact]
-    public void Issue5732_Close_cancels_the_entry_remainder_before_flattening()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Issue5732_Close_cancels_the_entry_remainder_before_flattening(bool restart)
     {
         using NodeHarness h = Venue();
         var entry = OpeningRemainder(h, out var p);
@@ -169,6 +188,7 @@ public sealed class Batch1ActionTests
         h.Eval(close, 1, new() { ["trigger"] = true });
         Assert.Contains(entry, h.Canceled);
         Assert.DoesNotContain(h.Orders, o => o.IsReduceOnly);
+        if (restart) { close = h.Restart(close, "act.close"); }
         ExecuteOnPosition(h, entry, p, 1m);
         h.Cancel(close, entry);
         h.Eval(close, 2);

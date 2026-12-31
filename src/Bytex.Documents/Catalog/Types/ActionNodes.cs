@@ -1506,14 +1506,17 @@ internal static class ActionNodes
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {
-            order = _order.Save(), waitingForEntry = _waitingForEntry, openingOrders = _openingOrders,
+            order = _order.Save(), waitingForEntry = _waitingForEntry, openingOrders = _openingOrders, triggerHigh = TriggerHigh,
         });
 
         public void LoadState(JsonElement state)
         {
             _order.Load(state.TryGetProperty("order", out var order) ? order : state);
-            _waitingForEntry = state.TryGetProperty("waitingForEntry", out var pending) && pending.ValueKind == JsonValueKind.True;
+            bool waiting = state.TryGetProperty("waitingForEntry", out var pending) && pending.ValueKind == JsonValueKind.True;
             _openingOrders = state.TryGetProperty("openingOrders", out var orders) ? orders.Deserialize<string[]>() : null;
+            // A legacy wait consumed a trigger but cannot identify the trade to close.
+            _waitingForEntry = waiting && _openingOrders is { Length: > 0 };
+            TriggerHigh = state.TryGetProperty("triggerHigh", out var high) ? high.GetBoolean() : waiting;
         }
 
         public override void Evaluate(EvalContext ctx)
