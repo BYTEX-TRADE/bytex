@@ -1,0 +1,47 @@
+{
+  "engine": {
+    "runId": "sol-btc-resilience-oos",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"],
+      "barExecution": "ohlcPath",
+      "probSlippage": 1,
+      "fillModelSeed": 42,
+      "feeModel": { "kind": "percent", "rate": 0.001 }
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+      "start": "2025-12-01T01:00:00Z",
+      "end": "2026-12-01T00:00:00Z"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/SOLUSDT/hour/1/last/provider",
+      "start": "2025-12-01T01:00:00Z",
+      "end": "2026-12-01T00:00:00Z"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "SOL resilience versus BTC",
+      "payload": {
+        "documentPath": "examples/community/gchacon011-sol-btc-resilience/strategy.json",
+        "strategyId": "SolBtcResilience-001"
+      }
+    }
+  ],
+  "start": "2026-01-01T01:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "outputDirectory": "./reports"
+}

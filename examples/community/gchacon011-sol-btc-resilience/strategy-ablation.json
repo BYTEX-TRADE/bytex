@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "2.0",
+  "id": "gchacon011-sol-btc-resilience-ablation",
+  "name": "SOL breakout without the BTC resilience condition",
+  "description": "Same SOL entry, stop, time stop, sizing and two-loss daily halt as the resilience strategy, with every BTC condition removed. Used only as the comparison run.",
+  "instruments": [
+    { "ref": "sol", "marketKey": "bx-market:v2/BINANCE/SOLUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "sol1h", "instrument": "sol", "step": 1, "aggregation": "hour", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "breakoutBars", "type": "int", "label": "SOL recent-high lookback (hourly bars)", "value": "12", "min": "3", "max": "48", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Stop distance (ATR)", "value": "2", "min": "0.5", "max": "6", "step": "0.5" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (hourly bars)", "value": "48", "min": "6", "max": "168", "step": "1" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" },
+    { "name": "maxPct", "type": "decimal", "label": "Position cap (% of balance)", "value": "25", "min": "5", "max": "50", "step": "5" }
+  ],
+  "nodes": [
+    { "id": "solBars", "type": "data.bars", "params": { "candleSeries": "sol1h" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "breakoutBars" }, "excludeCurrent": true } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above" } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "stopDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    { "id": "lossWatch", "type": "risk.cooldown", "params": { "bars": 24, "afterAnyClose": false } },
+    { "id": "freshLoss", "type": "cond.compare", "params": { "op": "eq", "value": "24" } },
+    { "id": "utcDay", "type": "level.session", "params": { "boundary": "00:00" } },
+    { "id": "losses", "type": "flow.counter", "params": { "target": 2, "resetOnPhaseEntry": false } },
+    { "id": "tradingOpen", "type": "cond.not" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": { "$param": "maxPct" } }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "entry", "offset": { "unit": "atr", "value": { "$param": "stopAtr" } } }, "target": { "unit": "none" }, "trail": { "enabled": false }, "timeStopBars": { "$param": "timeStopBars" } } }
+  ],
+  "edges": [
+    { "from": "solBars:bars", "to": "atr:bars" },
+    { "from": "solBars:bars", "to": "range:bars" },
+    { "from": "solBars:bars", "to": "utcDay:bars" },
+    { "from": "solBars:close", "to": "breakout:value" },
+    { "from": "range:high", "to": "breakout:reference" },
+    { "from": "atr:value", "to": "stopDistance:a" },
+    { "from": "solBars:close", "to": "stopPrice:a" },
+    { "from": "stopDistance:value", "to": "stopPrice:b" },
+    { "from": "lossWatch:barsLeft", "to": "freshLoss:a" },
+    { "from": "freshLoss:out", "to": "losses:increment" },
+    { "from": "utcDay:sessionStart", "to": "losses:reset" },
+    { "from": "losses:reached", "to": "tradingOpen:in" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "tradingOpen:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
