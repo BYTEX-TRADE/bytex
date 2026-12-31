@@ -205,7 +205,12 @@ public sealed class MarketArchive
             list.SelectMany<IData, OrderBookDelta>(item => item switch
             {
                 OrderBookDelta delta => [delta],
-                OrderBookDeltas batch => batch.Deltas,
+                OrderBookDeltas batch => batch.Deltas.Select((row, index) => row with
+                {
+                    Flags = row.Flags
+                        | (index == 0 ? batch.Flags & RecordFlags.Snapshot : RecordFlags.None)
+                        | (index == batch.Deltas.Count - 1 ? batch.Flags & RecordFlags.Last : RecordFlags.None),
+                }),
                 _ => [],
             }),
             ct).ConfigureAwait(false);

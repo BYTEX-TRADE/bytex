@@ -506,19 +506,19 @@ public sealed class BacktestEngine : IDisposable
     private OrderBookDeltas ReadBookUpdate(OrderBookDelta head, ref int index)
     {
         List<OrderBookDelta> rows = [head];
-        OrderBookDelta last = head;
-        while ((last.Flags & RecordFlags.Last) == 0 &&
+        RecordFlags flags = head.Flags;
+        while ((flags & RecordFlags.Last) == 0 &&
             index + 1 < _sorted.Count && _sorted[index + 1] is OrderBookDelta next &&
             next.MarketKey == head.MarketKey && next.Sequence == head.Sequence &&
             next.EventTime == head.EventTime && next.CreatedTime == head.CreatedTime &&
             next.Action != BookAction.Clear)
         {
             rows.Add(next);
-            last = next;
+            flags = next.Flags | (flags & RecordFlags.Snapshot);
             index++;
         }
 
-        return new OrderBookDeltas(head.MarketKey, rows, last.Flags, head.Sequence, head.EventTime, head.CreatedTime);
+        return new OrderBookDeltas(head.MarketKey, rows, flags, head.Sequence, head.EventTime, head.CreatedTime);
     }
 
     private void Dispatch(IData element)

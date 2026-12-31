@@ -68,7 +68,7 @@ public sealed class ArchiveIntegrityTests
         var remove = Sample.Delta(7, 3, BookAction.Delete);
         var batch = new OrderBookDeltas(Sample.Btc, [add, update], RecordFlags.Last, 2, update.EventTime, update.CreatedTime);
         await new MarketArchive(store).WriteAsync([batch, remove]);
-        Assert.Equal(new[] { add, update, remove }, await new MarketArchive(store).OrderBookDeltasAsync(Sample.Btc));
+        Assert.Equal(new[] { add, update with { Flags = RecordFlags.Last }, remove }, await new MarketArchive(store).OrderBookDeltasAsync(Sample.Btc));
     }
 
     [Theory]
