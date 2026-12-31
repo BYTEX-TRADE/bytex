@@ -198,4 +198,18 @@ public sealed class LevelBoundaryTests
         h.Eval(restored, 4, Command());
         Assert.Equal(2, h.Orders.Count);
     }
+
+    [Fact]
+    public void Scale_out_routes_reduce_only_order_to_position_id()
+    {
+        using NodeHarness h = Started();
+        var services = new Batch1NodeServices(h);
+        var pos = h.Open(2m, 100m);
+        var node = services.Create("act.scaleOut");
+        h.Eval(node, 1, Command());
+
+        var routed = Assert.Single(services.Routed);
+        Assert.Equal(pos.Id, routed.Position);
+        Assert.True(routed.Order.IsReduceOnly);
+    }
 }
