@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "2.0",
+  "id": "saiyidinafadhailamal-vol-regime-brake",
+  "name": "Adaptive Volatility-Compression Breakout with Stateful Drawdown Brake",
+  "description": "Long-only 1h BTCUSDT spot breakout strategy that enters only when price breaks a 48-hour Donchian high inside a confirmed rising 200-hour EMA trend and a short/long True-Range volatility compression regime (vrb.compression), sized by stop-distance risk percent with a balance ceiling and guarded by a restart-safe realized-drawdown and consecutive-loss circuit-breaker (vrb.drawdownBrake).",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "breakout",
+      "volatility-regime",
+      "risk-management",
+      "plugin-nodes",
+      "stateful"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant"
+  },
+  "requires": [
+    {
+      "prefix": "vrb",
+      "package": "VolRegimeBrake.Nodes",
+      "minVersion": "1.0"
+    }
+  ],
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "donchianPeriod", "type": "int", "label": "Donchian breakout period (bars)", "value": "48", "min": "10", "max": "200" },
+    { "name": "trendEmaPeriod", "type": "int", "label": "Macro trend EMA period (bars)", "value": "200", "min": "50", "max": "500" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period (bars)", "value": "24", "min": "5", "max": "100" },
+    { "name": "volShortPeriod", "type": "int", "label": "Short TR% window (bars)", "value": "24", "min": "6", "max": "72" },
+    { "name": "volLongPeriod", "type": "int", "label": "Long TR% baseline window (bars)", "value": "168", "min": "48", "max": "720" },
+    { "name": "maxVolRatio", "type": "decimal", "label": "Max compression ratio", "value": "0.90", "min": "0.40", "max": "1.50", "step": "0.05" },
+    { "name": "episodeDrawdownPct", "type": "decimal", "label": "Episode drawdown trip (%)", "value": "4.0", "min": "1.0", "max": "20.0", "step": "0.5" },
+    { "name": "hardStopDrawdownPct", "type": "decimal", "label": "Hard stop cumulative drawdown (%)", "value": "15.0", "min": "5.0", "max": "50.0", "step": "1.0" },
+    { "name": "maxConsecutiveLosses", "type": "int", "label": "Max consecutive losses before cooldown", "value": "3", "min": "1", "max": "10" },
+    { "name": "cooldownBars", "type": "int", "label": "Circuit-breaker cooldown (bars)", "value": "72", "min": "12", "max": "336" },
+    { "name": "riskPercent", "type": "decimal", "label": "Risk per trade (% of free balance)", "value": "1.5", "min": "0.2", "max": "5.0", "step": "0.1" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Max capital per trade (% of free balance)", "value": "50", "min": "5", "max": "100", "step": "5" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Initial stop distance (ATR multiple)", "value": "3.0", "min": "1.0", "max": "5.0", "step": "0.25" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "4.0", "min": "1.5", "max": "8.0", "step": "0.5" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Activate trailing stop after (R)", "value": "1.5", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "trailAtrMult", "type": "decimal", "label": "Trailing stop distance (ATR multiple)", "value": "2.5", "min": "0.5", "max": "4.0", "step": "0.25" },
+    { "name": "timeStopBars", "type": "int", "label": "Maximum holding period (bars)", "value": "168", "min": "24", "max": "720" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "donchian", "type": "ind.donchian", "params": { "period": { "$param": "donchianPeriod" }, "excludeCurrent": true } },
+    { "id": "trendEma", "type": "ind.ema", "params": { "period": { "$param": "trendEmaPeriod" } } },
+    { "id": "trendSlope", "type": "ind.slope", "params": { "lookback": 24, "percent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    {
+      "id": "compression",
+      "type": "vrb.compression",
+      "params": {
+        "shortPeriod": { "$param": "volShortPeriod" },
+        "lookback": { "$param": "volLongPeriod" },
+        "maxRatio": { "$param": "maxVolRatio" }
+      }
+    },
+    {
+      "id": "brake",
+      "type": "vrb.drawdownBrake",
+      "params": {
+        "episodeDrawdownPct": { "$param": "episodeDrawdownPct" },
+        "hardStopDrawdownPct": { "$param": "hardStopDrawdownPct" },
+        "maxConsecutiveLosses": { "$param": "maxConsecutiveLosses" },
+        "cooldownBars": { "$param": "cooldownBars" }
+      }
+    },
+    { "id": "aboveDonchian", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "trendRising", "type": "cond.compare", "params": { "op": "gt", "value": "0" } },
+    { "id": "setupReady", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    { "id": "stopDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtrMult" } } },
+    { "id": "stopPrice", "type": "ind.math", "params": { "op": "subtract" } },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPercent" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true,
+        "tag": "vrb-entry"
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } }
+        },
+        "target": {
+          "unit": "r",
+          "value": { "$param": "targetR" }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": { "$param": "trailAfterR" },
+          "to": "atr",
+          "value": { "$param": "trailAtrMult" }
+        },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "donchian:bars" },
+    { "from": "bars:bars", "to": "trendEma:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "compression:bars" },
+    { "from": "trendEma:value", "to": "trendSlope:value" },
+    { "from": "bars:close", "to": "aboveDonchian:a" },
+    { "from": "donchian:upper", "to": "aboveDonchian:b" },
+    { "from": "bars:close", "to": "aboveTrend:a" },
+    { "from": "trendEma:value", "to": "aboveTrend:b" },
+    { "from": "trendSlope:value", "to": "trendRising:a" },
+    { "from": "aboveDonchian:out", "to": "setupReady:a" },
+    { "from": "aboveTrend:out", "to": "setupReady:b" },
+    { "from": "trendRising:out", "to": "setupReady:c" },
+    { "from": "compression:compressed", "to": "setupReady:d" },
+    { "from": "setupReady:out", "to": "entryGate:a" },
+    { "from": "brake:allowed", "to": "entryGate:b" },
+    { "from": "atr:value", "to": "stopDistance:a" },
+    { "from": "bars:close", "to": "stopPrice:a" },
+    { "from": "stopDistance:value", "to": "stopPrice:b" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "stopPrice:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "repeat": { "enabled": true }
+}
