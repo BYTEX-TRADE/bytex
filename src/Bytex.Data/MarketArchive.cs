@@ -1101,8 +1101,11 @@ public sealed class MarketArchive
 
         internal void Validate(string source, long rowNumber)
         {
-            if (!Enum.IsDefined((BookAction)Action)
-                || (!Enum.IsDefined((OrderSide)Side) && !(Action == (int)BookAction.Clear && Side == 0)))
+            // An order-by-order delete can identify the resting order solely by its ID.
+            bool idDelete = Action == (int)BookAction.Delete &&
+                (OrderId != 0 || ((RecordFlags)Flags & RecordFlags.MarketByOrder) != 0);
+            bool sideOptional = Side == 0 && (Action == (int)BookAction.Clear || idDelete);
+            if (!Enum.IsDefined((BookAction)Action) || (!sideOptional && !Enum.IsDefined((OrderSide)Side)))
             {
                 throw new InvalidDataException($"Invalid book delta action {Action} or side {Side} in {Location()}.");
             }
