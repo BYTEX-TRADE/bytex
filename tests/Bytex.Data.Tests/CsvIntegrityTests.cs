@@ -89,6 +89,19 @@ public sealed class CsvIntegrityTests : IDisposable
         Assert.Equal(new[] { "2", "1", "4", "3" }, trades.Select(t => t.TradeId.Value));
     }
 
+    [Theory]
+    [InlineData("10,9,11,10")] // high below low
+    [InlineData("10,11,9,12")] // close above high
+    [InlineData("8,11,9,10")] // open below low
+    public void A_bar_whose_high_and_low_do_not_bracket_its_open_and_close_is_rejected(string ohlc)
+    {
+        // Such a row is corrupt, not a market view: every downstream range, band and fill
+        // calculation would silently work from an impossible bar.
+        string path = _temp.WriteLines("impossible.csv", "timestamp,open,high,low,close,volume",
+            $"2024-01-01T00:00:00Z,{ohlc},5");
+        Assert.Throws<FormatException>(() => CsvLoader.LoadBars(path, TestInstruments.BtcUsdt(), Sample.BtcMinute));
+    }
+
     [Fact]
     public void Duplicate_column_names_cannot_hide_a_different_price()
     {
