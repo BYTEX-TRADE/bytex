@@ -52,24 +52,24 @@ Neither a low reading by itself nor a %K/%D crossover sends an order.
 
 ## What the Engine recorded
 
-[Engine 1.0.1](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8) · [configuration](backtest.json) · [unmodified report](result.json)
+[Engine 1.0.3](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e) · [configuration](backtest.json) · [unmodified report](result.json)
 
 | Measure | Result |
 | --- | ---: |
 | Input events processed | 4,386 |
-| Orders | 85 |
+| Orders | 86 |
 | Fills | 48 |
 | Closed positions | 24 |
 | Open positions / faulted strategies | 0 / 0 |
 | Winners / losers / breakeven | 7 / 17 / 0 |
 | Initial balance (USDT) | 100,000 |
-| Final balance (USDT) | 95,977.74298104 |
-| Gross P&L before commissions (USDT) | -3,552.97952000 |
-| Commissions (USDT) | 469.27749896 |
-| Net P&L (USDT) | -4,022.25701896 |
-| Return | -4.02225702% |
-| Maximum drawdown (USDT) | 4,728.37369039 |
-| Maximum drawdown (%) | 4.7036830108138867014843510300 |
+| Final balance (USDT) | 96,374.81128166 |
+| Gross P&L before commissions (USDT) | -3,153.47968000 |
+| Commissions (USDT) | 471.70903834 |
+| Net P&L (USDT) | -3,625.18871834 |
+| Return | -3.62518872% |
+| Maximum drawdown (USDT) | 4,747.92875175 |
+| Maximum drawdown (%) | 4.7036766655317433538031222100 |
 
 The USDT row includes commissions in net P&L. Gross adds them back once. Drawdown
 uses the Engine's marked equity at bar closes. Intrabar losses can be deeper.
@@ -78,26 +78,30 @@ The run disables forced end-of-test liquidation. All orders finished filled or c
 
 ## How the trades ended
 
-An independent pass over the candles found 65 armed setups. Twenty expired,
-21 lost the rising EMA condition and 24 became positions. The entry filled
+An independent pass over the candles found 66 armed setups. Twenty expired,
+22 lost the rising EMA condition and 24 became positions. The entry filled
 at market each time. Net results grouped by final exit include both sides'
 fees.
 
 | Last fill | Trades | Net USDT |
 | --- | ---: | ---: |
-| Stop-market | 10 | −5,507.09055825 |
-| Limit target | 1 | +1,160.76762669 |
-| Nine-bar market exit | 13 | +324.06591260 |
+| Stop-market | 9 | −5,034.73005530 |
+| Limit target | 1 | +1,165.56639042 |
+| Nine-bar market exit | 14 | +243.97494654 |
 
-The 85 orders consist of 24 buys, 24 protective stops, 24 targets and
-13 time exits. Of these, 37 were canceled. Closed P&L was −458.53333365
-USDT in 2024 and −3,563.72368531 USDT in 2025. Both slices come from the
+The 86 orders consist of 24 buys, 24 protective stops, 24 targets and
+14 time exits. The engine canceled 38 protective orders. Closed P&L was −46.70986315
+USDT in 2024 and −3,578.47885519 USDT in 2025. Both slices come from the
 same continuous test with fixed settings.
+
+Engine 1.0.3 starts the six-bar cooldown when the losing position closes.
+After the first loss on 15 February 2024, the next entry filled on 18 February
+at 00:00 UTC. The allocation and cooldown settings are unchanged.
 
 ## What can go wrong
 
 - LINK can rebound within a broader sell-off while a slow EMA still rises.
-  Ten stop-outs outweighed all other exits combined. Only one target filled.
+  Nine stop-outs outweighed all other exits combined. Only one target filled.
 - The signal bar can be followed by a gap before the order. The one-bar lag
   can also buy after the rebound has peaked. ATR adapts slowly to jumps.
 - A limit may sit behind substantial volume. Four-hour OHLC cannot recover
@@ -128,9 +132,9 @@ same continuous test with fixed settings.
   USDT equity observations strictly before that boundary. This checks for dependence on later data.
 - Reconstructing cash and signed inventory from the fills and marking at each close matched
   all 4,386 reported USDT equity points to the last reported decimal.
-- Forcing the high first gave -4,022.25701896 USDT net. Forcing the low first gave
-  -4,022.25701896 USDT net. Other intrabar paths remain possible.
-- Doubling both venue fee rates gave -4,477.84699206 USDT net across 48 fills.
+- Forcing the high first gave -3,625.18871834 USDT net. Forcing the low first gave
+  -3,625.18871834 USDT net. Other intrabar paths remain possible.
+- Doubling both venue fee rates gave -4,083.21899386 USDT net across 48 fills.
   This is a separate cost sensitivity run with all strategy settings fixed.
 
 For each check, change just one field group in a separate copy of the config and rerun the backtest.
@@ -139,8 +143,8 @@ Use `end = 1735689600000000000` for the shorter window, `venues[0].barExecution`
 
 ## Reproduce from the repository root
 
-Use the checkout containing this directory on Engine **1.0.1** at
-`0cc833dadc17d5e616a2109f1c7f184541184ab8`. The run used .NET SDK 10.0.405,
+Use the checkout containing this directory on Engine **1.0.3** at
+`3019939dab7045b6fc9102ba1a93f1e6407f760e`. The run used .NET SDK 10.0.405,
 PowerShell 7.4+ and Python 3.13 (standard library only). Use a fresh working directory.
 The block downloads public exchange candles without credentials, keeps OHLC and base volume
 as the original strings, checks the UTC grid and hashes **both** CSVs for each feed.
@@ -285,8 +289,8 @@ for key in ("endingBalance", "totalPnl", "totalCommissions", "maxDrawdown", "max
 
 The two local reports must match byte for byte after removing only `runStarted`,
 `runFinished` and `elapsedSeconds`. The Windows replay produced SHA-256
-`54f0b62697f739d6e098d253cb724a81d364a726169a63f30eb2f6cd3e9d6082` after that removal.
+`8aa2ab0ebf938cdd0ddd0c20facdf72f1ae993461235fc7e9184c8828aadeb5b` after that removal.
 The same bytes with LF line endings hash to
-`574a94176bc1a42bbb3b72db4f8d462ceb928be436bc4e91e8612bb0011677b4`. The comparison with the submission
+`db28f555d3feaabe03fb8b0cb19573979c6b3ba789cf449eb5a5db40ddabd957`. The comparison with the submission
 allows for the host line ending. A failed CSV hash can signal a revised exchange archive.
 Stop there and compare inputs before interpreting any difference in results.
