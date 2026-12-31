@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Unanswered amendments on Bybit and KuCoin spot
+
+- An amendment that gets no answer now ends in `OrderModifyRejected` on Bybit and on KuCoin spot, as on the other venues, so the order no longer stays in `PendingUpdate`. The outcome at the venue is unknown: reconcile before retrying. Replacing a KuCoin spot stop also logs a critical message when the stop may be missing at the venue. See [#3754](https://github.com/BYTEX-TRADE/bytex/issues/3754).
+
 ## [1.0.3]
 
 ### Node control on macOS

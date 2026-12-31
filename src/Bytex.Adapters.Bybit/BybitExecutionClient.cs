@@ -596,6 +596,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.RetMsg, Clock.Timestamp);
         }
+        catch (OperationCanceledException)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "Amendment unconfirmed. Reconcile with Bybit before retrying.", Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, e.Message, Clock.Timestamp);

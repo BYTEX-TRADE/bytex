@@ -575,11 +575,20 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Msg.Length > 0 ? e.Msg : e.Message, Clock.Timestamp);
         }
+        catch (OperationCanceledException)
+        {
+            RejectUnconfirmedAmend(command);
+            if (ct.IsCancellationRequested) { throw; }
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, e.Message, Clock.Timestamp);
         }
     }
+
+    private void RejectUnconfirmedAmend(ModifyOrder command)
+        => GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+            "Amendment unconfirmed. Reconcile with KuCoin before retrying.", Clock.Timestamp);
 
     /// <summary>
     /// The venue has no way to change a stop order, so a change is a cancel and a new stop order. Between the two the
@@ -628,8 +637,9 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
 
             await _http.DeleteSignedAsync("/api/v1/stop-order/cancelOrderByClientOid", new Dictionary<string, string> { ["symbol"] = instrument.RawSymbol.Value, ["clientOid"] = VenueOid(command.ClientOrderId) }, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
+            // Also when no answer came: the old stop may still be working, so its events are listened to again.
             lock (_gate)
             {
                 foreach (string id in oldVenueIds)
@@ -639,7 +649,14 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 }
             }
 
+            if (e is OperationCanceledException)
+            {
+                // The venue may have cancelled it, and its own report of that was not listened to meanwhile.
+                Log.LogCritical("KuCoin: cancelling stop order {ClientOrderId} on {MarketKey} to replace it got no answer. Check the venue: THE POSITION MAY HAVE NO STOP.", command.ClientOrderId, command.MarketKey);
+            }
+
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "the stop order could not be cancelled to be replaced: " + Reason(e), Clock.Timestamp);
+            if (ct.IsCancellationRequested) { throw; }
             return;
         }
 
@@ -664,7 +681,23 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
                 Log.LogCritical(e, "KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced, the venue refused the replacement ({Refusal}) and the previous stop could not be placed again. THE POSITION HAS NO STOP AT THE VENUE.", command.ClientOrderId, command.MarketKey, Reason(refused));
                 GenerateOrderCanceled(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, Clock.Timestamp);
             }
+            catch (OperationCanceledException)
+            {
+                ReportUnansweredStop(command);
+                if (ct.IsCancellationRequested) { throw; }
+            }
         }
+        catch (OperationCanceledException)
+        {
+            ReportUnansweredStop(command);
+            if (ct.IsCancellationRequested) { throw; }
+        }
+    }
+
+    private void ReportUnansweredStop(ModifyOrder command)
+    {
+        Log.LogCritical("KuCoin: stop order {ClientOrderId} on {MarketKey} was cancelled to be replaced and placing a stop again got no answer. Check the venue: THE POSITION MAY HAVE NO STOP.", command.ClientOrderId, command.MarketKey);
+        RejectUnconfirmedAmend(command);
     }
 
     private async Task<VenueOrderId> PlaceStopAsync(Order order, Instrument instrument, Quantity quantity, Price? price, Price? trigger, CancellationToken ct)
