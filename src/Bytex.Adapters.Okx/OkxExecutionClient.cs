@@ -439,11 +439,24 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             : o.Filled("feeCcy") ? Currency.FromCode(o.Str("feeCcy"))
             : instrument.QuoteCurrency;
 
-        Money commission = o.Filled("fillFee")
-            ? new Money(-o.Dec("fillFee"), feeCurrency)
-            : o.Filled("fee")
-                ? new Money(-o.Dec("fee"), feeCurrency)
-                : instrument.CalculateCommission(filled, price, liquidity);
+        Money commission;
+        if (o.Filled("fillFee"))
+        {
+            commission = new Money(-o.Dec("fillFee"), feeCurrency);
+        }
+        else if (o.Filled("fee"))
+        {
+            // fee is cumulative for the venue order. Subtract only charges already booked in that asset.
+            Currency currency = o.Filled("feeCcy") ? Currency.FromCode(o.Str("feeCcy")) : feeCurrency;
+            decimal prior = order?.Events.OfType<OrderFilled>()
+                .Where(f => f.VenueOrderId == venueOrderId && f.Commission.Currency == currency)
+                .Sum(f => f.Commission.Amount) ?? 0m;
+            commission = new Money(-o.Dec("fee") - prior, currency);
+        }
+        else
+        {
+            commission = instrument.CalculateCommission(filled, price, liquidity);
+        }
 
         GenerateOrderFilled(
             strategyId,

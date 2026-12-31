@@ -357,6 +357,32 @@ public sealed partial class OkxRecordedTests
     }
 
     [Fact]
+    public async Task Order_fee_fallback_charges_only_the_increment_for_a_later_fill()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        var order = f.Add();
+        string Frame(string tradeId, string state, string accumulated, string fillFee, string fee) =>
+            JsonSerializer.Serialize(new
+            {
+                arg = new { channel = "orders", instType = "SPOT" },
+                data = new[] { new { instId = "BTC-USDT", ordId = Ord, clOrdId = order.ClientOrderId.Value,
+                    side = "buy", tradeId, state, fillPx = "100", fillSz = "0.5", accFillSz = accumulated,
+                    fillFee, fee, feeCcy = "BTC", fillTime = "1700000000500" } },
+            });
+
+        await f.Account(Frame("41", "partially_filled", "0.5", "-0.0003", "-0.0003"));
+        var first = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        order.Apply(first);
+        await f.Account(Frame("42", "filled", "1", "", "-0.0008"));
+
+        var second = Assert.IsType<OrderFilled>(f.Sink.AllOrderEvents.Last());
+        Assert.Equal("BTC", second.Commission.Currency.Code);
+        Assert.Equal(0.0005m, second.Commission.Amount);
+        Assert.Equal(0.0008m, first.Commission.Amount + second.Commission.Amount);
+    }
+
+    [Fact]
     public async Task The_execution_clock_precedes_both_order_update_and_billing_time()
     {
         using Fixture f = new();
