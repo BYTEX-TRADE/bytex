@@ -236,6 +236,15 @@ public sealed class DatabentoDataClient : DataClientBase
             return null;
         }
 
+        if (!row.TryGetValue("volume", out string? rawVolume))
+        {
+            throw new FormatException("Databento OHLCV data requires a volume column.");
+        }
+        if (!decimal.TryParse(rawVolume, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal volume) || volume < 0m)
+        {
+            return null;
+        }
+
         UnixNanos ts = Nanos(row, "ts_event").AddNanos(candleSeries.Spec.IntervalNanos);
         return new Bar(
             candleSeries,
@@ -243,7 +252,7 @@ public sealed class DatabentoDataClient : DataClientBase
             instrument.MakePrice(high),
             instrument.MakePrice(low),
             instrument.MakePrice(close),
-            instrument.MakeQuantity(Dec(Field(row, "volume"))),
+            instrument.MakeQuantity(volume),
             ts,
             ts);
     }
