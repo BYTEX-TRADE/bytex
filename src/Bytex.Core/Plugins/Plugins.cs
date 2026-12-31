@@ -500,10 +500,10 @@ public static class PluginLoader
 
         void Discover(string dll)
         {
-            // A native dependency can live beside a managed provider. Only skip
-            // non-assemblies here, never hide failures during plugin activation.
+            // Only a recognizable native dependency may bypass the managed probe.
+            // If image inspection also fails, the filter preserves the original error.
             try { _ = AssemblyName.GetAssemblyName(dll); }
-            catch (BadImageFormatException) { return; }
+            catch (BadImageFormatException) when (NativeDependency.IsLibrary(dll)) { return; }
             plugins.AddRange(LoadFromAssembly(dll));
         }
     }

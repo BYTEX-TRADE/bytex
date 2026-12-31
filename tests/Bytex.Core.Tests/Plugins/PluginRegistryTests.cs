@@ -1,3 +1,5 @@
+using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Bytex.Core.Adapters;
 using Bytex.Core.Indicators;
@@ -16,17 +18,63 @@ public class PluginRegistryTests
 {
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
+    private static string NativeDependency => Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(),
+        OperatingSystem.IsWindows() ? "hostpolicy.dll" :
+        OperatingSystem.IsMacOS() ? "libhostpolicy.dylib" : "libhostpolicy.so");
+
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Issue2569_Native_siblings_do_not_hide_the_managed_provider(bool nested)
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Issue2569_Native_siblings_do_not_hide_the_managed_provider(bool nativeNested, bool providerNested)
+    {
+        using var root = new TestPluginDirectory();
+        string vendor = Directory.CreateDirectory(Path.Combine(root.Path, "vendor")).FullName;
+        // Child directories are scanned before the root. Splitting the files across
+        // them exercises both encounter orders without relying on filename sorting.
+        File.Copy(NativeDependency, Path.Combine(nativeNested ? vendor : root.Path, "dependency.dll"));
+        File.Copy(typeof(SamplePlugin).Assembly.Location, Path.Combine(providerNested ? vendor : root.Path, "providers.dll"));
+
+        PluginRegistry registry = new();
+        registry.AddPlugin(Assert.Single(PluginLoader.LoadFromDirectory(root.Path), p => p.Id == "sample"));
+        Assert.True(registry.StrategyProviders.ContainsKey("sample.strategies"));
+    }
+
+    [Theory]
+    [InlineData("text", false)]
+    [InlineData("mz", true)]
+    [InlineData("elf", false)]
+    [InlineData("mach", true)]
+    [InlineData("truncated-native", false)]
+    [InlineData("broken-managed", true)]
+    public void Issue2569_Unreadable_siblings_still_fail_discovery(string kind, bool nested)
     {
         using var root = new TestPluginDirectory();
         string dir = nested ? Directory.CreateDirectory(Path.Combine(root.Path, "vendor")).FullName : root.Path;
-        File.WriteAllBytes(Path.Combine(dir, "a-native.dll"), [0x4d, 0x5a, 0, 0]);
         File.Copy(typeof(SamplePlugin).Assembly.Location, Path.Combine(dir, "providers.dll"));
-        File.WriteAllBytes(Path.Combine(dir, "z-native.dll"), [0x7f, 0x45, 0x4c, 0x46]);
-        Assert.Single(PluginLoader.LoadFromDirectory(root.Path), p => p.Id == "sample");
+        byte[] invalid = kind switch
+        {
+            "text" => "not a managed assembly"u8.ToArray(),
+            "mz" => [0x4d, 0x5a, 0, 0],
+            "elf" => [0x7f, 0x45, 0x4c, 0x46],
+            "mach" => [0xcf, 0xfa, 0xed, 0xfe],
+            "truncated-native" => File.ReadAllBytes(NativeDependency)[..4096],
+            "broken-managed" => BrokenMetadata(),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        File.WriteAllBytes(Path.Combine(dir, "invalid.dll"), invalid);
+
+        Assert.Throws<BadImageFormatException>(() => PluginLoader.LoadFromDirectory(root.Path));
+
+        static byte[] BrokenMetadata()
+        {
+            byte[] image = File.ReadAllBytes(typeof(SamplePlugin).Assembly.Location);
+            using var pe = new PEReader(new MemoryStream(image));
+            // Keep the PE and CLR headers intact and damage the metadata signature.
+            image[pe.PEHeaders.MetadataStartOffset] ^= 0xff;
+            return image;
+        }
     }
 
     private sealed class TestPluginDirectory : IDisposable
