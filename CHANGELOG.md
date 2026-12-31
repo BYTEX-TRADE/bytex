@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### KuCoin stops that fail to trigger
+
+- A spot or futures stop that the venue reports as triggered with `triggerSuccess: false` is now rejected with the venue's error. It used to be reported as triggered and stayed open, although no order had been placed.
+
 ## [1.0.3]
 
 ### Node control on macOS

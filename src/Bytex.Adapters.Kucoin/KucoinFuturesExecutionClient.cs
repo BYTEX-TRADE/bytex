@@ -345,6 +345,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
         {
             GenerateOrderCanceled(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueId), ts);
         }
+        else if (o.Str("type") == "triggered" && o.Has("triggerSuccess") && !o.Bool("triggerSuccess"))
+        {
+            // The venue could not place the order the stop was to become, so nothing is working for it any more.
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, o.Str("error") is { Length: > 0 } reason ? reason : "KuCoin could not place the triggered order.", ts);
+        }
         else if (o.Str("type") == "triggered" && order.Status is OrderStatus.Initialized or OrderStatus.Submitted or OrderStatus.Accepted or OrderStatus.PendingUpdate)
         {
             GenerateOrderTriggered(order.StrategyId, order.MarketKey, order.ClientOrderId, new VenueOrderId(venueId), ts);
