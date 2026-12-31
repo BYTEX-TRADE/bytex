@@ -953,6 +953,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             return reports;
         }
 
+        HashSet<MarketKey> unresolved = [];
         foreach (JsonElement p in positions.EnumerateArray())
         {
             if (FindByRaw(p.Str("symbol")) is not { } instrument)
@@ -966,16 +967,27 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             }
 
             decimal size = p.Dec("size");
-            bool isLong = p.Str("side") == "long";
+            string direction = p.Str("side");
+            if (size != 0m && direction is not ("long" or "short"))
+            {
+                unresolved.Add(instrument.Id);
+                continue;
+            }
             reports.Add(new PositionStatusReport(
                 AccountId,
                 instrument.Id,
-                size == 0m ? PositionSide.Flat : isLong ? PositionSide.Long : PositionSide.Short,
+                size == 0m ? PositionSide.Flat : direction == "long" ? PositionSide.Long : PositionSide.Short,
                 instrument.MakeQuantity(Math.Abs(size)),
                 p.Iso("fillTime"),
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 AvgPxOpen: p.Dec("price") > 0m ? p.Dec("price") : null));
+        }
+
+        unresolved.ExceptWith(reports.Select(p => p.MarketKey));
+        if (unresolved.Count > 0)
+        {
+            throw new InvalidDataException($"Kraken Futures returned a nonzero position with unknown side for {unresolved.First()}.");
         }
 
         return reports;
