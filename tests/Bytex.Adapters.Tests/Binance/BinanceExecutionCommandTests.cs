@@ -261,6 +261,7 @@ public sealed partial class BinanceExecutionCommandTests
     [Theory]
     [InlineData("amend")]
     [InlineData("cancel")]
+    [InlineData("cancel-other-market")]
     [InlineData("cancel-all")]
     [InlineData("orders")]
     [InlineData("fills")]
@@ -284,9 +285,10 @@ public sealed partial class BinanceExecutionCommandTests
                 order.ClientOrderId, venueId, null, spot.MakePrice(24990m), null, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
             Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
         }
-        else if (action == "cancel")
+        else if (action is "cancel" or "cancel-other-market")
         {
-            await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, spot.Id,
+            var market = action == "cancel" ? spot.Id : rig.Instrument.Id;
+            await rig.Client.CancelOrderAsync(new CancelOrder(order.ModuleHostId, order.StrategyId, market,
                 order.ClientOrderId, venueId, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
             Assert.IsType<OrderCancelRejected>(Assert.Single(rig.Sink.AllOrderEvents));
         }

@@ -1050,8 +1050,9 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
-        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
-        if (DifferentProduct(command.MarketKey))
+        Order? order = Services.Cache.Order(command.ClientOrderId);
+        VenueOrderId? venueId = command.VenueOrderId ?? order?.VenueOrderId;
+        if ((order is not null && order.MarketKey != command.MarketKey) || DifferentProduct(command.MarketKey))
         {
             GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
                 "The order does not match this Binance market.", Clock.Timestamp);
@@ -1216,7 +1217,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         string raw = o.Str("symbol");
         MarketKey marketKey = BinanceVenue.ToMarketKey(raw, _config.AccountType);
         Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
-        if (instrument is null)
+        if (instrument is null || !Handles(instrument))
         {
             return null;
         }
