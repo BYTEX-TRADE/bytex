@@ -392,6 +392,35 @@ public sealed partial class OkxDataClientTests
         Assert.Equal(1_700_000_040_000L, revision.EventTime.ToMilliseconds());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Missing_derivative_base_volume_is_converted_from_contracts(bool revision)
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap, handleRevisedBars: true);
+        await rig.ConnectAsync();
+        Bar bar;
+        if (revision)
+        {
+            await rig.Client.SubscribeAsync(Commands.Bars(_perpetualBars), CancellationToken.None);
+            await rig.Business.SendTextAsync("""
+                {"arg":{"channel":"candle1m","instId":"BTC-USDT-SWAP"},"data":[["1699999920000","103","108","102","104","300"]]}
+                """);
+            bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        }
+        else
+        {
+            rig.Routes.On("GET", CandlesPath, """
+                {"code":"0","msg":"","data":[["1699999920000","103","108","102","104","300","","312000","1"]]}
+                """);
+            await rig.Client.RequestAsync(Commands.RequestBars(_perpetualBars, null, null, 1), CancellationToken.None);
+            bar = Assert.IsType<Bar>(Assert.Single((await rig.Sink.NextResponseAsync()).Data));
+        }
+
+        Assert.Equal(revision, bar.IsRevision);
+        Assert.Equal(300m * Contract, bar.Volume.Value);
+    }
+
     [Fact]
     public async Task A_perpetual_bars_volume_is_base_currency_and_not_the_contract_count()
     {

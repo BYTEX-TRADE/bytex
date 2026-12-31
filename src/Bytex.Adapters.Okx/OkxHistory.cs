@@ -181,15 +181,15 @@ public static class OkxHistory
             instrument.MakePrice(k[2].DecValue()),
             instrument.MakePrice(k[3].DecValue()),
             instrument.MakePrice(k[4].DecValue()),
-            instrument.MakeQuantity(BaseVolume(k, instrument)),
+            BaseVolume(k, instrument),
             close,
             close);
 
     /// <summary>The bar's volume in base currency, from whichever field of the row holds it on this market.</summary>
-    private static decimal BaseVolume(JsonElement k, Instrument instrument) =>
-        instrument.InstrumentClass == InstrumentClass.Spot || k.GetArrayLength() <= 6
-            ? k[5].DecValue()
-            : k[6].DecValue();
+    internal static Quantity BaseVolume(JsonElement k, Instrument instrument) =>
+        instrument.InstrumentClass != InstrumentClass.Spot && k.GetArrayLength() > 6 && !string.IsNullOrWhiteSpace(k[6].ToString())
+            ? instrument.MakeQuantity(k[6].DecValue())
+            : OkxVenue.FromVenueSize(instrument, k[5].DecValue());
 
     /// <summary>
     /// The funding a perpetual was charged at each settlement in a window, oldest first - the order everything that
