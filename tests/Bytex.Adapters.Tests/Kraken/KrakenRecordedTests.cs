@@ -454,8 +454,11 @@ public sealed class KrakenRecordedTests
         Assert.Contains("start=", f.Calls[1].Body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Kraken_reads_closed_orders_beyond_the_first_fifty_when_count_is_not_a_total()
+    [Theory]
+    [InlineData("cursor.next")]
+    [InlineData("next_cursor")]
+    [InlineData("cursor")]
+    public async Task Closed_orders_follow_the_cursor_when_count_is_zero(string field)
     {
         using Fixture f = new();
         await f.Instruments.LoadAllAsync(CancellationToken.None);
@@ -466,8 +469,7 @@ public sealed class KrakenRecordedTests
                 return KrakenPayloads.Envelope("""{"open":{}}""");
             }
 
-            bool cursors = body.Contains("with_cursor=true", StringComparison.Ordinal);
-            bool next = body.Contains("cursor=page2", StringComparison.Ordinal) || body.Contains("ofs=50", StringComparison.Ordinal);
+            bool next = body.Contains("cursor=page2", StringComparison.Ordinal);
             var closed = Enumerable.Range(next ? 51 : 1, next ? 1 : 50).ToDictionary(
                 i => FormattableString.Invariant($"O4QIK4-GWRWR-{i:D6}"),
                 i => new
@@ -476,16 +478,24 @@ public sealed class KrakenRecordedTests
                     opentm = 1699999000 - i, closetm = 1700000000 - i, vol = "0.01", vol_exec = "0.01",
                     status = "closed", price = "35000.0", cost = "350.00",
                 });
-            object cursor = next ? new { } : new { next = "page2" };
-            return KrakenPayloads.Envelope(cursors
-                ? JsonSerializer.Serialize(new { closed, count = 0, cursor })
-                : JsonSerializer.Serialize(new { closed, count = closed.Count }));
+            var result = new Dictionary<string, object> { ["closed"] = closed, ["count"] = 0 };
+            if (next) { result["cursor"] = new { }; }
+            else if (field == "cursor.next") { result["cursor"] = new { next = "page2" }; }
+            else { result[field] = "page2"; }
+            return KrakenPayloads.Envelope(JsonSerializer.Serialize(result));
         };
 
         var rows = await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None);
 
         Assert.Equal(51, rows.Count);
         Assert.Contains(rows, x => x.VenueOrderId.Value == "O4QIK4-GWRWR-000051");
+        Assert.Equal(3, f.Calls.Count);
+        Assert.DoesNotContain("with_cursor", f.Calls[0].Body, StringComparison.Ordinal);
+        Assert.All(f.Calls.Skip(1), c =>
+        {
+            Assert.Contains("with_cursor=true", c.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain("ofs=", c.Body, StringComparison.Ordinal);
+        });
         Assert.Contains("cursor=page2", f.Calls[^1].Body, StringComparison.Ordinal);
     }
 
@@ -501,6 +511,9 @@ public sealed class KrakenRecordedTests
                 : $"{{\"closed\":{{\"A\":{SpotOrder(pair: "ETH/BTC")},\"B\":{SpotOrder()}}},\"count\":4}}");
         var rows = await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None);
         Assert.Equal(["B", "C"], rows.Select(x => x.VenueOrderId.Value));
+        Assert.Contains("with_cursor=true", f.Calls[1].Body, StringComparison.Ordinal);
+        Assert.Contains("ofs=2", f.Calls[2].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("cursor", f.Calls[2].Body, StringComparison.Ordinal);
     }
 
     private static string Trade(decimal time, bool maker = false) => JsonSerializer.Serialize(new
@@ -530,6 +543,23 @@ public sealed class KrakenRecordedTests
         var rows = await f.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
         Assert.Equal(["A", "B"], rows.Select(x => x.TradeId.Value));
         Assert.All(f.Calls, c => Assert.Contains("with_cursor=true", c.Body, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Trade_history_keeps_with_cursor_on_total_count_offset_requests()
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (_, body) => KrakenPayloads.Envelope(body.Contains("ofs=1", StringComparison.Ordinal)
+            ? $"{{\"trades\":{{\"B\":{Trade(2)}}},\"count\":2}}"
+            : $"{{\"trades\":{{\"A\":{Trade(1)}}},\"count\":2}}");
+
+        var rows = await f.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None);
+
+        Assert.Equal(["A", "B"], rows.Select(x => x.TradeId.Value));
+        Assert.Equal(2, f.Calls.Count);
+        Assert.All(f.Calls, c => Assert.Contains("with_cursor=true", c.Body, StringComparison.Ordinal));
+        Assert.Contains("ofs=1", f.Calls[1].Body, StringComparison.Ordinal);
     }
 
     [Fact]
