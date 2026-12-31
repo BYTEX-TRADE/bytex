@@ -213,6 +213,22 @@ public sealed partial class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task An_amendment_answered_with_the_default_response_is_applied()
+    {
+        // A single modify is not answered per action: success is the bare default response, with no statuses.
+        await using var rig = await new Rig().ConnectAsync();
+        var order = Pending(rig);
+        TrackedOrders.Accept(order, rig.Client.AccountId, "131");
+        rig.Track(order);
+        rig.Server.Handler = _ => StubResponse.Json("{\"status\":\"ok\",\"response\":{\"type\":\"default\"}}");
+
+        await Amend(rig, order);
+
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderModifyRejected);
+        Assert.IsType<OrderUpdated>(rig.Sink.AllOrderEvents.Last());
+    }
+
+    [Fact]
     public async Task Issue4974_BatchTwo_ZeroBookTouchRejectsBeforeSubmission()
     {
         await using var rig = await new Rig().ConnectAsync();
