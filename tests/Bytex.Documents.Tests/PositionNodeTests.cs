@@ -6,6 +6,7 @@ using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Model.Primitives;
+using Bytex.Documents.Catalog;
 using Bytex.Documents.Runtime;
 using Bytex.Documents.Schema;
 using Bytex.Documents.Validation;
@@ -308,5 +309,48 @@ public sealed class PositionNodeTests
 
         Assert.DoesNotContain(restarted.Decisions, d => d.Kind == "close");
         Assert.Equal(price, restarted.LastValues["pos:lastExitPrice"]);
+    }
+
+    [Fact]
+    public void A_position_that_closed_while_the_node_was_down_does_not_age_the_next_one()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("data.position");
+        Position first = h.Open(1m, 100m, node);
+        h.Eval(node, 1);
+        INodeEvaluator restarted = h.Restart(node, "data.position");
+        h.Change(first, -1m, 100m); // nothing is listening: this is the close the node never hears
+
+        Assert.Equal(false, h.Eval(restarted, 50)["open"]);
+        h.Open(1m, 100m, restarted, minute: 50);
+
+        Assert.Equal(0m, h.Eval(restarted, 51)["barsHeld"]);
+        Assert.Equal(1m, h.Eval(restarted, 52)["barsHeld"]);
+    }
+
+    [Fact]
+    public void A_position_closed_and_replaced_while_the_node_was_down_is_counted_afresh()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("data.position");
+        Position first = h.Open(1m, 100m, node);
+        h.Eval(node, 1);
+        INodeEvaluator restarted = h.Restart(node, "data.position");
+        h.Change(first, -1m, 100m);
+        h.Open(1m, 100m); // nothing is listening to this either
+
+        Assert.Equal(0m, h.Eval(restarted, 50)["barsHeld"]);
+    }
+
+    [Fact]
+    public void A_second_position_beside_the_first_does_not_restart_its_count()
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("data.position");
+        h.Open(1m, 100m, node);
+        h.Eval(node, 1);
+        h.Open(1m, 100m, node);
+
+        Assert.Equal(50m, h.Eval(node, 51)["barsHeld"]);
     }
 }
