@@ -114,8 +114,8 @@ internal sealed class OrderMatchingEngine
     private decimal? _sweptAskBelow;
     private decimal? _sweptBidAbove;
 
-    /// <summary>What orders have already taken from each price of the current book state.</summary>
-    private readonly Dictionary<decimal, decimal> _takenAtLevel = new();
+    /// <summary>Bid and ask liquidity are separate even when both trade at the same price.</summary>
+    private readonly Dictionary<(Liquidity Side, decimal Price), decimal> _takenAtLevel = new();
     private long _bookRevision;
 
     /// <summary>
@@ -509,7 +509,8 @@ internal sealed class OrderMatchingEngine
     /// What is left at one price of the book: what the level holds, less what orders have already taken from it at
     /// this state of the book.
     /// </summary>
-    private decimal LeftAt(decimal price, decimal size) => Math.Max(0m, size - _takenAtLevel.GetValueOrDefault(price));
+    private decimal LeftAt(Liquidity side, decimal price, decimal size) =>
+        Math.Max(0m, size - _takenAtLevel.GetValueOrDefault((side, price)));
 
     /// <summary>
     /// The levels an order that takes would eat, best price first, no further than its limit. A market order has no
@@ -534,7 +535,7 @@ internal sealed class OrderMatchingEngine
                 yield break;
             }
 
-            decimal left = LeftAt(level.Price.Value, level.Size.Value);
+            decimal left = LeftAt(order.IsBuy ? Liquidity.Ask : Liquidity.Bid, level.Price.Value, level.Size.Value);
             if (left > 0m)
             {
                 yield return (level.Price.Value, left);
@@ -591,8 +592,8 @@ internal sealed class OrderMatchingEngine
     {
         Liquidity.Bid or Liquidity.Ask when _barBudget is { } budget => budget,
         Liquidity.Print => Math.Max(0m, (_printSize ?? 0m) - _takenPrint),
-        Liquidity.Bid when _book?.BestBidPrice is { } bid && !_fromBar => LeftAt(bid.Value, _bidSize ?? 0m),
-        Liquidity.Ask when _book?.BestAskPrice is { } ask && !_fromBar => LeftAt(ask.Value, _askSize ?? 0m),
+        Liquidity.Bid when _book?.BestBidPrice is { } bid && !_fromBar => LeftAt(Liquidity.Bid, bid.Value, _bidSize ?? 0m),
+        Liquidity.Ask when _book?.BestAskPrice is { } ask && !_fromBar => LeftAt(Liquidity.Ask, ask.Value, _askSize ?? 0m),
         Liquidity.Bid => Math.Max(0m, (_bidSize ?? 0m) - _takenBid),
         Liquidity.Ask => Math.Max(0m, (_askSize ?? 0m) - _takenAsk),
         _ => null,
@@ -622,7 +623,7 @@ internal sealed class OrderMatchingEngine
         if (!_fromBar && _book is not null && pool is Liquidity.Bid or Liquidity.Ask &&
             (pool == Liquidity.Bid ? _book.BestBidPrice : _book.BestAskPrice) is { } level)
         {
-            _takenAtLevel[level.Value] = _takenAtLevel.GetValueOrDefault(level.Value) + quantity;
+            _takenAtLevel[(pool, level.Value)] = _takenAtLevel.GetValueOrDefault((pool, level.Value)) + quantity;
         }
 
         switch (pool)
@@ -1478,9 +1479,10 @@ internal sealed class OrderMatchingEngine
         }
 
         int completed = 0;
+        Liquidity side = order.IsBuy ? Liquidity.Ask : Liquidity.Bid;
         foreach ((decimal price, decimal size) in plan)
         {
-            _takenAtLevel[price] = _takenAtLevel.GetValueOrDefault(price) + size;
+            _takenAtLevel[(side, price)] = _takenAtLevel.GetValueOrDefault((side, price)) + size;
         }
 
         long revision = _bookRevision;
@@ -1506,7 +1508,7 @@ internal sealed class OrderMatchingEngine
                 decimal filled = order.FilledQuantity.Value - before;
                 if (filled < size && revision == _bookRevision)
                 {
-                    _takenAtLevel[price] -= size - filled;
+                    _takenAtLevel[(side, price)] -= size - filled;
                 }
 
                 completed++;
@@ -1522,7 +1524,7 @@ internal sealed class OrderMatchingEngine
         {
             for (int i = completed; revision == _bookRevision && i < plan.Count; i++)
             {
-                _takenAtLevel[plan[i].Price] -= plan[i].Size;
+                _takenAtLevel[(side, plan[i].Price)] -= plan[i].Size;
             }
         }
 
