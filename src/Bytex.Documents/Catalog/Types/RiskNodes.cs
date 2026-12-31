@@ -218,19 +218,30 @@ internal static class RiskNodes
             }
         }
 
+        private bool HasCanceledStopRemainder(Position position) =>
+            _stopOrder is { } id && Services.Cache.Order(id) is
+                { Status: OrderStatus.Canceled or OrderStatus.Expired, FilledQuantity.IsPositive: true } stop
+            && stop.PositionId == position.Id && position.IsOppositeSide(stop.Side);
+
+        private void FinishStop(Position position)
+        {
+            // A stop that has already traded must not be re-armed past its trigger.
+            OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            MarketOrder reduction = Services.OrderFactory.Market(position.MarketKey, side, position.Quantity,
+                reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
+            _stopOrder = reduction.ClientOrderId;
+            Services.SubmitOrder(reduction, position.Id);
+        }
+
         private void CoverResidual(Position position)
         {
-            OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             if (_stopOrder is { } stopId && Services.Cache.Order(stopId)?.Status == OrderStatus.Filled)
             {
-                // This stop has triggered already. Re-arming a stop past its trigger can be rejected.
-                MarketOrder reduction = Services.OrderFactory.Market(position.MarketKey, side, position.Quantity,
-                    reduceOnly: true, tags: ["exit:stop", "node:" + NodeId]);
-                _stopOrder = reduction.ClientOrderId;
-                Services.SubmitOrder(reduction, position.Id);
+                FinishStop(position);
             }
             else if (_targetOrder is { } targetId && Services.Cache.Order(targetId)?.Status == OrderStatus.Filled && _target is { } price)
             {
+                OrderSide side = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
                 LimitOrder target = Services.OrderFactory.Limit(position.MarketKey, side, position.Quantity,
                     RequireInstrument().MakePrice(price), reduceOnly: true, tags: ["exit:target", "node:" + NodeId]);
                 _targetOrder = target.ClientOrderId;
@@ -525,6 +536,7 @@ internal static class RiskNodes
             }
 
             _managed = position.Id;
+            if (HasCanceledStopRemainder(position)) { return; }
             if (_entry <= 0m)
             {
                 _entry = position.AvgPxOpen;
@@ -775,6 +787,13 @@ internal static class RiskNodes
 
         private void Manage(EvalContext ctx, Instrument instrument, Position position)
         {
+            // The terminal cancel can arrive after the partial fill's position change.
+            if (HasCanceledStopRemainder(position))
+            {
+                if (!_timeStopSent) { FinishStop(position); }
+                return;
+            }
+
             AdjustProtection(instrument, position);
             if (position.IsClosed)
             {

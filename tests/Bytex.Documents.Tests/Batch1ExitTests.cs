@@ -93,6 +93,42 @@ public sealed class Batch1ExitTests
         Assert.Equal(1, h.CloseRequests);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_partly_executed_then_canceled_stop_finishes_only_its_remaining_leg(bool restart)
+    {
+        using NodeHarness h = Venue();
+        var services = new Batch1NodeServices(h);
+        var position = h.Open(3m, 100m);
+        var exit = services.Create("risk.exit", new { target = new { unit = "none" } });
+        Attach(h, exit, position);
+        var stop = Assert.Single(h.Orders);
+        var fill = h.Fill(-1m, 98m, position.Id, order: stop);
+        stop.Apply(fill);
+        h.Store.UpdateOrder(stop);
+        ((IOrderEventObserver)exit).OnOrderEvent(fill);
+        h.Change(position, -1m, 98m, exit);
+        Assert.Single(h.Orders);
+        h.Cancel(exit, stop);
+
+        if (restart)
+        {
+            var state = ((IStatefulNode)exit).SaveState();
+            exit = services.Create("risk.exit", new { target = new { unit = "none" } });
+            ((IStatefulNode)exit).LoadState(state);
+        }
+        h.Eval(exit, 2, bar: h.Candle(2, 97m));
+        h.Eval(exit, 3, bar: h.Candle(3, 96m));
+
+        var residual = Assert.Single(services.Routed, request => request.Order != stop);
+        Assert.Equal(position.Id, residual.Position);
+        Assert.Equal(OrderType.Market, residual.Order.Type);
+        Assert.True(residual.Order.IsReduceOnly);
+        Assert.Equal(OrderSide.Sell, residual.Order.Side);
+        Assert.Equal(2m, residual.Order.Quantity.Value);
+    }
+
     [Fact]
     public void Issue3821_Protective_orders_are_routed_to_the_selected_hedge_leg()
     {
