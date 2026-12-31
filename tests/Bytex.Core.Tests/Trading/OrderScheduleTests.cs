@@ -312,14 +312,16 @@ public class OrderScheduleTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_slice_still_out_when_its_bracket_entry_is_cancelled_keeps_the_exits_waiting_for_it(bool fills)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_slice_still_out_when_its_bracket_entry_is_cancelled_keeps_the_exits_waiting_for_it(bool fills, bool managed)
     {
         using TradingRuntimeHarness h = new();
         TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
         h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
-        var strategy = h.StartWithStrategy();
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageContingentOrders = managed });
         OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
             Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
         strategy.DoSubmitList(bracket);

@@ -623,7 +623,9 @@ public abstract class Strategy : RuntimeModule
 
             case ContingencyType.Oto:
                 // A canceled remainder does not undo the position opened by the earlier fills.
-                if (order.FilledQuantity.Value == 0m && e is OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
+                // A slice still out may yet open a position; the engine drops the held exits once it is done unfilled.
+                if (order.FilledQuantity.Value == 0m && e is OrderCanceled or OrderExpired or OrderRejected or OrderDenied &&
+                    !Cache.OrdersForExecSpawn(order.ClientOrderId).Any(slice => !slice.IsClosed))
                 {
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {
