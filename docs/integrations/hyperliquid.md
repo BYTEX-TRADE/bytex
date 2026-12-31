@@ -31,6 +31,14 @@ and fee tiers are public reads keyed by an address, and so are the order and
 fill websocket channels. Only a write needs the key. That is the reverse of
 every other venue here, where a report is the thing a key is for.
 
+**Where the balance is.** The venue keeps a unified account's balance and holds
+in the spot state (`spotClearinghouseState`), not in the perpetual account. The
+adapter asks `userAbstraction` on connecting and, for a unified account,
+publishes the spot USDC total with the USDC hold as locked. The venue's hold
+can keep back more than the initial margin in use, so the free balance errs
+low. Portfolio margin accounts, whose spot balance can be negative while they
+borrow, are still read from the perpetual account.
+
 **There is no hedge mode.** One position per coin, reported as `oneWay` on
 every account read, so the account is netting and there is no position id.
 

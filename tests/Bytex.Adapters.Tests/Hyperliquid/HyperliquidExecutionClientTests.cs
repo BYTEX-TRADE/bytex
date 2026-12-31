@@ -88,6 +88,7 @@ public sealed partial class HyperliquidExecutionClientTests
             {
                 HyperliquidReads.Meta => StubResponse.Json(HyperliquidPayloads.Meta),
                 HyperliquidReads.ClearinghouseState => StubResponse.Json(HyperliquidPayloads.ClearinghouseState),
+                "userAbstraction" => StubResponse.Json("\"disabled\""),
                 HyperliquidReads.FrontendOpenOrders => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.UserFills => StubResponse.Json(HyperliquidPayloads.NoOpenOrders),
                 HyperliquidReads.L2Book => StubResponse.Json(HyperliquidPayloads.BtcBook),
