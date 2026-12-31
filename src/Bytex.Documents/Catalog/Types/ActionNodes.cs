@@ -1050,11 +1050,32 @@ internal static class ActionNodes
             }
 
             int count = P.Int("levels", 5);
+            // Check the entire range before submitting anything. Midpoint rounding can merge
+            // adjacent levels even when the endpoints appear to span enough ticks.
+            List<Price> prices = new(count);
+            for (int i = 0; i < count; i++)
+            {
+                Price price = instrument.MakePrice(low + ((high - low) * i / (count - 1)));
+                if (prices.Count == 0 || prices[^1].Value != price.Value)
+                {
+                    prices.Add(price);
+                }
+            }
+
+            if (prices.Count < count)
+            {
+                _refused = (low, high);
+                ctx.Emit("skip", $"no grid placed because {count} levels from {F(low)} to {F(high)} round to " +
+                    $"{prices.Count} distinct {(prices.Count == 1 ? "price" : "prices")} at tick size {F(instrument.PriceIncrement.Value)}. " +
+                    "Widen the range or reduce the level count.");
+                return;
+            }
+
             _levels.Clear();
             int placed = 0;
             for (int i = 0; i < count; i++)
             {
-                Price price = instrument.MakePrice(low + ((high - low) * i / (count - 1)));
+                Price price = prices[i];
                 if (instrument.MinNotional is { } min)
                 {
                     Money value = instrument.NotionalValue(size, price, useQuoteForInverse: min.Currency.Equals(instrument.QuoteCurrency));
