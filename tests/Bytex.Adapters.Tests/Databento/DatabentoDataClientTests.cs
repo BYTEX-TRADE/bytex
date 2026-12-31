@@ -136,6 +136,39 @@ public sealed partial class DatabentoDataClientTests
         return (tradingRuntime, client);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Futures_spread_ticks_respect_a_negative_price_floor(bool trades)
+    {
+        const string symbol = "ESH4-ESZ4";
+        const string sales = "ts_recv,ts_event,price,size,sequence\n11,10,-1250000000,3,1\n";
+        const string quotes = "ts_recv,ts_event,bid_px_00,ask_px_00,bid_sz_00,ask_sz_00\n11,10,-1250000000,-1000000000,3,4\n";
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", trades ? sales : quotes).Handle);
+        var (owner, client) = Client(server);
+        using var runtime = owner;
+        var id = MarketKey.Parse("bx-market:v2/DATABENTO/" + symbol);
+        runtime.TradingRuntime.Cache.AddInstrument(new FuturesContract(new InstrumentSpec
+        {
+            Id = id, RawSymbol = new Symbol(symbol), AssetClass = AssetClass.Index,
+            InstrumentClass = InstrumentClass.Future, QuoteCurrency = Currencies.USD,
+            PricePrecision = 2, SizePrecision = 0, PriceIncrement = new Price(0.25m, 2),
+            SizeIncrement = new Quantity(1m, 0), MinPrice = new Price(-100m, 2),
+        }, "ES", UnixNanos.Zero, UnixNanos.FromSeconds(1710500000)));
+
+        if (trades)
+        {
+            var trade = Assert.Single(await client.LoadTradesAsync(id, symbol, new UnixNanos(1), new UnixNanos(20)));
+            Assert.Equal(-1.25m, trade.Price.Value);
+        }
+        else
+        {
+            var quote = Assert.Single(await client.LoadQuotesAsync(id, symbol, new UnixNanos(1), new UnixNanos(20)));
+            Assert.Equal((-1.25m, -1m), (quote.Bid.Value, quote.Ask.Value));
+        }
+    }
+
     [Fact]
     public async Task A_price_is_read_as_the_billionths_this_vendor_writes()
     {
