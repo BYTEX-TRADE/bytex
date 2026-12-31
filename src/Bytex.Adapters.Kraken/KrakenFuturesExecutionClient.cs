@@ -475,7 +475,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
                 f.Has("fee_paid")
                     ? new Money(f.Dec("fee_paid"), f.Str("fee_currency") is { Length: > 0 } code
-                        ? Currency.FromCode(KrakenVenue.Current(code)) : instrument.SettlementCurrency)
+                        ? Currency.FromCode(KrakenVenue.Current(code.ToUpperInvariant())) : instrument.SettlementCurrency)
                     : instrument.CalculateCommission(filled, price, liquidity),
                 liquidity,
                 f.Has("time") ? f.Ms("time") : Clock.Timestamp);

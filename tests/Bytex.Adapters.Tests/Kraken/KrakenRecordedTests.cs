@@ -287,6 +287,24 @@ public sealed partial class KrakenRecordedTests
     }
 
     [Theory]
+    [InlineData("xbt", "BTC")]
+    [InlineData("xdg", "DOGE")]
+    public async Task Futures_fee_asset_uses_the_same_legacy_code_mapping_as_balances(string asset, string expected)
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(default);
+        f.Add("901");
+        await f.Account($$"""
+            {"feed":"fills","fills":[{"order_id":"901","fill_id":"F1","qty":0.1,"price":50200,
+              "buy":true,"fee_paid":"-0.00002","fee_currency":"{{asset}}"}]}
+            """);
+
+        var fill = Assert.IsType<OrderFilled>(Assert.Single(f.Sink.AllOrderEvents));
+        Assert.Equal(expected, fill.Commission.Currency.Code);
+        Assert.Equal(-0.00002m, fill.Commission.Amount);
+    }
+
+    [Theory]
     [InlineData("-0.007")]
     [InlineData("0")]
     [InlineData("0.12")]
