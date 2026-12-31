@@ -1,0 +1,65 @@
+{
+  "engine": {
+    "runId": "three-votes-design",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "start": "2023-03-14T00:00:00Z",
+  "end": "2025-04-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath",
+      "probSlippage": 1,
+      "fillModelSeed": 1
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/USDCUSDT/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSD/day/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/day/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Lords001.ThreeVotes.ThreeVotes",
+      "payload": {
+        "strategyId": "ThreeVotes-001",
+        "bitcoin": "bx-candle:v2/SIM/BTCUSDT/day/1/last/provider",
+        "digitalDollar": "bx-candle:v2/SIM/USDCUSDT/day/1/last/provider",
+        "americanBitcoin": "bx-candle:v2/SIM/BTCUSD/day/1/last/provider",
+        "nowDays": 7,
+        "usualDays": 90,
+        "moveDays": 30,
+        "votesNeeded": 2,
+        "allocation": 0.95
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
