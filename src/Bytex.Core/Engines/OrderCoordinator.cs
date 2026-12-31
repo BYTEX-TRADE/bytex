@@ -1296,18 +1296,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             }
 
             Order? cached = trade.ClientOrderId is { } id ? _cache.Order(id) : null;
-            if (cached is null)
-            {
-                cached = _cache.OrderForVenueId(trade.VenueOrderId);
-                // Some venues allocate IDs independently per symbol. The last order
-                // indexed under that number may belong to a different market or account.
-                if (cached is not null && (cached.MarketKey != trade.MarketKey || cached.AccountId != trade.AccountId))
-                {
-                    cached = _cache.Orders(marketKey: trade.MarketKey, side: trade.OrderSide)
-                        .FirstOrDefault(o => o.AccountId == trade.AccountId && o.VenueOrderId == trade.VenueOrderId);
-                }
-            }
-
+            cached ??= OrderForOrphanFill(trade);
             if (cached is not null && (cached.SyntheticThrough is not { } through || trade.EventTime > through))
             {
                 ReconcileTrade(cached, trade);
@@ -1324,6 +1313,21 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         {
             Log.LogWarning("Reconciled {Venue} with {Differences} difference(s) between what it reported and what this node held", status.Venue, differences);
         }
+    }
+
+    private Order? OrderForOrphanFill(FillReport fill)
+    {
+        // The venue ID index has one owner, even when markets or accounts reuse the number.
+        // Only a conflicting hit needs a search through the cached orders.
+        Order? indexed = _cache.OrderForVenueId(fill.VenueOrderId);
+        if (indexed is null || (indexed.MarketKey == fill.MarketKey && indexed.Side == fill.OrderSide &&
+            indexed.AccountId == fill.AccountId && indexed.VenueOrderId == fill.VenueOrderId))
+        {
+            return indexed;
+        }
+
+        return _cache.Orders(marketKey: fill.MarketKey, side: fill.OrderSide)
+            .FirstOrDefault(o => o.AccountId == fill.AccountId && o.VenueOrderId == fill.VenueOrderId);
     }
 
     private void ReconcileTrade(Order order, FillReport fill)
