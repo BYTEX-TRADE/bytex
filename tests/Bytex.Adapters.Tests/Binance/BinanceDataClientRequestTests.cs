@@ -212,6 +212,21 @@ public sealed class BinanceDataClientRequestTests
     }
 
     [Fact]
+    public async Task Kline_history_rejects_an_instrument_from_another_pair_before_fetching()
+    {
+        await using Rig rig = new(barsAtVenue: 2);
+        await rig.Client.Instruments.LoadAllAsync(CancellationToken.None);
+        Instrument other = rig.Client.Instruments.Find(MarketKey.Parse("bx-market:v2/BINANCE/ETHBTC"))!;
+        Assert.NotNull(other);
+        using BinanceHttp http = new(new BinanceDataClientConfig { BaseUrlHttp = rig.Server.HttpBase });
+
+        await Assert.ThrowsAsync<ArgumentException>("instrument", () => BinanceHistory.FetchBarsAsync(
+            http, other, _candleSeries, null, null, 1, UnixNanos.FromMilliseconds(OpenOf(2))));
+
+        Assert.Empty(rig.Server.RequestsTo("/api/v3/klines"));
+    }
+
+    [Fact]
     public async Task The_bar_helper_needs_no_client_and_gives_what_the_client_gives()
     {
         // E7 of the venue checklist, and the reason for it: a host that stores history has no node, so if the paging

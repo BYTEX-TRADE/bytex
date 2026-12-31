@@ -48,6 +48,10 @@ public static class BinanceHistory
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(instrument);
+        if (instrument.Id != candleSeries.MarketKey)
+        {
+            throw new ArgumentException("The instrument must match the requested Binance candle series.", nameof(instrument));
+        }
 
         if (candleSeries.Spec.PriceType != PriceType.Last)
         {
