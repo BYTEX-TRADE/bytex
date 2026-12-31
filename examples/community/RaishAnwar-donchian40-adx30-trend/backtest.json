@@ -1,0 +1,34 @@
+{
+  "engine": {
+    "runId": "RaishAnwar-donchian40-adx30-trend",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "RaishAnwar-donchian40-adx30-trend",
+      "payload": {
+        "documentPath": "examples/community/RaishAnwar-donchian40-adx30-trend/strategy.json"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
