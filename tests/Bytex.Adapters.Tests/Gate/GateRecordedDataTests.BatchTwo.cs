@@ -20,6 +20,31 @@ public sealed partial class GateRecordedDataTests
             ? GatePayloads.SpotCandle(t, "100", high, "95", "105", "4", closed)
             : GatePayloads.FuturesCandle(t, "100", high, "95", "105", 4, closed);
 
+        [Theory]
+        [InlineData(GateProductType.Spot)]
+        [InlineData(GateProductType.Futures)]
+        public async Task Trade_history_skips_other_markets_before_applying_the_limit(GateProductType product)
+        {
+            using Fixture f = new(product);
+            await f.Instruments.LoadAllAsync(default);
+            f.Venue.Reply = _ => product == GateProductType.Spot
+                ? """
+                    [{"currency_pair":"BTC_USDT","id":"2","amount":"0.1","price":"30000","side":"buy","create_time_ms":"1699999999900"},
+                     {"currency_pair":"ETH_USDT","id":"1","amount":"1","price":"2000","side":"buy","create_time_ms":"1699999999800"}]
+                    """
+                : """
+                    [{"contract":"BTC_USDT","id":"2","size":2,"price":"30000","create_time_ms":"1699999999.9"},
+                     {"contract":"ETH_USDT","id":"1","size":1,"price":"2000","create_time_ms":"1699999999.8"}]
+                    """;
+
+            await f.Client.RequestAsync(Commands.RequestTrades(_btc, UnixNanos.FromSeconds(1699999999),
+                TestTradingRuntime.Now, 1), default);
+
+            var trade = Assert.IsType<TradeTick>(Assert.Single((await f.Sink.NextResponseAsync()).Data));
+            Assert.Equal("2", trade.TradeId.Value);
+            Assert.Equal(30000m, trade.Price.Value);
+        }
+
         [Fact]
         public async Task Issue3906_Start_anchored_trade_limit_keeps_the_earliest_rows()
         {

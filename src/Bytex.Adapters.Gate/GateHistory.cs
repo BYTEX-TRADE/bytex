@@ -28,6 +28,7 @@ public static class GateHistory
         Func<JsonElement, TradeTick?> decode, CancellationToken ct)
     {
         const int pageSize = 1000;
+        string marketField = path == "/spot/trades" ? "currency_pair" : "contract";
         List<TradeTick> trades = [];
         Stack<(long? Start, long? End)> windows = new();
         windows.Push((request.Start?.Value / UnixNanos.NanosPerSecond, (request.End?.Value / UnixNanos.NanosPerSecond) + 1));
@@ -35,7 +36,7 @@ public static class GateHistory
         {
             Dictionary<string, string> query = new(StringComparer.Ordinal)
             {
-                [path == "/spot/trades" ? "currency_pair" : "contract"] = symbol,
+                [marketField] = symbol,
                 ["limit"] = pageSize.ToString(CultureInfo.InvariantCulture),
             };
             if (window.Start is { } start)
@@ -74,6 +75,8 @@ public static class GateHistory
 
             foreach (JsonElement row in page.EnumerateArray())
             {
+                if (row.Str(marketField) is { Length: > 0 } market
+                    && !string.Equals(market, symbol, StringComparison.OrdinalIgnoreCase)) { continue; }
                 if (decode(row) is not { } trade) { continue; }
                 if ((request.Start is null || trade.EventTime >= request.Start) &&
                     (request.End is null || trade.EventTime <= request.End))
