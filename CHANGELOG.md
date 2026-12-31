@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Node store
+
+- A live node with a `Store` now saves and restores the state of order schedules (execution algorithms) along with that of strategies and runtime modules. Until now the node store kept nothing for them, so without a cache database a schedule came back from a restart with nothing.
+
 ## [1.0.3]
 
 ### Node control on macOS

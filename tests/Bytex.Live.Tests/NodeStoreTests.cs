@@ -34,7 +34,8 @@ public sealed class NodeStoreTests : IDisposable
         public ValueTask DisposeAsync() => Node.DisposeAsync();
     }
 
-    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001", bool addStopStrategy = false, bool failSave = false)
+    private async Task<Rig> StartAsync(bool restoreState = true, string moduleHost = "TESTER-001", bool addStopStrategy = false, bool failSave = false,
+        Core.Trading.OrderSchedule? schedule = null)
     {
         Journal journal = new();
         PluginRegistry registry = new();
@@ -53,6 +54,7 @@ public sealed class NodeStoreTests : IDisposable
             Store = new NodeStoreConfig { Directory = _directory, RestoreState = restoreState },
         }, registry);
         node.AddInstrument(instrument);
+        if (schedule is not null) { node.TradingRuntime.ModuleHost.AddOrderSchedule(schedule); }
         CountingStrategy strategy = new(instrument.Id);
         if (addStopStrategy) { node.AddStrategy(new StopStrategy(instrument, failSave)); }
         node.AddStrategy(strategy);
@@ -123,6 +125,33 @@ public sealed class NodeStoreTests : IDisposable
         await second.Node.StopAsync().WaitAsync(_timeout);
         await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
         Assert.Contains(store.Read(), r => r.Kind == "log" && r.Message!.Contains("started with 1 quotes behind it", StringComparison.Ordinal));
+    }
+
+    private sealed class BudgetSchedule : Core.Trading.OrderSchedule
+    {
+        public int Spent { get; set; }
+
+        protected override void OnOrder(Order order) { }
+
+        protected override IDictionary<string, byte[]> OnSave() => new Dictionary<string, byte[]> { ["spent"] = BitConverter.GetBytes(Spent) };
+
+        protected override void OnLoad(IDictionary<string, byte[]> state) => Spent = BitConverter.ToInt32(state["spent"]);
+    }
+
+    [Fact]
+    public async Task An_order_schedule_reads_its_state_back_after_a_restart()
+    {
+        BudgetSchedule first = new();
+        await using (Rig rig = await StartAsync(schedule: first))
+        {
+            await rig.Node.Loop.InvokeAsync(() => first.Spent = 7).WaitAsync(_timeout);
+            await rig.Node.StopAsync().WaitAsync(_timeout);
+        }
+
+        BudgetSchedule second = new();
+        await using Rig restarted = await StartAsync(schedule: second);
+
+        Assert.Equal(7, await restarted.Node.Loop.InvokeAsync(() => second.Spent).WaitAsync(_timeout));
     }
 
     [Fact]
