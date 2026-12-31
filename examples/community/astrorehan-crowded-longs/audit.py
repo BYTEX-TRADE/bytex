@@ -3,9 +3,11 @@
     python examples/community/astrorehan-crowded-longs/audit.py            compares your run with the submitted one and
                                                                            with a second calculation of every trade
     python examples/community/astrorehan-crowded-longs/audit.py --stress   costs, delays, other settings, controls
+    python examples/community/astrorehan-crowded-longs/audit.py --bybit    the same rule on the account ratios of another exchange
     python examples/community/astrorehan-crowded-longs/audit.py --write    first replaces the submitted result.json by yours
 
-Python 3.9 or later, no packages. Needs the files Prepare downloaded, and all but --stress need the backtest's report."""
+Python 3.9 or later, no packages. Needs the files Prepare downloaded, and all but --stress and --bybit need the backtest's report."""
+import copy
 import csv
 import datetime as dt
 import json
@@ -13,8 +15,10 @@ import math
 import random
 import statistics
 import sys
+import time
+import urllib.request
 from collections import defaultdict
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -270,6 +274,16 @@ STRESS = {
     "BTC and ETH never held": dict(drop=("BTCUSDT", "ETHUSDT")),
     "Control: ranked by 7-day funding instead": dict(rank_by="funding"),
 }
+BYBIT = {
+    "Accounts ratio only, Binance": (False, dict(ratios=(0,))),
+    "Accounts ratio only, Bybit": (True, dict(ratios=(0,))),
+    "  the same, 0.45% a trade": (True, dict(ratios=(0,), cost=0.0045)),
+    "Bybit accounts and Binance top traders": (True, {}),
+}
+BYBIT_FILE = Path("artifacts/crowded-longs/bybit-ratios.json")
+# The same coins under Bybit's names.
+BYBIT_NAMES = {"1000SHIBUSDT": "SHIB1000USDT", "1000SATSUSDT": "10000SATSUSDT", "1MBABYDOGEUSDT": "1000000BABYDOGEUSDT",
+               "TURBOUSDT": "1000TURBOUSDT", "NEIROUSDT": "1000NEIROCTOUSDT", "PUMPUSDT": "PUMPFUNUSDT"}
 PLACEBOS = 30
 _market = None
 
@@ -285,6 +299,54 @@ def placebo(seed):
 
 def stress(name):
     return name, simulate(_market, **STRESS[name])["equity"]
+
+
+def bybit_ratio(symbol):
+    """Every daily reading Bybit has for one coin. The reading stamped day d is used after d has ended."""
+    out, start, end = {}, day_of("2021-01-01"), day_of("2026-11-30")
+    for a in range(start, end + 1, 500):
+        url = (f"https://api.bybit.com/v5/market/account-ratio?category=linear&symbol={BYBIT_NAMES.get(symbol, symbol)}"
+               f"&period=1d&limit=500&startTime={a * DAY}&endTime={min(a + 499, end) * DAY}")
+        for attempt in range(8):
+            try:
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    answer = json.load(response)
+            except OSError:
+                answer = {}
+            if answer.get("retCode") in (0, 10001):  # 10001: not listed there
+                break
+            time.sleep(2 ** attempt / 2)
+        else:
+            raise SystemExit(f"Bybit did not answer for {symbol}")
+        for x in answer["result"].get("list", ()):
+            if float(x["buyRatio"]) and float(x["sellRatio"]):
+                out[int(x["timestamp"]) // DAY] = float(x["buyRatio"]) / float(x["sellRatio"])
+    return out
+
+
+def bybit(name):
+    other, changes = BYBIT[name]
+    market = copy.copy(_market)
+    if other:
+        lo, hi = day_of("2020-12-01"), day_of("2026-12-01")
+        market.ratio = {s: [Running({int(d): math.log(x) for d, x in days.items()}, lo, hi), _market.ratio[s][1]]
+                        for s, days in json.loads(BYBIT_FILE.read_text()).items()}
+    return name, simulate(market, **changes)["equity"]
+
+
+def bybit_table():
+    if not BYBIT_FILE.exists():
+        with open(HERE / "data" / "symbols.csv") as f:
+            symbols = [r["symbol"] for r in csv.DictReader(f)]
+        with ThreadPoolExecutor(8) as pool:
+            BYBIT_FILE.write_text(json.dumps(dict(zip(symbols, pool.map(bybit_ratio, symbols)))))
+    found = json.loads(BYBIT_FILE.read_text())
+    print(f"  Bybit has ratios for {sum(map(bool, found.values()))} of {len(found)} coins, {sum(map(len, found.values())):,} readings")
+    print(f"  {'':<44}{'2022 to 2026':>25}   {'from 2025':>25}")
+    with ProcessPoolExecutor(4, initializer=prepare_worker) as pool:
+        for name, equity in pool.map(bybit, BYBIT):
+            print(f"  {name:<44}" + "   ".join(f"{x[0]:>8.1f}%{x[1]:>7.2f}{x[2]:>8.1f}%"
+                                              for x in (figures(equity), figures(equity, *HELD_BACK))), flush=True)
 
 
 def thin(report):
@@ -393,4 +455,4 @@ def stress_tables():
 
 
 if __name__ == "__main__":
-    stress_tables() if "--stress" in sys.argv else main()
+    stress_tables() if "--stress" in sys.argv else bybit_table() if "--bybit" in sys.argv else main()

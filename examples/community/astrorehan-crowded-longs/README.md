@@ -143,6 +143,25 @@ Every line is a full rerun by `audit.py --stress`.
 
 Of 188 coins held, 100 made money. BTC, XRP and TRB earned the most, 16,700, 13,400 and 13,300 USDT. ENA lost the most, 16,800.
 
+## The same rule on Bybit's traders
+
+If the idea is right, it should also work with the traders of another exchange. Bybit publishes its own accounts ratio, which I
+had not looked at while I chose the rule. This test keeps every setting, coin, price and cost, and only replaces Binance's
+accounts ratio with Bybit's. I wrote down what would count as a confirmation before running it: a Sharpe ratio above 0.5 for the
+whole period and above 0 from 2025.
+
+| | Return | Sharpe | Drawdown | Return from 2025 | Sharpe from 2025 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Accounts ratio only, Binance | +120.9% | 1.12 | 17.4% | +47.6% | 1.21 |
+| **Accounts ratio only, Bybit** | **+183.2%** | **1.37** | 18.3% | **+80.8%** | **1.64** |
+| The same with 0.45% a trade | +112.4% | 1.02 | 20.6% | +61.4% | 1.35 |
+| Bybit accounts and Binance top traders | +101.3% | 1.11 | 17.4% | +19.6% | 0.68 |
+
+It passed. It is a second source for the ratio, not a second market: the coins, the years and the Binance prices are the same, so
+it does not make 2025 and 2026 unseen data. The last row shows again that the top trader ratio has hurt since 2025. The submitted
+strategy has not changed. `python examples/community/astrorehan-crowded-longs/audit.py --bybit` repeats this. It downloads 245 of
+the 248 coins from Bybit's public API (three were never there) and took about two minutes here.
+
 ## How the rule was chosen
 
 1. About ten other ideas failed before this one, on option volatility, stablecoin supply, forced selling and more.
