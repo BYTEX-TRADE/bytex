@@ -80,6 +80,19 @@ A family declares one socket base, so the demo socket address has nowhere to liv
 declaration: it is reached by setting `baseUrlWs` on the client configuration. That is a
 gap in the declaration rather than in this venue, and it is recorded as one.
 
+### Paper trading without a key
+
+A sandbox node needs no OKX key: the `SANDBOX` execution client fills orders locally
+against the public spot book fed by this adapter's data client.
+`examples/configs/sandbox-okx-ema-cross.json` is that node for BTC-USDT spot —
+`instrumentType: spot`, one-minute bars computed from public trades
+(`bx-candle:v2/OKX/BTC-USDT/minute/1/last/computed`), EMA 5/13 cross, size 0.01 BTC —
+ready to run with:
+
+```sh
+bytex run --config examples/configs/sandbox-okx-ema-cross.json
+```
+
 ## Candles
 
 - Timestamps are the bar's **open, in milliseconds**; bars are re-stamped at close before
