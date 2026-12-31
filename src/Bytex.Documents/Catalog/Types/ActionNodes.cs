@@ -1514,7 +1514,11 @@ internal static class ActionNodes
         public override void Evaluate(EvalContext ctx)
         {
             _order.Refresh(Services);
-            bool priorFill = _order.PendingFilled;
+            // A partial execution still leaves exposure. A completed exit may survive in the
+            // checkpoint after its terminal order has left the cache.
+            bool Complete() => !_order.IsWorking && _order.Id is { } id &&
+                Services.Cache.Order(id) is null or { Status: OrderStatus.Filled };
+            bool priorFill = _order.PendingFilled && Complete();
             decimal? priorPrice = priorFill ? _order.FillPrice : null;
             bool priorReject = _order.PendingRejected;
             string? priorReason = _order.LastReason;
@@ -1536,8 +1540,9 @@ internal static class ActionNodes
             }
 
             ctx.Set("done", requested && !_waitingForEntry);
-            ctx.Set("filled", priorFill || _order.PendingFilled);
-            if ((priorPrice ?? _order.FillPrice) is { } px)
+            bool complete = Complete();
+            ctx.Set("filled", priorFill || (complete && _order.PendingFilled));
+            if ((priorPrice ?? (complete ? _order.FillPrice : null)) is { } px)
             {
                 ctx.Set("fillPrice", px);
             }
