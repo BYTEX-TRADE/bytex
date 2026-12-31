@@ -1409,8 +1409,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         }
 
         if (size <= 0m) { return null; }
-        UnixNanos created = o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
-        UnixNanos updated = o.Has("uTime") ? o.Ms("uTime") : created;
+        long createdMs = o.Long("cTime");
+        long updatedMs = o.Long("uTime");
+        UnixNanos created = createdMs > 0 ? UnixNanos.FromMilliseconds(createdMs)
+            : updatedMs > 0 ? UnixNanos.FromMilliseconds(updatedMs) : Clock.Timestamp;
+        UnixNanos updated = updatedMs > 0 ? UnixNanos.FromMilliseconds(updatedMs) : created;
         string force = o.Str("force");
 
         return new OrderStatusReport(

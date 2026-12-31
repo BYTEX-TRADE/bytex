@@ -92,6 +92,24 @@ public sealed partial class BitgetExecutionClientTests
         Assert.Equal(report.Quantity, report.FilledQuantity);
     }
 
+    [Theory]
+    [InlineData("1790358274900", "0", 1790358274900L, 1790358274900L)]
+    [InlineData("0", "1790358275000", 1790358275000L, 1790358275000L)]
+    [InlineData("1790358274900", "1790358275000", 1790358274900L, 1790358275000L)]
+    public async Task Order_reports_keep_the_valid_venue_time_when_the_other_timestamp_is_zero(string created, string updated, long accepted, long last)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v2/spot/trade/orderInfo", BitgetPayloads.Envelope($$"""
+            [{"symbol":"BTCUSDT","orderId":"5","size":"0.02","orderType":"limit","side":"buy",
+              "status":"live","price":"50000","cTime":"{{created}}","uTime":"{{updated}}"}]
+            """));
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument, null, new VenueOrderId("5"), CancellationToken.None);
+
+        Assert.Equal(UnixNanos.FromMilliseconds(accepted), report!.TsAccepted);
+        Assert.Equal(UnixNanos.FromMilliseconds(last), report.TsLast);
+    }
+
     [Fact]
     public async Task Open_spot_order_separates_limit_and_average()
     {
