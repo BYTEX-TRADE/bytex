@@ -794,6 +794,13 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
+        {
+            GenerateOrderModifyRejected(strategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                "The amendment contains no changes.", Clock.Timestamp);
+            return;
+        }
+
         VenueOrderId? venueOrderId = command.VenueOrderId ?? order.VenueOrderId ?? VenueId(command.ClientOrderId);
 
         if (command.Quantity is null && command.Price is null && command.TriggerPrice is null)
