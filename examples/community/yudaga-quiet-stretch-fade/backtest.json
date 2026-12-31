@@ -1,0 +1,39 @@
+{
+  "closePositionsAtEnd": true,
+  "data": [
+    {
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+      "catalogPath": "./quiet-stretch-fade-data/catalog",
+      "dataKind": "bars"
+    }
+  ],
+  "engine": {
+    "runId": "yudaga-quiet-stretch-fade",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "outputDirectory": "./reports",
+  "strategies": [
+    {
+      "name": "Quiet-regime stretch fade",
+      "payload": {
+        "documentPath": "examples/community/yudaga-quiet-stretch-fade/strategy.json",
+        "strategyId": "QuietStretchFade-001"
+      },
+      "providerId": "bytex.document"
+    }
+  ],
+  "venues": [
+    {
+      "accountType": "cash",
+      "barExecution": "ohlcPath",
+      "fillModelSeed": 7,
+      "probSlippage": 1,
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "venue": "BINANCE"
+    }
+  ]
+}

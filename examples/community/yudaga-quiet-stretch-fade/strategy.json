@@ -1,0 +1,428 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "hour",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only BTCUSDT fade of a downside stretch, but only while volatility is quiet and not expanding: the close must sit at least 1.5 standard deviations below its 72-hour mean, hourly ATR(14) must be under 0.55% of price with a non-positive 24-bar ATR slope, and the bar itself must show exhaustion (bullish pin bar or bullish engulfing). Risk is fixed before entry: 0.75% of balance to a stop 1.4 ATR below the signal close, target 1.8R, breakeven trail after 1R, 48-bar time stop, 24-bar cooldown after a loss, and a 2%-of-balance daily realised-loss limit on new entries.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrRatio:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "atrRatio:b"
+    },
+    {
+      "from": "atr:value",
+      "to": "atrSlope:value"
+    },
+    {
+      "from": "bars:close",
+      "to": "zscore:value"
+    },
+    {
+      "from": "zscore:value",
+      "to": "stretched:a"
+    },
+    {
+      "from": "atrRatio:value",
+      "to": "quiet:a"
+    },
+    {
+      "from": "atrSlope:value",
+      "to": "notExpanding:a"
+    },
+    {
+      "from": "bars:bars",
+      "to": "pinBar:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "engulfing:bars"
+    },
+    {
+      "from": "pinBar:out",
+      "to": "exhaustion:a"
+    },
+    {
+      "from": "engulfing:out",
+      "to": "exhaustion:b"
+    },
+    {
+      "from": "stretched:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "quiet:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "notExpanding:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "exhaustion:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "entryGate:a"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entryGate:b"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "entryGate:c"
+    },
+    {
+      "from": "entryGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "atr:value",
+      "to": "stopDistance:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "stopPrice:a"
+    },
+    {
+      "from": "stopDistance:value",
+      "to": "stopPrice:b"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "stopPrice:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    }
+  ],
+  "id": "yudaga-quiet-stretch-fade",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "difficulty": "intermediate",
+    "marketRegime": "ranging",
+    "runMode": "constant",
+    "tags": [
+      "mean-reversion",
+      "volatility-regime",
+      "btcusdt",
+      "hourly"
+    ],
+    "template": false
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "Quiet-regime stretch fade",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "atrRatio",
+      "params": {
+        "op": "divide"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "atrSlope",
+      "params": {
+        "lookback": 24,
+        "percent": true
+      },
+      "type": "ind.slope"
+    },
+    {
+      "id": "zscore",
+      "params": {
+        "period": {
+          "$param": "zPeriod"
+        }
+      },
+      "type": "ind.zscore"
+    },
+    {
+      "id": "stretched",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "zEntry"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "quiet",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "quietAtrRatio"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "notExpanding",
+      "params": {
+        "op": "lte",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "pinBar",
+      "params": {
+        "direction": "bullish",
+        "wickRatio": "0.5",
+        "bodyMax": "0.4"
+      },
+      "type": "cond.pattern.pinBar"
+    },
+    {
+      "id": "engulfing",
+      "params": {
+        "direction": "bullish"
+      },
+      "type": "cond.pattern.engulfing"
+    },
+    {
+      "id": "exhaustion",
+      "type": "cond.any"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "params": {
+        "afterAnyClose": false,
+        "bars": 24
+      },
+      "type": "risk.cooldown"
+    },
+    {
+      "id": "dailyLoss",
+      "params": {
+        "limit": "2",
+        "unit": "percentOfBalance"
+      },
+      "type": "risk.dailyLoss"
+    },
+    {
+      "id": "entryGate",
+      "type": "cond.all"
+    },
+    {
+      "id": "stopDistance",
+      "params": {
+        "op": "multiply",
+        "value": {
+          "$param": "stopAtrMult"
+        }
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "stopPrice",
+      "params": {
+        "op": "subtract"
+      },
+      "type": "ind.math"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "maxPercentOfBalance": "25",
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": "0"
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        },
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Z-score lookback (hours)",
+      "max": "336",
+      "min": "24",
+      "name": "zPeriod",
+      "step": "1",
+      "type": "int",
+      "value": "72"
+    },
+    {
+      "label": "Stretch required (z-score at or below)",
+      "max": "-1",
+      "min": "-4",
+      "name": "zEntry",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "-1.5"
+    },
+    {
+      "label": "Quiet regime ceiling (ATR / close)",
+      "max": "0.02",
+      "min": "0.001",
+      "name": "quietAtrRatio",
+      "step": "0.0005",
+      "type": "decimal",
+      "value": "0.0055"
+    },
+    {
+      "label": "Stop distance (ATR multiples)",
+      "max": "4",
+      "min": "0.5",
+      "name": "stopAtrMult",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.4"
+    },
+    {
+      "label": "Target (R multiples)",
+      "max": "5",
+      "min": "0.5",
+      "name": "targetR",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "1.8"
+    },
+    {
+      "label": "Risk per trade (% of balance to the stop)",
+      "max": "3",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.75"
+    },
+    {
+      "label": "Time stop (hourly bars)",
+      "max": "336",
+      "min": "4",
+      "name": "timeStopBars",
+      "step": "1",
+      "type": "int",
+      "value": "48"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "stretched",
+        "quiet",
+        "notExpanding",
+        "pinBar",
+        "engulfing",
+        "exhaustion",
+        "setup",
+        "entryGate"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
