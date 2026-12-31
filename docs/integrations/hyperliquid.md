@@ -71,6 +71,10 @@ The venue takes a **whole-number** leverage. Measured: `5.5` is refused at
 HTTP 422 before the signature is examined, so a fractional `leverage` is
 refused when the client is built.
 
+Use the sandbox execution client with the Hyperliquid data client for paper
+trading: `examples/configs/sandbox-hyperliquid-ema-cross.json` is that node,
+ready to run with `bytex run --config`.
+
 ## Test network
 
 `https://api.hyperliquid-testnet.xyz` and
