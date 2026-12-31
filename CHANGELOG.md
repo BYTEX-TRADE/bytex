@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### KuCoin subscriptions in bursts
+
+- The KuCoin spot and futures data clients now send at most 90 control messages in any 10 seconds. More than 100 subscriptions at once closed the connection (509), and the replay after reconnecting closed it again, so the node never settled.
+
 ## [1.0.3]
 
 ### Node control on macOS

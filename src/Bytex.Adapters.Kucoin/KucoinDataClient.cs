@@ -33,6 +33,12 @@ internal static class KucoinStream
         return (url, pingMs > 0 ? TimeSpan.FromMilliseconds(pingMs) : KucoinVenue.DefaultPingInterval);
     }
 
+    /// <summary>
+    /// The venue takes 100 client messages per 10 seconds on a connection, pings included, and closes it at the next
+    /// one. A little is left unused for the two clocks not agreeing on where a window starts.
+    /// </summary>
+    public static readonly (int Capacity, TimeSpan Interval) SendWindow = (90, TimeSpan.FromSeconds(10));
+
     public static string Subscribe(string topic, bool privateChannel, bool subscribe = true) =>
         JsonSerializer.Serialize(new { id = Guid.NewGuid().ToString("N"), type = subscribe ? "subscribe" : "unsubscribe", topic, privateChannel, response = true });
 }
@@ -89,6 +95,7 @@ public sealed class KucoinDataClient : DataClientBase
             },
             PingMessage = KucoinStream.PingMessage,
             PingInterval = ping,
+            SendWindow = KucoinStream.SendWindow,
         }, Log)
         {
             OnText = HandleMessageAsync,

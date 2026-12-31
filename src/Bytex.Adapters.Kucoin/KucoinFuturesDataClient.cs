@@ -87,6 +87,7 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             // Seventy-five seconds of silence produced nothing at all; pinging produced candles throughout.
             PingMessage = KucoinStream.PingMessage,
             PingInterval = ping,
+            SendWindow = KucoinStream.SendWindow,
         }, Log)
         {
             OnText = HandleMessageAsync,
