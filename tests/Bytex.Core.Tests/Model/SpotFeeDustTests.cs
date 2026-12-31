@@ -35,8 +35,9 @@ public sealed class SpotFeeDustTests
         Assert.Equal(0.0019m, position.SignedQuantity);
     }
 
+    // Only a sell ends a position: the first piece of an entry can deliver less than a step and more may follow.
     [Fact]
-    public void A_buy_smaller_than_a_step_after_its_fee_still_opens_a_position()
+    public void A_partial_entry_fill_below_a_step_still_opens_a_position()
     {
         Position position = Open("0.001", "0.000001");
 

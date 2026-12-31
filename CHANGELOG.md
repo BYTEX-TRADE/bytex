@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- A spot position now closes once a sell leaves it below one size step. A base-currency fee can leave such a remainder, which no order can sell; it stays in the wallet, outside position size, PnL and exposure.
+
 ## [1.0.3]
 
 ### Node control on macOS
