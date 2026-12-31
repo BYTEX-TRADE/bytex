@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### KuCoin spot weekly candles
 
-- Spot weeks open on Thursday, not on Monday as futures weeks do. History no longer adds a flat bar between two venue weeks, and the live stream no longer drops the current week's updates and publishes an empty bar in its place.
+- Spot weeks open on Thursday, not on Monday as futures weeks do. History no longer puts a flat Monday bar in front of a window or leaves out a quiet week at its end, and the live stream no longer drops the current week's updates and publishes an empty bar in its place.
 
 ## [1.0.3]
 
