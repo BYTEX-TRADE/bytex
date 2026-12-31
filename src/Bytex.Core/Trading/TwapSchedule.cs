@@ -229,19 +229,36 @@ public sealed class TwapSchedule : OrderSchedule
             decimal total = order.Quantity.Value;
             byte precision = order.IsQuoteQuantity ? order.Quantity.Precision : instrument.SizePrecision;
             decimal step = instrument.SizeIncrement.Value;
+            decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? 0m;
             if (order.IsQuoteQuantity)
             {
-                step = instrument.IsInverse ? instrument.SizeIncrement.Value * instrument.Multiplier.Value :
-                    new decimal(1, 0, 0, false, precision);
+                if (instrument.IsInverse)
+                {
+                    step *= instrument.Multiplier.Value;
+                }
+                else if (order.Price is { Value: > 0m } limit)
+                {
+                    // Each limit slice converts independently. Budget whole lots at the limit and
+                    // leave any unspendable fraction of a lot for the last slice.
+                    step *= instrument.Multiplier.Value * limit.Value;
+                    if (step == 0m || decimal.Round(step, Quantity.MaxPrecision) != step)
+                    {
+                        return new Slicing(1, order.Quantity, total, step, 0);
+                    }
+                    minimum = Math.Max(minimum, (instrument.MinQuantity?.Value ?? 0m) * instrument.Multiplier.Value * limit.Value);
+                }
+                else
+                {
+                    step = new decimal(1, 0, 0, false, precision);
+                }
                 precision = Math.Max(precision, Price.InferPrecision(step));
             }
 
-            decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? step;
             decimal minimumLots = Math.Max(1m, decimal.Ceiling(minimum / step));
             decimal lots = decimal.Floor(total / step);
             decimal intervals = decimal.Ceiling(horizon.Ticks / (decimal)interval.Ticks);
             int count = (int)Math.Clamp(Math.Min(intervals, decimal.Floor(lots / minimumLots)), 1m, int.MaxValue);
-            if (count == 1 || (total % step != 0m && !(order.IsQuoteQuantity && instrument.IsInverse)))
+            if (count == 1 || (!order.IsQuoteQuantity && total % step != 0m))
             {
                 return new Slicing(1, order.Quantity, total, step, 0);
             }

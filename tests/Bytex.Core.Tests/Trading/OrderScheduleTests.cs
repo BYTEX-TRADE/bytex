@@ -282,6 +282,38 @@ public class OrderScheduleTests
         });
     }
 
+    [Theory]
+    [InlineData("155.00", "0.001", 3)]
+    [InlineData("355.00", "0.001", 5)]
+    [InlineData("355.00", "0.002", 3)]
+    public void Quote_limit_slices_preserve_the_lots_affordable_at_the_limit(string budget, string minimum, int count)
+    {
+        using TradingRuntimeHarness h = new();
+        var spot = TestInstruments.BtcUsdt(minQuantity: Quantity.Parse(minimum));
+        h.Cache.AddInstrument(spot);
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(5), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy();
+        Price limit = Price.Parse("50000.00");
+        var parent = strategy.Factory.Limit(spot.Id, OrderSide.Buy, Quantity.Parse(budget), limit,
+            quoteQuantity: true, orderScheduleId: schedule.OrderScheduleId);
+
+        strategy.DoSubmit(parent);
+        h.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(6));
+
+        decimal Executable(Order order) => spot.MakeQuantity(order.Quantity.Value / limit.Value).Value;
+        var children = h.Client.Received<SubmitOrder>().Select(command => command.Order).ToArray();
+        Assert.Equal(Executable(parent), children.Sum(Executable));
+        Assert.Equal(count, children.Length);
+        Assert.Equal(parent.Quantity.Value, children.Sum(child => child.Quantity.Value));
+        Assert.All(children, child =>
+        {
+            Assert.True(child.IsQuoteQuantity);
+            Assert.Equal(limit, child.Price);
+            Assert.True(Executable(child) >= spot.MinQuantity!.Value.Value);
+        });
+    }
+
     [Fact]
     public void Scheduled_bracket_works_only_the_entry_in_slices_and_releases_each_exit_once()
     {
