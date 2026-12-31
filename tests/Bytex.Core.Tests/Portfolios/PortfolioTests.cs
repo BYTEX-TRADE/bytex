@@ -341,6 +341,19 @@ public class PortfolioTests
     }
 
     [Fact]
+    public void Net_exposure_preserves_the_exact_residual_of_a_partial_fill()
+    {
+        Fixture f = new();
+        Position position = f.Open(TestIds.BtcUsdt, OrderSide.Buy, "0.001", "50000.00");
+        f.Reduce(position, OrderSide.Sell, "0.0006", "50000.00");
+        f.Quote(TestIds.BtcUsdt, "49990.00", "50010.00");
+
+        Assert.Equal(0.0004m, f.Portfolio.NetPosition(TestIds.BtcUsdt));
+        Assert.Equal(Money.Parse("20 USDT"), f.Portfolio.NetExposure(TestIds.BtcUsdt));
+        Assert.Equal(Money.Parse("20 USDT"), f.Portfolio.NetExposures(TestIds.Binance)[Currencies.USDT]);
+    }
+
+    [Fact]
     public void Net_exposure_is_zero_when_flat_unknown_without_a_price_and_null_for_unknown_instruments()
     {
         Fixture f = new();
