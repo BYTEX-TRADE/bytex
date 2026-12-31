@@ -243,6 +243,43 @@ public sealed class BatchTwoArchiveTests
     }
 
     [Fact]
+    public async Task ArchiveRejectsSideLessLevelDeletesEvenWithAnOrderId()
+    {
+        var archive = new MarketArchive(new MemoryObjectStore());
+        var remove = Sample.Delta(20, 2, BookAction.Delete, side: default, orderId: 42, flags: RecordFlags.None);
+        OrderBook book = new(Sample.Btc, BookType.L2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Apply(remove));
+
+        await archive.WriteOrderBookDeltasAsync([remove]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.OrderBookDeltasAsync(Sample.Btc));
+        Assert.Contains("side 0", Assert.Single(archive.Check()).Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ArchiveRoundTripsSideLessL3DeletesByOrderId()
+    {
+        var archive = new MarketArchive(new MemoryObjectStore());
+        var add = Sample.Delta(10, 1, orderId: ulong.MaxValue, flags: RecordFlags.MarketByOrder);
+        var remove = Sample.Delta(20, 2, BookAction.Delete, flags: RecordFlags.MarketByOrder) with
+        {
+            Order = new BookOrder(default, default, default, add.Order.OrderId),
+        };
+        OrderBook book = new(Sample.Btc, BookType.L3);
+        book.Apply(add);
+        book.Apply(remove);
+        Assert.Empty(book.Bids());
+
+        await archive.WriteOrderBookDeltasAsync([add]);
+        await archive.WriteOrderBookDeltasAsync([remove]);
+        Assert.Empty(archive.Check());
+        Assert.Equal([add, remove], await archive.OrderBookDeltasAsync(Sample.Btc));
+        Assert.Equal(2, await archive.ConsolidateAsync("book_deltas", Sample.Btc.Value));
+        await foreach (var delta in archive.StreamOrderBookDeltasAsync(Sample.Btc)) { book.Apply(delta); }
+        Assert.Empty(book.Bids());
+        Assert.Equal(2UL, book.Sequence);
+    }
+
+    [Fact]
     public async Task Archive_accepts_existing_book_segments_without_unsigned_extension()
     {
         IObjectStore storage = new MemoryObjectStore();
