@@ -305,6 +305,45 @@ public sealed partial class BybitExecutionClientTests
         {"id":"592324803b2785-26fa-4214-9963-bdd4727f07be","topic":"execution","creationTime":1672364174455,"data":[{"category":"linear","symbol":"BTCUSDT","execFee":"0.0075015","execId":"{{execId}}","execPrice":"25005.0","execQty":"0.500","execType":"{{execType}}","execValue":"12502.5","isMaker":false,"feeRate":"0.0006","orderId":"5cf98598-39a7-459e-97bf-76ca765ee020","orderLinkId":"{{linkId}}","orderPrice":"25010.0","orderQty":"0.500","orderType":"Market","stopOrderType":"UNKNOWN","side":"Sell","execTime":"1672364174443","feeCurrency":"{{feeCurrency}}","closedSize":"0"}]}
         """;
 
+    [Theory]
+    [InlineData("0", "0.500")]
+    [InlineData("25005.0", "0.00001")]
+    public async Task Invalid_execution_cannot_hide_the_corrected_fill(string price, string quantity)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        var (session, _, _) = await rig.ConnectAsync(Wallet);
+        rig.Placed("O-1");
+        string valid = ExecutionMessage("exec-1");
+        string invalid = valid.Replace("25005.0", price, StringComparison.Ordinal)
+            .Replace("0.500", quantity, StringComparison.Ordinal);
+        await session.SendTextAsync(invalid);
+        await session.SendTextAsync(valid);
+        await session.SendTextAsync(ExecutionMessage("exec-2"));
+
+        var fill = await rig.Sink.NextOrderEventAsync<OrderFilled>();
+        Assert.Equal("exec-1", fill.TradeId.Value);
+        Assert.Equal(25005m, fill.LastPx.Value);
+        Assert.Equal(0.5m, fill.LastQty.Value);
+        Assert.Equal("exec-2", (await rig.Sink.NextOrderEventAsync<OrderFilled>()).TradeId.Value);
+    }
+
+    [Fact]
+    public async Task Invalid_execution_cannot_hide_the_corrected_fill_in_history()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/execution/list", BybitPayloads.Envelope("""
+            {"list":[
+              {"symbol":"BTCUSDT","orderId":"42","execId":"e1","side":"Buy","execPrice":"0","execQty":"0.5","execTime":"1672282722429"},
+              {"symbol":"BTCUSDT","orderId":"42","execId":"e1","side":"Buy","execPrice":"25005","execQty":"0.00001","execTime":"1672282722429"},
+              {"symbol":"BTCUSDT","orderId":"42","execId":"e1","side":"Buy","execPrice":"25005","execQty":"0.5","execTime":"1672282722429"}]}
+            """));
+
+        var fill = Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, default));
+
+        Assert.Equal(25005m, fill.LastPx.Value);
+        Assert.Equal(0.5m, fill.LastQty.Value);
+    }
+
     [Fact]
     public async Task An_execution_becomes_a_fill_and_a_replayed_execId_is_not_applied_twice()
     {
