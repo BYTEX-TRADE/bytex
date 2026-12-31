@@ -166,6 +166,64 @@ public sealed class RateOfChange : Indicator
 }
 
 /// <summary>
+/// TRIX: the one-period percentage change in the third of three successive EMAs of equal period.
+/// The triple smoothing filters out price movement shorter than the period, so the value reads as
+/// the rate of change of the underlying trend rather than of the price itself.
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _first;
+    private readonly ExponentialMovingAverage _second;
+    private readonly ExponentialMovingAverage _third;
+    private decimal _previousThird;
+    private bool _hasPrevious;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _first = new ExponentialMovingAverage(period);
+        _second = new ExponentialMovingAverage(period);
+        _third = new ExponentialMovingAverage(period);
+    }
+
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _first.UpdateRaw(value);
+        _second.UpdateRaw(_first.Value);
+        _third.UpdateRaw(_second.Value);
+        HasInputs = true;
+
+        // The EMA family is seeded with its first observation, so - as with DEMA and MACD -
+        // the value is first reported once the longest stage has seen a full period. The
+        // percentage change also needs the previous third-stage value, and a previous value
+        // of zero makes the change undefined rather than infinite: the indicator then stays
+        // uninitialized with a zero value, the same convention as RateOfChange.
+        IsInitialized = _third.IsInitialized && _hasPrevious && _previousThird != 0m;
+        Value = IsInitialized ? (_third.Value - _previousThird) / _previousThird * Scales.Percent : 0m;
+
+        _previousThird = _third.Value;
+        _hasPrevious = true;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _first.Reset();
+        _second.Reset();
+        _third.Reset();
+        _previousThird = 0m;
+        _hasPrevious = false;
+        Value = 0m;
+    }
+}
+
+/// <summary>
 /// Stochastic oscillator (%K and %D).
 /// </summary>
 public sealed class Stochastics : Indicator
