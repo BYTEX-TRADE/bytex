@@ -912,7 +912,7 @@ public sealed class OrderPolicy : Component
             }
         }
 
-        else if (instrument.IsInverse && (_config.MaxNotionalPerOrder.ContainsKey(instrument.Id) || _limits.MaxExposure is not null
+        else if (!close && instrument.IsInverse && (_config.MaxNotionalPerOrder.ContainsKey(instrument.Id) || _limits.MaxExposure is not null
             || (_config.CheckMargin && AccountFor(instrument.Id.Venue, clientId) is MarginAccount)))
         {
             return "NOTIONAL_UNAVAILABLE";
