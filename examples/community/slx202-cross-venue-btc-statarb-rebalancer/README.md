@@ -46,6 +46,8 @@ All 258 fills were makers. Replaced means a canceled quote followed by a fresh o
 
 The frozen maker/taker assumptions are 10/10 bp for [Binance](https://www.binance.com/en/fee/trading) and 8/10 bp for [OKX](https://www.okx.com/en-us/help/trading-fee-rules-faq-eea). They are modeling inputs, independent of the reviewer's tier or region. Price and BTC increments are 0.01 and 0.00001 on Binance, 0.1 and 0.00000001 on OKX.
 
+Engine 1.0.3 reserves the 8 bp maker fee for post-only OKX bids. Using the maker rate in place of the 10 bp taker rate changed the free and locked USDT amounts in 101 account snapshots. Total cash, fills and final balances stayed the same.
+
 ## How a quote is chosen
 
 1. [Wait for matching closes](SynchronizedBars.cs) and process each positive final timestamp once. Missing a peer resets the model on resumption. No target uses a stale peer. During the 72-bar warm-up the only permitted quotes reduce inventory.
@@ -64,9 +66,9 @@ The frozen maker/taker assumptions are 10/10 bp for [Binance](https://www.binanc
 - An OHLC trade-through says little about the queue, latency, adverse selection or the distribution of liquidity within the candle. A cancel can race a fill in production.
 - This research example assumes dedicated accounts and uninterrupted replay. It has no live restart reconciliation. The inventory-only comparison is critical to interpreting the positive result.
 
-## Reproduce on BYTEX Engine 1.0.1
+## Reproduce on BYTEX Engine 1.0.3
 
-Use the repository root with this directory present and the Engine pinned to [`0cc833dadc17d5e616a2109f1c7f184541184ab8`](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8). Use a .NET 10 SDK and Python 3.11+ with assertions enabled, no additional Python packages. In one Bash session, start without `catalog` or `reports`. The submitted run used .NET SDK 10.0.405 on Windows.
+Use the repository root with this directory present and the Engine pinned to [`3019939dab7045b6fc9102ba1a93f1e6407f760e`](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e). Use a .NET 10 SDK and Python 3.11+ with assertions enabled, no additional Python packages. In one Bash session, start without `catalog` or `reports`. The submitted run used .NET SDK 10.0.405 on Windows.
 
 ### Download, verify and import
 
@@ -183,7 +185,7 @@ python "$example/verify.py" "$tmp" ./reports "$tmp/repeat"
 dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-restore --nologo --verbosity minimal --filter "FullyQualifiedName~ShippedExampleTests|FullyQualifiedName~ExampleStrategyTests|FullyQualifiedName~TestSuiteAuditTests"
 ```
 
-[verify.py](verify.py) compares the two new reports byte for byte after deleting only `runStarted`, `runFinished` and `elapsedSeconds`. It permits a line-ending conversion only for the comparison with the saved report. Both local runs and a fresh import from public downloads matched. The SHA-256 after excluding the three lines was `7afe59b6f881e81d67bc662b09522adc70fa40bc388e9c4eb69c5c653d321c70` with CRLF and `7285ea530d992b181028d57aef6bd3bf9857d76b7cef65ac7024bfc7e923d578` with LF. The saved file keeps the timing fields. The plugin compiled with zero warnings or errors and the filtered suite passed all 22 tests.
+[verify.py](verify.py) compares the two new reports byte for byte after deleting only `runStarted`, `runFinished` and `elapsedSeconds`. It permits a line-ending conversion only for the comparison with the saved report. Both Engine 1.0.3 runs used the close-stamped CSVs verified against the hashes above and matched. The SHA-256 after excluding the three lines was `9b7f102acfdfb8da0186b95531e409c9fd7e3e49fbb241abfecc5ffb1771763b` with CRLF and `780ac3359765394fbf2817b5d9f3937278b64e37cb9e2f10367f28f528cd396e` with LF. The saved file keeps the timing fields. The plugin compiled with zero warnings or errors and the filtered suite passed all 22 tests.
 
 ### Repeat the inventory-only and fee controls
 

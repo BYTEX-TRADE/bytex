@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <Description>Cross-Venue BTC Inventory Rebalancer for BYTEX Engine 1.0.1</Description>
+    <Description>Cross-Venue BTC Inventory Rebalancer for BYTEX Engine 1.0.3</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Bytex.Core/Bytex.Core.csproj" />
