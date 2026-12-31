@@ -312,6 +312,57 @@ public class OrderScheduleTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Cancelling_a_worked_bracket_entry_keeps_the_exits_of_what_already_filled(bool stopSchedule)
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageContingentOrders = true });
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+        Order first = Assert.Single(h.Client.Received<SubmitOrder>()).Order;
+        h.Accept(first);
+        h.Client.EmitFilled(first, "T1", "0.500", "50000.00");
+        foreach (Order exit in bracket.Orders.Skip(1))
+        {
+            h.Accept(exit);
+        }
+
+        if (stopSchedule)
+        {
+            schedule.Stop();
+        }
+        else
+        {
+            strategy.DoCancel(bracket.First);
+        }
+
+        Assert.Equal(OrderStatus.Canceled, bracket.First.Status);
+        Assert.Empty(h.Client.Received<CancelOrder>());
+        Assert.All(bracket.Orders.Skip(1), exit => Assert.False(exit.IsClosed));
+    }
+
+    [Fact]
+    public void Cancelling_a_worked_bracket_entry_before_any_slice_fills_drops_its_exits()
+    {
+        using TradingRuntimeHarness h = new();
+        TwapSchedule schedule = new(new TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        var strategy = h.StartWithStrategy(new StrategyConfig { StrategyId = TestIds.Strategy, ManageContingentOrders = true });
+        OrderList bracket = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("52000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(bracket);
+        h.Accept(Assert.Single(h.Client.Received<SubmitOrder>()).Order);
+
+        strategy.DoCancel(bracket.First);
+
+        Assert.All(bracket.Orders.Skip(1), exit => Assert.True(exit.IsClosed));
+    }
+
+    [Theory]
     [InlineData("0.001", "0.001", "0.001", 1)]
     [InlineData("0.003", "0.001", "0.001", 3)]
     [InlineData("2147483.648", "0.001", "0.001", 10)]

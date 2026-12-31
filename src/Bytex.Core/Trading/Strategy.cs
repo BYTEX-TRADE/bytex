@@ -622,8 +622,10 @@ public abstract class Strategy : RuntimeModule
                 break;
 
             case ContingencyType.Oto:
-                // A canceled remainder does not undo the position opened by the earlier fills.
-                if (order.FilledQuantity.Value == 0m && e is OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
+                // A canceled remainder does not undo the position opened by the earlier fills. An entry worked in slices
+                // never fills itself, so what it opened is what its slices filled.
+                if (e is OrderCanceled or OrderExpired or OrderRejected or OrderDenied && order.FilledQuantity.Value == 0m &&
+                    !Cache.OrdersForExecSpawn(order.ClientOrderId).Any(slice => slice.FilledQuantity.Value > 0m))
                 {
                     foreach (ClientOrderId linkedId in order.LinkedOrderIds)
                     {
