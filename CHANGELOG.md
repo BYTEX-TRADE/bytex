@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Backtesting
+
+- A lower-case currency code in a search objective or a venue's `baseCurrency` now means that currency, as it does in a balance. A search with `"currency": "usdt"` ran every candidate and then failed because none reported it.
+
 ## [1.0.3]
 
 ### Node control on macOS

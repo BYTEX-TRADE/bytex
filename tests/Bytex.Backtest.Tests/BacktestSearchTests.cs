@@ -388,6 +388,37 @@ public sealed class BacktestSearchTests : IDisposable
         Assert.Contains("USD", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_objective_currency_written_in_lower_case_is_that_currency()
+    {
+        // As a balance of "10000 usdt" is: the runs are judged in USDT rather than refused for reporting no "usdt".
+        await WriteCatalogAsync();
+
+        BacktestSearch searched = await Node().RunSearchAsync(
+            Search() with { Generations = 1, Objective = new BacktestSearchObjective { Figure = "totalPnl", Currency = "usdt" } });
+
+        Assert.NotNull(searched.Best);
+    }
+
+    [Fact]
+    public void A_venue_base_currency_written_in_lower_case_is_that_currency()
+    {
+        BacktestVenueConfig venue = new() { Venue = "SIM", StartingBalances = ["10000 usdt"], BaseCurrency = "usdt" };
+
+        SimulatedVenueConfig configured = venue.ToVenueConfig();
+
+        Assert.Equal(Currencies.USDT, configured.BaseCurrency);
+        Assert.Equal(configured.BaseCurrency, Assert.Single(configured.StartingBalances).Currency);
+    }
+
+    [Fact]
+    public void A_lower_case_code_the_engine_does_not_ship_is_not_registered_as_a_second_currency()
+    {
+        SimulatedVenueConfig configured = new BacktestVenueConfig { Venue = "SIM", StartingBalances = ["1 USDT"], BaseCurrency = "qzx" }.ToVenueConfig();
+
+        Assert.Equal("QZX", configured.BaseCurrency!.Code);
+    }
+
     private sealed class BrokenProvider(bool duringBuild) : IStrategyProvider
     {
         public string Id => EmaCrossProvider.ProviderId;
