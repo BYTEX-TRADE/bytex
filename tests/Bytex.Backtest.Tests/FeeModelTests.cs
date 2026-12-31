@@ -53,6 +53,29 @@ public sealed class FeeModelTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CustomRatesMatchVenueFeesWhenSettlementIsFinerThanQuote(bool separateRates)
+    {
+        var swap = new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTC-USD"), TestInstruments.Sim),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD, SettlementCurrency = Currencies.USDC,
+            PricePrecision = 1, PriceIncrement = new Price(0.1m, 1),
+            SizePrecision = 3, SizeIncrement = new Quantity(0.001m, 3), TakerFee = 0.0005m,
+        });
+        FeeModel fee = separateRates ? new RateFeeModel(0m, swap.TakerFee) : new PercentFeeModel(swap.TakerFee);
+        var order = AnyOrder(swap);
+        var size = swap.MakeQuantity(0.001m);
+        var price = swap.MakePrice(50_004m);
+        var expected = new Money(0.025002m, Currencies.USDC);
+
+        Assert.Equal(expected, new MakerTakerFeeModel().Commission(swap, order, size, price, LiquiditySide.Taker));
+        Assert.Equal(expected, fee.Commission(swap, order, size, price, LiquiditySide.Taker));
+    }
+
     [Fact]
     public void A_negative_trade_price_does_not_reverse_fees_or_rebates()
     {

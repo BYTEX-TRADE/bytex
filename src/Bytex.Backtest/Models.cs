@@ -71,6 +71,15 @@ public abstract class FeeModel
 {
     public abstract Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide);
 
+    internal static Money AtRate(Instrument instrument, Quantity quantity, Price price, decimal rate)
+    {
+        // The quote currency can have fewer decimal places than the settlement currency.
+        decimal face = quantity.Value * instrument.Multiplier.Value;
+        if (instrument.IsInverse) { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price.Value, nameof(price)); }
+        decimal notional = instrument.IsInverse ? face / price.Value : face * price.Value;
+        return new Money(Math.Abs(notional) * rate, instrument.SettlementCurrency);
+    }
+
     /// <summary>
     /// The model for a document's or a venue config's fee settings: null (the exchange's default, the instrument's stored rates)
     /// for venue mode or no settings; the user's rates for custom; a flat amount per fill for fixed.
@@ -119,8 +128,7 @@ public sealed class RateFeeModel : FeeModel
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
-        Money notional = instrument.NotionalValue(lastQty, lastPx);
-        return new Money(Math.Abs(notional.Amount) * (liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate), instrument.SettlementCurrency);
+        return AtRate(instrument, lastQty, lastPx, liquiditySide == LiquiditySide.Maker ? MakerRate : TakerRate);
     }
 }
 
@@ -181,8 +189,7 @@ public sealed class PercentFeeModel : FeeModel
 
     public override Money Commission(Instrument instrument, Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide)
     {
-        Money notional = instrument.NotionalValue(lastQty, lastPx);
-        return new Money(Math.Abs(notional.Amount) * _rate, instrument.SettlementCurrency);
+        return AtRate(instrument, lastQty, lastPx, _rate);
     }
 }
 
