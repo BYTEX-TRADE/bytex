@@ -151,6 +151,8 @@ public class IndicatorContractTests
     // First-value-seeded EMA family: the engine's rule is "the longest period has been seen".
     [InlineData("EMA", "period=5", 5)]
     [InlineData("DEMA", "period=5", 5)]
+    // KAMA seeds on the mean of the first window; the first adaptive value needs one more bar.
+    [InlineData("KAMA", "period=5", 6)]
     [InlineData("MACD", "fast=3;slow=6;signal=4", 6)]
     [InlineData("KC", "period=5;atr=3", 5)]
     [InlineData("KC", "period=3;atr=5", 5)]

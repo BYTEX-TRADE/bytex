@@ -22,6 +22,7 @@ internal static class Check
     /// <summary>All numeric outputs of a built-in indicator, in a fixed order, for whole-state comparisons.</summary>
     public static decimal[] Outputs(IIndicator indicator) => indicator switch
     {
+        KaufmanAdaptiveMovingAverage kama => [kama.Value, kama.EfficiencyRatio],
         MovingAverage ma => [ma.Value],
         VolumeWeightedAveragePrice vwap => [vwap.Value],
         RelativeStrengthIndex rsi => [rsi.Value],
