@@ -100,6 +100,19 @@ says so rather than claiming a key is safe that nothing checked.
 Use the sandbox execution client with either Kraken data client for paper
 trading.
 
+For spot, `examples/configs/sandbox-kraken-ema-cross.json` pairs live BTC/USD
+data with a simulated cash account of 100000 USD and 1 BTC, and needs no key.
+Its one-minute candles are computed from public trades. The strategy comes from
+the examples plugin, so build `examples/Bytex.Examples`, copy
+`Bytex.Examples.dll` into `./plugins/`, and run from the repository root:
+
+```bash
+dotnet run --project src/Bytex.Cli -- --plugins ./plugins run --config examples/configs/sandbox-kraken-ema-cross.json
+```
+
+The first order needs at least 13 completed candles. Simulated fills are
+charged the tier-zero rates described under [Fees](#fees).
+
 ## Spot
 
 ### Data
