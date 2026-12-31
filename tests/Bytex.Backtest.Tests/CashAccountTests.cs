@@ -13,6 +13,36 @@ namespace Bytex.Backtest.Tests;
 // hand, so every balance below is asserted to the last decimal.
 public sealed class CashAccountTests
 {
+    [Theory]
+    [InlineData(OmsType.Netting, OrderSide.Buy)]
+    [InlineData(OmsType.Netting, OrderSide.Sell)]
+    [InlineData(OmsType.Hedging, OrderSide.Buy)]
+    [InlineData(OmsType.Hedging, OrderSide.Sell)]
+    public void VenueExposureMatchesSpotInventoryAfterBaseCommission(OmsType oms, OrderSide side)
+    {
+        SimOptions options = new()
+        {
+            OmsType = oms,
+            StartingBalances = [new Money(1000m, Currencies.USDT), new Money(2m, Currencies.BTC)],
+            FeeModel = new FixedFeeModel(new Money(0.00025m, Currencies.BTC)),
+        };
+        using SimHarness sim = SimHarness.Spot(options);
+        sim.Quote(1000, 100m, 100m)
+            .At(1100, s => s.Submit(s.Orders.Market(sim.Id, side, sim.Qty(1m))))
+            .Quote(2000, 100m, 100m).Run();
+
+        decimal change = side == OrderSide.Buy ? 0.99975m : -1.00025m;
+        Assert.Equal(1m, Assert.Single(sim.Events.OfType<OrderFilled>()).LastQty.Value);
+        Assert.Equal(2m + change, sim.Balance(Currencies.BTC));
+        Assert.Equal(change, sim.Engine.TradingRuntime.Portfolio.NetPosition(sim.Id));
+        Assert.Equal(change, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(change, Assert.Single(sim.Exchange.GenerateMassStatus().PositionReports).SignedQuantity);
+
+        using SimHarness restored = SimHarness.Spot(options);
+        restored.Exchange.RestoreDurableState(sim.Exchange.CaptureDurableState());
+        Assert.Equal(change, Assert.Single(restored.Exchange.GenerateMassStatus().PositionReports).SignedQuantity);
+    }
+
     [Fact]
     public void An_equity_purchase_does_not_create_quote_cash_for_the_shares()
     {

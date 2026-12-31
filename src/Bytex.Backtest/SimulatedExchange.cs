@@ -1739,7 +1739,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         VenuePosition position = GetPosition(instrument.Id);
         // Keep the net for funding and the module API. Opposite hedges are
         // separate assets until an execution is allocated against a specific leg.
-        decimal realized = position.Apply(order.Side, qty, px, instrument);
+        // The wallet exchanges the gross fill below. Inventory follows the net base transfer.
+        decimal change = order.IsBuy ? qty : -qty;
+        if (instrument is CurrencyPair && instrument.BaseCurrency == commission.Currency && !instrument.Multiplier.IsZero)
+        {
+            change -= commission.Amount / instrument.Multiplier.Value;
+        }
+        OrderSide inventorySide = change >= 0m ? OrderSide.Buy : OrderSide.Sell;
+        decimal realized = position.Apply(inventorySide, Math.Abs(change), px, instrument);
         if (_config.OmsType == OmsType.Hedging)
         {
             if (!_hedges.TryGetValue(instrument.Id, out List<VenuePosition>? legs))
@@ -1756,7 +1763,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 legs.Add(leg);
             }
 
-            realized = leg.Apply(order.Side, qty, px, instrument);
+            realized = leg.Apply(inventorySide, Math.Abs(change), px, instrument);
             if (leg.SignedQuantity == 0m)
             {
                 legs.Remove(leg);
@@ -1899,8 +1906,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
 
             Instrument instrument = _instruments[id];
+            decimal size = Math.Abs(position.SignedQuantity);
+            byte precision = Math.Max(instrument.SizePrecision, Quantity.FromDecimal(size).Precision);
             positions.Add(new PositionStatusReport(AccountId, id, position.SignedQuantity > 0m ? PositionSide.Long : PositionSide.Short,
-                new Quantity(Math.Abs(position.SignedQuantity), instrument.SizePrecision), Now, Now, Guid.NewGuid(), position.Id, position.AvgPx));
+                new Quantity(size, precision), Now, Now, Guid.NewGuid(), position.Id, position.AvgPx));
         }
 
         return new ExecutionMassStatus(Client.ClientId, AccountId, Venue, orders, [], positions, Now, Guid.NewGuid());
