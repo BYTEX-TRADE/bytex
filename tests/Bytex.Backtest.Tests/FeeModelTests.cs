@@ -53,6 +53,32 @@ public sealed class FeeModelTests
         }
     }
 
+    private sealed class FixedNotionalContract() : Instrument(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("FIXED"), TestInstruments.Sim),
+        AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap,
+        QuoteCurrency = Currencies.USD, SettlementCurrency = Currencies.USDC,
+        PricePrecision = 2, PriceIncrement = new Price(0.01m, 2),
+        SizePrecision = 0, SizeIncrement = new Quantity(1m, 0),
+    })
+    {
+        public override Money NotionalValue(Quantity quantity, Price price, bool useQuoteForInverse = false) =>
+            new(quantity.Value * 125m, QuoteCurrency);
+    }
+
+    [Fact]
+    public void CustomRatesUseTheContractsOverriddenNotional()
+    {
+        var contract = new FixedNotionalContract();
+        var order = AnyOrder(contract);
+        var quantity = contract.MakeQuantity(2m);
+        var price = contract.MakePrice(100m);
+        var expected = new Money(0.125m, Currencies.USDC);
+
+        Assert.Equal(expected, new RateFeeModel(0m, 0.0005m).Commission(contract, order, quantity, price, LiquiditySide.Taker));
+        Assert.Equal(expected, new PercentFeeModel(0.0005m).Commission(contract, order, quantity, price, LiquiditySide.Maker));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

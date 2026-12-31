@@ -73,10 +73,17 @@ public abstract class FeeModel
 
     internal static Money AtRate(Instrument instrument, Quantity quantity, Price price, decimal rate)
     {
-        // The quote currency can have fewer decimal places than the settlement currency.
-        decimal face = quantity.Value * instrument.Multiplier.Value;
-        if (instrument.IsInverse) { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price.Value, nameof(price)); }
-        decimal notional = instrument.IsInverse ? face / price.Value : face * price.Value;
+        // The built-in contracts use standard pricing. Custom contracts can define their own notional.
+        decimal notional;
+        if (instrument is CurrencyPair or CryptoPerpetual or CryptoFuture or Equity or FuturesContract or OptionContract)
+        {
+            if (instrument.IsInverse) { ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price.Value, nameof(price)); }
+            notional = instrument.CommissionNotional(quantity, price);
+        }
+        else
+        {
+            notional = instrument.NotionalValue(quantity, price).Amount;
+        }
         return new Money(Math.Abs(notional) * rate, instrument.SettlementCurrency);
     }
 

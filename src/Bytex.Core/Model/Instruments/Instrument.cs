@@ -263,10 +263,16 @@ public abstract class Instrument
         return new Money(Math.Abs(notional.Amount) * MarginMaint, notional.Currency);
     }
 
-    public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
+    // Apply the commission rate before rounding to the settlement currency.
+    internal decimal CommissionNotional(Quantity quantity, Price price, bool useQuoteForInverse = false)
     {
         decimal face = quantity.Value * Multiplier.Value;
-        decimal value = IsInverse ? (useQuoteForInverse ? face : face / price.Value) : face * price.Value;
+        return IsInverse ? (useQuoteForInverse ? face : face / price.Value) : face * price.Value;
+    }
+
+    public Money CalculateCommission(Quantity quantity, Price price, LiquiditySide liquiditySide, bool useQuoteForInverse = false)
+    {
+        decimal value = CommissionNotional(quantity, price, useQuoteForInverse);
         Currency currency = IsInverse ? (useQuoteForInverse ? QuoteCurrency : BaseCurrency ?? QuoteCurrency) : SettlementCurrency;
         decimal rate = liquiditySide == LiquiditySide.Maker ? MakerFee : TakerFee;
         return new Money(Math.Abs(value) * rate, currency);
