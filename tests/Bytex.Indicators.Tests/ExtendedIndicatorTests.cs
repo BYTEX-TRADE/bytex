@@ -94,6 +94,24 @@ public class ExtendedIndicatorTests
         Assert.Equal(0m, mfi.Value);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MoneyFlowDoesNotMultiplyVolumeOnReferenceOrUnchangedBars(bool largeReference)
+    {
+        MoneyFlowIndex mfi = new(1);
+        mfi.Update(Make.Bar(10m, 10m, 10m, largeReference ? 1e28m : 1m));
+        Assert.False(mfi.IsInitialized);
+        mfi.Update(Make.Bar(11m, 11m, 11m));
+        Assert.Equal(100m, mfi.Value);
+
+        mfi.Update(Make.Bar(11m, 11m, 11m, volume: 1e28m));
+        Assert.True(mfi.IsInitialized);
+        Assert.Equal(50m, mfi.Value);
+        mfi.Update(Make.Bar(10m, 10m, 10m));
+        Assert.Equal(0m, mfi.Value);
+    }
+
     [Fact]
     public void A_money_flow_index_refuses_what_carries_no_volume()
     {

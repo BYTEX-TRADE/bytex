@@ -111,7 +111,6 @@ public sealed class MoneyFlowIndex : Indicator
     public override void Update(Bar bar)
     {
         decimal typical = DecimalMath.Typical(bar);
-        decimal flow = Math.Abs(typical) * bar.Volume.Value;
         HasInputs = true;
 
         if (!_hasPrevious)
@@ -123,6 +122,7 @@ public sealed class MoneyFlowIndex : Indicator
 
         // A typical price that did not move belongs to neither side, which is the definition rather than a convenience:
         // counting it as positive would read a flat market as buying.
+        decimal flow = typical == _previousTypical ? 0m : Math.Abs(typical) * bar.Volume.Value;
         var positive = _positive.Prepare(typical > _previousTypical ? flow : 0m);
         var negative = _negative.Prepare(typical < _previousTypical ? flow : 0m);
         positive.Commit();
