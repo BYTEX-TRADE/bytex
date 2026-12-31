@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 using Bytex.Data.Tests.Support;
 
 namespace Bytex.Data.Tests;
@@ -87,6 +89,33 @@ public sealed class ArchiveIntegrityTests
         }
 
         Assert.Equal(new[] { Sample.Bar(5), first, revision }, await archive.BarsAsync(Sample.BtcMinute));
+    }
+
+    [Fact]
+    public async Task MidnightOpenStampSurvivesBarArchiveAndConsolidation()
+    {
+        var midnight = UnixNanos.FromSeconds(1_704_067_200);
+        var clock = new TestClock(midnight);
+        List<Bar> bars = [];
+        var aggregator = new TimeBarAggregator(TestInstruments.BtcUsdt(), Sample.BtcMinute, bars.Add, clock,
+            timestampOnClose: false);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Sample.Trade(0));
+        foreach (var timer in clock.AdvanceTime(midnight.AddNanos(UnixNanos.NanosPerMinute))) { timer.Handle(); }
+        var opening = Assert.Single(bars);
+        Assert.Equal(midnight, opening.EventTime);
+
+        var archive = new MarketArchive(new MemoryObjectStore());
+        await archive.WriteBarsAsync([opening]);
+        await archive.WriteBarsAsync([Sample.Bar(2 * UnixNanos.NanosPerMinute)]);
+        var restored = (await archive.BarsAsync(Sample.BtcMinute))[0];
+        Assert.Equal(JsonSerializer.Serialize(opening), JsonSerializer.Serialize(restored));
+        Assert.Equal(opening, restored);
+        Assert.Equal(2, await archive.ConsolidateAsync("bars", Sample.BtcMinute.ToString()));
+        List<Bar> replay = [];
+        await foreach (var bar in archive.StreamBarsAsync(Sample.BtcMinute)) { replay.Add(bar); }
+        Assert.Equal(opening, replay[0]);
+        Assert.Equal(Sample.Bar(2 * UnixNanos.NanosPerMinute), replay[1]);
     }
 
     [Fact]
