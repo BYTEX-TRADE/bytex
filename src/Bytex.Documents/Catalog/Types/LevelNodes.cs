@@ -392,23 +392,19 @@ internal static class LevelNodes
         public void OnBar(Bar bar)
         {
             if (bar.EventTime.Value <= _last) { return; }
-            _last = bar.EventTime.Value;
             DateOnly day = DateOnly.FromDateTime(BarMath.SessionTime(bar).UtcDateTime);
-            if (_day != day)
-            {
-                _day = day;
-                _pv = 0m;
-                _volume = 0m;
-                _deviations.Clear();
-            }
-
+            bool rollover = _day != day;
             decimal typical = BarMath.Typical(bar);
-            _pv += typical * bar.Volume.Value;
-            _volume += bar.Volume.Value;
-            if (_volume > 0m)
-            {
-                _deviations.Add(typical - _pv / _volume);
-            }
+            decimal pv = (rollover ? 0m : _pv) + typical * bar.Volume.Value;
+            decimal volume = (rollover ? 0m : _volume) + bar.Volume.Value;
+            decimal? deviation = volume > 0m ? typical - pv / volume : null;
+
+            if (rollover) { _deviations.Clear(); }
+            if (deviation is { } sample) { _deviations.Add(sample); }
+            _day = day;
+            _pv = pv;
+            _volume = volume;
+            _last = bar.EventTime.Value;
         }
 
         public override void Evaluate(EvalContext ctx)
