@@ -60,7 +60,7 @@ public sealed class GridNodeTests
 
     private sealed record Run(BacktestResult Result, DocumentStrategy Strategy, ICache Cache, Instrument Instrument);
 
-    private static Run Go(string json, int bars = 400, Instrument? instrument = null)
+    private static Run Go(string json, int bars = 400, Instrument? instrument = null, LatencyModel? latency = null)
     {
         StrategyDocument document = DocumentJson.Deserialize(json);
         ValidationReport report = new DocumentValidator().Validate(document);
@@ -75,6 +75,7 @@ public sealed class GridNodeTests
             Venue = Fixtures.Sim,
             AccountType = instrument.IsInverse ? AccountType.Margin : AccountType.Cash,
             StartingBalances = [new Money(1_000_000m, Currencies.USDT), new Money(10m, Currencies.BTC)],
+            LatencyModel = latency,
         });
         engine.AddData(Fixtures.RandomWalkBars(instrument, candleSeries, bars).Cast<IData>());
         DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = document, StrategyId = Doc });
@@ -273,6 +274,24 @@ public sealed class GridNodeTests
             Assert.DoesNotContain(run.Cache.OrdersOpen(marketKey: run.Instrument.Id, strategyId: Doc),
                 o => o.Tags.Any(t => t.StartsWith("grid:", StringComparison.Ordinal)));
         }
+    }
+
+    [Fact]
+    public void Orders_the_venue_has_not_accepted_yet_are_taken_back_too()
+    {
+        // The window is open for a minute or two and an order takes five to reach the venue, so the grid is switched
+        // off while every one of its orders is still on the way. The levels are far under the walk: none can fill.
+        const string aMoment = """{ "id": "on", "type": "cond.time.window", "params": { "from": "00:10", "to": "00:11" } }""";
+        string document = Document(40_000m, 41_000m, enable: aMoment)
+            .Replace("""{ "from": "avg:value", "to": "on:a" },""", string.Empty, StringComparison.Ordinal);
+
+        Run run = Go(document, bars: 60, latency: LatencyModel.Uniform(TimeSpan.FromMinutes(5)));
+
+        IReadOnlyList<Order> entries = Rungs(run, "entry");
+        Assert.Equal(Levels, entries.Count);
+        Assert.All(entries, o => Assert.Equal(OrderStatus.Canceled, o.Status));
+        Assert.Contains(run.Strategy.Decisions, d => d.NodeId == Node && d.Kind == "cancel"
+            && d.Message == $"{Levels} grid orders cancelled: the grid was switched off");
     }
 
     [Fact]
