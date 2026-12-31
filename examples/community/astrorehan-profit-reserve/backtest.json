@@ -1,0 +1,23 @@
+{
+  "engine": {"runId":"profit-reserve", "stopOnRuntimeModuleFault":true},
+  "start": "2020-01-01T00:00:01Z",
+  "end": "2021-01-01T00:00:00Z",
+  "venues": [{
+    "venue":"BINANCE", "accountType":"cash", "omsType":"netting",
+    "startingBalances":["100000 USDT"], "feeModel":{"kind":"makerTaker"},
+    "barExecution":"ohlcPath", "barVolumeShare":0.10, "probSlippage":0, "fillModelSeed":42
+  }],
+  "data": [{
+    "catalogPath":"examples/community/astrorehan-profit-reserve/obj/cat10",
+    "dataKind":"bars", "candleSeries":"bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+  }],
+  "strategies": [{
+    "providerId":"bytex.importable", "name":"Astrorehan.ProfitReserve.Reserve",
+    "payload":{
+      "strategyId":"Reserve-001",
+      "series":"bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider",
+      "end":"2021-01-01T00:00:00Z",
+      "fraction":0.40, "delayHours":1, "rule":"reserve"
+    }
+  }]
+}
