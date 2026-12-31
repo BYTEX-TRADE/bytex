@@ -136,6 +136,35 @@ public sealed partial class DatabentoDataClientTests
         return (tradingRuntime, client);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tick_requests_include_the_event_at_the_exact_end_boundary(bool quotes)
+    {
+        await using LoopbackServer server = new(new Routes()
+            .On("POST", "/v0/timeseries.get_range", quotes ? QuotesCsv : TradesCsv).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            RecordingDataSink sink = new();
+            client.AttachSink(sink);
+            UnixNanos at = new(1_704_067_200_000_000_000);
+            Core.Model.Commands.RequestCommand request = quotes
+                ? new Core.Model.Commands.RequestQuoteTicks(_instrument, at, at, null, null, Guid.NewGuid(), TestTradingRuntime.Now)
+                : Commands.RequestTrades(_instrument, at, at);
+
+            await client.RequestAsync(request, CancellationToken.None);
+
+            Assert.Equal(at, Assert.Single((await sink.NextResponseAsync()).Data).EventTime);
+            Assert.Contains("end=1704067200000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     [Fact]
     public async Task A_price_is_read_as_the_billionths_this_vendor_writes()
     {
