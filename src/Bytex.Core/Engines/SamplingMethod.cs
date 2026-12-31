@@ -466,6 +466,10 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
+        // A shorter interval can tile this window only if its closes also line up with ours.
+        // A session-offset source would suppress ticks and never supply the closing bar.
+        if (((decimal)bar.EventTime.Value - _nextClose.Value) % interval != 0m) { return; }
+
         DiscardExpiredWindow(bar.EventTime);
         if (_awaitingClose is { } pending)
         {
