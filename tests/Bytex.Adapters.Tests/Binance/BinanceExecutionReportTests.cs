@@ -90,6 +90,22 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Theory]
+    [InlineData(BinanceAccountType.Spot, "LIMIT", "IOC", "0.25")]
+    [InlineData(BinanceAccountType.Spot, "LIMIT", "FOK", "0")]
+    [InlineData(BinanceAccountType.UsdMFutures, "LIMIT", "GTX", "0")]
+    [InlineData(BinanceAccountType.Spot, "LIMIT_MAKER", "GTC", "0")]
+    public async Task Expired_immediate_and_post_only_reports_match_stream_cancellations(
+        BinanceAccountType account, string type, string tif, string executed)
+    {
+        await using BinanceExecRig rig = new(account);
+
+        var report = await SingleReportAsync(rig, OrderRow(status: "EXPIRED", type: type, tif: tif, executed: executed));
+
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
+        Assert.Equal(decimal.Parse(executed, System.Globalization.CultureInfo.InvariantCulture), report.FilledQuantity.Value);
+    }
+
+    [Theory]
     [InlineData("NEW", OrderStatus.Accepted)]
     [InlineData("PARTIALLY_FILLED", OrderStatus.PartiallyFilled)]
     [InlineData("FILLED", OrderStatus.Filled)]

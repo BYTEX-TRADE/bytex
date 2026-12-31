@@ -1246,6 +1246,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         long update = o.Has("updateTime") ? o.Long("updateTime") : time;
         bool trailing = _futures && o.Str("type") == "TRAILING_STOP_MARKET" && o.Has("priceRate") && o.DecAny("priceRate") > 0m;
         TimeInForce tif = MapTif(o.StrOpt("timeInForce"));
+        bool postOnly = o.StrOpt("timeInForce") == "GTX" || (!_futures && o.Str("type") == "LIMIT_MAKER");
+        // Match the stream when the venue cancels an immediate remainder or a crossing maker order.
+        if (orderStatus == OrderStatus.Expired && (tif is TimeInForce.Ioc or TimeInForce.Fok || postOnly))
+        {
+            orderStatus = OrderStatus.Canceled;
+        }
         UnixNanos? expiry = _futures && tif == TimeInForce.Gtd && o.TryGetProperty("goodTillDate", out JsonElement date)
             && long.TryParse(date.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out long ms)
             && ms > 0 && ms <= long.MaxValue / UnixNanos.NanosPerMillisecond
@@ -1259,7 +1265,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
             trailing ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
             !_futures && o.Has("icebergQty") && o.DecAny("icebergQty") > 0m ? instrument.MakeQuantity(o.DecAny("icebergQty")) : null,
-            avgPx > 0m ? avgPx : null, o.StrOpt("timeInForce") == "GTX" || (!_futures && o.Str("type") == "LIMIT_MAKER"), o.Bool("reduceOnly"), ExpireTime: expiry);
+            avgPx > 0m ? avgPx : null, postOnly, o.Bool("reduceOnly"), ExpireTime: expiry);
     }
 
     public override async Task<IReadOnlyList<FillReport>> GenerateFillReportsAsync(MarketKey? marketKey, VenueOrderId? venueOrderId, UnixNanos? start, UnixNanos? end, CancellationToken ct)
