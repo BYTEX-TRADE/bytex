@@ -45,6 +45,99 @@ public sealed class MarginHoldTests
     }
 
     [Fact]
+    public void Two_closing_orders_cannot_both_close_the_same_position()
+    {
+        // The closing credit is the position itself and can only be spent once. Judged against the whole position,
+        // both stops below were pure closes holding nothing; both filled at 49 000, the first realising -1 000 and
+        // the second opening a short whose 2 450 of initial margin the remaining 1 600 could never have posted.
+        SimOptions thin = Tight(bypassRisk: true) with
+        {
+            StartingBalances = [new Money(2_600m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        };
+        using SimHarness sim = SimHarness.Perp(thin);
+        Core.Model.Orders.StopMarketOrder? first = null;
+        Core.Model.Orders.StopMarketOrder? second = null;
+        sim.Quote(1000, 50_000m, 50_000m, size: 10m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1400, s =>
+            {
+                first = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_000m)));
+                second = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_000m)));
+            })
+            .Quote(2000, 49_000m, 49_000m, size: 10m)
+            .Run();
+
+        Assert.Equal(OrderStatus.Filled, first!.Status);
+        Assert.Equal(OrderStatus.Rejected, second!.Status);
+        Assert.Contains("insufficient margin", Assert.Single(sim.Events.OfType<OrderRejected>()).Reason, StringComparison.Ordinal);
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(1_600m, sim.Balance(Currencies.USDT));
+    }
+
+    [Fact]
+    public void A_linked_exit_pair_closes_the_position_once_and_holds_nothing()
+    {
+        // The other side of the same rule: a take-profit and a stop-loss linked to each other are one exit with two
+        // triggers, so neither is a claim against the other and the pair still costs nothing to rest over a
+        // position the account can only just carry.
+        SimOptions thin = Tight(bypassRisk: true) with
+        {
+            StartingBalances = [new Money(2_600m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        };
+        using SimHarness sim = SimHarness.Perp(thin);
+        Core.Model.Orders.OrderList? pair = null;
+        sim.Quote(1000, 50_000m, 50_000m, size: 10m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1400, s => pair = s.SubmitList(Contingent.SellExitPair(s, sim.Id, sim.Qty(1m), sim.Px(51_000m), sim.Px(49_000m))))
+            .Quote(2000, 49_000m, 49_000m, size: 10m)
+            .Run();
+
+        Assert.Empty(sim.Events.OfType<OrderRejected>());
+        Assert.Equal(0m, sim.Exchange.NetPosition(sim.Id));
+        Assert.Equal(OrderStatus.Canceled, pair!.Orders[0].Status);
+        Assert.Equal(OrderStatus.Filled, pair.Orders[1].Status);
+    }
+
+    [Fact]
+    public void Cancelling_the_first_closing_order_gives_the_second_its_credit_back()
+    {
+        // With a stop already claiming the close, the limit sell behind it would open the other side and holds the
+        // margin for that. Once the stop is cancelled the limit is a pure close again, and its hold is given back
+        // rather than staying locked for an opening it can no longer make.
+        SimOptions room = Tight(bypassRisk: true) with
+        {
+            StartingBalances = [new Money(6_000m, Currencies.USDT)],
+            FeeModel = new FixedFeeModel(Money.Zero(Currencies.USDT)),
+        };
+        using SimHarness sim = SimHarness.Perp(room);
+        Core.Model.Orders.StopMarketOrder? stop = null;
+        Money? lockedWithBoth = null;
+        Money? lockedAfterCancel = null;
+        sim.Quote(1000, 50_000m, 50_000m, size: 10m)
+            .At(1200, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .At(1400, s =>
+            {
+                stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(49_000m)));
+                s.Submit(s.Orders.Limit(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(51_000m)));
+                lockedWithBoth = sim.Account.BalanceLocked(Currencies.USDT);
+            })
+            .At(1600, s =>
+            {
+                s.Cancel(stop!);
+                lockedAfterCancel = sim.Account.BalanceLocked(Currencies.USDT);
+            })
+            .Quote(2000, 50_000m, 50_000m, size: 10m)
+            .Run();
+
+        // 2 500 of position margin plus 2 550 for the short the limit would open at 51 000; after the cancel, only
+        // the position's own margin is locked.
+        Assert.Equal(new Money(5_050m, Currencies.USDT), lockedWithBoth);
+        Assert.Equal(new Money(2_500m, Currencies.USDT), lockedAfterCancel);
+    }
+
+    [Fact]
     public void A_stop_in_a_margin_account_is_budgeted_at_its_trigger()
     {
         using SimHarness sim = SimHarness.Perp(Tight(bypassRisk: true));
