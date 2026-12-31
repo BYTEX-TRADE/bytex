@@ -241,6 +241,20 @@ public sealed class GridNodeTests
     }
 
     [Fact]
+    public void A_grid_reports_collapsed_ticks_once_before_submitting_any_level()
+    {
+        // Even a four-tick span can collide when midpoint prices round to the nearest even tick.
+        Run run = Go(Document(100.005m, 100.045m, size: 1m), bars: 20);
+
+        Assert.Empty(run.Result.FaultedStrategies);
+        var skip = Assert.Single(run.Strategy.Decisions, d => d.NodeId == Node && d.Kind == "skip");
+        Assert.Contains("5 levels", skip.Message, StringComparison.Ordinal);
+        Assert.Contains("3 distinct prices", skip.Message, StringComparison.Ordinal);
+        Assert.False((bool)run.Strategy.LastValues[Node + ":armed"]!);
+        Assert.Empty(Rungs(run, "entry"));
+    }
+
+    [Fact]
     public void A_range_with_no_width_is_refused_once_and_said_so()
     {
         Instrument instrument = Fixtures.BtcUsdt();

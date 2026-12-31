@@ -112,21 +112,29 @@ public sealed class LevelBoundaryTests
     }
 
     [Fact]
-    public void Grid_size_per_level_applies_once_per_tradable_price()
+    public void A_grid_waits_for_distinct_ticks_then_arms_the_full_size_and_survives_restart()
     {
         using NodeHarness h = Started();
         var settings = new { levels = 5, sizePerLevel = 1m, profitPerGrid = 0.5m };
         var grid = h.Create("act.grid", settings);
-        Dictionary<string, object?> inputs = new() { ["enable"] = true, ["from"] = 100m, ["to"] = 100.02m };
+        Dictionary<string, object?> inputs = new() { ["enable"] = true, ["from"] = 100.02m, ["to"] = 100m };
 
         var result = h.Eval(grid, 1, inputs);
 
-        Assert.Equal(3m, result["levels"]);
-        Assert.Equal([100m, 100.01m, 100.02m], h.Orders.Select(o => o.Price!.Value.Value));
+        Assert.Equal(false, result["armed"]);
+        Assert.Equal(0m, result["levels"]);
+        Assert.Empty(h.Orders);
+
+        inputs["from"] = 100.04m;
+        var armed = h.Eval(grid, 2, inputs);
+        Assert.Equal(true, armed["armed"]);
+        Assert.Equal(5m, armed["levels"]);
+        Assert.Equal([100m, 100.01m, 100.02m, 100.03m, 100.04m], h.Orders.Select(o => o.Price!.Value.Value));
+        Assert.Equal(5m, h.Orders.Sum(o => o.Quantity.Value));
         Assert.All(h.Orders, o => Assert.Equal(1m, o.Quantity.Value));
         var restored = h.Restart(grid, "act.grid", settings);
         h.Execute(restored, h.Orders[1], 1m, 100.01m);
-        Assert.Equal(true, h.Eval(restored, 2, inputs)["filled"]);
+        Assert.Equal(true, h.Eval(restored, 3, inputs)["filled"]);
         Order exit = Assert.Single(h.Orders, o => o.IsSell);
         Assert.Equal(100.51m, exit.Price!.Value.Value);
         Assert.Equal(1m, exit.Quantity.Value);
