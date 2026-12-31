@@ -41,6 +41,12 @@ internal static class KrakenStream
     public const int BookDepth = 10;
 
     /// <summary>
+    /// The public socket takes 50 subscribe messages at once and answers the rest "Exceeded msg rate". A little is
+    /// left unused for keep-alive pings and for the two clocks not agreeing on where a window starts.
+    /// </summary>
+    public static readonly (int Capacity, TimeSpan Interval) SendWindow = (40, TimeSpan.FromSeconds(1));
+
+    /// <summary>
     /// A subscribe or unsubscribe request. The private channels take a token here as well, which is why the token is
     /// a parameter rather than something the execution client writes its own message for.
     /// </summary>
@@ -129,6 +135,7 @@ public sealed class KrakenDataClient : DataClientBase
         {
             Url = new Uri(KrakenVenue.WsBase(_config) + KrakenVenue.WsVersion),
             PingMessage = KrakenStream.PingMessage,
+            SendWindow = KrakenStream.SendWindow,
         }, Log)
         {
             OnText = HandleMessageAsync,
