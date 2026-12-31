@@ -519,6 +519,8 @@ public sealed class GateHttp : IDisposable
     {
         const int limit = 100;
         int offset = 0;
+        bool fills = path.EndsWith("/my_trades", StringComparison.Ordinal)
+            || path.EndsWith("/my_trades_timerange", StringComparison.Ordinal);
         query["limit"] = limit.ToString(CultureInfo.InvariantCulture);
         HashSet<(string Symbol, string Order, string Id)> seen = [];
         while (true)
@@ -538,6 +540,12 @@ public sealed class GateHttp : IDisposable
             int previous = seen.Count;
             foreach (JsonElement row in page.EnumerateArray())
             {
+                // Reserve the execution ID only for a usable fill. Negative contract counts are sells.
+                if (fills && (row.Dec("price") <= 0m
+                    || (ProductType == GateProductType.Spot ? row.Dec("amount") <= 0m : row.Dec("size") == 0m)))
+                {
+                    continue;
+                }
                 string symbol = row.Str(ProductType == GateProductType.Spot ? "currency_pair" : "contract");
                 string id = row.Has("trade_id") ? row.Str("trade_id") : row.Str("id");
                 if (id.Length == 0) { throw new InvalidDataException($"Gate returned an unidentified row for {path}."); }

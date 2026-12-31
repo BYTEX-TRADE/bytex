@@ -259,6 +259,33 @@ public sealed partial class GateRecordedExecutionTests
     [Theory]
     [InlineData(GateProductType.Spot)]
     [InlineData(GateProductType.Futures)]
+    public async Task Fill_history_discards_invalid_rows_before_reserving_the_execution(GateProductType product)
+    {
+        using Fixture f = new(product);
+        await f.Instruments.LoadAllAsync(default);
+        f.Reply = _ => product == GateProductType.Spot
+            ? """
+                [{"id":7,"order_id":1,"currency_pair":"BTC_USDT","create_time_ms":1700000000000,"price":"0","amount":"0.01","side":"sell"},
+                 {"id":7,"order_id":1,"currency_pair":"BTC_USDT","create_time_ms":1700000000000,"price":"83000","amount":"0.01","side":"sell"},
+                 {"id":8,"order_id":1,"currency_pair":"BTC_USDT","create_time_ms":1700000000001,"price":"83000","amount":"0","side":"sell"}]
+                """
+            : """
+                [{"id":7,"order_id":1,"contract":"BTC_USDT","create_time":1700000000,"price":"0","size":-100},
+                 {"id":7,"order_id":1,"contract":"BTC_USDT","create_time":1700000000,"price":"83000","size":-100},
+                 {"id":8,"order_id":1,"contract":"BTC_USDT","create_time":1700000001,"price":"83000","size":0}]
+                """;
+
+        var fill = Assert.Single(await f.Client.GenerateFillReportsAsync(_btc, null, null, null, default));
+
+        Assert.Equal("7", fill.TradeId.Value);
+        Assert.Equal(OrderSide.Sell, fill.OrderSide);
+        Assert.Equal(0.01m, fill.LastQty.Value);
+        Assert.Equal(83000m, fill.LastPx.Value);
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot)]
+    [InlineData(GateProductType.Futures)]
     public async Task Every_fill_on_pages_beyond_the_first_hundred_reaches_reconciliation(GateProductType product)
     {
         using Fixture f = new(product);
