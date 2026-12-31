@@ -1,0 +1,42 @@
+{
+  "engine": {
+    "runId": "dollar-clock-breakout",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "start": "2026-06-01T00:00:00Z",
+  "end": "2026-12-01T00:00:00Z",
+  "closePositionsAtEnd": true,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "data/dollar-clock/catalog",
+      "dataKind": "trades",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "dollar-clock-breakout",
+      "payload": {
+        "documentPath": "examples/community/arasakaxx-dollar-clock-breakout/strategy.json",
+        "strategyId": "DollarClock-001",
+        "parameterOverrides": {
+          "entryLookback": "20",
+          "exitLookback": "20"
+        }
+      }
+    }
+  ],
+  "outputDirectory": "data/dollar-clock/reports"
+}
