@@ -189,7 +189,7 @@ public static class BybitHistory
             {
                 if (r.Str("symbol") is { Length: > 0 } symbol && !string.Equals(symbol, query["symbol"], StringComparison.Ordinal)) { continue; }
                 if (!long.TryParse(r.Str("fundingRateTimestamp"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long ms)
-                    || ms <= 0) { continue; }
+                    || ms <= 0 || ms > UnixNanos.MaxValue.ToMilliseconds()) { continue; }
                 oldest = Math.Min(oldest, ms);
                 if ((startMs.HasValue && ms < startMs.Value) || (until.HasValue && ms > until.Value) || !seen.Add(ms)) { continue; }
                 UnixNanos ts = UnixNanos.FromMilliseconds(ms);

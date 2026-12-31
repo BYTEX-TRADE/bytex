@@ -144,6 +144,23 @@ public sealed partial class BybitRecordedTests
         Assert.Equal(close, Assert.Single(at).EventTime);
     }
 
+    [Fact]
+    public async Task Unbounded_funding_skips_a_settlement_outside_the_nanosecond_range()
+    {
+        using Fixture f = new();
+        f.Reply = _ => Page([
+            new { fundingRateTimestamp = "1690000000000000", fundingRate = "0.1" },
+            new { fundingRateTimestamp = "1690000000000", fundingRate = "0.0001" },
+        ]);
+
+        await f.Feed.RequestAsync(Commands.RequestFundingRates(f.Key, null, null, null), default);
+
+        var rate = Assert.IsType<FundingRateUpdate>(Assert.Single((await f.Data.NextResponseAsync()).Data));
+        Assert.Equal(1690000000000L, rate.EventTime.ToMilliseconds());
+        Assert.Equal(0.0001m, rate.Rate);
+        Assert.Single(f.Calls);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("0")]
