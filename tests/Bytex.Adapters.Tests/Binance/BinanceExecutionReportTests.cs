@@ -3,6 +3,9 @@ using Bytex.Adapters.Binance;
 using Bytex.Adapters.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
+using Bytex.Core.Model.Positions;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
@@ -258,6 +261,32 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(-0.25m, position.SignedQuantity);
         Assert.Equal(25_000.5m, position.AvgPxOpen);
         Assert.Equal(1_625_474_304_765_000_000L, position.TsLast.Value);
+    }
+
+    [Fact]
+    public async Task A_futures_position_this_node_holds_that_the_venue_reports_empty_is_reported_flat()
+    {
+        // Closed by hand, by a liquidation or while the node was down: the venue still lists the symbol, at zero.
+        // Reconciliation only compares what is reported, so skipping the row leaves the node holding it for good.
+        // No quote or trade is cached, as at startup: the report has to bring the price the close is booked at.
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        Order entry = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.25m), rig.Px(25_000m));
+        TrackedOrders.PartFill(entry, rig.Client.AccountId, rig.Instrument, 0.25m);
+        cache.AddPosition(new Position(rig.Instrument, (OrderFilled)entry.LastEvent with { PositionId = new PositionId("held") }));
+        rig.Routes.On("GET", "/fapi/v2/positionRisk", """
+            [{"symbol":"BTCUSDT","positionAmt":"0.000","entryPrice":"0.0","markPrice":"26000.0","unRealizedProfit":"0","leverage":"10","marginType":"cross","positionSide":"BOTH","updateTime":0}]
+            """);
+
+        IReadOnlyList<PositionStatusReport> positions = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        PositionStatusReport flat = Assert.Single(positions);
+        Assert.Equal(rig.Instrument.Id, flat.MarketKey);
+        Assert.Equal(PositionSide.Flat, flat.PositionSide);
+        Assert.Equal(26_000m, flat.AvgPxOpen);
+        rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(new ExecutionMassStatus(rig.Client.ClientId, rig.Client.AccountId,
+            rig.Instrument.Id.Venue, [], [], positions, TestTradingRuntime.Now, Guid.NewGuid()));
+        Assert.Empty(cache.PositionsOpen(marketKey: rig.Instrument.Id));
     }
 
     [Fact]

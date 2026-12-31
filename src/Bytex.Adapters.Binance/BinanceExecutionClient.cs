@@ -1360,14 +1360,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         List<PositionStatusReport> reports = new();
         using JsonDocument doc = await _http.GetSignedAsync(BinanceVenue.PositionRiskPath(_config.AccountType), q, BinanceVenue.Weights.FuturesPositionRisk, ct).ConfigureAwait(false);
+        Dictionary<MarketKey, (Instrument Instrument, decimal? Mark)> emptied = new();
         foreach (JsonElement p in doc.RootElement.EnumerateArray())
         {
             decimal amount = p.Dec("positionAmt");
-            if (amount == 0m)
-            {
-                continue;
-            }
-
             MarketKey posId = BinanceVenue.ToMarketKey(p.Str("symbol"), _config.AccountType);
             if (marketKey.HasValue && posId != marketKey.Value) { continue; }
             Instrument? instrument = _instruments.Find(posId) ?? Services.Cache.Instrument(posId);
@@ -1376,9 +1372,32 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            if (amount == 0m)
+            {
+                // The venue lists every symbol, so an empty row matters only where this node still holds a position.
+                if (Services.Cache.PositionsOpen(Venue, posId).Any(held => held.AccountId == AccountId))
+                {
+                    emptied[posId] = (instrument, p.Has("markPrice") && p.DecAny("markPrice") is > 0m and var mark ? mark : null);
+                }
+
+                continue;
+            }
+
             reports.Add(new PositionStatusReport(AccountId, posId, amount > 0m ? PositionSide.Long : PositionSide.Short, instrument.MakeQuantity(Math.Abs(amount)),
                 p.Has("updateTime") && p.Long("updateTime") > 0 ? p.Ms("updateTime") : Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null,
                 p.Has("entryPrice") && p.DecAny("entryPrice") is > 0m and var entry ? entry : null));
+        }
+
+        // Reconciliation compares only what is reported, so a position closed at the venue has to be reported flat.
+        // In hedge mode one side of a symbol can be empty while the other is open, and then it is not flat.
+        // Reconciliation needs a price to book the close and at startup has none of its own, so the mark goes with it.
+        foreach ((MarketKey held, (Instrument instrument, decimal? mark)) in emptied)
+        {
+            if (reports.All(report => report.MarketKey != held))
+            {
+                reports.Add(new PositionStatusReport(AccountId, held, PositionSide.Flat, instrument.MakeQuantity(0m),
+                    Clock.Timestamp, Clock.Timestamp, Guid.NewGuid(), null, mark));
+            }
         }
 
         return reports;
