@@ -266,12 +266,27 @@ public sealed partial class KrakenExecutionClientTests
             session = await rig.Server.NextSessionAsync();
         }
 
+        Assert.False(rig.Client.IsConnected);
         using JsonDocument subscription = JsonDocument.Parse(await session.ReceiveTextAsync(Wait.Timeout));
         JsonElement parameters = subscription.RootElement.GetProperty("params");
 
         Assert.Equal("executions", parameters.GetProperty("channel").GetString());
         Assert.Equal("a-short-lived-token", parameters.GetProperty("token").GetString());
         Assert.True(SpinWait.SpinUntil(() => rig.Client.IsConnected, Wait.Timeout));
+    }
+
+    [Fact]
+    public async Task Disconnecting_stops_asking_for_a_socket_token()
+    {
+        await using SpotRig rig = new();
+        rig.Routes.On("POST", "/0/private/GetWebSocketsToken", """{"error":["EService:Unavailable"]}""");
+        await rig.ConnectAsync();
+
+        await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+
+        Assert.Single(rig.Server.RequestsTo("/0/private/GetWebSocketsToken"));
+        Assert.False(rig.Client.IsConnected);
     }
 
     [Fact]

@@ -219,13 +219,22 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                     _token = await TokenAsync(CancellationToken.None).ConfigureAwait(false);
                 }
 
-                if (!Subscribe())
+                lock (_scopeGate)
                 {
-                    _ = RetrySubscribeAsync(connection);
-                }
-                else if (isReconnect)
-                {
-                    NotifyConnected();
+                    // Disconnected while the token was being asked for.
+                    if (connection.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (!Subscribe())
+                    {
+                        _ = RetrySubscribeAsync(connection);
+                    }
+                    else if (isReconnect)
+                    {
+                        NotifyConnected();
+                    }
                 }
             },
             OnDisconnected = reason =>
@@ -254,8 +263,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// Asks for a token again until one is issued or the socket goes. The venue keeps a socket that subscribed to
-    /// nothing open on pings alone, so no reconnection would come along to try again.
+    /// Asks for a token again until one is issued or the socket goes. Pings keep a socket that subscribed to nothing
+    /// open, so there may be no reconnection to try again on.
     /// </summary>
     private async Task RetrySubscribeAsync(CancellationToken connection)
     {
@@ -310,7 +319,13 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         try
         {
             JsonElement data = await _http.PostSignedAsync(KrakenSpot.WebSocketsTokenPath, null, ct).ConfigureAwait(false);
-            return data.Str("token");
+            if (data.Str("token") is { Length: > 0 } token)
+            {
+                return token;
+            }
+
+            Log.LogError("Kraken spot issued an empty socket token, so no order events will arrive");
+            return null;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
