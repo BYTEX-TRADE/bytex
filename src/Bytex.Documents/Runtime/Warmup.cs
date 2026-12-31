@@ -107,7 +107,17 @@ internal static class WarmupPlan
         {
             NodeParams p = new(node.Node.Params, plan.Parameters, plan.TextParameters);
             CandleSeries candleSeries = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), Lookback(node.Descriptor, p));
+            int lookback = Lookback(node.Descriptor, p);
+            needed[candleSeries] = Math.Max(needed.GetValueOrDefault(candleSeries), lookback);
+
+            // A sampled node consumes a source close only at the next primary evaluation.
+            CandleSeries primary = plan.PrimaryCandleSeries;
+            if (node.SamplesBars && lookback > 0 && primary.Spec.IsTimeAggregated && candleSeries.Spec.IsTimeAggregated
+                && primary.Spec.IntervalNanos > 0 && candleSeries.Spec.IntervalNanos > primary.Spec.IntervalNanos)
+            {
+                decimal span = (decimal)lookback * candleSeries.Spec.IntervalNanos / primary.Spec.IntervalNanos;
+                needed[primary] = Math.Max(needed[primary], (int)Math.Min(int.MaxValue - 1m, decimal.Ceiling(span)));
+            }
         }
 
         foreach (CandleSeries candleSeries in needed.Keys.ToList())
@@ -118,7 +128,7 @@ internal static class WarmupPlan
         return needed;
     }
 
-    public static int RequestSize(int needed) => Math.Min(MaxRequest, needed * ConvergenceFactor);
+    public static int RequestSize(int needed) => needed > MaxRequest ? needed : Math.Min(MaxRequest, needed * ConvergenceFactor);
 
     /// <summary>
     /// The <c>end</c> of the history request. The last bar wanted is the one that closed at the latest boundary before
@@ -134,10 +144,24 @@ internal static class WarmupPlan
             return now;
         }
 
-        long lastClose = now.Value / interval * interval;
-        if (firstLive is { } live && live.CandleSeries == candleSeries)
+        long cutoff = firstLive is { } live ? Math.Min(now.Value, live.EventTime.Value - 1) : now.Value;
+        if (cutoff <= 0)
         {
-            lastClose = Math.Min(lastClose, live.EventTime.Value - interval);
+            return default;
+        }
+
+        long lastClose;
+        if (candleSeries.Spec.Aggregation == SamplingMethod.Month)
+        {
+            DateTimeOffset time = new UnixNanos(cutoff).ToDateTimeOffset();
+            int months = (time.Year - 1970) * 12 + time.Month - 1;
+            lastClose = UnixNanos.FromDateTimeOffset(DateTimeOffset.UnixEpoch.AddMonths(months - months % candleSeries.Spec.Step)).Value;
+        }
+        else
+        {
+            // Unix epoch is Thursday. Use the first Monday as the weekly origin.
+            long origin = candleSeries.Spec.Aggregation == SamplingMethod.Week ? 4 * UnixNanos.NanosPerDay : 0L;
+            lastClose = cutoff < origin ? 0L : (cutoff - origin) / interval * interval + origin;
         }
 
         return new UnixNanos(Math.Max(0, lastClose - 1_000_000L));
@@ -198,7 +222,11 @@ internal static class WarmupPlan
                 continue;
             }
 
-            bool? output = frame.TryGet(node.Node.Id + ":out", out object? o) ? o as bool? : null;
+            // The monitor has always shown a cold comparison as not met. The evaluation frame
+            // retains the missing value, so a downstream negation cannot turn it into an entry.
+            bool? output = frame.TryGet(node.Node.Id + ":out", out object? o)
+                ? o is null && node.Node.Type == "cond.compare" ? false : o as bool?
+                : null;
             Dictionary<string, string> inputs = new(StringComparer.Ordinal);
             foreach ((string port, string source) in node.Inputs)
             {

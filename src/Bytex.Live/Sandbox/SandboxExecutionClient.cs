@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Bytex.Backtest;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -87,6 +88,9 @@ public sealed record SandboxRestoredPosition
     public required decimal Quantity { get; init; }
 
     public required decimal AvgPx { get; init; }
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal PositionId? PositionId { get; init; }
 }
 
 public sealed record SandboxRestoredOrder
@@ -108,6 +112,11 @@ public sealed record SandboxRestoredOrder
     public decimal? TriggerPrice { get; init; }
 
     public TimeInForce TimeInForce { get; init; } = TimeInForce.Gtc;
+
+    // Preserve the public configuration contract and the durable digest of pre-GTD documents.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal UnixNanos? ExpireTime { get; init; }
+
 
     /// <summary>Trailing orders only: the distance the trigger keeps from the price.</summary>
     public decimal? TrailingOffset { get; init; }
@@ -149,6 +158,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private readonly Dictionary<MarketKey, OrderBook> _freshBooks = new();
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
     private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
+    private readonly Dictionary<CandleSeries, UnixNanos> _providerCloses = new();
+    private readonly Dictionary<MarketKey, UnixNanos> _lastTicks = new();
     private readonly HashSet<MarketKey> _freshBars = new();
     private readonly Dictionary<MarketKey, (bool Book, long Revision)> _recoveryTouches = new();
 
@@ -163,6 +174,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _cleanupTouches.Clear();
         _recoveryBarTimes.Clear();
         _recoveryReduction = null;
+        _providerCloses.Clear();
+        _lastTicks.Clear();
         _seenBookUpdates.Clear();
         _recoveryTouches.Clear();
         foreach (MarketKey id in _exchange.Instruments.Keys)
@@ -251,11 +264,13 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             RegisterInstrument(instrument);
         }
 
-        RestoreCheckpoint();
+        if (!_durableReady) { RestoreCheckpoint(); }
         RestoreVenueState();
         if (_restored) { RequireFreshMarket(); }
 
         Subscribe($"data.funding.{Venue}.*", m => OnMarketData((IData)m));
+        Subscribe($"data.mark.{Venue}.*", m => OnMarketData((IData)m));
+        Subscribe($"data.index.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.quotes.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.trades.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe(Topics.AllBars, m =>
@@ -310,6 +325,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         List<(OrderStatusReport Order, FillReport Fill)> fills = [];
         List<RestoredOrder> orders = [];
         HashSet<MarketKey> markets = [];
+        HashSet<PositionId> legIds = [];
         HashSet<ClientOrderId> ids = [];
         UnixNanos now = Services.Clock.Timestamp;
         foreach (SandboxRestoredPosition p in _restore.Positions)
@@ -318,6 +334,11 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (p.Side is not (PositionSide.Long or PositionSide.Short) || p.Quantity <= 0m)
             {
                 throw new InvalidOperationException($"Restored position on {p.MarketKey} needs side Long or Short and a quantity above zero.");
+            }
+
+            if (p.PositionId is { } leg && (_config.OmsType != OmsType.Hedging || !legIds.Add(leg)))
+            {
+                throw new InvalidOperationException("A named sandbox position requires a unique hedge leg identity.");
             }
 
             OrderSide side = p.Side == PositionSide.Long ? OrderSide.Buy : OrderSide.Sell;
@@ -337,7 +358,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             OrderStatusReport order = new(AccountId, instrument.Id, new ClientOrderId($"RESTORED-{instrument.Id.Symbol}"), venueOrderId, side, OrderType.Market, TimeInForce.Gtc,
                 OrderStatus.Filled, quantity, quantity, now, now, now, Guid.NewGuid(), AvgPx: price.Value);
             FillReport fill = new(AccountId, instrument.Id, venueOrderId, new TradeId($"T-RESTORED-{instrument.Id.Symbol}"), side, quantity, price,
-                Money.Zero(instrument.QuoteCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId);
+                Money.Zero(instrument.SettlementCurrency), LiquiditySide.None, now, now, Guid.NewGuid(), order.ClientOrderId, p.PositionId);
             fills.Add((order, fill));
         }
 
@@ -348,9 +369,18 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             bool needsPrice = o.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched or OrderType.TrailingStopLimit;
             bool needsTrigger = trailing || o.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.MarketIfTouched or OrderType.LimitIfTouched;
             bool restsAtTheBell = o.Type is OrderType.Market or OrderType.MarketToLimit && o.TimeInForce is TimeInForce.AtTheOpen or TimeInForce.AtTheClose;
-            if (!needsPrice && !needsTrigger && !restsAtTheBell)
+            if ((o.PostOnly && !needsPrice) || o.LinkedOrderIds is null || o.LinkedOrderIds.Any(string.IsNullOrWhiteSpace))
+            {
+                throw new InvalidOperationException($"Invalid post-only instruction or linked order for {o.ClientOrderId}.");
+            }
+            if (o.TimeInForce is TimeInForce.Ioc or TimeInForce.Fok || (!needsPrice && !needsTrigger && !restsAtTheBell))
             {
                 throw new InvalidOperationException($"Restored order {o.ClientOrderId} is a {o.Type} with time in force {o.TimeInForce}, which does not rest at a venue, so there is nothing to restore.");
+            }
+
+            if (o.TimeInForce == TimeInForce.Gtd ? o.ExpireTime is null || o.ExpireTime <= now : o.ExpireTime is not null)
+            {
+                throw new InvalidOperationException($"Restored order {o.ClientOrderId} requires a future expireTime for GTD only.");
             }
 
             if (o.Quantity <= 0m || (needsPrice && o.Price is not > 0m) || (needsTrigger && o.TriggerPrice is not > 0m))
@@ -369,18 +399,34 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             {
                 throw new InvalidOperationException($"Invalid restored size, side or duplicate order {clientId}.");
             }
+            Price? price = needsPrice ? instrument.MakePrice(o.Price!.Value) : null;
+            Price? trigger = needsTrigger ? instrument.MakePrice(o.TriggerPrice!.Value) : null;
+            if (price is { Value: <= 0m } || trigger is { Value: <= 0m })
+            {
+                throw new InvalidOperationException($"Restored order {clientId} must have positive prices after rounding to the market tick.");
+            }
+
             OrderStatusReport report = new(AccountId, instrument.Id, clientId, default, o.Side, o.Type, o.TimeInForce,
                 OrderStatus.Accepted, quantity, instrument.MakeQuantity(0m), now, now, now, Guid.NewGuid(),
-                Price: needsPrice ? instrument.MakePrice(o.Price!.Value) : null, TriggerPrice: needsTrigger ? instrument.MakePrice(o.TriggerPrice!.Value) : null,
+                Price: price, TriggerPrice: trigger, ExpireTime: o.ExpireTime,
                 TrailingOffset: o.TrailingOffset, TrailingOffsetType: o.TrailingOffsetType,
                 PostOnly: o.PostOnly, ReduceOnly: o.ReduceOnly, Tags: o.Tags);
             orders.Add(new RestoredOrder(report, o.LinkedOrderIds.Select(id => new ClientOrderId(id)).ToList()));
         }
 
+        // Validate against the entire batch so forward references are valid.
+        foreach (var restored in orders)
+        {
+            if (restored.Linked.Any(id => id == restored.Report.ClientOrderId || !ids.Contains(id)))
+            {
+                throw new InvalidOperationException($"Restored order {restored.Report.ClientOrderId} has a missing or self-referencing sibling.");
+            }
+        }
+
         foreach (var (_, fill) in fills)
         {
             decimal size = fill.OrderSide == OrderSide.Buy ? fill.LastQty.Value : -fill.LastQty.Value;
-            _exchange.RestorePosition(fill.MarketKey, size, fill.LastPx.Value);
+            _exchange.RestorePosition(fill.MarketKey, size, fill.LastPx.Value, fill.VenuePositionId);
         }
         _openingFills.AddRange(fills);
         foreach (RestoredOrder order in orders)
@@ -464,6 +510,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
                 && (book.BestBidPrice is not null || book.BestAskPrice is not null))
             {
+                _seenBookUpdates[instrument.Id] = book.UpdateCount;
                 _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
             }
             else if (CurrentQuote(instrument.Id) is { } quote)
@@ -491,12 +538,13 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             _ => null,
         };
         if (market is not { } id || Services.Cache.OrderBook(id) is not { } book) { return; }
+        int previous = _seenBookUpdates.GetValueOrDefault(id);
+        _seenBookUpdates[id] = book.UpdateCount;
+        if (message is OrderBook && book.UpdateCount == previous) { return; }
         if (_marketAfter is { } cutoff)
         {
             // Periodic snapshots republish the shared book. A new bid delta alone does not
             // make the opposite side fresh. Only accept snapshots from an actual depth update.
-            int previous = _seenBookUpdates.GetValueOrDefault(id);
-            _seenBookUpdates[id] = book.UpdateCount;
             if (_durable != null && !_durableReady) { return; }
             if (!_freshBooks.TryGetValue(id, out var fresh)) { fresh = new(id, book.BookType); }
             if (message is OrderBookDeltas deltas)
@@ -506,11 +554,17 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 {
                     return;
                 }
+                // Without a complete image an unchanged better level may be missing.
+                if (!_freshBooks.ContainsKey(id) && deltas.Deltas[0].Action != BookAction.Clear &&
+                    !deltas.Flags.HasFlag(RecordFlags.Snapshot))
+                {
+                    return;
+                }
                 fresh.Apply(deltas);
             }
             else
             {
-                if (!ReferenceEquals(book, message) || book.UpdateCount == previous || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
+                if (!ReferenceEquals(book, message) || book.TsLast <= cutoff || book.TsLast < fresh.TsLast)
                 {
                     return;
                 }
@@ -558,13 +612,27 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 // A timer can publish a pre-pause trade after the cutoff, then carry its close
                 // through empty intervals. Keep those bars for indicators, never for fills.
                 var series = candle.CandleSeries;
-                if (series.IsComputed && series.Spec.IsTimeAggregated &&
-                    (candle.Volume.IsZero || candle.EventTime.AddNanos(-series.Spec.IntervalNanos) < cutoff))
+                if (series.Spec.IsTimeAggregated &&
+                    ((series.IsComputed && candle.Volume.IsZero) || candle.EventTime.AddNanos(-series.Spec.IntervalNanos) < cutoff))
                 {
                     return;
                 }
                 _freshBars.Add(series.MarketKey);
             }
+        }
+        if (data is Bar final)
+        {
+            var stream = final.CandleSeries;
+            if (final.IsRevision) { return; }
+            if (stream.IsProvider)
+            {
+                if (_providerCloses.TryGetValue(stream, out var latest) && final.EventTime <= latest) { return; }
+                _providerCloses[stream] = final.EventTime;
+            }
+            // Matching has already consumed ticks inside this interval. A completed OHLC path
+            // cannot say which extremes preceded any order placed between those ticks.
+            if (stream.Spec.IsTimeAggregated && _lastTicks.TryGetValue(stream.MarketKey, out var tick)
+                && tick > final.EventTime.AddNanos(-stream.Spec.IntervalNanos)) { return; }
         }
         if (data is Bar close && close.CandleSeries.IsProvider)
         {
@@ -590,8 +658,20 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             AskForTheBook(from);
         }
 
+        if (data is QuoteTick or TradeTick && data.MarketKey is { } marketKey
+            && (!_lastTicks.TryGetValue(marketKey, out var tickTime) || tickTime < data.EventTime))
+        {
+            _lastTicks[marketKey] = data.EventTime;
+        }
+
         switch (data)
         {
+            case MarkPriceUpdate mark:
+                _exchange.ProcessReference(mark.MarketKey, TriggerType.MarkPrice, mark.Value, mark.EventTime);
+                break;
+            case IndexPriceUpdate index:
+                _exchange.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.EventTime);
+                break;
             case FundingRateUpdate funding:
                 _exchange.ProcessFundingRate(funding);
                 break;

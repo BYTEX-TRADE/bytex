@@ -80,20 +80,32 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     // ----- Currencies -----
 
-    public IReadOnlyList<Currency> LoadCurrencies()
+    private IReadOnlyList<T> RecoverEntries<T>(string kind, Func<string, string, T> decode)
     {
-        List<Currency> result = new();
-        foreach (string id in _db.SetMembers(IndexKey("currencies")))
+        List<T> result = [];
+        foreach (string id in _db.SetMembers(IndexKey(kind)))
         {
-            string? json = Text(_db.StringGet(Key("currencies", id)));
-            if (json is not null && JsonSerializer.Deserialize<CurrencyDto>(json, BytexJson.Options) is { } dto)
+            // A transport failure is not a malformed row. Only isolate decoding after the read.
+            if (Text(_db.StringGet(Key(kind, id))) is not { } json) { continue; }
+            try
             {
-                result.Add(new Currency(dto.Code, dto.Precision, dto.IsoCode, dto.Name, dto.Type));
+                result.Add(decode(id, json));
+            }
+            catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
+            {
+                _log.LogError(error, "Failed to rebuild {Kind} entry {EntryId} from the store", kind, id);
             }
         }
-
         return result;
     }
+
+    public IReadOnlyList<Currency> LoadCurrencies() =>
+        RecoverEntries<Currency>("currencies", (_, json) =>
+        {
+            var dto = JsonSerializer.Deserialize<CurrencyDto>(json, BytexJson.Options)
+                ?? throw new InvalidDataException("Missing currency details.");
+            return new Currency(dto.Code, dto.Precision, dto.IsoCode, dto.Name, dto.Type);
+        });
 
     public void AddCurrency(Currency currency)
     {
@@ -104,19 +116,8 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     // ----- Instruments -----
 
-    public IReadOnlyList<Instrument> LoadInstruments()
-    {
-        List<Instrument> result = new();
-        foreach (string id in _db.SetMembers(IndexKey("instruments")))
-        {
-            if (Text(_db.StringGet(Key("instruments", id))) is { } json)
-            {
-                result.Add(InstrumentJson.Deserialize(json));
-            }
-        }
-
-        return result;
-    }
+    public IReadOnlyList<Instrument> LoadInstruments() =>
+        RecoverEntries<Instrument>("instruments", (_, json) => InstrumentJson.Deserialize(json));
 
     public void AddInstrument(Instrument instrument)
     {
@@ -141,7 +142,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             }
             catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
             {
-                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store", kind, id);
+                _log.LogError(e, "Failed to rebuild {Kind} entry {EntryId} from the store: {Reason}", kind, id, e.Message);
             }
         }
 
@@ -173,11 +174,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(account);
         string key = Key("accounts", account.Id.Value);
-        _db.KeyDelete(key);
-        foreach (AccountState state in account.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(state));
-        }
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), account.Events.Select(EventSerializer.Serialize).ToArray());
 
         _db.SetAdd(IndexKey("accounts"), account.Id.Value);
     }
@@ -200,18 +197,18 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
                 list.Add(EventSerializer.DeserializeOrderEvent(json)
                     ?? throw new InvalidDataException("Missing or invalid order event."));
             }
-            return list.Count > 0 && list[0] is OrderInitialized ? OrderUnpacker.FromEvents(list) : null;
+            if (list.Count == 0 || list[0] is not OrderInitialized)
+            {
+                throw new InvalidDataException("The saved order history must begin with OrderInitialized.");
+            }
+            return OrderUnpacker.FromEvents(list);
         });
 
     public void AddOrder(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
         string key = Key("orders", order.ClientOrderId.Value);
-        _db.KeyDelete(key);
-        foreach (OrderEvent e in order.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(e));
-        }
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), order.Events.Select(EventSerializer.Serialize).ToArray());
 
         _db.SetAdd(IndexKey("orders"), order.ClientOrderId.Value);
     }
@@ -260,11 +257,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     {
         ArgumentNullException.ThrowIfNull(position);
         string key = Key("positions", position.Id.Value);
-        _db.KeyDelete(key);
-        foreach (OrderFilled fill in position.Events)
-        {
-            _db.ListRightPush(key, EventSerializer.Serialize(fill));
-        }
+        _db.ReplaceList(key, checked((int)_db.ListLength(key)), position.Events.Select(EventSerializer.Serialize).ToArray());
 
         _db.SetAdd(IndexKey("positions"), position.Id.Value);
     }
@@ -278,14 +271,13 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     private void AppendChanges(string key, IReadOnlyList<Event> events)
     {
-        long count = _db.ListLength(key);
-        if (count > 0 && (count > events.Count || _db.ListLast(key) != EventSerializer.Serialize(events[(int)count - 1])))
+        // A shared final event says nothing about the identity or shape of the preceding history.
+        IReadOnlyList<string> stored = _db.ListRange(key);
+        string[] canonical = [.. events.Select(EventSerializer.Serialize)];
+        if (stored.Count > canonical.Length || !stored.SequenceEqual(canonical.Take(stored.Count), StringComparer.Ordinal))
         {
-            // A second copy of a fill can put the physical tail ahead of
-            // replay, even when the next event makes the two counts equal.
-            // Never replace a different or longer history with a stale one.
-            IReadOnlyList<string> stored = _db.ListRange(key);
-            string[] canonical = [.. events.Select(EventSerializer.Serialize)];
+            // An identical duplicate (e.g. a retransmitted fill) can be removed only when
+            // all other saved events agree in order with the replay.
             HashSet<string> seen = new(StringComparer.Ordinal);
             int next = 0;
             foreach (string item in stored)
@@ -305,9 +297,9 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             return;
         }
 
-        for (int i = (int)count; i < events.Count; i++)
+        for (int i = stored.Count; i < canonical.Length; i++)
         {
-            _db.ListRightPush(key, EventSerializer.Serialize(events[i]));
+            _db.ListRightPush(key, canonical[i]);
         }
     }
 
@@ -316,13 +308,11 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public IReadOnlyList<OrderList> LoadOrderLists(IReadOnlyDictionary<ClientOrderId, Order> orders)
     {
         ArgumentNullException.ThrowIfNull(orders);
-        List<OrderList> result = new();
-        foreach (string id in _db.SetMembers(IndexKey("orderlists")))
+        return RecoverEntries<OrderList>("orderlists", (id, json) =>
         {
-            if (Text(_db.StringGet(Key("orderlists", id))) is not { } json
-                || JsonSerializer.Deserialize<OrderListDto>(json, BytexJson.Options) is not { } dto)
+            if (JsonSerializer.Deserialize<OrderListDto>(json, BytexJson.Options) is not { OrderIds.Count: > 0 } dto)
             {
-                continue;
+                throw new InvalidDataException("Missing order-list details.");
             }
 
             List<Order> members = new(dto.OrderIds.Count);
@@ -330,21 +320,14 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             {
                 if (!orders.TryGetValue(new ClientOrderId(orderId), out Order? order))
                 {
-                    _log.LogWarning("Cannot rebuild order list {OrderListId}: order {ClientOrderId} is not loaded", id, orderId);
-                    members.Clear();
-                    break;
+                    throw new InvalidDataException($"Cannot rebuild order list {id}: order {orderId} is not loaded.");
                 }
 
                 members.Add(order);
             }
 
-            if (members.Count > 0)
-            {
-                result.Add(new OrderList(new OrderListId(dto.Id), members));
-            }
-        }
-
-        return result;
+            return new OrderList(new OrderListId(dto.Id), members);
+        });
     }
 
     public void AddOrderList(OrderList list)
@@ -363,12 +346,14 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     public IDictionary<string, byte[]>? LoadRuntimeModuleState(RuntimeModuleId runtimeModuleId)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeModuleId.Value, nameof(runtimeModuleId));
         IReadOnlyDictionary<string, byte[]> entries = _db.HashGetAll(Key("runtimeModules", runtimeModuleId.Value));
         return entries.Count == 0 ? null : new Dictionary<string, byte[]>(entries, StringComparer.Ordinal);
     }
 
     public void SaveRuntimeModuleState(RuntimeModuleId runtimeModuleId, IDictionary<string, byte[]> state)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeModuleId.Value, nameof(runtimeModuleId));
         ArgumentNullException.ThrowIfNull(state);
         Dictionary<string, byte[]> snapshot = new(StringComparer.Ordinal);
         foreach ((string name, byte[] value) in state)
@@ -379,9 +364,9 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
         }
 
         string key = Key("runtimeModules", runtimeModuleId.Value);
-        _db.KeyDelete(key);
         if (snapshot.Count == 0)
         {
+            _db.KeyDelete(key);
             _db.SetRemove(IndexKey("runtimeModules"), runtimeModuleId.Value);
             return;
         }

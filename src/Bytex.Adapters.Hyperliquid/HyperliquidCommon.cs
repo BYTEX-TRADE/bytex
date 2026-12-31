@@ -406,10 +406,14 @@ public static class HyperliquidVenue
     public static HyperliquidCredentials Credentials(IHyperliquidSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        string key = Secrets.Require(settings.PrivateKey, EnvPrivateKey);
-        string? account = Secrets.Optional(settings.AccountAddress, EnvAccountAddress);
+        return Credentials(Secrets.Require(settings.PrivateKey, EnvPrivateKey), Secrets.Optional(settings.AccountAddress, EnvAccountAddress));
+    }
+
+    /// <summary>Reads credentials from an explicitly scoped key and optional account.</summary>
+    internal static HyperliquidCredentials Credentials(string key, string? account)
+    {
         byte[] privateKey = Hex.Decode(key, Secp256k1.ScalarSize, "Hyperliquid private key");
-        return new HyperliquidCredentials(privateKey, account is null ? Secp256k1.AddressOf(privateKey) : AddressBytes(account));
+        return new HyperliquidCredentials(privateKey, string.IsNullOrWhiteSpace(account) ? Secp256k1.AddressOf(privateKey) : AddressBytes(account));
     }
 
     /// <summary>An address as bytes, from the hex a person configures it as.</summary>
@@ -440,7 +444,12 @@ public static class HyperliquidVenue
     /// 15m, 30m, 1h, 2h, 4h, 8h, 12h, 1d, 3d, 1w and 1M, and refused 2m, 6h and 1y with a deserialisation error
     /// rather than an empty answer. The six hours KuCoin serves is one of the ones it refuses.
     /// </summary>
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException(
+            $"Hyperliquid does not keep {spec} candles. It keeps 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 8 and 12 "
+            + "hours, a day, three days, a week and a month.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1m",
         (SamplingMethod.Minute, 3) => "3m",
@@ -456,9 +465,7 @@ public static class HyperliquidVenue
         (SamplingMethod.Day, 3) => "3d",
         (SamplingMethod.Week, 1) => "1w",
         (SamplingMethod.Month, 1) => "1M",
-        _ => throw new NotSupportedException(
-            $"Hyperliquid does not keep {spec} candles. It keeps 1, 3, 5, 15 and 30 minutes, 1, 2, 4, 8 and 12 "
-            + "hours, a day, three days, a week and a month."),
+        _ => null,
     };
 }
 

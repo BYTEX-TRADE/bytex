@@ -86,7 +86,12 @@ public sealed record OrderEmulated(
 public sealed record OrderReleased(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
     Price ReleasedPrice, Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime)
-    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime);
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, null, null, EventId, EventTime, CreatedTime)
+{
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal OrderType? OriginType { get; init; }
+}
 
 public sealed record OrderSubmitted(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
@@ -142,7 +147,13 @@ public sealed record OrderUpdated(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
     VenueOrderId? VenueOrderId, AccountId? AccountId, Quantity Quantity, Price? Price, Price? TriggerPrice,
     Guid EventId, UnixNanos EventTime, UnixNanos CreatedTime, bool Reconciliation = false)
-    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation);
+    : OrderEvent(ModuleHostId, StrategyId, MarketKey, ClientOrderId, VenueOrderId, AccountId, EventId, EventTime, CreatedTime, Reconciliation)
+{
+    /// <summary>The venue converted a quote budget into a total number of base units.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool QuantityInBase { get; init; }
+}
 
 public sealed record OrderFilled(
     ModuleHostId ModuleHostId, StrategyId StrategyId, MarketKey MarketKey, ClientOrderId ClientOrderId,
@@ -155,6 +166,11 @@ public sealed record OrderFilled(
     /// <summary>The candle close used to estimate this simulated market fill, when applicable.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public decimal? FillReferencePrice { get; init; }
+
+    /// <summary>Quote value of a contract for a quote-budget fill, including its multiplier.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonInclude]
+    internal decimal? QuotePerUnit { get; init; }
 
     public bool IsBuy => OrderSide == OrderSide.Buy;
 

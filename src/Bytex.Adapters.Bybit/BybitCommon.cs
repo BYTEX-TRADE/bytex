@@ -431,7 +431,10 @@ public static class BybitVenue
         return s.EndsWith(PerpSuffix, StringComparison.Ordinal) ? s.Substring(0, s.Length - PerpSuffix.Length) : s;
     }
 
-    public static string Interval(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
+    public static string Interval(SamplingRule spec) =>
+        IntervalOrNull(spec) ?? throw new NotSupportedException($"Bybit does not support bar specification {spec}.");
+
+    internal static string? IntervalOrNull(SamplingRule spec) => (spec.Aggregation, spec.Step) switch
     {
         (SamplingMethod.Minute, 1) => "1",
         (SamplingMethod.Minute, 3) => "3",
@@ -446,7 +449,7 @@ public static class BybitVenue
         (SamplingMethod.Day, 1) => "D",
         (SamplingMethod.Week, 1) => "W",
         (SamplingMethod.Month, 1) => "M",
-        _ => throw new NotSupportedException($"Bybit does not support bar specification {spec}."),
+        _ => null,
     };
 
     public static (string Key, string Secret) Credentials(IBybitSettings s) =>
@@ -517,7 +520,10 @@ public sealed class BybitHttp : IDisposable
         }
     }
 
-    public async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
+    public Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct = default)
+        => PostSignedAsync(path, body, ct, retry: true);
+
+    internal async Task<JsonElement> PostSignedAsync(string path, object body, CancellationToken ct, bool retry)
     {
         string json = JsonSerializer.Serialize(body);
         StringContent content = new(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
@@ -532,7 +538,7 @@ public sealed class BybitHttp : IDisposable
 
         try
         {
-            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct).ConfigureAwait(false);
+            string text = await _http.SendAsync(HttpMethod.Post, path, null, content, headers, 1, ct, retry).ConfigureAwait(false);
             return Unwrap(text);
         }
         catch (BybitApiException e) when (e.Code == BybitVenue.TimestampRefusedCode)
@@ -686,6 +692,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
         int loaded = 0;
         foreach (string? underlying in Underlyings(filters))
         {
+            HashSet<string> cursors = new(StringComparer.Ordinal);
             string? cursor = null;
             do
             {
@@ -724,6 +731,10 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
                 }
 
                 cursor = result.Str("nextPageCursor");
+                if (!string.IsNullOrEmpty(cursor) && !cursors.Add(cursor))
+                {
+                    throw new InvalidDataException("Bybit repeated an instrument cursor.");
+                }
             }
             while (!string.IsNullOrEmpty(cursor));
         }
@@ -820,6 +831,7 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             return limits;
         }
 
+        HashSet<string> cursors = new(StringComparer.Ordinal);
         string? cursor = null;
         do
         {
@@ -863,6 +875,10 @@ public sealed class BybitInstrumentProvider : InstrumentProviderBase
             }
 
             cursor = result.TryGetProperty("nextPageCursor", out JsonElement next) ? next.GetString() : null;
+            if (!string.IsNullOrEmpty(cursor) && !cursors.Add(cursor))
+            {
+                throw new InvalidDataException("Bybit repeated a risk-limit cursor.");
+            }
         }
         while (symbol is null && cursor is { Length: > 0 });
 

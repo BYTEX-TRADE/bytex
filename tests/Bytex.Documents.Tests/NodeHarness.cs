@@ -76,13 +76,15 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
         OnClose?.Invoke();
     }
     public void PublishSignal(string name, decimal value) => Signals.Add(value);
-    public void Emit(string nodeId, string kind, string message, IReadOnlyDictionary<string, string>? values = null) { }
+    internal List<(string Kind, string Message)> Decisions { get; } = [];
+    public void Emit(string nodeId, string kind, string message, IReadOnlyDictionary<string, string>? values = null) =>
+        Decisions.Add((kind, message));
     public void RequestStop(string reason) => throw new InvalidOperationException();
     public void Dispose() => _engine.Dispose();
 
-    public INodeEvaluator Create(string type, object? settings = null, string[]? inputs = null, bool cachedOnly = false)
+    public INodeEvaluator Create(string type, object? settings = null, string[]? inputs = null, bool cachedOnly = false, NodeCatalog? catalog = null)
     {
-        NodeTypeDescriptor descriptor = NodeCatalog.Default.Find(type)!;
+        NodeTypeDescriptor descriptor = (catalog ?? NodeCatalog.Default).Find(type)!;
         NodeDef def = new() { Id = "probe", Type = type, Params = JsonSerializer.SerializeToElement(settings) };
         return descriptor.Factory!(new NodeBuildContext(_document, def, descriptor,
             new NodeParams(def.Params, new Dictionary<string, decimal>()), cachedOnly ? null : Market, Market.Id,
@@ -106,11 +108,15 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
     }
 
     public IReadOnlyDictionary<string, object?> Eval(INodeEvaluator node, int index,
-        Dictionary<string, object?>? values = null, Bar? bar = null, QuoteTick? quote = null, TradeTick? trade = null)
+        Dictionary<string, object?>? values = null, Bar? bar = null, QuoteTick? quote = null, TradeTick? trade = null, bool warm = false)
     {
         Frame frame = new();
         // These are populated by the runtime in production and expose no public setters.
         void Set(string key, object? value) => typeof(Frame).GetProperty(key)!.SetValue(frame, value);
+        if (warm)
+        {
+            typeof(Frame).GetProperty("IsWarmup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(frame, true);
+        }
         Set(nameof(Frame.Index), (long)index);
         Set(nameof(Frame.Bar), bar ?? Candle(index, 100m));
         Set(nameof(Frame.Quote), quote);

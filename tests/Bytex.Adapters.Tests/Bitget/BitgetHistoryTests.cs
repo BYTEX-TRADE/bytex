@@ -26,7 +26,7 @@ namespace Bytex.Adapters.Tests.Bitget;
 //
 // And the funding endpoint takes no window at all: it pages by page NUMBER, newest first, and reduces a page size
 // larger than a hundred SILENTLY - asked for 200 and for 500 it answered a hundred rows and code 00000 both times.
-public sealed class BitgetHistoryTests
+public sealed partial class BitgetHistoryTests
 {
     /// <summary>A whole minute boundary, so a bar's open and close are exact.</summary>
     private const long FirstOpenMs = 1_700_000_040_000;

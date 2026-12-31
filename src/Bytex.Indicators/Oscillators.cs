@@ -40,29 +40,21 @@ public sealed class RelativeStrengthIndex : Indicator
         }
 
         decimal change = value - _last;
+        decimal gain = Math.Max(change, 0m);
+        decimal loss = Math.Max(-change, 0m);
+        int count = _count + 1;
+        decimal gains = _avgGain + (count <= _period ? gain : gain - _avgGain / _period);
+        decimal losses = _avgLoss + (count <= _period ? loss : loss - _avgLoss / _period);
+
+        // A flat seed is neutral. During a pause both existing weights decay together.
+        if (change != 0m || count == 1 || _period == 1)
+        {
+            Value = DecimalMath.Share(gains, losses, difference: false) * Scales.Percent;
+        }
         _last = value;
-        decimal gain = change > 0m ? change : 0m;
-        decimal loss = change < 0m ? -change : 0m;
-        _count++;
-
-        if (_count <= _period)
-        {
-            // Store Wilder sums, avoiding the loss of sub-unit fractions on each seed input.
-            _avgGain += gain;
-            _avgLoss += loss;
-        }
-        else
-        {
-            _avgGain += gain - _avgGain / _period;
-            _avgLoss += loss - _avgLoss / _period;
-        }
-
-        // Without a move both weights decay by the same factor. Re-dividing rounded tails introduces drift.
-        if (change != 0m || _count == 1 || _period == 1)
-        {
-            Value = _avgLoss == 0m ? Scales.Percent : _avgGain / (_avgGain + _avgLoss) * Scales.Percent;
-        }
-
+        _avgGain = gains;
+        _avgLoss = losses;
+        _count = count;
         IsInitialized = _count >= _period;
     }
 
@@ -111,11 +103,15 @@ public sealed class MovingAverageConvergenceDivergence : Indicator
 
     public override void UpdateRaw(decimal value)
     {
-        _fast.UpdateRaw(value);
-        _slow.UpdateRaw(value);
-        Value = _fast.Value - _slow.Value;
-        _signal.UpdateRaw(Value);
-        Signal = _signal.Value;
+        decimal fast = _fast.Preview(value);
+        decimal slow = _slow.Preview(value);
+        decimal next = fast - slow;
+        decimal signal = _signal.Preview(next);
+        _fast.Commit(fast);
+        _slow.Commit(slow);
+        _signal.Commit(signal);
+        Value = next;
+        Signal = signal;
         HasInputs = true;
         IsInitialized = _fast.IsInitialized && _slow.IsInitialized && _signal.IsInitialized;
     }
@@ -153,10 +149,12 @@ public sealed class RateOfChange : Indicator
 
     public override void UpdateRaw(decimal value)
     {
-        _window.Add(value);
+        var window = _window.Prepare(value);
+        bool ready = window.IsFull && window[0] != 0m;
+        Value = ready ? (value - window[0]) / window[0] * Scales.Percent : 0m;
+        window.Commit();
         HasInputs = true;
-        IsInitialized = _window.IsFull && _window.Oldest != 0m;
-        Value = IsInitialized ? (value - _window.Oldest) / _window.Oldest * Scales.Percent : 0m;
+        IsInitialized = ready;
     }
 
     public override void Reset()
@@ -205,20 +203,22 @@ public sealed class Stochastics : Indicator
 
     public void Update(decimal high, decimal low, decimal close)
     {
-        _highs.Add(high);
-        _lows.Add(low);
-        HasInputs = true;
-        decimal highest = _highs.Max();
-        decimal lowest = _lows.Min();
+        var highs = _highs.Prepare(high);
+        var lows = _lows.Prepare(low);
+        decimal highest = highs.Max();
+        decimal lowest = lows.Min();
         decimal range = highest - lowest;
-        ValueK = range == 0m ? NeutralValue : (close - lowest) / range * Scales.Percent;
-        if (_highs.IsFull)
+        decimal k = range == 0m ? NeutralValue : (close - lowest) / range * Scales.Percent;
+        if (highs.IsFull)
         {
-            // %D averages %K, and a %K measured over a window that has not filled yet is not one of its inputs.
-            _d.UpdateRaw(ValueK);
+            _d.UpdateRaw(k);
             ValueD = _d.Value;
         }
 
+        highs.Commit();
+        lows.Commit();
+        ValueK = k;
+        HasInputs = true;
         IsInitialized = _d.IsInitialized;
     }
 

@@ -72,7 +72,7 @@ public abstract class InformationBarAggregator : BarAggregator
         {
             SamplingMethod.Tick => 1m,
             SamplingMethod.Volume => size.Value,
-            _ => size.Value * Math.Abs(price.Value),
+            _ => size.Value * UnitValue(price),
         };
 
         Builder.Update(price, size, eventTime);
@@ -116,6 +116,8 @@ public abstract class InformationBarAggregator : BarAggregator
     /// Forgets the tick rule's memory as well as the flow. A series restarted after a gap has no previous price that
     /// means anything, and carrying one over would sign the first update of the new series from the old one.
     /// </summary>
+    internal override void ClearProgress() => ResetState();
+
     public virtual void ResetState()
     {
         _lastSign = 0;

@@ -117,14 +117,14 @@ public static class TearsheetWriter
         // Above every number, because if a strategy stopped then every number below it is the number of a part of a
         // run. An absence is stated for the same reason: a reader has to be able to tell a run that finished from one
         // whose page simply does not mention it.
-        if (r.FaultedStrategies.Count == 0)
+        if (r.AllFaults.Count == 0)
         {
             sb.Append("<p class=\"note ok\" data-field=\"FaultedStrategies\">No strategy faulted: the run finished as written.</p>\n");
             return;
         }
 
         sb.Append("<p class=\"note bad\" data-field=\"FaultedStrategies\"><strong>Stopped.</strong> ")
-          .Append(E(string.Join(", ", r.FaultedStrategies)))
+          .Append(E(string.Join(", ", r.AllFaults)))
           .Append(" faulted during the run, so the figures below are those of however much of it happened first. The log says why.</p>\n");
     }
 
@@ -637,6 +637,14 @@ public static class TearsheetWriter
 
         sb.Append("<svg class=\"chart underwater\" viewBox=\"0 0 ").Append(ChartWidth).Append(' ').Append(UnderwaterHeight)
           .Append("\" preserveAspectRatio=\"none\" role=\"img\"><title>Distance below the running peak, in percent</title>\n");
+        if (points.Count == 1)
+        {
+            sb.Append("<circle cx=\"").Append(ChartWidth / 2).Append("\" cy=\"").Append(UnderwaterHeight - 5)
+              .Append("\" r=\"4\" fill=\"#b43d43\"><title>Drawdown ")
+              .Append(worst.ToString("G29", CultureInfo.InvariantCulture)).Append("%</title></circle>\n</svg>\n");
+            return;
+        }
+
         sb.Append("<polyline class=\"line\" points=\"");
         for (int i = 0; i < points.Count; i++)
         {

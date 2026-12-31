@@ -21,8 +21,16 @@ public static class LegacyArchiveMigration
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(destination);
-        string from = source.Location.Replace('\\', '/').TrimEnd('/');
-        string to = destination.Location.Replace('\\', '/').TrimEnd('/');
+        // URI schemes are case-insensitive. Keep the case of remote object keys.
+        static string CanonicalLocation(string location)
+        {
+            string path = location.Replace('\\', '/').TrimEnd('/');
+            int separator = path.IndexOf("://", StringComparison.Ordinal);
+            return separator < 0 ? path : path[..separator].ToLowerInvariant() + path[separator..];
+        }
+
+        string from = CanonicalLocation(source.Location);
+        string to = CanonicalLocation(destination.Location);
         StringComparison comparison = from.Contains("://", StringComparison.Ordinal) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         if (from.Equals(to, comparison) || from.StartsWith(to + "/", comparison) || to.StartsWith(from + "/", comparison))
         {
@@ -135,8 +143,8 @@ public static class LegacyArchiveMigration
                             r => MarketArchive.BarRow.From(r.ToBar(series)), commitId, input.Hash, ct).ConfigureAwait(false);
                         break;
                     case "book_deltas":
-                        await ImportAsync<MarketArchive.DeltaRow>(journal, prefix, rows, r => r.CreatedTime,
-                            r => MarketArchive.DeltaRow.From(r.ToDelta(market)), commitId, input.Hash, ct).ConfigureAwait(false);
+                        await ImportAsync<MarketArchive.StoredDeltaRow>(journal, prefix, rows, r => r.CreatedTime,
+                            r => MarketArchive.StoredDeltaRow.From(r.ToDelta(market)), commitId, input.Hash, ct).ConfigureAwait(false);
                         break;
                     case "book_depth":
                         await ImportAsync<MarketArchive.DepthRow>(journal, prefix, rows, r => r.CreatedTime,
@@ -230,6 +238,10 @@ public static class LegacyArchiveMigration
         foreach (JsonObject item in source)
         {
             ct.ThrowIfCancellationRequested();
+            if (typeof(TRow) == typeof(MarketArchive.StoredDeltaRow))
+            {
+                item.TryAdd(nameof(MarketArchive.StoredDeltaRow.UnsignedHighBits), 0);
+            }
             foreach (string field in fields)
             {
                 if (item[field] is null)
@@ -242,7 +254,6 @@ public static class LegacyArchiveMigration
             {
                 TRow row = item.Deserialize<TRow>(ArchiveJournal.Json) ?? throw new JsonException("Null source row.");
                 if (row is MarketArchive.TradeRow t && (!Enum.IsDefined((AggressorSide)t.Aggressor) || string.IsNullOrWhiteSpace(t.TradeId))
-                    || row is MarketArchive.DeltaRow d && (!Enum.IsDefined((BookAction)d.Action) || !Enum.IsDefined((OrderSide)d.Side))
                     || !Matches(row, replay(row)))
                 {
                     throw new InvalidDataException($"Invalid or lossy {typeof(TRow).Name} at row {rows.Count + 1}.");
@@ -265,8 +276,12 @@ public static class LegacyArchiveMigration
         }
 
         List<ArchiveSegment> segments = [];
-        foreach (TRow[] chunk in rows.OrderBy(timestamp).Chunk(MarketArchive.MaxRowsPerFile))
+        var sorted = rows.OrderBy(timestamp).ToList();
+        for (int offset = 0; offset < sorted.Count;)
         {
+            int length = MarketArchive.SegmentLength(sorted, offset, timestamp, MarketArchive.MaxRowsPerFile);
+            TRow[] chunk = [.. sorted.GetRange(offset, length)];
+            offset += length;
             long start = timestamp(chunk[0]);
             long end = timestamp(chunk[^1]);
             ArchiveSegment segment;
@@ -305,7 +320,7 @@ public static class LegacyArchiveMigration
     private static CandleSeries Candle(string value) => value.StartsWith("bx-candle:", StringComparison.Ordinal) ? CandleSeries.Parse(value) : LegacyIdentityReader.ReadCandle(value);
 
     private static string DecodeLegacyName(string value) => value.StartsWith("bx-", StringComparison.Ordinal)
-        ? Bytex.Core.Serialization.ObjectKeyCodec.Decode(value) : value.Replace("%2F", "/", StringComparison.Ordinal).Replace("%5C", "\\", StringComparison.Ordinal).Replace("%3A", ":", StringComparison.Ordinal).Replace("%25", "%", StringComparison.Ordinal);
+        ? Bytex.Core.Serialization.ObjectKeyCodec.Decode(value) : value.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase).Replace("%5C", "\\", StringComparison.OrdinalIgnoreCase).Replace("%3A", ":", StringComparison.OrdinalIgnoreCase).Replace("%25", "%", StringComparison.OrdinalIgnoreCase);
 
     private static void Rename(JsonObject obj, string oldName, string newName)
     {

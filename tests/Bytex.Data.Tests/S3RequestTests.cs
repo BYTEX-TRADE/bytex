@@ -11,7 +11,7 @@ namespace Bytex.Data.Tests;
 // hash of an empty one, and leaving the host out of the headers the signature covers - were accepted by the service the
 // integration tests run against, and would be refused by AWS. A test that only asks "did the service accept it" cannot
 // tell a correct request from one that happens to be forgiven, so the request itself is checked here.
-public sealed class S3RequestTests
+public sealed partial class S3RequestTests
 {
     private sealed class Recorder : HttpMessageHandler
     {
