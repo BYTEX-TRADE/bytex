@@ -90,13 +90,30 @@ public abstract class OrderSchedule : RuntimeModule
     {
         if (message is SubmitOrder submit)
         {
-            Guarded(() => Dispatch(submit.Order, submit.ClientId));
+            Work(submit.Order, submit.ClientId);
         }
         else if (message is SubmitOrderList list)
         {
             foreach (Order order in list.OrderList.Orders)
             {
-                Guarded(() => Dispatch(order, list.ClientId));
+                Work(order, list.ClientId);
+            }
+        }
+    }
+
+    private void Work(Order order, ClientId? clientId)
+    {
+        Guarded(() => Dispatch(order, clientId));
+
+        // A schedule that is stopped or faulted sends nothing. An instruction with no slice out is withdrawn rather than left looking alive.
+        if (!IsRunning && Cache.Order(order.ClientOrderId) is { IsClosed: false } instruction && Cache.OrdersForExecSpawn(order.ClientOrderId).Count == 0)
+        {
+            Log.LogError("{Algorithm} is {State} and cannot work {ClientOrderId}", OrderScheduleId, State, order.ClientOrderId);
+
+            // Cancelling one of a linked pair would take its sibling with it, and a stop must not fall to a broken schedule.
+            if (instruction.Contingency is not (ContingencyType.Oco or ContingencyType.Ouo))
+            {
+                CancelOrder(instruction, clientId);
             }
         }
     }
