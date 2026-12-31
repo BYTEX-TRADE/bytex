@@ -1003,4 +1003,35 @@ public sealed class NodeControlTests
         Assert.False(reconciliation.TryGetProperty("lastFailureTs", out JsonElement lastFailure) && lastFailure.ValueKind != JsonValueKind.Null,
             "a node whose checks have all succeeded reports no time for a failure");
     }
+
+    [Fact]
+    public async Task Issue2784_Unedited_limits_round_trip_preserves_drawdown_reset_and_per_market_position_cap()
+    {
+        await using Rig rig = await StartAsync();
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using CancellationTokenSource limit = new(_timeout);
+        await using IAsyncEnumerator<ControlMessage> messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        await client.SetLimitsAsync(new RiskLimits
+        {
+            LossReset = TimeSpan.FromHours(2),
+            MaxDrawdown = RiskLimit.Parse("5%"),
+            DrawdownBaseline = DrawdownBaseline.SinceHigh,
+            MaxPositionBase = new Dictionary<string, decimal> { [rig.Instrument.Id.Value] = 0.001m },
+        });
+        JsonElement limits = (await NextAsync(messages, ControlProtocol.Status)).GetProperty("limits");
+        Assert.Equal("02:00:00", limits.GetProperty("lossReset").GetString());
+        Assert.Equal("5%", limits.GetProperty("maxDrawdown").GetString());
+        Assert.Equal("sinceHigh", limits.GetProperty("drawdownBaseline").GetString());
+        Assert.Equal(0.001m, limits.GetProperty("maxPositionBase").GetProperty(rig.Instrument.Id.Value).GetDecimal());
+        Assert.Equal(OrderStatus.Denied, await StatusOfAsync(rig, await SubmitAsync(rig)));
+        await client.SendAsync(ControlProtocol.CmdLimits, limits);
+        await NextAsync(messages, ControlProtocol.Status);
+        RiskLimits applied = rig.Node.TradingRuntime.OrderPolicy.Limits;
+        Assert.Equal(TimeSpan.FromHours(2), applied.LossReset);
+        Assert.Equal("5%", applied.MaxDrawdown?.ToString());
+        Assert.Equal(DrawdownBaseline.SinceHigh, applied.DrawdownBaseline);
+        Assert.Equal(0.001m, applied.MaxPositionBase![rig.Instrument.Id.Value]);
+        Assert.Equal(OrderStatus.Denied, await StatusOfAsync(rig, await SubmitAsync(rig)));
+    }
 }

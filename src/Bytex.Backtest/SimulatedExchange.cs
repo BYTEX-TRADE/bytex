@@ -166,6 +166,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private readonly Dictionary<MarketKey, VenuePosition> _positions = new();
     private readonly Dictionary<MarketKey, List<VenuePosition>> _hedges = new();
     private readonly List<FundingPayment> _funding = new();
+    private readonly Dictionary<(MarketKey Market, UnixNanos Due), FundingRateUpdate> _fundingEstimates = [];
+    private readonly Dictionary<MarketKey, UnixNanos> _lastSettlement = [];
     private readonly List<Liquidation> _liquidations = new();
     private readonly Dictionary<(MarketKey, PositionId?), Order> _forcedCloses = new();
 
@@ -311,6 +313,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _balances.Clear();
         _adjustments.Clear();
         _funding.Clear();
+        _fundingEstimates.Clear();
+        _lastSettlement.Clear();
         _liquidations.Clear();
         _forcedCloses.Clear();
         _owners.Clear();
@@ -436,42 +440,42 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void ProcessQuoteTick(QuoteTick quote)
     {
-        ProcessDueCommands(quote.EventTime);
+        ProcessDueCommands(quote.CreatedTime);
         if (_engines.TryGetValue(quote.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessQuote(quote);
         }
 
-        CheckMargin(quote.EventTime);
+        CheckMargin(quote.CreatedTime);
     }
 
     public void ProcessTradeTick(TradeTick trade)
     {
-        ProcessDueCommands(trade.EventTime);
+        ProcessDueCommands(trade.CreatedTime);
         if (_engines.TryGetValue(trade.MarketKey, out OrderMatchingEngine? engine))
         {
             engine.ProcessTrade(trade);
         }
 
-        CheckMargin(trade.EventTime);
+        CheckMargin(trade.CreatedTime);
     }
 
     public void ProcessBar(Bar bar)
     {
         MarketKey? closing = bar.CandleSeries.Spec.IsTimeAggregated && bar.CandleSeries.Spec.PriceType != PriceType.Mark
             ? bar.CandleSeries.MarketKey : null;
-        ProcessDueCommands(bar.EventTime, closing);
+        ProcessDueCommands(bar.CreatedTime, closing);
         if (_engines.TryGetValue(bar.CandleSeries.MarketKey, out OrderMatchingEngine? engine))
         {
             if (bar.CandleSeries.Spec.PriceType == PriceType.Mark)
             {
-                engine.ProcessReference(TriggerType.MarkPrice, bar.Close, bar.EventTime);
+                engine.ProcessReference(TriggerType.MarkPrice, bar.Close, bar.CreatedTime);
                 return;
             }
 
             engine.ProcessBar(bar, _config.AccountType == AccountType.Margin && _config.Liquidate ? CheckMargin : null);
         }
-        if (closing.HasValue) { ExpireOrders(bar.EventTime, null); }
+        if (closing.HasValue) { ExpireOrders(bar.CreatedTime, null); }
     }
 
     /// <summary>
@@ -487,7 +491,39 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     public void ProcessFundingRate(FundingRateUpdate update)
     {
         ArgumentNullException.ThrowIfNull(update);
+        // Live feeds repeatedly predict the same payment. A historical update without
+        // a next time is instead a settlement at the observation time.
+        UnixNanos due = update.NextFundingTime ?? update.EventTime;
+        var key = (update.MarketKey, due);
+        if ((!_lastSettlement.TryGetValue(update.MarketKey, out var settled) || due > settled)
+            && (!_fundingEstimates.TryGetValue(key, out var previous) || previous.EventTime <= update.EventTime))
+        {
+            _fundingEstimates[key] = update;
+        }
         ProcessDueCommands(update.EventTime);
+    }
+
+    private void SettleFunding(UnixNanos now)
+    {
+        if (_fundingEstimates.Count == 0) { return; }
+        List<(MarketKey Market, UnixNanos Due)>? ready = null;
+        foreach (var key in _fundingEstimates.Keys)
+        {
+            if (key.Due <= now) { (ready ??= []).Add(key); }
+        }
+        if (ready is null) { return; }
+
+        ready.Sort((a, b) => a.Due.Value.CompareTo(b.Due.Value));
+        foreach (var key in ready)
+        {
+            if (!_fundingEstimates.Remove(key, out var estimate)) { continue; }
+            _lastSettlement[key.Market] = key.Due;
+            ApplyFunding(estimate with { EventTime = key.Due });
+        }
+    }
+
+    private void ApplyFunding(FundingRateUpdate update)
+    {
         if (!_instruments.TryGetValue(update.MarketKey, out Instrument? instrument)
             || instrument.InstrumentClass != InstrumentClass.Swap
             || _config.AccountType == AccountType.Cash
@@ -741,8 +777,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 signed, marketKey, price, equity, owed);
 
             OrderFactory factory = new(host, strategy, _services.Clock, _liquidations.Count * LiquidationIdBlock);
+            // Liquidations on different venues share the same strategy and order namespace.
+            ClientOrderId closeId;
+            do { closeId = factory.GenerateClientOrderId(); } while (_services.Cache.OrderExists(closeId));
             MarketOrder closing = factory.Market(marketKey, signed > 0m ? OrderSide.Sell : OrderSide.Buy,
-                size, reduceOnly: true, tags: [LiquidationTag]);
+                size, reduceOnly: true, tags: [LiquidationTag], clientOrderId: closeId);
             _forcedCloses[(marketKey, id)] = closing;
             if (_services.Cache is Cache cache)
             {
@@ -782,12 +821,16 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         return position.SignedQuantity > 0m ? raw : -raw;
     }
 
-    /// <summary>When the next command in flight comes due, or null when none is waiting.</summary>
+    /// <summary>When the next command, order expiry or funding settlement is due.</summary>
     public UnixNanos? NextDueTime => NextDue(null, default);
 
     internal UnixNanos? NextDue(MarketKey? closingMarket, UnixNanos close)
     {
         UnixNanos? next = _inflight.TryPeek(out _, out var priority) ? new UnixNanos(priority.Due) : null;
+        foreach (var key in _fundingEstimates.Keys)
+        {
+            if (next is null || key.Due < next.Value) { next = key.Due; }
+        }
         foreach (var engine in _engines.Values)
         {
             foreach (Order order in engine.OpenOrders) { Consider(order, engine.Deadline(order)); }
@@ -832,9 +875,11 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             _inflight.Dequeue();
             UnixNanos due = new(priority.Due);
+            SettleFunding(due);
             ExpireOrders(due, due == now ? closing : null);
             action(due);
         }
+        SettleFunding(now);
         ExpireOrders(now, closing);
     }
 
@@ -1089,7 +1134,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             Quantity total = command.Quantity ?? order.Quantity;
             if (total.Value > order.FilledQuantity.Value)
             {
-                Quantity remaining = new(total.Value - order.FilledQuantity.Value, total.Precision);
+                Quantity remaining = new(total.Value - order.FilledQuantity.Value, Math.Max(total.Precision, order.FilledQuantity.Precision));
                 if (Unaffordable(order, remaining, command.Price, command.TriggerPrice) is { } why)
                 {
                     OnModifyRejected(order, why, ts);
@@ -1191,6 +1236,25 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public TradeId NextTradeId() => new($"T-{checked(++_tradeCount)}");
 
+    decimal IMatchingEngineHost.HedgePosition(Order order)
+    {
+        if (HedgeFor(order) is not { } leg) { return 0m; }
+        if (leg.Origin is { } origin &&
+            (origin.StrategyId != order.StrategyId || origin.ModuleHostId != order.ModuleHostId))
+        {
+            return 0m;
+        }
+
+        if (leg.Id is { } id && _services.Cache.Position(id) is { } position &&
+            (!position.IsOpen || position.StrategyId != order.StrategyId || position.ModuleHostId != order.ModuleHostId ||
+             position.MarketKey != order.MarketKey || position.AccountId != AccountId))
+        {
+            return 0m;
+        }
+
+        return leg.SignedQuantity;
+    }
+
     public decimal NetPosition(MarketKey marketKey) => _positions.TryGetValue(marketKey, out VenuePosition? p) ? p.SignedQuantity : 0m;
 
     public void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts)
@@ -1250,13 +1314,33 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
     {
-        if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
-            _feeModel is not (FixedFeeModel or FixedQuoteFeeModel))
+        if (_config.AccountType != AccountType.Cash) { return true; }
+        var cost = Requirement(order, quantity, price, null, converted: true, executionSide: side);
+        return cost is null || CanSpend(order, cost);
+    }
+
+    bool IMatchingEngineHost.CanFundPlan(Order order, IEnumerable<(Quantity Size, Price Price)> levels, LiquiditySide side)
+    {
+        if (_config.AccountType != AccountType.Cash) { return true; }
+        // A fill-or-kill walk must cover all prices and all per-execution charges before touching the book.
+        Dictionary<Currency, decimal> costs = [];
+        foreach (var (size, price) in levels)
         {
-            return true;
+            if (Requirement(order, size, price, null, converted: true, executionSide: side) is not { } cost) { continue; }
+            foreach (var (currency, amount) in cost) { costs[currency] = costs.GetValueOrDefault(currency) + amount; }
         }
 
-        return Unaffordable(order, quantity, price, converted: true) is null;
+        return CanSpend(order, costs);
+    }
+
+    private bool CanSpend(Order order, Dictionary<Currency, decimal> costs)
+    {
+        foreach (var (currency, amount) in costs)
+        {
+            if (amount > Spendable(order, currency)) { return false; }
+        }
+
+        return true;
     }
 
     public void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts) =>
@@ -1292,7 +1376,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         // pair. Protect that quantity before the first fill callback can re-enter.
         if (remaining > 0m && LinkedExit(order) is { } sibling && sibling.LeavesQuantity.Value > remaining)
         {
-            Quantity adjusted = new(sibling.FilledQuantity.Value + remaining, sibling.Quantity.Precision);
+            Quantity adjusted = new(sibling.FilledQuantity.Value + remaining,
+                Math.Max(sibling.Quantity.Precision, instrument.SizePrecision));
             OnUpdated(sibling, adjusted, sibling.Price, sibling.TriggerPrice, ts);
         }
 
@@ -1442,9 +1527,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// required - a reduce-only order, an order that would close rather than open, or a buy with no price to judge it
     /// by.
     /// </summary>
-    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted, LiquiditySide? executionSide = null)
     {
-        if (order.IsReduceOnly)
+        if (order.IsReduceOnly && executionSide is null)
         {
             return null;
         }
@@ -1495,7 +1580,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             // The fee has to fit as well: a buy for the whole balance used to be accepted and then took the balance
             // below zero when the commission was charged.
             Money commission = _feeModel.Commission(instrument, order, qty, instrument.MakePrice(commissionPx),
-                order.IsPostOnly ? LiquiditySide.Maker : LiquiditySide.Taker);
+                executionSide ?? (order.IsPostOnly ? LiquiditySide.Maker : LiquiditySide.Taker));
             decimal proceeds = commission.Currency.Equals(received)
                 ? qty.Value * instrument.Multiplier.Value * (order.IsBuy ? 1m : commissionPx)
                 : 0m;
@@ -1516,16 +1601,20 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// </summary>
     private VenuePosition? ProjectedMarginPosition(Order order, Instrument instrument, Price price, VenuePosition? filled)
     {
-        if (_config.MarginModel is not TieredMarginModel || (_config.OmsType == OmsType.Hedging && filled is null))
+        bool closing = filled is { SignedQuantity: not 0m } && (filled.SignedQuantity > 0m) != order.IsBuy;
+        if ((!closing && _config.MarginModel is not TieredMarginModel) || (_config.OmsType == OmsType.Hedging && filled is null))
         {
             return filled;
         }
 
         var projection = new VenuePosition(filled?.SignedQuantity ?? 0m, filled?.AvgPx ?? 0m);
-        foreach (var id in _reserved.Keys)
+        // Pure reductions may have no cash hold, but they already claim part of this leg.
+        foreach (var (id, other) in _orders)
         {
-            if (id == order.ClientOrderId || !_orders.TryGetValue(id, out Order? other) || other.IsClosed ||
-                other.IsReduceOnly || other.MarketKey != order.MarketKey || other.Side != order.Side ||
+            if (id == order.ClientOrderId || !other.IsOpen || _pendingChildren.Contains(other) ||
+                (order.OrderListId is not null && order.OrderListId == other.OrderListId &&
+                    order.LinkedOrderIds.Contains(id) && other.LinkedOrderIds.Contains(order.ClientOrderId)) ||
+                other.MarketKey != order.MarketKey || other.Side != order.Side ||
                 (_config.OmsType == OmsType.Hedging && !ReferenceEquals(HedgeFor(other), filled)))
             {
                 continue;
@@ -1535,7 +1624,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             decimal size = other.IsQuoteQuantity && !other.QuantityInBase
                 ? _engines[other.MarketKey].ContractsForQuote(other.LeavesQuantity.Value, pendingPrice.Value).Value
                 : other.LeavesQuantity.Value;
-            if (size > 0m) { projection.Apply(other.Side, size, pendingPrice.Value, instrument); }
+            if (size > 0m)
+            {
+                if (other.IsReduceOnly || (closing && _config.MarginModel is not TieredMarginModel))
+                {
+                    if (projection.SignedQuantity == 0m || (projection.SignedQuantity > 0m) == other.IsBuy) { continue; }
+                    size = Math.Min(size, Math.Abs(projection.SignedQuantity));
+                }
+                projection.Apply(other.Side, size, pendingPrice.Value, instrument);
+            }
         }
         return projection;
     }
@@ -1559,15 +1656,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                     return null;
                 }
 
-                margin = Initial(new Quantity(quantity.Value - held, quantity.Precision), price);
+                margin = Initial(new Quantity(quantity.Value - held, Math.Max(instrument.SizePrecision, quantity.Precision)), price);
             }
             else if (_config.MarginModel is TieredMarginModel)
             {
                 // The whole resulting position may move into a higher tier, including the contracts already held.
                 VenuePosition projected = new(current.SignedQuantity, current.AvgPx);
                 projected.Apply(order.Side, quantity.Value, price.Value, instrument);
-                Money after = Initial(new Quantity(held + quantity.Value, quantity.Precision), instrument.MakePrice(projected.AvgPx));
-                Money before = Initial(new Quantity(held, quantity.Precision), instrument.MakePrice(current.AvgPx));
+                Money after = Initial(new Quantity(held + quantity.Value, Math.Max(instrument.SizePrecision, quantity.Precision)), Price.FromDecimal(projected.AvgPx));
+                Money before = Initial(new Quantity(held, Math.Max(instrument.SizePrecision, quantity.Precision)), Price.FromDecimal(current.AvgPx));
                 margin = new Money(after.Amount - before.Amount, after.Currency);
             }
             else
@@ -1610,6 +1707,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private decimal SharedHold(Order order, Currency currency) =>
         SharedExit(order) is { } other ? _reserved.GetValueOrDefault(other.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m : 0m;
 
+    private decimal Spendable(Order order, Currency currency) =>
+        Free(currency) + Math.Max(SharedHold(order, currency),
+            _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m);
+
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool? converted = null)
     {
         Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted ?? order.QuantityInBase);
@@ -1620,8 +1721,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         foreach ((Currency currency, decimal amount) in required)
         {
-            decimal available = Free(currency) + Math.Max(SharedHold(order, currency),
-                _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m);
+            decimal available = Spendable(order, currency);
             if (available >= amount)
             {
                 continue;
@@ -1727,7 +1827,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
 
         return legs.Find(leg => leg.Origin == order || (assigned is not null && leg.Id == assigned))
-            ?? (order.IsReduceOnly || assigned is not null
+            ?? ((order.IsReduceOnly && assigned is null) || (!order.IsReduceOnly && assigned is not null)
                 ? legs.Find(leg => leg.Origin is null && leg.Id is null && (leg.SignedQuantity > 0m) != order.IsBuy)
                 : null);
     }
@@ -1854,7 +1954,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         {
             Instrument instrument = _instruments[marketKey];
             Quantity quantity = new(Math.Abs(position.SignedQuantity), instrument.SizePrecision);
-            Price price = instrument.MakePrice(position.AvgPx);
+            Price price = Price.FromDecimal(position.AvgPx);
             MarginRequest request = new(instrument, quantity, price, Leverage(marketKey));
             Money initial = _config.MarginModel.Initial(request);
             Money maintenance = _config.MarginModel.Maintenance(request);

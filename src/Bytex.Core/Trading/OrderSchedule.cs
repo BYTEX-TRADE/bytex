@@ -152,7 +152,8 @@ public abstract class OrderSchedule : RuntimeModule
     protected LimitOrder SpawnLimit(Order primary, Quantity quantity, Price price, TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null, bool postOnly = false, bool reduceOnly = false, IReadOnlyList<string>? tags = null)
     {
         ArgumentNullException.ThrowIfNull(primary);
-        return LimitOrder.Create(SpawnParams(primary, quantity, timeInForce, reduceOnly, tags) with { PostOnly = postOnly }, price, expireTime);
+        Quantity? display = primary.DisplayQuantity is { } cap && cap.Value > quantity.Value ? quantity : primary.DisplayQuantity;
+        return LimitOrder.Create(SpawnParams(primary, quantity, timeInForce, reduceOnly, tags) with { PostOnly = postOnly }, price, expireTime, display);
     }
 
     protected MarketToLimitOrder SpawnMarketToLimit(Order primary, Quantity quantity, TimeInForce timeInForce = TimeInForce.Gtc, UnixNanos? expireTime = null, bool reduceOnly = false, IReadOnlyList<string>? tags = null)

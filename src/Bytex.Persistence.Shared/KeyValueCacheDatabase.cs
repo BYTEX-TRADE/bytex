@@ -130,7 +130,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
 
     // Never return a partially replayed entity or hide a database outage. Only decoding and
     // applying a single stored history can fail independently of the rest of the index.
-    private IReadOnlyList<T> Recover<T>(string kind, Func<IReadOnlyList<string>, T?> replay) where T : class
+    private IReadOnlyList<T> Recover<T>(string kind, Func<T, string> identity, Func<IReadOnlyList<string>, T?> replay) where T : class
     {
         List<T> result = [];
         foreach (string id in _db.SetMembers(IndexKey(kind)))
@@ -138,7 +138,12 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
             var events = _db.ListRange(Key(kind, id));
             try
             {
-                if (replay(events) is { } entity) { result.Add(entity); }
+                if (replay(events) is not { } entity) { continue; }
+                if (!StringComparer.Ordinal.Equals(id, identity(entity)))
+                {
+                    throw new InvalidDataException($"Stored identity {identity(entity)} does not match the indexed key.");
+                }
+                result.Add(entity);
             }
             catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
             {
@@ -150,7 +155,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     }
 
     public IReadOnlyList<Account> LoadAccounts() =>
-        Recover<Account>("accounts", events =>
+        Recover<Account>("accounts", account => account.Id.Value, events =>
         {
             Account? account = null;
             foreach (string json in events)
@@ -189,7 +194,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     // ----- Orders -----
 
     public IReadOnlyList<Order> LoadOrders() =>
-        Recover<Order>("orders", events =>
+        Recover<Order>("orders", order => order.ClientOrderId.Value, events =>
         {
             List<OrderEvent> list = [];
             foreach (string json in events)
@@ -225,7 +230,7 @@ internal sealed class KeyValueCacheDatabase : ICacheDatabase
     public IReadOnlyList<Position> LoadPositions(IReadOnlyDictionary<MarketKey, Instrument> instruments)
     {
         ArgumentNullException.ThrowIfNull(instruments);
-        return Recover<Position>("positions", events =>
+        return Recover<Position>("positions", position => position.Id.Value, events =>
         {
             Position? position = null;
             foreach (string json in events)

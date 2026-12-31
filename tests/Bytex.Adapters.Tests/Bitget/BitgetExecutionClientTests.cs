@@ -1200,4 +1200,79 @@ public sealed partial class BitgetExecutionClientTests
 
         Assert.Equal("USDT-FUTURES", Assert.Single(rig.Server.RequestsTo(FuturesPositions)).Query("productType"));
     }
+
+    [Fact]
+    public async Task Issue3016_Predecessor_fill_cannot_confirm_the_spot_amendment()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        string previous = order.ClientOrderId.Value;
+        await Amend(rig, order, rig.Qty(0.09m), rig.At(95m));
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Routes.On("POST", SpotCancelOrder, _ =>
+        {
+            canceled.TrySetResult();
+            return StubResponse.Json(BitgetPayloads.Envelope("""{"orderId":"2"}"""));
+        });
+        string precedingFill = Fill(previous, "late-before-cancel", "0.01");
+        await rig.Session.SendTextAsync(precedingFill);
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderFilled>());
+        await rig.Session.SendTextAsync(precedingFill);
+        await rig.Session.SendTextAsync(OrderUpdate(previous + "-R", "2", "live"));
+        var confirmed = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        Assert.Equal("2", confirmed.VenueOrderId?.Value);
+        Assert.Equal(0.09m, confirmed.Quantity.Value);
+        Assert.Equal(95m, confirmed.Price?.Value);
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderFilled>());
+        Assert.Single(rig.Sink.AllOrderEvents.OfType<OrderUpdated>());
+        order.Apply(confirmed);
+        Assert.Equal(0.08m, order.LeavesQuantity.Value);
+
+        // A predecessor execution racing the first request left the successor
+        // too large. Only that successor can be withdrawn, never the older leg.
+        await rig.Sink.NextOrderEventAsync<OrderPendingCancel>();
+        await canceled.Task.WaitAsync(Wait.Timeout);
+        using var cancel = rig.LastBody(SpotCancelOrder);
+        Assert.Equal(previous + "-R", cancel.RootElement.GetProperty("clientOid").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue2464_Spot_replacements_only_renew_the_unfilled_target_and_keep_cumulative_terms(bool priceOnly)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(10m), rig.At(100m));
+        TrackedOrders.PartFill(order, rig.Client.AccountId, rig.Definition, 4m);
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        await Amend(rig, order, priceOnly ? null : rig.Qty(8m), rig.At(95m));
+        using var request = rig.LastBody(SpotCancelReplace);
+        string expected = priceOnly ? "6.000000" : "4.000000";
+        Assert.Equal(expected, request.RootElement.GetProperty("size").GetString());
+        string id = order.ClientOrderId.Value + "-R";
+        await rig.Session.SendTextAsync(OrderUpdate(id, "2", "live").Replace("0.09", expected, StringComparison.Ordinal));
+        var confirmation = await rig.Sink.NextOrderEventAsync<OrderUpdated>();
+        order.Apply(confirmation);
+        Assert.Equal(priceOnly ? 10m : 8m, order.Quantity.Value);
+        Assert.Equal(priceOnly ? 6m : 4m, order.LeavesQuantity.Value);
+        rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(order);
+        await Amend(rig, order, rig.Qty(7m), rig.At(94m));
+        using var again = rig.LastBody(SpotCancelReplace);
+        Assert.Equal("3.000000", again.RootElement.GetProperty("size").GetString());
+        Assert.Equal(id + "-R", again.RootElement.GetProperty("newClientOid").GetString());
+    }
+
+    [Fact]
+    public async Task Issue2464_Spot_amend_at_or_below_filled_size_is_rejected_before_cancel_replace()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = await WorkingOrder(rig);
+        await rig.Session.SendTextAsync(Fill(order.ClientOrderId.Value, "partial", "0.01"));
+        order.Apply(await rig.Sink.NextOrderEventAsync<OrderFilled>());
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, _strategy, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, rig.Qty(0.01m), rig.At(95m),
+            null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Empty(rig.Server.RequestsTo(SpotCancelReplace));
+        Assert.IsType<OrderModifyRejected>(await rig.Sink.NextOrderEventAsync());
+    }
 }

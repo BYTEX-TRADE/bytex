@@ -588,4 +588,98 @@ public sealed partial class BybitExecutionClientTests
         Assert.Empty(rig.Server.Requests);
         Assert.Equal(AccountType.Cash, rig.Client.AccountType);
     }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Issue3104_Amend_cancel_and_status_use_the_real_order_identity(bool adopted, bool lookalike)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        var host = rig.TradingRuntime.Services.ModuleHostId;
+        var id = new ClientOrderId(adopted || lookalike ? "O-901" : "original-link");
+        if (!adopted)
+        {
+            var submitted = rig.Placed(id.Value);
+            TrackedOrders.Accept(submitted, rig.Client.AccountId, "901");
+            rig.TradingRuntime.TradingRuntime.Cache.UpdateOrder(submitted);
+        }
+        var venue = new VenueOrderId("901");
+        string row = OrderRow().Replace("1321052653536515584", "901", StringComparison.Ordinal)
+            .Replace("O-20231114-001", adopted ? "" : id.Value, StringComparison.Ordinal);
+        rig.Routes.On("POST", "/v5/order/amend", _ok)
+            .On("POST", "/v5/order/cancel", _ok)
+            .On("GET", "/v5/order/realtime", BybitPayloads.Envelope("{\"list\":[" + row + "]}"))
+            .On("GET", "/v5/order/history", BybitPayloads.Envelope("""{"list":[]}"""));
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(host, BybitExecRig.Strategy, rig.Instrument.Id,
+            id, venue, null, rig.Px(25200m), null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        await rig.Client.CancelOrderAsync(new CancelOrder(host, BybitExecRig.Strategy, rig.Instrument.Id,
+            id, venue, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        var result = await rig.Client.GenerateOrderStatusReportAsync(rig.Instrument.Id, id, venue, CancellationToken.None);
+
+        string field = adopted ? "orderId" : "orderLinkId";
+        string value = adopted ? "901" : id.Value;
+        string absent = adopted ? "orderLinkId" : "orderId";
+        BybitExecRig.AssertBody(rig.Server.Requests[0], field + "=" + value, absent);
+        BybitExecRig.AssertBody(rig.Server.Requests[1], field + "=" + value, absent);
+        Assert.Equal(value, rig.Server.Requests[2].Query(field));
+        Assert.Null(rig.Server.Requests[2].Query(absent));
+        Assert.Equal(venue, Assert.IsType<OrderStatusReport>(result).VenueOrderId);
+    }
+
+    [Theory]
+    [InlineData(BybitProductType.Linear)]
+    [InlineData(BybitProductType.Spot)]
+    public async Task Issue3030_Order_history_advances_past_an_empty_week_and_pages_the_last_window(BybitProductType type)
+    {
+        await using BybitExecRig rig = new(type);
+        const long last = 1_672_217_748_287;
+        const long week = 604_800_000;
+        rig.Routes.On("GET", "/v5/order/history", req =>
+        {
+            string body = req.Query("startTime") != last.ToString(CultureInfo.InvariantCulture)
+                ? """{"list":[]}"""
+                : req.Query("cursor") is null ? """{"list":[],"nextPageCursor":"last"}""" : "{\"list\":[" + OrderRow("Filled") + "]}";
+            return StubResponse.Json(BybitPayloads.Envelope(body));
+        });
+        var reports = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id,
+            UnixNanos.FromMilliseconds(last - week), UnixNanos.FromMilliseconds(last), false, CancellationToken.None);
+        Assert.Equal("1321052653536515584", Assert.Single(reports).VenueOrderId.Value);
+        var requests = rig.Server.RequestsTo("/v5/order/history");
+        Assert.Equal(3, requests.Count);
+        Assert.Equal((last - 1).ToString(CultureInfo.InvariantCulture), requests[0].Query("endTime"));
+        Assert.Null(requests[1].Query("cursor"));
+        Assert.Equal("last", requests[2].Query("cursor"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3030_Ten_days_of_orders_keep_both_sides_of_the_seven_day_boundary(bool explicitEnd)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        const long day = 86_400_000;
+        long last = TestTradingRuntime.Now.ToMilliseconds();
+        long first = last - 10 * day;
+        long split = first + 7 * day;
+        long[] times = [first, split - 1, split, split + 1, last];
+        rig.Routes.On("GET", "/v5/order/history", req =>
+        {
+            long from = long.Parse(req.Query("startTime")!, CultureInfo.InvariantCulture);
+            long to = req.Query("endTime") is { } end ? long.Parse(end, CultureInfo.InvariantCulture) : from + 7 * day - 1;
+            var rows = times.Where(t => t >= from && t <= to).Select(t => OrderRow("Filled")
+                .Replace("1672217748287", t.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                .Replace("1321052653536515584", t.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+            return StubResponse.Json(BybitPayloads.Envelope("{\"list\":[" + string.Join(",", rows) + "]}"));
+        });
+        var result = await rig.Client.GenerateOrderStatusReportsAsync(rig.Instrument.Id,
+            UnixNanos.FromMilliseconds(first), explicitEnd ? TestTradingRuntime.Now : null, false, CancellationToken.None);
+        Assert.Equal(times, result.Select(row => row.TsLast.ToMilliseconds()));
+        var requests = rig.Server.RequestsTo("/v5/order/history");
+        Assert.Equal(2, requests.Count);
+        Assert.Equal((split - 1).ToString(CultureInfo.InvariantCulture), requests[0].Query("endTime"));
+        Assert.Equal(split.ToString(CultureInfo.InvariantCulture), requests[1].Query("startTime"));
+        Assert.Equal(last.ToString(CultureInfo.InvariantCulture), requests[1].Query("endTime"));
+    }
 }

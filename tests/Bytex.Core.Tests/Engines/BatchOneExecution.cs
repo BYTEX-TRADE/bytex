@@ -259,4 +259,50 @@ public sealed class BatchOneExecution
         Assert.True(o.LeavesQuantity.IsZero);
         Assert.Equal(OrderStatus.Filled, o.Status);
     }
+
+    [Fact]
+    public void Issue2679_Unreleased_bracket_child_amendment_has_an_explicit_local_refusal()
+    {
+        ExecHarness h = new();
+        var list = Bracket(h);
+        Send(h, list);
+        Order target = list.Orders.Single(o => o.Type == OrderType.Limit);
+        Price? original = target.Price;
+        h.Engine.Execute(new ModifyOrder(target.ModuleHostId, target.StrategyId, Market,
+            target.ClientOrderId, null, null, Price.Parse("115.00"), null, null, Guid.NewGuid(), Now));
+
+        Assert.Empty(h.Client.Received<ModifyOrder>());
+        var refusal = Assert.Single(h.OrderEvents.Messages.OfType<OrderModifyRejected>());
+        Assert.Equal(target.ClientOrderId, refusal.ClientOrderId);
+        Assert.Contains("entry", refusal.Reason, StringComparison.OrdinalIgnoreCase);
+        h.Client.EmitSubmitted(list.First);
+        h.Client.EmitFilled(list.First, "entry", "1.000", "100.00");
+        var released = Assert.Single(h.Client.Received<SubmitOrder>(), cmd => cmd.Order.ClientOrderId == target.ClientOrderId);
+        Assert.Equal(original, released.Order.Price);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue2573_Cancel_rejected_before_acceptance_is_retried_exactly_once_even_after_pending(bool pending)
+    {
+        ExecHarness h = new();
+        var order = TestOrders.Limit("early-cancel", Market, OrderSide.Buy, "2", "95");
+        h.Submit(order);
+        h.Client.EmitSubmitted(order);
+        Cancel(h, order);
+        if (pending)
+        {
+            h.Engine.Process(new OrderPendingCancel(order.ModuleHostId, order.StrategyId, Market, order.ClientOrderId,
+                null, h.Client.AccountId, Guid.NewGuid(), Now, Now));
+        }
+        h.Engine.Process(new OrderCancelRejected(order.ModuleHostId, order.StrategyId, Market, order.ClientOrderId,
+            null, h.Client.AccountId, "not arrived", Guid.NewGuid(), Now, Now));
+        Assert.Single(h.Client.Received<CancelOrder>());
+        h.Engine.Process(TestEvents.Accepted(order, "registered"));
+        var retry = Assert.Single(h.Client.Received<CancelOrder>().Skip(1));
+        Assert.Equal(order.VenueOrderId, retry.VenueOrderId);
+        h.Client.EmitFilled(order, "partial", "1", "95");
+        Assert.Equal(2, h.Client.Received<CancelOrder>().Count());
+    }
 }

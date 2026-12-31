@@ -258,28 +258,25 @@ public sealed class Position
 
     private decimal CalculateReturn()
     {
-        if (AvgPxOpen == 0m || PeakQuantity.IsZero)
+        if (RealizedPnl.Amount == 0m || AvgPxOpen == 0m || PeakQuantity.IsZero)
         {
             return 0m;
         }
 
         decimal face = PeakQuantity.Value * Instrument.Multiplier.Value;
-        decimal notional = IsInverse ? face / Math.Abs(AvgPxOpen) : face * Math.Abs(AvgPxOpen);
+        decimal price = Math.Abs(AvgPxOpen);
+        if (!IsInverse && price > 1m && face > decimal.MaxValue / price)
+        {
+            return (RealizedPnl.Amount / face) / price;
+        }
+
+        decimal notional = IsInverse ? face / price : face * price;
         return notional == 0m ? 0m : RealizedPnl.Amount / notional;
     }
 
     private decimal WeightedAverage(decimal currentAvg, decimal currentQty, decimal newPx, decimal newQty)
     {
-        if (currentQty == 0m || currentAvg == newPx)
-        {
-            return newPx;
-        }
-
-        decimal total = currentQty + newQty;
-        // For inverse contracts, each execution contributes its face value divided by its price.
-        return IsInverse
-            ? total / ((currentQty / currentAvg) + (newQty / newPx))
-            : ((currentAvg * currentQty) + (newPx * newQty)) / total;
+        return FillPrice.Average(currentAvg, currentQty, newPx, newQty, IsInverse);
     }
 
     /// <summary>

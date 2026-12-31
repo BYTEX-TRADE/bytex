@@ -40,9 +40,10 @@ public readonly record struct Money : IComparable<Money>, IComparable
             throw new FormatException($"Money text '{text}' must be in the form '<amount> <currency>'.");
         }
 
-        decimal amount = decimal.Parse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture);
         string code = parts[1];
-        Currency currency = Currency.Find(code.ToUpperInvariant()) ?? Currency.FromCode(code);
+        Currency? known = Currency.Find(code.ToUpperInvariant());
+        decimal amount = decimal.Parse(parts[0], Price.InputStyle(parts[0], wholeUnits: known?.Precision == 0), CultureInfo.InvariantCulture);
+        Currency currency = known ?? Currency.FromCode(code);
         if (preservePrecision && amount.Scale != currency.Precision && amount.Scale <= Currency.MaxPrecision)
         {
             currency = new Currency(currency.Code, amount.Scale, currency.IsoCode, currency.Name, currency.Type);

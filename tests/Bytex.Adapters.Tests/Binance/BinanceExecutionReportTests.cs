@@ -299,4 +299,18 @@ public sealed class BinanceExecutionReportTests
         Assert.Equal(expected, report.ExpireTime?.Value);
         Assert.Equal(tif == "GTD" ? TimeInForce.Gtd : TimeInForce.Gtc, report.TimeInForce);
     }
+    [Theory]
+    [InlineData("MARK_PRICE", TriggerType.MarkPrice)]
+    [InlineData("CONTRACT_PRICE", TriggerType.LastPrice)]
+    public async Task Issue2677_Recovery_preserves_stop_trigger_source(string source, TriggerType expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        var row = JsonNode.Parse(OrderRow(type: "STOP", stopPrice: "25100.0"))!.AsObject();
+        row["workingType"] = source;
+        var report = await SingleReportAsync(rig, row.ToJsonString());
+        Assert.Equal(expected, report.TriggerType);
+        var runtime = rig.TradingRuntime.TradingRuntime;
+        runtime.OrderCoordinator.ReconcileOrderReport(report, []);
+        Assert.Equal(expected, runtime.Cache.OrderForVenueId(report.VenueOrderId)?.TriggerType);
+    }
 }

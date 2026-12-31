@@ -26,18 +26,18 @@ public sealed partial class BitgetExecutionClientTests
         var order = rig.Orders.Limit(rig.Instrument, OrderSide.Buy, rig.Qty(0.08m), rig.At(100m));
         await rig.SubmitAsync(order);
         order.Apply(await rig.Sink.NextOrderEventAsync<OrderSubmitted>());
-        var push = OfflineVenue.Delegate<Action<JsonElement>>(rig.Client, "HandleOrderUpdate");
-        void Frame(string state)
+        var push = OfflineVenue.Delegate<Func<JsonElement, Task>>(rig.Client, "HandleOrderUpdateAsync");
+        async Task FrameAsync(string state)
         {
             using var doc = JsonDocument.Parse(OrderUpdate(order.ClientOrderId.Value, "1", state));
-            push(doc.RootElement.GetProperty("data")[0]);
+            await push(doc.RootElement.GetProperty("data")[0]);
             order.Apply(rig.Sink.AllOrderEvents.Last());
         }
-        if (status != "rejected") { Frame("live"); }
-        Frame(status);
+        if (status != "rejected") { await FrameAsync("live"); }
+        await FrameAsync(status);
         Assert.True(order.IsClosed);
         using var replay = JsonDocument.Parse(OrderUpdate(order.ClientOrderId.Value, "1", status));
-        push(replay.RootElement.GetProperty("data")[0]);
+        await push(replay.RootElement.GetProperty("data")[0]);
         Assert.Single(rig.Sink.AllOrderEvents, e => e is OrderCanceled or OrderRejected);
     }
 

@@ -282,8 +282,39 @@ public sealed class DatabentoDataClient : DataClientBase
     /// which is how this vendor's own client authenticates.
     /// </para>
     /// </summary>
+    // A one-series request may use an alias, but cannot merge different vendor
+    // instruments. Preserve this identity across adjacent history windows.
+    internal sealed class SingleInstrument
+    {
+        private string? _id;
+        private string? _publisher;
+
+        internal void Check(IReadOnlyDictionary<string, string> row, string symbol, string symbolType)
+        {
+            if (row.TryGetValue("symbol", out var returned) && symbolType == "raw_symbol" && returned != symbol)
+            {
+                throw new InvalidDataException("Databento returned a symbol other than the one requested.");
+            }
+            if (!row.TryGetValue("instrument_id", out string? id))
+            {
+                if (_id is not null || symbolType == "instrument_id") { throw new InvalidDataException("Databento omitted the instrument ID."); }
+                return;
+            }
+
+            string? publisher = row.GetValueOrDefault("publisher_id");
+            if (!uint.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                || (symbolType == "instrument_id" && id != symbol)
+                || (_id is not null && (_id != id || _publisher != publisher)))
+            {
+                throw new InvalidDataException("Databento returned inconsistent instrument identities for one series.");
+            }
+            _id = id;
+            _publisher = publisher;
+        }
+    }
+
     private IAsyncEnumerable<IReadOnlyDictionary<string, string>> RowsAsync(string schema, string symbol, UnixNanos start, UnixNanos end, CancellationToken ct) =>
-        FetchRowsAsync(_config.BaseUrl, _apiKey, _config.Dataset, _config.SymbolType, schema, symbol, start, end, ct);
+        FetchRowsAsync(_config.BaseUrl, _apiKey, _config.Dataset, _config.SymbolType, schema, symbol, start, end, new SingleInstrument(), ct);
 
     /// <summary>
     /// One request to the vendor, as rows keyed by its own column names, with nothing of a node about it.
@@ -292,7 +323,7 @@ public sealed class DatabentoDataClient : DataClientBase
     /// the two cannot drift into reading the same vendor two different ways.
     /// </para>
     /// </summary>
-    internal static async IAsyncEnumerable<IReadOnlyDictionary<string, string>> FetchRowsAsync(string baseUrl, string apiKey, string? dataset, string symbolType, string schema, string symbol, UnixNanos start, UnixNanos end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    internal static async IAsyncEnumerable<IReadOnlyDictionary<string, string>> FetchRowsAsync(string baseUrl, string apiKey, string? dataset, string symbolType, string schema, string symbol, UnixNanos start, UnixNanos end, SingleInstrument identity, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(dataset))
         {
@@ -301,6 +332,10 @@ public sealed class DatabentoDataClient : DataClientBase
 
         ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
         ArgumentException.ThrowIfNullOrWhiteSpace(symbolType);
+        if (symbol.Contains(',', StringComparison.Ordinal) || symbol.Trim().Equals("ALL_SYMBOLS", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Only a single Databento symbol can populate one series.", nameof(symbol));
+        }
         if (end <= start) { yield break; }
 
         using HttpClient client = new() { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
@@ -366,6 +401,7 @@ public sealed class DatabentoDataClient : DataClientBase
                 row[header[i]] = values[i];
             }
 
+            identity.Check(row, symbol, symbolType);
             if (row.GetValueOrDefault("ts_event") == "18446744073709551615"
                 || row.GetValueOrDefault("ts_recv") == "18446744073709551615")
             {

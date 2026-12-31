@@ -561,6 +561,13 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             return;
         }
 
+        if (order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc or TimeInForce.Fok))
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"OKX cannot represent the requested {order.TimeInForce} lifetime.", Clock.Timestamp);
+            return;
+        }
+
         if (order.IsPostOnly && order.TimeInForce is (TimeInForce.Ioc or TimeInForce.Fok))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "A post-only OKX order cannot use an immediate lifetime.", Clock.Timestamp);
@@ -1173,8 +1180,12 @@ public sealed class OkxExecutionClient : ExecutionClientBase
 
         string ordType = o.Str("ordType");
         decimal price = o.Dec("px");
-        Quantity size = OkxVenue.FromVenueSize(instrument, o.Dec("sz"));
         Quantity filled = OkxVenue.FromVenueSize(instrument, o.Dec("accFillSz"));
+        // OKX defaults cash market buys to quote budgets. Only the executions
+        // express a known base size, including a terminal partial cancellation.
+        bool quoteBuy = instrument.InstrumentClass == InstrumentClass.Spot && ordType == "market"
+            && o.Str("side") == "buy" && o.Str("tgtCcy") is "" or OkxVenue.SizeInQuoteCurrency;
+        Quantity size = quoteBuy ? filled : OkxVenue.FromVenueSize(instrument, o.Dec("sz"));
 
         OrderStatus status = o.Str("state") switch
         {

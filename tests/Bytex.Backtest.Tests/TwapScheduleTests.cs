@@ -38,6 +38,38 @@ public sealed class TwapScheduleTests
     private static IReadOnlyList<Order> Slices(SimHarness sim) =>
         [.. sim.Engine.TradingRuntime.Cache.Orders().Where(o => o.IsSpawned).OrderBy(o => o.ClientOrderId.Value, StringComparer.Ordinal)];
 
+    [Theory]
+    [InlineData(3500, 2)]
+    [InlineData(1500, 0)]
+    public void Issue2947_SlicingStopsBeforeTheParentDeadline(int expiry, int count)
+    {
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1), out var schedule);
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(49000m),
+                timeInForce: TimeInForce.Gtd, expireTime: Scripted.Ms(expiry), orderScheduleId: Twap)))
+            .Quote(6000, 50000m, 50000m).Run();
+        var children = Slices(sim);
+        Assert.Equal(count, children.Count);
+        Assert.All(children, child => Assert.True(child.InitEvent.CreatedTime < Scripted.Ms(expiry)));
+        Assert.Empty(schedule.Working);
+    }
+
+    [Theory]
+    [InlineData(1.001, 0.100)]
+    [InlineData(0.151, 0.100)]
+    public void Issue3140_ChildDisplayIsBoundedByParentAndChildSize(decimal total, decimal display)
+    {
+        using SimHarness sim = Harness(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1));
+        sim.Quote(1000, 50000m, 50000m)
+            .At(1500, s => s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(total), sim.Px(49000m),
+                displayQuantity: sim.Qty(display), orderScheduleId: Twap)))
+            .Quote(5000, 50000m, 50000m).Run();
+        var children = Slices(sim);
+        Assert.Equal(2, children.Count);
+        Assert.All(children, child => Assert.Equal(Math.Min(display, child.Quantity.Value), child.DisplayQuantity?.Value));
+        Assert.Equal(total, children.Sum(o => o.Quantity.Value));
+    }
+
     [Fact]
     public void An_order_goes_out_in_equal_slices_that_add_up_to_it()
     {

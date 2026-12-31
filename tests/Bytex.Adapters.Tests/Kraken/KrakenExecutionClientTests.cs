@@ -1139,4 +1139,32 @@ public sealed partial class KrakenExecutionClientTests
     {
         Assert.Equal(new Uri(expected), KrakenVenue.PrivateWsAddress(new KrakenExecutionClientConfig { BaseUrlWs = url }));
     }
+
+    [Theory]
+    [InlineData("""{"result":"success","openPositions":[]}""", true)]
+    [InlineData("""{"result":"success","openPositions":[{"symbol":"PF_XBTUSD","size":0}]}""", true)]
+    [InlineData("""{"result":"success","openPositions":[],"hasMore":true}""", false)]
+    [InlineData("""{"result":"success","openPositions":[{"symbol":"PF_XBTUSD","size":"broken"}]}""", false)]
+    [InlineData("""{"result":"success","openPositions":[{"symbol":"PF_OTHER","side":"long","size":2}]}""", false)]
+    [InlineData("""{"result":"success"}""", false)]
+    public async Task Issue2579_Only_complete_futures_snapshots_can_close_a_missing_holding(string payload, bool authoritative)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        var order = rig.Orders.Limit(_perp, OrderSide.Buy, rig.Instrument.MakeQuantity(0.001m), rig.Instrument.MakePrice(50000m));
+        TrackedOrders.PartFill(order, rig.Client.AccountId, rig.Instrument, 0.0006m);
+        var fill = (OrderFilled)order.LastEvent;
+        var position = new Core.Model.Positions.Position(rig.Instrument, fill with { PositionId = new PositionId("held-1") });
+        rig.TradingRuntime.TradingRuntime.Cache.AddPosition(position);
+        rig.Routes.On("GET", "/derivatives/api/v3/openpositions", payload);
+        Task<IReadOnlyList<PositionStatusReport>> Read() => rig.Client.GeneratePositionStatusReportsAsync(null, null, null, default);
+        if (authoritative)
+        {
+            var report = Assert.Single(await Read());
+            Assert.Equal((_perp, PositionSide.Flat, 0m), (report.MarketKey, report.PositionSide, report.Quantity.Value));
+        }
+        else { await Assert.ThrowsAsync<InvalidDataException>(Read); }
+
+        Assert.Equal(0.0006m, position.Quantity.Value);
+        Assert.Same(fill, order.LastEvent);
+    }
 }

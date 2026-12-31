@@ -918,4 +918,20 @@ public class OrderCoordinatorReconciliationTests
         Assert.True(unknown.IsClosed);
         Assert.Same(known, Assert.Single(h.Cache.OrdersOpen()));
     }
+
+    [Fact]
+    public void Issue2897_Wrong_market_status_cannot_cancel_another_markets_order()
+    {
+        ExecHarness h = new();
+        var order = h.SubmitAndAccept(TestOrders.Limit("shared-id", TestIds.BtcUsdt, OrderSide.Buy, "1", "50000.00"));
+        var wrong = Report(order.VenueOrderId!.Value.Value, OrderStatus.Canceled, "1", "0",
+            clientOrderId: order.ClientOrderId.Value, marketKey: TestIds.EthUsdt);
+        h.Engine.ReconcileOrderReport(wrong, []);
+        Assert.Equal(OrderStatus.Accepted, order.Status);
+        Assert.Equal(0, h.Engine.ReconciledDifferences);
+        Assert.Equal(1, h.Engine.ReconciliationFailures);
+        h.Engine.ReconcileOrderReport(wrong with { MarketKey = order.MarketKey }, []);
+        Assert.Equal(OrderStatus.Canceled, order.Status);
+        Assert.Equal(1, h.Engine.ReconciledDifferences);
+    }
 }

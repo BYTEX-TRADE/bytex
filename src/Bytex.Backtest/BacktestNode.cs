@@ -875,7 +875,7 @@ public sealed partial class BacktestNode
         HashSet<MarketKey> marketKeys = new();
         foreach (BacktestDataConfig dataConfig in run.Data)
         {
-            MarketKey? id = dataConfig.MarketKey ?? dataConfig.CandleSeries?.MarketKey;
+            MarketKey? id = dataConfig.DataKind == "bars" ? dataConfig.CandleSeries?.MarketKey : dataConfig.MarketKey;
             if (id is { } marketKey)
             {
                 marketKeys.Add(marketKey);
@@ -884,11 +884,17 @@ public sealed partial class BacktestNode
 
         foreach (MarketKey marketKey in marketKeys)
         {
-            Instrument? instrument = catalogs.Values.Select(c => c.Instrument(marketKey)).FirstOrDefault(i => i is not null);
-            if (instrument is null)
+            var definitions = run.Data
+                .Where(d => (d.DataKind == "bars" ? d.CandleSeries?.MarketKey : d.MarketKey) == marketKey)
+                .Select(d => d.CatalogPath).Distinct(StringComparer.Ordinal)
+                .Select(path => catalogs[path].Instrument(marketKey)).OfType<Instrument>()
+                .DistinctBy(InstrumentJson.Serialize, StringComparer.Ordinal).ToArray();
+            if (definitions.Length > 1)
             {
-                throw new InvalidOperationException($"Instrument {marketKey} not found in any configured catalog.");
+                throw new InvalidOperationException($"Conflicting instrument definitions for {marketKey} in its data catalogs.");
             }
+            Instrument instrument = definitions.SingleOrDefault() ??
+                throw new InvalidOperationException($"Instrument {marketKey} not found in its data catalogs.");
 
             engine.AddInstrument(instrument);
         }

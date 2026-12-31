@@ -4,6 +4,7 @@ using Bytex.Backtest;
 using Bytex.Core.Caching;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Positions;
 using Bytex.Core.Serialization;
 
@@ -57,18 +58,32 @@ public sealed partial class SandboxExecutionClient
         string scope = JsonSerializer.Serialize(new { trader = Services.ModuleHostId, client = ClientId, account = AccountId, Venue }, BytexJson.Options);
         _durable = new(Path.Combine(directory, "sandbox"), scope, AccountId.Value); _durableStartHalted = startHalted; _durableHalt = halt; _durableIsHalted = isHalted;
     }
-    private void RestoreCheckpoint()
+    private static object? ContractTerms(Instrument instrument) => instrument switch
     {
-        if (_durable == null) { return; }
-        var instruments = Services.Cache.Instruments(Venue).OrderBy(instrument => instrument.Id.Value, StringComparer.Ordinal).Select(instrument => new
+        OptionContract option => new { option.Underlying, option.Kind, option.StrikePrice, option.Activation, option.Expiration, option.Exchange },
+        FuturesContract future => new { future.Underlying, future.Activation, future.Expiration, future.Exchange },
+        CryptoFuture crypto => new { crypto.Underlying, crypto.Activation, crypto.Expiration },
+        _ => null,
+    };
+
+    private string MetadataDigest()
+    {
+        var instruments = _exchange.Instruments.Values.OrderBy(instrument => instrument.Id.Value, StringComparer.Ordinal).Select(instrument => new
         {
             kind = instrument.GetType().Name, instrument.Id, instrument.RawSymbol, instrument.AssetClass, instrument.InstrumentClass,
             instrument.BaseCurrency, instrument.QuoteCurrency, instrument.SettlementCurrency, instrument.Multiplier, instrument.IsInverse,
             instrument.PricePrecision, instrument.SizePrecision, instrument.PriceIncrement, instrument.SizeIncrement, instrument.MakerFee, instrument.TakerFee,
             instrument.LotSize, instrument.MinQuantity, instrument.MaxQuantity, instrument.MinNotional, instrument.MaxNotional,
-            instrument.MinPrice, instrument.MaxPrice, instrument.MarginInit, instrument.MarginMaint, instrument.MarginSource, instrument.MaxLeverage
+            instrument.MinPrice, instrument.MaxPrice, instrument.MarginInit, instrument.MarginMaint, instrument.MarginSource, instrument.MaxLeverage,
+            contract = ContractTerms(instrument),
         });
-        _durableMetadata = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { config = _config, instruments }, BytexJson.Options)));
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { config = _config, instruments }, BytexJson.Options)));
+    }
+
+    private void RestoreCheckpoint()
+    {
+        if (_durable == null) { return; }
+        _durableMetadata = MetadataDigest();
         var document = _durable.Read();
         if (document is null)
         {
@@ -156,7 +171,8 @@ public sealed partial class SandboxExecutionClient
                 new SimulatedEventSnapshot(e.GetType().Name, JsonSerializer.SerializeToElement(e, e.GetType(), BytexJson.Options))).ToArray()).ToArray();
             var positions = Services.Cache.Positions(Venue).Where(position => position.AccountId == AccountId)
                 .Select(position => (IReadOnlyList<Bytex.Core.Model.Events.OrderFilled>)position.Events.ToArray()).ToArray();
-            _durable.Save(new(1, _durable.Scope, _durableMetadata!, _exchange.CaptureDurableState(), orders, positions));
+            _durableMetadata ??= MetadataDigest();
+            _durable.Save(new(1, _durable.Scope, _durableMetadata, _exchange.CaptureDurableState(), orders, positions));
             _savedCheckpointRevision = revision;
         }
         catch { _durabilityFailed = true; _durableReady = false; _durableHalt?.Invoke(); NotifyDisconnected("SANDBOX_DURABILITY_RECOVERY_REQUIRED"); throw; }

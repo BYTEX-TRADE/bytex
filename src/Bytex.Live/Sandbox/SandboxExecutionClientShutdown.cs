@@ -18,22 +18,23 @@ public sealed partial class SandboxExecutionClient
 
     internal (string Source, long Revision)? CleanupLiquidityVersion(MarketKey id)
     {
-        if (_config.MatchAgainstBook && CurrentBook(id) is { UpdateCount: > 0 } book &&
-            (book.BestBidPrice is not null || book.BestAskPrice is not null))
+        long clearedAt = long.MinValue;
+        if (_config.MatchAgainstBook && CurrentBook(id) is { UpdateCount: > 0 } book)
         {
-            return ("book", book.UpdateCount);
+            if (book.BestBidPrice is not null || book.BestAskPrice is not null) { return ("book", book.UpdateCount); }
+            // An empty snapshot invalidates earlier quotes and candles. It supplies no depth itself.
+            clearedAt = book.TsLast.Value;
         }
         if (!RecoveryCloseOnly && _cleanupTouches.TryGetValue(id, out var touch)) { return touch; }
-        if (CurrentQuote(id) is { } quote) { return ("quote", quote.EventTime.Value); }
-        return _cleanupBars.TryGetValue(id, out var bar) ? ("bar", bar.EventTime.Value) : null;
+        if (CurrentQuote(id) is { } quote && quote.EventTime.Value > clearedAt) { return ("quote", quote.EventTime.Value); }
+        return _cleanupBars.TryGetValue(id, out var bar) && bar.EventTime.Value > clearedAt ? ("bar", bar.EventTime.Value) : null;
     }
 
     // Recovery must not match retained orders. Only a scoped reduction, after cancellation,
     // can consume fresh provider candles. Replaying a candle would replenish its volume.
     private void ApplyRecoveryBar(MarketKey id)
     {
-        if (!_cleanupBars.TryGetValue(id, out var bar) || CurrentQuote(id) is not null ||
-            _config.MatchAgainstBook && CurrentBook(id) is { UpdateCount: > 0 } ||
+        if (CleanupLiquidityVersion(id)?.Source != "bar" || !_cleanupBars.TryGetValue(id, out var bar) ||
             _recoveryBarTimes.TryGetValue(id, out var previous) && bar.EventTime.Value <= previous)
         {
             return;

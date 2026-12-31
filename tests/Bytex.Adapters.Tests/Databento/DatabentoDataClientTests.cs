@@ -350,4 +350,30 @@ public sealed partial class DatabentoDataClientTests
         Assert.Single(bars);
         Assert.Contains("start=1704067140000000001", Assert.Single(server.Requests).Body, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("AAA,BBB")]
+    [InlineData("ALL_SYMBOLS")]
+    [InlineData(" all_symbols ")]
+    public async Task Issue3178_Reject_multi_symbol_selectors_before_any_billable_request(string selector)
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json(BarsCsv));
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        await Assert.ThrowsAsync<ArgumentException>(() => DatabentoHistory.FetchBarsAsync(Future(), series, selector,
+            "GLBX.MDP3", new UnixNanos(1), apiKey: "test-key", baseUrl: server.HttpBase));
+        Assert.Empty(server.Requests);
+    }
+
+    [Fact]
+    public async Task Issue3178_A_single_alias_accepts_one_vendor_ID_and_rejects_mixed_rows_even_at_one_timestamp()
+    {
+        await using LoopbackServer server = new(_ => StubResponse.Json(BarsCsv));
+        var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        Task<IReadOnlyList<Bar>> Load() => DatabentoHistory.FetchBarsAsync(Future(), series, "ES",
+            "GLBX.MDP3", new UnixNanos(1), apiKey: "test-key", baseUrl: server.HttpBase);
+        Assert.Single(await Load());
+        string other = BarsCsv.Split('\n')[1].Replace(",42,", ",43,", StringComparison.Ordinal);
+        server.Handler = _ => StubResponse.Json(BarsCsv + other);
+        await Assert.ThrowsAsync<InvalidDataException>(Load);
+    }
 }

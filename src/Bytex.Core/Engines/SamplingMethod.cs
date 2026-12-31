@@ -467,6 +467,10 @@ public sealed class TimeBarAggregator : BarAggregator
         }
 
         DiscardExpiredWindow(bar.EventTime);
+        // Provider bars are completed intervals. A repeated close carries the
+        // original volume again, unlike two independent ticks at the same time.
+        if (_sourceInterval == interval && Builder.IsInitialized && bar.EventTime <= Builder.TsLast) { return; }
+
         if (_awaitingClose is { } pending)
         {
             if (pending.EventTime == bar.EventTime && _sourceInterval == bar.CandleSeries.Spec.IntervalNanos)

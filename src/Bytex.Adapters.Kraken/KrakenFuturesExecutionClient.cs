@@ -946,38 +946,48 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<PositionStatusReport>> GeneratePositionStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, CancellationToken ct)
     {
+        // Only infer a close for this account's open contracts observed before the
+        // request. A new holding opened during the fetch cannot be disproved by it.
+        UnixNanos observed = Clock.Timestamp;
+        var previouslyOpen = Services.Cache.PositionsOpen(Venue, marketKey)
+            .Where(p => p.AccountId == AccountId && Find(p.MarketKey) is not null)
+            .Select(p => p.MarketKey).ToHashSet();
         JsonElement data = await _http.GetSignedAsync(KrakenFuturesVenue.OpenPositionsPath, null, ct).ConfigureAwait(false);
-        List<PositionStatusReport> reports = new();
-        if (!data.TryGetProperty("openPositions", out JsonElement positions) || positions.ValueKind != JsonValueKind.Array)
+        if (data.Str("result") != "success"
+            || !data.TryGetProperty("openPositions", out JsonElement positions) || positions.ValueKind != JsonValueKind.Array
+            || data.Str("nextCursor").Length > 0 || data.Str("continuationToken").Length > 0
+            || data.Bool("hasMore") || data.Bool("partial"))
         {
-            return reports;
+            throw new InvalidDataException("Kraken Futures returned an incomplete open positions snapshot.");
         }
 
+        List<PositionStatusReport> reports = new();
+        HashSet<MarketKey> reported = [];
         foreach (JsonElement p in positions.EnumerateArray())
         {
-            if (FindByRaw(p.Str("symbol")) is not { } instrument)
+            if (p.ValueKind != JsonValueKind.Object || string.IsNullOrWhiteSpace(p.Str("symbol"))
+                || FindByRaw(p.Str("symbol")) is not { } instrument || !reported.Add(instrument.Id)
+                || !decimal.TryParse(p.Str("size"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size)
+                || (size != 0m && p.Str("side") is not ("long" or "short")))
             {
-                continue;
+                throw new InvalidDataException("Kraken Futures returned an unreadable or unmapped open position.");
             }
 
-            if (marketKey is { } only && instrument.Id != only)
-            {
-                continue;
-            }
-
-            decimal size = p.Dec("size");
-            bool isLong = p.Str("side") == "long";
+            if (marketKey is { } only && instrument.Id != only) { continue; }
+            var quantity = instrument.MakeQuantity(Math.Abs(size));
+            if (quantity.Value != Math.Abs(size)) { throw new InvalidDataException("Kraken Futures position exceeds instrument precision."); }
             reports.Add(new PositionStatusReport(
-                AccountId,
-                instrument.Id,
-                size == 0m ? PositionSide.Flat : isLong ? PositionSide.Long : PositionSide.Short,
-                instrument.MakeQuantity(Math.Abs(size)),
-                p.Iso("fillTime"),
-                Clock.Timestamp,
-                Guid.NewGuid(),
+                AccountId, instrument.Id,
+                size == 0m ? PositionSide.Flat : p.Str("side") == "long" ? PositionSide.Long : PositionSide.Short,
+                quantity, p.Has("fillTime") ? p.Iso("fillTime") : observed, Clock.Timestamp, Guid.NewGuid(),
                 AvgPxOpen: p.Dec("price") > 0m ? p.Dec("price") : null));
         }
 
+        foreach (var missing in previouslyOpen.Except(reported))
+        {
+            reports.Add(new PositionStatusReport(AccountId, missing, PositionSide.Flat,
+                Find(missing)!.MakeQuantity(0m), observed, Clock.Timestamp, Guid.NewGuid()));
+        }
         return reports;
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Bytex.Live.Control;
 using Bytex.Core.TradingRuntime;
 using Bytex.Core.Adapters;
 using Bytex.Core.Model;
@@ -382,5 +383,314 @@ public sealed class SandboxCheckpointTests
         await using Rig restored = new(dir.Path);
         await restored.Start();
         Assert.True(restored.Venue.IsConnected);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue2917_A_single_recovery_halt_cancels_every_owners_orders_before_the_first_exit(bool longFirst)
+    {
+        using TestDirectory dir = new();
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            ProbeStrategy other = new("Other-002");
+            first.Node.AddStrategy(other);
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                ProbeStrategy buyer = longFirst ? first.Strategy : other;
+                ProbeStrategy maker = longFirst ? other : first.Strategy;
+                buyer.Submit(buyer.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                maker.Submit(maker.Orders.Limit(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(.1m), first.Market.MakePrice(10m)));
+                Assert.Single(first.Node.TradingRuntime.Cache.OrdersOpen());
+                return true;
+            });
+        }
+
+        await using Rig restored = new(dir.Path);
+        restored.Node.AddStrategy(new ProbeStrategy("Other-002"));
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Quote();
+        await restored.Read(() =>
+        {
+            var cache = restored.Node.TradingRuntime.Cache;
+            Order retained = Assert.Single(cache.OrdersOpen());
+            Assert.NotEqual(retained.StrategyId, Assert.Single(cache.PositionsOpen()).StrategyId);
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.Equal(OrderStatus.Canceled, retained.Status);
+            Assert.True(restored.Venue.VerifyCleanup(true));
+            Assert.Empty(cache.PositionsOpen());
+            Assert.Single(cache.Orders(), o => o.Side == OrderSide.Sell && o.Status == OrderStatus.Filled);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Issue3192_A_refused_recovery_resume_leaves_the_control_connection_usable()
+    {
+        using TestDirectory dir = new();
+        await using (Rig original = new(dir.Path, halted: false))
+        {
+            await original.Start();
+            await original.Quote();
+            await original.Read(() =>
+            {
+                original.Strategy.Submit(original.Strategy.Orders.Market(original.Market.Id, OrderSide.Buy, original.Market.MakeQuantity(1m)));
+                return true;
+            });
+        }
+
+        await using Rig restored = new(dir.Path);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Quote();
+        string channel = "ctl-" + Guid.NewGuid().ToString("N")[..8];
+        await using NodeControlServer server = new(channel, restored.Node, TimeSpan.FromMinutes(10));
+        server.Start();
+        await using NodeControlClient client = await NodeControlClient.ConnectAsync(channel, Timeout);
+        using CancellationTokenSource deadline = new(Timeout);
+        await using var messages = client.ReadAsync(deadline.Token).GetAsyncEnumerator();
+        async Task<System.Text.Json.JsonElement> Next(string type)
+        {
+            while (await messages.MoveNextAsync())
+            {
+                if (messages.Current.Type == type) { return messages.Current.Payload?.Clone() ?? default; }
+            }
+            throw new Xunit.Sdk.XunitException($"Server closed before {type}.");
+        }
+
+        await Next(ControlProtocol.Hello);
+        await client.ResumeAsync();
+        var refusal = await Next(ControlProtocol.Strategies);
+        Assert.False(refusal.GetProperty("done").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(refusal.GetProperty("refused").GetString()));
+        await client.RequestStatusAsync();
+        Assert.True((await Next(ControlProtocol.Status)).GetProperty("halted").GetBoolean());
+        await client.HaltAsync(cancelOrders: true, closePositions: true);
+        await Next(ControlProtocol.Status);
+        Assert.True(await restored.Read(() => restored.Venue.VerifyCleanup(true)));
+        TaskCompletionSource<bool> stop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.StopRequested += (cancel, close) => stop.TrySetResult(!cancel && !close);
+        await client.StopAsync(cancelOrders: false, closePositions: false);
+        Assert.True(await stop.Task.WaitAsync(Timeout));
+        await restored.Node.StopAsync().WaitAsync(Timeout);
+        Assert.False(restored.Node.IsRunning);
+    }
+
+    [Fact]
+    public async Task Issue2779_Protective_local_stop_is_durable_before_the_next_venue_event()
+    {
+        using TestDirectory dir = new();
+        ClientOrderId held;
+        await using (Rig first = new(dir.Path, halted: false))
+        {
+            await first.Start();
+            await first.Quote();
+            held = await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                Order stop = first.Strategy.Orders.StopMarket(first.Market.Id, OrderSide.Sell, first.Market.MakeQuantity(1m),
+                    first.Market.MakePrice(85m), emulationTrigger: TriggerType.BidAsk);
+                first.Strategy.Submit(stop);
+                Assert.True(stop.IsEmulated);
+                Assert.Contains(stop.ClientOrderId.Value, File.ReadAllText(dir.Checkpoint), StringComparison.Ordinal);
+                first.Node.TradingRuntime.MarketDataService.Process(TestInstruments.Quote(first.Market, 98m, 100m, first.Node.TradingRuntime.Clock.Timestamp));
+                Assert.Contains(stop.ClientOrderId.Value, File.ReadAllText(dir.Checkpoint), StringComparison.Ordinal);
+                return stop.ClientOrderId;
+            });
+        }
+        await using Rig restored = new(dir.Path);
+        await restored.Start();
+        Assert.Equal(held, await restored.Read(() => Assert.Single(restored.Node.TradingRuntime.Cache.OrdersEmulated()).ClientOrderId));
+    }
+
+    [Fact]
+    public async Task Issue2981_A_fresh_quote_after_depth_clear_can_supply_a_recovery_close()
+    {
+        using TestDirectory dir = new();
+        var config = DefaultConfig with { MatchAgainstBook = true };
+        await using (Rig first = new(dir.Path, halted: false, config: config))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                return true;
+            });
+        }
+        await using Rig restored = new(dir.Path, config: config);
+        restored.Node.Build();
+        restored.Venue.RequireRecoveryCloseOnly();
+        await restored.Start();
+        await restored.Read(() =>
+        {
+            var runtime = restored.Node.TradingRuntime;
+            var market = restored.Market;
+            var at = runtime.Clock.Timestamp.Add(TimeSpan.FromSeconds(1));
+            var clear = at.Add(TimeSpan.FromSeconds(1));
+            var later = clear.Add(TimeSpan.FromSeconds(1));
+            runtime.MarketDataService.Process(TestInstruments.Quote(market, 96m, 97m, at));
+            runtime.MarketDataService.Process(new OrderBookDepth(market.Id, [new BookLevel(market.MakePrice(98m), market.MakeQuantity(1m))],
+                [new BookLevel(market.MakePrice(99m), market.MakeQuantity(1m))], RecordFlags.Snapshot, 1, at, at));
+            runtime.MarketDataService.Process(new OrderBookDepth(market.Id, [], [], RecordFlags.Snapshot, 2, clear, clear));
+            Assert.Null(restored.Venue.CleanupLiquidityVersion(market.Id));
+            runtime.MarketDataService.Process(TestInstruments.Quote(market, 101m, 102m, later));
+            Assert.Equal("quote", restored.Venue.CleanupLiquidityVersion(market.Id)!.Value.Source);
+            restored.Node.Halt(cancelOrders: true, closePositions: true);
+            Assert.True(restored.Venue.VerifyCleanup(true));
+            var sale = Assert.Single(runtime.Cache.Orders(), o => o.Side == OrderSide.Sell);
+            Assert.Equal(101m, Assert.Single(sale.Events.OfType<Bytex.Core.Model.Events.OrderFilled>()).LastPx.Value);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Issue3002_A_market_registered_while_running_is_part_of_the_checkpoint_identity()
+    {
+        using TestDirectory dir = new();
+        var eth = TestInstruments.Spot("FAKE", "ETHUSDT");
+        await using (Rig original = new(dir.Path, halted: false))
+        {
+            await original.Start();
+            await original.Read(() =>
+            {
+                var runtime = original.Node.TradingRuntime;
+                runtime.MarketDataService.ProcessInstrument(eth);
+                runtime.MarketDataService.Process(TestInstruments.Quote(eth, 50m, 51m, runtime.Clock.Timestamp));
+                original.Strategy.Submit(original.Strategy.Orders.Limit(eth.Id, OrderSide.Buy, eth.MakeQuantity(1m), eth.MakePrice(40m)));
+                Assert.Equal(eth.Id, Assert.Single(runtime.Cache.OrdersOpen()).MarketKey);
+                return true;
+            });
+        }
+        await using (Rig restored = new(dir.Path))
+        {
+            restored.Node.AddInstrument(eth);
+            await restored.Start();
+            Assert.Equal(eth.Id, await restored.Read(() => Assert.Single(restored.Node.TradingRuntime.Cache.OrdersOpen()).MarketKey));
+        }
+        await using Rig missing = new(dir.Path);
+        await Assert.ThrowsAsync<InvalidDataException>(() => missing.Start());
+    }
+
+    [Theory]
+    [InlineData("strike")]
+    [InlineData("kind")]
+    [InlineData("expiry")]
+    [InlineData("underlying")]
+    [InlineData("future-expiry")]
+    public async Task Issue2883_Reused_market_id_cannot_restore_another_contract(string changed)
+    {
+        using TestDirectory dir = new();
+        var config = DefaultConfig with { AccountType = AccountType.Margin };
+        Instrument Contract(bool mutate)
+        {
+            InstrumentSpec spec = new()
+            {
+                Id = new MarketKey(new Symbol("CONTRACT"), new Venue("FAKE")),
+                AssetClass = AssetClass.Crypto,
+                InstrumentClass = InstrumentClass.Option,
+                QuoteCurrency = Currencies.USDT, BaseCurrency = Currencies.BTC,
+                PricePrecision = 2, SizePrecision = 5, PriceIncrement = new Price(.01m, 2), SizeIncrement = new Quantity(.00001m, 5),
+            };
+            UnixNanos expiry = UnixNanos.FromSeconds(mutate && changed is "expiry" or "future-expiry" ? 2_100_000_000 : 2_000_000_000);
+            if (changed == "future-expiry") { return new FuturesContract(spec, "BTC", default, expiry); }
+            return new OptionContract(spec, mutate && changed == "underlying" ? "ETH" : "BTC",
+                mutate && changed == "kind" ? OptionKind.Put : OptionKind.Call,
+                new Price(mutate && changed == "strike" ? 120m : 110m, 2), default, expiry);
+        }
+
+        await using (Rig original = new(dir.Path, halted: false, config: config))
+        {
+            original.Node.AddInstrument(Contract(false));
+            await original.Start();
+            await original.Quote();
+            await original.Read(() =>
+            {
+                original.Strategy.Submit(original.Strategy.Orders.Limit(original.Market.Id, OrderSide.Buy,
+                    original.Market.MakeQuantity(1m), original.Market.MakePrice(10m)));
+                return true;
+            });
+        }
+        await using (Rig changedContract = new(dir.Path, config: config))
+        {
+            changedContract.Node.AddInstrument(Contract(true));
+            await Assert.ThrowsAsync<InvalidDataException>(() => changedContract.Start());
+            Assert.Empty(changedContract.Node.TradingRuntime.Cache.Orders());
+        }
+        await using Rig identical = new(dir.Path, config: config);
+        identical.Node.AddInstrument(Contract(false));
+        await identical.Start();
+        Assert.Equal(1, await identical.Read(() => identical.Node.TradingRuntime.Cache.OrdersOpenCount()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3004_Dormant_trail_waits_for_activation_then_executes_after_a_pullback(bool restart)
+    {
+        using TestDirectory dir = new();
+        async Task Drive(Rig rig)
+        {
+            await rig.Read(() =>
+            {
+                var runtime = rig.Node.TradingRuntime;
+                var trailing = Assert.Single(runtime.Cache.OrdersOpen());
+                var start = runtime.Clock.Timestamp;
+                void Quote(int seconds, decimal bid) => runtime.MarketDataService.Process(
+                    TestInstruments.Quote(rig.Market, bid, bid + .1m, start.Add(TimeSpan.FromSeconds(seconds))));
+                Quote(1, 104m);
+                Assert.Equal(OrderStatus.Accepted, trailing.Status);
+                Assert.Null(trailing.TriggerPrice);
+                Quote(2, 106m);
+                Assert.Equal(105m, trailing.TriggerPrice!.Value.Value);
+                Quote(3, 104.90m);
+                Assert.Equal(OrderStatus.Filled, trailing.Status);
+                Assert.Empty(runtime.Cache.PositionsOpen());
+                return true;
+            });
+        }
+
+        await using (Rig original = new(dir.Path, halted: false))
+        {
+            await original.Start();
+            await original.Quote();
+            await original.Read(() =>
+            {
+                original.Strategy.Submit(original.Strategy.Orders.Market(original.Market.Id, OrderSide.Buy, original.Market.MakeQuantity(1m)));
+                original.Strategy.Submit(original.Strategy.Orders.TrailingStopMarket(original.Market.Id, OrderSide.Sell,
+                    original.Market.MakeQuantity(1m), 1m, activationPrice: original.Market.MakePrice(105m)));
+                Assert.Null(Assert.Single(original.Node.TradingRuntime.Cache.OrdersOpen()).TriggerPrice);
+                return true;
+            });
+            if (!restart) { await Drive(original); return; }
+        }
+        await using Rig restored = new(dir.Path);
+        await restored.Start();
+        await restored.Read(() => { restored.Node.Resume(); return true; });
+        await Drive(restored);
+    }
+
+    [Fact]
+    public async Task Issue3004_Active_trail_with_missing_trigger_is_still_refused()
+    {
+        using TestDirectory dir = new();
+        await using Rig rig = new(dir.Path, halted: false);
+        await rig.Start();
+        await rig.Read(() =>
+        {
+            var damaged = rig.Strategy.Orders.TrailingStopMarket(rig.Market.Id, OrderSide.Sell, rig.Market.MakeQuantity(1m), 1m);
+            VenueOrderId venueId = new("legacy-active");
+            var ts = rig.Node.TradingRuntime.Clock.Timestamp;
+            damaged.Apply(new Bytex.Core.Model.Events.OrderAccepted(damaged.ModuleHostId, damaged.StrategyId, rig.Market.Id,
+                damaged.ClientOrderId, venueId, rig.Venue.AccountId, Guid.NewGuid(), ts, ts));
+            var error = Assert.Throws<ArgumentException>(() => rig.Venue.Exchange.RestoreOrder(damaged, venueId));
+            Assert.Contains("trigger price", error.Message, StringComparison.OrdinalIgnoreCase);
+            return true;
+        });
     }
 }

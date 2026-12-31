@@ -20,6 +20,8 @@ internal interface IMatchingEngineHost
 
     decimal NetPosition(MarketKey marketKey);
 
+    decimal HedgePosition(Order order);
+
     void OnAccepted(Order order, VenueOrderId venueOrderId, UnixNanos ts);
 
     void OnRejected(Order order, string reason, UnixNanos ts);
@@ -39,7 +41,9 @@ internal interface IMatchingEngineHost
 
     void OnCancelRejected(Order order, string reason, UnixNanos ts);
 
-    bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side) => true;
+    bool CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side);
+
+    bool CanFundPlan(Order order, IEnumerable<(Quantity Size, Price Price)> levels, LiquiditySide side);
 
     void OnFilled(Order order, Quantity lastQty, Price lastPx, LiquiditySide liquiditySide, UnixNanos ts, decimal? fillReferencePrice);
 }
@@ -156,10 +160,7 @@ internal sealed class OrderMatchingEngine
     internal bool StatedOrderApplied { get; private set; }
 
     /// <summary>
-    /// Whether the account keeps its legs apart. The venue's own book is netted whatever the account does, so on a
-    /// hedged book it cannot tell which leg a reduce-only order is closing: long 1 and short 1 net to nothing, and
-    /// judging either close against that net rejects it. Under hedging the leg is the execution engine's business -
-    /// it applies the fill to the position the order names - so the venue takes the order and does not clamp it.
+    /// A hedge can only reduce the leg named by the order, even when the venue net is zero.
     /// </summary>
     private readonly bool _hedging;
 
@@ -215,7 +216,7 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessQuote(QuoteTick quote)
     {
-        _now = quote.EventTime;
+        _now = quote.CreatedTime;
         _sweptAskBelow = _sweptBidAbove = null;
         LatestPrice = _bid = _quotedBid = quote.Bid.Value;
         _ask = _quotedAsk = quote.Ask.Value;
@@ -247,7 +248,7 @@ internal sealed class OrderMatchingEngine
 
     public void ProcessTrade(TradeTick trade)
     {
-        _now = trade.EventTime;
+        _now = trade.CreatedTime;
         LatestPrice = _last = trade.Price.Value;
         if (_quotedAsk is { } ask && trade.Price.Value > ask)
         {
@@ -330,7 +331,7 @@ internal sealed class OrderMatchingEngine
             _finestBar = length;
         }
 
-        _now = bar.EventTime;
+        _now = bar.CreatedTime;
         _barBudget = _fillSizing == FillSizing.AvailableSize && _barVolumeShare is { } share
             ? bar.Volume.Value * share
             : null;
@@ -674,7 +675,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (order.IsReduceOnly && !_hedging && !WouldReduce(order))
+        if (order.IsReduceOnly && !WouldReduce(order))
         {
             _host.OnRejected(order, "reduce-only order would increase position", ts);
             return;
@@ -760,7 +761,8 @@ internal sealed class OrderMatchingEngine
     internal SimulatedMatchingSnapshot CaptureMatching(Order order) => new(
         _displayLeft.TryGetValue(order.ClientOrderId, out var visible) ? visible : null,
         _takingLimits.Contains(order.ClientOrderId), order.Type == OrderType.Market && !Auction(order) && _barVolumeShare is not null,
-        _quoteBudgets.TryGetValue(order.ClientOrderId, out var budget) ? budget : null);
+        _quoteBudgets.TryGetValue(order.ClientOrderId, out var budget) ? budget : null,
+        _pendingActivation.ContainsKey(order.ClientOrderId));
 
     public void RestoreOrder(Order order, VenueOrderId venueOrderId) => RestoreOrder(order, venueOrderId, null);
 
@@ -788,7 +790,12 @@ internal sealed class OrderMatchingEngine
             throw new ArgumentException($"A {order.Type} order with time in force {order.TimeInForce} does not rest at a venue, so there is nothing to restore.", nameof(order));
         }
 
-        if (trailing && order.TriggerPrice is null)
+        if (state?.PendingActivation == true && (!trailing || ActivationPriceOf(order) is null ||
+            !order.FilledQuantity.IsZero || order.Events.Any(e => e is OrderTriggered)))
+        {
+            throw new InvalidDataException("A dormant trailing order requires an untriggered activation price.");
+        }
+        if (trailing && order.TriggerPrice is null && state?.PendingActivation != true)
         {
             throw new ArgumentException($"A {order.Type} order can only be restored with the trigger price it had reached; without it the trail would start again from today's price.", nameof(order));
         }
@@ -818,7 +825,11 @@ internal sealed class OrderMatchingEngine
         if (state?.QuoteBudget is { } quoteBudget) { _quoteBudgets[order.ClientOrderId] = quoteBudget; }
         if (order.Type is OrderType.TrailingStopMarket or OrderType.TrailingStopLimit)
         {
-            _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value;
+            if (state?.PendingActivation == true)
+            {
+                _pendingActivation[order.ClientOrderId] = ActivationPriceOf(order)!.Value;
+            }
+            else { _trailingTriggers[order.ClientOrderId] = order.TriggerPrice!.Value.Value; }
         }
     }
 
@@ -1424,8 +1435,8 @@ internal sealed class OrderMatchingEngine
         decimal? budget = order.IsQuoteQuantity ? RemainingBudget(order) : null;
         decimal target = order.LeavesQuantity.Value;
         decimal planned = 0m;
-        bool reduce = order.IsReduceOnly && !_hedging;
-        decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(_host.NetPosition(_instrument.Id)) : 0m) : decimal.MaxValue;
+        bool reduce = order.IsReduceOnly;
+        decimal capacity = reduce ? (WouldReduce(order) ? Math.Abs(TargetPosition(order)) : 0m) : decimal.MaxValue;
         if (reduce && capacity == 0m)
         {
             Close(order);
@@ -1470,7 +1481,10 @@ internal sealed class OrderMatchingEngine
             }
         }
 
-        if (order.TimeInForce == TimeInForce.Fok && planned < target)
+        if (order.TimeInForce == TimeInForce.Fok && (planned < target ||
+            !_host.CanFundPlan(order, plan.Select(level => (_instrument.MakeQuantity(level.Size),
+                _instrument.MakePrice(maker ? limit!.Value : level.Price + adjustment))),
+                maker ? LiquiditySide.Maker : LiquiditySide.Taker)))
         {
             Close(order);
             Cancel(order);
@@ -1571,9 +1585,9 @@ internal sealed class OrderMatchingEngine
         // reduced the position would close what was left and open the other side with the rest. It closes at most what
         // is there, and whatever it cannot close is cancelled, as a venue does.
         bool cancelRemainder = false;
-        if (order.IsReduceOnly && !_hedging)
+        if (order.IsReduceOnly)
         {
-            decimal room = Math.Abs(_host.NetPosition(_instrument.Id));
+            decimal room = Math.Abs(TargetPosition(order));
             if (!WouldReduce(order) || room <= 0m)
             {
                 Close(order);
@@ -1814,9 +1828,12 @@ internal sealed class OrderMatchingEngine
         return side == OrderSide.Buy ? price >= opposite.Value : price <= opposite.Value;
     }
 
+    private decimal TargetPosition(Order order) =>
+        _hedging ? _host.HedgePosition(order) : _host.NetPosition(_instrument.Id);
+
     private bool WouldReduce(Order order)
     {
-        decimal net = _host.NetPosition(_instrument.Id);
+        decimal net = TargetPosition(order);
         if (net == 0m)
         {
             return false;

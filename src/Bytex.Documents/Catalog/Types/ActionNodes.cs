@@ -374,9 +374,14 @@ internal static class ActionNodes
         // order of its own, and only the cache knows whose.
         public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
 
-        public JsonElement SaveState() => _order.Save();
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { order = _order.Save(), triggerHigh = TriggerHigh });
 
-        public void LoadState(JsonElement state) => _order.Load(state);
+        public void LoadState(JsonElement state)
+        {
+            bool high = new NodeCheckpoint(state).Flag("triggerHigh");
+            _order.Load(state.TryGetProperty("order", out var order) ? order : state);
+            TriggerHigh = high;
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
@@ -1204,9 +1209,11 @@ internal static class ActionNodes
             foreach (NodeLevel level in _levels.All)
             {
                 allRefused &= level.Entry.PendingRejected;
-                if (Completed(level.Entry, Services))
+                bool entered = Completed(level.Entry, Services);
+                if (entered || level.RetryExit)
                 {
-                    _pendingFilled = true;
+                    _pendingFilled |= entered;
+                    level.RetryExit = false;
                     Price target = instrument.MakePrice(isLong ? level.Price * (1m + profit) : level.Price * (1m - profit));
                     LimitOrder order = Services.OrderFactory.Limit(instrument.Id, isLong ? OrderSide.Sell : OrderSide.Buy, instrument.MakeQuantity(level.Size), target,
                         Tif(P.Str("tif", "gtc")), postOnly: P.Bool("postOnly", true), reduceOnly: true, tags: ["grid:" + level.Key, "grid:exit", "node:" + NodeId]);
@@ -1231,11 +1238,17 @@ internal static class ActionNodes
                     Enter(instrument, level, ctx.Index);
                 }
 
-                // A level the venue refused - a post-only order it would have filled at once, a limit it will not take -
-                // is out of the grid and said so, rather than counted as armed for the rest of the run.
-                if (level.Entry.PendingRejected || level.Exit.PendingRejected)
+                // A refused exit leaves the inventory at this level. Keep the same limit and
+                // post-only constraint, and allow at most one new exit per subsequent frame.
+                if (level.Exit.PendingRejected)
                 {
-                    string reason = (level.Entry.PendingRejected ? level.Entry.LastReason : level.Exit.LastReason) ?? "refused";
+                    ctx.Emit("reject", $"level {level.Key} still holds inventory. Exit refused, will retry: {level.Exit.LastReason}");
+                    level.Exit.PendingRejected = false;
+                    level.RetryExit = true;
+                }
+                else if (level.Entry.PendingRejected)
+                {
+                    string reason = level.Entry.LastReason ?? "refused";
                     ctx.Emit("reject", $"level {level.Key} at {F(level.Price)} left the grid: {reason}");
                     dead.Add(level.Key);
                 }
@@ -1518,7 +1531,7 @@ internal static class ActionNodes
             decimal? priorPrice = priorFill ? _order.FillPrice : null;
             bool priorReject = _order.PendingRejected;
             string? priorReason = _order.LastReason;
-            bool requested = Triggered(ctx) || _waitingForEntry;
+            bool requested = (Triggered(ctx) || _waitingForEntry) && !_order.IsWorking;
             if (requested)
             {
                 var positions = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);

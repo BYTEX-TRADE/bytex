@@ -47,6 +47,7 @@ public sealed class BitgetDataClient : DataClientBase
     private readonly Dictionary<Subscription, HashSet<Type>> _tickerUsers = [];
     private readonly Dictionary<Subscription, CandleSeries> _candleSubscriptions = [];
     private readonly Dictionary<CandleSeries, Candle> _forming = [];
+    private long _candleGeneration;
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _bids = [];
     private readonly Dictionary<MarketKey, Dictionary<decimal, decimal>> _asks = [];
     private readonly object _gate = new();
@@ -121,6 +122,13 @@ public sealed class BitgetDataClient : DataClientBase
             },
             OnDisconnected = reason =>
             {
+                // A quiet connected interval can be carried forward. A broken
+                // stream cannot tell us whether any trading took place.
+                lock (_gate)
+                {
+                    _candleGeneration++;
+                    _forming.Clear();
+                }
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -146,6 +154,8 @@ public sealed class BitgetDataClient : DataClientBase
         {
             _bids.Clear();
             _asks.Clear();
+            _candleGeneration++;
+            _forming.Clear();
         }
         NotifyDisconnected("disconnect requested");
     }
@@ -845,8 +855,10 @@ public sealed class BitgetDataClient : DataClientBase
             {
                 long now = Clock.Timestamp.Value;
                 List<(CandleSeries CandleSeries, Candle Candle)> due = [];
+                long generation;
                 lock (_gate)
                 {
+                    generation = _candleGeneration;
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
                         long interval = candleSeries.Spec.IntervalNanos;
@@ -865,7 +877,11 @@ public sealed class BitgetDataClient : DataClientBase
 
                 foreach ((CandleSeries candleSeries, Candle candle) in due)
                 {
-                    Publish(candleSeries, candle, revision: false);
+                    lock (_gate)
+                    {
+                        if (generation != _candleGeneration) { break; }
+                        Publish(candleSeries, candle, revision: false);
+                    }
                 }
             }
         }

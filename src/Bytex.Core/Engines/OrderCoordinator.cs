@@ -564,6 +564,15 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
+        if (existing.ParentOrderId is not null && existing.Status == OrderStatus.Initialized && !_routed.Contains(existing.ClientOrderId))
+        {
+            // The execution client owns this leg until its entry fills. The venue has no order to amend.
+            Process(new OrderModifyRejected(existing.ModuleHostId, existing.StrategyId, existing.MarketKey,
+                existing.ClientOrderId, null, null, "Cannot amend a held exit before the entry fills.",
+                Guid.NewGuid(), Clock.Timestamp, Clock.Timestamp));
+            return;
+        }
+
         if (existing is not { IsEmulated: true } held)
         {
             if (command.ClientId is null && Owner(existing) is { } id && id != ClientFor(null, command.MarketKey.Venue)?.ClientId)
@@ -1096,12 +1105,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             e = e with { ClientOrderId = order.ClientOrderId };
         }
 
-        if (e is OrderCancelRejected && !order.IsOpen && !order.IsClosed && _cache.IsOrderPendingCancelLocal(order.ClientOrderId))
-        {
-            // The cancel overtook the order it belongs to: the venue refused it because it had nothing under that id
-            // yet. The order is still coming, so the cancel is owed to it.
-            _cancelOnArrival.Add(order.ClientOrderId);
-        }
+        bool localCancelRejected = e is OrderCancelRejected && _cache.IsOrderPendingCancelLocal(order.ClientOrderId);
 
         if (e is OrderFilled fill)
         {
@@ -1113,6 +1117,13 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         if (!ApplyEvent(order, e))
         {
             return;
+        }
+
+        // PendingCancel counts as open. Judge the rejection against the restored status, before
+        // the cache clears the local request. Only an unacknowledged submission needs a retry.
+        if (localCancelRejected && !order.IsOpen && !order.IsClosed)
+        {
+            _cancelOnArrival.Add(order.ClientOrderId);
         }
 
         _cache.UpdateOrder(order);
@@ -1631,6 +1642,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
         ArgumentNullException.ThrowIfNull(report);
         Order? order = report.ClientOrderId is { } clientOrderId ? _cache.Order(clientOrderId) : null;
         order ??= _cache.OrderForVenueId(report.VenueOrderId);
+        if (order is not null && order.MarketKey != report.MarketKey)
+        {
+            RecordReconciliationFailure($"Refusing status for {report.MarketKey}: order {order.ClientOrderId} belongs to {order.MarketKey}.");
+            return;
+        }
 
         bool adopted = order is null;
         if (order is null)

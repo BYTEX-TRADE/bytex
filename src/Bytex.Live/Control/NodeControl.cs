@@ -525,6 +525,10 @@ public sealed class NodeControlServer : IAsyncDisposable
         {
             maxLossPerPeriod = limits.MaxLossPerPeriod?.ToString(),
             lossPeriod = limits.LossPeriod.ToString(),
+            lossReset = limits.LossReset.ToString(),
+            maxDrawdown = limits.MaxDrawdown?.ToString(),
+            drawdownBaseline = JsonNamingPolicy.CamelCase.ConvertName(limits.DrawdownBaseline.ToString()),
+            maxPositionBase = limits.MaxPositionBase,
 
             // As the configuration writes it, so a host can send back what it reads.
             onLossLimit = JsonNamingPolicy.CamelCase.ConvertName(limits.OnLossLimit.ToString()),
@@ -699,7 +703,12 @@ public sealed class NodeControlServer : IAsyncDisposable
 
             case ControlProtocol.CmdResume:
                 _log.LogWarning("Control channel: release requested");
-                _node.Resume();
+                try { _node.Resume(); }
+                catch (InvalidOperationException e)
+                {
+                    Refuse(e.Message);
+                    break;
+                }
                 SendFromLoop(ControlProtocol.Status, StatusPayload);
                 break;
             case ControlProtocol.CmdLimits:

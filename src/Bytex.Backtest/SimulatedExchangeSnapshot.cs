@@ -11,7 +11,9 @@ namespace Bytex.Backtest;
 internal sealed record SimulatedEventSnapshot(string Kind, JsonElement Data);
 internal sealed record SimulatedOrderSnapshot(VenueOrderId NativeId, IReadOnlyList<SimulatedEventSnapshot> Events,
     IReadOnlyList<ClientOrderId> Linked, SimulatedMatchingSnapshot? Matching = null);
-internal sealed record SimulatedMatchingSnapshot(decimal? DisplayLeft, bool Taking, bool Participating, decimal? QuoteBudget);
+internal sealed record SimulatedMatchingSnapshot(decimal? DisplayLeft, bool Taking, bool Participating, decimal? QuoteBudget,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool PendingActivation = false);
 internal sealed record SimulatedHedgeSnapshot(MarketKey Instrument, PositionId? Id, decimal SignedQuantity, decimal AveragePrice);
 internal sealed record SimulatedBalanceSnapshot(Currency Currency, decimal Amount);
 internal sealed record SimulatedPositionSnapshot(MarketKey Instrument, decimal SignedQuantity, decimal AveragePrice);

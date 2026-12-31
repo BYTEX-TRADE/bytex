@@ -783,6 +783,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         long? firstLive = _heldBack.Min(b => (long?)b.EventTime.Value);
         List<Bar> history = _warmupBars
             .Where(b => _warmup.ContainsKey(b.CandleSeries) && b.EventTime <= now && !b.IsRevision
+                && (Mode != TradingEnvironment.Backtest || b.CreatedTime <= now)
                 && (firstLive is null || b.EventTime.Value < firstLive))
             .GroupBy(b => b.CandleSeries)
             .SelectMany(g => g.OrderBy(b => b.EventTime).TakeLast(WarmupPlan.RequestSize(Math.Max(1, _warmup[g.Key].Needed))))

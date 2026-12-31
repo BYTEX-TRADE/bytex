@@ -883,4 +883,42 @@ public sealed partial class GateExecutionClientTests
         OrderRejected rejected = await rig.Sink.NextOrderEventAsync<OrderRejected>();
         Assert.Equal("not enough balance", rejected.Reason);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3054_Spot_limit_keeps_the_requested_visible_amount(bool iceberg)
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        var order = rig.Track(rig.Orders.Limit(rig.Traded.Id, OrderSide.Sell,
+            rig.Qty(0.05m), rig.Px(85000m), displayQuantity: iceberg ? rig.Qty(0.01m) : null,
+            clientOrderId: new ClientOrderId("limit-1")));
+        await rig.SubmitAsync(order);
+        var body = rig.Body(rig.Prefix + "/orders");
+        Assert.Equal("sell", body.GetProperty("side").GetString());
+        Assert.Equal(0.05m, decimal.Parse(body.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(85000m, decimal.Parse(body.GetProperty("price").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(iceberg, body.TryGetProperty("iceberg", out var visible));
+        if (iceberg) { Assert.Equal(0.01m, decimal.Parse(visible.GetString()!, System.Globalization.CultureInfo.InvariantCulture)); }
+    }
+
+    [Theory]
+    [InlineData("-0.5", PositionSide.Short)]
+    [InlineData("0.5", PositionSide.Long)]
+    [InlineData("1", PositionSide.Long)]
+    [InlineData("0", PositionSide.Flat)]
+    public async Task Issue3072_Position_reports_preserve_fractional_contracts_in_the_same_units_as_fills(string contracts, PositionSide side)
+    {
+        await using Rig rig = await new Rig(GateProductType.Futures).ConnectAsync();
+        rig.Routes.On("GET", rig.Prefix + "/positions", $$"""[{"contract":"BTC_USDT","size":"{{contracts}}","entry_price":"83500"}]""")
+            .On("GET", rig.Prefix + "/my_trades", $$"""[{"id":"777","order_id":"771","contract":"BTC_USDT","size":"{{contracts}}","price":"83500","create_time":1700000000}]""");
+        var position = Assert.Single(await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None));
+        Assert.Equal(side, position.PositionSide);
+        Assert.Equal(Math.Abs(decimal.Parse(contracts, System.Globalization.CultureInfo.InvariantCulture)) * 0.0001m, position.Quantity.Value);
+        if (side != PositionSide.Flat)
+        {
+            var fill = Assert.Single(await rig.Client.GenerateFillReportsAsync(null, null, null, null, CancellationToken.None));
+            Assert.Equal(fill.LastQty.Value, position.Quantity.Value);
+        }
+    }
 }

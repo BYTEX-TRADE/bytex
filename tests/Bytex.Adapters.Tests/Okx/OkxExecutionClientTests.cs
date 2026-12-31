@@ -9,6 +9,7 @@ using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Primitives;
 using Bytex.Core.Model.Reports;
 using Bytex.Core.Trading;
 
@@ -1000,5 +1001,45 @@ public sealed partial class OkxExecutionClientTests
 
         // Netting, because this client never sends a position side - which is what the venue's net mode means.
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
+    }
+
+    [Theory]
+    [InlineData(TimeInForce.Day)]
+    [InlineData(TimeInForce.Gtd)]
+    [InlineData(TimeInForce.AtTheOpen)]
+    [InlineData(TimeInForce.AtTheClose)]
+    public async Task Issue3312_Unrepresentable_limit_lifetime_is_rejected_before_submission(TimeInForce tif)
+    {
+        await using Rig rig = new();
+        await rig.LoggedInAsync();
+        var order = rig.Orders.Limit(_pair, OrderSide.Buy, rig.Instrument(_pair).MakeQuantity(0.01m),
+            rig.Instrument(_pair).MakePrice(100m), timeInForce: tif,
+            expireTime: tif == TimeInForce.Gtd ? TestTradingRuntime.Now.AddNanos(90 * UnixNanos.NanosPerSecond) : null,
+            clientOrderId: new ClientOrderId("Lifetime1"));
+        await rig.SubmitAsync(order);
+        var rejection = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Contains(tif.ToString(), rejection.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(rig.Server.RequestsTo(OrderPath), r => r.Method == "POST");
+    }
+
+    [Theory]
+    [InlineData("filled", "quote_ccy", "100", "0.002")]
+    [InlineData("filled", "", "100", "0.002")]
+    [InlineData("canceled", "quote_ccy", "100", "0.002")]
+    [InlineData("canceled", "base_ccy", "0.005", "0.005")]
+    public async Task Issue2959_Spot_market_buy_reports_base_units_only(string state, string unit, string sz, string expected)
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        string row = $$"""
+            {"code":"0","data":[{"instId":"BTC-USDT","ordId":"201","side":"buy","ordType":"market",
+            "state":"{{state}}","tgtCcy":"{{unit}}","sz":"{{sz}}","accFillSz":"0.002","avgPx":"50000"}]}
+            """;
+        rig.Routes.On("GET", OrderPath, row);
+        var report = Assert.IsType<OrderStatusReport>(await rig.Client.GenerateOrderStatusReportAsync(
+            _pair, null, new VenueOrderId("201"), CancellationToken.None));
+        Assert.Equal(0.002m, report.FilledQuantity.Value);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), report.Quantity.Value);
+        if (state == "filled") { Assert.Equal(report.FilledQuantity, report.Quantity); }
     }
 }

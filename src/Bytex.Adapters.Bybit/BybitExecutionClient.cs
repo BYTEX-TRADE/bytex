@@ -550,6 +550,15 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
+    // Adoption synthesizes O-{venueId} when Bybit supplied no link. That local key is
+    // not a lookup key on the exchange. Retain the real link for every other order.
+    private (string Field, string Value) OrderReference(ClientOrderId local, VenueOrderId? venue)
+        => IsAdoptedLink(local, venue) ? ("orderId", venue!.Value.Value) : ("orderLinkId", local.Value);
+
+    private bool IsAdoptedLink(ClientOrderId? local, VenueOrderId? venue)
+        => local is { } link && venue is { } id && link.Value == $"O-{id.Value}"
+            && Services.Cache.Order(link)?.Events.Any(e => e is OrderSubmitted) != true;
+
     public override async Task ModifyOrderAsync(ModifyOrder command, CancellationToken ct)
     {
         VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
@@ -566,11 +575,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 "Price outside the Bybit premium tick grid.", Clock.Timestamp);
             return;
         }
+        var reference = OrderReference(command.ClientOrderId, venueId);
         Dictionary<string, object> body = new()
         {
             ["category"] = Category,
             ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey),
-            ["orderLinkId"] = command.ClientOrderId.Value,
+            [reference.Field] = reference.Value,
         };
         if (command.Quantity is { } qty)
         {
@@ -612,9 +622,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
+            var reference = OrderReference(command.ClientOrderId, venueId);
             var body = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey), ["orderLinkId"] = command.ClientOrderId.Value,
+                ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(command.MarketKey),
+                [reference.Field] = reference.Value,
             };
             if (_config.ProductType == BybitProductType.Spot && Services.Cache.Order(command.ClientOrderId)?.TriggerPrice is not null)
             {
@@ -651,7 +663,9 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
         Dictionary<string, string> q = new() { ["category"] = Category, ["symbol"] = BybitVenue.ToRawSymbol(marketKey) };
-        if (clientOrderId is { } c)
+        if (clientOrderId is { } cached) { venueOrderId ??= Services.Cache.Order(cached)?.VenueOrderId; }
+        bool adopted = IsAdoptedLink(clientOrderId, venueOrderId);
+        if (!adopted && clientOrderId is { } c)
         {
             q["orderLinkId"] = c.Value;
         }
@@ -667,7 +681,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
             await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
             {
                 if (ParseOrder(o) is { } report && report.MarketKey == marketKey
-                    && (clientOrderId is null || report.ClientOrderId == clientOrderId)
+                    && (clientOrderId is null || report.ClientOrderId == clientOrderId || (adopted && report.ClientOrderId is null))
                     && (venueOrderId is null || report.VenueOrderId == venueOrderId))
                 {
                     return report;
@@ -680,6 +694,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
         List<OrderStatusReport> reports = new();
+        if (!openOnly && start.HasValue) { end ??= Clock.Timestamp; }
         string path = openOnly ? "/v5/order/realtime" : "/v5/order/history";
         foreach (IReadOnlyDictionary<string, string> market in Markets(marketKey))
         {
@@ -694,12 +709,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 q["openOnly"] = "0";
             }
 
-            if (!openOnly)
-            {
-                if (start is { } s) { q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-                if (end is { } e) { q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture); }
-            }
-            await foreach (var o in RowsAsync(path, q, ct).ConfigureAwait(false))
+            var rows = openOnly ? RowsAsync(path, q, ct) : HistoryAsync(path, q, start, end, ct);
+            await foreach (var o in rows.ConfigureAwait(false))
             {
                 if (ParseOrder(o) is { } report && (openOnly || !(report.TsLast < start || report.TsLast > end)))
                 {
@@ -818,7 +829,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
     }
 
-    private async IAsyncEnumerable<JsonElement> ExecutionsAsync(Dictionary<string, string> query, UnixNanos? start, UnixNanos? end,
+    private async IAsyncEnumerable<JsonElement> HistoryAsync(string path, Dictionary<string, string> query, UnixNanos? start, UnixNanos? end,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         const long weekMs = 7L * 24 * 60 * 60 * 1000;
@@ -833,7 +844,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 query["startTime"] = from.ToString(CultureInfo.InvariantCulture);
             }
             if (start.HasValue || end.HasValue) { query["endTime"] = until.ToString(CultureInfo.InvariantCulture); }
-            await foreach (var row in RowsAsync("/v5/execution/list", query, ct).ConfigureAwait(false))
+            await foreach (var row in RowsAsync(path, query, ct).ConfigureAwait(false))
             {
                 yield return row;
             }
@@ -857,7 +868,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         List<FillReport> fills = new();
         HashSet<string> ids = new(StringComparer.Ordinal);
-        await foreach (var x in ExecutionsAsync(q, start, end, ct).ConfigureAwait(false))
+        await foreach (var x in HistoryAsync("/v5/execution/list", q, start, end, ct).ConfigureAwait(false))
         {
             if (!BybitVenue.IsTradeExecution(x.Str("execType")))
             {

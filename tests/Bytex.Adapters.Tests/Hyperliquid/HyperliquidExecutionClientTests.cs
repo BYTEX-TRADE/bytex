@@ -33,6 +33,7 @@ public sealed partial class HyperliquidExecutionClientTests
     private sealed class Rig : IAsyncDisposable
     {
         private WsSession? _session;
+        private bool _serverStopped;
 
         public Rig(decimal? leverage = null, bool crossMargin = true)
         {
@@ -134,12 +135,19 @@ public sealed partial class HyperliquidExecutionClientTests
                 return doc.RootElement.GetProperty("action").Clone();
             })];
 
+        public async Task StopServerAsync()
+        {
+            if (_serverStopped) { return; }
+            await Server.DisposeAsync();
+            _serverStopped = true;
+        }
+
         public async ValueTask DisposeAsync()
         {
             await Client.DisconnectAsync(CancellationToken.None);
             Client.Dispose();
             TradingRuntime.Dispose();
-            await Server.DisposeAsync();
+            await StopServerAsync();
         }
     }
 
@@ -833,5 +841,24 @@ public sealed partial class HyperliquidExecutionClientTests
         await rig.Sink.NextOrderEventAsync<OrderPendingUpdate>();
         Assert.Equal("venue refusal", (await rig.Sink.NextOrderEventAsync<OrderModifyRejected>()).Reason);
         Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderUpdated);
+    }
+
+    [Theory]
+    [InlineData(200, "{")]
+    [InlineData(200, "null")]
+    [InlineData(503, "{}")]
+    [InlineData(0, "")]
+    public async Task Issue3014_Failed_book_read_rejects_market_order_once_before_dispatch(int status, string body)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        if (status == 0) { await rig.StopServerAsync(); }
+        else { rig.Server.Handler = _ => new StubResponse(status, body); }
+        var order = rig.Track(rig.Orders.Market(rig.Btc.Id, OrderSide.Buy, rig.Btc.MakeQuantity(0.01m)));
+        await rig.SubmitAsync(order);
+        var rejected = Assert.IsType<OrderRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(order.ClientOrderId, rejected.ClientOrderId);
+        order.Apply(rejected);
+        Assert.Equal(OrderStatus.Rejected, order.Status);
+        Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
     }
 }

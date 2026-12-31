@@ -287,4 +287,26 @@ public sealed class BinanceExecutionStreamTests
         }
         Assert.False(rig.Client.IsConnected);
     }
+    [Fact]
+    public async Task Issue3176_Numeric_order_ids_are_scoped_to_the_symbol()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        WsSession session = await rig.ConnectAsync(SpotAccount);
+        var order = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Qty(1m), rig.Px(25000));
+        TrackedOrders.Accept(order, rig.Client.AccountId, "4293153");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(order);
+        string cancel = ExecutionReport("unknown", "", "CANCELED", "CANCELED");
+        await session.SendTextAsync(cancel.Replace("BTCUSDT", "ETHUSDT", StringComparison.Ordinal));
+        var control = rig.Placed("owned");
+        await session.SendTextAsync(ExecutionReport("owned", "", "NEW", "NEW"));
+        Assert.Equal(control.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderAccepted>()).ClientOrderId);
+        Assert.DoesNotContain(rig.Sink.AllOrderEvents, e => e is OrderCanceled);
+        var second = rig.Orders.Limit(MarketKey.Parse("bx-market:v2/BINANCE/ETHUSDT"), OrderSide.Buy, rig.Qty(1m), rig.Px(1900));
+        TrackedOrders.Accept(second, rig.Client.AccountId, "4293153");
+        rig.TradingRuntime.TradingRuntime.Cache.AddOrder(second);
+        await session.SendTextAsync(cancel);
+        Assert.Equal(order.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+        await session.SendTextAsync(cancel.Replace("BTCUSDT", "ETHUSDT", StringComparison.Ordinal));
+        Assert.Equal(second.ClientOrderId, (await rig.Sink.NextOrderEventAsync<OrderCanceled>()).ClientOrderId);
+    }
 }

@@ -250,4 +250,18 @@ public sealed class LiveTradingRuntimeLoopTests
         Assert.Equal([loop.ManagedThreadId], threads.Distinct().ToArray());
         await loop.StopAsync();
     }
+
+    [Fact]
+    public async Task Issue3157_Adapter_callbacks_racing_or_following_shutdown_do_not_escape_or_run_after_stop()
+    {
+        using LiveTradingRuntimeLoop loop = new();
+        loop.Start();
+        Task racing = Task.Run(() => loop.Post(() => { }));
+        await loop.StopAsync().WaitAsync(_timeout);
+        await racing.WaitAsync(_timeout);
+        bool ran = false;
+        loop.Post(() => ran = true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loop.InvokeAsync(() => { ran = true; }));
+        Assert.False(ran);
+    }
 }

@@ -465,4 +465,33 @@ public sealed partial class RedisCacheDatabaseTests
         Assert.Throws<InvalidDataException>(() => db.UpdateOrder(stale));
         Assert.Equal(OrderStatus.Accepted, Assert.Single(db.LoadOrders()).Status);
     }
+
+    [Theory]
+    [InlineData("accounts")]
+    [InlineData("orders")]
+    [InlineData("positions")]
+    public async Task Issue2887_Valid_but_misplaced_event_stream_is_isolated_by_its_index_key(string kind)
+    {
+        using CapturingLoggerFactory logs = new();
+        MemoryRedisStore store = new();
+        using RedisCacheDatabase db = new(_config, store, logs);
+        const string prefix = "bytex:TESTER-001:";
+        var instrument = Instrument();
+        Order order = Submitted(instrument, "stored-order");
+        Position position = new(instrument, Fill(instrument, order));
+        CashAccount account = new(new AccountState(_account, AccountType.Cash, Currencies.USDT, true,
+            [AccountBalance.Unlocked(new Money(7m, Currencies.USDT))], [],
+            new Dictionary<string, string>(), Guid.NewGuid(), _ts, _ts));
+        db.AddOrder(order);
+        db.AddPosition(position);
+        db.AddAccount(account);
+        string key = kind switch { "accounts" => account.Id.Value, "orders" => order.ClientOrderId.Value, _ => position.Id.Value };
+        store.SetAdd(prefix + "index:" + kind, "misplaced");
+        store.Lists[prefix + kind + ":misplaced"] = [.. store.Lists[prefix + kind + ":" + key]];
+        Assert.Equal(account.Id, Assert.Single(db.LoadAccounts()).Id);
+        Assert.Equal(order.ClientOrderId, Assert.Single(db.LoadOrders()).ClientOrderId);
+        Assert.Equal(position.Id, Assert.Single(db.LoadPositions(new Dictionary<MarketKey, Instrument> { [instrument.Id] = instrument })).Id);
+        string diagnostic = await logs.WaitForAsync(kind + " entry misplaced", TimeSpan.FromSeconds(2));
+        Assert.Contains("identity", diagnostic, StringComparison.OrdinalIgnoreCase);
+    }
 }

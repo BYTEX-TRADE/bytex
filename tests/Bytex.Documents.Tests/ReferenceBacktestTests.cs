@@ -99,8 +99,34 @@ public sealed class ReferenceBacktestTests
 
     internal static void VerifyTrace(bool breakout, IReadOnlyList<OrderReportRow> orders, IReadOnlyList<FillReportRow> fills)
     {
+        // #3227 changes the last decimal places of some multi-fill averages and hence slippage.
+        // Recreate the old intermediate rounding from these same fills to guard the original
+        // order trace as well. No changes to the execution sequence or economics are allowed.
+        if (breakout)
+        {
+            var previous = orders.Select(order =>
+            {
+                decimal size = 0m, average = 0m;
+                foreach (var fill in fills.Where(f => f.ClientOrderId == order.ClientOrderId))
+                {
+                    decimal quantity = fill.LastQty.Value;
+                    average = (average * size + fill.LastPx.Value * quantity) / (size + quantity);
+                    size += quantity;
+                }
+                if (size == 0m) { return order; }
+                decimal change = average - order.AvgPx!.Value;
+                Assert.InRange(Math.Abs(change), 0m, 0.000000000000000000000002m);
+                return order with
+                {
+                    AvgPx = average,
+                    Slippage = order.Slippage + (order.Side == OrderSide.Buy ? change : -change),
+                };
+            }).ToArray();
+            Assert.Equal("648551F326169055E815D109F717621805F558B99F0759661535299AED1B24FA",
+                ReferenceCorrectionTests.OrderDigest(previous, fills));
+        }
         Assert.Equal(breakout
-            ? "648551F326169055E815D109F717621805F558B99F0759661535299AED1B24FA"
+            ? "1EE40918C8FA37D15E2E7BE859850B353E8C5C8CAB74BF5CF88F2B45978602F3"
             : "4053E42B0A3F669471F1C65E6C9A71670EA79423BF8C330453AEA826B1BF9C6F",
             ReferenceCorrectionTests.OrderDigest(orders, fills));
         Assert.Equal(breakout

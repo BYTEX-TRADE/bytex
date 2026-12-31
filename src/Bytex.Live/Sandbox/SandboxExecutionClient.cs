@@ -5,6 +5,7 @@ using Bytex.Core.Model;
 using Bytex.Core.Model.Commands;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Events;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
@@ -237,7 +238,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     /// </summary>
     private string Against(MarketKey marketKey)
     {
-        if (_config.MatchAgainstBook && CurrentBook(marketKey) is { } book && book.UpdateCount > 0)
+        if (_config.MatchAgainstBook && CurrentBook(marketKey) is { UpdateCount: > 0 } book &&
+            (book.BestBidPrice is not null || book.BestAskPrice is not null))
         {
             return MatchingAgainst.Book;
         }
@@ -267,6 +269,20 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         if (!_durableReady) { RestoreCheckpoint(); }
         RestoreVenueState();
         if (_restored) { RequireFreshMarket(); }
+        if (_durable is not null)
+        {
+            // Held orders and their local amendments never pass through the venue relay.
+            Subscribe(Topics.AllOrderEvents, message =>
+            {
+                if (message is OrderEvent e && e.MarketKey.Venue == Venue &&
+                    (e is OrderEmulated || e is OrderUpdated or OrderCanceled or OrderExpired &&
+                        Services.Cache.Order(e.ClientOrderId) is { VenueOrderId: null } held &&
+                        held.Events.Any(item => item is OrderEmulated)))
+                {
+                    SaveCheckpoint();
+                }
+            });
+        }
 
         Subscribe($"data.funding.{Venue}.*", m => OnMarketData((IData)m));
         Subscribe($"data.mark.{Venue}.*", m => OnMarketData((IData)m));
@@ -491,13 +507,18 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
 
     private void AddInstrument(Instrument instrument)
     {
-        if (RegisterInstrument(instrument)) { ActivateMarket(instrument); }
+        if (RegisterInstrument(instrument))
+        {
+            ActivateMarket(instrument);
+            SaveCheckpoint();
+        }
     }
 
     private bool RegisterInstrument(Instrument instrument)
     {
         if (_exchange.Instruments.ContainsKey(instrument.Id)) { return false; }
         _exchange.AddInstrument(instrument);
+        _durableMetadata = null;
         return true;
     }
 
@@ -746,20 +767,26 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             MarketKey market = command.Order.MarketKey;
             // Processing the same touch twice resets the matcher's consumed quantity. A retry
             // can use the remainder but must wait for new liquidity to replenish it.
-            if (_config.MatchAgainstBook && CurrentBook(market) is { UpdateCount: > 0 } book)
+            var source = CleanupLiquidityVersion(market)?.Source;
+            if (source == "book" && CurrentBook(market) is { } book)
             {
                 if (NewRecoveryTouch(market, (true, book.UpdateCount)))
                 {
                     _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
                 }
             }
-            else if (CurrentQuote(market) is { } quote)
+            else if (source == "quote" && CurrentQuote(market) is { } quote)
             {
                 if (NewRecoveryTouch(market, (false, quote.EventTime.Value))) { _exchange.ProcessQuoteTick(quote); }
             }
-            else
+            else if (source == "bar")
             {
                 ApplyRecoveryBar(market);
+            }
+            else if (_config.MatchAgainstBook && CurrentBook(market) is { UpdateCount: > 0 } cleared)
+            {
+                // Invalidate any remaining liquidity from a previous partial reduction.
+                _exchange.ProcessOrderBook(cleared, Services.Clock.Timestamp);
             }
             _recoveryReduction = command.Order;
         }

@@ -56,8 +56,16 @@ public sealed class NodeStoreTests : IDisposable
         CountingStrategy strategy = new(instrument.Id);
         if (addStopStrategy) { node.AddStrategy(new StopStrategy(instrument, failSave)); }
         node.AddStrategy(strategy);
-        await node.StartAsync().WaitAsync(_timeout);
-        return new Rig(node, strategy, dataFactory.Created.Single().Client, instrument);
+        try
+        {
+            await node.StartAsync().WaitAsync(_timeout);
+            return new Rig(node, strategy, dataFactory.Created.Single().Client, instrument);
+        }
+        catch
+        {
+            await node.DisposeAsync();
+            throw;
+        }
     }
 
     // One quote for the strategy to count, and one order that fills, so the journal has a log line, an order event, a
@@ -215,10 +223,20 @@ public sealed class NodeStoreTests : IDisposable
         : Core.Trading.Strategy(new Core.Trading.StrategyConfig { StrategyId = new StrategyId("Stop-001") })
     {
         protected override void OnStart() => SubmitOrder(OrderFactory.Market(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(.01m)));
-        protected override void OnStop() => CloseAllPositions(instrument.Id);
+        private bool _stopped;
+        protected override void OnStop()
+        {
+            _stopped = true;
+            CloseAllPositions(instrument.Id);
+        }
         protected override IDictionary<string, byte[]> OnSave() => failSave
             ? throw new ArgumentException("Cannot describe state.")
-            : new Dictionary<string, byte[]> { ["ok"] = [1] };
+            : new Dictionary<string, byte[]>
+            {
+                ["ok"] = [1],
+                ["stopped"] = BitConverter.GetBytes(_stopped),
+                ["positions"] = BitConverter.GetBytes(Cache.PositionsOpenCount()),
+            };
     }
 
     [Theory]
@@ -285,5 +303,92 @@ public sealed class NodeStoreTests : IDisposable
         Assert.False(Directory.Exists(reopened.JournalDirectory));
         Directory.Move(moved, reopened.JournalDirectory);
         Assert.Equal("preserve", Assert.Single(reopened.Read()).Kind);
+    }
+
+    [Fact]
+    public async Task Issue3024_Distinct_module_ids_do_not_share_a_sanitized_checkpoint()
+    {
+        NodeStoreConfig config = new() { Directory = _directory };
+        string[] names = ["Momentum_BTC", "Momentum:BTC", "Momentum/BTC"];
+        await using (NodeStore store = new(config))
+        {
+            for (byte i = 0; i < names.Length; i++)
+            {
+                store.SaveState(new RuntimeModuleId(names[i]), new Dictionary<string, byte[]> { ["value"] = [i] });
+            }
+        }
+
+        await using NodeStore restored = new(config);
+        for (byte i = 0; i < names.Length; i++)
+        {
+            Assert.Equal(i, Assert.Single(restored.LoadState(new RuntimeModuleId(names[i]))!["value"]));
+        }
+        Assert.Null(restored.LoadState(new RuntimeModuleId("Momentum?BTC")));
+    }
+
+    [Fact]
+    public async Task Issue3180_A_corrupt_timestamp_does_not_hide_a_valid_journal_tail()
+    {
+        using CapturingLoggerFactory logs = new();
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory }, logs);
+        string path = Path.Combine(store.JournalDirectory, "2026-03-01.jsonl");
+        File.WriteAllLines(path, [
+            """{"ts":1,"kind":"first"}""",
+            """{"ts":"broken","kind":"damaged"}""",
+            """{"ts":3,"kind":"last"}""",
+        ]);
+        Assert.Equal(["first", "last"], store.Read().Select(r => r.Kind));
+        Assert.Equal(3, File.ReadAllLines(path).Length);
+        string warning = await logs.WaitForAsync("Skipping invalid journal record 2", _timeout);
+        Assert.Contains("2026-03-01.jsonl", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Issue3285_A_null_encoded_value_is_reported_as_corrupt_and_blocks_unverified_restore()
+    {
+        const string broken = """{"seen":null}""";
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        string path = Path.Combine(store.StateDirectory, "Counter-001.json");
+        File.WriteAllText(path, broken);
+        Assert.Throws<InvalidDataException>(() => store.LoadState(new RuntimeModuleId("Counter-001")));
+        await Assert.ThrowsAsync<InvalidDataException>(() => StartAsync());
+        Assert.Equal(broken, File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Issue3198_Final_file_matches_stop_callback_and_the_journaled_exit(bool reject, bool late)
+    {
+        int expectedPositions = reject ? 1 : 0;
+        await using (Rig first = await StartAsync(addStopStrategy: true))
+        {
+            var client = Assert.IsType<FakeExecutionClient>(Assert.Single(first.Node.ExecutionClients));
+            client.RejectReduction = reject;
+            client.FillReductionAtDisconnect = late;
+            await first.Node.Loop.InvokeAsync(() => { }).WaitAsync(_timeout);
+            Assert.Single(first.Node.TradingRuntime.Cache.PositionsOpen());
+            await first.Node.StopAsync().WaitAsync(_timeout);
+            Assert.Equal(expectedPositions, first.Node.TradingRuntime.Cache.PositionsOpenCount());
+            var cache = first.Node.TradingRuntime.Cache.LoadRuntimeModuleState(new RuntimeModuleId("Stop-001"))!;
+            Assert.Equal(expectedPositions, BitConverter.ToInt32(cache["positions"]));
+        }
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        Assert.Equal(reject ? 1 : 2, store.Read().Count(r => r.Source == "OrderFilled"));
+        if (reject) { Assert.Contains(store.Read(), r => r.Source == "OrderRejected"); }
+        var saved = store.LoadState(new RuntimeModuleId("Stop-001"))!;
+        Assert.True(BitConverter.ToBoolean(saved["stopped"]));
+        Assert.Equal(expectedPositions, BitConverter.ToInt32(saved["positions"]));
+    }
+
+    [Fact]
+    public async Task Issue3024_An_ambiguous_legacy_checkpoint_cannot_be_claimed_by_an_alias()
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        string path = Path.Combine(store.StateDirectory, "Momentum_BTC.json");
+        File.WriteAllText(path, """{"owned":"AA=="}""");
+        Assert.Throws<InvalidDataException>(() => store.LoadState(new RuntimeModuleId("Momentum/BTC")));
+        Assert.Equal("""{"owned":"AA=="}""", File.ReadAllText(path));
     }
 }

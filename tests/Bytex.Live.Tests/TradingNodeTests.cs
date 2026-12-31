@@ -1050,4 +1050,40 @@ public sealed partial class TradingNodeTests
         Assert.Equal(new TradingNodeConfig().ConnectionTimeout, config.AcknowledgementTimeout);
         Assert.True(config.AcknowledgementTimeout > TimeSpan.Zero);
     }
+
+    [Fact]
+    public async Task Issue2463_Canceling_a_stop_waiter_does_not_abandon_an_in_progress_close()
+    {
+        Rig rig = new(exec => exec.MarketFillPrice = 30_000m);
+        await using TradingNode node = rig.Node(Rig.Config() with { ClosePositionsOnStop = true });
+        ProbeStrategy strategy = new(journal: rig.Journal);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+        await node.Loop.InvokeAsync(() => strategy.Submit(strategy.Orders.Market(
+            rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.3m)))).WaitAsync(_timeout);
+        Assert.Equal(1, await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.PositionsOpenCount()));
+
+        rig.Exec.FillReductionAtDisconnect = true;
+        using CancellationTokenSource waiter = new();
+        Task stop = node.StopAsync(waiter.Token);
+        // Observe the original shutdown before canceling. Calling Stop again after the
+        // cancellation could conceal a failed first shutdown by starting another one.
+        Task cleanup = node.StopAsync();
+        await node.Loop.InvokeAsync(() =>
+        {
+            Assert.Single(rig.Exec.Submitted, cmd => cmd.Order.IsReduceOnly);
+            Assert.Single(node.TradingRuntime.Cache.PositionsOpen());
+            waiter.Cancel();
+        }).WaitAsync(_timeout);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stop);
+        await cleanup.WaitAsync(_timeout);
+
+        Assert.False(node.IsRunning);
+        Assert.Empty(node.TradingRuntime.Cache.PositionsOpen());
+        Assert.False(rig.Exec.IsConnected);
+        Assert.All(node.DataClients, client => Assert.False(client.IsConnected));
+        await node.StopAsync().WaitAsync(_timeout);
+        Assert.Single(rig.Journal.Snapshot(), entry => entry == "strategy.stop");
+        Assert.Single(rig.Exec.Submitted, cmd => cmd.Order.IsReduceOnly);
+    }
 }

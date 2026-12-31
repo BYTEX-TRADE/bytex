@@ -117,10 +117,17 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     private readonly HashSet<string> _seenTrades = new(StringComparer.Ordinal);
     private readonly Dictionary<ClientOrderId, string> _spotIds = [];
     private readonly Dictionary<ClientOrderId, Replacement> _replacing = [];
+    // The REST response can precede both the last execution on the old leg and
+    // the first update on its successor. Preserve the terms until the stream catches up.
+    private readonly Dictionary<ClientOrderId, Replacement> _spotLegs = [];
 
     // A canceled event for the previous leg can arrive before the HTTP acknowledgement.
-    private sealed record Replacement(string Previous, string Next)
+    private sealed record Replacement(string Previous, string Next, decimal FilledBefore, decimal Target)
     {
+        public VenueOrderId? ConfirmedId { get; set; }
+        public decimal LateFills { get; set; }
+        public decimal RestingSize { get; set; }
+        public bool WithdrawalSent { get; set; }
         public JsonElement? Cancellation { get; set; }
     }
 
@@ -281,11 +288,11 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
 
     // ----- the private stream -----
 
-    private Task HandleMessageAsync(string text)
+    private async Task HandleMessageAsync(string text)
     {
         if (string.Equals(text, BitgetVenue.PongMessage, StringComparison.Ordinal))
         {
-            return Task.CompletedTask;
+            return;
         }
 
         try
@@ -295,12 +302,12 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             if (root.Has("event"))
             {
                 HandleEvent(root);
-                return Task.CompletedTask;
+                return;
             }
 
             if (!root.Has("arg") || !root.Has("data"))
             {
-                return Task.CompletedTask;
+                return;
             }
 
             string channel = root.GetProperty("arg").Str("channel");
@@ -310,7 +317,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 case OrdersChannel:
                     foreach (JsonElement order in data.EnumerateArray())
                     {
-                        HandleOrderUpdate(order);
+                        await HandleOrderUpdateAsync(order).ConfigureAwait(false);
                     }
 
                     break;
@@ -334,8 +341,6 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             Log.LogWarning(e, "Bitget: unreadable private stream message {Text}", LogText.Truncate(text, LogText.MaxMessageLength));
         }
-
-        return Task.CompletedTask;
     }
 
     private void HandleEvent(JsonElement root)
@@ -372,7 +377,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
     /// on a subscription, so without it a resubscribe would double every position.
     /// </para>
     /// </summary>
-    private void HandleOrderUpdate(JsonElement o)
+    private async Task HandleOrderUpdateAsync(JsonElement o)
     {
         string clientOid = o.Str("clientOid");
         string venueId = o.Str("orderId");
@@ -401,6 +406,9 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         UnixNanos ts = o.Has("uTime") ? o.Ms("uTime") : o.Has("cTime") ? o.Ms("cTime") : Clock.Timestamp;
         string status = o.Str("status");
 
+        Replacement? active = null;
+        bool successor = false;
+        bool confirm = false;
         if (!IsFutures && clientOid.Length != 0)
         {
             lock (_gate)
@@ -419,6 +427,18 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                     }
                 }
 
+                if (_spotLegs.TryGetValue(clientOrderId, out active))
+                {
+                    successor = clientOid == active.Next;
+                    if (successor && active.ConfirmedId is null && (status is "live" or "new" || IsFill(status)))
+                    {
+                        active.ConfirmedId = venueOrderId;
+                        active.RestingSize = o.Dec("size");
+                        confirm = true;
+                    }
+                    if (!successor && !IsFill(status)) { return; }
+                }
+
                 if (_spotIds.TryGetValue(clientOrderId, out string? current) && current != clientOid && !IsFill(status))
                 {
                     return;
@@ -426,22 +446,41 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
         }
 
-        if (order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status)))
+        if (confirm || (IsFutures && order.Status == OrderStatus.PendingUpdate && (status is "live" or "new" || IsFill(status))))
         {
             decimal size = o.Dec("size");
             decimal limit = o.Dec("price");
             GenerateOrderUpdated(strategyId, marketKey, clientOrderId, venueOrderId,
-                size > 0m ? instrument.MakeQuantity(size) : order.Quantity,
+                size > 0m ? instrument.MakeQuantity(size + (active?.FilledBefore ?? 0m)) : order.Quantity,
                 limit > 0m ? instrument.MakePrice(limit) : order.Price, order.TriggerPrice, ts);
-            if (!IsFill(status))
-            {
-                return;
-            }
         }
 
-        if (IsFill(status))
+        if (IsFill(status) || confirm)
         {
-            HandleFill(o, order, strategyId, instrument, clientOrderId, venueOrderId, o.Long("fillTime") > 0 ? o.Ms("fillTime") : ts);
+            bool filled = IsFill(status) && HandleFill(o, order, strategyId, instrument, clientOrderId,
+                venueOrderId, o.Long("fillTime") > 0 ? o.Ms("fillTime") : ts);
+            if (active is not null)
+            {
+                VenueOrderId? withdraw = null;
+                lock (_gate)
+                {
+                    if (filled && !successor) { active.LateFills += o.Dec("baseVolume"); }
+                    // If the predecessor traded during cancel-replace, never leave
+                    // a successor resting beyond the requested cumulative total.
+                    if (active.ConfirmedId is { } id && !active.WithdrawalSent && active.LateFills > 0m
+                        && active.FilledBefore + active.LateFills + active.RestingSize > active.Target
+                        && _spotLegs.GetValueOrDefault(clientOrderId) == active)
+                    {
+                        withdraw = id;
+                        active.WithdrawalSent = true;
+                    }
+                }
+                if (withdraw is not null)
+                {
+                    await CancelOrderAsync(new CancelOrder(order.ModuleHostId, strategyId, marketKey,
+                        clientOrderId, withdraw, null, Guid.NewGuid(), Clock.Timestamp), CancellationToken.None).ConfigureAwait(false);
+                }
+            }
             return;
         }
 
@@ -471,7 +510,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         || string.Equals(status, "partial_fill", StringComparison.Ordinal)
         || string.Equals(status, "full_fill", StringComparison.Ordinal);
 
-    private void HandleFill(JsonElement o, Order? order, StrategyId strategyId, Instrument instrument, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
+    private bool HandleFill(JsonElement o, Order? order, StrategyId strategyId, Instrument instrument, ClientOrderId clientOrderId, VenueOrderId venueOrderId, UnixNanos ts)
     {
         decimal size = o.Dec("baseVolume");
         decimal price = o.Dec("fillPrice");
@@ -479,7 +518,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
         {
             // A state change with no increment on it - the venue closing an order that filled in an earlier push -
             // which is not a fill and must not be booked as one.
-            return;
+            return false;
         }
 
         string tradeId = o.Str("tradeId");
@@ -489,7 +528,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             {
                 if (!_seenTrades.Add(tradeId))
                 {
-                    return;
+                    return false;
                 }
             }
         }
@@ -523,6 +562,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             commission,
             liquidity,
             ts);
+        return true;
     }
 
     /// <summary>
@@ -939,12 +979,21 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 return;
             }
 
+            decimal prior = cached?.FilledQuantity.Value ?? 0m;
+            decimal remaining = quantity.Value - prior;
+            if (remaining <= 0m)
+            {
+                GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
+                    "A spot replacement must leave a positive amount after fills.", Clock.Timestamp);
+                return;
+            }
             lock (_gate)
             {
                 string previous = ActiveId(command.ClientOrderId);
                 AddOrderReference(body, command.ClientOrderId, command.VenueOrderId);
-                replacement = new Replacement(previous, previous + ReplacementSuffix);
+                replacement = new Replacement(previous, previous + ReplacementSuffix, prior, quantity.Value);
                 if (!_replacing.TryAdd(command.ClientOrderId, replacement)) { replacement = null; }
+                else { _spotLegs[command.ClientOrderId] = replacement; }
             }
 
             if (replacement is null)
@@ -955,7 +1004,7 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
             }
 
             body["newClientOid"] = replacement.Next;
-            body["size"] = Json.Fmt(quantity.Value);
+            body["size"] = Json.Fmt(remaining);
             body["price"] = Json.Fmt(price.Value);
         }
 
@@ -999,12 +1048,14 @@ public sealed class BitgetExecutionClient : ExecutionClientBase
                 lock (_gate)
                 {
                     _replacing.Remove(command.ClientOrderId);
-                    canceled = ActiveId(command.ClientOrderId) == replacement.Previous ? replacement.Cancellation : null;
+                    bool failed = ActiveId(command.ClientOrderId) == replacement.Previous;
+                    if (failed) { _spotLegs.Remove(command.ClientOrderId); }
+                    canceled = failed ? replacement.Cancellation : null;
                 }
 
                 if (canceled is { } previous)
                 {
-                    HandleOrderUpdate(previous);
+                    await HandleOrderUpdateAsync(previous).ConfigureAwait(false);
                 }
             }
         }

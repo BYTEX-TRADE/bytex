@@ -255,7 +255,7 @@ public static class InstrumentJson
                 return Money.Parse(text);
             }
 
-            decimal amount = decimal.Parse(parts[0], NumberStyles.Number, CultureInfo.InvariantCulture);
+            decimal amount = decimal.Parse(parts[0], NumberStyles.Number & ~NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
             return new Money(amount, Resolve(parts[1]));
         }
 

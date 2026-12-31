@@ -105,7 +105,12 @@ public static class LegacyArchiveMigration
                 string key = Candle(DecodeLegacyName(parts[1])).ToString();
                 string json = await ReadTextAsync(source, input, ct).ConfigureAwait(false);
                 using JsonDocument checkedJson = JsonDocument.Parse(json);
-                await AtomicTextAsync(destination, "bars/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(key) + "/empty-spans.json", json, ct).ConfigureAwait(false);
+                string destinationKey = "bars/" + Bytex.Core.Serialization.ObjectKeyCodec.Encode(key) + "/empty-spans.json";
+                if (!definitions.Add(destinationKey))
+                {
+                    throw new InvalidDataException($"Multiple empty-span records map to '{destinationKey}'. Resolve the source conflict before migration.");
+                }
+                await AtomicTextAsync(destination, destinationKey, json, ct).ConfigureAwait(false);
                 converted++;
             }
             else if (parts.Length == 3 && input.Key.EndsWith(".parquet", StringComparison.Ordinal))

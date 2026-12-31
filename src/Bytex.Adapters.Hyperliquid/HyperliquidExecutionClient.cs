@@ -608,6 +608,15 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, e.Detail, Clock.Timestamp);
             return;
         }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or InvalidOperationException
+            or FormatException or OverflowException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            // No exchange action has been signed or sent at this point. Only this
+            // pre-dispatch failure is a definite local rejection.
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId,
+                $"Hyperliquid could not prepare the order: {e.Message}", Clock.Timestamp);
+            return;
+        }
 
         if (wire is null)
         {

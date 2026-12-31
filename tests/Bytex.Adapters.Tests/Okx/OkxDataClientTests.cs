@@ -670,4 +670,35 @@ public sealed partial class OkxDataClientTests
             Assert.Single(rig.Sink.SubscriptionFailures);
         }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue2439_Restoring_only_one_OKX_feed_does_not_restore_the_client(bool businessFirst)
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        await rig.Client.SubscribeAsync(Commands.Quotes(_pair), CancellationToken.None);
+        await rig.Client.SubscribeAsync(Commands.Bars(_pairBars), CancellationToken.None);
+        await rig.Public.ReceiveTextAsync();
+        await rig.Business.ReceiveTextAsync();
+
+        rig.Server.RefusedWebSocketPath = businessFirst ? OkxVenue.WsPublicPath : OkxVenue.WsBusinessPath;
+        (businessFirst ? rig.Public : rig.Business).Drop();
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+        (businessFirst ? rig.Business : rig.Public).Drop();
+        var first = await rig.Server.NextSessionAsync();
+        Assert.Equal(businessFirst ? OkxVenue.WsBusinessPath : OkxVenue.WsPublicPath, first.Path);
+        await first.ReceiveTextAsync();
+        Assert.False(rig.Client.IsConnected);
+
+        rig.Server.RefusedWebSocketPath = null;
+        var last = await rig.Server.NextSessionAsync();
+        Assert.NotEqual(first.Path, last.Path);
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        Assert.True(rig.Client.IsConnected);
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+    }
 }

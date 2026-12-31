@@ -446,15 +446,23 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         // A spot report that cancels an order carries the id of the cancel request in "c" and the id of the order itself in "C".
         string? originalClientOrderId = _futures ? null : o.StrOpt("C");
         string clientOrderIdText = string.IsNullOrEmpty(originalClientOrderId) ? o.Str("c") : originalClientOrderId;
-        if (string.IsNullOrEmpty(clientOrderIdText))
-        {
-            return;
-        }
-
         VenueOrderId venueOrderId = new(o.Long("i").ToString(CultureInfo.InvariantCulture));
-        // An order this node placed, or nothing. A stream carries everything that happens to an ACCOUNT, so an
-        // execution for somebody else's order has nothing here to report it against; see OrderPlacedHere.
-        if (OrderPlacedHere(EngineId(clientOrderIdText).Value, venueOrderId.Value) is not { } order)
+        string? symbol = o.StrOpt("s");
+        Order? order = string.IsNullOrEmpty(clientOrderIdText) ? null : OrderPlacedHere(EngineId(clientOrderIdText).Value, null);
+        if (order is null)
+        {
+            // Binance order numbers are unique within a symbol only. A cache-wide
+            // lookup by venue ID can resolve to another market on the same account.
+            if (string.IsNullOrEmpty(symbol)) { return; }
+            var market = BinanceVenue.ToMarketKey(symbol, _config.AccountType);
+            foreach (var candidate in Services.Cache.Orders(marketKey: market))
+            {
+                if (candidate.VenueOrderId != venueOrderId || candidate.AccountId != AccountId) { continue; }
+                if (order is not null) { return; }
+                order = candidate;
+            }
+        }
+        if (order is null || (symbol is { Length: > 0 } && BinanceVenue.ToRawSymbol(order.MarketKey) != symbol))
         {
             return;
         }
@@ -861,7 +869,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
                 return null;
         }
 
-        if (_futures && q.ContainsKey("stopPrice"))
+        if (_futures && (q.ContainsKey("stopPrice") || order.Type == OrderType.TrailingStopMarket))
         {
             q["workingType"] = workingType;
         }
@@ -1060,25 +1068,10 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
     }
 
-    public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
-    {
-        if (command.OrderSide is not null)
-        {
-            await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
-            return;
-        }
-
-        try
-        {
-            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey) };
-            string path = BinanceVenue.AllOpenOrdersPath(_config.AccountType);
-            using JsonDocument doc = await _http.DeleteSignedAsync(path, q, 1, ct).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            Log.LogError(e, "Binance cancel-all failed for {MarketKey}", command.MarketKey);
-        }
-    }
+    // Keep the published entry point. Binance's symbol-wide endpoint also cancels
+    // other strategies' orders. The shared path filters ownership and side first.
+    public override Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
+        => base.CancelAllOrdersAsync(command, ct);
 
     // ----- Reports -----
 
@@ -1255,7 +1248,8 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             AccountId, marketKey, string.IsNullOrEmpty(clientId) ? null : EngineId(clientId), venueId,
             o.Str("side") == "BUY" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("type"), _futures), tif, orderStatus,
             instrument.MakeQuantity(original), instrument.MakeQuantity(executed), UnixNanos.FromMilliseconds(time), UnixNanos.FromMilliseconds(update), Clock.Timestamp, Guid.NewGuid(),
-            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null, TriggerType.Default,
+            price > 0m ? instrument.MakePrice(price) : null, stopPrice > 0m ? instrument.MakePrice(stopPrice) : null,
+            _futures ? o.StrOpt("workingType") switch { "MARK_PRICE" => TriggerType.MarkPrice, "CONTRACT_PRICE" => TriggerType.LastPrice, _ => TriggerType.Default } : TriggerType.Default,
             trailing ? o.DecAny("priceRate") * Scales.BasisPointsPerPercent : null,
             trailing ? TrailingOffsetType.BasisPoints : TrailingOffsetType.Price,
             !_futures && o.Has("icebergQty") && o.DecAny("icebergQty") > 0m ? instrument.MakeQuantity(o.DecAny("icebergQty")) : null,

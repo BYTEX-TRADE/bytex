@@ -69,7 +69,12 @@ public sealed class LiveTradingRuntimeLoop : IDisposable
         Work work = new(action, null);
         if (!_queue.Writer.TryWrite(work))
         {
-            _queue.Writer.WriteAsync(work).AsTask().GetAwaiter().GetResult();
+            try { _queue.Writer.WriteAsync(work).AsTask().GetAwaiter().GetResult(); }
+            catch (ChannelClosedException)
+            {
+                // In-flight transport callbacks can outlive Disconnect. Never run one on the adapter thread.
+                _log.LogDebug("Ignored a callback after the trading runtime loop closed.");
+            }
         }
     }
 

@@ -110,26 +110,36 @@ public sealed class ModuleHost : Component
         }
 
         _strategies.Add(strategy);
-        Log.LogInformation("Registered strategy {StrategyId}", strategy.StrategyId);
-
-        if (strategy is INeedsOrderSchedules needs)
+        try
         {
-            HashSet<OrderScheduleId> required = new();
-            _dependencies.Add(strategy.StrategyId, required);
-            foreach (OrderSchedule algorithm in needs.RequiredOrderSchedules())
-            {
-                required.Add(algorithm.OrderScheduleId);
-                if (_orderSchedules.Any(a => a.OrderScheduleId == algorithm.OrderScheduleId))
-                {
-                    Log.LogInformation("{StrategyId} needs {OrderScheduleId}, which is already registered; that one is left in place",
-                        strategy.StrategyId, algorithm.OrderScheduleId);
-                    continue;
-                }
+            Log.LogInformation("Registered strategy {StrategyId}", strategy.StrategyId);
 
-                AddOrderSchedule(algorithm);
-                _forStrategies.Add(algorithm.OrderScheduleId);
-                Log.LogInformation("Registered {OrderScheduleId} because {StrategyId} asks for it", algorithm.OrderScheduleId, strategy.StrategyId);
+            if (strategy is INeedsOrderSchedules needs)
+            {
+                HashSet<OrderScheduleId> required = new();
+                _dependencies.Add(strategy.StrategyId, required);
+                foreach (OrderSchedule algorithm in needs.RequiredOrderSchedules())
+                {
+                    required.Add(algorithm.OrderScheduleId);
+                    if (_orderSchedules.Any(a => a.OrderScheduleId == algorithm.OrderScheduleId))
+                    {
+                        Log.LogInformation("{StrategyId} needs {OrderScheduleId}, which is already registered; that one is left in place",
+                            strategy.StrategyId, algorithm.OrderScheduleId);
+                        continue;
+                    }
+
+                    AddOrderSchedule(algorithm);
+                    _forStrategies.Add(algorithm.OrderScheduleId);
+                    Log.LogInformation("Registered {OrderScheduleId} because {StrategyId} asks for it", algorithm.OrderScheduleId, strategy.StrategyId);
+                }
             }
+        }
+        catch
+        {
+            // This strategy has never started. Remove its claims, ownership and only those
+            // schedules that were installed for it and have no other consumers.
+            RemoveStrategy(strategy.StrategyId);
+            throw;
         }
     }
 
@@ -155,7 +165,12 @@ public sealed class ModuleHost : Component
         _orderSchedules.Add(algorithm);
         if (IsRunning)
         {
-            algorithm.Start();
+            try { algorithm.Start(); }
+            catch
+            {
+                RemoveOrderSchedule(algorithm);
+                throw;
+            }
         }
 
         Log.LogInformation("Registered execution algorithm {OrderScheduleId}", algorithm.OrderScheduleId);

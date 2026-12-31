@@ -37,6 +37,8 @@ public sealed class NodeLevel
     /// <summary>The order resting on the exit side of this level, if the level has one out.</summary>
     public TrackedOrder Exit { get; } = new();
 
+    internal bool RetryExit { get; set; }
+
     /// <summary>Whether either side of the level has an order the venue has not finished with.</summary>
     public bool IsWorking => Entry.IsWorking || Exit.IsWorking;
 
@@ -46,6 +48,7 @@ public sealed class NodeLevel
         price = Price,
         size = Size,
         roundTrips = RoundTrips,
+        retryExit = RetryExit || Exit.PendingRejected,
         entry = Entry.Save(),
         exit = Exit.Save(),
     });
@@ -56,6 +59,7 @@ public sealed class NodeLevel
         decimal price = fields.Number("price") ?? 0m;
         decimal size = fields.Number("size") ?? 0m;
         int trips = fields.RoundTrips();
+        bool retryExit = fields.Flag("retryExit");
         var nextEntry = new TrackedOrder();
         var nextExit = new TrackedOrder();
         if (state.TryGetProperty("entry", out var entry)) { nextEntry.Load(entry); }
@@ -64,6 +68,7 @@ public sealed class NodeLevel
         Price = price;
         Size = size;
         RoundTrips = trips;
+        RetryExit = retryExit;
         Entry.ReplaceWith(nextEntry);
         Exit.ReplaceWith(nextExit);
     }

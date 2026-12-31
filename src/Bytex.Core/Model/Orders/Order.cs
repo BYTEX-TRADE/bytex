@@ -113,6 +113,8 @@ public abstract class Order
             return false;
         }
 
+        // Replay must begin with the quantity actually admitted to execution.
+        _events[0] = InitEvent with { Quantity = next };
         Quantity = next;
         LeavesQuantity = new Quantity(Math.Max(0m, next.Value - FilledQuantity.Value), Quantity.Precision);
         return true;
@@ -432,7 +434,7 @@ public abstract class Order
         decimal previousFilled = FilledQuantity.Value;
         decimal newFilled = previousFilled + fill.LastQty.Value;
         decimal previousAvg = AvgPx ?? 0m;
-        AvgPx = newFilled == 0m ? null : ((previousAvg * previousFilled) + (fill.LastPx.Value * fill.LastQty.Value)) / newFilled;
+        AvgPx = newFilled == 0m ? null : FillPrice.Average(previousAvg, previousFilled, fill.LastPx.Value, fill.LastQty.Value);
 
         byte precision = Math.Max(FilledQuantity.Precision, fill.LastQty.Precision);
         FilledQuantity = new Quantity(newFilled, precision);

@@ -32,14 +32,14 @@ public readonly record struct Quantity : IComparable<Quantity>, IComparable
     public static Quantity Parse(string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        decimal value = decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
+        decimal value = decimal.Parse(text, Price.InputStyle(text), CultureInfo.InvariantCulture);
         return new Quantity(value, Price.InferPrecision(text));
     }
 
     public static bool TryParse(string? text, out Quantity quantity)
     {
         quantity = default;
-        if (string.IsNullOrWhiteSpace(text) || !decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value) || value < 0m)
+        if (string.IsNullOrWhiteSpace(text) || !decimal.TryParse(text, Price.InputStyle(text), CultureInfo.InvariantCulture, out decimal value) || value < 0m)
         {
             return false;
         }

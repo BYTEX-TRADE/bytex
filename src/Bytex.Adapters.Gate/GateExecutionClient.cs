@@ -412,6 +412,15 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
         if (order.Type == OrderType.Limit)
         {
+            if (order.DisplayQuantity is { } display)
+            {
+                if (order.TimeInForce != TimeInForce.Gtc || display.Value <= 0m || display.Value > order.Quantity.Value)
+                {
+                    RefuseSize(order, "A Gate spot iceberg requires a GTC limit with a positive display size at most the order quantity.");
+                    return;
+                }
+                body["iceberg"] = Json.Fmt(display.Value);
+            }
             body["price"] = Json.Fmt(order.Price!.Value.Value);
             body["time_in_force"] = order.IsPostOnly && order.TimeInForce is not TimeInForce.Ioc
                 ? "poc"

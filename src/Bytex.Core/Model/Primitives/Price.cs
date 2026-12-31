@@ -35,17 +35,42 @@ public readonly record struct Price : IComparable<Price>, IComparable
 
     public static Price FromDecimal(decimal value) => new(value, InferPrecision(value));
 
+    // A single comma can denote a decimal separator in user input. Accept
+    // thousands grouping only with complete groups and an explicit invariant
+    // decimal point, or a currency that has no fractional digits.
+    internal static NumberStyles InputStyle(string text, bool wholeUnits = false)
+    {
+        const NumberStyles ungrouped = NumberStyles.Number & ~NumberStyles.AllowThousands;
+        if (!text.Contains(',')) { return ungrouped; }
+        ReadOnlySpan<char> value = text.AsSpan().Trim();
+        if (value[0] is '+' or '-') { value = value[1..]; }
+        int point = value.IndexOf('.');
+        if (point < 0 && wholeUnits) { point = value.Length; }
+        if (point < 0 || value[point..].Contains(',')) { return ungrouped; }
+        ReadOnlySpan<char> integer = value[..point];
+        int first = integer.IndexOf(',');
+        if (first is < 1 or > 3) { return ungrouped; }
+        for (int i = first; i < integer.Length; i += 4)
+        {
+            if (integer[i] != ',' || i + 4 > integer.Length || integer.Slice(i + 1, 3).ContainsAnyExceptInRange('0', '9'))
+            {
+                return ungrouped;
+            }
+        }
+        return NumberStyles.Number;
+    }
+
     public static Price Parse(string text)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        decimal value = decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
+        decimal value = decimal.Parse(text, InputStyle(text), CultureInfo.InvariantCulture);
         return new Price(value, InferPrecision(text));
     }
 
     public static bool TryParse(string? text, out Price price)
     {
         price = default;
-        if (string.IsNullOrWhiteSpace(text) || !decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal value))
+        if (string.IsNullOrWhiteSpace(text) || !decimal.TryParse(text, InputStyle(text), CultureInfo.InvariantCulture, out decimal value))
         {
             return false;
         }

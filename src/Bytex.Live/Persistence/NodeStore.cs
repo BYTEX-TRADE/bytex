@@ -220,15 +220,18 @@ public sealed class NodeStore : IAsyncDisposable
                 continue;
             }
 
+            int lineNumber = 0;
             foreach (string line in ReadLines(path))
             {
+                lineNumber++;
                 JournalRecord? record = null;
                 try
                 {
                     record = JsonSerializer.Deserialize<JournalRecord>(line, Lines);
                 }
-                catch (JsonException)
+                catch (Exception e) when (e is JsonException or FormatException or OverflowException or ArgumentException or InvalidOperationException)
                 {
+                    _log.LogWarning(e, "Skipping invalid journal record {LineNumber} in {Path}", lineNumber, path);
                 }
 
                 if (record is not null)
@@ -298,24 +301,32 @@ public sealed class NodeStore : IAsyncDisposable
         }
     }
 
-    /// <summary>The state saved for that runtimeModule, or null when there is none or it cannot be read.</summary>
+    /// <summary>The state saved for that runtimeModule, or null when there is none.</summary>
     public IDictionary<string, byte[]>? LoadState(RuntimeModuleId runtimeModuleId)
     {
         string path = StatePath(runtimeModuleId);
         if (!File.Exists(path))
         {
+            string legacy = Sanitize(runtimeModuleId.Value);
+            if (legacy.Contains('_') && File.Exists(LegacyStatePath(legacy)))
+            {
+                throw new InvalidDataException($"Cannot verify ownership of the legacy state {legacy} for {runtimeModuleId}.");
+            }
             return null;
         }
 
         try
         {
             Dictionary<string, string>? encoded = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path, Encoding.UTF8), Lines);
-            return encoded?.ToDictionary(kv => kv.Key, kv => Convert.FromBase64String(kv.Value), StringComparer.Ordinal);
+            if (encoded is null || encoded.Values.Any(value => value is null))
+            {
+                throw new InvalidDataException($"Saved state of {runtimeModuleId} in {path} contains a missing value.");
+            }
+            return encoded.ToDictionary(kv => kv.Key, kv => Convert.FromBase64String(kv.Value), StringComparer.Ordinal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException)
         {
-            _log.LogError(e, "State of {RuntimeModuleId} could not be read from {Path}; it starts without it", runtimeModuleId, path);
-            return null;
+            throw new InvalidDataException($"Saved state of {runtimeModuleId} could not be read from {path}.", e);
         }
     }
 
@@ -373,6 +384,19 @@ public sealed class NodeStore : IAsyncDisposable
         // Keep existing module and component paths. The old node.* names
         // belong to the node, even on a case-insensitive filesystem.
         string name = Sanitize(runtimeModuleId.Value);
+        if (name.Contains('_'))
+        {
+            // The old escape mapped every separator and a literal underscore to the same file.
+            // Never guess the owner of such a legacy checkpoint.
+            string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(runtimeModuleId.Value)));
+            return Path.Combine(StateDirectory, "modules", "v2", key + ".json");
+        }
+
+        return LegacyStatePath(name);
+    }
+
+    private string LegacyStatePath(string name)
+    {
         string file = name + ".json";
         return name.StartsWith("node.", StringComparison.OrdinalIgnoreCase)
             ? Path.Combine(StateDirectory, "modules", file)

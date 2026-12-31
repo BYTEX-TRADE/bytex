@@ -555,14 +555,14 @@ public sealed class BacktestEngine : IDisposable
             case MarkPriceUpdate mark:
                 if (_exchanges.TryGetValue(mark.MarketKey.Venue, out SimulatedExchange? marks))
                 {
-                    marks.ProcessReference(mark.MarketKey, TriggerType.MarkPrice, mark.Value, mark.EventTime);
+                    marks.ProcessReference(mark.MarketKey, TriggerType.MarkPrice, mark.Value, mark.CreatedTime);
                 }
 
                 break;
             case IndexPriceUpdate index:
                 if (_exchanges.TryGetValue(index.MarketKey.Venue, out SimulatedExchange? indices))
                 {
-                    indices.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.EventTime);
+                    indices.ProcessReference(index.MarketKey, TriggerType.IndexPrice, index.Value, index.CreatedTime);
                 }
 
                 break;

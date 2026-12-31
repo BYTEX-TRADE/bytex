@@ -260,6 +260,11 @@ public sealed class OrderFactory
                 throw new ArgumentException("Bracket exits require a known base quantity.", nameof(quoteQuantity));
             }
 
+            if (stopLossType == OrderType.TrailingStopMarket)
+            {
+                throw new ArgumentException("Trailing stops require a positive offset, which a bracket trigger does not specify.", nameof(stopLossType));
+            }
+
             OrderListId listId = GenerateOrderListId();
             if (entryType is OrderType.Market or OrderType.MarketIfTouched) { entryPostOnly = false; }
             if (takeProfitType == OrderType.MarketIfTouched) { takeProfitPostOnly = false; }
@@ -290,7 +295,6 @@ public sealed class OrderFactory
             {
                 OrderType.StopMarket => StopMarketOrder.Create(slParams, stopLossTrigger, TriggerType.Default, expireTime),
                 OrderType.StopLimit => StopLimitOrder.Create(slParams, stopLossTrigger, stopLossTrigger, TriggerType.Default, expireTime),
-                OrderType.TrailingStopMarket => TrailingStopMarketOrder.Create(slParams, 0m, TrailingOffsetType.Price, stopLossTrigger, null, TriggerType.Default, expireTime),
                 _ => throw new ArgumentException($"Stop-loss order type {stopLossType} is not supported for bracket orders.", nameof(stopLossType)),
             };
 

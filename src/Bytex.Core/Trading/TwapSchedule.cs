@@ -170,6 +170,13 @@ public sealed class TwapSchedule : OrderSchedule
 
     private void Send(Order parent, Slicing slicing)
     {
+        if (parent.TimeInForce == TimeInForce.Gtd && parent.ExpireTime is { } deadline && Clock.Timestamp >= deadline)
+        {
+            Stop(parent.ClientOrderId, "the parent reached its deadline");
+            CancelOrder(parent);
+            return;
+        }
+
         Quantity quantity = slicing.Next();
         if (quantity.Value <= 0m)
         {

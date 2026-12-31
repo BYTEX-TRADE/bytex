@@ -118,6 +118,12 @@ internal abstract class TriggeredNode(NodeBuildContext ctx) : NodeBase(ctx), IPh
 {
     private readonly Edge _edge = new();
 
+    protected bool TriggerHigh
+    {
+        get => _edge.Previous;
+        set => _edge.Reset(value);
+    }
+
     protected bool Triggered(EvalContext frame) => _edge.Rising(frame, "trigger");
 
     public override void Prime(EvalContext frame) => Triggered(frame);

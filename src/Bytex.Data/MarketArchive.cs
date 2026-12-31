@@ -703,6 +703,7 @@ public sealed class MarketArchive
                 try
                 {
                     key = UnsafeName(encoded);
+                    ValidateStreamName(kind, key, encoded);
                     segments = Published(kind, key);
                 }
                 catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or IOException
@@ -879,7 +880,7 @@ public sealed class MarketArchive
         .Where(o => o.Key.Contains("/commits/", StringComparison.Ordinal) && o.Key.EndsWith(".json", StringComparison.Ordinal))
         .Select(o => Segment(o.Key, kind))
         .Where(segment => segment is not null)
-        .Select(segment => UnsafeName(segment!))
+        .Select(segment => ValidateStreamName(kind, UnsafeName(segment!), segment!))
         .Distinct(StringComparer.Ordinal);
 
     /// <summary>The key part of <c>{kind}/{key}/{file}</c>, or null for an object that is not laid out that way.</summary>
@@ -892,6 +893,16 @@ public sealed class MarketArchive
     // Percent-encoded rather than flattened to underscores: three different characters all became '_', so the name
     // could not be mapped back, and bx-market:v2/SIM/EUR%2FUSD was listed as, and shared a directory with, bx-market:v2/SIM/EUR_USD.
     private static string SafeName(string key) => Bytex.Core.Serialization.ObjectKeyCodec.Encode(key);
+
+    private static string ValidateStreamName(string kind, string key, string encoded)
+    {
+        if (!string.Equals(Prefix(kind, key), $"{kind}/{encoded}", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Noncanonical archive stream '{kind}/{encoded}' cannot be resolved safely.");
+        }
+
+        return key;
+    }
 
     private static string UnsafeName(string name) => Bytex.Core.Serialization.ObjectKeyCodec.Decode(name);
 

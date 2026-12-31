@@ -78,6 +78,7 @@ public static class DatabentoHistory
         long interval = candleSeries.Spec.IntervalNanos;
         UnixNanos until = end is { } to && to < now ? new(to.Value + 1) : now;
         List<Bar> bars = new();
+        var identity = new DatabentoDataClient.SingleInstrument();
 
         // Without a lower bound, read small adjoining ranges backwards through market closures.
         // Bound both the search and each request, since the vendor bills per byte.
@@ -91,7 +92,7 @@ public static class DatabentoHistory
             long width = (long)Math.Min(until.Value, (decimal)steps * interval);
             UnixNanos first = start is { } from ? new(Math.Max(0, from.Value - interval)) : new(until.Value - width);
             await foreach (IReadOnlyDictionary<string, string> row in DatabentoDataClient
-                .FetchRowsAsync(baseUrl, key, dataset, symbolType, schema, symbol, first, until, ct)
+                .FetchRowsAsync(baseUrl, key, dataset, symbolType, schema, symbol, first, until, identity, ct)
                 .ConfigureAwait(false))
             {
                 if (DatabentoDataClient.BarFrom(row, instrument, candleSeries) is { } bar)

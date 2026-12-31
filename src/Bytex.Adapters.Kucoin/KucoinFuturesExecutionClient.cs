@@ -786,19 +786,27 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
             query["orderId"] = v.Value;
         }
 
-        if (start is { } s)
+        if (start.HasValue) { end ??= Clock.Timestamp; }
+        // A start alone is not an unlimited search. Freeze the end once and exhaust
+        // pagination for every inclusive day, including days that have no executions.
+        async IAsyncEnumerable<JsonElement> Trades([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
         {
-            query["startAt"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } e)
-        {
-            query["endAt"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
+            const long day = 86_400_000;
+            long through = (end ?? Clock.Timestamp).ToMilliseconds();
+            long cursor = start?.ToMilliseconds() ?? through;
+            while (cursor <= through)
+            {
+                long until = start is null ? through : Math.Min(cursor + day - 1, through);
+                if (start.HasValue) { query["startAt"] = cursor.ToString(CultureInfo.InvariantCulture); }
+                if (start.HasValue || end.HasValue) { query["endAt"] = until.ToString(CultureInfo.InvariantCulture); }
+                await foreach (var row in Pages("/api/v1/fills", query, token).ConfigureAwait(false)) { yield return row; }
+                cursor = until + 1;
+            }
         }
 
         List<FillReport> fills = new();
         HashSet<(string Order, string Trade)> seen = [];
-        await foreach (JsonElement x in Pages("/api/v1/fills", query, ct).ConfigureAwait(false))
+        await foreach (JsonElement x in Trades(ct).ConfigureAwait(false))
         {
             Instrument? instrument = FindByRaw(x.Str("symbol"));
             UnixNanos time = x.Has("tradeTime") ? x.Ns("tradeTime") : x.Ms("createdAt");

@@ -286,21 +286,43 @@ public sealed partial class BinanceExecutionCommandTests
     }
 
     [Theory]
-    [InlineData(BinanceAccountType.Spot, "/api/v3/openOrders")]
-    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/allOpenOrders")]
-    public async Task Cancel_all_uses_the_venue_endpoint_for_the_whole_symbol(BinanceAccountType type, string path)
+    [InlineData(BinanceAccountType.Spot, null)]
+    [InlineData(BinanceAccountType.UsdMFutures, null)]
+    [InlineData(BinanceAccountType.Spot, OrderSide.Buy)]
+    public async Task Issue3006_Cancel_all_targets_only_owned_orders_including_submitted(BinanceAccountType type, OrderSide? filter)
     {
         await using BinanceExecRig rig = new(type);
-        rig.Routes.On("DELETE", path, "[]");
-        CancelAllOrders command = new(rig.TradingRuntime.Services.ModuleHostId, BinanceExecRig.Strategy, rig.Instrument.Id, null, null, Guid.NewGuid(), TestTradingRuntime.Now);
+        rig.Routes.On("DELETE", rig.OrderPath, AckJson);
+        var host = rig.TradingRuntime.Services.ModuleHostId;
+        var cache = rig.TradingRuntime.TradingRuntime.Cache;
+        var pending = Build(rig, "limit-gtc");
+        pending.Apply(new OrderSubmitted(host, pending.StrategyId, pending.MarketKey,
+            pending.ClientOrderId, rig.Client.AccountId, Guid.NewGuid(), TestTradingRuntime.Now, TestTradingRuntime.Now));
+        cache.AddOrder(pending);
+        var exit = rig.Orders.Limit(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1), rig.Px(26_000));
+        TrackedOrders.Accept(exit, rig.Client.AccountId, "27");
+        cache.AddOrder(exit);
+        var other = new Bytex.Core.Trading.OrderFactory(host, new StrategyId("Other-002"), rig.TradingRuntime.Clock);
+        var foreign = other.StopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1), rig.Px(24_000),
+            clientOrderId: new ClientOrderId("protect-other"));
+        TrackedOrders.Accept(foreign, rig.Client.AccountId, "28");
+        cache.AddOrder(foreign);
+        CancelAllOrders command = new(host, BinanceExecRig.Strategy, rig.Instrument.Id, filter,
+            filter.HasValue ? rig.Client.ClientId : null, Guid.NewGuid(), TestTradingRuntime.Now);
 
         await rig.Client.CancelAllOrdersAsync(command, CancellationToken.None).WaitAsync(Wait.Timeout);
 
-        RecordedRequest request = Assert.Single(rig.Server.Requests);
-        Assert.Equal("DELETE", request.Method);
-        Assert.Equal(path, request.Path);
-        Assert.Equal("BTCUSDT", request.Query("symbol"));
-        BinanceExecRig.AssertSigned(request);
+        var requests = rig.Server.Requests;
+        Assert.Equal(filter.HasValue ? 1 : 2, requests.Count);
+        Assert.All(requests, req =>
+        {
+            Assert.Equal("DELETE", req.Method);
+            Assert.Equal(rig.OrderPath, req.Path);
+            Assert.Equal("BTCUSDT", req.Query("symbol"));
+            BinanceExecRig.AssertSigned(req);
+        });
+        Assert.Contains(requests, req => req.Query("origClientOrderId") == pending.ClientOrderId.Value);
+        if (!filter.HasValue) { Assert.Contains(requests, req => req.Query("orderId") == "27"); }
     }
 
     [Theory]
@@ -416,5 +438,19 @@ public sealed partial class BinanceExecutionCommandTests
         Assert.Equal(accountType, rig.Client.AccountType);
         Assert.Equal(new Venue("BINANCE"), rig.Client.Venue);
         Assert.Equal(OmsType.Netting, rig.Client.OmsType);
+    }
+    [Theory]
+    [InlineData(TriggerType.LastPrice, false, "CONTRACT_PRICE")]
+    [InlineData(TriggerType.LastPrice, true, "CONTRACT_PRICE")]
+    [InlineData(TriggerType.MarkPrice, false, "MARK_PRICE")]
+    [InlineData(TriggerType.MarkPrice, true, "MARK_PRICE")]
+    public async Task Issue2669_Trailing_stop_transmits_trigger_source(TriggerType source, bool activation, string expected)
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);
+        rig.Routes.On("POST", rig.OrderPath, AckJson);
+        var order = rig.Orders.TrailingStopMarket(rig.Instrument.Id, OrderSide.Sell, rig.Qty(1m),
+            150m, TrailingOffsetType.BasisPoints, activationPrice: activation ? rig.Px(26_000m) : null, triggerType: source);
+        await rig.SubmitAsync(order);
+        Assert.Equal(expected, Assert.Single(rig.Server.RequestsTo(rig.OrderPath)).Query("workingType"));
     }
 }

@@ -595,4 +595,30 @@ public sealed partial class BitgetDataClientTests
         Assert.Null(update.NextFundingTime);
         Assert.Equal(TestTradingRuntime.Now, update.EventTime);
     }
+
+    [Fact]
+    public async Task Issue3098_Interrupted_candles_are_discarded_but_the_next_quiet_minute_closes_once()
+    {
+        await using Rig rig = await new Rig(handleRevisedBars: true).ConnectAsync();
+        Assert.Equal("connected", await rig.Sink.NextConnectionEventAsync());
+        await rig.Client.SubscribeAsync(Commands.Bars(_spotBars), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1790358780000", "83720.0", "1"));
+        Assert.True(Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).IsRevision);
+        rig.Server.AcceptWebSockets = false;
+        rig.Session.Drop();
+        Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1_790_358_905_000));
+        rig.Server.AcceptWebSockets = true;
+        var next = await rig.Server.NextSessionAsync();
+        await rig.NextControlMessageAsync(next);
+        await next.SendTextAsync(BitgetPayloads.CandleUpdate("1790358960000", "83760.0", "2"));
+        Assert.True(Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).IsRevision);
+        rig.TradingRuntime.Clock.SetTime(UnixNanos.FromMilliseconds(1_790_359_025_000));
+        var closed = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.False(closed.IsRevision);
+        Assert.Equal(UnixNanos.FromMilliseconds(1_790_359_020_000), closed.EventTime);
+        Assert.Equal(83760.0m, closed.Close.Value);
+        Assert.Empty(rig.Sink.TakeData());
+    }
 }

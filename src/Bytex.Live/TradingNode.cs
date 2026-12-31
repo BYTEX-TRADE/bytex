@@ -338,12 +338,19 @@ public sealed class TradingNode : IAsyncDisposable
             }
         }
 
-        foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+        // Recovery requires an empty venue-wide order book before a reduction can be admitted.
+        // Cancel across all owners, including external orders, before submitting the first close.
+        void Sweep(bool cancel, bool close)
         {
-            Backtest.PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders, closePositions, Dispatch);
+            foreach (Strategy strategy in _tradingRuntime.ModuleHost.Strategies)
+            {
+                Backtest.PaperShutdown.Flatten(strategy, _tradingRuntime, cancel, close, Dispatch);
+            }
+            Backtest.PaperShutdown.FlattenExternal(_tradingRuntime, cancel, close, Dispatch);
         }
 
-        Backtest.PaperShutdown.FlattenExternal(_tradingRuntime, cancelOrders, closePositions, Dispatch);
+        if (cancelOrders) { Sweep(true, false); }
+        if (closePositions) { Sweep(false, true); }
     }
 
     internal void RequestShutdownActions(bool cancelOrders, bool closePositions) =>
@@ -1135,7 +1142,7 @@ public sealed class TradingNode : IAsyncDisposable
     }
 
     // Saved state goes into the cache first, which is where an runtimeModule reads it from, and only then is the runtimeModule told to
-    // load it: a strategy that saved nothing, or whose state cannot be read, simply starts fresh.
+    // load it. An explicitly corrupt checkpoint stops startup before the strategy can trade.
     private void RestoreSavedState()
     {
         RestoreClock();
@@ -1175,7 +1182,9 @@ public sealed class TradingNode : IAsyncDisposable
                 return _stopping.WaitAsync(ct);
             }
 
-            return _stopping = StopCoreAsync(ct);
+            // The caller can stop waiting, but an initiated shutdown must finish draining the runtime.
+            _stopping = StopCoreAsync(CancellationToken.None);
+            return _stopping.WaitAsync(ct);
         }
     }
 
@@ -1219,7 +1228,6 @@ public sealed class TradingNode : IAsyncDisposable
         if (_store is not null)
         {
             SaveClock();
-            await _loop.InvokeAsync(() => SaveStatesAsync(CollectState())).Unwrap().ConfigureAwait(false);
         }
 
         await _loop.InvokeAsync(_tradingRuntime.Stop).ConfigureAwait(false);
@@ -1249,6 +1257,11 @@ public sealed class TradingNode : IAsyncDisposable
         }
 
         await _loop.StopAsync().ConfigureAwait(false);
+        // After OnStop, disconnect and draining the queue, no callback can change the final checkpoint.
+        if (_store is not null)
+        {
+            await SaveStatesAsync(CollectState()).ConfigureAwait(false);
+        }
         // Keep journaling through OnStop and the last queued acknowledgements.
         StopJournal();
         _running = false;

@@ -149,6 +149,10 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
     /// <summary>Price at which market orders fill; null leaves them accepted and open.</summary>
     public decimal? MarketFillPrice { get; set; }
 
+    public bool RejectReduction { get; set; }
+    public bool FillReductionAtDisconnect { get; set; }
+    private Action? _lateFill;
+
     public ExecutionMassStatus? MassStatus { get; set; }
 
     public Exception? MassStatusFailure { get; set; }
@@ -192,6 +196,7 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
     public override Task DisconnectAsync(CancellationToken ct)
     {
         _journal.Add("exec.disconnect");
+        Interlocked.Exchange(ref _lateFill, null)?.Invoke();
         NotifyDisconnected("disconnect requested");
         return Task.CompletedTask;
     }
@@ -212,11 +217,19 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
             return Task.CompletedTask;
         }
 
+        if (RejectReduction && order.IsReduceOnly)
+        {
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "exit refused", Clock.Timestamp);
+            return Task.CompletedTask;
+        }
+
         GenerateOrderAccepted(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, Clock.Timestamp);
         if (order.Type == OrderType.Market && MarketFillPrice is { } px && Services.Cache.Instrument(order.MarketKey) is { } instrument)
         {
-            GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, null, new TradeId($"T-{Interlocked.Increment(ref _tradeIds)}"), order.Side, order.Type,
+            void Fill() => GenerateOrderFilled(order.StrategyId, order.MarketKey, order.ClientOrderId, venueOrderId, null, new TradeId($"T-{Interlocked.Increment(ref _tradeIds)}"), order.Side, order.Type,
                 order.Quantity, instrument.MakePrice(px), instrument.QuoteCurrency, Money.Zero(instrument.QuoteCurrency), LiquiditySide.Taker, Clock.Timestamp);
+            if (FillReductionAtDisconnect && order.IsReduceOnly) { _lateFill = Fill; }
+            else { Fill(); }
         }
 
         return Task.CompletedTask;

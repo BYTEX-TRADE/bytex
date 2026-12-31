@@ -195,7 +195,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
-        ValidatePath(key);
+        _ = Qualify(key);
         ct.ThrowIfCancellationRequested();
         await using Stream buffer = TemporaryFile();
         await write(buffer).ConfigureAwait(false);
@@ -261,7 +261,7 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
     private async Task<IReadOnlyList<StoredObject>> ListAsync(string prefix, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(prefix);
-        string full = Qualify(prefix);
+        string full = Qualify(prefix, listing: true);
         string directory = full.Length == 0 ? "" : full.TrimEnd('/') + "/";
         List<StoredObject> found = new();
         string? token = null;
@@ -487,10 +487,14 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
         }
     }
 
-    private string Qualify(string key)
+    private string Qualify(string key, bool listing = false)
     {
         ValidatePath(key);
         string relative = key.TrimStart('/');
+        if (!listing && relative.Length == 0)
+        {
+            throw new ArgumentException("An object needs a nonempty key.", nameof(key));
+        }
         return _prefix.Length == 0 ? relative : $"{_prefix}/{relative}";
     }
 

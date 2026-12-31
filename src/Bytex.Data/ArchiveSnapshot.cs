@@ -150,12 +150,20 @@ public static class ArchiveSnapshot
     private static async Task<Entry[]> MetadataAsync(string root, CancellationToken ct)
     {
         List<Entry> result = [];
-        bool migrationStarted = false, migrationComplete = false;
+        string? inventory = null, completion = null;
         foreach (string key in Keys(root, root).Order(StringComparer.Ordinal))
         {
             ct.ThrowIfCancellationRequested();
-            if (key == "migration/source-inventory.json") { migrationStarted = true; continue; }
-            if (key == "migration/completed.json") { migrationComplete = true; continue; }
+            if (key == "migration/source-inventory.json")
+            {
+                inventory = await File.ReadAllTextAsync(Path.Combine(root, key), ct).ConfigureAwait(false);
+                continue;
+            }
+            if (key == "migration/completed.json")
+            {
+                completion = await File.ReadAllTextAsync(Path.Combine(root, key), ct).ConfigureAwait(false);
+                continue;
+            }
             if (key == ReceiptKey) { throw new InvalidDataException("Source is already a snapshot."); }
 
             string[] parts = key.Split('/');
@@ -185,7 +193,10 @@ public static class ArchiveSnapshot
             }
             result.Add(new Entry(key, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, ct).ConfigureAwait(false))));
         }
-        if (migrationStarted != migrationComplete) { throw new InvalidDataException("Archive migration is incomplete."); }
+        if (inventory != completion)
+        {
+            throw new InvalidDataException("Archive migration is incomplete or its completion record does not match the inventory.");
+        }
         return [.. result];
     }
 

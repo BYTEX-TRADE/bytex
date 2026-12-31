@@ -506,4 +506,54 @@ public class ModuleHostTests
         host.RemoveRuntimeModule(other.RuntimeModuleId);
         Assert.Empty(h.TradingRuntime.MarketDataService.SubscribedTopics);
     }
+
+    private sealed class FailingSchedule : OrderSchedule
+    {
+        protected override void OnStart() => throw new InvalidOperationException("schedule failed to start");
+        protected override void OnOrder(Order order) { }
+    }
+
+    private sealed class FailedRegistration(bool failOnStart) : ProbeStrategy(new StrategyConfig
+    {
+        StrategyId = new StrategyId("Retry-001"),
+        ExternalOrderClaims = [TestIds.BtcUsdt],
+    }), INeedsOrderSchedules
+    {
+        public IEnumerable<OrderSchedule> RequiredOrderSchedules()
+        {
+            yield return NewTwap();
+            if (failOnStart) { yield return new FailingSchedule(); }
+            else { throw new InvalidOperationException("schedule enumeration failed"); }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue3077_Failed_registration_rolls_back_ownership_and_only_new_schedules(bool running)
+    {
+        using TradingRuntimeHarness h = new();
+        ModuleHost host = h.TradingRuntime.ModuleHost;
+        var existing = NewTwap();
+        if (running)
+        {
+            host.AddOrderSchedule(existing);
+            host.Start();
+        }
+        FailedRegistration failed = new(running);
+        Assert.Throws<InvalidOperationException>(() => host.AddStrategy(failed));
+        Assert.True(failed.IsDisposed);
+        Assert.Empty(host.Strategies);
+        if (running)
+        {
+            Assert.Same(existing, Assert.Single(host.OrderSchedules));
+            Assert.True(existing.IsRunning);
+        }
+        else { Assert.Empty(host.OrderSchedules); }
+
+        host.AddStrategy(NewStrategy("Other-002", OmsType.Netting, TestIds.BtcUsdt));
+        host.AddStrategy(new NeedyStrategy("Retry-001", NewTwap));
+        Assert.Equal(2, host.Strategies.Count);
+        Assert.Single(host.OrderSchedules);
+    }
 }

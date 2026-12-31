@@ -11,6 +11,24 @@ public class InstrumentJsonTests
 {
     public static TheoryData<string> MarketKeys() => new(TestInstruments.All().Select(i => i.Id.Value));
 
+    [Fact]
+    public void Issue3240_CustomCurrencyLimitCannotBeInflatedByDecimalComma()
+    {
+        Currency quote = new("TCOIN", 2, 0, "Test quote", CurrencyType.Crypto);
+        CurrencyPair pair = new(new InstrumentSpec
+        {
+            Id = TestInstruments.BtcUsdt().Id, AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Spot,
+            QuoteCurrency = quote, BaseCurrency = Currencies.BTC, PricePrecision = 2, SizePrecision = 3,
+            PriceIncrement = Price.Parse("0.01"), SizeIncrement = Quantity.Parse("0.001"),
+            MinNotional = new Money(1.25m, quote),
+        });
+        string json = InstrumentJson.Serialize(pair);
+        Assert.Equal(1.25m, InstrumentJson.Deserialize(json).MinNotional?.Amount);
+        string ambiguous = json.Replace("1.25 TCOIN", "1,25 TCOIN", StringComparison.Ordinal);
+        Assert.NotEqual(json, ambiguous);
+        Assert.Throws<FormatException>(() => InstrumentJson.Deserialize(ambiguous));
+    }
+
     [Theory]
     [MemberData(nameof(MarketKeys))]
     public void Every_instrument_class_survives_a_round_trip_with_all_properties(string id)

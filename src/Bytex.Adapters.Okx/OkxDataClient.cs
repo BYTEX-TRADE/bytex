@@ -77,6 +77,22 @@ public sealed class OkxDataClient : DataClientBase
     private readonly Dictionary<string, long> _deepSequences = new(StringComparer.Ordinal);
     private readonly HashSet<string> _awaitingSnapshot = new(StringComparer.Ordinal);
     private readonly object _gate = new();
+    private bool _publicReady;
+    private bool _businessReady;
+
+    private void SetFeedState(bool isPublic, bool ready, string reason = "")
+    {
+        lock (_gate)
+        {
+            bool previouslyConnected = _publicReady && _businessReady;
+            if (isPublic) { _publicReady = ready; }
+            else { _businessReady = ready; }
+            bool connected = _publicReady && _businessReady;
+            if (previouslyConnected == connected) { return; }
+            if (connected) { NotifyConnected(); }
+            else { NotifyDisconnected(reason); }
+        }
+    }
 
     /// <summary>
     /// Stands in for the venue's own book sequence where a message carries none, so that a consumer relying on a
@@ -111,7 +127,6 @@ public sealed class OkxDataClient : DataClientBase
         {
             await _public.ConnectAsync(ct).ConfigureAwait(false);
             await _business.ConnectAsync(ct).ConfigureAwait(false);
-            NotifyConnected();
         }
         catch
         {
@@ -120,6 +135,8 @@ public sealed class OkxDataClient : DataClientBase
             await _business.DisposeAsync().ConfigureAwait(false);
             _public = null;
             _business = null;
+            SetFeedState(true, false, "connection failed");
+            SetFeedState(false, false, "connection failed");
             throw;
         }
     }
@@ -140,7 +157,7 @@ public sealed class OkxDataClient : DataClientBase
         }, Log)
         {
             OnText = HandleMessageAsync,
-            OnConnected = isReconnect =>
+            OnConnected = _ =>
             {
                 List<(string Channel, string InstId)> replay;
                 lock (_gate)
@@ -158,15 +175,12 @@ public sealed class OkxDataClient : DataClientBase
                     Send(channel, instId, subscribe: true);
                 }
 
-                if (isReconnect)
-                {
-                    NotifyConnected();
-                }
+                SetFeedState(ReferenceEquals(topics, _publicTopics), true);
                 return Task.CompletedTask;
             },
             OnDisconnected = reason =>
             {
-                NotifyDisconnected(reason);
+                SetFeedState(ReferenceEquals(topics, _publicTopics), false, reason);
                 return Task.CompletedTask;
             },
         };
@@ -188,7 +202,8 @@ public sealed class OkxDataClient : DataClientBase
         }
         _public = null;
         _business = null;
-        NotifyDisconnected("disconnect requested");
+        SetFeedState(true, false, "disconnect requested");
+        SetFeedState(false, false, "disconnect requested");
     }
 
     protected override void OnDispose()

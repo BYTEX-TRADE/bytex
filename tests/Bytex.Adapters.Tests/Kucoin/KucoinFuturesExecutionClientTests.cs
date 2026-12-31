@@ -692,4 +692,36 @@ public sealed partial class KucoinFuturesExecutionClientTests
 
         Assert.Equal(KucoinFuturesVenue.PrivateTopics.Order(StringComparer.Ordinal), topics.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public async Task Issue3012_Start_only_reconciliation_ranges_are_contiguous_and_preserve_unique_charges()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        const long day = 86_400_000;
+        long last = rig.TradingRuntime.Clock.Timestamp.ToMilliseconds();
+        long first = last - 10 * day;
+        long[] times = [first, first + day - 1, first + day, first + 4 * day, first + 8 * day, last];
+        rig.Routes.On("GET", "/api/v1/fills", r =>
+        {
+            long from = long.Parse(r.Query("startAt")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(r.Query("endAt") ?? (from + day - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
+            var items = times.Where(t => t >= from && t <= to).Select(t => new
+            {
+                orderId = "31", tradeId = t.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                symbol = "XBTUSDTM", price = "122", size = 1, fee = "0.03", createdAt = t,
+            });
+            return StubResponse.Json(KucoinPayloads.Envelope(JsonSerializer.Serialize(new
+            {
+                currentPage = r.Query("currentPage"), totalPage = 2, items,
+            })));
+        });
+
+        var rows = await rig.Client.GenerateFillReportsAsync(null, new VenueOrderId("31"),
+            UnixNanos.FromMilliseconds(first), null, CancellationToken.None);
+        Assert.Equal(times.Select(t => t.ToString(System.Globalization.CultureInfo.InvariantCulture)), rows.Select(x => x.TradeId.Value));
+        Assert.All(rows, x => Assert.Equal(0.03m, x.Commission.Amount));
+        var requests = rig.Server.RequestsTo("/api/v1/fills");
+        Assert.All(requests, r => Assert.Equal("31", r.Query("orderId")));
+        Assert.Equal(last.ToString(System.Globalization.CultureInfo.InvariantCulture), requests[^1].Query("endAt"));
+    }
 }
