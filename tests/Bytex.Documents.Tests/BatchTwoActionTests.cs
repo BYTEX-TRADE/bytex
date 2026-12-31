@@ -210,6 +210,27 @@ public sealed class BatchTwoActionTests
     }
 
     [Fact]
+    public void CancelEntriesWithdrawsEmulatedStopsAndLeavesProtection()
+    {
+        using var h = Lots();
+        var entry = h.OrderFactory.StopMarket(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(1),
+            h.Market.MakePrice(105), emulationTrigger: TriggerType.LastPrice);
+        var exit = h.OrderFactory.StopMarket(h.Market.Id, OrderSide.Sell, h.Market.MakeQuantity(1),
+            h.Market.MakePrice(95), reduceOnly: true, emulationTrigger: TriggerType.LastPrice);
+        foreach (var order in new[] { entry, exit })
+        {
+            h.SubmitOrder(order);
+            order.Apply(new OrderEmulated(order.ModuleHostId, order.StrategyId, order.MarketKey,
+                order.ClientOrderId, Guid.NewGuid(), default, default));
+            h.Store.UpdateOrder(order);
+        }
+
+        h.Eval(h.Create("act.cancel", new { scope = "entries" }), 1, Fire());
+
+        Assert.Same(entry, Assert.Single(h.Canceled));
+    }
+
+    [Fact]
     public void Issue4410_AgeAndExplicitCancelCannotRepeatAnOutstandingRequest()
     {
         using var h = Lots();

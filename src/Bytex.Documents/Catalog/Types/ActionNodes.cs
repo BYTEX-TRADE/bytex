@@ -357,7 +357,7 @@ internal static class ActionNodes
     }
 
     private static bool CanCancel(Order order) =>
-        order.Status == OrderStatus.Submitted || (order.IsOpen && order.Status != OrderStatus.PendingCancel);
+        order.Status is OrderStatus.Submitted or OrderStatus.Emulated || (order.IsOpen && order.Status != OrderStatus.PendingCancel);
 
     /// <summary>Tracks one strategy order from submission to a terminal state and turns its events into pulses.</summary>
 
