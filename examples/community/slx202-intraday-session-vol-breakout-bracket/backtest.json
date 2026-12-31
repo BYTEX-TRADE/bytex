@@ -1,0 +1,67 @@
+{
+  "engine": {
+    "runId": "slx202-intraday-session-vol-breakout-bracket",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "barExecution": "tickSizePath",
+      "probFillOnLimit": 0,
+      "probSlippage": 1,
+      "fillModelSeed": 101,
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      },
+      "maxBarWalkSteps": 250000,
+      "supportContingentOrders": true
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/AVAXUSDT/hour/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "slx202.session-vol-bracket",
+      "name": "Intraday Session Volatility Bracket",
+      "payload": {
+        "strategyId": "SessionVol-001",
+        "omsType": "netting",
+        "series": [
+          "bx-candle:v2/BINANCE/AVAXUSDT/hour/1/last/provider",
+          "bx-candle:v2/BINANCE/ETHUSDT/hour/1/last/provider"
+        ],
+        "riskUsdt": 50,
+        "capUsdt": 5000,
+        "compression": 1.0,
+        "reward": 1.5,
+        "trail": true
+      }
+    }
+  ],
+  "start": 1735693200000000000,
+  "end": 1767225600000000000,
+  "closePositionsAtEnd": false,
+  "outputDirectory": "./reports"
+}
