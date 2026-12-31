@@ -1801,8 +1801,15 @@ public sealed class OrderPolicy : Component
     {
         if (order.IsReduceOnly && target is { } id && _cache.Position(id) is { IsOpen: true } position &&
             position.MarketKey == order.MarketKey && position.StrategyId == order.StrategyId &&
-            position.IsOppositeSide(order.Side) && FitsPosition(instrument, order, position.Quantity.Value))
+            position.IsOppositeSide(order.Side) && (FitsPosition(instrument, order, position.Quantity.Value) || ExitsAFilledSpotEntry(instrument, order, position)))
         {
+            if (!FitsPosition(instrument, order, position.Quantity.Value))
+            {
+                // The fill can arrive before the balance that includes it, so the wallet must not cap this one.
+                order.TrimQuantity(new Quantity(SpotSellable.Base(instrument, position.Quantity.Value), instrument.SizePrecision));
+                return null;
+            }
+
             // A targeted exit uses that leg's inventory, including when another account is the venue default.
             return instrument is CurrencyPair && order.IsSell && _cache.Account(position.AccountId) is CashAccount cash
                 ? TrimReducingQuantity(instrument, order, position.Quantity.Value, clientId, cash) : null;
@@ -1822,6 +1829,12 @@ public sealed class OrderPolicy : Component
         return instrument is CurrencyPair && !order.IsQuoteQuantity && WouldReduce(order, clientId)
             ? TrimReducingQuantity(instrument, order, clientId: clientId) : null;
     }
+
+    // A held exit is built at the entry's gross size. Once the entry is done, a base-currency fee
+    // has left fewer coins on the position than the exit asks to sell.
+    private bool ExitsAFilledSpotEntry(Instrument instrument, Order order, Position position) =>
+        instrument is CurrencyPair && order.IsSell && order.ParentOrderId is { } parent &&
+        _cache.Order(parent) is { Status: OrderStatus.Filled } && _cache.Account(position.AccountId) is CashAccount;
 
     private decimal BookedPosition(MarketKey marketKey, Account? account) => account is null
         ? _portfolio.NetPosition(marketKey)
