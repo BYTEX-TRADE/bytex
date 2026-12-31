@@ -20,7 +20,7 @@ namespace Bytex.Adapters.Tests.Hyperliquid;
 // ask are told apart by position only.
 //
 // Every payload below is a frame the live socket really sent on 2026-09-25.
-public sealed class HyperliquidDataClientTests
+public sealed partial class HyperliquidDataClientTests
 {
     private static readonly SamplingRule _minute = new(1, SamplingMethod.Minute, PriceType.Last);
 

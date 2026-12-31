@@ -40,6 +40,10 @@ internal static class SigV4
     public static void Sign(HttpRequestMessage request, string canonicalPath, string payloadHash, S3Credentials credentials, string region, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrEmpty(canonicalPath);
+        if (!canonicalPath.StartsWith('/'))
+        {
+            throw new ArgumentException("Canonical request paths must start with '/'.", nameof(canonicalPath));
+        }
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(credentials);
         Uri uri = request.RequestUri ?? throw new ArgumentException("The request has no URI to sign.", nameof(request));
@@ -119,7 +123,8 @@ internal static class SigV4
     public static string EncodePath(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return path.Length == 0 ? "/" : string.Join('/', path.Split('/').Select(Encode));
+        string rooted = path.StartsWith('/') ? path : "/" + path;
+        return string.Join('/', rooted.Split('/').Select(Encode));
     }
 
     /// <summary>Query parameters sorted by name, each encoded, as the service will sort them before checking.</summary>
@@ -200,6 +205,7 @@ public sealed record S3Credentials(string AccessKey, string SecretKey, string? S
                 $"No credentials for object storage: set {EnvAccessKey} and {EnvSecretKey}, or pass them to the store.");
         }
 
-        return new S3Credentials(access, secret, Environment.GetEnvironmentVariable(EnvSessionToken));
+        string? token = Environment.GetEnvironmentVariable(EnvSessionToken)?.Trim();
+        return new S3Credentials(access, secret, string.IsNullOrEmpty(token) ? null : token);
     }
 }

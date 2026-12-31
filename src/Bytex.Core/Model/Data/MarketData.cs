@@ -47,7 +47,8 @@ public readonly record struct QuoteTick(
     {
         PriceType.Bid => BidSize,
         PriceType.Ask => AskSize,
-        _ => MidSize(),
+        PriceType.Mid or PriceType.Last => MidSize(),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
     private Quantity MidSize()
@@ -204,6 +205,10 @@ public readonly record struct Bar(
     UnixNanos CreatedTime,
     bool IsRevision = false) : IData
 {
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    internal bool TimestampOnOpen { get; init; }
+
     public MarketKey? MarketKey => CandleSeries.MarketKey;
 
     public bool IsSinglePrice => Open.Value == High.Value && High.Value == Low.Value && Low.Value == Close.Value;
@@ -383,16 +388,18 @@ public sealed class DataType : IEquatable<DataType>
 
     private static string BuildTopic(Type type, IReadOnlyDictionary<string, string> metadata)
     {
-        if (metadata.Count == 0)
-        {
-            return type.Name;
-        }
-
         static string Escape(string value) => Uri.EscapeDataString(value).Replace(".", "%2E", StringComparison.Ordinal);
+        static string TypeId(Type value) => value.IsConstructedGenericType
+            ? TypeId(value.GetGenericTypeDefinition()) + "[" + string.Join(",", value.GetGenericArguments().Select(TypeId)) + "]"
+            : value.Assembly.GetName().Name + ":" + (value.FullName ?? value.Name);
+        // Keep the published topic names of built-in market data. Custom names include their scope.
+        string prefix = type.Assembly == typeof(Signal).Assembly && type.Namespace == typeof(Signal).Namespace &&
+            !type.IsNested && !type.IsGenericType ? type.Name : Escape(TypeId(type));
+        if (metadata.Count == 0) { return prefix; }
 
         IEnumerable<string> pairs = metadata.OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => Escape(kv.Key) + "=" + Escape(kv.Value));
-        return type.Name + "." + string.Join('.', pairs);
+        return prefix + "." + string.Join('.', pairs);
     }
 
     public bool Equals(DataType? other) => other is not null && string.Equals(Topic, other.Topic, StringComparison.Ordinal) && Type == other.Type;

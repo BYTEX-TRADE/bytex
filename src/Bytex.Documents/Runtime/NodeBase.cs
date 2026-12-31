@@ -3,6 +3,8 @@ using Bytex.Core.Model.Accounts;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Instruments;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Model.Orders;
+using Bytex.Core.Model.Positions;
 using Bytex.Indicators;
 
 namespace Bytex.Documents.Runtime;
@@ -23,9 +25,24 @@ internal abstract class NodeBase : INodeEvaluator
 
     protected string NodeId => Ctx.Node.Id;
 
-    protected Instrument? Instrument => Ctx.Instrument ?? Services.Cache.Instrument(Ctx.MarketKey);
+    protected Instrument? Instrument => Services.Cache.Instrument(Ctx.MarketKey) ?? Ctx.Instrument;
 
     protected Instrument RequireInstrument() => Instrument ?? throw new InvalidOperationException($"Node {NodeId}: instrument {Ctx.MarketKey} is not in the cache.");
+
+    // A partially filled opening order can still increase the position while it is being closed.
+    protected bool OpeningOrderStillWorking(Position position)
+    {
+        if (Services.Cache.Order(position.OpeningOrderId) is not { IsClosed: false } entry || entry.IsReduceOnly)
+        {
+            return false;
+        }
+
+        if (entry.Status != OrderStatus.PendingCancel)
+        {
+            Services.CancelOrder(entry);
+        }
+        return !entry.IsClosed;
+    }
 
     // A secondary market never borrows the primary frame's price. Ignore future and forming bars.
     protected decimal? MarketPrice(EvalContext ctx)
@@ -46,7 +63,7 @@ internal abstract class NodeBase : INodeEvaluator
 
         if (Services.Cache.QuoteTick(key) is { } quote && quote.EventTime <= ctx.EventTime && (price is null || quote.EventTime > time))
         {
-            price = (quote.Bid.Value + quote.Ask.Value) / 2m;
+            price = BarMath.Midpoint(quote.Bid.Value, quote.Ask.Value);
             time = quote.EventTime;
         }
 
@@ -148,7 +165,22 @@ internal sealed class History
 
 internal static class BarMath
 {
-    public static decimal Typical(Bar bar) => (bar.High.Value + bar.Low.Value + bar.Close.Value) / 3m;
+    public static decimal Midpoint(decimal bid, decimal ask)
+    {
+        try { return (bid + ask) / 2m; }
+        catch (OverflowException) { return bid + (ask - bid) / 2m; }
+    }
+
+    public static decimal Typical(Bar bar)
+    {
+        decimal high = bar.High.Value, low = bar.Low.Value, close = bar.Close.Value;
+        try { return (high + low + close) / 3m; }
+        catch (OverflowException)
+        {
+            if (high == low && low == close) { return high; }
+            return high / 3m + low / 3m + close / 3m;
+        }
+    }
 
     public static decimal Range(Bar bar) => bar.High.Value - bar.Low.Value;
 
@@ -209,7 +241,7 @@ internal static class Sizing
             case "percentOfBalance":
                 {
                     decimal? balance = FreeBalance(services, instrument);
-                    raw = balance is null ? 0m : balance.Value * value / 100m / settlementCost;
+                    raw = balance is null ? 0m : Percentage(balance.Value, value) / settlementCost;
                     break;
                 }
 
@@ -227,7 +259,7 @@ internal static class Sizing
                         distance = distance / entryPrice / stopPrice.Value;
                     }
 
-                    raw = distance <= 0m ? 0m : balance.Value * value / 100m / distance;
+                    raw = distance <= 0m ? 0m : Percentage(balance.Value, value) / distance;
                     break;
                 }
 
@@ -250,6 +282,16 @@ internal static class Sizing
         if (instrument.MaxQuantity is { } max && raw > max.Value)
         {
             raw = max.Value;
+        }
+        if (instrument.MaxNotional is { } cap)
+        {
+            if (cap.Currency.Equals(instrument.QuoteCurrency)) { raw = Math.Min(raw, cap.Amount / unitCost); }
+            else if (cap.Currency.Equals(instrument.SettlementCurrency)) { raw = Math.Min(raw, cap.Amount / settlementCost); }
+            else { return null; }
+
+            // Venue rounding may round up to the nearest lot. Never round past a hard ceiling.
+            decimal step = instrument.SizeIncrement.Value;
+            raw = decimal.Floor(raw / step) * step;
         }
 
         raw = Affordable(services, instrument, entryPrice, settlementCost, raw, side, reduceOnly);
@@ -279,9 +321,14 @@ internal static class Sizing
             ceiling = notional / unitCost;
         }
 
-        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m && FreeBalance(services, instrument) is { } balance)
+        if (sizing.DecOrNull("maxPercentOfBalance") is { } percent && percent > 0m)
         {
-            decimal byBalance = Math.Max(0m, balance) * percent / 100m / settlementCost;
+            if (FreeBalance(services, instrument) is not { } balance)
+            {
+                return 0m;
+            }
+
+            decimal byBalance = Percentage(Math.Max(0m, balance), percent) / settlementCost;
             ceiling = ceiling is { } already ? Math.Min(already, byBalance) : byBalance;
         }
 
@@ -353,6 +400,13 @@ internal static class Sizing
         }
 
         return closing + (low * step);
+    }
+
+    internal static decimal Percentage(decimal balance, decimal percent)
+    {
+        // Preserve the usual rounding order, scaling first only if the product is too large.
+        try { return balance * percent / 100m; }
+        catch (OverflowException) { return balance / 100m * percent; }
     }
 
     public static decimal? FreeBalance(IStrategyServices services, Instrument instrument)

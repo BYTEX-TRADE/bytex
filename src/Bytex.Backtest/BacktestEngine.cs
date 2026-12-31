@@ -161,6 +161,7 @@ public sealed class BacktestEngine : IDisposable
 
     public SimulatedExchange AddVenue(SimulatedVenueConfig config)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(config);
         if (_exchanges.ContainsKey(config.Venue))
         {
@@ -222,6 +223,7 @@ public sealed class BacktestEngine : IDisposable
 
     public void AddInstrument(Instrument instrument)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(instrument);
         _tradingRuntime.Cache.AddInstrument(instrument);
         if (_exchanges.TryGetValue(instrument.Venue, out SimulatedExchange? exchange))
@@ -232,6 +234,7 @@ public sealed class BacktestEngine : IDisposable
 
     public void AddData(IEnumerable<IData> data)
     {
+        ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(data);
         int before = _data.Count;
         // Enumerate and check the whole input before committing it to the streaming cursor.
@@ -258,11 +261,23 @@ public sealed class BacktestEngine : IDisposable
         _log.LogInformation("Added {Count} data elements (total {Total})", _data.Count - before, _data.Count);
     }
 
-    public void AddRuntimeModule(RuntimeModule runtimeModule) => _tradingRuntime.ModuleHost.AddRuntimeModule(runtimeModule);
+    public void AddRuntimeModule(RuntimeModule runtimeModule)
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.AddRuntimeModule(runtimeModule);
+    }
 
-    public void AddStrategy(Strategy strategy) => _tradingRuntime.ModuleHost.AddStrategy(strategy);
+    public void AddStrategy(Strategy strategy)
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.AddStrategy(strategy);
+    }
 
-    public void AddOrderSchedule(OrderSchedule algorithm) => _tradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+    public void AddOrderSchedule(OrderSchedule algorithm)
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.AddOrderSchedule(algorithm);
+    }
 
     // ----- Running -----
 
@@ -273,6 +288,7 @@ public sealed class BacktestEngine : IDisposable
     public void Run(UnixNanos? start = null, UnixNanos? end = null, bool streaming = false)
     {
         ThrowIfDisposed();
+        if (start > end) { throw new ArgumentException("The backtest start cannot be after its end.", nameof(start)); }
         EnsureSorted();
         if (_sorted.Count == 0)
         {
@@ -328,7 +344,10 @@ public sealed class BacktestEngine : IDisposable
                 break;
             }
 
-            Advance(ts);
+            MarketKey? closingMarket = element is Bar closing && closing.EventTime == ts &&
+                closing.CandleSeries.Spec.IsTimeAggregated && closing.CandleSeries.Spec.PriceType != PriceType.Mark
+                ? closing.CandleSeries.MarketKey : null;
+            Advance(ts, closingMarket);
             if (StoppedOnFault)
             {
                 break;
@@ -391,6 +410,7 @@ public sealed class BacktestEngine : IDisposable
     /// </summary>
     public void End()
     {
+        ThrowIfDisposed();
         if (_tradingRuntime.IsRunning)
         {
             _tradingRuntime.Stop();
@@ -419,7 +439,8 @@ public sealed class BacktestEngine : IDisposable
             {
                 PaperShutdown.Flatten(strategy, _tradingRuntime, cancelOrders: true, closePositions: true);
             }
-            if (Cache.PositionsOpen().Count != 0 || Cache.OrdersOpen().Count != 0)
+            PaperShutdown.FlattenExternal(_tradingRuntime);
+            if (Cache.PositionsOpen().Count != 0 || _tradingRuntime.OrderPolicy.OrdersForFlatten().Any())
             {
                 throw new InvalidOperationException("Stop and close could not finish with the available prices and liquidity.");
             }
@@ -432,7 +453,7 @@ public sealed class BacktestEngine : IDisposable
         }
     }
 
-    private void Advance(UnixNanos to)
+    private void Advance(UnixNanos to, MarketKey? closingMarket = null)
     {
         // A callback can create or cancel the next timer or send an order with latency. Recompute the
         // next boundary after each instant instead of removing every future timer in one advance.
@@ -452,7 +473,7 @@ public sealed class BacktestEngine : IDisposable
 
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                if (exchange.NextDueTime is { } due && due < at)
+                if (exchange.NextDue(closingMarket, to) is { } due && due < at)
                 {
                     at = due < _clock.Timestamp ? _clock.Timestamp : due;
                 }
@@ -461,7 +482,7 @@ public sealed class BacktestEngine : IDisposable
             IReadOnlyList<TimeEventHandler> handlers = _clock.AdvanceTime(at);
             foreach (SimulatedExchange exchange in _exchanges.Values)
             {
-                exchange.ProcessDueCommands(at);
+                exchange.ProcessDueCommands(at, at == to ? closingMarket : null);
             }
 
             foreach (TimeEventHandler handler in handlers)
@@ -473,7 +494,9 @@ public sealed class BacktestEngine : IDisposable
                 handler.Handle();
             }
 
-            if (at == to && handlers.Count == 0)
+            if (at == to && handlers.Count == 0 &&
+                !_clock.TimerNames.Any(name => _clock.NextTime(name) is { } next && next <= to) &&
+                !_exchanges.Values.Any(exchange => exchange.NextDue(closingMarket, to) is { } due && due <= to))
             {
                 return;
             }
@@ -763,6 +786,7 @@ public sealed class BacktestEngine : IDisposable
 
     public void ClearData()
     {
+        ThrowIfDisposed();
         _data.Clear();
         _sorted.Clear();
         _sortedOrder.Clear();
@@ -772,7 +796,11 @@ public sealed class BacktestEngine : IDisposable
         _lastDispatchedOrder = -1;
     }
 
-    public void ClearStrategies() => _tradingRuntime.ModuleHost.Clear();
+    public void ClearStrategies()
+    {
+        ThrowIfDisposed();
+        _tradingRuntime.ModuleHost.Clear();
+    }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 

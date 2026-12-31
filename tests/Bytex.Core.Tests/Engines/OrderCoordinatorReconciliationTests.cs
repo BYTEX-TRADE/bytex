@@ -774,7 +774,7 @@ public class OrderCoordinatorReconciliationTests
         var trade = Fill("V-A", "T", "1.000", "50000.00", 2) with { Commission = new Money(.01m, Currencies.BTC) };
         ExecutionMassStatus status = new(h.Client.ClientId, TestIds.BinanceAccount, TestIds.Binance,
             omitted ? [] : [Report("V-A", OrderStatus.Filled, "1.000", "1.000", "A")], [trade],
-            [PositionReport(PositionSide.Long, "1.000")], At(10), Guid.NewGuid());
+            [PositionReport(PositionSide.Long, "0.990")], At(10), Guid.NewGuid());
         h.Engine.ReconcileMassStatus(status);
         h.Engine.ReconcileMassStatus(status);
 
@@ -782,7 +782,10 @@ public class OrderCoordinatorReconciliationTests
         var fill = Assert.Single(order.Events.OfType<OrderFilled>());
         Assert.Equal(Currencies.USDT, fill.Currency);
         Assert.Equal(trade.Commission, fill.Commission);
-        Assert.Equal(TestIds.Strategy, Assert.Single(h.Cache.PositionsOpen()).StrategyId);
+        Assert.Equal(1m, fill.LastQty.Value);
+        var position = Assert.Single(h.Cache.PositionsOpen());
+        Assert.Equal(TestIds.Strategy, position.StrategyId);
+        Assert.Equal(.99m, position.SignedQuantity);
         Assert.Equal(1, h.Engine.ReconciledDifferences);
     }
 

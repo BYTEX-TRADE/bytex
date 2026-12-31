@@ -18,14 +18,17 @@ internal sealed class DocumentDiagnostics(IStrategyProvider provider, string out
 
     public static DocumentDiagnostics Attach(PluginRegistry registry, IReadOnlyList<BacktestRunConfig> runs)
     {
-        if (runs.Count != 1 || runs[0].Strategies.Count != 1 ||
-            runs[0].Strategies[0].ProviderId != DocumentStrategyProvider.ProviderId ||
-            string.IsNullOrWhiteSpace(runs[0].OutputDirectory))
+        if (runs is not [{ Strategies: [{ ProviderId: DocumentStrategyProvider.ProviderId }], OutputDirectory: { } path }]
+            || string.IsNullOrWhiteSpace(path))
         {
             throw new InvalidOperationException("--document-diagnostics requires one document strategy and an output directory.");
         }
 
-        var capture = new DocumentDiagnostics(registry.StrategyProviders[DocumentStrategyProvider.ProviderId], runs[0].OutputDirectory!);
+        if (!registry.StrategyProviders.TryGetValue(DocumentStrategyProvider.ProviderId, out var documentProvider))
+        {
+            throw new InvalidOperationException($"Missing strategy provider '{DocumentStrategyProvider.ProviderId}' for document diagnostics.");
+        }
+        var capture = new DocumentDiagnostics(documentProvider, path);
         registry.AddStrategyProvider(capture);
         return capture;
     }
@@ -61,7 +64,12 @@ internal sealed class DocumentDiagnostics(IStrategyProvider provider, string out
     public void Write(string runId, CancellationToken ct)
     {
         var strategy = _strategy ?? throw new InvalidOperationException("The document strategy did not run.");
-        string directory = Path.Combine(output, runId);
+        ct.ThrowIfCancellationRequested();
+        string directory = Path.GetFullPath(Path.Combine(output, runId));
+        if (!Directory.Exists(directory))
+        {
+            throw new InvalidOperationException($"Missing document diagnostics run directory '{directory}'.");
+        }
         using var writer = new StreamWriter(Path.Combine(directory, "decisions.jsonl"));
         foreach (var decision in strategy.Decisions)
         {
@@ -73,5 +81,6 @@ internal sealed class DocumentDiagnostics(IStrategyProvider provider, string out
         }
         File.WriteAllText(Path.Combine(directory, "frames.json"), JsonSerializer.Serialize(
             new { strategy.BarFrames, strategy.TickFrames, warmup = strategy.Warmup.Select(w => new { w.Received, w.Needed, w.Done }), fillNotionals = _notionals }, JsonSerializerOptions.Web));
+        Console.Error.WriteLine($"Document diagnostics written to '{Path.Combine(directory, "decisions.jsonl")}' and '{Path.Combine(directory, "frames.json")}'.");
     }
 }

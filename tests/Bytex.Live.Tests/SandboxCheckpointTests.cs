@@ -352,4 +352,35 @@ public sealed class SandboxCheckpointTests
         Assert.True(await first.Read(() => first.Venue.VerifyCleanup(false)));
         Assert.False(await first.Read(() => first.Venue.VerifyCleanup(true)));
     }
+
+    [Theory]
+    [InlineData("hostOrders")]
+    [InlineData("hostPositions")]
+    [InlineData("balances")]
+    [InlineData("orders")]
+    [InlineData("positions")]
+    [InlineData("owners")]
+    public async Task Issue5089_Null_checkpoint_lists_are_refused_before_recovery(string section)
+    {
+        using TestDirectory dir = new();
+        await using (Rig writer = new(dir.Path)) { await writer.Start(); }
+        string path = dir.Checkpoint;
+        var raw = await File.ReadAllTextAsync(path);
+        var document = JsonNode.Parse(raw)!.AsObject();
+        var container = section.StartsWith("host", StringComparison.Ordinal) ? document : document["venue"]!.AsObject();
+        Assert.True(container.ContainsKey(section));
+        container[section] = null;
+        string malformed = document.ToJsonString();
+        await File.WriteAllTextAsync(path, malformed);
+        await using (Rig reader = new(dir.Path))
+        {
+            var failure = await Assert.ThrowsAsync<InvalidDataException>(() => reader.Start());
+            Assert.Contains("collection", failure.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        Assert.Equal(malformed, await File.ReadAllTextAsync(path));
+        await File.WriteAllTextAsync(path, raw);
+        await using Rig restored = new(dir.Path);
+        await restored.Start();
+        Assert.True(restored.Venue.IsConnected);
+    }
 }

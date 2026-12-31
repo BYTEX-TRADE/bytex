@@ -101,6 +101,7 @@ public sealed class OwnOrderBook
     /// </summary>
     public void Consume(MarketKey marketKey, OrderSide side, decimal price, decimal quantity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
         foreach (Entry entry in _entries.Values)
         {
             if (entry.MarketKey == marketKey && entry.Side == side && entry.Price == price)
