@@ -384,6 +384,29 @@ public class SamplingMethodTests
     }
 
     [Fact]
+    public void Trades_ahead_of_queued_timer_callbacks_stay_in_their_own_time_bars()
+    {
+        List<Bar> bars = [];
+        TestClock clock = new(At(0, 0));
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Type("bx-sampling:v2/minute/1/last"), bars.Add, clock);
+        time.Start();
+        time.HandleTradeTick(Trade("100", "1", At(0, 55)));
+
+        // The clock has posted two closes, but the market data is already ahead of the callbacks.
+        var due = clock.AdvanceTime(At(2, 5));
+        time.HandleTradeTick(Trade("105", "2", At(1, 0)));
+        time.HandleTradeTick(Trade("103", "3", At(1, 55)));
+        time.HandleTradeTick(Trade("99", "4", At(2, 5)));
+        foreach (var callback in due) { callback.Handle(); }
+        clock.AdvanceAndRun(At(3, 0));
+
+        Assert.Equal(3, bars.Count);
+        AssertBar(bars[0], "100.00", "100.00", "100.00", "100.00", "1.000", At(1, 0));
+        AssertBar(bars[1], "105.00", "105.00", "103.00", "103.00", "5.000", At(2, 0));
+        AssertBar(bars[2], "99.00", "99.00", "99.00", "99.00", "4.000", At(3, 0));
+    }
+
+    [Fact]
     public void Time_bars_separate_ticks_by_interval()
     {
         List<Bar> bars = new();
