@@ -1052,8 +1052,9 @@ internal static class KeyCommands
     private static string WithoutQuery(string message)
     {
         int start = message.IndexOf('?', StringComparison.Ordinal);
-        int end = start < 0 ? -1 : message.IndexOf(' ', start);
-        return start < 0 || end < 0 ? message : message.Remove(start, end - start);
+        if (start < 0) return message;
+        int end = message.IndexOf(' ', start);
+        return end < 0 ? message[..start] : message.Remove(start, end - start);
     }
 
     private static string? BybitCode(int code) => code switch
@@ -1180,7 +1181,7 @@ internal static class KeyCommands
         -1022 => "bad_signature",
         -1021 => "clock_skew",
         -1002 => "permission_denied",
-        -1003 => "rate_limited",
+        -1003 or -1015 => "rate_limited",
         _ => null,
     };
 

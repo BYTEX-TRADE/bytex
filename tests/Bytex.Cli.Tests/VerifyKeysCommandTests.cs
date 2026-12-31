@@ -753,4 +753,21 @@ public sealed partial class VerifyKeysCommandTests
         Assert.Contains("KRAKEN_API_", run.Json.GetProperty("failure").GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Empty(run.Requests);
     }
+
+    [Fact]
+    public async Task Binance_order_rate_limit_code_minus_1015_is_reported_as_rate_limited()
+    {
+        Run run = await VerifyAsync("binance", BinanceEnv, _ => StubResponse.Error(429, BinanceError(-1015, "Too many new orders.")));
+        AssertFailure(run, "rate_limited", 429, "-1015");
+    }
+
+    [Fact]
+    public async Task Transport_error_ending_with_signed_query_does_not_leak_signature_in_failure_message()
+    {
+        Run run = await VerifyAsync("binance", BinanceEnv, _ => StubResponse.Error(502, "Bad Gateway"));
+        Assert.Equal(1, run.Cli.ExitCode);
+        string message = run.Json.GetProperty("failure").GetProperty("message").GetString()!;
+        Assert.DoesNotContain("signature=", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("?", message, StringComparison.Ordinal);
+    }
 }
