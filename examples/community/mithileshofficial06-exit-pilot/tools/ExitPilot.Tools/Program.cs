@@ -14,5 +14,6 @@ RootCommand root = new("Command-line tools of ExitPilot. Run them from the root 
     Study.Command(),
     PayoutDays.Command(),
     Promises.Command(),
+    WorstFunding.Command(),
 };
 return await root.Parse(args).InvokeAsync();
