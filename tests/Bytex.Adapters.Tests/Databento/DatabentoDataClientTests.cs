@@ -191,6 +191,32 @@ public sealed partial class DatabentoDataClientTests
         Assert.Equal(new UnixNanos(1704067200500000000), quote.CreatedTime);
     }
 
+    [Theory]
+    [InlineData("-2")]
+    [InlineData("")]
+    [InlineData("n/a")]
+    public async Task Invalid_archive_volume_leaves_zero_and_positive_bars_intact(string volume)
+    {
+        string csv = "ts_event,open,high,low,close,volume\n"
+            + $"1704067200000000000,4000000000,5000000000,3000000000,4000000000,{volume}\n"
+            + "1704067260000000000,4000000000,5000000000,3000000000,4000000000,0\n"
+            + "1704067320000000000,4000000000,5000000000,3000000000,4000000000,7\n";
+        await using LoopbackServer server = new(new Routes().On("POST", "/v0/timeseries.get_range", csv).Handle);
+        var (runtime, client) = Client(server);
+        using var owner = runtime;
+        try
+        {
+            var series = new CandleSeries(_instrument, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+            var bars = await client.LoadBarsAsync(series, "ESZ4", new UnixNanos(1), new UnixNanos(1_704_067_400_000_000_000));
+
+            Assert.Equal([0m, 7m], bars.Select(b => b.Volume.Value));
+        }
+        finally
+        {
+            client.Dispose();
+        }
+    }
+
     [Fact]
     public async Task Bars_carry_the_scale_too()
     {
