@@ -61,11 +61,11 @@ The venue uses the Engine's OHLC path, zero added latency, available-size fills 
 - A long drift below the center can exhaust the six-close window. A fast reversal after the reclaim can go straight to the stop.
 - The 0.40% figure is a sizing input. Fees, gaps, lot rounding and fill slippage can increase the realized loss.
 - A close-based signal can trade at that close in this zero-latency simulation. Live signal processing takes time. Four-hour OHLC cannot reveal the true order of intrabar prices, depth or drawdown between samples.
-- The native stop can be resized after a trim. A discretionary sale can leave a reduce-only stop pending cancellation until the next evaluation. A live venue's reservations and cancellation timing may differ.
+- The native stop can be resized after a trim. In this replay Engine 1.0.3 canceled both unused stops at the discretionary exits, one bar earlier than in 1.0.1. A live venue's reservations and cancellation timing may differ.
 
 ## Reproduce the run
 
-Use the repository root with this submission present, **BYTEX Engine 1.0.1** at [`0cc833d`](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8) (`0cc833dadc17d5e616a2109f1c7f184541184ab8`), the .NET 10 SDK and Python 3.10+ with the standard library. Run the blocks in one Bash session, with `python` on PATH, assertions enabled and fresh `catalog` and `reports` paths. The raw market data stay outside Git.
+Use the repository root with this submission present, **BYTEX Engine 1.0.3** at [`3019939`](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e) (`3019939dab7045b6fc9102ba1a93f1e6407f760e`), the .NET 10 SDK and Python 3.10+ with the standard library. Run the blocks in one Bash session, with `python` on PATH, assertions enabled and fresh `catalog` and `reports` paths. The raw market data stay outside Git.
 
 ### 1. Verify the public candles and import the catalog
 
@@ -163,7 +163,7 @@ dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-restore --nologo -
 
 ### 3. Compare the evidence
 
-Both local runs matched byte for byte after removing only the three timing lines. The SHA-256 of those bytes with Windows line endings was `8763219d90f56830fa1a61f230ff19770489706b7e07a9bff040166d22d70174`. The first assertion below makes the same strict comparison. A separate comparison tolerates Git checkout line endings for the submitted file. The original [result.json](result.json) retains all three fields.
+Both local runs matched byte for byte after removing only the three timing lines. The SHA-256 of those bytes with Windows line endings was `ae90eff3f5b95df0060662787863b1d3730207980f4da157e64f0bc1da626fcb`. The first assertion below makes the same strict comparison. A separate comparison tolerates Git checkout line endings for the submitted file. The original [result.json](result.json) retains all three fields.
 
 ```bash
 python - "$example" "$tmp" <<'PY'
@@ -187,7 +187,7 @@ assert first == strip_time(tmp / "repeat" / leaf)
 print("Timing fields removed, original line endings", hashlib.sha256(first).hexdigest())
 lf = first.replace(b"\r\n", b"\n")
 assert lf == strip_time(example / "result.json").replace(b"\r\n", b"\n")
-assert hashlib.sha256(lf).hexdigest() == "6e7f355502927093e080fad5fce47dfbaefb2ac9d22870c6f579f7060ca7906b"
+assert hashlib.sha256(lf).hexdigest() == "fef2f610dc44ad72c59f9de8d92fa8dd3fa58d0dab50f2047db1adc4a062458b"
 r = json.loads(first, parse_float=D)
 c = next(x for x in r["currencies"] if x["currency"] == "USDT")
 assert not r["faultedStrategies"] and not r["trades"]["openPositions"]

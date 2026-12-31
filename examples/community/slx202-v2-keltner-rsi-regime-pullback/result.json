@@ -1,11 +1,11 @@
 {
   "runId": "slx202-v2-keltner-rsi-regime-pullback",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798195579206519400,
-  "runFinished": 1798195580675351500,
+  "runStarted": 1798725719544343800,
+  "runFinished": 1798725720637799800,
   "backtestStart": 1704081600000000000,
   "backtestEnd": 1767225600000000000,
-  "elapsedSeconds": 1.4687144,
+  "elapsedSeconds": 1.0932932,
   "iterations": 4386,
   "totalEvents": 311,
   "totalOrders": 46,
@@ -17648,7 +17648,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1707120000000000000,
-      "tsLast": 1708214400000000000,
+      "tsLast": 1708200000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18145,7 +18145,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1738180800000000000,
-      "tsLast": 1738440000000000000,
+      "tsLast": 1738425600000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
