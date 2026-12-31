@@ -154,12 +154,17 @@ def run(book, coins=None, **rules):
 
 
 def head(report):
-    """The first fields of the Engine's result.json. The rest lists every withdrawn bid and is several hundred MB."""
+    """The Engine's result.json without its four long lists. They name every withdrawn bid and take several hundred MB."""
     text = ""
     with open(report / "result.json", encoding="utf-8") as file:
         while '"orders":' not in text:
             text += file.read(1 << 16)
-    return json.loads(text[: text.index('"orders":')].rstrip().rstrip(",") + "}")
+    with open(report / "result.json", "rb") as file:
+        file.seek(-(1 << 14), 2)
+        tail = file.read().decode("utf-8", "ignore")
+    result = json.loads(text[: text.index('"orders":')].rstrip().rstrip(",") + "}")
+    result.update(orders=[], fills=[], positions=[], accounts=[])
+    return result | json.loads("{" + tail[tail.index('"funding":') :])
 
 
 def documents():

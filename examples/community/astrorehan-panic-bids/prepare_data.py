@@ -2,7 +2,7 @@
 """Download ten public Binance spot markets as four-hour candles, check them and build the Engine catalog.
 
 Standard library only, no account or key. Every archive is checked against Binance's own checksum and every
-finished file against manifest.json.
+finished file against checksums.txt.
 """
 
 import argparse
@@ -62,7 +62,7 @@ def candles(job):
     url = f"{ARCHIVE}/{'daily' if len(date) == 10 else 'monthly'}/klines/{symbol}/4h/{name}"
     body = fetch(url)
     if body is None:
-        return []  # not listed that month; manifest.json catches anything missing by accident
+        return []  # not listed that month; checksums.txt catches anything missing by accident
     if hashlib.sha256(body).hexdigest() != fetch(url + ".CHECKSUM").decode().split()[0]:
         sys.exit(f"{name} does not match Binance's own checksum")
     out = []
@@ -92,7 +92,7 @@ def instrument(coin, price, size):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--out", type=Path, default=Path("artifacts/panic-bids"))
-    cli.add_argument("--write-manifest", action="store_true", help="record new hashes instead of checking them")
+    cli.add_argument("--write-checksums", action="store_true", help="record new hashes instead of checking them")
     args = cli.parse_args()
     out = args.out.resolve()
     if (out / "catalog").exists():
@@ -108,11 +108,11 @@ def main():
         text = "timestamp,open,high,low,close,volume\n" + "".join(",".join(map(str, row)) + "\n" for row in rows)
         (out / f"{coin}.csv").write_bytes(text.encode())
         hashes[f"{coin}.csv"] = hashlib.sha256(text.encode()).hexdigest()
-    manifest = HERE / "manifest.json"
-    if args.write_manifest:
-        manifest.write_bytes((json.dumps(hashes, indent=2) + "\n").encode())
-    elif json.loads(manifest.read_text()) != hashes:
-        sys.exit(f"The candles differ from manifest.json: {json.dumps(hashes, indent=2)}")
+    known, lines = HERE / "checksums.txt", "".join(f"{value}  {name}\n" for name, value in hashes.items())
+    if args.write_checksums:
+        known.write_bytes(lines.encode())
+    elif known.read_text() != lines:
+        sys.exit(f"The candles differ from checksums.txt:\n{lines}")
     print(f"{sum(map(len, parts))} candles of {len(COINS)} coins, checksums match")
 
     subprocess.run(["dotnet", "build", str(ROOT / "src/Bytex.Cli"), "-c", "Release", "-v", "q", "--nologo"], check=True)

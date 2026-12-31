@@ -69,14 +69,14 @@ The Engine measures the drawdown from the running peak, my tables in % of the st
 prints 1.70. The run uses every candle in the catalog, 1 May 2020 to 30 November 2026. The first 180 candles only fill the ATR. The fees are part of the market definitions
 that `prepare_data.py` writes.
 
-Run on Engine commit `3019939` (1.0.3), Windows 11, SDK 10.0.405. [result.json](result.json) is the Engine's report without the list of orders
-and with one equity point a month. With the coins and the data in reverse order the Engine gives the same fills.
+Run on Engine commit `3019939` (1.0.3), Windows 11, SDK 10.0.405. [result.json](result.json) is the Engine's report with the lists of orders, fills, positions and
+account states emptied and one equity point a month. The full lists are in your own report. With the coins and the data in reverse order the Engine gives the same fills.
 
 **The audit** rebuilds every trade in Python from the candle files, without the Engine. All 2,330 fills agree in time, coin, side, size, price and fee,
 and so does the ending balance. It also prints the tables here and tells you whether your run equals `result.json`.
 
 **The data** is [Binance Vision](https://data.binance.vision/)'s four-hour spot candles. `prepare_data.py` checks each file
-against Binance's checksum and each coin against the SHA-256 in [manifest.json](manifest.json). The data is under
+against Binance's checksum and each coin against the SHA-256 in [checksums.txt](checksums.txt). The data is under
 [CC BY-NC-SA 4.0 and Binance's dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md), which do not allow commercial
 use, so it is downloaded and not part of this entry. Binance has no part in this work.
 

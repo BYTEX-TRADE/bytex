@@ -1,12 +1,12 @@
 {
   "runId": "panic-bids",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798759804755374200,
-  "runFinished": 1798759815423650500,
+  "runStarted": 1798760556063259000,
+  "runFinished": 1798760568344215200,
   "backtestStart": 1588305600000000000,
   "backtestEnd": 1796083200000000000,
   "closePositionsAtEnd": true,
-  "elapsedSeconds": 10.6683369,
+  "elapsedSeconds": 12.2810174,
   "iterations": 140977,
   "totalEvents": 695936,
   "totalOrders": 139187,
@@ -367,5 +367,26 @@
         "equity": 23430.82064138
       }
     ]
+  },
+  "orders": [],
+  "fills": [],
+  "positions": [],
+  "accounts": [],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [],
+  "participation": {
+    "barVolumeShare": 0.1,
+    "boundedFills": 0,
+    "boundedQuantity": 0
   }
 }
