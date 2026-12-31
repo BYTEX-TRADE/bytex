@@ -543,6 +543,11 @@ public sealed class KucoinFuturesExecutionClient : ExecutionClientBase
 
         bool limit = order.Type is OrderType.Limit or OrderType.StopLimit or OrderType.LimitIfTouched;
         body["type"] = limit ? "limit" : "market";
+        if (!limit && order.TimeInForce is not (TimeInForce.Gtc or TimeInForce.Ioc))
+        {
+            throw new ArgumentException($"Unsupported KuCoin futures market duration {order.TimeInForce}.", nameof(order));
+        }
+
         if (limit)
         {
             body["price"] = Json.Fmt(price!.Value.Value);
