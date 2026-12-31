@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- After a restart, a bracket whose entry is worked by a schedule places its stop and target when a resting slice fills, and cancelling the entry instruction before any fill cancels them.
+
 ## [1.0.3]
 
 ### Node control on macOS

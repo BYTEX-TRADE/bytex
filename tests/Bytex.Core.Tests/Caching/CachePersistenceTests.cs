@@ -107,6 +107,84 @@ public class CachePersistenceTests
         Assert.Equal(list.Orders.Skip(1), client.Received<Bytex.Core.Model.Commands.SubmitOrder>().Select(c => c.Order));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_worked_bracket_restored_with_a_slice_at_the_venue_still_looks_after_its_exits(bool cancelled)
+    {
+        TradingRuntimeHarness first = new();
+        Bytex.Core.Trading.TwapSchedule schedule = new(new Bytex.Core.Trading.TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        first.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        ProbeStrategy strategy = first.StartWithStrategy();
+        OrderList list = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("55000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(list);
+        Order slice = Assert.Single(first.Client.Received<Bytex.Core.Model.Commands.SubmitOrder>()).Order;
+        first.Accept(slice);
+
+        // The process dies here: the database holds the instruction, its exits, the list and the accepted slice.
+        FakeDatabase database = new();
+        database.Instruments.Add(TestInstruments.BtcUsdt());
+        database.Orders.AddRange(first.Cache.Orders());
+        database.OrderLists.Add(first.Cache.OrderList(list.Id)!);
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = new(new Bytex.Core.TradingRuntime.TradingRuntimeConfig
+        {
+            ModuleHostId = TestIds.ModuleHost,
+            Cache = new CacheConfig { Persist = true },
+        }, new Bytex.Core.Timing.TestClock(TestOrders.T0), cacheDatabase: database);
+        RecordingExecutionClient client = new(runtime.Services, TestIds.Binance);
+        runtime.AddExecutionClient(client);
+        ProbeStrategy restored = new(new Bytex.Core.Trading.StrategyConfig { StrategyId = TestIds.Strategy });
+        runtime.ModuleHost.AddStrategy(restored);
+        runtime.Start();
+
+        if (cancelled)
+        {
+            restored.DoCancel(list.First);
+
+            Assert.All(list.Orders, order => Assert.Equal(OrderStatus.Canceled, order.Status));
+            return;
+        }
+
+        client.EmitFilled(slice, "T1", "0.200", "50000.00");
+        client.EmitFilled(slice, "T2", "0.300", "50000.00");
+
+        Assert.Equal(list.Orders.Skip(1), client.Received<Bytex.Core.Model.Commands.SubmitOrder>().Select(c => c.Order));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Closing_a_worked_entry_instruction_does_not_touch_exits_the_hold_no_longer_owns(bool denied)
+    {
+        TradingRuntimeHarness h = new();
+        Bytex.Core.Trading.TwapSchedule schedule = new(new Bytex.Core.Trading.TwapScheduleConfig { Horizon = TimeSpan.FromSeconds(2), Interval = TimeSpan.FromSeconds(1) });
+        h.TradingRuntime.ModuleHost.AddOrderSchedule(schedule);
+        ProbeStrategy strategy = h.StartWithStrategy();
+        if (denied)
+        {
+            h.TradingRuntime.OrderPolicy.SetTradingState(Bytex.Core.Model.TradingState.Halted);
+        }
+
+        OrderList list = strategy.Factory.BracketOrder(TestIds.BtcUsdt, OrderSide.Buy, Quantity.Parse("1.000"),
+            Price.Parse("45000.00"), Price.Parse("55000.00"), entryOrderScheduleId: schedule.OrderScheduleId);
+        strategy.DoSubmitList(list);
+        if (denied)
+        {
+            Assert.All(list.Orders, order => Assert.Equal(OrderStatus.Denied, order.Status));
+            return;
+        }
+
+        Order slice = Assert.Single(h.Client.Received<Bytex.Core.Model.Commands.SubmitOrder>()).Order;
+        h.Accept(slice);
+        h.Client.EmitFilled(slice, "T1", "0.500", "50000.00");
+
+        // The exits have been sent but the venue has not yet acknowledged them.
+        strategy.DoCancel(list.First);
+
+        Assert.All(list.Orders.Skip(1), order => Assert.NotEqual(OrderStatus.Canceled, order.Status));
+    }
+
     private sealed class FakeDatabase : ICacheDatabase
     {
         public List<string> Calls { get; } = new();
