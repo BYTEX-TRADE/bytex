@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Add the unsmoothed Stochastic RSI indicator, `StochasticRelativeStrengthIndex`, as `STOCHRSI` in the built-in factory.
+
 ## [1.0.3]
 
 ### Node control on macOS

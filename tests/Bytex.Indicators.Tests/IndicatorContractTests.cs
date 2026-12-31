@@ -145,6 +145,8 @@ public class IndicatorContractTests
     [InlineData("RSI", "period=5", 6)]
     [InlineData("ROC", "period=5", 6)]
     [InlineData("AROON", "period=5", 6)]
+    // The first RSI reading takes period + 1 bars and already counts as the first of the lookback.
+    [InlineData("STOCHRSI", "period=5;lookback=4", 9)]
     // Cumulative indicators are usable from the first bar.
     [InlineData("VWAP", "", 1)]
     [InlineData("OBV", "", 1)]
