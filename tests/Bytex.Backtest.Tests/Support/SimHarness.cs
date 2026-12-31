@@ -38,6 +38,9 @@ public sealed record SimOptions
 
     public bool LiveBook { get; init; }
 
+    /// <summary>What depth the venue keeps. Null leaves the venue's own default.</summary>
+    public BookType? BookType { get; init; }
+
     public decimal? BarVolumeShare { get; init; } = SimulatedVenueConfig.DefaultBarVolumeShare;
 
     public bool Liquidate { get; init; } = true;
@@ -108,7 +111,7 @@ public sealed class SimHarness : IDisposable
             },
         });
         Engine.AddInstrument(instrument);
-        Exchange = Engine.AddVenue(new SimulatedVenueConfig
+        var venue = new SimulatedVenueConfig
         {
             Venue = instrument.Venue,
             AccountType = options.AccountType,
@@ -130,7 +133,8 @@ public sealed class SimHarness : IDisposable
             Leverages = options.Leverages ?? new Dictionary<MarketKey, decimal>(),
             Modules = options.Modules,
             MarginModel = options.MarginModel ?? RateMarginModel.Default,
-        });
+        };
+        Exchange = Engine.AddVenue(options.BookType is { } depth ? venue with { BookType = depth } : venue);
         Strategy = new ScriptedStrategy(new ScriptedStrategyConfig
         {
             StrategyId = StrategyId,

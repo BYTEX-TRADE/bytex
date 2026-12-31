@@ -111,8 +111,8 @@ public sealed record BacktestVenueConfig
     /// </summary>
     public decimal? BarVolumeShare { get; init; } = SimulatedVenueConfig.DefaultBarVolumeShare;
 
-    /// <summary>What depth this venue keeps: one level, or the whole book it is fed.</summary>
-    public BookType BookType { get; init; } = BookType.L1;
+    /// <summary>What depth this venue keeps: one level, or the whole book it is fed (the default).</summary>
+    public BookType BookType { get; init; } = BookType.L2;
 
     /// <inheritdoc cref="SimulatedVenueConfig.LiveBook"/>
     public bool LiveBook { get; init; }
