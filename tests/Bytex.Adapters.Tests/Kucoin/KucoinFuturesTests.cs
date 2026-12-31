@@ -347,6 +347,50 @@ public sealed class KucoinFuturesTests
     }
 
     [Fact]
+    public async Task A_full_page_that_does_not_advance_the_cursor_stops_the_walk()
+    {
+        // A stale or repeated full page whose newest candle does not move the cursor past where the walk already
+        // is must end the walk, the way the spot and funding walks in the same file end. Without that guard the
+        // same request repeats indefinitely, hammering the venue and never returning.
+        long startMs = 1_758_441_600_000L;
+        const int venuePage = 200;
+        List<long> requested = new();
+
+        Routes routes = Contracts().On("GET", "/api/v1/kline/query", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            requested.Add(from);
+
+            // The seed lookup before the window gets nothing; the walk itself always gets the same full page,
+            // starting at the window start however far the cursor has moved.
+            if (from < startMs - 60_000L)
+            {
+                return StubResponse.Json(KucoinPayloads.FuturesCandles([]));
+            }
+
+            return StubResponse.Json(KucoinPayloads.FuturesCandles(
+                [.. Enumerable.Range(0, venuePage).Select(i => KucoinPayloads.FuturesCandle(
+                    startMs + (i * 60_000L), "1", "2", "0.5", "1.5", "1000"))]));
+        });
+
+        await using LoopbackServer server = new(routes.Handle);
+        KucoinFuturesInstrumentProvider provider = await LoadedAsync(server);
+        Instrument btc = provider.Find(MarketKey.Parse("bx-market:v2/KUCOIN/XBTUSDT-PERP"))!;
+
+        UnixNanos open = UnixNanos.FromMilliseconds(startMs);
+        UnixNanos last = new(open.Value + (250 * Minute));
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        IReadOnlyList<Bar> bars = await KucoinHistory.FetchBarsAsync(
+            Http(server), btc, _candleSeries, open, last, null, last, timeout.Token);
+
+        // Two walk requests: the first page advances the cursor to its end, the repeated page does not advance
+        // it any further, and the walk stops there instead of asking again.
+        List<long> walk = [.. requested.Where(from => from >= startMs - 60_000L)];
+        Assert.Equal([startMs - 60_000L, startMs + (venuePage * 60_000L)], walk);
+        Assert.True(bars.Count >= venuePage);
+    }
+
+    [Fact]
     public async Task An_interval_the_venue_left_out_comes_back_as_a_flat_bar()
     {
         // Measured on the live venue: ETHUSDCM answered 198 rows across 201 minutes, with no zero-volume row among
