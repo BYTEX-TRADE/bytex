@@ -1,0 +1,7 @@
+document,window,btcDayPercent,trips,returnPercentOff,returnPercentOn,maxDrawdownPercentOff,maxDrawdownPercentOn,underwaterPercentOff,underwaterPercentOn,longestUnderwaterHoursOff,longestUnderwaterHoursOn,fillsOff,fillsOn
+guarded-dip-buyer,whole period,,386,-54.3875,-52.7883,55.3934,53.8276,99.9515,99.9515,46418.0833,46418.0833,2673,2508
+guarded-dip-buyer,2022-06-13,-15.3985,1,0,0,0,0,0,0,0,0,0,0
+guarded-dip-buyer,2021-05-19,-14.3963,2,0,0,0,0,0,0,0,0,0,0
+guarded-dip-buyer,2022-11-09,-14.2715,2,0,0,0,0,0,0,0,0,0,0
+guarded-dip-buyer,2021-01-21,-12.8615,1,0,0,0,0,0,0,0,0,1,1
+guarded-dip-buyer,2021-05-12,-12.4674,1,0,0,0,0,0,0,0,0,0,0
