@@ -147,6 +147,21 @@ public class NodeBoundaryTests
     }
 
     [Fact]
+    public void An_overnight_window_belongs_to_the_day_it_opened()
+    {
+        // Minute 0 is Thursday 1970-01-01, so Monday starts at minute 4 * 1440. A Monday window
+        // from 22:00 to 02:00 runs into Tuesday morning: it must not cover Monday 01:00 (the tail
+        // of Sunday's window, which is not a selected day) and must cover Tuesday 01:00.
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create("cond.time.window", new { from = "22:00", to = "02:00", days = "mon" });
+        const int monday = 4 * 1440;
+        Assert.Equal(false, h.Eval(node, monday + 60)["out"]); // Monday 01:00
+        Assert.Equal(true, h.Eval(node, monday + 1380)["out"]); // Monday 23:00
+        Assert.Equal(true, h.Eval(node, monday + 1440 + 60)["out"]); // Tuesday 01:00
+        Assert.Equal(false, h.Eval(node, monday + 1440 + 1380)["out"]); // Tuesday 23:00
+    }
+
+    [Fact]
     public void Zero_baseline_has_no_percentage_slope()
     {
         using NodeHarness h = new();
