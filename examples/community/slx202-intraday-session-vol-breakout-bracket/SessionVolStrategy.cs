@@ -104,12 +104,14 @@ internal sealed class SessionVolStrategy(Settings settings) : Strategy<Settings>
             return;
         }
 
-        UnixNanos end = new(second.EventTime.Value + 6 * SessionHistory.Hour);
+        // Keep both markets protected through their last bar, regardless of feed order.
+        // Unwind cancels at the close. GTD is an exclusive fallback one nanosecond later.
+        UnixNanos expiry = new(second.EventTime.Value + 6 * SessionHistory.Hour + 1);
         OrderList bracket = OrderFactory.BracketOrder(pair.Id, OrderSide.Buy, size,
             stopLossTrigger: pair.MakePrice(pivot - risk), takeProfitPrice: pair.MakePrice(target),
             entryPrice: pair.MakePrice(worst), entryTriggerPrice: retest ? null : pair.MakePrice(trigger),
             entryType: retest ? OrderType.Limit : OrderType.StopLimit, timeInForce: TimeInForce.Gtd,
-            expireTime: end, takeProfitPostOnly: false);
+            expireTime: expiry, takeProfitPostOnly: false);
         book.Reference = pivot;
         book.Risk = risk;
         book.Bracket = bracket;

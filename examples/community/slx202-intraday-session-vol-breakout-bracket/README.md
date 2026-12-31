@@ -12,10 +12,10 @@ A bar closing exactly at 08:00 belongs to Asia, 16:00 to Europe and 00:00 to the
 
 | UTC window | Brackets | StopLimit entries filled | Limit entries with fills | All fills | Canceled orders | Expired orders | Positions closed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Asia 00–08 | 33 | 7 | 12 | 38 | 61 | 6 | 19 |
-| Europe 08–16 | 46 | 19 | 16 | 70 | 69 | 11 | 35 |
-| US 16–24 | 21 | 6 | 7 | 26 | 37 | 8 | 13 |
-| Total | 100 | 32 | 35 | 134 | 167 | 25 | 67 |
+| Asia 00–08 | 33 | 7 | 12 | 38 | 67 | 0 | 19 |
+| Europe 08–16 | 46 | 19 | 16 | 70 | 80 | 0 | 35 |
+| US 16–24 | 21 | 6 | 7 | 26 | 45 | 0 | 13 |
+| Total | 100 | 32 | 35 | 134 | 192 | 0 | 67 |
 
 | Window | Stop exits | Profit exits | Boundary sales | Gross USDT | Fees USDT | Net USDT |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -26,7 +26,7 @@ A bar closing exactly at 08:00 belongs to Asia, 16:00 to Europe and 00:00 to the
 
 ### Why 134 fills but 133 orders marked filled?
 
-The 100 brackets produced 300 orders, plus 25 market sales at session close. Thirty-three entry orders never traded and were canceled with their two children. One AVAX limit on 5 April filled **171.46 of 180.18 AVAX**. The remaining 8.72 AVAX was canceled. Both exits resized to 171.46 and the stop closed that position. The entry belongs in both the fill count and the cancellation count. Of the 134 protective legs attached to actual positions, 42 filled, 67 were canceled and 25 expired. The 25 expiries were stop orders whose linked profit limits were canceled before the boundary sales.
+The 100 brackets produced 300 orders, plus 25 market sales at session close. Thirty-three entry orders never traded and were canceled with their two children. One AVAX limit on 5 April filled **171.46 of 180.18 AVAX**. The remaining 8.72 AVAX was canceled. Both exits resized to 171.46 and the stop closed that position. The entry belongs in both the fill count and the cancellation count. Of the 134 protective legs attached to actual positions, 42 filled and 92 were canceled. For each of the 25 boundary sales the strategy first canceled both remaining exits.
 
 ## Full account
 
@@ -55,7 +55,7 @@ A single cash account pays [Binance spot](https://www.binance.com/en/fee/trading
 2. **Choose the entry.** The first hour defines high H and low L. Require `0 < H − L ≤ U`. After the second hour, let the breakout level be H plus 0.05U rounded upward to a tick. A close at or above that level posts a retest `Limit` at H. Otherwise the second high must still be below the level and its close at least the midpoint of the opening range. In this case post a `StopLimit` with that trigger and a 0.1R collar rounded up. A break that faded by the decision close is skipped. Both types can first fill during hour three.
 3. **Size.** [SessionVolStrategy](SessionVolStrategy.cs) takes `R = max(H − L, U/2)` rounded upward. The reference is H for a retest or the trigger for a stop-limit. Put the initial stop R below the reference and the profit limit 1.5R above it, rounding profit distance up. Divide 50 USDT risk by `R + collar + one tick + two taker fees at the worst entry price`. Cap by the lesser of 5,000 USDT and 98% of free cash, including entry costs. Floor to lots and require at least 10 USDT at the stop. A gap can exceed planned risk.
 4. **Manage the linked orders.** The native GTD parent activates two reduce-only children. A filled exit cancels its sibling. Cancel a partial parent remainder at the first observed close to prevent the bracket covering more than was bought. From a close at least 0.5R above the reference, use `ModifyOrder` to raise the native `StopMarket` trigger to that close less R if higher. The new trigger applies prospectively. There were 15 raises across 13 brackets.
-5. **End the session.** Cancel an unfilled parent at hour seven to reserve the last hour for protection. All three legs carry the session-end GTD deadline. The venue handles expiry and linked cancellations. After the eighth bar, withdraw remaining orders and sell any position still open at market. Pending cleanup blocks new risk.
+5. **End the session.** Cancel an unfilled parent at hour seven to reserve the last hour for protection. At the eighth close, withdraw the remaining orders and sell any position still open at market. All three legs use a GTD fallback one nanosecond after that close. On Engine 1.0.3 a deadline exactly at the close can expire the other market’s protection before its final bar is processed. The fallback lets both markets finish that bar in either feed order. Pending cleanup blocks new risk.
 
 ## Execution sensitivity
 
@@ -75,12 +75,12 @@ The trailing rule cost 34.42206449 USDT relative to a fixed stop on this path. R
 
 - A stop-limit can trigger without buying. A passive retest may fill just as the breakout fails. Partial entries have exposure before their protective children are released.
 - The sequence of highs, lows and fills within an hour is unknown. One percent of hourly volume might never be available at a specific price. A close-based stop cannot undo an earlier loss.
-- Scheduled expiry, cancel acknowledgments, recovery and linked order support can differ on a live venue. A halt or missing bar can delay a session exit. This example assumes a continuous historical replay.
+- The one-nanosecond offset relies on the simulator’s clock. Live venues may round expiry times and differ in cancel acknowledgments, recovery and linked order support. A halt or missing bar can delay a session exit. This example assumes a continuous historical replay.
 - With only 67 closed positions, individual sessions contain little evidence. None of the reported execution variations produced a profit.
 
-## Reproduce on BYTEX Engine 1.0.1
+## Reproduce on BYTEX Engine 1.0.3
 
-Use the repository root with this directory present and the Engine pinned to [`0cc833dadc17d5e616a2109f1c7f184541184ab8`](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8). Use a .NET 10 SDK and Python 3.11+ with assertions enabled, no additional Python packages. In one Bash session, start without `catalog` or `reports`. The submitted run used .NET SDK 10.0.405 on Windows.
+Use the repository root with this directory present and the Engine pinned to [`3019939dab7045b6fc9102ba1a93f1e6407f760e`](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e). Use a .NET 10 SDK and Python 3.11+ with assertions enabled, no additional Python packages. In one Bash session, start without `catalog` or `reports`. The submitted run used .NET SDK 10.0.405 on Windows.
 
 ### Download, verify and import
 
@@ -182,7 +182,7 @@ python "$example/verify.py" "$tmp" ./reports "$tmp/repeat"
 dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-restore --nologo --verbosity minimal --filter "FullyQualifiedName~ShippedExampleTests|FullyQualifiedName~ExampleStrategyTests|FullyQualifiedName~TestSuiteAuditTests"
 ```
 
-[verify.py](verify.py) compares the two new reports byte for byte after deleting only `runStarted`, `runFinished` and `elapsedSeconds`. It permits a line-ending conversion only for the comparison with the saved report. Both local runs and a fresh import from public downloads matched. The SHA-256 after excluding the three lines was `0385adccf28e10572e3e77509f2a2174448b037f548d8ad59d13277784bb9c20` with CRLF and `53eb1ce4ff12c12d39715062c4ff517e3e50c17b202b04413a261972bcbd2e30` with LF. The saved file keeps the timing fields. The plugin compiled with zero warnings or errors and the filtered suite passed all 22 tests.
+[verify.py](verify.py) compares the two new reports byte for byte after deleting only `runStarted`, `runFinished` and `elapsedSeconds`. It permits a line-ending conversion only for the comparison with the saved report. Both Engine 1.0.3 runs used the close-stamped CSVs verified against the hashes above and matched. The SHA-256 after excluding the three lines was `6be4248ba1e2e3456896b1500009d4b284a52d20e62a7bdbbfc812f1da19081e` with CRLF and `ea292eaec777c89535409ffec3fb2ed2894e0baf3763cdb8b0691473a52c305a` with LF. The saved file keeps the timing fields. The plugin compiled with zero warnings or errors and the filtered suite passed all 22 tests.
 
 ### Repeat the execution controls
 
