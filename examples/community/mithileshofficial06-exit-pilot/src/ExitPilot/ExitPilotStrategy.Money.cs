@@ -102,6 +102,11 @@ public sealed partial class ExitPilotStrategy
             }
         }
 
+        if (needs.Count == 0)
+        {
+            return;
+        }
+
         // When the cash doesn't cover everything, each exchange gets the same part of what it needs.
         decimal available = _home - (needs.Count * _desk.TransferFee);
         decimal total = needs.Sum(n => n.Amount);
@@ -151,7 +156,7 @@ public sealed partial class ExitPilotStrategy
                 DivideTransferFee(exchange);
             }
         }
-        else if (Short(exchange) is { } position && position.AvgPxOpen > exchange.Last)
+        else if (Short(exchange) is { } position && position.AvgPxOpen > exchange.Last && exchange.Volume > 0m)
         {
             decimal step = exchange.Market.SizeIncrement.Value;
             decimal gain = missing + (ResetReserve * value);

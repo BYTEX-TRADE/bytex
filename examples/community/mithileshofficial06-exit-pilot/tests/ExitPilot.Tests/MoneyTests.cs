@@ -106,6 +106,15 @@ public sealed class MoneyTests
     }
 
     [Fact]
+    public void The_hourly_check_goes_on_while_the_last_money_comes_home()
+    {
+        // ETH falls, so the gain of the short is still on its way when the receipt is written. Home has less than nothing to give then.
+        Outcome outcome = new Scenario { Price = minute => 2000m - (minute * 0.1m), Cash = 17_000m }.Run();
+        outcome.AddsUp();
+        Assert.Equal(Receipt.Kept, outcome.Receipt.Protection);
+    }
+
+    [Fact]
     public void A_desk_belongs_to_one_run()
     {
         Desk desk = Desk.Open("one run");

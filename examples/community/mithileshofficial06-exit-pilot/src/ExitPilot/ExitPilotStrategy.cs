@@ -275,7 +275,9 @@ public sealed partial class ExitPilotStrategy : Strategy<ExitPilotConfig>
             if (PayoutLock.IsPayout(payment, exit.Pick!.Unlock))
             {
                 exit.Payout = payment;
-                exit.EthLeft = Math.Min(Config.Eth, payment.Eth);
+
+                // A validator that was penalised comes back with less than 32 ETH. The market trades steps of 0.0001 ETH.
+                exit.EthLeft = Math.Round(Math.Min(Config.Eth, payment.Eth), _spot.SizePrecision, MidpointRounding.ToZero);
             }
             else
             {

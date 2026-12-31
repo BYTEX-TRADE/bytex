@@ -72,6 +72,15 @@ public sealed class ProtectionTests
 
     // Test 2 of 10.
     [Fact]
+    public void A_penalised_validator_sells_what_came_back()
+    {
+        Outcome outcome = new Scenario { Payments = [Scenario.Payout(Scenario.Validator, Payout.ToSeconds(), 31.974656520m)] }.Run();
+        outcome.AddsUp();
+        Assert.Equal(31.9746m, Assert.Single(outcome.Fills("SALE")).LastQty.Value);
+        Assert.InRange(outcome.Receipt.Percent, -OnePercent, OnePercent);
+    }
+
+    [Fact]
     public void The_short_waits_for_a_payout_that_comes_one_lap_late()
     {
         long late = Payout.ToSeconds() + (8 * Scenario.Day);
