@@ -787,9 +787,12 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         decimal price = o.Dec("price");
         decimal trigger = o.Dec("triggerPrice");
         decimal avg = o.Dec("avgPrice");
+        UnixNanos created = o.Ms("createdTime");
+        UnixNanos updated = o.Ms("updatedTime");
         return new OrderStatusReport(AccountId, marketKey, string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId), new VenueOrderId(o.Str("orderId")),
             o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), o.Str("side"), o.Long("triggerDirection")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
-            instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
+            instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), created,
+            updated > UnixNanos.Zero ? updated : created, Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null,
             o.Str("triggerBy") switch
             {

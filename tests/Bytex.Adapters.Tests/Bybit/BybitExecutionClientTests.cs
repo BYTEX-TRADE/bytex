@@ -516,6 +516,24 @@ public sealed partial class BybitExecutionClientTests
         Assert.Equal(expected, (await SingleReportAsync(rig, OrderRow(tif: venueTif))).TimeInForce);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    public async Task Order_history_uses_placement_when_the_update_time_is_unavailable(string updated)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        string row = OrderRow(status: "Cancelled").Replace("1672217748287", updated, StringComparison.Ordinal);
+        rig.Routes.On("GET", "/v5/order/history", BybitPayloads.Envelope($$"""{"list":[{{row}}]}"""));
+        var placed = UnixNanos.FromMilliseconds(1672217748277);
+
+        var reports = await rig.Client.GenerateOrderStatusReportsAsync(
+            rig.Instrument.Id, placed, placed.AddNanos(1_000_000), false, default);
+
+        var report = Assert.Single(reports);
+        Assert.Equal(placed, report.TsLast);
+        Assert.Equal(OrderStatus.Canceled, report.OrderStatus);
+    }
+
     [Fact]
     public async Task A_fill_history_query_leaves_out_the_rows_that_are_not_trades()
     {
