@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "2.0",
+  "id": "rsi-reclaim-trend-resumption",
+  "name": "RSI reclaim trend resumption",
+  "description": "Long only. In an established uptrend (close above EMA 500 on 1-minute bars), buys when fast RSI(21) crosses back above slow RSI(55) while slow RSI is still below 55, i.e. momentum resumes before it is overbought. Stop under the 120-bar range low minus 0.5 ATR, target 2.5R, breakeven trail after 1R, 1440-bar time stop.",
+  "metadata": { "tags": ["trend", "momentum", "rsi"], "difficulty": "simple", "runMode": "constant", "marketRegime": "trending" },
+  "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+  "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+  "parameters": [
+    { "name": "trendPeriod", "type": "int", "label": "Trend EMA period (bars)", "value": "500", "min": "50", "max": "2000", "step": "10" },
+    { "name": "fastRsi", "type": "int", "label": "Fast RSI period", "value": "21", "min": "2", "max": "100", "step": "1" },
+    { "name": "slowRsi", "type": "int", "label": "Slow RSI period", "value": "55", "min": "5", "max": "200", "step": "1" },
+    { "name": "slowRsiCap", "type": "decimal", "label": "Slow RSI cap at entry", "value": "55", "min": "40", "max": "80", "step": "1" },
+    { "name": "rangeLookback", "type": "int", "label": "Stop range lookback (bars)", "value": "120", "min": "20", "max": "500", "step": "10" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.25", "min": "0.05", "max": "2", "step": "0.05" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "trend", "type": "ind.ema", "params": { "period": { "$param": "trendPeriod" } } },
+    { "id": "rsiFast", "type": "ind.rsi", "params": { "period": { "$param": "fastRsi" } } },
+    { "id": "rsiSlow", "type": "ind.rsi", "params": { "period": { "$param": "slowRsi" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "rangeLookback" }, "excludeCurrent": true } },
+    { "id": "reclaim", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "aboveTrend", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "notOverbought", "type": "cond.compare", "params": { "op": "lt", "value": { "$param": "slowRsiCap" } } },
+    { "id": "entryA", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" }, "maxPercentOfBalance": "10" }, "onlyWhenFlat": true } },
+    { "id": "protect", "type": "risk.exit", "params": {
+      "stop": { "anchor": "level", "offset": { "unit": "atr", "value": "0.5" } },
+      "target": { "unit": "r", "value": "2.5" },
+      "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+      "timeStopBars": 1440 } }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "trend:bars" },
+    { "from": "bars:bars", "to": "rsiFast:bars" },
+    { "from": "bars:bars", "to": "rsiSlow:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "rsiFast:value", "to": "reclaim:value" },
+    { "from": "rsiSlow:value", "to": "reclaim:reference" },
+    { "from": "bars:close", "to": "aboveTrend:a" },
+    { "from": "trend:value", "to": "aboveTrend:b" },
+    { "from": "rsiSlow:value", "to": "notOverbought:a" },
+    { "from": "reclaim:out", "to": "entryA:a" },
+    { "from": "aboveTrend:out", "to": "entryA:b" },
+    { "from": "entryA:out", "to": "entry:a" },
+    { "from": "notOverbought:out", "to": "entry:b" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "range:low", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "range:low", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Entry", "nodes": ["reclaim", "aboveTrend", "notOverbought", "entryA", "entry"], "initial": true },
+    { "id": "manage", "name": "In position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
