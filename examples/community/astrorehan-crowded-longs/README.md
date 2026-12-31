@@ -69,9 +69,9 @@ dotnet test -c Release examples/community/astrorehan-crowded-longs/Tests
 ```
 
 **The first command is slow, 15 minutes here.** Binance keeps the ratios in one small file per coin and day, so it asks for about
-164,000 files. It keeps 370 MB in `artifacts/` and continues where it stopped if you interrupt it. It fails if a coin's data does
-not match the SHA-256 in [data/symbols.csv](data/symbols.csv). The backtest took 90 seconds, the audit 40. The
-audit tells you whether your run equals [result.json](result.json).
+164,000 files. It keeps about 400 MB in `artifacts/`, 550 MB after the backtest, and continues where it stopped if you interrupt
+it. It fails if a coin's data does not match the SHA-256 in [data/symbols.csv](data/symbols.csv). The backtest took 90 seconds,
+the audit 40. The audit tells you whether your run equals [result.json](result.json).
 
 | Figure to check | Value |
 | --- | ---: |
@@ -92,7 +92,7 @@ emptied and one equity point a day; the full file is 110 MB.
 which do not allow commercial use. For that reason it is downloaded and not part of this entry. The numbers in `result.json` were
 calculated from it. Binance has no part in this work.
 
-**The list of coins** has the 257 that were ever among the first 36, so that the stress test below can rank 36. The strategy itself
+**The list of coins** has the 257 coins that were ever among the first 36, so that the stress test below can rank 36. The strategy itself
 finds the first 30 every day. The list can be rebuilt with
 `python examples/community/astrorehan-crowded-longs/check_symbols.py`, which ranks every contract again and took three minutes here. Three
 contracts that would have ranked are left out: gold (PAXG, 180 days), and two coins whose tickers are not in Latin letters (80 and 49
@@ -175,7 +175,7 @@ With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. 
   I also kept the volatility weights, although equal weights earned more. Changing either now would be choosing after seeing the
   result.
 - **It overlaps with funding.** Ranking by funding did about as well after 2024, with a larger drawdown.
-- **It needs many small orders,** 17 a day with a median near 410 USDT at this size, and data that one exchange could stop
+- **It needs many small orders,** 17 a day with a median near 415 USDT at this size, and data that one exchange could stop
   publishing.
 - **It is a backtest only.** The Engine has no live source for the two ratios.
 
