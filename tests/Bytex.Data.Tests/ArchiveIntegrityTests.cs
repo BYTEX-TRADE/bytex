@@ -60,6 +60,33 @@ public sealed class ArchiveIntegrityTests
     }
 
     [Fact]
+    public async Task Empty_full_depth_update_removes_previously_executable_quotes_on_replay()
+    {
+        MarketArchive archive = new(new MemoryObjectStore());
+        var bid = Sample.Delta(10, 1);
+        var empty = new OrderBookDeltas(Sample.Btc, [], RecordFlags.Snapshot | RecordFlags.Last,
+            2, Sample.At(15), Sample.At(20));
+        var live = new OrderBook(Sample.Btc, BookType.L1);
+        live.Apply(bid);
+        live.Apply(empty);
+        Assert.Null(live.BestBidPrice);
+
+        await archive.WriteAsync([bid, empty, empty with { Flags = RecordFlags.None, Sequence = 3 }]);
+        var replay = new OrderBook(Sample.Btc, BookType.L1);
+        await foreach (var row in archive.StreamOrderBookDeltasAsync(Sample.Btc))
+        {
+            replay.Apply(row);
+        }
+
+        Assert.Equal(live.BestBidPrice, replay.BestBidPrice);
+        Assert.Equal(live.Sequence, replay.Sequence);
+        Assert.Equal(live.TsLast, replay.TsLast);
+        var reset = Assert.Single(await archive.OrderBookDeltasAsync(Sample.Btc, start: empty.CreatedTime));
+        Assert.Equal(BookAction.Clear, reset.Action);
+        Assert.Equal(empty.Flags, reset.Flags);
+    }
+
+    [Fact]
     public async Task A_batch_and_a_standalone_delta_retain_input_order_on_a_tie()
     {
         IObjectStore store = new MemoryObjectStore();
