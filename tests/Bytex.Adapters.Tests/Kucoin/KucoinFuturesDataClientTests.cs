@@ -351,6 +351,27 @@ public sealed partial class KucoinFuturesDataClientTests
     }
 
     [Fact]
+    public async Task Invalid_futures_candles_cannot_overwrite_a_forming_minute()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), CancellationToken.None);
+        await rig.NextControlAsync();
+
+        const string first = """
+            {"topic":"/contractMarket/limitCandle:XBTUSDTM_1min","type":"message","subject":"candle.stick","data":
+             {"symbol":"XBTUSDTM","candles":["1699999980","100","110","120","90","1000","50"],"time":1699999985000}}
+            """;
+        await rig.Session.SendTextAsync(first);
+        await rig.Session.SendTextAsync(first.Replace("110", "150", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(first.Replace("169999998", "170000004", StringComparison.Ordinal));
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.Equal(110m, bar.Close.Value);
+        Assert.Equal(120m, bar.High.Value);
+        Assert.False(bar.IsRevision);
+    }
+
+    [Fact]
     public async Task A_candle_is_closed_when_the_next_one_starts_because_the_venue_never_says_so()
     {
         await using Rig rig = await new Rig().ConnectAsync();

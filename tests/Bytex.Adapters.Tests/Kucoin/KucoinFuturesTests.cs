@@ -451,6 +451,33 @@ public sealed class KucoinFuturesTests
             KucoinVenue.HttpBase(new KucoinDataClientConfig { ProductType = KucoinProductType.Futures, BaseUrlHttp = "http://127.0.0.1:9" }));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(11)]
+    public async Task Invalid_futures_candles_cannot_supply_a_close_for_history_or_quiet_intervals(int minutes)
+    {
+        const long open = 1_758_441_600_000L;
+        Routes routes = Contracts().On("GET", "/api/v1/kline/query", r =>
+        {
+            long from = long.Parse(r.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            return StubResponse.Json(from <= open
+                ? KucoinPayloads.FuturesCandles(
+                    KucoinPayloads.FuturesCandle(open, "104", "106", "103", "105", "100"),
+                    KucoinPayloads.FuturesCandle(open + 60_000, "105", "108", "104", "150", "50"))
+                : KucoinPayloads.FuturesCandles());
+        });
+        await using LoopbackServer server = new(routes.Handle);
+        var btc = (await LoadedAsync(server)).Find(_candleSeries.MarketKey)!;
+        using KucoinHttp http = Http(server);
+        var now = UnixNanos.FromMilliseconds(open + minutes * 60_000L);
+
+        var bars = await KucoinHistory.FetchBarsAsync(http, btc, _candleSeries, null, null, 2, now);
+
+        Assert.Equal(2, bars.Count);
+        Assert.Equal(now, bars[^1].EventTime);
+        Assert.Equal((105m, 0m), (bars[^1].Close.Value, bars[^1].Volume.Value));
+    }
+
     [Fact]
     public async Task Latest_quiet_intervals_start_from_the_last_traded_close()
     {

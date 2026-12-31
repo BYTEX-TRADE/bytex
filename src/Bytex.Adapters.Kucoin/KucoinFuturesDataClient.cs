@@ -501,6 +501,8 @@ public sealed class KucoinFuturesDataClient : DataClientBase
             c[2].DecValue(),
             c.GetArrayLength() > 6 ? c[6].DecValue() : 0m);
 
+        if (!KucoinHistory.ValidFuturesRange(update.Open, update.High, update.Low, update.Close)) { return; }
+
         Candle? closed = null;
         lock (_gate)
         {

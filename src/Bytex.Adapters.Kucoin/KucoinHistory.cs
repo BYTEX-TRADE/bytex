@@ -301,7 +301,7 @@ public static class KucoinHistory
                     continue;
                 }
 
-                bars.Add(ToFuturesBar(k, candleSeries, instrument, close));
+                if (ValidFuturesCandle(k)) { bars.Add(ToFuturesBar(k, candleSeries, instrument, close)); }
             }
 
             // Nothing there, or a page that did not fill and so reached the end of what the venue holds.
@@ -332,6 +332,12 @@ public static class KucoinHistory
         List<Bar> filled = FillQuietIntervals(ordered, candleSeries, instrument, interval, lastClose);
         return BarWindow.Capped(BarWindow.Closed(filled, candleSeries, start, end, now), start, take);
     }
+
+    internal static bool ValidFuturesRange(decimal open, decimal high, decimal low, decimal close) =>
+        low > 0m && low <= Math.Min(open, close) && high >= Math.Max(open, close);
+
+    private static bool ValidFuturesCandle(JsonElement row) =>
+        row.GetArrayLength() >= 6 && ValidFuturesRange(row[1].DecValue(), row[2].DecValue(), row[3].DecValue(), row[4].DecValue());
 
     private static Task<JsonElement> FuturesCandlesAsync(KucoinHttp http, CandleSeries candleSeries, long fromMs, long toMs, CancellationToken ct) =>
         http.GetPublicAsync("/api/v1/kline/query", new Dictionary<string, string>
@@ -372,7 +378,7 @@ public static class KucoinHistory
             foreach (JsonElement k in data.EnumerateArray())
             {
                 long openMs = k[0].LongValue();
-                if (openMs < beforeOpenMs && openMs > newest)
+                if (openMs < beforeOpenMs && openMs > newest && ValidFuturesCandle(k))
                 {
                     newest = openMs;
                     close = instrument.MakePrice(k[4].DecValue());
