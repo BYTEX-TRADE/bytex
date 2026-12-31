@@ -668,6 +668,28 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Equal(HyperliquidVenue.CloidFor(order.ClientOrderId), action.GetProperty("cancels")[0].GetProperty("cloid").GetString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Amendment_does_not_replace_an_order_when_the_price_field_cannot_apply(bool stopMarket)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        Order order = stopMarket
+            ? rig.Orders.StopMarket(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(0.01m), rig.Btc.MakePrice(80500m))
+            : Pending(rig);
+        TrackedOrders.Accept(order, rig.Client.AccountId, "42");
+        rig.Track(order);
+        var price = rig.Btc.MakePrice(81000m);
+
+        await rig.Client.ModifyOrderAsync(new ModifyOrder(order.ModuleHostId, order.StrategyId, order.MarketKey,
+            order.ClientOrderId, order.VenueOrderId, rig.Btc.MakeQuantity(0.02m), stopMarket ? price : null,
+            stopMarket ? null : price, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
+
+        Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+        var rejected = Assert.IsType<OrderModifyRejected>(Assert.Single(rig.Sink.AllOrderEvents));
+        Assert.Equal(order.VenueOrderId, rejected.VenueOrderId);
+    }
+
     [Fact]
     public async Task An_amendment_replaces_the_whole_order_because_that_is_what_the_venue_takes()
     {
