@@ -45,6 +45,7 @@ public abstract class RuntimeModule : Component
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
     private readonly Queue<DataResponse> _startupResponses = new();
+    private long _timerGeneration;
     private readonly HashSet<string> _ownedTimers = new(StringComparer.Ordinal);
     private ICache? _cache;
     private IMessageBus? _bus;
@@ -120,6 +121,7 @@ public abstract class RuntimeModule : Component
     internal override void ResetOwnedState()
     {
         base.ResetOwnedState();
+        ReleaseTimers();
         // Reset clears the data service's stream counts. A subsequent start needs fresh
         // market subscriptions while the module's order and position topics remain attached.
         ReleaseStreams();
@@ -170,12 +172,7 @@ public abstract class RuntimeModule : Component
         // A module may override OnDispose without calling base. Stream counts,
         // handlers and timers are framework resources, independent of user hooks.
         ReleaseStreams();
-        foreach (string timer in _ownedTimers)
-        {
-            Clock.CancelTimer(timer);
-        }
-
-        _ownedTimers.Clear();
+        ReleaseTimers();
         _pendingRequests.Clear();
         _startupResponses.Clear();
         foreach (var (topic, handler, _, _) in _subscriptions)
@@ -516,8 +513,13 @@ public abstract class RuntimeModule : Component
             return false;
         }
 
-        MessageBus.Unsubscribe(topic, _subscriptions[index].Handler);
+        var handler = _subscriptions[index].Handler;
         _subscriptions.RemoveAt(index);
+        // The bus holds one copy of equal handlers across client registrations.
+        if (!_subscriptions.Any(s => s.Topic == topic && s.Handler == handler))
+        {
+            MessageBus.Unsubscribe(topic, handler);
+        }
         return true;
     }
 
@@ -800,14 +802,16 @@ public abstract class RuntimeModule : Component
     protected void SetTimeAlert(string name, UnixNanos alertTime, Action<TimeEvent>? callback = null)
     {
         string key = Scoped(name);
-        Clock.SetTimeAlert(key, alertTime, e => HandleTimer(key, e, callback));
+        long generation = _timerGeneration;
+        Clock.SetTimeAlert(key, alertTime, e => HandleTimer(generation, key, e, callback));
         _ownedTimers.Add(key);
     }
 
     protected void SetTimer(string name, TimeSpan interval, UnixNanos? start = null, UnixNanos? stop = null, Action<TimeEvent>? callback = null, bool fireImmediately = false)
     {
         string key = Scoped(name);
-        Clock.SetTimer(key, interval, start, stop, e => HandleTimer(key, e, callback), fireImmediately);
+        long generation = _timerGeneration;
+        Clock.SetTimer(key, interval, start, stop, e => HandleTimer(generation, key, e, callback), fireImmediately);
         if (Clock.NextTime(key) is not null)
         {
             _ownedTimers.Add(key);
@@ -818,8 +822,16 @@ public abstract class RuntimeModule : Component
         }
     }
 
-    private void HandleTimer(string key, TimeEvent e, Action<TimeEvent>? callback)
+    private void ReleaseTimers()
     {
+        _timerGeneration++;
+        foreach (string timer in _ownedTimers) { Clock.CancelTimer(timer); }
+        _ownedTimers.Clear();
+    }
+
+    private void HandleTimer(long generation, string key, TimeEvent e, Action<TimeEvent>? callback)
+    {
+        if (generation != _timerGeneration) { return; }
         if (Clock.NextTime(key) is null)
         {
             _ownedTimers.Remove(key);

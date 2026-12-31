@@ -427,4 +427,31 @@ public class MessageBusTests
         bus.Respond(pong);
         Assert.Equal([1, 3], calls);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Issue2949_Throwing_endpoint_releases_only_its_own_correlation(bool answeredFirst)
+    {
+        Ping ping = new(Guid.NewGuid(), "client", UnixNanos.Zero);
+        List<string> received = [];
+        MessageBus bus = null!;
+        void Reply(Response r) => received.Add(((Pong)r).Payload);
+        void Retry() => bus.Request("second", ping, Reply);
+        bus = NewBus((_, _, _) => { if (!answeredFirst) { Retry(); } });
+        bus.Register("second", _ => { });
+        bus.Register("first", _ =>
+        {
+            if (answeredFirst)
+            {
+                bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "first"));
+                Retry();
+            }
+            throw new InvalidOperationException("Request failed");
+        });
+        bus.Request("first", ping, Reply);
+        bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "retry"));
+        bus.Respond(new Pong(ping.Id, UnixNanos.Zero, "late"));
+        Assert.Equal(answeredFirst ? new[] { "first", "retry" } : ["retry"], received);
+    }
 }

@@ -13,6 +13,26 @@ namespace Bytex.Core.Tests.Model;
 // out by hand in the comments, never against the implementation's own output.
 public class PositionTests
 {
+    [Theory]
+    [InlineData(false, "4.000")]
+    [InlineData(false, "5.000")]
+    [InlineData(true, "4")]
+    [InlineData(true, "5")]
+    public void Issue3081_ReversalUsesTheClosedSideForReturn(bool inverse, string reverse)
+    {
+        CryptoPerpetual market = inverse ? XbtUsdInverse() : EthPerp();
+        Position NewLong() => new(market, Fill(market, OrderSide.Buy, "2", "100", "open"));
+        var closed = NewLong();
+        closed.Apply(Fill(market, OrderSide.Sell, "2", "120", "close"));
+        var reversed = NewLong();
+        reversed.Apply(Fill(market, OrderSide.Sell, reverse, "120", "reverse"));
+        Assert.True(reversed.IsShort);
+        Assert.Equal(120m, reversed.AvgPxOpen);
+        Assert.Equal(closed.RealizedPnl, reversed.RealizedPnl);
+        Assert.True(closed.RealizedReturn > 0m);
+        Assert.Equal(closed.RealizedReturn, reversed.RealizedReturn);
+    }
+
     [Fact]
     public void The_opening_fill_must_match_the_valuation_instrument()
     {

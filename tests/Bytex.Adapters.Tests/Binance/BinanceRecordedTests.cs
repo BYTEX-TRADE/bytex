@@ -511,4 +511,74 @@ public sealed partial class BinanceRecordedTests
             Assert.Equal(new Uri(spot.ExecutionWsBase! + "/ws-api/v3"), uri);
         }
     }
+
+    private static long Parameter(Uri request, string key, long fallback = 0)
+    {
+        string? value = System.Web.HttpUtility.ParseQueryString(request.Query)[key];
+        return value == null ? fallback : long.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [Theory]
+    [InlineData(Spot)]
+    [InlineData(Usd)]
+    [InlineData(Coin)]
+    public async Task Issue3058_Sparse_and_dense_order_history_windows_respect_family_caps(BinanceAccountType type)
+    {
+        using Fixture f = new(type);
+        long width = (type == Spot ? 1L : 7L) * 86_400_000;
+        long from = _now.ToMilliseconds() - 3 * width;
+        var rows = new[] { from + width - 1, from + width }
+            .Concat(Enumerable.Range(1, 1002).Select(i => from + width + i))
+            .Concat([from + 2 * width - 1, from + 2 * width, from + 3 * width])
+            .Select((time, i) => new
+            {
+                symbol = BinanceVenue.ToRawSymbol(f.Key), orderId = 100L + i, side = "BUY", status = "NEW", type = "LIMIT", time,
+                origQty = "1", executedQty = "0", price = "100", timeInForce = "GTC",
+            }).ToArray();
+        f.Reply = uri =>
+        {
+            long start = Parameter(uri, "startTime");
+            long end = Parameter(uri, "endTime", long.MaxValue);
+            long cursor = Parameter(uri, "orderId");
+            if (start != 0 && end - start >= width) { throw new InvalidDataException("allOrders interval too long"); }
+            return JsonSerializer.Serialize(rows.Where(r => r.time >= start && r.time <= end && r.orderId >= cursor)
+                .Take((int)Parameter(uri, "limit", 500)));
+        };
+        var result = await f.Client.GenerateOrderStatusReportsAsync(f.Key, UnixNanos.FromMilliseconds(from), _now, false, default);
+        Assert.Equal(rows.Select(r => r.orderId), result.Select(r => long.Parse(r.VenueOrderId.Value, System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.True(f.Calls.Count > 3);
+        var withEmptyFirst = await f.Client.GenerateOrderStatusReportsAsync(f.Key, UnixNanos.FromMilliseconds(from - width), _now, false, default);
+        Assert.Equal(result.Select(r => r.VenueOrderId), withEmptyFirst.Select(r => r.VenueOrderId));
+    }
+
+    [Theory]
+    [InlineData(Coin, false)]
+    [InlineData(Coin, true)]
+    [InlineData(Spot, false)]
+    public async Task Issue3102_Start_anchored_candles_take_the_first_two_actual_closes_even_on_a_newest_first_venue(
+        BinanceAccountType type, bool longRange)
+    {
+        using Fixture f = new(type);
+        long step = longRange ? 86_400_000 : 60_000;
+        int closed = longRange ? 401 : 5;
+        var series = new CandleSeries(f.Key, new SamplingRule(1, longRange ? SamplingMethod.Day : SamplingMethod.Minute, PriceType.Last));
+        var end = UnixNanos.FromMilliseconds((closed + 2) * step);
+        var now = end.AddNanos(1);
+        f.Reply = uri =>
+        {
+            long from = Parameter(uri, "startTime");
+            long to = Parameter(uri, "endTime");
+            if (type == Coin && to - from > 200L * 86_400_000) { throw new InvalidDataException("klines range exceeds 200 days"); }
+            int limit = (int)Parameter(uri, "limit");
+            var opens = Enumerable.Range(2, closed + 1).Select(i => i * step).Where(t => t >= from && t <= to);
+            return JsonSerializer.Serialize((type == Coin ? opens.TakeLast(limit) : opens.Take(limit))
+                .Select(t => new object[] { t, "100", "100", "100", "100", "1", t + step - 1 }));
+        };
+        Task<IReadOnlyList<Bar>> Fetch(int? limit) => BinanceHistory.FetchBarsAsync(f.Http, f.Instrument,
+            series, UnixNanos.FromMilliseconds(2 * step), end, limit, now);
+        var reference = await Fetch(null);
+        Assert.Equal(closed, reference.Count);
+        Assert.Equal(end, reference[^1].EventTime);
+        Assert.Equal(reference.Take(2).Select(t => t.EventTime), (await Fetch(2)).Select(t => t.EventTime));
+    }
 }

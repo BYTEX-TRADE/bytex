@@ -1048,6 +1048,8 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 continue;
             }
 
+            UnixNanos at = x.Filled("fillTime") ? x.Ms("fillTime") : x.Ms("ts");
+            if (at < start || at > end) { continue; }
             Currency feeCurrency = x.Filled("feeCcy") ? Currency.FromCode(x.Str("feeCcy")) : instrument.QuoteCurrency;
             fills.Add(new FillReport(
                 AccountId,
@@ -1062,7 +1064,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
                 // and a commission is the other way round.
                 new Money(-x.Dec("fee"), feeCurrency),
                 x.Str("execType") == MakerExecType ? LiquiditySide.Maker : LiquiditySide.Taker,
-                x.Filled("fillTime") ? x.Ms("fillTime") : x.Ms("ts"),
+                at,
                 Clock.Timestamp,
                 Guid.NewGuid(),
                 x.Filled("clOrdId") ? new ClientOrderId(x.Str("clOrdId")) : null));
@@ -1183,6 +1185,9 @@ public sealed class OkxExecutionClient : ExecutionClientBase
         Quantity filled = OkxVenue.FromVenueSize(instrument, o.Dec("accFillSz"));
         // OKX defaults cash market buys to quote budgets. Only the executions
         // express a known base size, including a terminal partial cancellation.
+        // A derivatives optimal_limit_ioc takes liquidity within the venue's price
+        // band, then cancels any remainder. There is no user-specified resting price.
+        bool market = ordType is "market" or "optimal_limit_ioc";
         bool quoteBuy = instrument.InstrumentClass == InstrumentClass.Spot && ordType == "market"
             && o.Str("side") == "buy" && o.Str("tgtCcy") is "" or OkxVenue.SizeInQuoteCurrency;
         Quantity size = quoteBuy ? filled : OkxVenue.FromVenueSize(instrument, o.Dec("sz"));
@@ -1203,15 +1208,11 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             o.Filled("clOrdId") ? new ClientOrderId(o.Str("clOrdId")) : null,
             new VenueOrderId(o.Str("ordId")),
             o.Str("side") == "buy" ? OrderSide.Buy : OrderSide.Sell,
-            ordType == "market" ? OrderType.Market : OrderType.Limit,
+            market ? OrderType.Market : OrderType.Limit,
             ordType switch
             {
                 "fok" => TimeInForce.Fok,
-                "ioc" => TimeInForce.Ioc,
-
-                // A market order on this venue is filled or cancelled immediately, which is what immediate-or-cancel
-                // means; every other type rests until it is cancelled.
-                "market" => TimeInForce.Ioc,
+                "ioc" or "market" or "optimal_limit_ioc" => TimeInForce.Ioc,
                 _ => TimeInForce.Gtc,
             },
             status,
@@ -1221,7 +1222,7 @@ public sealed class OkxExecutionClient : ExecutionClientBase
             o.Long("uTime") > 0 ? o.Ms("uTime") : created,
             Clock.Timestamp,
             Guid.NewGuid(),
-            ordType != "market" && price > 0m ? instrument.MakePrice(price) : null,
+            !market && price > 0m ? instrument.MakePrice(price) : null,
             null,
             TriggerType.Default,
             null,

@@ -146,4 +146,21 @@ public class LiveClockTests
         Assert.Throws<ArgumentOutOfRangeException>(() => clock.SetTimer("zero", TimeSpan.Zero));
         Assert.Throws<ArgumentException>(() => clock.SetTimer(" ", TimeSpan.FromSeconds(1)));
     }
+
+    [Fact]
+    public void Issue3184_Explicit_phase_replaces_a_saved_timer_even_after_cancellation()
+    {
+        using LiveClock clock = new();
+        var next = clock.Timestamp + TimeSpan.FromMinutes(10);
+        var period = TimeSpan.FromHours(1);
+        TimerSchedule old = new(next.Value, period.Ticks * UnixNanos.NanosPerTick);
+        clock.Resume(new Dictionary<string, TimerSchedule> { ["changed"] = old, ["same"] = old });
+        clock.SetTimer("same", period);
+        Assert.Equal(next, clock.NextTime("same"));
+        clock.SetTimer("changed", period, start: clock.Timestamp);
+        clock.CancelTimer("changed");
+        var before = clock.Timestamp;
+        clock.SetTimer("changed", period);
+        Assert.InRange(clock.NextTime("changed")!.Value, before + period, clock.Timestamp + period);
+    }
 }

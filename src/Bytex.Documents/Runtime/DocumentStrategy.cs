@@ -582,7 +582,11 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
     {
         if (_warmup.TryGetValue(bar.CandleSeries, out WarmupProgress? progress))
         {
-            if (progress.Last is { } last && bar.EventTime <= last)
+            // One trade can finish several distinct computed volume/value bars.
+            // A live replay at the historical boundary is still overlap.
+            bool split = bar.CandleSeries.IsComputed && !bar.CandleSeries.Spec.IsTimeAggregated
+                && (warm || progress.Received > progress.FromHistory);
+            if (progress.Last is { } last && (bar.EventTime < last || (bar.EventTime == last && !split)))
             {
                 return;
             }
@@ -986,8 +990,13 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
             if (node.SamplesBars)
             {
                 var source = node.SourceCandleSeries ?? plan.PrimaryCandleSeries;
-                long? sample = _warmup.GetValueOrDefault(source)?.Last?.Value;
-                if (!ctx.IsBarClose || sample is null || sample <= node.LastSample)
+                var progress = _warmup.GetValueOrDefault(source);
+                long? sample = progress?.Last?.Value;
+                // Received distinguishes split bars with equal timestamps. A saved timestamp
+                // without a local observation number still suppresses a replay after restart.
+                bool advanced = sample > node.LastSample || (sample == node.LastSample &&
+                    node.LastObservation > 0 && progress?.Received > node.LastObservation);
+                if (!ctx.IsBarClose || sample is null || (node.LastSample.HasValue && !advanced))
                 {
                     if (node.Sample is { } cached)
                     {
@@ -1001,6 +1010,7 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
                 }
 
                 node.LastSample = sample;
+                node.LastObservation = progress!.Received;
                 node.Evaluator.Evaluate(ctx);
                 node.Sample ??= new(StringComparer.Ordinal);
                 node.Sample.Clear();
@@ -1084,8 +1094,21 @@ public sealed class DocumentStrategy : Strategy<DocumentStrategyConfig>, IStrate
         {
             foreach (PlannedNode node in plan.Nodes.Where(n => n.IsActive(old) && !n.IsActive(phaseId)))
             {
-                node.Sample?.Clear();
-                (node.Evaluator as IPhaseAware)?.OnPhaseExited();
+                // Rolling indicators retain their window. Keep its non-pulse outputs
+                // readable on re-entry until the source advances. Phase-local evaluators
+                // reset their own state, so their previous outputs are no longer valid.
+                if (node.Evaluator is IPhaseAware phaseAware)
+                {
+                    node.Sample?.Clear();
+                    phaseAware.OnPhaseExited();
+                }
+                else if (node.Sample is { } sample)
+                {
+                    foreach (var output in node.Descriptor.Outputs.Where(port => port.Kind == ValueKind.Pulse))
+                    {
+                        sample.Remove(node.Node.Id + ":" + output.Name);
+                    }
+                }
             }
         }
 

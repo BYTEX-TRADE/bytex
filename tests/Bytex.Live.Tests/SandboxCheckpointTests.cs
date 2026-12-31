@@ -693,4 +693,96 @@ public sealed class SandboxCheckpointTests
             return true;
         });
     }
+
+    [Fact]
+    public async Task Issue2964_Build_without_start_leaves_the_account_unclaimed_but_checkpoint_loss_fails_closed()
+    {
+        using TestDirectory dir = new();
+        await using (Rig preview = new(dir.Path)) { preview.Node.Build(); }
+        await using (Rig first = new(dir.Path)) { await first.Start(); }
+        File.Delete(dir.Checkpoint);
+        await using Rig restart = new(dir.Path);
+        await Assert.ThrowsAsync<InvalidDataException>(() => restart.Start());
+    }
+
+    [Fact]
+    public async Task Issue3109_Flat_inverse_margin_collateral_is_not_unsold_spot_inventory()
+    {
+        using TestDirectory dir = new();
+        PluginRegistry registry = new();
+        registry.AddExecutionClientFactory(new SandboxExecutionClientFactory());
+        var margin = DefaultConfig with { AccountType = AccountType.Margin, StartingBalances = ["1 BTC"] };
+        await using var node = new TradingNode(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Sandbox, ModuleHostId = new ModuleHostId("PAPER-001") },
+            ExecutionClients = [new ClientEntry("SANDBOX", "FAKE", margin)],
+            Store = new NodeStoreConfig { Directory = dir.Path, SaveInterval = TimeSpan.Zero },
+            StartHalted = true,
+            HeartbeatInterval = TimeSpan.Zero,
+        }, registry);
+        node.AddInstrument(new CryptoPerpetual(new InstrumentSpec
+        {
+            Id = new MarketKey(new Symbol("BTCUSD-PERP"), new Venue("FAKE")), RawSymbol = new Symbol("BTCUSD"),
+            AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Swap, IsInverse = true,
+            BaseCurrency = Currencies.BTC, SettlementCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD,
+            PricePrecision = 2, PriceIncrement = new Price(.01m, 2), SizePrecision = 0, SizeIncrement = new Quantity(1m, 0),
+        }));
+        await node.StartAsync().WaitAsync(Timeout);
+        var venue = Assert.IsType<SandboxExecutionClient>(Assert.Single(node.ExecutionClients));
+        Assert.True(await node.Loop.InvokeAsync(() => venue.VerifyCleanup(true)).WaitAsync(Timeout));
+        using TestDirectory cash = new();
+        await using Rig spot = new(cash.Path, config: DefaultConfig with { StartingBalances = ["1 BTC"] });
+        await spot.Start();
+        Assert.False(await spot.Read(() => spot.Venue.VerifyCleanup(true)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue2881_Equal_time_bid_revision_can_close_the_remaining_half_but_a_repeat_cannot(bool matchBook)
+    {
+        using TestDirectory dir = new();
+        var config = DefaultConfig with { MatchAgainstBook = matchBook };
+        await using (Rig first = new(dir.Path, halted: false, config: config))
+        {
+            await first.Start();
+            await first.Quote();
+            await first.Read(() =>
+            {
+                first.Strategy.Submit(first.Strategy.Orders.Market(first.Market.Id, OrderSide.Buy, first.Market.MakeQuantity(1m)));
+                return true;
+            });
+        }
+        await using Rig restarted = new(dir.Path, config: config);
+        restarted.Node.Build();
+        restarted.Venue.RequireRecoveryCloseOnly();
+        await restarted.Start();
+        await restarted.Read(() =>
+        {
+            var runtime = restarted.Node.TradingRuntime;
+            var at = runtime.Clock.Timestamp.Add(TimeSpan.FromSeconds(1));
+            void Close(decimal bid, long sequence, decimal ask = 100m)
+            {
+                runtime.MarketDataService.Process(TestInstruments.Quote(restarted.Market, bid, ask, at)
+                    with { BidSize = restarted.Market.MakeQuantity(.5m), CreatedTime = at.AddNanos(sequence) });
+                restarted.Node.Halt(cancelOrders: true, closePositions: true);
+            }
+            Close(99m, 0);
+            Assert.Equal(.5m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+            var first = restarted.Venue.CleanupLiquidityVersion(restarted.Market.Id);
+            Close(99m, 1);
+            Assert.Equal(first, restarted.Venue.CleanupLiquidityVersion(restarted.Market.Id));
+            Assert.Equal(.5m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+            Close(99m, 2, ask: 101m);
+            Assert.Equal(.5m, Assert.Single(runtime.Cache.PositionsOpen()).SignedQuantity);
+            Close(98m, 3, ask: 101m);
+            Assert.NotEqual(first, restarted.Venue.CleanupLiquidityVersion(restarted.Market.Id));
+            Assert.True(restarted.Venue.VerifyCleanup(true));
+            Assert.Empty(runtime.Cache.PositionsOpen());
+            var exits = runtime.Cache.Orders().Where(o => o.Side == OrderSide.Sell).SelectMany(o => o.Events)
+                .OfType<Bytex.Core.Model.Events.OrderFilled>().Select(e => e.LastPx.Value).Order();
+            Assert.Equal([98m, 99m], exits);
+            return true;
+        });
+    }
 }

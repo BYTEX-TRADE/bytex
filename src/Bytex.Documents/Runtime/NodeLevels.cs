@@ -411,6 +411,8 @@ public sealed class TrackedOrder
         submittedAt = SubmittedAt,
         working = IsWorking,
         pendingFilled = PendingFilled,
+        pendingRejected = PendingRejected,
+        rejectionReason = PendingRejected ? LastReason : null,
         position = PositionId?.Value,
         fillPrice = FillPrice,
         worked = IsWorked,
@@ -436,6 +438,8 @@ public sealed class TrackedOrder
             PositionId = fields.Identifier("position") is { } position ? new PositionId(position) : null,
             SubmittedAt = fields.Integer("submittedAt") ?? 0,
             PendingFilled = fields.Flag("pendingFilled"),
+            PendingRejected = fields.Flag("pendingRejected"),
+            LastReason = fields.Identifier("rejectionReason"),
             IsWorking = working,
             FillPrice = fields.Number("fillPrice"),
             IsWorked = fields.Flag("worked"),
@@ -450,8 +454,9 @@ public sealed class TrackedOrder
     {
         Id = state.Id;
         PositionId = state.PositionId;
-        PendingSubmitted = PendingRejected = false;
-        LastReason = null;
+        PendingSubmitted = false;
+        PendingRejected = state.PendingRejected;
+        LastReason = state.LastReason;
         SubmittedAt = state.SubmittedAt;
         PendingFilled = state.PendingFilled;
         IsWorking = state.IsWorking;

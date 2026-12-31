@@ -1159,28 +1159,57 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
             return reports;
         }
 
-        if (start is { } s)
+        // allOrders accepts at most one day on Spot and less than seven on
+        // futures. Each slice is inclusive at both ends. An empty slice says
+        // nothing about the next one.
+        if (start > end) { return []; }
+        long width = (_futures ? 7L : 1L) * 86_400_000;
+        long? cursor = start?.ToMilliseconds();
+        long? through = end?.ToMilliseconds() ?? (start.HasValue ? Clock.Timestamp.ToMilliseconds() : null);
+        HashSet<VenueOrderId> seen = [];
+        while (true)
         {
-            q["startTime"] = s.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        if (end is { } e)
-        {
-            q["endTime"] = e.ToMilliseconds().ToString(CultureInfo.InvariantCulture);
-        }
-
-        using JsonDocument all = await _http.GetSignedAsync(_http.Prefix + "/allOrders", q, BinanceVenue.Weights.AllOrders, ct).ConfigureAwait(false);
-        foreach (JsonElement o in all.RootElement.EnumerateArray())
-        {
-            OrderStatusReport? report = ParseOrderReport(o);
-            if (report is not null && (!start.HasValue || report.TsAccepted >= start.Value)
-                && (!end.HasValue || report.TsAccepted <= end.Value))
-            {
-                reports.Add(report);
-            }
+            long? until = cursor.HasValue && through.HasValue ? Math.Min(cursor.Value + width - 1, through.Value) : through;
+            if (cursor > until) { break; }
+            await ReadWindowAsync(cursor, until).ConfigureAwait(false);
+            if (!cursor.HasValue || until == through) { break; }
+            cursor = until + 1;
         }
 
         return reports;
+
+        async Task ReadWindowAsync(long? from, long? to)
+        {
+            const int pageSize = 1000;
+            Dictionary<string, string> query = new(q) { ["limit"] = "1000" };
+            if (from is { } first) { query["startTime"] = first.ToString(CultureInfo.InvariantCulture); }
+            if (to is { } last) { query["endTime"] = last.ToString(CultureInfo.InvariantCulture); }
+
+            long next = 0;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                using JsonDocument all = await _http.GetSignedAsync(_http.Prefix + "/allOrders", query,
+                    BinanceVenue.Weights.AllOrders, ct).ConfigureAwait(false);
+                long highest = -1;
+                foreach (JsonElement row in all.RootElement.EnumerateArray())
+                {
+                    highest = Math.Max(highest, row.Long("orderId"));
+                    OrderStatusReport? report = ParseOrderReport(row);
+                    if (report is not null && report.MarketKey == marketKey && !(report.TsAccepted < start || report.TsAccepted > end)
+                        && !(report.TsAccepted.ToMilliseconds() < from || report.TsAccepted.ToMilliseconds() > to)
+                        && seen.Add(report.VenueOrderId))
+                    {
+                        reports.Add(report);
+                    }
+                }
+
+                if (!from.HasValue || all.RootElement.GetArrayLength() < pageSize) { return; }
+                if (highest < next) { throw new InvalidDataException("Binance order history cursor did not advance."); }
+                next = checked(highest + 1);
+                query["orderId"] = next.ToString(CultureInfo.InvariantCulture);
+            }
+        }
     }
 
     private OrderStatusReport? ParseOrderReport(JsonElement o)

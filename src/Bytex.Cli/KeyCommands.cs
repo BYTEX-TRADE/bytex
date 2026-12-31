@@ -49,7 +49,7 @@ internal static class KeyCommands
         command.SetAction(async (parseResult, ct) =>
         {
             bool asJson = parseResult.GetValue(json);
-            LogLevel level = Enum.TryParse(parseResult.GetValue(logLevel), true, out LogLevel l) ? l : LogLevel.Warning;
+            LogLevel level = Enum.Parse<LogLevel>(parseResult.GetValue(logLevel)!, ignoreCase: true);
             using ILoggerFactory loggerFactory = LoggerFactory.Create(b => b.SetMinimumLevel(level).AddConsole(o => o.LogToStandardErrorThreshold = asJson ? LogLevel.Trace : LogLevel.None));
             string venueName = parseResult.GetValue(venue)!.ToUpperInvariant();
             Report report = new(venueName);

@@ -178,6 +178,8 @@ public sealed class Position
             precision = Math.Max(precision, Quantity.FromDecimal(Math.Abs(change)).Precision);
         }
         decimal positionQty = Math.Abs(change);
+        decimal openingPrice = AvgPxOpen;
+        Quantity openingPeak = PeakQuantity;
         if (previous == 0m || Math.Sign(previous) == Math.Sign(change))
         {
             AvgPxOpen = WeightedAverage(AvgPxOpen, Math.Abs(previous), lastPx, positionQty);
@@ -223,7 +225,10 @@ public sealed class Position
             PeakQuantity = Quantity;
         }
 
-        RealizedReturn = CalculateReturn();
+        // A reversal realizes the side that closed. The new side may already
+        // have a different basis and peak, neither of which funded that trade.
+        bool reversed = previous != 0m && _signedQuantity != 0m && Math.Sign(previous) != Math.Sign(_signedQuantity);
+        RealizedReturn = reversed ? CalculateReturn(openingPrice, openingPeak) : CalculateReturn(AvgPxOpen, PeakQuantity);
         Side = _signedQuantity > 0m ? PositionSide.Long : _signedQuantity < 0m ? PositionSide.Short : PositionSide.Flat;
         TsLast = fill.EventTime;
 
@@ -256,15 +261,15 @@ public sealed class Position
         return isLong ? raw : -raw;
     }
 
-    private decimal CalculateReturn()
+    private decimal CalculateReturn(decimal openingPrice, Quantity peak)
     {
-        if (RealizedPnl.Amount == 0m || AvgPxOpen == 0m || PeakQuantity.IsZero)
+        if (RealizedPnl.Amount == 0m || openingPrice == 0m || peak.IsZero)
         {
             return 0m;
         }
 
-        decimal face = PeakQuantity.Value * Instrument.Multiplier.Value;
-        decimal price = Math.Abs(AvgPxOpen);
+        decimal face = peak.Value * Instrument.Multiplier.Value;
+        decimal price = Math.Abs(openingPrice);
         if (!IsInverse && price > 1m && face > decimal.MaxValue / price)
         {
             return (RealizedPnl.Amount / face) / price;

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -202,8 +203,10 @@ public sealed class HullMovingAverage : MovingAverage
 /// </summary>
 public sealed class VolumeWeightedAveragePrice : Indicator
 {
-    private decimal _priceVolume;
-    private decimal _volume;
+    // Keep the full product until division. Both tiny trades and large session
+    // totals can have a representable mean while price * volume is out of range.
+    private BigInteger _priceVolume;
+    private BigInteger _volume;
     private DateOnly _day;
 
     public VolumeWeightedAveragePrice()
@@ -236,9 +239,10 @@ public sealed class VolumeWeightedAveragePrice : Indicator
     public void UpdateRaw(decimal price, decimal volume, DateOnly day)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(volume);
-        decimal nextNotional = (day == _day ? _priceVolume : 0m) + price * volume;
-        decimal nextVolume = (day == _day ? _volume : 0m) + volume;
-        decimal next = nextVolume == 0m ? price : nextNotional / nextVolume;
+        BigInteger weight = WindowTotal.Units(volume);
+        BigInteger nextNotional = (day == _day ? _priceVolume : 0) + WindowTotal.Units(price) * weight;
+        BigInteger nextVolume = (day == _day ? _volume : 0) + weight;
+        decimal next = nextVolume.IsZero ? price : WindowTotal.DivideUnits(nextNotional, nextVolume);
 
         _day = day;
         _priceVolume = nextNotional;
@@ -251,8 +255,8 @@ public sealed class VolumeWeightedAveragePrice : Indicator
     public override void Reset()
     {
         base.Reset();
-        _priceVolume = 0m;
-        _volume = 0m;
+        _priceVolume = 0;
+        _volume = 0;
         _day = default;
         Value = 0m;
     }

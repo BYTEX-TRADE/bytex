@@ -9,7 +9,7 @@ namespace Bytex.Documents.Tests;
 
 public sealed class SizingBoundaryTests
 {
-    private static CryptoPerpetual Perp(bool inverse = false) => new(new InstrumentSpec
+    private static CryptoPerpetual Perp(bool inverse = false, bool integerLots = false) => new(new InstrumentSpec
     {
         Id = new MarketKey(new Symbol(inverse ? "BTCUSD" : "ETHUSDT"), Fixtures.Sim),
         AssetClass = AssetClass.Crypto,
@@ -18,9 +18,9 @@ public sealed class SizingBoundaryTests
         BaseCurrency = inverse ? Currencies.BTC : Currencies.ETH,
         IsInverse = inverse,
         PricePrecision = 1,
-        SizePrecision = 3,
+        SizePrecision = (byte)(integerLots ? 0 : 3),
         PriceIncrement = new Price(0.5m, 1),
-        SizeIncrement = new Quantity(0.001m, 3),
+        SizeIncrement = integerLots ? new Quantity(1m, 0) : new Quantity(0.001m, 3),
         MarginInit = 0.05m,
         MarginMaint = 0.01m,
     });
@@ -165,5 +165,59 @@ public sealed class SizingBoundaryTests
         {
             Assert.Empty(h.Orders);
         }
+    }
+
+    [Fact]
+    public void Issue2781_Sizing_uses_the_incremental_cost_of_crossing_a_margin_tier()
+    {
+        using NodeHarness h = new(Perp(integerLots: true));
+        var account = Fund(h, 11m);
+        account.SetDefaultLeverage(20m);
+        account.MarginModel = new TieredMarginModel([new MarginTier(0m, .05m, .01m), new MarginTier(1000m, .25m, .02m)]);
+        h.Open(8m, 100m);
+        decimal Margin(decimal units) => account.CalculateInitialMargin(h.Market, h.Market.MakeQuantity(units), h.Market.MakePrice(100m)).Amount;
+        Assert.True(Margin(2m) < 11m && Margin(9m) - Margin(8m) < 11m && Margin(10m) - Margin(8m) > 11m);
+        var order = h.Create("act.order", new { side = "buy", onlyWhenFlat = false, sizing = new { value = 2m } });
+        h.Eval(order, 1, new() { ["trigger"] = true });
+        var submitted = Assert.Single(h.Orders);
+        Assert.Equal(1m, submitted.Quantity.Value);
+        h.Store.AddQuoteTick(new(h.Market.Id, h.Market.MakePrice(100), h.Market.MakePrice(100),
+            h.Market.MakeQuantity(3), h.Market.MakeQuantity(3), default, default));
+        var check = h.Policy.GetType().GetMethod("CheckOrder", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Null(check.Invoke(h.Policy, [h.Market, submitted, null, null, null]));
+        var oversize = h.OrderFactory.Market(h.Market.Id, OrderSide.Buy, h.Market.MakeQuantity(2));
+        Assert.StartsWith("INSUFFICIENT_MARGIN", (string?)check.Invoke(h.Policy, [h.Market, oversize, null, null, null]));
+    }
+
+    [Theory]
+    [InlineData("forming")]
+    [InlineData("future")]
+    [InlineData("trade")]
+    [InlineData("quote")]
+    public void Issue2979_Secondary_prices_skip_an_ineligible_head(string stream)
+    {
+        using NodeHarness primary = new();
+        using NodeHarness h = new(Perp());
+        foreach (var (minute, value) in new[] { (1, 2000m), (stream == "forming" ? 2 : 3, 4000m) })
+        {
+            var time = UnixNanos.FromSeconds(60 * minute);
+            var price = h.Market.MakePrice(value);
+            var size = h.Market.MakeQuantity(2);
+            switch (stream)
+            {
+                case "quote":
+                    h.Store.AddQuoteTick(new(h.Market.Id, price, price, size, size, time, time));
+                    break;
+                case "trade":
+                    h.Store.AddTradeTick(new(h.Market.Id, price, size, AggressorSide.Buyer, new TradeId($"t{minute}"), time, time));
+                    break;
+                default:
+                    h.Store.AddBar(h.Candle(minute, value) with { IsRevision = stream == "forming" && minute == 2 });
+                    break;
+            }
+        }
+        var order = h.Create("act.order", new { sizing = new { mode = "notional", value = 1000m } });
+        h.Eval(order, 2, new() { ["trigger"] = true }, primary.Candle(2, 50000m));
+        Assert.Equal(.5m, Assert.Single(h.Orders).Quantity.Value);
     }
 }

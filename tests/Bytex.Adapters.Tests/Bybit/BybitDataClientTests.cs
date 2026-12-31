@@ -601,4 +601,17 @@ public sealed partial class BybitDataClientTests
         await rig.Client.UnsubscribeAsync(new UnsubscribeIndexPrices(id, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
         Assert.Equal("unsubscribe tickers." + symbol, await rig.NextControlMessageAsync());
     }
+
+    [Fact]
+    public async Task Issue3153_Filter_recent_trades_to_requested_bounds_before_taking_the_limit()
+    {
+        await using Rig rig = new();
+        var first = UnixNanos.FromMilliseconds(1672052955000);
+        var last = UnixNanos.FromMilliseconds(1672052955758);
+        DataResponse response = await rig.RequestAsync(Commands.RequestTrades(_perp, first, last.AddNanos(-1), 1));
+        Assert.Equal("e-oldest", Assert.IsType<TradeTick>(Assert.Single(response.Data)).TradeId.Value);
+        Assert.Equal("1000", Assert.Single(rig.Server.RequestsTo("/v5/market/recent-trade")).Query("limit"));
+        DataResponse later = await rig.RequestAsync(Commands.RequestTrades(_perp, first.AddNanos(1), last, 1));
+        Assert.Equal("e-newest", Assert.IsType<TradeTick>(Assert.Single(later.Data)).TradeId.Value);
+    }
 }

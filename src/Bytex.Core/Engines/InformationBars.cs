@@ -67,6 +67,18 @@ public abstract class InformationBarAggregator : BarAggregator
 
     protected sealed override void ApplyUpdate(Price price, Quantity size, UnixNanos eventTime)
     {
+        Builder.Update(price, size, eventTime);
+        ObserveFlow(price, size, eventTime);
+    }
+
+    internal override void HandleBarCore(Bar bar)
+    {
+        Builder.UpdateBar(bar);
+        ObserveFlow(bar.Close, bar.Volume, bar.EventTime);
+    }
+
+    private void ObserveFlow(Price price, Quantity size, UnixNanos eventTime)
+    {
         int sign = Sign(price.Value);
         decimal flow = CandleSeries.Spec.Aggregation.FlowUnit() switch
         {
@@ -75,7 +87,6 @@ public abstract class InformationBarAggregator : BarAggregator
             _ => size.Value * UnitValue(price),
         };
 
-        Builder.Update(price, size, eventTime);
         Accumulate(sign, flow);
 
         if (Crossed())

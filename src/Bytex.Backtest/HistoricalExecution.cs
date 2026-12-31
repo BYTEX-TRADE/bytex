@@ -28,8 +28,8 @@ public sealed partial class BacktestNode
     {
         ArgumentNullException.ThrowIfNull(run);
         ct.ThrowIfCancellationRequested();
-        var primary = PrimaryDispatch is null ? null : run.Data.FirstOrDefault()?.CandleSeries;
         run = HistoricalSettings(run, session);
+        var primary = PrimaryDispatch is null ? null : run.Data.Select(d => d.CandleSeries).FirstOrDefault(s => s != null);
         var catalogs = session == null ? OpenCatalogs(run.Data) :
             new Dictionary<string, MarketArchive>(StringComparer.Ordinal) { [session.Location] = new(session) };
         Dictionary<MarketKey, Instrument> instruments = [];
@@ -133,7 +133,11 @@ public sealed partial class BacktestNode
                 warmupCount = inputs.Count;
             }
             inputs.Observe(item);
-            if (primary != null && item is Bar bar && bar.CandleSeries == primary) { PrimaryDispatch?.Invoke(bar); }
+            if (item is Bar bar && PrimaryDispatch is { } dispatch &&
+                bar.CandleSeries == (PrimarySeries is null ? primary : PrimarySeries()))
+            {
+                dispatch(bar);
+            }
         };
         engine.AddData(events);
         // Keep history available across execution chunks. A chunk may never split a group of
@@ -190,8 +194,9 @@ public sealed partial class BacktestNode
     {
         if (from > through) { throw new InvalidDataException($"Empty historical interval for {series}."); }
         long step = HistoricalInputs.Interval(series);
-        long? expected = from is { } first ? first.Value / step + (first.Value % step == 0 ? 0 : 1) : null;
-        long? limit = through?.Value / step;
+        long offset = HistoricalInputs.GridOffset(series);
+        long? expected = from is { } first ? (long)(((Int128)first.Value + offset + step - 1) / step) : null;
+        long? limit = through is { } last ? (long)(((Int128)last.Value + offset) / step) : null;
         int eligible = 0;
         foreach (IData item in rows)
         {
@@ -200,10 +205,10 @@ public sealed partial class BacktestNode
             long open = HistoricalInputs.OpenTime(row);
             if (from is { } lower && open < lower.Value) { continue; }
             eligible++;
-            long index = open / step;
+            long index = (long)(((Int128)open + offset) / step);
             if (expected is { } required && index != required)
             {
-                throw new InvalidDataException($"Missing or duplicate historical slot for {series} at {required * step}.");
+                throw new InvalidDataException($"Missing or duplicate historical slot for {series} at {(Int128)required * step - offset}.");
             }
             expected = index + 1;
         }

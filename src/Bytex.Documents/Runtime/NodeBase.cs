@@ -55,25 +55,40 @@ internal abstract class NodeBase : INodeEvaluator
 
         decimal? price = null;
         UnixNanos time = default;
-        if (Services.Cache.TradeTick(key) is { } trade && trade.EventTime <= ctx.EventTime)
+        // A forming or future observation at the head must not mask a prior close.
+        // Use indexed reads so an ordinary current head needs no history allocation.
+        for (int i = 0; Services.Cache.TradeTick(key, i) is { } trade; i++)
         {
+            if (trade.EventTime > ctx.EventTime) { continue; }
             price = trade.Price.Value;
             time = trade.EventTime;
+            break;
         }
 
-        if (Services.Cache.QuoteTick(key) is { } quote && quote.EventTime <= ctx.EventTime && (price is null || quote.EventTime > time))
+        for (int i = 0; Services.Cache.QuoteTick(key, i) is { } quote; i++)
         {
-            price = BarMath.Midpoint(quote.Bid.Value, quote.Ask.Value);
-            time = quote.EventTime;
+            if (quote.EventTime > ctx.EventTime) { continue; }
+            if (price is null || quote.EventTime > time)
+            {
+                price = BarMath.Midpoint(quote.Bid.Value, quote.Ask.Value);
+                time = quote.EventTime;
+            }
+
+            break;
         }
 
         foreach (var series in Services.Cache.CandleSeriesDefinitions(key))
         {
-            if (Services.Cache.Bar(series) is { IsRevision: false } bar && bar.EventTime <= ctx.EventTime &&
-                (price is null || bar.EventTime > time))
+            for (int i = 0; Services.Cache.Bar(series, i) is { } bar; i++)
             {
-                price = bar.Close.Value;
-                time = bar.EventTime;
+                if (bar.IsRevision || bar.EventTime > ctx.EventTime) { continue; }
+                if (price is null || bar.EventTime > time)
+                {
+                    price = bar.Close.Value;
+                    time = bar.EventTime;
+                }
+
+                break;
             }
         }
 
@@ -389,13 +404,32 @@ internal static class Sizing
         // against the account's own model, keeping the closing portion out of the charge.
         decimal step = instrument.SizeIncrement.Value;
         Price entry = instrument.MakePrice(price);
+        // The policy reprices the whole same-side book at the tier reached by
+        // this order. Existing margin is already locked, so charge only the delta.
+        decimal held = 0m, basis = 0m;
+        if (margin.MarginModel is TieredMarginModel && side is { } direction)
+        {
+            foreach (Position position in services.Cache.PositionsOpen(marketKey: instrument.Id))
+            {
+                if (position.AccountId != margin.Id || position.IsOppositeSide(direction)) { continue; }
+                held += position.Quantity.Value;
+                basis += position.Quantity.Value * (instrument.IsInverse ? 1m / position.AvgPxOpen : position.AvgPxOpen);
+            }
+        }
+
+        decimal Requirement(decimal quantity, decimal value) => margin.CalculateInitialMargin(instrument,
+            new Quantity(quantity, instrument.SizePrecision), Price.FromDecimal(instrument.IsInverse ? quantity / value : value / quantity)).Amount;
+        decimal locked = held > 0m ? Requirement(held, basis) : 0m;
         decimal low = 0m;
         decimal high = decimal.Floor((requested - closing) / step);
         while (low < high)
         {
             decimal lots = low + decimal.Ceiling((high - low) / 2m);
-            Money cost = margin.CalculateInitialMargin(instrument, instrument.MakeQuantity(lots * step), entry);
-            if (cost.Amount <= budget)
+            decimal quantity = lots * step;
+            decimal cost = held == 0m
+                ? margin.CalculateInitialMargin(instrument, instrument.MakeQuantity(quantity), entry).Amount
+                : Requirement(held + quantity, basis + quantity * (instrument.IsInverse ? 1m / entry.Value : entry.Value)) - locked;
+            if (cost <= budget)
             {
                 low = lots;
             }

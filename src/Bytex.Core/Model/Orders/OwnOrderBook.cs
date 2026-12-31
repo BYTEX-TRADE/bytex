@@ -50,6 +50,8 @@ public sealed class OwnOrderBook
         public long Sequence { get; init; }
 
         public decimal Untraded { get; set; }
+
+        public (decimal Ahead, long Joined, long Sequence) Priority => (Ahead, Joined.Value, Sequence);
     }
 
     /// <summary>How many orders are being tracked.</summary>
@@ -162,6 +164,14 @@ public sealed class OwnOrderBook
                 continue;
             }
 
+            // The queue at a worse price may still exist beyond a top-N snapshot.
+            if (book.IsBoundedSnapshot && (entry.Side == OrderSide.Buy
+                ? book.BidLevelCount > 0 && book.Bids().All(level => level.Price.Value > entry.Price)
+                : book.AskLevelCount > 0 && book.Asks().All(level => level.Price.Value < entry.Price)))
+            {
+                continue;
+            }
+
             entry.Ahead = Math.Min(entry.Ahead, book.SizeAt(entry.Side, entry.Price));
         }
     }
@@ -177,6 +187,9 @@ public sealed class OwnOrderBook
 
     /// <summary>The price an order is being tracked at, so a caller can tell a repriced order from one that has not moved.</summary>
     public decimal? PriceOf(ClientOrderId clientOrderId) => _entries.TryGetValue(clientOrderId, out Entry? entry) ? entry.Price : null;
+
+    internal (decimal Ahead, long Joined, long Sequence) PriorityOf(ClientOrderId id) =>
+        _entries.TryGetValue(id, out Entry? entry) ? entry.Priority : (decimal.MaxValue, long.MaxValue, long.MaxValue);
 
     /// <summary>
     /// Forgets every order but these. One call from whoever holds the orders is safer than a <see cref="Left"/> on
@@ -217,9 +230,7 @@ public sealed class OwnOrderBook
             }
 
             // Whoever was there first is in front: less size ahead, or the same size ahead and an earlier arrival.
-            if (other.Ahead < mine.Ahead || (other.Ahead == mine.Ahead
-                && (other.Joined.Value < mine.Joined.Value ||
-                    (other.Joined == mine.Joined && other.Sequence < mine.Sequence))))
+            if (other.Priority.CompareTo(mine.Priority) < 0)
             {
                 position++;
             }

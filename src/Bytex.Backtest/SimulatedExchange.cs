@@ -438,12 +438,14 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         }
     }
 
-    public void ProcessQuoteTick(QuoteTick quote)
+    public void ProcessQuoteTick(QuoteTick quote) => ProcessQuoteTick(quote, preserveBid: false, preserveAsk: false);
+
+    internal void ProcessQuoteTick(QuoteTick quote, bool preserveBid, bool preserveAsk)
     {
         ProcessDueCommands(quote.CreatedTime);
         if (_engines.TryGetValue(quote.MarketKey, out OrderMatchingEngine? engine))
         {
-            engine.ProcessQuote(quote);
+            engine.ProcessQuote(quote, preserveBid, preserveAsk);
         }
 
         CheckMargin(quote.CreatedTime);

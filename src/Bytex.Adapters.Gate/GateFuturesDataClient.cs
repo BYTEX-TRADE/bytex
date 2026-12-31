@@ -338,7 +338,7 @@ public class GateFuturesDataClient : DataClientBase
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
         return await GateHistory.TradesAsync(
-            _http, GateFuturesVenue.Prefix(Product) + "/trades", Raw(request.MarketKey), request,
+            _http, GateFuturesVenue.Prefix(Product) + "/trades", Raw(request.MarketKey), request, Clock.Timestamp,
             row => Trade(instrument, row, row.FractionalSeconds("create_time_ms")), ct).ConfigureAwait(false);
     }
 

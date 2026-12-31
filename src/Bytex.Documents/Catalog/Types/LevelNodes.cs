@@ -545,21 +545,26 @@ internal static class LevelNodes
     {
         private readonly int _lookback;
         private readonly decimal _k;
-        private readonly History _closes;
+        private readonly Queue<decimal> _closes;
 
         public ChannelNode(NodeBuildContext ctx)
             : base(ctx)
         {
             _lookback = P.Int("lookback", 50);
             _k = P.Dec("k", 2m);
-            _closes = new History(_lookback);
+            _closes = new Queue<decimal>(_lookback);
         }
 
-        public void OnBar(Bar bar) => _closes.Add(bar.Close.Value);
+        public void OnBar(Bar bar)
+        {
+            // A channel needs the observations but never their absolute sum.
+            if (_closes.Count == _lookback) { _closes.Dequeue(); }
+            _closes.Enqueue(bar.Close.Value);
+        }
 
         public override void Evaluate(EvalContext ctx)
         {
-            bool ready = _closes.IsFull;
+            bool ready = _closes.Count == _lookback;
             ctx.Set("ready", ready);
             if (!ready)
             {
@@ -567,28 +572,36 @@ internal static class LevelNodes
             }
 
             int n = _closes.Count;
-            decimal sumX = 0m, sumY = 0m, sumXY = 0m, sumXX = 0m;
-            for (int i = 0; i < n; i++)
+            // Work in fractions of the observed spread. Translations of the price
+            // series then affect only the final center, and residual squares stay bounded.
+            decimal origin = _closes.Min();
+            decimal span = _closes.Max() - origin;
+            decimal Scale(decimal price) => span == 0m ? 0m : (price - origin) / span;
+            decimal meanX = (n - 1) / 2m;
+            decimal sumY = 0m, xy = 0m, xx = 0m;
+            int i = 0;
+            foreach (decimal price in _closes)
             {
-                decimal x = i, y = _closes[i];
-                sumX += x;
+                decimal x = i++ - meanX;
+                decimal y = Scale(price);
                 sumY += y;
-                sumXY += x * y;
-                sumXX += x * x;
+                xy += x * y;
+                xx += x * x;
             }
 
-            decimal denominator = n * sumXX - sumX * sumX;
-            decimal slope = denominator == 0m ? 0m : (n * sumXY - sumX * sumY) / denominator;
-            decimal intercept = (sumY - slope * sumX) / n;
-            decimal mid = intercept + slope * (n - 1);
+            decimal mean = sumY / n;
+            decimal gradient = xy / xx;
             decimal sumSq = 0m;
-            for (int i = 0; i < n; i++)
+            i = 0;
+            foreach (decimal price in _closes)
             {
-                decimal residual = _closes[i] - (intercept + slope * i);
+                decimal residual = Scale(price) - (mean + gradient * (i++ - meanX));
                 sumSq += residual * residual;
             }
 
-            decimal sd = DecimalMathSqrt(sumSq / n);
+            decimal slope = gradient * span;
+            decimal mid = origin + (mean + gradient * meanX) * span;
+            decimal sd = DecimalMathSqrt(sumSq / n) * span;
             ctx.Set("mid", mid);
             ctx.Set("upper", mid + _k * sd);
             ctx.Set("lower", mid - _k * sd);

@@ -97,14 +97,86 @@ public sealed class ReferenceBacktestTests
             };
     }
 
+    // At the close the first fill pays the simulated spread. Subsequent
+    // fills consume the next opens, which carry no extra spread. Rebuild
+    // both the per-fill cost and the former last-reference calculation from
+    // the source bars, without reading the matching engine's reference state.
+    private static OrderReportRow[] VerifySplitMarketSlippage(
+        IReadOnlyList<OrderReportRow> orders, IReadOnlyList<FillReportRow> fills,
+        string correctedDigest, string priorDigest, int changed)
+    {
+        Assert.Equal(correctedDigest, ReferenceCorrectionTests.OrderDigest(orders, fills));
+        var instrument = Fixtures.BtcUsdt();
+        var bars = Fixtures.RandomWalkBars(instrument, Fixtures.MinuteBars(instrument), 3000);
+        var index = bars.Select((b, i) => (b.EventTime, i)).ToDictionary(x => x.EventTime, x => x.i);
+        var prior = orders.ToArray();
+        int differences = 0;
+        for (int i = 0; i < orders.Count; i++)
+        {
+            var order = orders[i];
+            if (order.Type != OrderType.Market) { continue; }
+            var parts = fills.Where(f => f.ClientOrderId == order.ClientOrderId).ToArray();
+            if (parts.Length < 2) { continue; }
+            int first = index[parts[0].EventTime];
+            decimal sign = order.Side == OrderSide.Buy ? 1m : -1m;
+            decimal cost = 0m;
+            decimal reference = bars[first].Close.Value;
+            for (int j = 0; j < parts.Length; j++)
+            {
+                var bar = bars[first + j];
+                Assert.Equal(bar.EventTime, parts[j].EventTime);
+                if (j != 0)
+                {
+                    reference = bar.Open.Value;
+                    Assert.Equal(bars[first + j - 1].Close.Value, reference);
+                    Assert.Equal(reference, parts[j].LastPx.Value);
+                }
+                cost += sign * (parts[j].LastPx.Value - reference) * parts[j].LastQty.Value;
+            }
+            Assert.Equal(order.FilledQuantity.Value, parts.Sum(f => f.LastQty.Value));
+            // The one-shot ratio and two iterated weighted means differ only
+            // in the last decimal places. Both trace digests remain exact.
+            Assert.InRange(Math.Abs(cost / order.FilledQuantity.Value - order.Slippage), 0m, 4e-24m);
+            decimal previous = sign * (order.AvgPx!.Value - reference);
+            if (order.Slippage != previous) { differences++; }
+            prior[i] = order with { Slippage = previous };
+        }
+        Assert.Equal(changed, differences);
+        Assert.Equal(priorDigest, ReferenceCorrectionTests.OrderDigest(prior, fills));
+        return prior;
+    }
+
+    [Fact]
+    public void Issue2775_EmaCrossReferenceReconcilesSplitBuysAndSells()
+    {
+        var result = Run(Read("ema-cross.json"));
+        Assert.Equal("246A93A82D533F89DCDD8826BD03F60AFC608314E656959CB93B3D4CB883DE01",
+            ReferenceCorrectionTests.FillDigest(result.Fills));
+        VerifySplitMarketSlippage(result.Orders, result.Fills,
+            "CFFA8E188A71DFB62ED6887ACFB1A2C078D23A230269646F7A264FA578FD9355",
+            "EACCBF8F93B80EC30F68ADC6C7247CF7FFC350ABAC0DF063DC7F905EB07A4130", 9);
+    }
+
     internal static void VerifyTrace(bool breakout, IReadOnlyList<OrderReportRow> orders, IReadOnlyList<FillReportRow> fills)
     {
+        Assert.Equal(breakout
+            ? "6A0D63D1354AA39BCD811521B0A207BB7307369E3A68C3F275E59C565B46F094"
+            : "D3B65789AE92BFA2A103BDE66DE7A5F6E940E52C176B62D4ED79A348A87B30C5",
+            ReferenceCorrectionTests.FillDigest(fills));
+        var beforeSlippage = VerifySplitMarketSlippage(orders, fills,
+            breakout
+                ? "415FD52AF07323D217857BD90B496EEC26A3B6CFA5DCE7262A2BB9EA231C35FB"
+                : "638B59FDD426C35A06B7A5FF67C8BB087AE7063F337112F9E25A3794982E56CB",
+            breakout
+                ? "1EE40918C8FA37D15E2E7BE859850B353E8C5C8CAB74BF5CF88F2B45978602F3"
+                : "4053E42B0A3F669471F1C65E6C9A71670EA79423BF8C330453AEA826B1BF9C6F",
+            breakout ? 9 : 1);
         // #3227 changes the last decimal places of some multi-fill averages and hence slippage.
         // Recreate the old intermediate rounding from these same fills to guard the original
         // order trace as well. No changes to the execution sequence or economics are allowed.
         if (breakout)
         {
-            var previous = orders.Select(order =>
+            var previous = beforeSlippage.Select(order =>
             {
                 decimal size = 0m, average = 0m;
                 foreach (var fill in fills.Where(f => f.ClientOrderId == order.ClientOrderId))
@@ -125,14 +197,6 @@ public sealed class ReferenceBacktestTests
             Assert.Equal("648551F326169055E815D109F717621805F558B99F0759661535299AED1B24FA",
                 ReferenceCorrectionTests.OrderDigest(previous, fills));
         }
-        Assert.Equal(breakout
-            ? "1EE40918C8FA37D15E2E7BE859850B353E8C5C8CAB74BF5CF88F2B45978602F3"
-            : "4053E42B0A3F669471F1C65E6C9A71670EA79423BF8C330453AEA826B1BF9C6F",
-            ReferenceCorrectionTests.OrderDigest(orders, fills));
-        Assert.Equal(breakout
-            ? "6A0D63D1354AA39BCD811521B0A207BB7307369E3A68C3F275E59C565B46F094"
-            : "D3B65789AE92BFA2A103BDE66DE7A5F6E940E52C176B62D4ED79A348A87B30C5",
-            ReferenceCorrectionTests.FillDigest(fills));
     }
 
     [Theory]
@@ -155,6 +219,7 @@ public sealed class ReferenceBacktestTests
         Reject(() => VerifiedExpectation(file, run with { Expect = run.Expect with { Fills = expected.Fills } }, result));
         Reject(() => VerifyTrace(!breakout, result.Orders, result.Fills));
         RejectOrder(order with { Status = OrderStatus.Canceled });
+        RejectOrder(order with { Slippage = order.Slippage + .000001m });
         RejectOrder(order with { TsLast = order.TsLast.AddNanos(1) });
         RejectFill(fill with { LastQty = new Quantity(fill.LastQty.Value + .000001m, 6) });
         RejectFill(fill with { LastPx = new Price(fill.LastPx.Value + .01m, 2) });

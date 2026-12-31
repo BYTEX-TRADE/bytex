@@ -240,4 +240,30 @@ public sealed class SandboxRestoreTests
         Assert.Equal(["O-8"], stop.LinkedOrderIds);
         Assert.Equal((OrderType.Limit, 60_000m, true), (config.Restore.Orders[1].Type, config.Restore.Orders[1].Price, config.Restore.Orders[1].PostOnly));
     }
+
+    [Fact]
+    public async Task Issue2681_Restored_limit_buy_reserves_cash_before_any_new_fill()
+    {
+        var spot = TestInstruments.BtcUsdt("FAKE");
+        SandboxRestoreConfig retained = new()
+        {
+            Orders = [new SandboxRestoredOrder
+            {
+                MarketKey = spot.Id.Value, ClientOrderId = "HELD-BUY", Side = OrderSide.Buy,
+                Type = OrderType.Limit, Price = 100m, Quantity = 1m,
+            }],
+        };
+        await using var rig = await StartAsync(Sandbox(retained, AccountType.Cash), spot);
+        // No subsequent quote, trade or order is needed to refresh available cash.
+        await OnLoopAsync(rig.Node, () =>
+        {
+            var cache = rig.Node.TradingRuntime.Cache;
+            Assert.Equal("HELD-BUY", Assert.Single(cache.OrdersOpen()).ClientOrderId.Value);
+            var funds = Assert.Single(cache.Accounts()).Balances[Currencies.USDT];
+            Assert.Equal(10000m, funds.Total.Amount);
+            Assert.True(funds.Locked.Amount >= 100m);
+            Assert.Equal(funds.Total.Amount - funds.Locked.Amount, funds.Free.Amount);
+            return true;
+        });
+    }
 }

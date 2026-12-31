@@ -11,26 +11,19 @@ public class IndicatorContractTests
 {
     private static readonly BuiltinIndicatorFactory Factory = new();
 
-    /// <summary>
-    /// Periods small enough that the shared forty-bar series warms every indicator up, under every name the built-ins
-    /// use for one. An indicator ignores the keys it does not know, so one dictionary serves them all - and an indicator
-    /// whose warm-up is longer than the series would otherwise never be initialized and never be checked.
-    /// </summary>
-    private static Dictionary<string, string> Small() => new(StringComparer.Ordinal)
+    // Keep the original short periods so every indicator warms up within forty bars.
+    // The factory validates every key, so pass only settings that apply to this indicator.
+    private static Dictionary<string, string> Small(string name) => Parse(name switch
     {
-        ["period"] = "6",
-        ["fast"] = "3",
-        ["slow"] = "6",
-        ["signal"] = "4",
-        ["k"] = "5",
-        ["d"] = "3",
-        ["atr"] = "4",
-        ["conversion"] = "2",
-        ["base"] = "3",
-        ["spanB"] = "4",
-        ["displacement"] = "2",
-        ["levels"] = "1",
-    };
+        "VWAP" or "OBV" or "PSAR" => "",
+        "MACD" => "fast=3;slow=6;signal=4",
+        "STOCH" => "k=5;d=3",
+        "BB" => "period=6;k=5",
+        "KC" => "period=6;k=5;atr=4",
+        "ICHIMOKU" => "conversion=2;base=3;spanB=4;displacement=2",
+        "BOOKIMB" => "levels=1",
+        _ => "period=6",
+    });
 
     /// <summary>
     /// The indicators a bar can be fed to, which is every one except those that read the book.
@@ -115,7 +108,7 @@ public class IndicatorContractTests
     [MemberData(nameof(AllNames))]
     public void After_Reset_a_replay_reproduces_the_first_run_bar_for_bar(string name)
     {
-        IIndicator indicator = Factory.Create(name, Small());
+        IIndicator indicator = Factory.Create(name, Small(name));
 
         List<(bool Initialized, decimal[] Values)> first = Run(indicator);
         indicator.Reset();
@@ -174,7 +167,7 @@ public class IndicatorContractTests
     [MemberData(nameof(AllNames))]
     public void Once_initialized_it_stays_initialized(string name)
     {
-        IIndicator indicator = Factory.Create(name, Small());
+        IIndicator indicator = Factory.Create(name, Small(name));
         bool seen = false;
 
         foreach (Ohlcv bar in Series.Bars)

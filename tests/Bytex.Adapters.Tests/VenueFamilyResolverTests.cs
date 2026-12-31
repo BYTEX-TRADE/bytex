@@ -224,4 +224,39 @@ public sealed class VenueFamilyResolverTests
         // inverse, so its linear family has no dated futures at all.
         Assert.Null(resolver.ForClass(InstrumentClass.Future));
     }
+
+    private sealed class TimedOutFamily(CancellationTokenSource? caller) : InstrumentProviderBase(_perp.Venue)
+    {
+        public override Task LoadAsync(MarketKey id, CancellationToken ct)
+        {
+            caller?.Cancel();
+            return Task.FromException(new TaskCanceledException("transport timeout", null, ct));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue2458_Try_the_next_family_on_a_transport_timeout_but_honor_caller_cancellation(bool cancel)
+    {
+        using CancellationTokenSource caller = new();
+        await using LoopbackServer server = new(Venue().Handle);
+        using KucoinHttp http = new(new KucoinDataClientConfig { ProductType = KucoinProductType.Futures, BaseUrlHttp = server.HttpBase });
+        List<string> asked = [];
+        VenueFamilyResolver resolver = new(new KucoinPlugin().Describe(), family =>
+        {
+            asked.Add(family.Name);
+            return family.Name == "spot" ? new TimedOutFamily(cancel ? caller : null) : new KucoinFuturesInstrumentProvider(http);
+        });
+
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => resolver.ResolveAsync(_perp, caller.Token));
+            Assert.Equal(["spot"], asked);
+            return;
+        }
+
+        Assert.Equal(_perp, (await resolver.ResolveAsync(_perp, caller.Token))!.Instrument.Id);
+        Assert.Equal(["spot", "futures"], asked);
+    }
 }

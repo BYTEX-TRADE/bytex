@@ -118,7 +118,7 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
 
         int step = int.Parse(parts[2], CultureInfo.InvariantCulture);
         SamplingMethod method = ParseAggregation(parts[1]);
-        PriceType price = Enum.Parse<PriceType>(parts[3], ignoreCase: true);
+        PriceType price = ParseName<PriceType>(parts[3]);
         if (step <= 0 || !Enum.IsDefined(method) || !Enum.IsDefined(price))
         {
             throw new FormatException("Sampling rules require a positive step and known method and price basis.");
@@ -133,7 +133,17 @@ public readonly record struct SamplingRule(int Step, SamplingMethod Aggregation,
     /// writing one by hand writes it and the alternative is a stranger's first attempt failing on punctuation.
     /// </summary>
     internal static SamplingMethod ParseAggregation(string text) =>
-        Enum.Parse<SamplingMethod>(text.Replace("_", string.Empty, StringComparison.Ordinal), ignoreCase: true);
+        ParseName<SamplingMethod>(text.Replace("_", string.Empty, StringComparison.Ordinal));
+
+    internal static T ParseName<T>(string text) where T : struct, Enum
+    {
+        T parsed = Enum.Parse<T>(text, ignoreCase: true);
+        if (!text.Equals(Enum.GetName(parsed), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new FormatException($"Expected one named {typeof(T).Name}.");
+        }
+        return parsed;
+    }
 
     public override string ToString() => $"bx-sampling:v2/{Aggregation.ToString().ToLowerInvariant()}/{Step.ToString(CultureInfo.InvariantCulture)}/{PriceType.ToString().ToLowerInvariant()}";
 }
@@ -161,7 +171,7 @@ public readonly record struct CandleSeries(MarketKey MarketKey, SamplingRule Spe
 
         MarketKey market = MarketKey.Parse($"bx-market:v2/{parts[1]}/{parts[2]}");
         SamplingRule rule = SamplingRule.Parse($"bx-sampling:v2/{parts[3]}/{parts[4]}/{parts[5]}");
-        CandleOrigin origin = Enum.Parse<CandleOrigin>(parts[6], ignoreCase: true);
+        CandleOrigin origin = SamplingRule.ParseName<CandleOrigin>(parts[6]);
         if (!Enum.IsDefined(origin))
         {
             throw new FormatException("The candle origin is unknown.");

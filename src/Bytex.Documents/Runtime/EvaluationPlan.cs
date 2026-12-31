@@ -41,6 +41,7 @@ public sealed class PlannedNode
     // Samples sourced from slower series remain visible between source closes.
     internal bool SamplesBars => Node.Type is "ind.slope" or "ind.zscore" or "cond.pattern.divergence" or "cond.holdFor";
     internal long? LastSample { get; set; }
+    internal int LastObservation { get; set; }
     internal Dictionary<string, object?>? Sample { get; set; }
 }
 

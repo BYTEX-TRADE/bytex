@@ -49,6 +49,13 @@ public sealed partial class BitgetDataClientTests
                      {"symbol":"BTCUSDT","tradeId":"1487442469337153536","side":"sell","price":"83953.87","size":"0.002382","ts":"1790359840711"}]
                     """));
 
+            if (trades != null)
+            {
+                string path = type == BitgetProductType.Spot ? "/api/v2/spot/market/fills" : "/api/v2/mix/market/fills";
+                routes.On("GET", path, req => StubResponse.Json(BitgetPayloads.Envelope(JsonSerializer.Serialize(
+                    JsonSerializer.Deserialize<JsonElement[]>(trades)!.Take(int.Parse(req.Query("limit")!, System.Globalization.CultureInfo.InvariantCulture))))));
+            }
+
             Server = new LoopbackServer(routes.Handle);
             TradingRuntime = new TestTradingRuntime(logs);
             Client = new BitgetDataClient(new ClientId("BITGET"), new BitgetDataClientConfig
@@ -339,6 +346,17 @@ public sealed partial class BitgetDataClientTests
     }
 
     [Fact]
+    public async Task Issue3010_DepthLimitedChannelIdentifiesPartialSnapshots()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_spot, 5), CancellationToken.None);
+        await rig.NextControlMessageAsync();
+        await rig.Session.SendTextAsync(BitgetPayloads.SpotBooks5);
+        var snapshot = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.True(snapshot.Flags.HasFlag(RecordFlags.TopOfBook));
+    }
+
+    [Fact]
     public async Task A_depth_limited_book_arrives_as_a_snapshot_every_time()
     {
         // books5 and books15 never send a delta: each message is the whole of that depth again, so each one clears
@@ -620,5 +638,63 @@ public sealed partial class BitgetDataClientTests
         Assert.Equal(UnixNanos.FromMilliseconds(1_790_359_020_000), closed.EventTime);
         Assert.Equal(83760.0m, closed.Close.Value);
         Assert.Empty(rig.Sink.TakeData());
+    }
+
+    [Fact]
+    public async Task Issue3297_Funding_split_after_settlement_charges_it_once()
+    {
+        await using Rig rig = new(BitgetProductType.UsdtFutures);
+        await rig.ConnectAsync();
+        UnixNanos at = UnixNanos.FromMilliseconds(1790323200000);
+        UnixNanos next = at.Add(TimeSpan.FromHours(8));
+        async Task<FundingRateUpdate[]> Rates(UnixNanos from, UnixNanos to)
+        {
+            await rig.Client.RequestAsync(Commands.RequestFundingRates(_perp, from, to, null), default);
+            var result = await rig.Sink.NextResponseAsync();
+            Assert.Null(result.Error);
+            return result.Data.Cast<FundingRateUpdate>().ToArray();
+        }
+
+        var first = Assert.Single(await Rates(at.AddNanos(-1), at));
+        Assert.Equal(first.EventTime, Assert.Single(await Rates(at, at)).EventTime);
+        var second = Assert.Single(await Rates(at.AddNanos(1), next));
+        Assert.Equal(next, second.EventTime);
+        Assert.Equal(0.000131m, first.Rate + second.Rate);
+    }
+
+    [Theory]
+    [InlineData(BitgetProductType.Spot)]
+    [InlineData(BitgetProductType.UsdtFutures)]
+    public async Task Issue3310_An_out_of_range_trade_cannot_consume_the_requested_limit(BitgetProductType type)
+    {
+        await using Rig rig = await new Rig(type, trades: Trades).ConnectAsync();
+        MarketKey id = type == BitgetProductType.Spot ? _spot : _perp;
+        await rig.Client.RequestAsync(Commands.RequestTrades(id, end: UnixNanos.FromMilliseconds(1790359841500), limit: 1), default);
+        var result = await rig.Sink.NextResponseAsync();
+        Assert.Null(result.Error);
+        Assert.Equal("100", Assert.IsType<TradeTick>(Assert.Single(result.Data)).TradeId.Value);
+        await rig.Client.RequestAsync(Commands.RequestTrades(id, start: UnixNanos.FromMilliseconds(1790359841571), limit: 1), default);
+        var tied = await rig.Sink.NextResponseAsync();
+        Assert.Equal("101", Assert.IsType<TradeTick>(Assert.Single(tied.Data)).TradeId.Value);
+    }
+
+    [Fact]
+    public async Task Issue3052_Quiet_months_on_the_stream_roll_at_calendar_midnight()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var months = _spotBars with { Spec = new SamplingRule(1, SamplingMethod.Month, PriceType.Last) };
+        await rig.Client.SubscribeAsync(Commands.Bars(months), default);
+        Assert.Contains("candle1Mutc", await rig.NextControlMessageAsync(), StringComparison.Ordinal);
+        await rig.Session.SendTextAsync(BitgetPayloads.CandleUpdate("1704067200000", "83720.0", "1")
+            .Replace("candle1m", "candle1Mutc", StringComparison.Ordinal));
+        var january = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        for (int i = 1; i <= 4; i++)
+        {
+            var close = UnixNanos.FromDateTimeOffset(january.AddMonths(i));
+            rig.TradingRuntime.Clock.SetTime(close.Add(TimeSpan.FromSeconds(5)));
+            var bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+            Assert.Equal(close, bar.EventTime);
+            Assert.Equal(i == 1 ? 1m : 0m, bar.Volume.Value);
+        }
     }
 }

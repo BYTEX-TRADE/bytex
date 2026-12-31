@@ -216,12 +216,62 @@ public sealed class TardisDataClient : DataClientBase
         }
     }
 
+    // Tardis rows arrive in receipt order. The latest N events need not be
+    // the last N rows. Keep only the N newest, breaking ties by receipt order.
+    private sealed class TickSelection
+    {
+        private readonly PriorityQueue<IData, (long Time, long Receipt)>? _latest;
+        private readonly int? _limit;
+        private readonly List<IData> _rows = [];
+        private long _receipt;
+
+        public TickSelection(UnixNanos? start, int? limit)
+        {
+            _limit = limit;
+            if (start is null && limit.HasValue) { _latest = new(); }
+        }
+
+        public bool Complete => _latest is null && _rows.Count == _limit;
+
+        public void Add(IData tick)
+        {
+            if (_latest is null)
+            {
+                // Explicit starts and unbounded reads preserve file order.
+                _rows.Add(tick);
+                return;
+            }
+
+            var key = (tick.EventTime.Value, _receipt++);
+            if (_latest.Count == _limit)
+            {
+                _latest.EnqueueDequeue(tick, key);
+            }
+            else
+            {
+                _latest.Enqueue(tick, key);
+            }
+        }
+
+        public IReadOnlyList<IData> Finish()
+        {
+            if (_latest is not null)
+            {
+                _rows.EnsureCapacity(_latest.Count);
+                while (_latest.Count > 0) { _rows.Add(_latest.Dequeue()); }
+            }
+
+            return _rows;
+        }
+    }
+
     public async Task<IReadOnlyList<IData>> LoadTradesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
-        List<IData> result = new();
-        await foreach (var (_, row) in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
+        end ??= Clock.Timestamp;
+        TickSelection result = new(start, limit);
+        await foreach (var (_, _, row) in RowsAsync(instrument, "trades", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,id,side,price,amount
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
@@ -238,21 +288,19 @@ public sealed class TardisDataClient : DataClientBase
             UnixNanos local = UnixNanos.FromMicroseconds(long.Parse(row[3], CultureInfo.InvariantCulture));
             result.Add(new TradeTick(instrument.Id, instrument.MakePrice(Dec(row[6])), QuantityOf(instrument, Dec(row[7])),
                 row[5] == "buy" ? AggressorSide.Buyer : row[5] == "sell" ? AggressorSide.Seller : AggressorSide.None, new TradeId(row[4]), ts, local));
-            if (limit is { } l && result.Count >= l)
-            {
-                break;
-            }
+            if (result.Complete) { break; }
         }
 
-        return result;
+        return result.Finish();
     }
 
     public async Task<IReadOnlyList<IData>> LoadQuotesAsync(MarketKey marketKey, UnixNanos? start, UnixNanos? end, int? limit, CancellationToken ct)
     {
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
-        List<IData> result = new();
-        await foreach (var (_, row) in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
+        end ??= Clock.Timestamp;
+        TickSelection result = new(start, limit);
+        await foreach (var (_, _, row) in RowsAsync(instrument, "quotes", start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp,ask_amount,ask_price,bid_price,bid_amount
             UnixNanos ts = UnixNanos.FromMicroseconds(long.Parse(row[2], CultureInfo.InvariantCulture));
@@ -270,13 +318,10 @@ public sealed class TardisDataClient : DataClientBase
             // The archive permits one-sided quotes. A two-sided tick needs both prices and both amounts.
             if (row[4].Length == 0 || row[5].Length == 0 || row[6].Length == 0 || row[7].Length == 0) { continue; }
             result.Add(new QuoteTick(instrument.Id, instrument.MakePrice(Dec(row[6])), instrument.MakePrice(Dec(row[5])), QuantityOf(instrument, Dec(row[7])), QuantityOf(instrument, Dec(row[4])), ts, local));
-            if (limit is { } l && result.Count >= l)
-            {
-                break;
-            }
+            if (result.Complete) { break; }
         }
 
-        return result;
+        return result.Finish();
     }
 
     /// <summary>
@@ -308,7 +353,7 @@ public sealed class TardisDataClient : DataClientBase
         Instrument instrument = RequireInstrument(marketKey);
         if (limit is <= 0) { return []; }
         List<IData> result = new();
-        await foreach (var (_, row) in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
+        await foreach (var (day, rowNumber, row) in RowsAsync(instrument, BookSnapshotDataType, start, end, ct).ConfigureAwait(false))
         {
             // exchange,symbol,timestamp,local_timestamp, then FOUR columns per level, interleaved:
             // asks[L].price,asks[L].amount,bids[L].price,bids[L].amount - 104 columns for twenty-five levels.
@@ -336,10 +381,11 @@ public sealed class TardisDataClient : DataClientBase
                 continue;
             }
 
-            // A snapshot IS the book, not a change to it, so it carries the snapshot flag: anything applying it
-            // replaces what it held rather than merging into it. The sequence is the row's position in the day,
-            // because the file gives no sequence of its own and a consumer needs them to increase.
-            result.Add(new OrderBookDepth(instrument.Id, bids, asks, RecordFlags.Snapshot, (ulong)result.Count + 1, ts, local));
+            // The archive gives no sequence. Pair the source file's UTC day with
+            // its original row index so overlapping windows agree, even over
+            // midnight or when different updates share the same timestamp.
+            ulong sequence = ((ulong)day.DayNumber << 32) | (uint)rowNumber;
+            result.Add(new OrderBookDepth(instrument.Id, bids, asks, RecordFlags.Snapshot, sequence, ts, local));
             if (limit is { } l && result.Count >= l)
             {
                 break;
@@ -415,9 +461,9 @@ public sealed class TardisDataClient : DataClientBase
         bool resetPending = false;
         bool seedFirstUpdate = false;
         bool firstWindowFile = true;
-        await foreach (var (first, row) in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
+        await foreach (var (_, sequenceInDay, row) in RowsAsync(instrument, "incremental_book_L2", start, end, ct).ConfigureAwait(false))
         {
-            if (first)
+            if (sequenceInDay == 1)
             {
                 initialized = false;
                 inSnapshot = false;
@@ -543,7 +589,7 @@ public sealed class TardisDataClient : DataClientBase
             + ". A market absent from that list is one nobody has verified the vendor's own name for, and asking "
             + "under a guessed name is answered with silence rather than an error.");
 
-    private async IAsyncEnumerable<(bool First, string[] Row)> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    private async IAsyncEnumerable<(DateOnly Day, int RowNumber, string[] Row)> RowsAsync(Instrument instrument, string dataType, UnixNanos? start, UnixNanos? end, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         string exchange = ExchangeFor(instrument);
         string normalized = instrument.RawSymbol.Value.ToUpperInvariant().Replace('/', '-').Replace(':', '-');
@@ -558,7 +604,11 @@ public sealed class TardisDataClient : DataClientBase
                 ? string.Join("-", normalized.Split('-').Select(part => part switch { "BTC" => "XBT", "DOGE" => "XDG", _ => part }))
                 : normalized;
             string path = FormattableString.Invariant($"{exchange}/{dataType}/{day:yyyy/MM/dd}/{Uri.EscapeDataString(symbol)}.csv.gz");
-            byte[]? payload = await DownloadAsync(path, ct).ConfigureAwait(false);
+            string? cacheFile = _config.CacheDirectory is null ? null : Path.Combine(_config.CacheDirectory, path.Replace('/', Path.DirectorySeparatorChar));
+            bool cached = cacheFile is not null && File.Exists(cacheFile);
+            byte[]? payload = cached
+                ? await File.ReadAllBytesAsync(cacheFile!, ct).ConfigureAwait(false)
+                : await DownloadAsync(path, ct).ConfigureAwait(false);
             if (payload is null)
             {
                 continue;
@@ -567,57 +617,94 @@ public sealed class TardisDataClient : DataClientBase
             await using MemoryStream memory = new(payload);
             await using GZipStream gzip = new(memory, CompressionMode.Decompress);
             using StreamReader reader = new(gzip);
-            string? header = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            async ValueTask<string?> NextLineAsync()
+            {
+                try
+                {
+                    if (payload.Length < 18) { throw new InvalidDataException("Incomplete Tardis gzip member."); }
+                    return await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                }
+                catch (InvalidDataException) when (cached)
+                {
+                    // A previous version could persist a bad gzip before reading it.
+                    File.Delete(cacheFile!);
+                    throw;
+                }
+            }
+
+            string? header = await NextLineAsync().ConfigureAwait(false);
             if (header is null)
             {
                 continue;
             }
 
-            int rowNumber = 0;
-            string? line;
-            while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+            // A bounded request can dispose this iterator while suspended at
+            // yield. Only cache on that path or clean EOF, never on a read error.
+            bool cacheable = false;
+            try
             {
-                if (string.IsNullOrWhiteSpace(line))
+                int rowNumber = 0;
+                string? line;
+                while ((line = await NextLineAsync().ConfigureAwait(false)) is not null)
                 {
-                    continue;
+                    if (string.IsNullOrWhiteSpace(line))
+                    {
+                        continue;
+                    }
+
+                    string[] cells = line.Split(',');
+                    rowNumber++;
+                    if (cells.Length < 8)
+                    {
+                        throw new FormatException($"Tardis {dataType} row {rowNumber} contains {cells.Length} columns. At least eight are required.");
+                    }
+
+                    if (dataType == "trades" && string.IsNullOrWhiteSpace(cells[4]))
+                    {
+                        // Stable across overlapping queries and unique even for identical timestamps.
+                        cells[4] = FormattableString.Invariant($"tardis-{day:yyyyMMdd}-{rowNumber}");
+                    }
+
+                    cacheable = true;
+                    yield return (day, rowNumber, cells);
+                    cacheable = false;
                 }
 
-                string[] cells = line.Split(',');
-                rowNumber++;
-                if (cells.Length < 8)
-                {
-                    throw new FormatException($"Tardis {dataType} row {rowNumber} contains {cells.Length} columns. At least eight are required.");
-                }
-
-                if (dataType == "trades" && string.IsNullOrWhiteSpace(cells[4]))
-                {
-                    // Stable across overlapping queries and unique even for identical timestamps.
-                    cells[4] = FormattableString.Invariant($"tardis-{day:yyyyMMdd}-{rowNumber}");
-                }
-
-                yield return (rowNumber == 1, cells);
+                cacheable = true;
             }
+            finally
+            {
+                if (cacheable && cacheFile is not null && !cached)
+                {
+                    // Drain any unread bytes through the gzip decoder to check
+                    // the CRC without parsing or retaining the rest of the CSV.
+                    await gzip.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
+                    await CacheDayAsync(cacheFile, payload, ct).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    private static async Task CacheDayAsync(string cacheFile, byte[] payload, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
+        string temp = cacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temp, payload, ct).ConfigureAwait(false);
+            File.Move(temp, cacheFile, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temp);
         }
     }
 
     private async Task<byte[]?> DownloadAsync(string path, CancellationToken ct)
     {
-        string? cacheFile = _config.CacheDirectory is null ? null : Path.Combine(_config.CacheDirectory, path.Replace('/', Path.DirectorySeparatorChar));
-        if (cacheFile is not null && File.Exists(cacheFile))
-        {
-            return await File.ReadAllBytesAsync(cacheFile, ct).ConfigureAwait(false);
-        }
-
         try
         {
-            byte[] bytes = await DownloadBytesAsync(path, ct).ConfigureAwait(false);
-            if (cacheFile is not null)
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
-                await File.WriteAllBytesAsync(cacheFile, bytes, ct).ConfigureAwait(false);
-            }
-
-            return bytes;
+            return await DownloadBytesAsync(path, ct).ConfigureAwait(false);
         }
         catch (VenueHttpException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
         {

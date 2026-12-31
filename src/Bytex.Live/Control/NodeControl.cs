@@ -261,6 +261,7 @@ public sealed class NodeControlServer : IAsyncDisposable
     private readonly TimeSpan _heartbeat;
     private readonly ILogger _log;
     private volatile Channel<ControlMessage>? _outbox;
+    internal Task PendingControllerCommands { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _cts = new();
     private readonly ILoggerFactory _loggerFactory;
     private NodeController? _controller;
@@ -376,7 +377,7 @@ public sealed class NodeControlServer : IAsyncDisposable
             strategies = _node.TradingRuntime.ModuleHost.Strategies.Select(s =>
             {
                 IReadOnlyList<Position> positions = cache.PositionsOpen(strategyId: s.StrategyId);
-                IReadOnlyList<Order> orders = cache.OrdersOpen(strategyId: s.StrategyId);
+                IReadOnlyList<Order> orders = cache.Orders(strategyId: s.StrategyId).Where(order => !order.IsClosed).ToList();
                 object? document = null;
                 List<MarketKey> instruments = positions.Select(p => p.MarketKey).Concat(orders.Select(o => o.MarketKey)).ToList();
                 if (s is IStrategyMonitorView monitor)
@@ -599,6 +600,7 @@ public sealed class NodeControlServer : IAsyncDisposable
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
         });
+        PendingControllerCommands = Task.CompletedTask;
         _outbox = outbox;
         StreamWriter writer = new(stream, new UTF8Encoding(false)) { AutoFlush = true };
         StreamReader reader = new(stream, Encoding.UTF8);
@@ -773,7 +775,7 @@ public sealed class NodeControlServer : IAsyncDisposable
                     }
 
                     _log.LogWarning("Control channel: start-strategy {StrategyId}", id);
-                    Answer(() => Controller.StartAsync(new StrategyId(id)), "start-strategy");
+                    Answer(() => Controller.StartAsync(new StrategyId(id)), "start-strategy", requireSession: true);
                     break;
                 }
 
@@ -882,11 +884,18 @@ public sealed class NodeControlServer : IAsyncDisposable
     /// disappeared silently is the worst of the three outcomes.
     /// </para>
     /// </summary>
-    private void Answer(Func<Task<ControllerOutcome>> work, string what)
+    private void Answer(Func<Task<ControllerOutcome>> work, string what, bool requireSession = false)
     {
         var reply = _outbox?.Writer;
-        _ = Task.Run(async () =>
+        // The session has one reader. Serialize strategy operations in receive
+        // order without blocking that reader, halt, status or a future session.
+        Task preceding = PendingControllerCommands;
+        PendingControllerCommands = Task.Run(async () =>
         {
+            await preceding.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            // Never activate a strategy for a client whose session ended while
+            // this command waited for the document to load. Stop remains available.
+            if (requireSession && (reply is null || !ReferenceEquals(_outbox?.Writer, reply))) { return; }
             ControllerOutcome outcome;
             try
             {

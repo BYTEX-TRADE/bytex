@@ -319,4 +319,25 @@ public sealed partial class GateRecordedExecutionTests
         Assert.Equal(101, orders.Count);
         Assert.Equal(101, orders.Select(r => r.VenueOrderId).Distinct().Count());
     }
+
+    [Theory]
+    [InlineData("stp", OrderStatus.Canceled)]
+    [InlineData("cancelled", OrderStatus.Canceled)]
+    [InlineData("filled", OrderStatus.Filled)]
+    [InlineData("expired", OrderStatus.Expired)]
+    public async Task Issue2691_Futures_self_trade_prevention_cancels_the_remainder_in_stream_and_history(string reason, OrderStatus expected)
+    {
+        using Fixture f = new();
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Add("O-1");
+        string row = GatePayloads.FuturesOrder("t-O-1", 500, status: "finished", left: expected == OrderStatus.Filled ? 0 : 100, finishAs: reason);
+        f.Push("HandleOrderChange", row);
+        f.Reply = _ => $"[{row}]";
+        var report = Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_btc, null, null, false, CancellationToken.None));
+        Assert.Equal(expected, report.OrderStatus);
+        if (reason == "stp") { Assert.Equal("stp", report.CancelReason); }
+        if (expected == OrderStatus.Filled) { Assert.Empty(f.Sink.AllOrderEvents); }
+        else if (expected == OrderStatus.Expired) { Assert.IsType<OrderExpired>(Assert.Single(f.Sink.AllOrderEvents)); }
+        else { Assert.IsType<OrderCanceled>(Assert.Single(f.Sink.AllOrderEvents)); }
+    }
 }

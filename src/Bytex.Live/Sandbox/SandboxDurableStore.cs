@@ -17,7 +17,7 @@ internal sealed class SandboxDurableStore : IDisposable
     private readonly string _path;
     private readonly string _scope;
     private bool _failed;
-    private readonly bool _firstOwner;
+    private bool _firstOwner;
     internal string Scope => _scope;
     internal SandboxDurableStore(string directory, string scope, string accountIdentity)
     {
@@ -29,14 +29,7 @@ internal sealed class SandboxDurableStore : IDisposable
         {
             string ownerPath = _path + ".owner";
             _firstOwner = !File.Exists(ownerPath) && !File.Exists(_path) && !Directory.Exists(_path);
-            if (!File.Exists(ownerPath))
-            {
-                byte[] owner = System.Text.Encoding.UTF8.GetBytes(scope);
-                if (owner.Length > 4096) { throw new InvalidDataException("Sandbox ownership scope is too large."); }
-                using FileStream stream = new(ownerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
-                stream.Write(owner); stream.Flush(flushToDisk: true);
-            }
-            else
+            if (!_firstOwner)
             {
                 if (new FileInfo(ownerPath).Length > 4096 || File.ReadAllText(ownerPath) != scope)
                 { throw new InvalidDataException("Sandbox checkpoint account is owned by a different runtime scope."); }
@@ -44,6 +37,18 @@ internal sealed class SandboxDurableStore : IDisposable
         }
         catch { _lease.Dispose(); throw; }
     }
+    // A configured but never started client only holds the lease. Claim the
+    // account at initialization, before the first checkpoint can be committed.
+    private void Claim()
+    {
+        byte[] owner = System.Text.Encoding.UTF8.GetBytes(_scope);
+        if (owner.Length > 4096) { throw new InvalidDataException("Sandbox ownership scope is too large."); }
+        using FileStream stream = new(_path + ".owner", FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
+        stream.Write(owner);
+        stream.Flush(flushToDisk: true);
+        _firstOwner = false;
+    }
+
     internal SandboxDurableDocument? Read()
     {
         if (_failed) { throw new IOException("Sandbox durable owner requires recovery."); }
@@ -85,6 +90,7 @@ internal sealed class SandboxDurableStore : IDisposable
         string temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            if (_firstOwner) { Claim(); }
             using (FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
             { stream.Write(bytes); stream.Flush(flushToDisk: true); }
             for (int attempt = 0; ; attempt++)

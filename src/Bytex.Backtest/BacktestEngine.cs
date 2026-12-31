@@ -178,6 +178,7 @@ public sealed class BacktestEngine : IDisposable
         // Book data reaches the cache through the data engine, which publishes it in the same call, so the venue cannot
         // be handed the assembled book before that. It subscribes above the strategies instead: the book is matched, and
         // any fill it produces is published, before a strategy is told the book moved.
+        Dictionary<MarketKey, (OrderBook Book, int Updates)> matched = new();
         void MatchBook(object message)
         {
             MarketKey? id = message switch
@@ -188,11 +189,17 @@ public sealed class BacktestEngine : IDisposable
             };
             if (id is { } marketKey && _tradingRuntime.Cache.OrderBook(marketKey) is { } current)
             {
+                // A timer can publish the same mutable book again for display.
+                // Replaying it here would replenish already consumed liquidity.
+                if (message is OrderBook && matched.TryGetValue(marketKey, out var seen)
+                    && ReferenceEquals(seen.Book, current) && seen.Updates == current.UpdateCount) { return; }
+                matched[marketKey] = (current, current.UpdateCount);
                 exchange.ProcessOrderBook(current, _clock.Timestamp);
             }
         }
 
         _tradingRuntime.MessageBus.Subscribe($"data.book.deltas.{config.Venue}.*", MatchBook, priority: BookMatchingPriority);
+        _tradingRuntime.MessageBus.Subscribe($"data.book.depth.{config.Venue}.*", MatchBook, priority: BookMatchingPriority);
         _tradingRuntime.MessageBus.Subscribe($"data.book.snapshots.{config.Venue}.*", MatchBook, priority: BookMatchingPriority);
 
         foreach (Instrument instrument in _tradingRuntime.Cache.Instruments(config.Venue))

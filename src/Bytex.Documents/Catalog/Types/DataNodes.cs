@@ -232,7 +232,8 @@ internal static class DataNodes
                 _lastExitIndex = ctx.Index;
                 _lastExitTsNanos = _pendingExitTsNanos ?? Services.Clock.Timestamp.Value;
                 _openedAtIndex = -1;
-                _adds = 0;
+                // The next position may already have grown between this exit and the frame.
+                if (_tracked is null) { _adds = 0; }
                 _pendingExitPrice = null;
                 _pendingExitTsNanos = null;
             }

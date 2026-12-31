@@ -98,6 +98,11 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
         return checked(rule.Step * unit);
     }
 
+    // Unix time starts on Thursday. The sampling grid instead anchors
+    // weeks at midnight on the preceding Monday, including multi-week bars.
+    internal static long GridOffset(CandleSeries series) =>
+        series.Spec.Aggregation == SamplingMethod.Week ? 3 * UnixNanos.NanosPerDay : 0L;
+
     internal static long OpenTime(Bar bar)
     {
         if (bar.IsRevision)
@@ -107,7 +112,7 @@ internal sealed class HistoricalInputs(IReadOnlyDictionary<MarketKey, Instrument
 
         long step = Interval(bar.CandleSeries);
         long close = bar.EventTime.Value;
-        if (close < step || close % step != 0)
+        if (close < step || ((Int128)close + GridOffset(bar.CandleSeries)) % step != 0)
         {
             throw new InvalidDataException("Historical candle open is outside the nonnegative UTC interval grid.");
         }

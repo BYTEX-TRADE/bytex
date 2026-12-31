@@ -16,6 +16,31 @@ public class PluginRegistryTests
 {
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue2569_Native_siblings_do_not_hide_the_managed_provider(bool nested)
+    {
+        using var root = new TestPluginDirectory();
+        string dir = nested ? Directory.CreateDirectory(Path.Combine(root.Path, "vendor")).FullName : root.Path;
+        File.WriteAllBytes(Path.Combine(dir, "a-native.dll"), [0x4d, 0x5a, 0, 0]);
+        File.Copy(typeof(SamplePlugin).Assembly.Location, Path.Combine(dir, "providers.dll"));
+        File.WriteAllBytes(Path.Combine(dir, "z-native.dll"), [0x7f, 0x45, 0x4c, 0x46]);
+        Assert.Single(PluginLoader.LoadFromDirectory(root.Path), p => p.Id == "sample");
+    }
+
+    private sealed class TestPluginDirectory : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("bytex-discovery-").FullName;
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Path, true); }
+            catch (IOException) when (OperatingSystem.IsWindows()) { /* A loaded DLL can remain mapped. */ }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows()) { /* See above. */ }
+        }
+    }
+
     private sealed class StubStrategyProvider : IStrategyProvider
     {
         public StubStrategyProvider(string id, ValidationResult? validation = null)

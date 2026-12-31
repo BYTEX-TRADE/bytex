@@ -305,6 +305,11 @@ public sealed class S3ObjectStore : IObjectStore, IDisposable
                 {
                     throw new InvalidDataException("A listed object is outside the requested directory or contains a dot segment.");
                 }
+                if (key.EndsWith('/'))
+                {
+                    if (size != 0) { throw new InvalidDataException("A directory marker must be empty."); }
+                    continue;
+                }
                 found.Add(new StoredObject(Relative(key), size));
             }
 

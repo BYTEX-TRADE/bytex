@@ -245,6 +245,12 @@ public sealed class TwapSchedule : OrderSchedule
 
             decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? step;
             decimal minimumLots = Math.Max(1m, decimal.Ceiling(minimum / step));
+            if (!order.IsQuoteQuantity && order.Price is { Value: > 0m } limit &&
+                instrument.MinNotional is { } notional && notional.Currency == instrument.QuoteCurrency)
+            {
+                decimal perLot = step * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : limit.Value);
+                if (perLot > 0m) { minimumLots = Math.Max(minimumLots, decimal.Ceiling(notional.Amount / perLot)); }
+            }
             decimal lots = decimal.Floor(total / step);
             decimal intervals = decimal.Ceiling(horizon.Ticks / (decimal)interval.Ticks);
             int count = (int)Math.Clamp(Math.Min(intervals, decimal.Floor(lots / minimumLots)), 1m, int.MaxValue);

@@ -157,7 +157,7 @@ public sealed partial class SandboxExecutionClient
     }
     internal void OnHostReconciled()
     {
-        if (_durable is null) { return; }
+        if (_durable is null) { HandOverRestoredOrders(); return; }
         if (_durabilityFailed) { throw new IOException("Sandbox durable owner requires a fresh recovery generation."); }
         HandOverRestoredOrders(); _durableReady = true; SaveCheckpoint();
     }
@@ -191,8 +191,8 @@ public sealed partial class SandboxExecutionClient
         var native = _exchange.CaptureDurableState();
         if (native.Orders.Count != 0 || Services.Cache.OrdersOpen(Venue).Count != 0
             || closePositions && (native.Positions.Count != 0 || Services.Cache.PositionsOpen(Venue).Count != 0)) { return false; }
-        if (closePositions && native.Balances.Any(money => money.Amount != 0m
-            && _exchange.Instruments.Values.Any(instrument => Equals(instrument.BaseCurrency, money.Currency))))
+        if (closePositions && _config.AccountType == AccountType.Cash && native.Balances.Any(money => money.Amount != 0m
+            && _exchange.Instruments.Values.Any(instrument => instrument is CurrencyPair && Equals(instrument.BaseCurrency, money.Currency))))
         { return false; }
         SaveCheckpoint(); return IsConnected && _durableReady;
     }

@@ -26,7 +26,11 @@ public sealed partial class SandboxExecutionClient
             clearedAt = book.TsLast.Value;
         }
         if (!RecoveryCloseOnly && _cleanupTouches.TryGetValue(id, out var touch)) { return touch; }
-        if (CurrentQuote(id) is { } quote && quote.EventTime.Value > clearedAt) { return ("quote", quote.EventTime.Value); }
+        if (CurrentQuote(id) is { } quote && quote.EventTime.Value > clearedAt)
+        {
+            return ("quote", _recoveryQuoteVersions.TryGetValue(id, out var versions)
+                ? versions.Bid + versions.Ask : quote.EventTime.Value);
+        }
         return _cleanupBars.TryGetValue(id, out var bar) && bar.EventTime.Value > clearedAt ? ("bar", bar.EventTime.Value) : null;
     }
 

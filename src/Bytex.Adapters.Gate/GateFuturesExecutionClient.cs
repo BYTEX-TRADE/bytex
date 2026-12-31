@@ -375,6 +375,10 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             case "filled":
                 // The fills arrive on the user-trades channel with the venue's own trade ids.
                 break;
+            case "stp":
+                Log.LogWarning("Gate {Product} canceled order {OrderId} through self-trade prevention (stp)", Product, venueOrderId);
+                GenerateOrderCanceled(strategyId, marketKey, clientOrderId, venueOrderId, ts);
+                break;
             case "cancelled":
             case "ioc":
             case "auto_deleveraged":
@@ -938,7 +942,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             : o.Str("finish_as") switch
             {
                 "filled" => OrderStatus.Filled,
-                "cancelled" or "ioc" or "reduce_only" or "position_closed" or "liquidated" or "auto_deleveraged" or "reduce_out" => OrderStatus.Canceled,
+                "stp" or "cancelled" or "ioc" or "reduce_only" or "position_closed" or "liquidated" or "auto_deleveraged" or "reduce_out" => OrderStatus.Canceled,
                 _ => OrderStatus.Expired,
             };
 
@@ -974,6 +978,6 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             null,
             null,
             ContingencyType.None,
-            null);
+            o.Str("finish_as") == "stp" ? "stp" : null);
     }
 }

@@ -61,9 +61,12 @@ public sealed class OrderBook
         }
     }
 
+    internal bool IsBoundedSnapshot { get; private set; }
+
     public void Apply(OrderBookDelta delta)
     {
         ValidateDelta(delta);
+        IsBoundedSnapshot = (delta.Flags & RecordFlags.TopOfBook) != 0;
         switch (delta.Action)
         {
             case BookAction.Clear:
@@ -111,6 +114,7 @@ public sealed class OrderBook
         {
             Apply(delta);
         }
+        IsBoundedSnapshot = (deltas.Flags & RecordFlags.TopOfBook) != 0;
     }
 
     public void Apply(OrderBookDepth depth)
@@ -134,6 +138,7 @@ public sealed class OrderBook
             SetSnapshotLevel(OrderSide.Sell, level);
         }
 
+        IsBoundedSnapshot = (depth.Flags & RecordFlags.TopOfBook) != 0;
         Sequence = depth.Sequence;
         TsLast = depth.EventTime;
         UpdateCount++;
@@ -156,6 +161,7 @@ public sealed class OrderBook
 
     public void Clear()
     {
+        IsBoundedSnapshot = false;
         _bids.Clear();
         _asks.Clear();
         _orderIndex.Clear();
@@ -272,7 +278,9 @@ public sealed class OrderBook
             return null;
         }
 
-        return new Price(cost / quantity.Value, precision);
+        decimal average = cost / quantity.Value;
+        Price quoted = new(average, precision);
+        return quoted.Value == average ? quoted : Price.FromDecimal(average);
     }
 
     /// <summary>

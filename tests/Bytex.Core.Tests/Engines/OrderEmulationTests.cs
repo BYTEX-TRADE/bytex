@@ -37,6 +37,26 @@ public class OrderEmulationTests
     /// <summary>The order the venue was told about, which is never the one that was held.</summary>
     private static Order Routed(ExecHarness h) => Assert.Single(h.Client.Received<SubmitOrder>()).Order;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue2990_ReleaseRetainsSizingBasisAndActualTrigger(bool limit)
+    {
+        ExecHarness h = new();
+        var p = Emulated("sized", OrderSide.Buy);
+        Order held = limit
+            ? StopLimitOrder.Create(p, Price.Parse("51150.00"), Price.Parse("51000.00"))
+            : StopMarketOrder.Create(p, Price.Parse("51000.00"));
+        held.SetSizingReferencePrice(50000.25m);
+        h.Submit(held);
+        Traded(h, "51100.00");
+        Order active = Routed(h);
+        Assert.Same(active, h.Cache.Order(active.ClientOrderId));
+        Assert.Equal(50000.25m, active.InitEvent.SizingReferencePrice);
+        Assert.Equal(50000.25m, OrderUnpacker.FromEvents(active.Events).InitEvent.SizingReferencePrice);
+        Assert.Single(active.Events.OfType<OrderReleased>());
+    }
+
     [Fact]
     public void An_order_triggered_here_is_held_and_the_venue_is_told_nothing()
     {

@@ -784,10 +784,8 @@ public sealed partial class HyperliquidExecutionClientTests
     }
 
     [Fact]
-    public async Task An_order_status_query_needs_the_venues_own_id_and_says_nothing_without_one()
+    public async Task An_order_status_query_does_not_send_an_unknown_client_id()
     {
-        // The venue answers by its numeric id only - there is no read that takes a client order id - so an order
-        // this node has no venue id for cannot be asked about at all.
         await using Rig rig = await new Rig().ConnectAsync();
 
         OrderStatusReport? report = await rig.Client.GenerateOrderStatusReportAsync(
@@ -860,5 +858,37 @@ public sealed partial class HyperliquidExecutionClientTests
         order.Apply(rejected);
         Assert.Equal(OrderStatus.Rejected, order.Status);
         Assert.Empty(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
+    }
+
+    [Fact]
+    public async Task Issue3048_Status_lookup_after_a_lost_ack_uses_the_submitted_cloid_and_checks_identity()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        var order = rig.Track(Pending(rig));
+        rig.Server.Handler = _ => StubResponse.Json("""{"status":"ok","response":{"type":"order","data":{"statuses":[]}}}""");
+        await rig.SubmitAsync(order);
+        string cloid = HyperliquidVenue.CloidFor(order.ClientOrderId);
+        Assert.Equal(cloid, rig.LastAction().GetProperty("orders")[0].GetProperty("c").GetString());
+
+        async Task<OrderStatusReport?> Query(string coin, string? replyId)
+        {
+            rig.Server.Handler = _ => StubResponse.Json(replyId == null ? """{"status":"unknownOid"}""" :
+                JsonSerializer.Serialize(new { status = "order", order = new { status = "open", order = new
+                {
+                    coin, side = "B", cloid = replyId, oid = 8301, orderType = "Limit", limitPx = "81000", sz = "1", origSz = "1",
+                } } }));
+            return await rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, order.ClientOrderId, null, default);
+        }
+
+        Assert.Null(await Query("BTC", null));
+        Assert.Null(await Query("SOL", cloid));
+        Assert.Null(await Query("BTC", HyperliquidVenue.CloidFor(new ClientOrderId("other"))));
+        var match = await Query("BTC", cloid);
+        Assert.NotNull(match);
+        Assert.Equal(order.ClientOrderId, match.ClientOrderId);
+        Assert.Equal("8301", match.VenueOrderId.Value);
+        using var request = JsonDocument.Parse(rig.Server.RequestsTo(HyperliquidVenue.InfoPath).Last().Body);
+        Assert.Equal(cloid, request.RootElement.GetProperty("oid").GetString());
+        Assert.Single(rig.Server.RequestsTo(HyperliquidVenue.ExchangePath));
     }
 }

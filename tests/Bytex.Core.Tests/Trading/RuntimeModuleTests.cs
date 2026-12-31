@@ -568,4 +568,55 @@ public class RuntimeModuleTests
         b.Dispose();
         Assert.Empty(f.Clock.TimerNames);
     }
+
+    [Fact]
+    public void Issue3042_Reset_retires_both_scheduled_and_dispatched_callbacks_of_only_one_module()
+    {
+        Fixture f = new();
+        var a = f.Running("first");
+        var b = f.Running("second");
+        a.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+        a.DoSetTimeAlert("alert", TestOrders.T0 + TimeSpan.FromSeconds(3));
+        b.DoSetTimer("pulse", TimeSpan.FromSeconds(1));
+        var pending = f.Clock.AdvanceTime(TestOrders.T0 + TimeSpan.FromSeconds(1));
+        a.Stop();
+        a.Reset();
+        a.Start();
+        a.Calls.Clear();
+        foreach (var e in pending) { e.Handle(); }
+        f.Clock.AdvanceAndRun(TestOrders.T0 + TimeSpan.FromSeconds(4));
+        Assert.Empty(a.Calls);
+        Assert.Equal(4, b.Calls.Count(s => s == "OnTimeEvent"));
+        Assert.Equal(["second:pulse"], f.Clock.TimerNames);
+    }
+
+    private sealed class DualFeed : ProbeRuntimeModule
+    {
+        public void Watch(ClientId client) => SubscribeQuoteTicks(TestIds.BtcUsdt, client);
+        public void Release(ClientId client) => UnsubscribeQuoteTicks(TestIds.BtcUsdt, client);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue3075_One_quote_callback_until_the_last_client_is_released(bool first)
+    {
+        Fixture f = new();
+        var module = new DualFeed();
+        module.Register(TestIds.ModuleHost, f.Clock, f.Cache, f.Bus, f.Portfolio, NullLoggerFactory.Instance);
+        module.Start();
+        ClientId a = new("A"), b = new("B");
+        module.Watch(a);
+        module.Watch(b);
+        void Push() => f.Bus.Publish(Topics.Quotes(TestIds.BtcUsdt), Quote());
+        Push();
+        Assert.Equal(1, module.Calls.Count(c => c == "OnQuoteTick"));
+        module.Release(first ? a : b);
+        Push();
+        Assert.Equal(2, module.Calls.Count(c => c == "OnQuoteTick"));
+        module.Release(first ? b : a);
+        Push();
+        Assert.Equal(2, module.Calls.Count(c => c == "OnQuoteTick"));
+        Assert.Equal(4, f.DataCommands.Count);
+    }
 }

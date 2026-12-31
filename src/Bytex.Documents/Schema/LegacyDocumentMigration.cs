@@ -21,7 +21,23 @@ public static class LegacyDocumentMigration
             throw new JsonException("Only BYTEX document version 1.0 is accepted by this migration.");
         }
 
-        Rename(root);
+        Rename(root, "barTypes", "candleSeriesDefinitions");
+        // Migrate schema-owned fields only. Plugins and the editor own the
+        // contents of their parameter and layout objects, even on a name match.
+        foreach (JsonObject instrument in root["instruments"]?.AsArray().OfType<JsonObject>() ?? [])
+        {
+            Rename(instrument, "instrumentId", "marketKey");
+        }
+
+        foreach (JsonObject node in root["nodes"]?.AsArray().OfType<JsonObject>() ?? [])
+        {
+            if (node["type"]?.GetValue<string>() is { } type && node["params"] is JsonObject settings &&
+                Catalog.NodeCatalog.Default.Find(type)?.Param("candleSeries") is not null)
+            {
+                Rename(settings, "barType", "candleSeries");
+            }
+        }
+
         root["schemaVersion"] = StrategyDocument.CurrentSchemaVersion;
         if (!root.ContainsKey("id"))
         {
@@ -53,38 +69,15 @@ public static class LegacyDocumentMigration
         return DocumentJson.Serialize(DocumentJson.Deserialize(root.ToJsonString()));
     }
 
-    private static void Rename(JsonNode? node)
+    private static void Rename(JsonObject obj, string key, string renamed)
     {
-        if (node is JsonArray array)
+        if (!obj.TryGetPropertyValue(key, out JsonNode? child)) { return; }
+        if (obj.ContainsKey(renamed))
         {
-            foreach (JsonNode? child in array)
-            {
-                Rename(child);
-            }
+            throw new JsonException($"Both '{key}' and '{renamed}' are present.");
         }
-        else if (node is JsonObject obj)
-        {
-            foreach (string key in obj.Select(pair => pair.Key).ToArray())
-            {
-                JsonNode? child = obj[key];
-                Rename(child);
-                string renamed = key switch
-                {
-                    "instrumentId" => "marketKey",
-                    "barTypes" => "candleSeriesDefinitions",
-                    "barType" => "candleSeries",
-                    _ => key,
-                };
-                if (renamed != key)
-                {
-                    if (obj.ContainsKey(renamed))
-                    {
-                        throw new JsonException($"Both '{key}' and '{renamed}' are present.");
-                    }
-                    obj.Remove(key);
-                    obj[renamed] = child;
-                }
-            }
-        }
+
+        obj.Remove(key);
+        obj[renamed] = child;
     }
 }

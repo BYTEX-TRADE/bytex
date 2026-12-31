@@ -147,9 +147,7 @@ public sealed class LocalObjectStore : IObjectStore
     public string ReadText(string key)
     {
         string path = Resolve(key);
-        if (!key.EndsWith(".json", StringComparison.Ordinal)
-            || Path.GetFileName(Path.GetDirectoryName(path)) != "commits"
-            || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _))
+        if (!IsCommitManifest(path))
         {
             return File.ReadAllText(path);
         }
@@ -160,6 +158,11 @@ public sealed class LocalObjectStore : IObjectStore
         using StreamReader reader = new(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
+
+    private static bool IsCommitManifest(string path) =>
+        path.EndsWith(".json", StringComparison.Ordinal)
+        && Path.GetFileName(Path.GetDirectoryName(path)) == "commits"
+        && Guid.TryParseExact(Path.GetFileNameWithoutExtension(path), "N", out _);
 
     public Task WriteTextAsync(string key, string text, CancellationToken ct = default) =>
         WriteAsync(key, async stream =>
@@ -172,7 +175,10 @@ public sealed class LocalObjectStore : IObjectStore
     public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult<Stream>(File.OpenRead(Resolve(key)));
+        string path = Resolve(key);
+        return Task.FromResult<Stream>(IsCommitManifest(path)
+            ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)
+            : File.OpenRead(path));
     }
 
     public async Task WriteAsync(string key, Func<Stream, Task> write, CancellationToken ct = default)

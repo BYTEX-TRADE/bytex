@@ -110,6 +110,20 @@ public sealed class PhaseAndExitLevelTests
     private const string LevelTarget = """{ "unit": "level", "value": 0 }""";
     private const string RTarget = """{ "unit": "r", "value": 2 }""";
 
+    [Theory]
+    [InlineData(true, "stopAt")]
+    [InlineData(false, "targetAt")]
+    public void Issue2425_A_zero_pin_blocks_only_an_exit_that_uses_the_level(bool useStop, string activePin)
+    {
+        StrategyDocument doc = DocumentJson.Deserialize(ExitDocument("buy", useStop ? LevelStop : AtrStop,
+            useStop ? RTarget : LevelTarget, "0", "0"));
+
+        ValidationReport report = new DocumentValidator().Validate(doc);
+        Assert.Equal(activePin, Assert.Single(report.Blocks).NodeId);
+        Assert.Contains(report.Findings, f => f.NodeId == (useStop ? "targetAt" : "stopAt")
+            && f.Level == FindingLevel.Info);
+    }
+
     // Random-walk bars start at 50,000: 200 is below every entry, 10,000,000 above.
     [Theory]
     [InlineData("buy", "200", "above")]

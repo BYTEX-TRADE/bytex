@@ -391,4 +391,44 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Throws<InvalidDataException>(() => store.LoadState(new RuntimeModuleId("Momentum/BTC")));
         Assert.Equal("""{"owned":"AA=="}""", File.ReadAllText(path));
     }
+
+    [Fact]
+    public async Task Issue2460_Opening_balances_are_journaled_even_before_all_venues_connect()
+    {
+        await using var node = new TradingNode(new TradingNodeConfig
+        {
+            TradingRuntime = new TradingRuntimeConfig { Environment = TradingEnvironment.Live, ModuleHostId = new ModuleHostId("TESTER-001") },
+            Store = new NodeStoreConfig { Directory = _directory, SaveInterval = TimeSpan.Zero },
+            HeartbeatInterval = TimeSpan.Zero,
+        }, new PluginRegistry());
+        foreach (var name in new[] { "FIRST", "SECOND" })
+        {
+            node.AddExecutionClient(new FakeExecutionClient(new ClientId(name), new Venue(name), node.TradingRuntime.Services, new Journal()));
+        }
+        await node.StartAsync().WaitAsync(_timeout);
+        var accounts = await node.Loop.InvokeAsync(() => node.TradingRuntime.Cache.Accounts()
+            .Select(a => a.Id.Value).Order().ToArray()).WaitAsync(_timeout);
+        Assert.Equal(["FIRST-001", "SECOND-001"], accounts);
+        await node.Store!.FlushAsync(_timeout);
+        var records = node.Store.Read().Where(r => r.Kind == "accountEvent").ToArray();
+        foreach (var id in accounts)
+        {
+            var opening = Assert.Single(records, r => r.Payload!.Value.GetRawText().Contains(id, StringComparison.Ordinal));
+            Assert.Contains("1000000", opening.Payload!.Value.GetRawText(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task Issue2462_Late_logger_drops_after_shutdown_without_losing_the_previous_record()
+    {
+        var store = new NodeStore(new NodeStoreConfig { Directory = _directory });
+        using var factory = new JournalLoggerFactory(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            store, () => Bytex.Core.Model.Primitives.UnixNanos.FromDateTimeOffset(DateTimeOffset.UtcNow));
+        var logger = factory.CreateLogger("late");
+        void Write(string text) => logger.Log(Microsoft.Extensions.Logging.LogLevel.Warning, default, text, null, (s, _) => s);
+        Write("before");
+        await store.DisposeAsync();
+        await Task.Run(() => Write("after"));
+        Assert.Equal("before", Assert.Single(store.Read()).Message);
+    }
 }

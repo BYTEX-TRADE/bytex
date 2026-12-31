@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Bytex.Adapters.Gate;
 using Bytex.Adapters.Tests.Fixtures;
 using Bytex.Adapters.Tests.Support;
@@ -762,5 +763,87 @@ public sealed partial class GateDataClientTests
             Assert.Null(response.Error);
             Assert.Equal(["1", "2"], response.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
         }
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "spot", "BTC_USDT")]
+    [InlineData(GateProductType.Futures, "futures/usdt", "BTC_USDT")]
+    [InlineData(GateProductType.Delivery, "delivery/usdt", "BTC_USDT_20261009")]
+    public async Task Issue2943_A_start_anchored_limit_cannot_hide_missing_trades_in_one_second(
+        GateProductType product, string prefix, string symbol)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        const long second = 1700000000;
+        var start = UnixNanos.FromSeconds(second);
+        var id = MarketKey.Parse("bx-market:v2/GATE/" + symbol);
+        int count = 999;
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/" + prefix + "/trades", request =>
+        {
+            // Gate serves the newest trades first, even when the caller wants the oldest one.
+            int limit = int.Parse(request.Query("limit")!, System.Globalization.CultureInfo.InvariantCulture);
+            var page = Enumerable.Range(1, count).Reverse().Take(limit).Select(i => new
+            {
+                id = i, create_time_ms = second * (product == GateProductType.Spot ? 1000 : 1),
+                price = "50000", amount = "0.02", size = 1, side = "buy",
+            });
+            return StubResponse.Json(JsonSerializer.Serialize(page));
+        }).Handle;
+
+        async Task<DataResponse> Fetch(UnixNanos? from, UnixNanos? through)
+        {
+            await rig.Client.RequestAsync(Commands.RequestTrades(id, from, through, limit: 1), default);
+            return await rig.Sink.NextResponseAsync();
+        }
+
+        var complete = await Fetch(start, start);
+        Assert.Null(complete.Error);
+        Assert.Equal("1", Assert.Single(complete.Data.Cast<TradeTick>()).TradeId.Value);
+
+        count = 1001;
+        var latest = await Fetch(null, start);
+        Assert.Null(latest.Error);
+        Assert.Equal("1001", Assert.Single(latest.Data.Cast<TradeTick>()).TradeId.Value);
+
+        foreach (UnixNanos? through in new UnixNanos?[] { start, null })
+        {
+            var uncertain = await Fetch(start, through);
+            Assert.Empty(uncertain.Data.Cast<TradeTick>().Select(t => t.TradeId.Value));
+            Assert.Contains("saturated", uncertain.Error, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(GateProductType.Spot, "spot")]
+    [InlineData(GateProductType.Futures, "futures/usdt")]
+    public async Task Issue2943_A_start_without_an_end_still_splits_a_saturated_trade_page(GateProductType product, string prefix)
+    {
+        await using Rig rig = await ConnectAsync(product);
+        const long first = 1699999999;
+        var id = MarketKey.Parse("bx-market:v2/GATE/BTC_USDT");
+        bool crowded = false;
+        rig.Server.Handler = new Routes().On("GET", "/api/v4/" + prefix + "/trades", request =>
+        {
+            long from = long.Parse(request.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            long to = long.Parse(request.Query("to") ?? "1700000001", System.Globalization.CultureInfo.InvariantCulture);
+            var trades = Enumerable.Range(1, 1001).Reverse()
+                .Select(i => (Id: i, At: first + (crowded || i <= 500 ? 0 : 1)))
+                .Where(x => x.At >= from && x.At < to).Take(1000)
+                .Select(x => new { id = x.Id, create_time_ms = x.At * (product == GateProductType.Spot ? 1000 : 1),
+                    price = "50000", amount = "0.02", size = 1, side = "buy" });
+            return StubResponse.Json(JsonSerializer.Serialize(trades));
+        }).Handle;
+        async Task<DataResponse> Fetch(UnixNanos? end)
+        {
+            await rig.Client.RequestAsync(Commands.RequestTrades(id, UnixNanos.FromSeconds(first), end), default);
+            return await rig.Sink.NextResponseAsync();
+        }
+
+        var reference = await Fetch(TestTradingRuntime.Now);
+        var openEnded = await Fetch(null);
+        Assert.Null(openEnded.Error);
+        Assert.Equal(1001, openEnded.Data.Cast<TradeTick>().Select(t => t.TradeId).Distinct().Count());
+        Assert.Equal(reference.Data.Cast<TradeTick>().Select(t => t.TradeId), openEnded.Data.Cast<TradeTick>().Select(t => t.TradeId));
+        crowded = true;
+        Assert.Contains("saturated", (await Fetch(null)).Error, StringComparison.Ordinal);
     }
 }

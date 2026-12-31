@@ -487,16 +487,25 @@ public static class PluginLoader
         {
             foreach (string dll in Directory.GetFiles(pluginDir, "*.dll"))
             {
-                plugins.AddRange(LoadFromAssembly(dll));
+                Discover(dll);
             }
         }
 
         foreach (string dll in Directory.GetFiles(directory, "*.dll"))
         {
-            plugins.AddRange(LoadFromAssembly(dll));
+            Discover(dll);
         }
 
         return plugins;
+
+        void Discover(string dll)
+        {
+            // A native dependency can live beside a managed provider. Only skip
+            // non-assemblies here, never hide failures during plugin activation.
+            try { _ = AssemblyName.GetAssemblyName(dll); }
+            catch (BadImageFormatException) { return; }
+            plugins.AddRange(LoadFromAssembly(dll));
+        }
     }
 
     public static IReadOnlyList<IPlugin> LoadFromAssembly(string assemblyPath)

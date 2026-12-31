@@ -78,6 +78,7 @@ public sealed record Currency
     public static Currency Register(Currency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
+        EnsureBuiltins();
         Registry[currency.Code] = currency;
         return currency;
     }
@@ -112,6 +113,8 @@ public sealed record Currency
             return Registry.Values.ToArray();
         }
     }
+
+    internal static void RegisterBuiltin(Currency currency) => Registry.TryAdd(currency.Code, currency);
 
     private static void EnsureBuiltins() => System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Currencies).TypeHandle);
 }
@@ -175,7 +178,7 @@ public static class Currencies
     {
         foreach (Currency currency in Builtin)
         {
-            Currency.Register(currency);
+            Currency.RegisterBuiltin(currency);
         }
     }
 }

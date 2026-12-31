@@ -188,8 +188,14 @@ public static class CsvLoader
                 .Select(index => headers.Contains(index) ? null : index)];
         }
 
+        int rowNumber = hasHeader ? 1 : 0;
         while (ReadRecord(reader, separator) is { } values)
         {
+            rowNumber++;
+            if (names is not null && values.Length > names.Length)
+            {
+                throw new FormatException($"CSV row {rowNumber} contains {values.Length} fields for {names.Length} columns.");
+            }
             if (values is [""])
             {
                 continue;
@@ -260,7 +266,7 @@ public static class CsvLoader
             }
             else if (c == separator)
             {
-                fields.Add(current.ToString().Trim());
+                fields.Add(closed ? current.ToString() : current.ToString().Trim());
                 current.Clear();
                 closed = false;
             }
@@ -295,7 +301,7 @@ public static class CsvLoader
             }
         }
 
-        fields.Add(current.ToString().Trim());
+        fields.Add(closed ? current.ToString() : current.ToString().Trim());
         return [.. fields];
     }
 

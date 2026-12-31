@@ -194,4 +194,82 @@ public sealed class NodeControlStrategyTests
         Assert.False(answer.GetProperty("done").GetBoolean());
         Assert.Contains("StrategyFromPath", answer.GetProperty("refused").GetString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Issue2582_Start_waits_for_the_previous_add_but_status_is_not_blocked()
+    {
+        TaskCompletionSource loading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        await using Rig rig = await StartAsync(fromPath: path =>
+        {
+            loading.TrySetResult();
+            if (!release.Wait(_timeout)) { throw new TimeoutException(path); }
+            return new ProbeStrategy("Queued-001");
+        });
+        await using var client = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+        using var limit = new CancellationTokenSource(_timeout);
+        await using var messages = client.ReadAsync(limit.Token).GetAsyncEnumerator();
+        await NextAsync(messages, ControlProtocol.Hello);
+        try
+        {
+            await client.AddStrategyAsync("strategies/Queued-001.json");
+            await loading.Task.WaitAsync(_timeout);
+            await client.StartStrategyAsync("Queued-001");
+            // A view proves that this session has read both commands while the file remains blocked.
+            await client.RequestViewAsync();
+            while (await messages.MoveNextAsync())
+            {
+                Assert.NotEqual(ControlProtocol.Strategies, messages.Current.Type);
+                if (messages.Current.Type == ControlProtocol.View) { break; }
+            }
+        }
+        finally { release.Set(); }
+        foreach (var state in new[] { "Ready", "Running" })
+        {
+            var reply = await NextAsync(messages, ControlProtocol.Strategies);
+            Assert.True(reply.GetProperty("done").GetBoolean(), reply.ToString());
+            Assert.Equal(state, Assert.Single(Listed(reply)).GetProperty("state").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Issue2582_A_queued_start_cannot_activate_a_strategy_after_session_replacement()
+    {
+        TaskCompletionSource loading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        await using Rig rig = await StartAsync(fromPath: path =>
+        {
+            loading.TrySetResult();
+            if (!release.Wait(_timeout)) { throw new TimeoutException(path); }
+            return new ProbeStrategy("Queued-002");
+        });
+        using var timeout = new CancellationTokenSource(_timeout);
+        try
+        {
+            Task original;
+            await using (var first = await NodeControlClient.ConnectAsync(rig.Channel, _timeout))
+            {
+                await using var messages = first.ReadAsync(timeout.Token).GetAsyncEnumerator();
+                await NextAsync(messages, ControlProtocol.Hello);
+                await first.AddStrategyAsync("strategies/Queued-002.json");
+                await loading.Task.WaitAsync(_timeout);
+                await first.StartStrategyAsync("Queued-002");
+                await first.RequestViewAsync();
+                await NextAsync(messages, ControlProtocol.View);
+                original = rig.Server.PendingControllerCommands;
+            }
+            await using var second = await NodeControlClient.ConnectAsync(rig.Channel, _timeout);
+            await using var replies = second.ReadAsync(timeout.Token).GetAsyncEnumerator();
+            await NextAsync(replies, ControlProtocol.Hello);
+            release.Set();
+            await original.WaitAsync(_timeout);
+            await second.RequestStrategiesAsync();
+            var added = await NextAsync(replies, ControlProtocol.Strategies);
+            Assert.Equal("Ready", Assert.Single(Listed(added)).GetProperty("state").GetString());
+            await second.StartStrategyAsync("Queued-002");
+            var started = await NextAsync(replies, ControlProtocol.Strategies);
+            Assert.Equal("Running", Assert.Single(Listed(started)).GetProperty("state").GetString());
+        }
+        finally { release.Set(); }
+    }
 }

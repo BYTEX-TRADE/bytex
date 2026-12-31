@@ -451,4 +451,195 @@ public sealed partial class TardisDataClientTests : IDisposable
             client.Dispose();
         }
     }
+
+    [Fact]
+    public async Task Issue2972_A_bad_compressed_member_cannot_poison_subsequent_requests()
+    {
+        byte[] corrupt = Gzip(TradesCsv);
+        corrupt[^8] ^= 0xff; // bad CRC, intact gzip signature
+        int fetches = 0;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(++fetches == 1 ? corrupt : Gzip(TradesCsv)));
+        var (runtime, client, _) = Client(server, _cacheDirectory);
+        using var lifetime = runtime;
+        try
+        {
+            Task<IReadOnlyList<IData>> Read() => client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromHours(1)), null, default);
+            await Assert.ThrowsAsync<InvalidDataException>(Read);
+            var repaired = await Read();
+            Assert.Equal(3, repaired.Count);
+            Assert.Equal(repaired.Cast<TradeTick>(), (await Read()).Cast<TradeTick>());
+            Assert.Equal(2, fetches);
+
+            // Files cached by a previous version also need to recover.
+            string cached = Assert.Single(Directory.GetFiles(_cacheDirectory, "*.gz", SearchOption.AllDirectories));
+            await File.WriteAllBytesAsync(cached, corrupt);
+            await Assert.ThrowsAsync<InvalidDataException>(Read);
+            Assert.False(File.Exists(cached));
+            Assert.Equal(3, (await Read()).Count);
+            Assert.Equal(3, fetches);
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3064_Unanchored_requests_return_the_newest_ticks_across_utc_files(bool trades)
+    {
+        const long midnight = 1585785600000000;
+        await using LoopbackServer server = new(request =>
+        {
+            int[] seconds = request.Path.Contains("/2020/04/01/", StringComparison.Ordinal) ? [-3, -2, -1] : [0, 1];
+            string header = (trades ? TradesCsv : QuotesCsv).Split('\n')[0];
+            string csv = header + "\n" + string.Join('\n', seconds.Select(i =>
+            {
+                long us = midnight + i * 1_000_000L;
+                string fields = trades ? FormattableString.Invariant($"{i + 10},buy,6400,1") : "1,6401,6400,1";
+                return FormattableString.Invariant($"binance-futures,BTCUSDT,{us},{us},{fields}");
+            }));
+            return StubResponse.Binary(Gzip(csv));
+        });
+        var (runtime, client, _) = Client(server);
+        using var lifetime = runtime;
+        try
+        {
+            UnixNanos end = UnixNanos.FromMicroseconds(midnight);
+            Task<IReadOnlyList<IData>> Fetch(UnixNanos? start) => trades
+                ? client.LoadTradesAsync(_perpId, start, end, 2, default)
+                : client.LoadQuotesAsync(_perpId, start, end, 2, default);
+            var latest = await Fetch(null);
+            var earliest = await Fetch(_dayStart);
+            Assert.Equal([end.Add(TimeSpan.FromSeconds(-1)), end], latest.Select(t => t.EventTime));
+            Assert.Equal([end.Add(TimeSpan.FromSeconds(-3)), end.Add(TimeSpan.FromSeconds(-2))], earliest.Select(t => t.EventTime));
+            if (trades) { Assert.Equal(["9", "10"], latest.Cast<TradeTick>().Select(t => t.TradeId.Value)); }
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Fact]
+    public async Task Issue2921_Depth_identity_increases_across_midnight_and_survives_separate_requests()
+    {
+        const long midnight = 1585785600000000;
+        await using LoopbackServer server = new(request =>
+        {
+            long first = request.Path.Contains("/2020/04/01/", StringComparison.Ordinal) ? midnight - 1 : midnight;
+            // Distinct snapshots can share a timestamp. Their original row order must survive.
+            string csv = FormattableString.Invariant($"header\nx,s,{first},{first},37,4,36,3\nx,s,{first},{first},38,4,36,3\n");
+            return StubResponse.Binary(Gzip(csv));
+        });
+        var (runtime, client, _) = Client(server);
+        using var lifetime = runtime;
+        try
+        {
+            UnixNanos at = UnixNanos.FromMicroseconds(midnight);
+            async Task<ulong[]> Sequences(UnixNanos from, UnixNanos to) =>
+                (await client.LoadBookSnapshotsAsync(_perpId, from, to, null, default))
+                    .Cast<OrderBookDepth>().Select(snapshot => snapshot.Sequence).ToArray();
+
+            ulong[] both = await Sequences(_dayStart, at);
+            Assert.Equal(4, both.Length);
+            Assert.True(both[0] < both[1] && both[1] < both[2] && both[2] < both[3]);
+            Assert.Equal(both[..2], await Sequences(_dayStart, at.AddNanos(-1)));
+            Assert.Equal(both[2..], await Sequences(at, at));
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData("trades")]
+    [InlineData("quotes")]
+    [InlineData("book_snapshot_25")]
+    public async Task Issue2972_Limited_reads_reuse_the_entire_validated_day(string dataset)
+    {
+        string fields = dataset switch
+        {
+            "trades" => "91,buy,36,3",
+            "quotes" => "4,37,36,3",
+            _ => "37,4,36,3",
+        };
+        string csv = $"header\nx,s,1585699200510000,1585699200520000,{fields}\nx,s,1585699200610000,1585699200620000,{fields}\n";
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(csv)));
+        var (runtime, client, _) = Client(server, _cacheDirectory);
+        using var lifetime = runtime;
+        try
+        {
+            UnixNanos end = _dayStart.Add(TimeSpan.FromHours(1));
+            Task<IReadOnlyList<IData>> Read(int count) => dataset switch
+            {
+                "trades" => client.LoadTradesAsync(_perpId, _dayStart, end, count, default),
+                "quotes" => client.LoadQuotesAsync(_perpId, _dayStart, end, count, default),
+                _ => client.LoadBookSnapshotsAsync(_perpId, _dayStart, end, count, default),
+            };
+
+            Assert.Single(await Read(1));
+            Assert.Equal(2, (await Read(2)).Count);
+            Assert.Single(server.Requests);
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Fact]
+    public async Task Issue2972_Limited_read_rejects_bad_crc_beyond_the_first_buffer_and_retries()
+    {
+        byte[] valid = Gzip(TradesCsv + string.Concat(Enumerable.Repeat(TradesCsv.Split('\n')[1] + "\n", 1024)));
+        byte[] corrupt = valid.ToArray();
+        corrupt[^8] ^= 0xff;
+        int reads = 0;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(++reads == 1 ? corrupt : valid));
+        var (runtime, client, _) = Client(server, _cacheDirectory);
+        using var lifetime = runtime;
+        try
+        {
+            Task<IReadOnlyList<IData>> Read() => client.LoadTradesAsync(_perpId, _dayStart,
+                _dayStart.Add(TimeSpan.FromHours(1)), 1, default);
+
+            await Assert.ThrowsAsync<InvalidDataException>(Read);
+            Assert.Single(await Read());
+            Assert.Single(await Read());
+            Assert.Equal(2, reads);
+            Assert.Empty(Directory.GetFiles(_cacheDirectory, "*.tmp", SearchOption.AllDirectories));
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3064_Unanchored_limit_uses_event_time_and_preserves_file_order_for_ties(bool trades)
+    {
+        // Recorded in receipt order. The last arrival is old, and two earlier ticks
+        // share the latest exchange timestamp. Distinguish them by price.
+        long[] times = [510_000, 610_000, 610_000, 410_000];
+        string csv = "header\n" + string.Join('\n', times.Select((offset, index) =>
+        {
+            long exchange = 1585699200000000 + offset;
+            long local = 1585699200700000 + index;
+            string fields = trades ? FormattableString.Invariant($"{index + 1},buy,{100 + index},1")
+                : FormattableString.Invariant($"1,110,{100 + index},1");
+            return FormattableString.Invariant($"x,s,{exchange},{local},{fields}");
+        }));
+        await using LoopbackServer server = new(request => request.Path.Contains("/2020/04/01/", StringComparison.Ordinal)
+            ? StubResponse.Binary(Gzip(csv)) : StubResponse.Error(404, string.Empty));
+        var (runtime, client, _) = Client(server);
+        using var lifetime = runtime;
+        try
+        {
+            UnixNanos end = _dayStart.Add(TimeSpan.FromSeconds(1));
+            async Task<decimal[]> Prices(UnixNanos? start, int? limit)
+            {
+                var ticks = trades
+                    ? await client.LoadTradesAsync(_perpId, start, end, limit, default)
+                    : await client.LoadQuotesAsync(_perpId, start, end, limit, default);
+                return ticks.Select(t => t is TradeTick trade ? trade.Price.Value : ((QuoteTick)t).Bid.Value).ToArray();
+            }
+
+            Assert.Equal([102m], await Prices(null, 1));
+            Assert.Equal([101m, 102m], await Prices(null, 2));
+            Assert.Equal([100m, 101m, 102m], await Prices(null, 3));
+            Assert.Equal([103m, 100m, 101m, 102m], await Prices(null, 4));
+            Assert.Equal([100m, 101m], await Prices(_dayStart, 2));
+            Assert.Equal([100m, 101m, 102m, 103m], await Prices(null, null));
+        }
+        finally { client.Dispose(); }
+    }
 }

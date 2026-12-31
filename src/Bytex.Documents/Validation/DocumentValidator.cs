@@ -532,6 +532,10 @@ public sealed class DocumentValidator
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} fires on unknown port '{t.On}'."));
             }
+            else if (nodes[onNode].Disabled)
+            {
+                f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Trigger '{t.On}' is disabled.", onNode, onPort));
+            }
             else if (port.Kind is not (ValueKind.Pulse or ValueKind.Bool))
             {
                 f.Add(new Finding(FindingLevel.Block, Codes.TransitionInvalid, $"Transition {t.From} → {t.To} must fire on a pulse or condition port, not {port.Kind}.", onNode, onPort));
@@ -877,6 +881,28 @@ public sealed class DocumentValidator
         Dictionary<string, NodeDef> nodes = active.ToDictionary(n => n.Id, StringComparer.Ordinal);
         Dictionary<string, List<(string Port, string From)>> incoming = new(StringComparer.Ordinal);
         HashSet<string> touched = new(StringComparer.Ordinal);
+        HashSet<string> usedPins = new(StringComparer.Ordinal);
+        var numbers = ResolveParameters(doc, null);
+        var texts = ResolveTextParameters(doc);
+
+        // A pin can be an unconfigured chart placeholder. Exit plans also keep their
+        // level wires when switching to an entry/percent stop or a non-level target.
+        bool ReadsPrice(NodeDef consumer, string port)
+        {
+            if (consumer.Type != "risk.exit")
+            {
+                return true;
+            }
+
+            NodeParams exit = new(consumer.Params, numbers, texts);
+            return port switch
+            {
+                "stopLevel" => exit.Obj("stop").Str("anchor", "level") == "level",
+                "targetLevel" => exit.Obj("target").Str("unit", "r") == "level",
+                _ => true,
+            };
+        }
+
         foreach (EdgeDef e in doc.Edges)
         {
             (string fromNode, _) = EdgeDef.Split(e.From);
@@ -886,13 +912,16 @@ public sealed class DocumentValidator
                 continue;
             }
 
+            if (nodes[fromNode].Type == "level.pinned" && ReadsPrice(nodes[toNode], toPort))
+            {
+                usedPins.Add(fromNode);
+            }
+
             touched.Add(fromNode);
             touched.Add(toNode);
             (incoming.TryGetValue(toNode, out List<(string, string)>? list) ? list : incoming[toNode] = new List<(string, string)>()).Add((toPort, e.From));
         }
 
-        var numbers = ResolveParameters(doc, null);
-        var texts = ResolveTextParameters(doc);
         var sources = EvaluationPlan.BarSources(doc, numbers, texts);
         foreach (NodeDef n in active)
         {
@@ -900,6 +929,12 @@ public sealed class DocumentValidator
             if (d is null)
             {
                 continue;
+            }
+
+            if (n.Type == "level.pinned" && new NodeParams(n.Params, numbers, texts).Dec("price", 0m) <= 0m)
+            {
+                f.Add(new Finding(usedPins.Contains(n.Id) ? FindingLevel.Block : FindingLevel.Info, Codes.ParamInvalid,
+                    $"Pinned level '{n.Id}' needs a price above zero to publish a value.", n.Id, "price"));
             }
 
             if (d.Kind == NodeKind.Indicator && d.Param("priceType") is not null &&

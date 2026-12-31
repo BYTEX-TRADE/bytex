@@ -457,6 +457,15 @@ public sealed class BybitDataClient : DataClientBase
                 continue;
             }
 
+            // A single option trade topic carries every contract for an underlying.
+            if (_config.ProductType == BybitProductType.Option)
+            {
+                lock (_subscriptions)
+                {
+                    if (!_optionTradeSubscribers.Contains(instrument.Id)) { continue; }
+                }
+            }
+
             if (t.Dec("p") <= 0m || t.Dec("v") <= 0m) { continue; }
             var price = instrument.MakePrice(t.Dec("p"));
             var size = instrument.MakeQuantity(t.Dec("v"));
@@ -639,14 +648,18 @@ public sealed class BybitDataClient : DataClientBase
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         int page = _config.ProductType == BybitProductType.Spot ? 60 : BybitVenue.TradePage;
+        if (request.Limit is <= 0) { return []; }
+        // The server limits the newest trades before any local time filter.
+        int wanted = Math.Min(page, request.Limit ?? page);
+        int pageSize = request.Start.HasValue || request.End.HasValue ? page : wanted;
         Dictionary<string, string> query = new()
         {
             ["category"] = _http.Category,
             ["symbol"] = BybitVenue.ToRawSymbol(request.MarketKey),
-            ["limit"] = Math.Min(page, request.Limit ?? page).ToString(CultureInfo.InvariantCulture),
+            ["limit"] = pageSize.ToString(CultureInfo.InvariantCulture),
         };
         JsonElement result = await _http.GetPublicAsync("/v5/market/recent-trade", query, ct).ConfigureAwait(false);
-        List<IData> trades = new();
+        List<TradeTick> trades = [];
         foreach (JsonElement t in result.GetProperty("list").EnumerateArray())
         {
             if (t.Dec("price") <= 0m || t.Dec("size") <= 0m) { continue; }
@@ -654,12 +667,14 @@ public sealed class BybitDataClient : DataClientBase
             var size = instrument.MakeQuantity(t.Dec("size"));
             if (price.Value <= 0m || size.Value <= 0m) { continue; }
             UnixNanos ts = t.Ms("time");
+            if (ts < request.Start || ts > request.End) { continue; }
             trades.Add(new TradeTick(instrument.Id, price, size,
                 t.Str("side") == "Buy" ? AggressorSide.Buyer : AggressorSide.Seller, new TradeId(t.Str("execId")), ts, ts));
         }
 
         trades.Reverse();
-        return trades;
+        var ordered = trades.OrderBy(t => t.EventTime.Value);
+        return [.. (request.Start.HasValue ? ordered.Take(wanted) : ordered.TakeLast(wanted)).Cast<IData>()];
     }
 }
 

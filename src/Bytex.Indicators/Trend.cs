@@ -1,3 +1,4 @@
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -234,10 +235,13 @@ public sealed class Supertrend : Indicator
 
             if (Direction == 1 && bar.Close.Value < _lower)
             {
+                // On a gap the old opposite band can already be behind this close.
+                if (_upper < bar.Close.Value) { _upper = basicUpper; }
                 Direction = -1;
             }
             else if (Direction == -1 && bar.Close.Value > _upper)
             {
+                if (_lower > bar.Close.Value) { _lower = basicLower; }
                 Direction = 1;
             }
         }
@@ -446,18 +450,32 @@ public sealed class LinearRegression : Indicator
 
     public override void UpdateRaw(decimal value)
     {
-        _window.Add(value);
-        HasInputs = true;
-        if (!_window.IsFull)
+        var window = _window.PrepareForAverage(value);
+        if (window.IsFull)
         {
-            return;
+            try
+            {
+                (Slope, Intercept, Value, RSquared) = Fit(window);
+            }
+            catch (OverflowException)
+            {
+                (Slope, Intercept, Value, RSquared) = WideFit(window);
+            }
+
+            IsInitialized = true;
         }
 
-        int n = _window.Count;
+        window.Commit();
+        HasInputs = true;
+    }
+
+    private static (decimal, decimal, decimal, decimal) Fit(RollingWindow.Pending window)
+    {
+        int n = window.Count;
         // Center before multiplying. Measure variation in units of the window's range so
         // squaring neither erases small price steps nor overflows on large prices.
-        decimal origin = _window.Min();
-        decimal scale = _window.Max() - origin;
+        decimal origin = window.Min();
+        decimal scale = window.Max() - origin;
         decimal meanX = (n - 1) / 2m;
         decimal sumY = 0m;
         decimal xx = 0m;
@@ -465,34 +483,58 @@ public sealed class LinearRegression : Indicator
         for (int i = 0; i < n; i++)
         {
             decimal x = i - meanX;
-            decimal y = _window[i] - origin;
+            decimal y = window[i] - origin;
             sumY += y;
             xx += x * x;
             xy += x * y;
         }
 
-        Slope = xy / xx;
+        decimal slope = xy / xx;
         decimal meanY = sumY / n;
-        Intercept = origin + (meanY - Slope * meanX);
-        Value = origin + (meanY + Slope * meanX);
-        RSquared = 1m;
+        decimal intercept = origin + (meanY - slope * meanX);
+        decimal last = origin + (meanY + slope * meanX);
+        decimal fit = 1m;
         if (scale > 0m)
         {
             decimal variation = 0m;
             decimal residual = 0m;
             for (int i = 0; i < n; i++)
             {
-                decimal centered = _window[i] - origin - meanY;
+                decimal centered = window[i] - origin - meanY;
                 decimal deviation = centered / scale;
-                decimal error = (centered - Slope * (i - meanX)) / scale;
+                decimal error = (centered - slope * (i - meanX)) / scale;
                 variation += deviation * deviation;
                 residual += error * error;
             }
 
-            RSquared = Math.Clamp(1m - residual / variation, 0m, 1m);
+            fit = Math.Clamp(1m - residual / variation, 0m, 1m);
         }
 
-        IsInitialized = true;
+        return (slope, intercept, last, fit);
+    }
+
+    // Doubling centered indexes keeps them integral. Work in exact price units
+    // when the spread or an intermediate sum is larger than decimal can hold.
+    private static (decimal, decimal, decimal, decimal) WideFit(RollingWindow.Pending window)
+    {
+        int n = window.Count;
+        BigInteger sum = 0, squares = 0, xy = 0, xx = 0;
+        for (int i = 0; i < n; i++)
+        {
+            BigInteger x = 2L * i - (n - 1);
+            BigInteger y = WindowTotal.Units(window[i]);
+            sum += y;
+            squares += y * y;
+            xy += x * y;
+            xx += x * x;
+        }
+
+        BigInteger edge = xy * n * (n - 1);
+        BigInteger variation = squares * n - sum * sum;
+        return (WindowTotal.DivideUnits(2 * xy, xx),
+            WindowTotal.DivideUnits(sum * xx - edge, n * xx),
+            WindowTotal.DivideUnits(sum * xx + edge, n * xx),
+            variation.IsZero ? 1m : WindowTotal.DivideUnits(xy * xy * n * (BigInteger)1e28m, xx * variation));
     }
 
     public override void Reset()

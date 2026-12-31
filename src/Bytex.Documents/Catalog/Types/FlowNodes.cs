@@ -83,9 +83,21 @@ internal static class FlowNodes
         };
     }
 
-    private sealed class TimerNode : NodeBase, IPhaseAware
+    private sealed class TimerNode : NodeBase, IPhaseAware, IStatefulNode
     {
         private long _count;
+
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(_count);
+
+        public void LoadState(JsonElement state)
+        {
+            if (state.ValueKind != JsonValueKind.Number || !state.TryGetInt64(out long count) || count < 0 || count == long.MaxValue)
+            {
+                throw new InvalidDataException("Invalid timer bar count.");
+            }
+
+            _count = count;
+        }
 
         public TimerNode(NodeBuildContext ctx)
             : base(ctx)
@@ -235,7 +247,7 @@ internal static class FlowNodes
 
     private sealed class DelayNode : NodeBase, IStatefulNode, IPhaseAware
     {
-        private readonly Queue<long> _due = new();
+        private readonly SortedSet<long> _due = [];
 
         public void OnPhaseEntered() => _due.Clear();
 
@@ -248,7 +260,7 @@ internal static class FlowNodes
             _due.Clear();
             foreach (JsonElement index in state.EnumerateArray())
             {
-                _due.Enqueue(index.GetInt64());
+                _due.Add(index.GetInt64());
             }
         }
 
@@ -261,13 +273,15 @@ internal static class FlowNodes
         {
             if (ctx.Bool("in"))
             {
-                _due.Enqueue(ctx.Index + P.Int("bars", 1));
+                // Tick frames keep the current bar index. A due bar emits one Boolean pulse
+                // regardless of the number of triggers received in the source bar.
+                _due.Add(ctx.Index + P.Int("bars", 1));
             }
 
             bool fire = false;
-            while (_due.Count > 0 && _due.Peek() <= ctx.Index)
+            while (_due.Count > 0 && _due.Min <= ctx.Index)
             {
-                _due.Dequeue();
+                _due.Remove(_due.Min);
                 fire = true;
             }
 

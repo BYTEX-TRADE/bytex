@@ -537,4 +537,42 @@ public sealed partial class BinanceDataClientStreamTests
         await rig.Client.SubscribeAsync(command, CancellationToken.None);
         Assert.Same(command, Assert.Single(rig.Sink.SubscriptionFailures).Command);
     }
+
+    [Fact]
+    public async Task Issue3188_Second_route_handshake_failure_releases_the_public_connection_before_retry()
+    {
+        await using LoopbackServer server = new(new Routes().On("GET", "/fapi/v1/exchangeInfo", BinancePayloads.FuturesExchangeInfo).Handle)
+        {
+            RefusedWebSocketPath = "/market/stream",
+        };
+        using TestTradingRuntime runtime = new();
+        BinanceDataClient client = new(new ClientId("BINANCE"), new BinanceDataClientConfig
+        {
+            AccountType = BinanceAccountType.UsdMFutures, BaseUrlHttp = server.HttpBase, BaseUrlWs = server.WsBase,
+            InstrumentProvider = new Core.Adapters.InstrumentProviderConfig { LoadAll = true },
+        }, runtime.Services);
+        try
+        {
+            client.AttachSink(new RecordingDataSink());
+            await Assert.ThrowsAnyAsync<System.Net.WebSockets.WebSocketException>(() => client.ConnectAsync(default));
+            WsSession abandoned = await server.NextSessionAsync();
+            Assert.Equal("/public/stream", abandoned.Path);
+            await Assert.ThrowsAsync<System.Threading.Channels.ChannelClosedException>(() => abandoned.ReceiveTextAsync());
+
+            server.RefusedWebSocketPath = null;
+            await client.ConnectAsync(default);
+            var sessions = new[] { await server.NextSessionAsync(), await server.NextSessionAsync() };
+            await client.SubscribeAsync(Commands.Quotes(_perpBtc), default);
+            await client.SubscribeAsync(Commands.Mark(_perpBtc), default);
+            foreach (WsSession socket in sessions)
+            {
+                using var frame = JsonDocument.Parse(await socket.ReceiveTextAsync());
+                string? stream = Assert.Single(frame.RootElement.GetProperty("params").EnumerateArray()).GetString();
+                Assert.Equal(socket.Path == "/public/stream" ? "btcusdt@bookTicker" : "btcusdt@markPrice@1s", stream);
+            }
+
+            await client.DisconnectAsync(default);
+        }
+        finally { client.Dispose(); }
+    }
 }

@@ -662,7 +662,7 @@ public sealed record OrderReportRow(
             : null;
         IEnumerable<Order> executions = children is { Count: > 0 } ? children : [o];
         decimal executed = executions.SelectMany(order => order.Events.OfType<OrderFilled>()).Sum(f =>
-            instrument.NotionalValue(f.LastQty, f.LastPx, useQuoteForInverse: true).Amount);
+            f.LastQty.Value * instrument.Multiplier.Value * (instrument.IsInverse ? 1m : f.LastPx.Value));
         Currency quote = instrument.QuoteCurrency;
         return row with
         {
@@ -712,6 +712,7 @@ public sealed record PositionReportRow(
     {
         foreach (string tag in order.Tags)
         {
+            if (order.IsReduceOnly && tag == SimulatedExchange.LiquidationTag) { return "liquidation"; }
             if (order.IsReduceOnly && tag == "SHUTDOWN")
             {
                 return "shutdown";

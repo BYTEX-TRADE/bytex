@@ -327,8 +327,14 @@ public static class BacktestBatchPlanner
 
                     bool qualify = combination.Select(point => point.Strategy).Distinct().Skip(1).Any();
                     Dictionary<string, string> parameters = new(StringComparer.Ordinal);
+                    HashSet<(int Strategy, string Path)> targets = [];
                     foreach ((int strategy, string path, string value) in combination)
                     {
+                        string canonical = CanonicalPath(Strategy(run, strategy, path).Payload, path);
+                        if (!targets.Add((strategy, canonical)))
+                        {
+                            throw new InvalidOperationException($"A sweep assigns '{path}' more than once.");
+                        }
                         run = WithStrategyValue(run, strategy, path, value);
                         string key = qualify ? string.Create(CultureInfo.InvariantCulture, $"[{strategy}].{path}") : path;
                         if (!parameters.TryAdd(key, value))
@@ -524,6 +530,26 @@ public static class BacktestBatchPlanner
         }
 
         return current.ValueKind == JsonValueKind.String ? current.GetString() : current.ToString();
+    }
+
+    private static string CanonicalPath(JsonElement payload, string path)
+    {
+        string[] parts = Segments(path);
+        for (int i = 0; i < parts.Length; ++i)
+        {
+            if (payload.ValueKind == JsonValueKind.Array &&
+                int.TryParse(parts[i], CultureInfo.InvariantCulture, out int index) && index >= 0 && index < payload.GetArrayLength())
+            {
+                parts[i] = index.ToString(CultureInfo.InvariantCulture);
+                payload = payload[index];
+            }
+            else if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty(parts[i], out JsonElement next))
+            {
+                payload = next;
+            }
+            else { break; }
+        }
+        return string.Join('.', parts);
     }
 
     private static string[] Segments(string path)

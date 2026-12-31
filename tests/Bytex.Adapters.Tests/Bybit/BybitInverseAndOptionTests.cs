@@ -868,4 +868,16 @@ public sealed class BybitInverseAndOptionTests
         // what lets a host select between them at all.
         Assert.NotEqual(inverse.Config, bybit.Families.Single(f => f.Name == "linear").Config);
     }
+
+    [Fact]
+    public async Task Issue2577_Coin_trade_stream_only_publishes_subscribed_contracts()
+    {
+        await using DataRig rig = await new DataRig(BybitProductType.Option).ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_call), CancellationToken.None);
+        Assert.Equal("subscribe publicTrade.BTC", await rig.NextControlMessageAsync());
+        // Both contracts are loaded. The unknown contract in each payload is also ineligible.
+        await rig.Session.SendTextAsync(BybitPayloads.OptionPublicTrades.Replace("106000-C", "106000-P", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(BybitPayloads.OptionPublicTrades);
+        Assert.Equal(_call, Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync()).MarketKey);
+    }
 }

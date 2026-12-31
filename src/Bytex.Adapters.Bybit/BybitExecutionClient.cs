@@ -354,9 +354,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         foreach (JsonElement c in w.GetProperty("coin").EnumerateArray())
         {
             Currency currency = Currency.FromCode(c.Str("coin"));
-            decimal total = c.Dec("walletBalance");
-            decimal locked = c.Dec("locked") + c.Dec("totalOrderIM") + c.Dec("totalPositionIM");
-            balances.Add(AccountBalance.Of(new Money(total, currency), new Money(Math.Min(total, locked), currency)));
+            // Unified wallets report manual spot borrowing separately. Legacy net
+            // balances already include debt, so never subtract borrowAmount again.
+            decimal total = c.Dec("walletBalance") - c.Dec("spotBorrow");
+            decimal locked = Math.Max(0m, c.Dec("locked") + c.Dec("totalOrderIM") + c.Dec("totalPositionIM"));
+            balances.Add(AccountBalance.Of(new Money(total, currency), new Money(locked, currency)));
         }
 
         GenerateAccountState(balances, [], reported: true, ts, defaultLeverage: _config.Leverage);

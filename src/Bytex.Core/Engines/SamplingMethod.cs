@@ -377,6 +377,7 @@ public sealed class TimeBarAggregator : BarAggregator
     private readonly bool _buildWithNoUpdates;
     private readonly bool _timestampOnClose;
     private UnixNanos _nextClose;
+    private long _generation;
     private bool _started;
     private long? _sourceInterval;
     private TimeEvent? _awaitingClose;
@@ -418,7 +419,9 @@ public sealed class TimeBarAggregator : BarAggregator
         // The Unix epoch is Thursday. Anchor weeks to the Monday of the same UTC week.
         long shift = CandleSeries.Spec.Aggregation == SamplingMethod.Week ? 3L * UnixNanos.NanosPerDay : 0L;
         _nextClose = now.AddNanos(shift).FloorTo(_intervalNanos).AddNanos(_intervalNanos - shift);
-        Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null, OnTimer);
+        long generation = ++_generation;
+        Clock.SetTimer(_timerName, TimeSpan.FromTicks(_intervalNanos / UnixNanos.NanosPerTick), _nextClose.AddNanos(-_intervalNanos), null,
+            e => { if (_generation == generation) { OnTimer(e); } });
     }
 
     public override void Stop()
@@ -441,6 +444,9 @@ public sealed class TimeBarAggregator : BarAggregator
             Start();
         }
 
+        // Each aggregation period has its own watermark. A late trade can still
+        // belong to a wider open interval, even if the shorter one has closed.
+        if (eventTime < _nextClose.AddNanos(-_intervalNanos)) { return; }
         if (_awaitingClose is { } close && close.EventTime == eventTime)
         {
             _boundaryTicks.Add((price, size, eventTime));

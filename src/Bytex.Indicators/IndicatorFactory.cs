@@ -9,7 +9,7 @@ namespace Bytex.Indicators;
 /// </summary>
 public sealed class BuiltinIndicatorFactory : IIndicatorFactory
 {
-    private static readonly Dictionary<string, Func<IReadOnlyDictionary<string, string>, IIndicator>> Builders = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Func<Dictionary<string, string>, IIndicator>> Builders = new(StringComparer.OrdinalIgnoreCase)
     {
         ["SMA"] = p => new SimpleMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["EMA"] = p => new ExponentialMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
@@ -43,27 +43,38 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
     public IIndicator Create(string name, IReadOnlyDictionary<string, string> parameters)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        if (!Builders.TryGetValue(name, out Func<IReadOnlyDictionary<string, string>, IIndicator>? builder))
+        if (!Builders.TryGetValue(name, out Func<Dictionary<string, string>, IIndicator>? builder))
         {
             throw new ArgumentException($"Unknown indicator '{name}'.", nameof(name));
         }
 
-        return builder(parameters ?? new Dictionary<string, string>());
+        // Consume declared keys in a private copy. Defaults apply only to absent keys.
+        var remaining = parameters is null
+            ? new Dictionary<string, string>()
+            : new Dictionary<string, string>(parameters, StringComparer.OrdinalIgnoreCase);
+        var indicator = builder(remaining);
+        if (remaining.Count != 0)
+        {
+            string key = remaining.Keys.First();
+            throw new ArgumentException($"Unknown parameter '{key}' for indicator '{name}'.", key);
+        }
+
+        return indicator;
     }
 
-    private static int Int(IReadOnlyDictionary<string, string> p, string key, int fallback) =>
-        !p.TryGetValue(key, out string? v) ? fallback :
+    private static int Int(Dictionary<string, string> p, string key, int fallback) =>
+        !p.Remove(key, out string? v) ? fallback :
             int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) ? i : throw Invalid(key);
 
-    private static bool Bool(IReadOnlyDictionary<string, string> p, string key, bool fallback) =>
-        !p.TryGetValue(key, out string? v) ? fallback : bool.TryParse(v, out bool b) ? b : throw Invalid(key);
+    private static bool Bool(Dictionary<string, string> p, string key, bool fallback) =>
+        !p.Remove(key, out string? v) ? fallback : bool.TryParse(v, out bool b) ? b : throw Invalid(key);
 
-    private static decimal Dec(IReadOnlyDictionary<string, string> p, string key, decimal fallback) =>
-        !p.TryGetValue(key, out string? v) ? fallback :
+    private static decimal Dec(Dictionary<string, string> p, string key, decimal fallback) =>
+        !p.Remove(key, out string? v) ? fallback :
             decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal d) ? d : throw Invalid(key);
 
-    private static PriceType PriceTypeOf(IReadOnlyDictionary<string, string> p) =>
-        !p.TryGetValue("priceType", out string? v) ? PriceType.Last :
+    private static PriceType PriceTypeOf(Dictionary<string, string> p) =>
+        !p.Remove("priceType", out string? v) ? PriceType.Last :
             Enum.TryParse(v, true, out PriceType t) && Enum.IsDefined(t) && t.ToString().Equals(v, StringComparison.OrdinalIgnoreCase)
                 ? t : throw Invalid("priceType");
 

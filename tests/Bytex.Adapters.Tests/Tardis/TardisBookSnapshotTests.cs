@@ -295,4 +295,33 @@ public sealed class TardisBookSnapshotTests
     private static UnixNanos Start(DateOnly day) => UnixNanos.FromDateTimeOffset(day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
 
     private static UnixNanos End(DateOnly day) => UnixNanos.FromDateTimeOffset(day.ToDateTime(new TimeOnly(23, 59, 59), DateTimeKind.Utc));
+
+    [Fact]
+    public async Task Issue2921_Overlapping_depth_downloads_consolidate_by_the_original_day_row()
+    {
+        DateOnly day = new(2024, 3, 1);
+        const long micros = 1709251200407000;
+        var (server, client, runtime) = Rig(day, Gzip(Header(), Row(micros, 2, 1), Row(micros + 1000, 3, 1), Row(micros + 2000, 1, 1)));
+        await using var lifetime = server;
+        using var services = runtime;
+        try
+        {
+            var full = (await client.LoadBookSnapshotsAsync(_btc, Start(day), End(day), null, default)).Cast<OrderBookDepth>().ToArray();
+            UnixNanos at = UnixNanos.FromMicroseconds(micros + 1000);
+            var middle = Assert.IsType<OrderBookDepth>(Assert.Single(await client.LoadBookSnapshotsAsync(_btc, at, at, null, default)));
+            Assert.Equal(full[1].Sequence, middle.Sequence);
+
+            string root = Directory.CreateTempSubdirectory("depth-overlap-").FullName;
+            try
+            {
+                var archive = new Bytex.Data.MarketArchive(root);
+                await archive.WriteOrderBookDepthAsync(full);
+                await archive.WriteOrderBookDepthAsync([middle]);
+                await archive.ConsolidateAsync("book_depth", _btc.Value);
+                Assert.Equal(full.Select(d => d.Sequence), (await archive.OrderBookDepthAsync(_btc)).Select(d => d.Sequence));
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        }
+        finally { client.Dispose(); }
+    }
 }

@@ -701,4 +701,41 @@ public sealed partial class OkxDataClientTests
         await rig.Client.DisconnectAsync(CancellationToken.None);
         Assert.StartsWith("disconnected", await rig.Sink.NextConnectionEventAsync(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Issue3296_Funding_split_after_settlement_charges_it_once()
+    {
+        await using Rig rig = new(OkxInstrumentType.Swap);
+        await rig.ConnectAsync();
+        UnixNanos at = UnixNanos.FromMilliseconds(1699970400000);
+        UnixNanos next = at.Add(TimeSpan.FromHours(8));
+        async Task<FundingRateUpdate[]> Rates(UnixNanos from, UnixNanos to)
+        {
+            await rig.Client.RequestAsync(Commands.RequestFundingRates(_perpetual, from, to, null), default);
+            var result = await rig.Sink.NextResponseAsync();
+            Assert.Null(result.Error);
+            return result.Data.Cast<FundingRateUpdate>().ToArray();
+        }
+
+        var first = Assert.Single(await Rates(at.AddNanos(-1), at));
+        Assert.Equal(first.EventTime, Assert.Single(await Rates(at, at)).EventTime);
+        var second = Assert.Single(await Rates(at.AddNanos(1), next));
+        Assert.Equal(next, second.EventTime);
+        Assert.Equal(0.001m, first.Rate + second.Rate);
+    }
+
+    [Fact]
+    public async Task Issue3155_Limit_applies_after_finding_eligible_trades_in_the_available_page()
+    {
+        await using Rig rig = new();
+        rig.Routes.On("GET", TradesPath, req => StubResponse.Json(OkxPayloads.Envelope(JsonSerializer.Serialize(
+            new[] { 3, 2, 1 }.Take(int.Parse(req.Query("limit")!, System.Globalization.CultureInfo.InvariantCulture))
+                .Select(i => new { instId = "BTC-USDT", tradeId = i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    px = "500", sz = "1", side = "buy", ts = 1700000000000L + i })))));
+        await rig.ConnectAsync();
+        await rig.Client.RequestAsync(Commands.RequestTrades(_pair, end: UnixNanos.FromMilliseconds(1700000000002L), limit: 1), default);
+        var result = await rig.Sink.NextResponseAsync();
+        Assert.Null(result.Error);
+        Assert.Equal("2", Assert.IsType<TradeTick>(Assert.Single(result.Data)).TradeId.Value);
+    }
 }

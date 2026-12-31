@@ -310,7 +310,14 @@ public static class KucoinHistory
                 break;
             }
 
-            cursor = newest + intervalMs;
+            // A full page may be repeated by a stale server. Returning partial
+            // history here would also synthesize flat prices for the missing tail.
+            if (newest < cursor)
+            {
+                throw new InvalidDataException("KuCoin futures candle cursor did not advance.");
+            }
+
+            cursor = checked(newest + intervalMs);
         }
 
         List<Bar> ordered = bars.DistinctBy(b => b.EventTime).OrderBy(b => b.EventTime).ToList();

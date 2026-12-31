@@ -229,8 +229,17 @@ internal static class ConditionNodes
         Factory = ctx => new LogicNode(ctx, combine, identity),
     };
 
-    private sealed class CrossNode : NodeBase, IStatefulNode
+    private sealed class CrossNode : NodeBase, IStatefulNode, IPhaseAware
     {
+        public void OnPhaseEntered() { }
+
+        public void OnPhaseExited()
+        {
+            _previousSign = 0;
+            _hasPrevious = false;
+            _above = false;
+        }
+
         private int _previousSign;
         private bool _hasPrevious;
         private bool _above;
@@ -516,8 +525,10 @@ internal static class ConditionNodes
             TimeOnly to = P.Time("to", new TimeOnly(16, 0));
             bool inside = from <= to ? now >= from && now < to : now >= from || now < to;
             string days = P.Str("days", "mon,tue,wed,thu,fri,sat,sun");
-            string today = t.UtcDateTime.DayOfWeek.ToString()[..3].ToLowerInvariant();
-            bool dayOk = days.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Any(d => d.Equals(today, StringComparison.OrdinalIgnoreCase));
+            string today = t.UtcDateTime.DayOfWeek.ToString();
+            bool dayOk = days.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Any(d => d.Equals(today, StringComparison.OrdinalIgnoreCase)
+                    || (d.Length == 3 && today.StartsWith(d, StringComparison.OrdinalIgnoreCase)));
             ctx.Set("out", inside && dayOk);
         }
     }

@@ -55,6 +55,28 @@ public class OrderCoordinatorReconciliationTests
         Money.Parse($"{commission} USDT"), LiquiditySide.Maker, At(atSeconds), At(atSeconds), Guid.NewGuid());
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue2899_FirstReportedTrailingPricesAreAppliedExactlyOnce(bool limit)
+    {
+        ExecHarness h = new();
+        var p = TestOrders.Params("A", TestIds.BtcUsdt, OrderSide.Sell, "1.000");
+        Order active = limit ? TrailingStopLimitOrder.Create(p, 5m, 1m) : TrailingStopMarketOrder.Create(p, 5m);
+        h.SubmitAndAccept(active);
+        var report = Report("V-A", OrderStatus.Accepted, "1.000", "0.000", "A", OrderSide.Sell, active.Type,
+            limit ? "98.00" : null, "99.00");
+        h.Engine.ReconcileOrderReport(report, []);
+        h.Engine.ReconcileOrderReport(report, []);
+        Assert.Same(active, h.Cache.Order(active.ClientOrderId));
+        Assert.Single(active.Events.OfType<OrderUpdated>());
+        foreach (var order in new[] { active, OrderUnpacker.FromEvents(active.Events) })
+        {
+            Assert.Equal(report.TriggerPrice, order.TriggerPrice);
+            Assert.Equal(report.Price, order.Price);
+        }
+    }
+
+    [Theory]
     [InlineData(OrderStatus.Rejected)]
     [InlineData(OrderStatus.Denied)]
     [InlineData(OrderStatus.Expired)]

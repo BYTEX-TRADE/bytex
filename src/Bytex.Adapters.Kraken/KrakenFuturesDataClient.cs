@@ -79,6 +79,10 @@ public sealed class KrakenFuturesDataClient : DataClientBase
     private readonly Dictionary<CandleSeries, Candle> _forming = new();
     private readonly Dictionary<MarketKey, Book> _books = new();
     private readonly object _gate = new();
+    // A resubscription replays recent trades. Timestamps alone cannot distinguish
+    // separate trades in the same millisecond. Retain the recent IDs across reconnects.
+    private const int RecentTradesPerMarket = 4096;
+    private readonly Dictionary<MarketKey, (HashSet<string> Ids, Queue<string> Order)> _recentTrades = [];
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
 
@@ -461,12 +465,29 @@ public sealed class KrakenFuturesDataClient : DataClientBase
         }
 
         if (d.Dec("price") <= 0m || d.Dec("qty") <= 0m) { return; }
+        string uid = d.Str("uid");
+        if (uid.Length != 0)
+        {
+            lock (_gate)
+            {
+                if (!_recentTrades.TryGetValue(instrument.Id, out var recent))
+                {
+                    recent = (new HashSet<string>(StringComparer.Ordinal), new Queue<string>());
+                    _recentTrades.Add(instrument.Id, recent);
+                }
+
+                if (!recent.Ids.Add(uid)) { return; }
+                recent.Order.Enqueue(uid);
+                if (recent.Order.Count > RecentTradesPerMarket) { recent.Ids.Remove(recent.Order.Dequeue()); }
+            }
+        }
+
         HandleData(new TradeTick(
             instrument.Id,
             instrument.MakePrice(d.Dec("price")),
             instrument.MakeQuantity(d.Dec("qty")),
             d.Str("side") == "buy" ? AggressorSide.Buyer : AggressorSide.Seller,
-            new TradeId(d.Str("uid")),
+            new TradeId(uid),
             d.Ms("time"),
             Clock.Timestamp));
     }

@@ -682,4 +682,20 @@ public sealed partial class BybitExecutionClientTests
         Assert.Equal(split.ToString(CultureInfo.InvariantCulture), requests[1].Query("startTime"));
         Assert.Equal(last.ToString(CultureInfo.InvariantCulture), requests[1].Query("endTime"));
     }
+
+    [Theory]
+    [InlineData(-25, 0, 0, -25)]
+    [InlineData(25, 3, 0, 25)]
+    [InlineData(25, 3, 27, -2)]
+    public async Task Issue3159_Unified_wallet_debt_is_neither_a_negative_reservation_nor_spendable(
+        int wallet, int held, int spotBorrow, int expectedNet)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        var coin = new[] { new { coin = "USDT", walletBalance = wallet, locked = held, spotBorrow, borrowAmount = Math.Max(0, -expectedNet) } };
+        await rig.ConnectAsync(JsonSerializer.Serialize(new { list = new[] { new { accountType = "UNIFIED", coin } } }));
+        AccountBalance balance = Assert.Single((await rig.Sink.NextAccountStateAsync()).Balances);
+        Assert.Equal(expectedNet, balance.Total.Amount);
+        Assert.Equal(held, balance.Locked.Amount);
+        Assert.Equal(expectedNet - held, balance.Free.Amount);
+    }
 }

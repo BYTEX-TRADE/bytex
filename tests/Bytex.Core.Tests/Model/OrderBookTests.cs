@@ -26,6 +26,18 @@ public class OrderBookTests
         return book;
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, OrderSide.Sell)]
+    [InlineData(OrderSide.Sell, OrderSide.Buy)]
+    public void Issue3079_WholeTickQuotesCanProduceAHalfTickAverage(OrderSide side, OrderSide bookSide)
+    {
+        OrderBook book = new(_btc, BookType.L2);
+        book.Apply(Delta(BookAction.Add, bookSide, "100", "1"));
+        Assert.Equal(Price.Parse("100"), book.SimulateAveragePrice(side, Quantity.Parse("1")));
+        book.Apply(Delta(BookAction.Add, bookSide, "101", "1"));
+        Assert.Equal(201m, book.SimulateAveragePrice(side, Quantity.Parse("2"))!.Value.Value * 2m);
+    }
+
     [Fact]
     public void L3_identity_follows_readds_side_changes_and_unspecified_deletes()
     {

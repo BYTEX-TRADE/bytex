@@ -158,7 +158,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
     private UnixNanos? _marketAfter;
     private readonly Dictionary<MarketKey, OrderBook> _freshBooks = new();
     private readonly Dictionary<MarketKey, QuoteTick> _freshQuotes = new();
-    private readonly Dictionary<MarketKey, int> _seenBookUpdates = new();
+    private readonly Dictionary<MarketKey, (long Bid, long Ask)> _recoveryQuoteVersions = new();
+    private readonly Dictionary<MarketKey, (OrderBook Book, int Updates)> _seenBookUpdates = new();
+    private readonly Dictionary<MarketKey, QuoteTick> _matchedQuotes = new();
+    private readonly Dictionary<MarketKey, (long Bid, long Ask)> _appliedQuoteVersions = new();
     private readonly Dictionary<CandleSeries, UnixNanos> _providerCloses = new();
     private readonly Dictionary<MarketKey, UnixNanos> _lastTicks = new();
     private readonly HashSet<MarketKey> _freshBars = new();
@@ -170,6 +173,9 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _marketAfter = Services.Clock.Timestamp;
         _freshBooks.Clear();
         _freshQuotes.Clear();
+        _recoveryQuoteVersions.Clear();
+        _appliedQuoteVersions.Clear();
+        _matchedQuotes.Clear();
         _freshBars.Clear();
         _cleanupBars.Clear();
         _cleanupTouches.Clear();
@@ -181,7 +187,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         _recoveryTouches.Clear();
         foreach (MarketKey id in _exchange.Instruments.Keys)
         {
-            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = book.UpdateCount; }
+            if (Services.Cache.OrderBook(id) is { } book) { _seenBookUpdates[id] = (book, book.UpdateCount); }
         }
         _exchange.ForgetMarket();
     }
@@ -307,6 +313,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             // to, which the cache keeps. The backtest engine takes the same route, so a paper fill and a backtest
             // fill come out of the same matching against the same thing.
             Subscribe($"data.book.deltas.{Venue}.*", OnBook);
+            Subscribe($"data.book.depth.{Venue}.*", OnBook);
             Subscribe($"data.book.snapshots.{Venue}.*", OnBook);
         }
 
@@ -474,6 +481,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 return;
             }
 
+            bool restoredOpen = false;
             foreach (RestoredOrder restored in _awaitingOwner.ToList())
             {
                 Order? order = Services.Cache.Order(restored.Report.ClientOrderId!.Value);
@@ -486,8 +494,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 if (!order.IsClosed)
                 {
                     _exchange.RestoreOrder(order, restored.Report.VenueOrderId, restored.Linked);
+                    restoredOpen = true;
                 }
             }
+            // RestoreOrder reserves funds without a fill. Publish the resulting
+            // balance once, after all reservations in this handover are in place.
+            if (restoredOpen) { _exchange.InitializeAccount(); }
         }
     }
 
@@ -522,20 +534,28 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         return true;
     }
 
+    private bool SeenBook(MarketKey id, OrderBook book) =>
+        _seenBookUpdates.TryGetValue(id, out var seen) && ReferenceEquals(seen.Book, book) && seen.Updates == book.UpdateCount;
+
     private void ActivateMarket(Instrument instrument)
     {
         AskForTheBook(instrument.Id);
-        if (_config.MatchAgainstBook && !RecoveryCloseOnly)
+        if (!RecoveryCloseOnly)
         {
             // Market data may already be cached when this venue connects or registers the instrument.
-            if (CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
+            if (_config.MatchAgainstBook && CurrentBook(instrument.Id) is { UpdateCount: > 0 } book
                 && (book.BestBidPrice is not null || book.BestAskPrice is not null))
             {
-                _seenBookUpdates[instrument.Id] = book.UpdateCount;
+                if (SeenBook(instrument.Id, book)) { return; }
+                _seenBookUpdates[instrument.Id] = (book, book.UpdateCount);
                 _exchange.ProcessOrderBook(book, Services.Clock.Timestamp);
             }
             else if (CurrentQuote(instrument.Id) is { } quote)
             {
+                // A reconnect is not a new supply of previously matched liquidity.
+                if (_matchedQuotes.TryGetValue(instrument.Id, out var seen)
+                    && (seen with { CreatedTime = quote.CreatedTime }) == quote) { return; }
+                _matchedQuotes[instrument.Id] = quote;
                 _exchange.ProcessQuoteTick(quote);
             }
         }
@@ -559,9 +579,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             _ => null,
         };
         if (market is not { } id || Services.Cache.OrderBook(id) is not { } book) { return; }
-        int previous = _seenBookUpdates.GetValueOrDefault(id);
-        _seenBookUpdates[id] = book.UpdateCount;
-        if (message is OrderBook && book.UpdateCount == previous) { return; }
+        if (message is OrderBook && SeenBook(id, book)) { return; }
+        _seenBookUpdates[id] = (book, book.UpdateCount);
         if (_marketAfter is { } cutoff)
         {
             // Periodic snapshots republish the shared book. A new bid delta alone does not
@@ -626,6 +645,16 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (data is QuoteTick touch)
             {
                 if (_freshQuotes.TryGetValue(touch.MarketKey, out var previous) && touch.EventTime < previous.EventTime) { return; }
+                if (RecoveryCloseOnly)
+                {
+                    // Local receipt time does not create liquidity. Track the executable
+                    // sides separately so an ask revision cannot replenish a consumed bid.
+                    var versions = _recoveryQuoteVersions.GetValueOrDefault(touch.MarketKey);
+                    bool newTime = versions == default || touch.EventTime != previous.EventTime;
+                    if (newTime || touch.Bid != previous.Bid || touch.BidSize != previous.BidSize) { versions.Bid++; }
+                    if (newTime || touch.Ask != previous.Ask || touch.AskSize != previous.AskSize) { versions.Ask++; }
+                    _recoveryQuoteVersions[touch.MarketKey] = versions;
+                }
                 _freshQuotes[touch.MarketKey] = touch;
             }
             if (data is Bar candle)
@@ -697,6 +726,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 _exchange.ProcessFundingRate(funding);
                 break;
             case QuoteTick quote:
+                _matchedQuotes[quote.MarketKey] = quote;
                 _exchange.ProcessQuoteTick(quote);
                 _cleanupTouches[quote.MarketKey] = ("quote", quote.EventTime.Value);
                 break;
@@ -744,6 +774,12 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         }
 
         _subscriptions.Clear();
+        foreach (var market in _bookRequested.ToArray())
+        {
+            _bookRequested.Remove(market);
+            Services.MessageBus.Send(Endpoints.MarketDataServiceExecute,
+                new UnsubscribeOrderBookDeltas(market, null, Guid.NewGuid(), Services.Clock.Timestamp));
+        }
         NotifyDisconnected("disconnect requested");
         return Task.CompletedTask;
     }
@@ -777,7 +813,14 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             }
             else if (source == "quote" && CurrentQuote(market) is { } quote)
             {
-                if (NewRecoveryTouch(market, (false, quote.EventTime.Value))) { _exchange.ProcessQuoteTick(quote); }
+                var versions = _recoveryQuoteVersions[market];
+                if (NewRecoveryTouch(market, (false, versions.Bid + versions.Ask)))
+                {
+                    var applied = _appliedQuoteVersions.GetValueOrDefault(market);
+                    _exchange.ProcessQuoteTick(quote, preserveBid: applied.Bid == versions.Bid,
+                        preserveAsk: applied.Ask == versions.Ask);
+                    _appliedQuoteVersions[market] = versions;
+                }
             }
             else if (source == "bar")
             {

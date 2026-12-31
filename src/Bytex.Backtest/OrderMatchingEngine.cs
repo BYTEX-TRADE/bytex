@@ -214,7 +214,7 @@ internal sealed class OrderMatchingEngine
         Iterate(reference: type);
     }
 
-    public void ProcessQuote(QuoteTick quote)
+    public void ProcessQuote(QuoteTick quote, bool preserveBid = false, bool preserveAsk = false)
     {
         _now = quote.CreatedTime;
         _sweptAskBelow = _sweptBidAbove = null;
@@ -242,7 +242,17 @@ internal sealed class OrderMatchingEngine
             _queue.Observe(_book);
         }
 
+        // An equal-time recovery revision can replace just one side. Preserve
+        // executed quantities on the other side for both quote and L1 matching.
+        var bidTaken = preserveBid ? _takenBid : 0m;
+        var askTaken = preserveAsk ? _takenAsk : 0m;
+        var bidLevel = preserveBid ? _takenAtLevel.GetValueOrDefault(quote.Bid.Value) : 0m;
+        var askLevel = preserveAsk ? _takenAtLevel.GetValueOrDefault(quote.Ask.Value) : 0m;
         NewTouch();
+        _takenBid = bidTaken;
+        _takenAsk = askTaken;
+        if (bidLevel > 0m) { _takenAtLevel[quote.Bid.Value] = bidLevel; }
+        if (askLevel > 0m) { _takenAtLevel[quote.Ask.Value] = askLevel; }
         Iterate();
     }
 
@@ -493,15 +503,17 @@ internal sealed class OrderMatchingEngine
         _askSize = _barBudget;
         _printSize = null;
         _fromBar = true;
-        NewTouch();
+        // A signal bar has no information about replenishment of the retained book.
+        NewTouch(preserveDepth: _liveBook && _book is not null);
     }
 
     /// <summary>Fresh liquidity: what the last touch offered has been taken or has gone.</summary>
-    private void NewTouch()
+    private void NewTouch(bool preserveDepth = false)
     {
         _takenBid = 0m;
         _takenAsk = 0m;
         _takenPrint = 0m;
+        if (preserveDepth) { return; }
         _bookRevision++;
         _takenAtLevel.Clear();
     }
@@ -696,8 +708,7 @@ internal sealed class OrderMatchingEngine
 
         // A held bracket leg has already passed admission. Crossing its trigger during the entry
         // move should execute the stop, using the gap/continuous pricing rules below.
-        if (announcedAs is null && _rejectStopOrdersAtMarket && order.TriggerPrice is { } trigger && order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.TrailingStopMarket or OrderType.TrailingStopLimit &&
-            (ActivationPriceOf(order) is not { } activation || IsTouched(order.Side, activation, order.TriggerType)) && IsStopTriggered(order.Side, trigger.Value, order.TriggerType))
+        if (announcedAs is null && order.TriggerPrice is { } trigger && RejectThroughMarket(order, trigger))
         {
             // The trigger is a Price and formats itself; the two sides of the market are bare decimals.
             _host.OnRejected(
@@ -750,7 +761,12 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        MatchOrder(order, aggressive: announcedAs is null || !order.IsPostOnly);
+        // A callback may submit during a bar step. Its order did not rest
+        // through that move, so a touched trigger must use the current price.
+        bool continuous = _continuousMove;
+        _continuousMove = continuous && announcedAs is not null;
+        try { MatchOrder(order, aggressive: announcedAs is null || !order.IsPostOnly); }
+        finally { _continuousMove = continuous; }
     }
 
     /// <summary>
@@ -845,6 +861,12 @@ internal sealed class OrderMatchingEngine
         }
     }
 
+    private bool RejectThroughMarket(Order order, Price trigger) =>
+        _rejectStopOrdersAtMarket &&
+        order.Type is OrderType.StopMarket or OrderType.StopLimit or OrderType.TrailingStopMarket or OrderType.TrailingStopLimit &&
+        (ActivationPriceOf(order) is not { } activation || IsTouched(order.Side, activation, order.TriggerType)) &&
+        IsStopTriggered(order.Side, trigger.Value, order.TriggerType);
+
     private void ModifyOrder(Order order, Quantity? quantity, Price? price, Price? triggerPrice, UnixNanos ts)
     {
         _now = ts;
@@ -856,6 +878,12 @@ internal sealed class OrderMatchingEngine
 
         if (ExpireIfDue(order, ts))
         {
+            return;
+        }
+
+        if (triggerPrice is { } trigger && !_triggered.Contains(order.ClientOrderId) && RejectThroughMarket(order, trigger))
+        {
+            _host.OnModifyRejected(order, "amended stop trigger is already through the market", ts);
             return;
         }
 
@@ -885,7 +913,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        if (newQuantity > order.Quantity || (price is { } amended && amended != order.Price))
+        if (newQuantity > order.Quantity || (price is { } amended && amended.Value != order.Price?.Value))
         {
             RejoinQueue(order, price?.Value);
         }
@@ -1020,6 +1048,33 @@ internal sealed class OrderMatchingEngine
     /// <inheritdoc cref="OwnOrderBook.QueuePosition"/>
     public int? QueuePosition(ClientOrderId clientOrderId) => _queue.QueuePosition(clientOrderId);
 
+    private Order[] PriceTimeOrder()
+    {
+        Order[] snapshot = _orders.ToArray();
+        if (snapshot.Length < 2) { return snapshot; }
+
+        // Retain the slots of auctions and dormant conditionals. Only resting
+        // orders competing for the same side of liquidity get ranked together.
+        Rank(OrderSide.Buy);
+        Rank(OrderSide.Sell);
+        return snapshot;
+
+        void Rank(OrderSide side)
+        {
+            var slots = new List<int>();
+            for (int i = 0; i < snapshot.Length; ++i)
+            {
+                if (snapshot[i].Side == side && RestingPrice(snapshot[i]) != null) { slots.Add(i); }
+            }
+            if (slots.Count < 2) { return; }
+            var ranked = slots.Select(i => snapshot[i])
+                .OrderBy(o => side == OrderSide.Buy ? -o.Price!.Value.Value : o.Price!.Value.Value)
+                .ThenBy(o => _queue.PriorityOf(o.ClientOrderId))
+                .ToArray();
+            for (int i = 0; i < slots.Count; ++i) { snapshot[slots[i]] = ranked[i]; }
+        }
+    }
+
     private void IterateOrders(bool isBarOpen, bool isBarClose, TriggerType? reference)
     {
         if (_orders.Count == 0)
@@ -1027,7 +1082,7 @@ internal sealed class OrderMatchingEngine
             return;
         }
 
-        foreach (Order order in _orders.ToList())
+        foreach (Order order in PriceTimeOrder())
         {
             if (!_orders.Contains(order))
             {
@@ -1723,15 +1778,21 @@ internal sealed class OrderMatchingEngine
 
     internal Quantity ContractsForQuote(decimal budget, decimal price)
     {
-        decimal unit = QuoteCost(price);
-        if (unit <= 0m || price <= 0m || budget <= 0m)
+        Quantity none = Quantity.Zero(_instrument.SizePrecision);
+        if (price <= 0m || budget <= 0m) { return none; }
+        try
         {
-            return Quantity.Zero(_instrument.SizePrecision);
+            decimal unit = QuoteCost(price);
+            decimal step = unit * _instrument.SizeIncrement.Value;
+            if (step <= 0m) { return none; }
+            // Divide a whole number of steps. A decimal quotient alone can round up across the boundary.
+            return _instrument.MakeQuantity((budget - (budget % step)) / unit);
         }
-
-        // Divide a whole number of steps. A decimal quotient alone can round up across the boundary.
-        decimal step = unit * _instrument.SizeIncrement.Value;
-        return _instrument.MakeQuantity((budget - (budget % step)) / unit);
+        catch (OverflowException)
+        {
+            // Conversion failure takes the same rejection path as an unaffordable lot.
+            return none;
+        }
     }
 
     private decimal Spent(Order order) =>

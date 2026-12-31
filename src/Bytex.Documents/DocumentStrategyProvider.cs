@@ -151,7 +151,11 @@ public sealed class DocumentStrategyProvider : IStrategyProvider
                 + "can point at afterwards. Keep one.");
         }
 
-        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(path));
+        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+        {
+            AllowTrailingCommas = DocumentJson.Options.AllowTrailingCommas,
+            CommentHandling = DocumentJson.Options.ReadCommentHandling,
+        });
         using MemoryStream buffer = new();
         using (Utf8JsonWriter writer = new(buffer))
         {

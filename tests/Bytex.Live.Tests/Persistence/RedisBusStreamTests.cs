@@ -170,4 +170,20 @@ public sealed class RedisBusStreamTests
         Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
         Assert.DoesNotContain("events", bus.Topics);
     }
+
+    [Fact]
+    public async Task Issue3056_Invalid_payloads_count_as_dropped_and_do_not_escape_to_the_bus()
+    {
+        List<Exception> errors = [];
+        MessageBus bus = new(new ModuleHostId("TESTER-001"), onHandlerError: (ex, _, _) => errors.Add(ex));
+        MemoryRedisStore store = new();
+        await using var stream = new RedisBusStream(Config(["events"]), bus, store);
+        bus.Publish("events", double.NaN);
+        bus.Publish("events", default(JsonElement));
+        bus.Publish("events", new Noted("valid"));
+        await EventuallyAsync(() => stream.Published, count => count == 1);
+        Assert.Empty(errors);
+        Assert.Equal(2, stream.Dropped);
+        Assert.Single(store.Streams["bytex:TESTER-001:stream:events"]);
+    }
 }

@@ -175,6 +175,9 @@ public sealed class KucoinDataClient : DataClientBase
             case SubscribeTradeTicks t:
                 AddTopic($"/market/match:{Raw(t.MarketKey)}");
                 break;
+            case SubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType != PriceType.Last:
+                Sink.OnSubscriptionFailed(ClientId, command, "KuCoin trade candles only support last prices.");
+                break;
             case SubscribeBars b when b.CandleSeries.IsProvider:
                 {
                     string topic = $"/market/candles:{Raw(b.CandleSeries.MarketKey)}_{KucoinVenue.Interval(b.CandleSeries.Spec)}";
@@ -203,7 +206,7 @@ public sealed class KucoinDataClient : DataClientBase
         {
             UnsubscribeQuoteTicks q => $"/spotMarket/level1:{Raw(q.MarketKey)}",
             UnsubscribeTradeTicks t => $"/market/match:{Raw(t.MarketKey)}",
-            UnsubscribeBars b => $"/market/candles:{Raw(b.CandleSeries.MarketKey)}_{KucoinVenue.Interval(b.CandleSeries.Spec)}",
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last => $"/market/candles:{Raw(b.CandleSeries.MarketKey)}_{KucoinVenue.Interval(b.CandleSeries.Spec)}",
             UnsubscribeOrderBookDeltas d => $"/spotMarket/level2Depth50:{Raw(d.MarketKey)}",
             _ => null,
         };

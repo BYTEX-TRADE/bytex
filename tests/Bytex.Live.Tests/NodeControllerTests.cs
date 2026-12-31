@@ -369,4 +369,34 @@ public sealed class NodeControllerTests
         Assert.Contains("still holds 1", outcome.Refused, StringComparison.Ordinal);
         Assert.Equal(1, Assert.Single(outcome.Strategies).OpenOrders);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3022_View_shows_each_working_order_and_its_market(bool emulated)
+    {
+        ProbeStrategy owner = new();
+        await using Rig rig = await StartAsync(initial: owner);
+        rig.Exec.AcceptNothing = true;
+        await using NodeControlServer view = new("view-" + Guid.NewGuid().ToString("N"), rig.Node);
+        var id = rig.Instrument.Id;
+        var quantity = rig.Instrument.MakeQuantity(.1m);
+        var working = await rig.Node.Loop.InvokeAsync(() =>
+        {
+            Order order = emulated
+                ? owner.Orders.StopMarket(id, OrderSide.Buy, quantity, rig.Instrument.MakePrice(60000m), emulationTrigger: TriggerType.LastPrice)
+                : owner.Orders.Market(id, OrderSide.Buy, quantity);
+            owner.Submit(order);
+            return order;
+        }).WaitAsync(_timeout);
+        await Eventually(rig, () => working.Status == (emulated ? OrderStatus.Emulated : OrderStatus.Submitted));
+        var summary = await rig.Controller.ListAsync().WaitAsync(_timeout);
+        Assert.Equal(1, Assert.Single(summary).OpenOrders);
+        var payload = await rig.Node.Loop.InvokeAsync(() => System.Text.Json.JsonSerializer.SerializeToElement(view.ViewPayload())).WaitAsync(_timeout);
+        var strategy = Assert.Single(payload.GetProperty("strategies").EnumerateArray());
+        var row = Assert.Single(strategy.GetProperty("orders").EnumerateArray());
+        Assert.Equal(working.ClientOrderId.Value, row.GetProperty("clientOrderId").GetString());
+        Assert.Equal(working.Status.ToString(), row.GetProperty("status").GetString());
+        Assert.Equal(id.ToString(), Assert.Single(strategy.GetProperty("instruments").EnumerateArray()).GetProperty("marketKey").GetString());
+    }
 }

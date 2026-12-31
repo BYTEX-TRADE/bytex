@@ -46,7 +46,7 @@ public sealed class MarketDataService : Component, IDataClientSink
     // when it changes so each input is dispatched once to the original series.
     private BarAggregator[] _activeAggregators = [];
     private readonly Dictionary<MarketKey, BookType> _bookTypes = new();
-    private readonly Dictionary<MarketKey, string> _snapshotTimers = new();
+    private readonly Dictionary<MarketKey, (string Name, object Registration)> _snapshotTimers = new();
     private readonly Dictionary<string, UnixNanos> _lastTimestamps = new(StringComparer.Ordinal);
     private IDataClient? _defaultClient;
 
@@ -184,7 +184,7 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     private void StopTimers()
     {
-        foreach (string timer in _snapshotTimers.Values)
+        foreach (var (timer, _) in _snapshotTimers.Values)
         {
             Clock.CancelTimer(timer);
         }
@@ -497,22 +497,24 @@ public sealed class MarketDataService : Component, IDataClientSink
     {
         string name = $"book-snapshot-{command.MarketKey}";
         MarketKey marketKey = command.MarketKey;
+        object registration = new();
         Clock.SetTimer(name, command.Interval, null, null, _ =>
         {
+            if (!_snapshotTimers.TryGetValue(marketKey, out var timer) || timer.Registration != registration) { return; }
             OrderBook? book = _cache.OrderBook(marketKey);
             if (book is not null)
             {
                 _bus.Publish(Topics.BookSnapshots(marketKey), book);
             }
         });
-        _snapshotTimers[command.MarketKey] = name;
+        _snapshotTimers[command.MarketKey] = (name, registration);
     }
 
     private void StopSnapshotTimer(MarketKey marketKey)
     {
-        if (_snapshotTimers.Remove(marketKey, out string? name))
+        if (_snapshotTimers.Remove(marketKey, out var timer))
         {
-            Clock.CancelTimer(name);
+            Clock.CancelTimer(timer.Name);
         }
     }
 
@@ -603,7 +605,15 @@ public sealed class MarketDataService : Component, IDataClientSink
                     OrderBook book = _cache.GetOrCreateOrderBook(depth.MarketKey, _bookTypes.GetValueOrDefault(depth.MarketKey, BookType.L2));
                     book.Apply(depth);
                     _cache.OwnOrders.Observe(book);
-                    _bus.Publish(Topics.BookSnapshots(depth.MarketKey), book);
+                    // Raw matching needs every update, while timed listeners receive
+                    // only the book sampled at the requested interval.
+                    _bus.Publish($"data.book.depth.{depth.MarketKey.Venue}.{depth.MarketKey.Symbol}", book);
+                    // Timed subscriptions survive Stop/Start. A late frame while the timer
+                    // is disarmed must not turn a scheduled subscription into a raw one.
+                    if (!_subscriptions.ContainsKey(Topics.BookSnapshots(depth.MarketKey)))
+                    {
+                        _bus.Publish(Topics.BookSnapshots(depth.MarketKey), book);
+                    }
                     break;
                 }
 

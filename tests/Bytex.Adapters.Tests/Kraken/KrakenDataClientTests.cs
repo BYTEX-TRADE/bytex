@@ -759,4 +759,28 @@ public sealed partial class KrakenDataClientTests
         Assert.Empty(response.Data);
         Assert.Single(rig.Server.RequestsTo("/0/public/Trades"));
     }
+
+    [Fact]
+    public async Task Issue2443_Futures_reconnect_replay_deduplicates_trade_uids_without_losing_same_time_volume()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Trades(_perp), CancellationToken.None);
+        await rig.Session.ReceiveTextAsync();
+        static string Snapshot(params string[] ids) => JsonSerializer.Serialize(new
+        {
+            feed = "trade_snapshot", product_id = "PF_XBTUSD",
+            trades = ids.Select(uid => new { uid, product_id = "PF_XBTUSD", side = "buy", time = 1790360004381L, qty = 1, price = 83994 }),
+        });
+        await rig.Session.SendTextAsync(Snapshot("a"));
+        var first = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        await rig.Client.DisconnectAsync(CancellationToken.None);
+        await rig.Client.ConnectAsync(CancellationToken.None);
+        WsSession reopened = await rig.Server.NextSessionAsync();
+        Assert.Contains("trade", await reopened.ReceiveTextAsync(), StringComparison.Ordinal);
+        await reopened.SendTextAsync(Snapshot("b", "a"));
+        var second = Assert.IsType<TradeTick>(await rig.Sink.NextDataAsync());
+        Assert.Equal(["a", "b"], new[] { first.TradeId.Value, second.TradeId.Value });
+        Assert.Equal(first.EventTime, second.EventTime);
+        Assert.Equal(2m, first.Size.Value + second.Size.Value);
+    }
 }

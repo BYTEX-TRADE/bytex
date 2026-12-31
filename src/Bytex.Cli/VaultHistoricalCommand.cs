@@ -115,6 +115,7 @@ internal static class VaultHistoricalCommand
         {
             node.VaultMetadata = captured.MetadataAsync;
             node.PrimaryDispatch = captured.Observe;
+            node.PrimarySeries = captured.PrimarySeries;
             node.BeforeReport = captured.Complete;
         }
         VaultHistoricalReceipt receipt = request.Run != null
@@ -204,6 +205,8 @@ internal static class VaultHistoricalCommand
         }
 
         // Preserve only two primary closes per UTC month for the holding benchmark.
+        internal Bytex.Core.Model.Data.CandleSeries? PrimarySeries() => _strategy?.Plan?.PrimaryCandleSeries;
+
         internal void Observe(Bytex.Core.Model.Data.Bar bar)
         {
             var date = bar.EventTime.ToDateTimeOffset();

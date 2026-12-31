@@ -536,4 +536,45 @@ public sealed partial class OkxRecordedTests
             order, null, null, null, Guid.NewGuid(), _now), default);
         Assert.Equal("minimum size", Assert.Single(f.Sink.AllOrderEvents.OfType<OrderRejected>()).Reason);
     }
+
+    [Theory]
+    [InlineData("optimal_limit_ioc", OrderType.Market, TimeInForce.Ioc)]
+    [InlineData("limit", OrderType.Limit, TimeInForce.Gtc)]
+    public async Task Issue3028_Partially_filled_canceled_swap_restores_order_kind_in_detail_and_history(
+        string kind, OrderType type, TimeInForce tif)
+    {
+        using Fixture f = new(OkxInstrumentType.Swap);
+        await f.Client.Instruments.LoadAllAsync(default);
+        string rows = OkxPayloads.Envelope(JsonSerializer.Serialize(new[]
+        {
+            new { instId = "BTC-USDT-SWAP", ordId = Ord, state = "canceled", side = "sell", posSide = "net",
+                ordType = kind, sz = "4", px = kind == "limit" ? "100" : "", accFillSz = "1", cTime = Ms, uTime = Ms },
+        }));
+        f.Reply = uri => uri.AbsolutePath.EndsWith("pending", StringComparison.Ordinal) ? OkxPayloads.Envelope("[]") : rows;
+        var detail = await f.Client.GenerateOrderStatusReportAsync(_swap, null, new VenueOrderId(Ord), default);
+        var history = Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_swap, null, null, false, default));
+        Assert.NotNull(detail);
+        foreach (var row in new[] { detail, history })
+        {
+            Assert.Equal(type, row.OrderType);
+            Assert.Equal(tif, row.TimeInForce);
+            Assert.Equal(OrderStatus.Canceled, row.OrderStatus);
+            Assert.Equal(row.Quantity.Value / 4, row.FilledQuantity.Value);
+            Assert.Equal(kind == "limit" ? 100m : (decimal?)null, row.Price?.Value);
+        }
+    }
+
+    [Fact]
+    public async Task Issue3162_Fills_are_filtered_by_actual_execution_time_at_nanosecond_boundaries()
+    {
+        using Fixture f = new();
+        await f.Client.Instruments.LoadAllAsync(default);
+        f.Reply = _ => OkxPayloads.Envelope(JsonSerializer.Serialize(Enumerable.Range(0, 3).Select(i => new
+        {
+            instId = "BTC-USDT", ordId = Ord, tradeId = i + 1, billId = i + 1, side = "buy",
+            fillSz = "1", fillPx = "100", fee = "-0.08", ts = Ms + 1, fillTime = Ms + i,
+        })));
+        var reports = await f.Client.GenerateFillReportsAsync(_btc, null, _now.AddNanos(1), _now.AddNanos(1_000_000), default);
+        Assert.Equal(_now.AddNanos(1_000_000), Assert.Single(reports).EventTime);
+    }
 }

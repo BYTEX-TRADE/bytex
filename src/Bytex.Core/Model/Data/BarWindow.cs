@@ -95,7 +95,7 @@ public static class BarWindow
         return
         [
             .. bars
-                .Where(b => !b.IsRevision && b.EventTime.Value <= lastClose
+                .Where(b => b.CandleSeries == candleSeries && !b.IsRevision && b.EventTime.Value <= lastClose
                     && b.EventTime.Value <= now.Value
                     && (start is null || b.EventTime.Value >= start.Value.Value))
                 .DistinctBy(b => b.EventTime)

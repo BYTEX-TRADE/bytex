@@ -834,4 +834,140 @@ public sealed partial class SandboxExecutionClientTests
         Assert.False(invalid.Client.IsConnected);
         Assert.Empty(invalid.TradingRuntime.Cache.OrdersOpen());
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3008_First_buy_can_use_an_existing_quote_without_waiting_for_new_depth(bool useBook)
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = useBook,
+        });
+        h.Quote(29999m, 30000m, 1);
+        await h.ConnectAsync();
+        Assert.Equal(MatchingAgainst.Quotes, Assert.Single(h.Client.Matching()).Against);
+        h.Strategy.Submit(h.Strategy.Orders.Market(h.Instrument.Id, OrderSide.Buy, h.Instrument.MakeQuantity(.1m)));
+        Assert.Equal(30000m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    private sealed class DepthSubscriptionProbe(Venue venue, TradingRuntimeServices services)
+        : DataClientBase(new ClientId("DEPTH-PROBE"), venue, services)
+    {
+        public List<(MarketKey Market, bool Subscribe)> Calls { get; } = [];
+
+        public override Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
+        {
+            if (command is SubscribeOrderBookDeltas depth) { Calls.Add((depth.MarketKey, true)); }
+            return Task.CompletedTask;
+        }
+
+        public override Task UnsubscribeAsync(UnsubscribeCommand command, CancellationToken ct)
+        {
+            if (command is UnsubscribeOrderBookDeltas depth) { Calls.Add((depth.MarketKey, false)); }
+            return Task.CompletedTask;
+        }
+
+        public override Task RequestAsync(RequestCommand command, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Issue3190_Detach_releases_one_depth_subscription_and_reconnect_reacquires_it()
+    {
+        using Harness h = new();
+        var service = h.TradingRuntime.MarketDataService;
+        var market = h.Instrument.Id;
+        var provider = new DepthSubscriptionProbe(market.Venue, h.TradingRuntime.Services);
+        service.RegisterClient(provider);
+        var other = new SubscribeOrderBookDeltas(market, BookType.L2, 0, null, Guid.NewGuid(), h.Clock.Timestamp);
+        bool Watching() => service.SubscribedTopics.Any(t => t.Contains("book.deltas", StringComparison.Ordinal));
+        var start = (market, true);
+        var stop = (market, false);
+
+        // Only the first owner starts the provider. The second keeps it alive
+        // after Paper detaches. The final owner releases the feed exactly once.
+        await h.ConnectAsync();
+        Assert.True(Watching());
+        Assert.True(Assert.Single(h.Client.Matching()).BookRequested);
+        Assert.Equal(new[] { start }, provider.Calls);
+        service.Execute(other);
+        Assert.Equal(new[] { start }, provider.Calls);
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        Assert.True(Watching());
+        Assert.False(Assert.Single(h.Client.Matching()).BookRequested);
+        Assert.Equal(new[] { start }, provider.Calls);
+        service.Execute(new UnsubscribeOrderBookDeltas(market, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Assert.False(Watching());
+        Assert.Equal(new[] { start, stop }, provider.Calls);
+
+        await h.ConnectAsync();
+        Assert.True(Watching());
+        Assert.True(Assert.Single(h.Client.Matching()).BookRequested);
+        Assert.Equal(new[] { start, stop, start }, provider.Calls);
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        Assert.False(Watching());
+        Assert.False(Assert.Single(h.Client.Matching()).BookRequested);
+        Assert.Equal(new[] { start, stop, start, stop }, provider.Calls);
+    }
+
+    [Fact]
+    public async Task Issue3346_Timed_display_does_not_delay_or_replenish_paper_depth()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var market = h.Instrument;
+        var runtime = h.TradingRuntime;
+        int displays = 0;
+        runtime.Services.MessageBus.Subscribe(Topics.BookSnapshots(market.Id), _ => displays++);
+        runtime.MarketDataService.Execute(new SubscribeOrderBookSnapshots(market.Id, BookType.L2, 5,
+            TimeSpan.FromSeconds(5), null, Guid.NewGuid(), h.Clock.Timestamp));
+        var at = h.Clock.Timestamp;
+        var half = market.MakeQuantity(.5m);
+        runtime.MarketDataService.OnData(new OrderBookDepth(market.Id,
+            [new BookLevel(market.MakePrice(99m), half)], [new BookLevel(market.MakePrice(100m), half)],
+            RecordFlags.Snapshot, 1, at, at));
+        Assert.Equal(0, displays);
+        void Buy() => h.Strategy.Submit(h.Strategy.Orders.Market(market.Id, OrderSide.Buy, half));
+        Buy();
+        Assert.Equal(100m, Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>()).LastPx.Value);
+        foreach (var timer in h.Clock.AdvanceTime(at.Add(TimeSpan.FromSeconds(5)))) { timer.Handle(); }
+        Assert.Equal(1, displays);
+        Buy();
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue3190_Reconnect_cannot_reuse_consumed_depth_or_a_cached_quote(bool depth)
+    {
+        using Harness h = new(new SandboxExecutionClientConfig
+        {
+            Venue = "BINANCE", StartingBalances = ["100000 USDT"], MatchAgainstBook = depth,
+        });
+        var id = h.Instrument.Id;
+        void Offer(int second)
+        {
+            if (depth) { h.Book(99m, .5m, 100m, .5m, second); }
+            else
+            {
+                var t = _t0.Add(TimeSpan.FromSeconds(second));
+                h.Clock.SetTime(t);
+                h.TradingRuntime.MarketDataService.OnData(TestInstruments.Quote(h.Instrument, 99m, 100m, t)
+                    with { AskSize = h.Instrument.MakeQuantity(.5m) });
+            }
+        }
+        void Buy() => h.Strategy.Submit(h.Strategy.Orders.Market(id, OrderSide.Buy, h.Instrument.MakeQuantity(.5m)));
+        await h.ConnectAsync();
+        Offer(1);
+        Buy();
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        await h.Client.DisconnectAsync(CancellationToken.None);
+        await h.ConnectAsync();
+        Buy();
+        Assert.Single(h.Strategy.OrderEvents.OfType<OrderFilled>());
+        Offer(2);
+        Buy();
+        Assert.Equal(1m, h.Strategy.OrderEvents.OfType<OrderFilled>().Sum(f => f.LastQty.Value));
+    }
 }

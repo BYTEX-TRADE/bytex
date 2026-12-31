@@ -147,6 +147,17 @@ public static class ArchiveSnapshot
         }
     }
 
+    // Metadata is published by replacement. Pin the version we opened without
+    // blocking atomic replacement or permitting an in-place writer.
+    private static FileStream OpenMetadata(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
+    private static async Task<string> ReadMarkerAsync(string path, CancellationToken ct)
+    {
+        using StreamReader reader = new(OpenMetadata(path));
+        return await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+    }
+
     private static async Task<Entry[]> MetadataAsync(string root, CancellationToken ct)
     {
         List<Entry> result = [];
@@ -156,12 +167,12 @@ public static class ArchiveSnapshot
             ct.ThrowIfCancellationRequested();
             if (key == "migration/source-inventory.json")
             {
-                inventory = await File.ReadAllTextAsync(Path.Combine(root, key), ct).ConfigureAwait(false);
+                inventory = await ReadMarkerAsync(Path.Combine(root, key), ct).ConfigureAwait(false);
                 continue;
             }
             if (key == "migration/completed.json")
             {
-                completion = await File.ReadAllTextAsync(Path.Combine(root, key), ct).ConfigureAwait(false);
+                completion = await ReadMarkerAsync(Path.Combine(root, key), ct).ConfigureAwait(false);
                 continue;
             }
             if (key == ReceiptKey) { throw new InvalidDataException("Source is already a snapshot."); }
@@ -177,7 +188,7 @@ public static class ArchiveSnapshot
                 throw new InvalidDataException("Unrecognised or unfinished archive object requires review: " + key);
             }
 
-            await using Stream stream = File.OpenRead(Path.Combine(root, key));
+            await using Stream stream = OpenMetadata(Path.Combine(root, key));
             if (emptySpans)
             {
                 try
@@ -236,11 +247,16 @@ public static class ArchiveSnapshot
             }
             previous = file.Key;
         }
-        return new ReplayStore(raw, receipt.Files);
+        return new ReplayStore(raw, receipt.Files, receipt.Revision);
     }
 
     internal static IObjectStore OpenIfPresent(IObjectStore store, out string? revision)
     {
+        if (store is ReplayStore replay)
+        {
+            revision = replay.Revision;
+            return replay;
+        }
         if (store is VaultArchiveStore session)
         {
             session.Lifetime.ThrowIfCancellationRequested();
@@ -281,13 +297,14 @@ public static class ArchiveSnapshot
             throw new InvalidDataException("Snapshot inventory did not match its revision.");
         }
         revision = receipt.Revision;
-        return new ReplayStore(store, receipt.Files);
+        return new ReplayStore(store, receipt.Files, receipt.Revision);
     }
 
     // List only captured objects. Normal readers validate segment bytes against the original manifests, while
     // mutable metadata (including instruments and manifests) is validated here before it is handed to a reader.
-    private sealed class ReplayStore(IObjectStore source, Entry[] files) : IObjectStore
+    private sealed class ReplayStore(IObjectStore source, Entry[] files, string revision) : IObjectStore
     {
+        internal string Revision { get; } = revision;
         private readonly Dictionary<string, Entry> _index = files.ToDictionary(e => e.Key, StringComparer.Ordinal);
         public string Location => source.Location;
         public IReadOnlyList<StoredObject> List(string prefix) => [.. files.Where(e => prefix.Length == 0 || e.Key.StartsWith(prefix.TrimEnd('/') + "/", StringComparison.Ordinal)).Select(e => new StoredObject(e.Key, e.Bytes))];

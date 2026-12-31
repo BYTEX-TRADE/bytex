@@ -582,7 +582,8 @@ public sealed class BitgetDataClient : DataClientBase
             HandleData(new OrderBookDeltas(
                 instrument.Id,
                 book,
-                clear ? RecordFlags.Snapshot | RecordFlags.Last : RecordFlags.Last,
+                RecordFlags.Last | (clear ? RecordFlags.Snapshot : RecordFlags.None) |
+                    (deltas ? RecordFlags.None : RecordFlags.TopOfBook),
                 sequence,
                 ts,
                 now));
@@ -823,7 +824,7 @@ public sealed class BitgetDataClient : DataClientBase
             return;
         }
 
-        UnixNanos close = UnixNanos.FromMilliseconds(candle.OpenMs).AddNanos(candleSeries.Spec.IntervalNanos);
+        UnixNanos close = UnixNanos.FromMilliseconds(BitgetHistory.NextOpenMs(candleSeries.Spec, candle.OpenMs));
         Bar bar = new(
             candleSeries,
             instrument.MakePrice(candle.Open),
@@ -861,15 +862,14 @@ public sealed class BitgetDataClient : DataClientBase
                     generation = _candleGeneration;
                     foreach ((CandleSeries candleSeries, Candle candle) in _forming.ToList())
                     {
-                        long interval = candleSeries.Spec.IntervalNanos;
-                        long end = (candle.OpenMs * UnixNanos.NanosPerMillisecond) + interval;
+                        long next = BitgetHistory.NextOpenMs(candleSeries.Spec, candle.OpenMs);
+                        long end = next * UnixNanos.NanosPerMillisecond;
                         if (candle.OpenMs > 0 && now >= end + (_closeGrace.Ticks * UnixNanos.NanosPerTick))
                         {
                             due.Add((candleSeries, candle));
 
                             // The next interval starts flat at the close that has just been published, so a quiet
                             // stretch produces the flat bars it really was rather than a gap.
-                            long next = candle.OpenMs + (interval / UnixNanos.NanosPerMillisecond);
                             _forming[candleSeries] = new Candle(next, candle.Close, candle.Close, candle.Close, candle.Close, 0m);
                         }
                     }
@@ -948,7 +948,7 @@ public sealed class BitgetDataClient : DataClientBase
         RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
 
         IReadOnlyList<FundingRateUpdate> rates = await BitgetHistory
-            .FetchFundingRatesAsync(_http, request.MarketKey, request.Start?.ToMilliseconds(), request.End?.ToMilliseconds(), request.Limit, ct)
+            .FetchFundingRatesAsync(_http, request.MarketKey, BitgetHistory.FirstFundingMillisecond(request.Start), request.End?.ToMilliseconds(), request.Limit, ct)
             .ConfigureAwait(false);
 
         return [.. rates.Cast<IData>()];
@@ -958,10 +958,14 @@ public sealed class BitgetDataClient : DataClientBase
     private async Task<IReadOnlyList<IData>> FetchTradesAsync(RequestTradeTicks request, CancellationToken ct)
     {
         Instrument instrument = RequireLoaded(_instruments.Find(request.MarketKey) ?? Services.Cache.Instrument(request.MarketKey), request.MarketKey);
+        if (request.Limit is <= 0) { return []; }
+        // The server limits the newest trades before any local time filter.
+        int wanted = Math.Min(RecentTradePage, request.Limit ?? RecentTradePage);
+        int pageSize = request.Start.HasValue || request.End.HasValue ? RecentTradePage : wanted;
 
         Dictionary<string, string> query = _http.Query(
             ("symbol", _http.ToRawSymbol(request.MarketKey)),
-            ("limit", Math.Min(RecentTradePage, request.Limit ?? RecentTradePage).ToString(CultureInfo.InvariantCulture)));
+            ("limit", pageSize.ToString(CultureInfo.InvariantCulture)));
 
         string path = _http.ProductType == BitgetProductType.Spot ? SpotFillsPath : FuturesFillsPath;
         JsonElement data = await _http.GetPublicAsync(path, query, ct).ConfigureAwait(false);
@@ -991,7 +995,8 @@ public sealed class BitgetDataClient : DataClientBase
         }
 
         trades.Reverse();
-        return [.. trades.OrderBy(t => t.EventTime.Value).Cast<IData>()];
+        var ordered = trades.OrderBy(t => t.EventTime.Value);
+        return [.. (request.Start.HasValue ? ordered.Take(wanted) : ordered.TakeLast(wanted)).Cast<IData>()];
     }
 
     /// <summary>Where the recent public trades of a spot pair answer.</summary>

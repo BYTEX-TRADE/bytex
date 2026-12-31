@@ -248,7 +248,7 @@ public sealed class BatchThreeNumericsTests
     {
         DateOnly today = new(2025, 1, 8);
         Compare(() => new VolumeWeightedAveragePrice(), a => a.UpdateRaw(2, 4, today),
-            a => Assert.Throws<OverflowException>(() => a.UpdateRaw(1e28m, 10, today.AddDays(1))), a => a.Value,
+            a => Assert.Throws<ArgumentOutOfRangeException>(() => a.UpdateRaw(1e28m, -1, today.AddDays(1))), a => a.Value,
             a => a.UpdateRaw(6, 4, today), a => a.UpdateRaw(3, 1, today.AddDays(1)));
     }
 

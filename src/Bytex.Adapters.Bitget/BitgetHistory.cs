@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Instruments;
@@ -95,7 +96,7 @@ public static class BitgetHistory
         long? startMs = start is { } from ? from.ToMilliseconds() : null;
         // Past the CLOSE of the last candle wanted, not past its open: the venue keeps candles whose close is at or
         // before this, so a bound at the last open asks for the candle before the one asked for.
-        long endExclusiveMs = ((lastOpen + interval) / UnixNanos.NanosPerMillisecond) + 1;
+        long endExclusiveMs = NextOpenMs(candleSeries.Spec, lastOpen / UnixNanos.NanosPerMillisecond) + 1;
 
         List<Bar> bars = [];
         HashSet<long> eligible = [];
@@ -109,8 +110,8 @@ public static class BitgetHistory
                 count++;
                 long openMs = row[0].LongValue();
                 oldest = Math.Min(oldest, openMs);
-                UnixNanos close = UnixNanos.FromMilliseconds(openMs).AddNanos(interval);
-                if (!ValidCandle(row) || close > now || close.Value - interval > lastOpen || !eligible.Add(openMs))
+                UnixNanos close = UnixNanos.FromMilliseconds(NextOpenMs(candleSeries.Spec, openMs));
+                if (!ValidCandle(row) || close > now || openMs > lastOpen / UnixNanos.NanosPerMillisecond || !eligible.Add(openMs))
                 {
                     continue;
                 }
@@ -132,7 +133,7 @@ public static class BitgetHistory
 
             // Bitget caps long intervals by elapsed days as well as row count. A short page may
             // have a predecessor. Require strictly older pages even if the server ignores endTime.
-            if (count == 0 || oldest >= endExclusiveMs || (startMs is { } s && oldest <= s))
+            if (count == 0 || oldest >= endExclusiveMs || (startMs is { } s && oldest < s))
             {
                 break;
             }
@@ -145,6 +146,16 @@ public static class BitgetHistory
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, wanted);
     }
+
+    internal static long NextOpenMs(SamplingRule spec, long openMs) =>
+        spec.Aggregation == SamplingMethod.Month
+            ? DateTimeOffset.FromUnixTimeMilliseconds(openMs).AddMonths(spec.Step).ToUnixTimeMilliseconds()
+            : openMs + spec.IntervalNanos / UnixNanos.NanosPerMillisecond;
+
+    // Settlements are stamped in whole milliseconds. Round the inclusive
+    // lower bound up so an earlier settlement cannot consume the requested limit.
+    internal static long? FirstFundingMillisecond(UnixNanos? start) =>
+        start is { } s ? s.ToMilliseconds() + (s.Value % UnixNanos.NanosPerMillisecond > 0 ? 1 : 0) : null;
 
     internal static bool ValidCandle(JsonElement row)
     {
@@ -177,7 +188,7 @@ public static class BitgetHistory
         FetchFundingRatesAsync(
             http,
             marketKey,
-            UnixNanos.FromDateTimeOffset(start).ToMilliseconds(),
+            FirstFundingMillisecond(UnixNanos.FromDateTimeOffset(start)),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             null,
             ct);

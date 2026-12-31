@@ -454,7 +454,12 @@ public abstract class Order
             _commissions[fill.Commission.Currency] = fill.Commission;
         }
 
-        _fillReferencePrice = fill.FillReferencePrice ?? _fillReferencePrice;
+        if (fill.FillReferencePrice is { } referenceForFill)
+        {
+            _fillReferencePrice = _fillReferencePrice is { } previousReference
+                ? FillPrice.Average(previousReference, previousFilled, referenceForFill, fill.LastQty.Value)
+                : referenceForFill;
+        }
         decimal? reference = (Price ?? TriggerPrice)?.Value ?? _fillReferencePrice;
         if (reference is { } refPx && AvgPx is { } avg)
         {

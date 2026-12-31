@@ -52,6 +52,61 @@ public sealed class HistoricalCoverageTests : IDisposable
         stream with { DataKind = "quotes", MarketKey = Instrument.Id, CandleSeries = null };
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Issue3114_PrimaryClosesAreIndependentOfTheQuoteStreamOrder(bool quotesFirst)
+    {
+        var candles = new[] { Candle(0), Candle(1), Candle(2) };
+        var run = await SnapshotAsync(candles, 1, 2, 3);
+        var bars = run.Data[0];
+        List<Bar> sample = [];
+        var node = new BacktestNode { PrimaryDispatch = sample.Add };
+        var result = await node.RunHistoricalAsync(run with { Data = quotesFirst ? [Quotes(bars), bars] : [bars, Quotes(bars)] });
+        Assert.Equal(6L, result.Count);
+        Assert.Equal(candles.Select(c => (c.EventTime, c.Close)), sample.Select(c => (c.EventTime, c.Close)));
+    }
+
+    [Fact]
+    public async Task Issue3114_PrimarySeriesComesFromTheStrategyWithMultipleBarStreams()
+    {
+        var primary = Candle(0, 3) with { Close = Instrument.MakePrice(102m) };
+        var run = await SnapshotAsync([Candle(0), Candle(1), Candle(2), primary]);
+        var secondary = run.Data[0];
+        var selected = secondary with { CandleSeries = primary.CandleSeries };
+        List<Bar> samples = [];
+        var node = new BacktestNode { PrimaryDispatch = samples.Add, PrimarySeries = () => primary.CandleSeries };
+        var first = await node.RunHistoricalAsync(run with { Data = [secondary, selected] });
+        var second = await node.RunHistoricalAsync(run with { Data = [selected, secondary] });
+        Assert.Equal(4L, first.Count);
+        Assert.Equal(first.Count, second.Count);
+        Assert.Equal(first.DataSha256, second.DataSha256);
+        Assert.Equal(new[] { primary, primary }, samples);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Issue2999_MondayAlignedPinnedWeeksRejectOnlyMissingCoverage(bool missing)
+    {
+        var start = UnixNanos.Parse("2024-01-01T00:00:00Z");
+        var series = new CandleSeries(Instrument.Id, new SamplingRule(1, SamplingMethod.Week, PriceType.Last));
+        Bar Week(int number)
+        {
+            var close = start + TimeSpan.FromDays(7 * number);
+            return Candle(0) with { CandleSeries = series, EventTime = close, CreatedTime = close };
+        }
+        var run = await SnapshotAsync(missing ? [Week(2)] : [Week(1), Week(2)]);
+        run = run with { Data = [run.Data[0] with { CandleSeries = series }], Start = start, End = Week(2).EventTime };
+        var node = new BacktestNode();
+        if (missing)
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => node.RunHistoricalAsync(run));
+            return;
+        }
+        Assert.Equal(2L, (await node.RunHistoricalAsync(run)).Count);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]

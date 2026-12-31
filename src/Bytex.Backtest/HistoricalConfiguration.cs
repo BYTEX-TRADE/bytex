@@ -156,17 +156,33 @@ internal static class HistoricalConfiguration
             throw new InvalidOperationException("A historical strategy must carry its behavior inline.");
         }
 
+        bool document = strategy.ProviderId == "bytex.document";
+        if (document && strategy.Payload.ValueKind == JsonValueKind.Object && strategy.Payload.TryGetProperty("document", out _))
+        {
+            // Mirror DocumentStrategyProvider.ParsePayload: explicit node settings
+            // take precedence and Boolean options combine according to their defaults.
+            StrategyConfig embedded = strategy.Payload.Deserialize<StrategyConfig>(BytexJson.Options)!;
+            config = config with
+            {
+                OmsType = config.OmsType != Core.Model.OmsType.Unspecified ? config.OmsType : embedded.OmsType,
+                ExternalOrderClaims = config.ExternalOrderClaims.Count > 0 ? config.ExternalOrderClaims : embedded.ExternalOrderClaims,
+                ManageContingentOrders = config.ManageContingentOrders || embedded.ManageContingentOrders,
+                ManageGtdExpiry = config.ManageGtdExpiry || embedded.ManageGtdExpiry,
+                UseHyphensInClientOrderIds = config.UseHyphensInClientOrderIds && embedded.UseHyphensInClientOrderIds,
+            };
+        }
+
         return new
         {
             strategy.ProviderId,
             // Other providers can use Name to select executable code, as bytex.importable does.
-            Implementation = strategy.ProviderId == "bytex.document" ? null : strategy.Name,
+            Implementation = document ? null : strategy.Name,
             config.OmsType,
             config.ExternalOrderClaims,
             config.ManageContingentOrders,
             config.ManageGtdExpiry,
             config.UseHyphensInClientOrderIds,
-            Payload = strategy.ProviderId == "bytex.document" ? DocumentSettings(strategy.Payload) : strategy.Payload,
+            Payload = document ? DocumentSettings(strategy.Payload) : strategy.Payload,
         };
     }
 
@@ -185,7 +201,8 @@ internal static class HistoricalConfiguration
         {
             document = inline?.AsObject() ?? throw new InvalidOperationException("Empty inline strategy document.");
             Remove(root, "strategyId", "runtimeModuleId", "orderIdTag", "logEvents", "logCommands",
-                "emitDecisionEvents", "decisionHistory", "warmupHistory");
+                "emitDecisionEvents", "decisionHistory", "warmupHistory", "omsType", "externalOrderClaims",
+                "manageContingentOrders", "manageGtdExpiry", "useHyphensInClientOrderIds");
             if (root["parameterOverrides"] is JsonObject overrides)
             {
                 NormalizeDecimals(overrides, overrides.Select(p => p.Key).ToArray());
@@ -209,7 +226,8 @@ internal static class HistoricalConfiguration
         }
         foreach (JsonObject node in Items(document, "nodes")) { node.Remove("label"); }
         foreach (JsonObject phase in Items(document, "phases")) { phase.Remove("name"); }
-        return JsonSerializer.SerializeToElement(root);
+        // An otherwise empty wrapper describes the bare document.
+        return JsonSerializer.SerializeToElement(root.Count == 1 ? document : root);
 
         static IEnumerable<JsonObject> Items(JsonObject obj, string name) =>
             obj[name]?.AsArray().OfType<JsonObject>() ?? [];

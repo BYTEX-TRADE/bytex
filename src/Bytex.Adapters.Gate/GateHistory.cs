@@ -24,13 +24,17 @@ public static class GateHistory
     // Gate returns the newest trades first and excludes the upper second. Ask for the
     // whole outer seconds, then apply inclusive nanosecond bounds to the decoded rows.
     internal static async Task<IReadOnlyList<IData>> TradesAsync(
-        GateHttp http, string path, string symbol, RequestTradeTicks request,
+        GateHttp http, string path, string symbol, RequestTradeTicks request, UnixNanos now,
         Func<JsonElement, TradeTick?> decode, CancellationToken ct)
     {
         const int pageSize = 1000;
         List<TradeTick> trades = [];
         Stack<(long? Start, long? End)> windows = new();
-        windows.Push((request.Start?.Value / UnixNanos.NanosPerSecond, (request.End?.Value / UnixNanos.NanosPerSecond) + 1));
+        // Freeze the upper bound once for start-only requests. Otherwise the first
+        // full page looks unbounded, and the remaining trades cannot be recovered.
+        UnixNanos? through = request.End ?? (request.Start.HasValue ? now : null);
+        if (request.Start > through) { return []; }
+        windows.Push((request.Start?.Value / UnixNanos.NanosPerSecond, (through?.Value / UnixNanos.NanosPerSecond) + 1));
         while (windows.TryPop(out var window) && (request.Limit is null || trades.Count < request.Limit))
         {
             Dictionary<string, string> query = new(StringComparer.Ordinal)
@@ -54,10 +58,16 @@ public static class GateHistory
                 throw new InvalidDataException("Gate trade history did not contain an array.");
             }
 
-            bool saturated = page.GetArrayLength() == pageSize && window.Start.HasValue && window.End.HasValue;
-            if (saturated && window.Start is { } first && window.End is { } stop && stop - first > 1)
+            if (page.GetArrayLength() == pageSize && window.Start is { } first && window.End is { } stop)
             {
-                // There is no sub-second cursor. Split without overlapping and visit the newest half first.
+                // A full newest-first second may hide the earliest trade. A small
+                // start-anchored limit cannot prove this page contains that trade.
+                if (stop - first <= 1)
+                {
+                    throw new InvalidDataException("Gate trade history saturated a single second.");
+                }
+
+                // Split at whole seconds, visiting the half nearest the requested anchor first.
                 long middle = first + ((stop - first) / 2);
                 if (request.Start.HasValue)
                 {
@@ -76,15 +86,10 @@ public static class GateHistory
             {
                 if (decode(row) is not { } trade) { continue; }
                 if ((request.Start is null || trade.EventTime >= request.Start) &&
-                    (request.End is null || trade.EventTime <= request.End))
+                    (through is null || trade.EventTime <= through))
                 {
                     trades.Add(trade);
                 }
-            }
-
-            if (saturated && (request.Limit is null || request.Limit > trades.Count))
-            {
-                throw new InvalidDataException("Gate trade history saturated a single second.");
             }
         }
 

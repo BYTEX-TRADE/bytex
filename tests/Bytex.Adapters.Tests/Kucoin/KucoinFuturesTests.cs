@@ -471,4 +471,29 @@ public sealed class KucoinFuturesTests
         Assert.Equal(new[] { now.Value - 2 * Minute, now.Value - Minute, now.Value }, bars.Select(b => b.EventTime.Value));
         Assert.All(bars, bar => Assert.Equal((105m, 0m), (bar.Close.Value, bar.Volume.Value)));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task Issue2856_A_stale_full_page_cannot_stall_or_reverse_the_futures_cursor(int backwards)
+    {
+        var cursors = new List<long>();
+        var routes = Contracts().On("GET", "/api/v1/kline/query", request =>
+        {
+            long cursor = long.Parse(request.Query("from")!, System.Globalization.CultureInfo.InvariantCulture);
+            cursors.Add(cursor);
+            long start = cursors.Count == 1 ? cursor : cursor - (200 + backwards) * 60_000L;
+            int rows = cursors.Count <= 2 ? 200 : 0; // bounded even on a broken implementation
+            return StubResponse.Json(KucoinPayloads.FuturesCandles([.. Enumerable.Range(0, rows).Select(i =>
+                KucoinPayloads.FuturesCandle(start + i * 60_000L, "1", "2", "0.5", "1.5", "1000"))]));
+        });
+        await using LoopbackServer server = new(routes.Handle);
+        var provider = await LoadedAsync(server);
+        using var http = Http(server);
+        var from = UnixNanos.FromMilliseconds(1690000200000L);
+        var to = from.Add(TimeSpan.FromHours(5));
+        await Assert.ThrowsAsync<InvalidDataException>(() => KucoinHistory.FetchBarsAsync(http,
+            provider.Find(_candleSeries.MarketKey)!, _candleSeries, from, to, null, to));
+        Assert.Equal([from.ToMilliseconds() - 60_000, from.ToMilliseconds() + 199 * 60_000L], cursors);
+    }
 }

@@ -81,17 +81,26 @@ public static class BinanceHistory
 
         if (from is { } forwardFrom)
         {
+            // COIN-M takes the newest rows in [startTime, endTime]. Walk
+            // disjoint ranges small enough to fit a page even at maximum
+            // density. End times are inclusive, and no range may exceed 200 days.
+            bool coin = http.AccountType == BinanceAccountType.CoinMFutures;
+            const long dayMs = 86_400_000;
+            long smallestStep = candleSeries.Spec.Aggregation == SamplingMethod.Month ? 28 * dayMs : intervalMs;
+            if (smallestStep <= 0) { throw new ArgumentOutOfRangeException(nameof(candleSeries)); }
+            long slice = Math.Min(200 * dayMs, page * smallestStep);
             long cursor = forwardFrom;
             while (bars.Count < count && cursor <= to)
             {
-                int want = Math.Min(page, count - bars.Count);
+                int want = coin ? page : Math.Min(page, count - bars.Count);
+                long until = coin ? Math.Min(to, cursor + slice - 1) : to;
                 Dictionary<string, string> forward = new()
                 {
                     ["symbol"] = BinanceVenue.ToRawSymbol(candleSeries.MarketKey),
                     ["interval"] = BinanceVenue.Interval(candleSeries.Spec),
                     ["limit"] = want.ToString(CultureInfo.InvariantCulture),
                     ["startTime"] = cursor.ToString(CultureInfo.InvariantCulture),
-                    ["endTime"] = to.ToString(CultureInfo.InvariantCulture),
+                    ["endTime"] = until.ToString(CultureInfo.InvariantCulture),
                 };
 
                 using JsonDocument forwardDoc = await http.GetPublicAsync(http.Prefix + "/klines", forward, BinanceVenue.Weights.Klines, ct).ConfigureAwait(false);
@@ -103,9 +112,15 @@ public static class BinanceHistory
                     long open = k[0].GetInt64();
                     lastOpen = Math.Max(lastOpen, open);
                     UnixNanos closed = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
-                    if (open < cursor || open > to || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
+                    if (open < cursor || open > until || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
                     bars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()),
                         instrument.MakePrice(k[4].DecValue()), instrument.MakeQuantity(k[5].DecValue()), closed, closed));
+                }
+
+                if (coin)
+                {
+                    cursor = until + 1;
+                    continue;
                 }
 
                 if (read == 0 || read < want || lastOpen < cursor)

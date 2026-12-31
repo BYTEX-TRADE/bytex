@@ -276,7 +276,7 @@ public sealed class GateDataClient : DataClientBase
         Instrument instrument = RequireLoaded(Find(request.MarketKey), request.MarketKey);
 
         return await GateHistory.TradesAsync(
-            _http, "/spot/trades", Raw(request.MarketKey), request,
+            _http, "/spot/trades", Raw(request.MarketKey), request, Clock.Timestamp,
             row => SpotTrade(instrument, row, row.FractionalMilliseconds("create_time_ms"), Clock.Timestamp), ct).ConfigureAwait(false);
     }
 

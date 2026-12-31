@@ -95,4 +95,26 @@ public sealed class CsvIntegrityTests : IDisposable
         string path = _temp.WriteLines("ambiguous.csv", "timestamp,Last,size,LAST", "2024-01-01T00:00:00Z,100,1,1");
         Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), new CsvColumns { Price = "last" }));
     }
+
+    [Fact]
+    public void Issue3200_Reject_displaced_fields_even_if_the_wrong_price_and_size_are_numeric()
+    {
+        string path = _temp.WriteLines("extra.csv", "timestamp,price,size,trade_id",
+            "2024-01-01T00:00:00Z,80,2,T1", "2024-01-01T00:01:00Z,42,99,1,T2");
+        var error = Assert.Throws<FormatException>(() => CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt()));
+        Assert.Contains("row 3", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue3295_Quoted_trade_ids_preserve_spaces_and_escaped_delimiters(bool last)
+    {
+        const string id = "\"  a,\"\"b  \"";
+        string path = _temp.WriteLines("ids.csv", last ? "timestamp,price,size,id" : "timestamp,id,price,size",
+            last ? $"2024-01-01T00:00:00Z,88,2,{id}" : $"2024-01-01T00:00:00Z,{id},88,2");
+        var trade = Assert.Single(CsvLoader.LoadTradeTicks(path, TestInstruments.BtcUsdt(), new CsvColumns { TradeId = "id" }));
+        Assert.Equal("  a,\"b  ", trade.TradeId.Value);
+        Assert.Equal(88m, trade.Price.Value);
+    }
 }

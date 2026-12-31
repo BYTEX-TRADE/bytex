@@ -23,6 +23,26 @@ public sealed class BatchTwoPlanTests : IDisposable
     };
     public void Dispose() => _root.Delete(recursive: true);
 
+    [Theory]
+    [InlineData("01")]
+    [InlineData("+1")]
+    public void Issue3182_ArrayAliasesCannotOverwriteTheSameSweepTarget(string alias)
+    {
+        var payload = JsonSerializer.SerializeToElement(new { thresholds = new[] { 1, 2, 3 } });
+        var plan = new StrategyDefinition("test", "example", payload);
+        BacktestBatchConfig Batch(string index) => new()
+        {
+            Run = Run with { Strategies = [plan] },
+            Sweeps =
+            [
+                new BacktestSweep { Path = "thresholds.1", Values = ["5"] },
+                new BacktestSweep { Path = "thresholds." + index, Values = ["9"] },
+            ],
+        };
+        Assert.Single(BacktestBatchPlanner.Expand(Batch("2")));
+        Assert.Throws<InvalidOperationException>(() => BacktestBatchPlanner.Expand(Batch(alias)));
+    }
+
     [Fact]
     public async Task Issue4026_ConflictingCandleMarketIsDiagnosedBeforeCatalogResolution()
     {

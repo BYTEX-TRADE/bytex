@@ -10,6 +10,7 @@ public sealed partial class BacktestNode
 {
     internal Func<VaultArchiveStore, CancellationToken, Task>? VaultMetadata { get; set; }
     internal Action<Bytex.Core.Model.Data.Bar>? PrimaryDispatch { get; set; }
+    internal Func<Bytex.Core.Model.Data.CandleSeries?>? PrimarySeries { get; set; }
 
     /// <summary>
     /// Execute against one explicitly authorized generation. Each stream must specify the exact

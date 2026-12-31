@@ -218,7 +218,8 @@ public sealed partial class BitgetHistoryTests
     public async Task A_window_wider_than_a_page_is_walked_backwards_until_it_is_covered()
     {
         // Two hundred to a page and no way to ask for a start, so the only way to reach the beginning of a window is
-        // to walk back from its end. Four hundred and fifty bars is three pages.
+        // to walk back from its end. Three pages contain the 450 bars. Since the oldest
+        // open equals the requested start, a final probe must check for the bar closing there.
         const int atVenue = 450;
         await using LoopbackServer server = Venue(barsAtVenue: atVenue);
         using BitgetHttp http = Http(server);
@@ -235,7 +236,9 @@ public sealed partial class BitgetHistoryTests
         Assert.Equal(atVenue, bars.Count);
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(0) + MinuteMs), bars[0].EventTime);
         Assert.Equal(UnixNanos.FromMilliseconds(OpenOf(atVenue - 1) + MinuteMs), bars[^1].EventTime);
-        Assert.Equal(3, server.RequestsTo(BitgetHistory.FuturesHistoryCandlesPath).Count);
+        var requests = server.RequestsTo(BitgetHistory.FuturesHistoryCandlesPath);
+        Assert.Equal(4, requests.Count);
+        Assert.Equal(OpenOf(0).ToString(CultureInfo.InvariantCulture), requests[^1].Query("endTime"));
     }
 
     [Fact]
@@ -563,5 +566,42 @@ public sealed partial class BitgetHistoryTests
             DateTimeOffset.FromUnixTimeMilliseconds(OpenOf(4)));
 
         Assert.Equal(5, bars.Count);
+    }
+
+    [Fact]
+    public async Task Issue3293_Previous_page_includes_the_candle_closing_exactly_at_start()
+    {
+        await using LoopbackServer server = Venue(barsAtVenue: BitgetVenue.HistoryCandlePage + 1);
+        using BitgetHttp http = Http(server);
+        var start = UnixNanos.FromMilliseconds(OpenOf(1));
+        var end = UnixNanos.FromMilliseconds(OpenOf(BitgetVenue.HistoryCandlePage));
+        var bars = await BitgetHistory.FetchBarsAsync(http, Contract(), _candleSeries, start, end, null, end.Add(TimeSpan.FromMinutes(1)));
+        Assert.Equal(start, bars[0].EventTime);
+        Assert.Equal(BitgetVenue.HistoryCandlePage + 1, bars.Select(b => b.EventTime).Distinct().Count());
+        Assert.Equal(2, server.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public async Task Issue3052_Monthly_history_uses_the_calendar_for_request_bounds_and_close_times(int month)
+    {
+        var open = new DateTimeOffset(2024, month, 1, 0, 0, 0, TimeSpan.Zero);
+        long expected = open.AddMonths(1).ToUnixTimeMilliseconds();
+        await using LoopbackServer server = new(request =>
+        {
+            long until = long.Parse(request.Query("endTime")!, CultureInfo.InvariantCulture);
+            string rows = until >= expected ? FormattableString.Invariant($"[[\"{open.ToUnixTimeMilliseconds()}\",\"10\",\"11\",\"9\",\"10\",\"1\",\"10\"]]") : "[]";
+            return StubResponse.Json(BitgetPayloads.Envelope(rows));
+        });
+        using BitgetHttp http = Http(server);
+        var series = _candleSeries with { Spec = new SamplingRule(1, SamplingMethod.Month, PriceType.Last) };
+        var first = UnixNanos.FromDateTimeOffset(open);
+        var close = UnixNanos.FromMilliseconds(expected);
+        var bars = await BitgetHistory.FetchBarsAsync(http, Contract(), series, first, first, null, close);
+        Assert.Equal(close, Assert.Single(bars).EventTime);
+        Assert.Empty(await BitgetHistory.FetchBarsAsync(http, Contract(), series, first, first, null, close.AddNanos(-1)));
+        Assert.Equal("1Mutc", server.Requests.First().Query("granularity"));
     }
 }

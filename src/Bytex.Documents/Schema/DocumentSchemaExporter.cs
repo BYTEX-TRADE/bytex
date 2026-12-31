@@ -263,7 +263,7 @@ public static class DocumentSchemaExporter
             }
         }
 
-        JsonObject schema = new() { ["type"] = "object", ["properties"] = properties };
+        JsonObject schema = new() { ["type"] = "object", ["properties"] = properties, ["additionalProperties"] = false };
         if (required.Count > 0)
         {
             schema["required"] = required;

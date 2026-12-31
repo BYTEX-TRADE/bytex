@@ -693,16 +693,17 @@ public sealed class TradingNode : IAsyncDisposable
                 connectedData.Add(client);
             }
 
+            // Connections may publish opening balances synchronously.
+            if (_store is not null)
+            {
+                await _loop.InvokeAsync(JournalEvents).ConfigureAwait(false);
+            }
+
             foreach (IExecutionClient client in _executionClients)
             {
                 await _loop.InvokeAsync(() => StartComponent(client)).ConfigureAwait(false);
                 await client.ConnectAsync(timeout.Token).ConfigureAwait(false);
                 connectedExecution.Add(client);
-            }
-
-            if (_store is not null)
-            {
-                await _loop.InvokeAsync(JournalEvents).ConfigureAwait(false);
             }
 
             if (_config.ReconcileOnStart)

@@ -677,4 +677,17 @@ public sealed partial class KucoinDataClientTests
         Assert.Equal(FormingStart * UnixNanos.NanosPerSecond, bars[^1].EventTime.Value);
         Assert.All(bars.Zip(bars.Skip(1)), pair => Assert.Equal(Minute * UnixNanos.NanosPerSecond, pair.Second.EventTime.Value - pair.First.EventTime.Value));
     }
+
+    [Fact]
+    public async Task Issue3194_An_unsupported_price_basis_cannot_replace_or_unsubscribe_the_last_series()
+    {
+        await using Rig rig = await new Rig(handleRevisedBars: true).ConnectAsync();
+        var bid = _candleSeries with { Spec = _candleSeries.Spec with { PriceType = PriceType.Bid } };
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), default);
+        await rig.Client.SubscribeAsync(Commands.Bars(bid), default);
+        Assert.Equal(bid, Assert.IsType<SubscribeBars>(Assert.Single(rig.Sink.SubscriptionFailures).Item1).CandleSeries);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(bid, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
+        await rig.Session.SendTextAsync(KucoinPayloads.Candle(FormingStart, "100", "101", "105", "99", "2.5"));
+        Assert.Equal(_candleSeries, Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).CandleSeries);
+    }
 }

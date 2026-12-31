@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.Text.Json;
 using Bytex.Core.Migration;
+using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
@@ -101,8 +102,7 @@ internal static class SnapshotCommands
     private sealed record Candle(DateTimeOffset At, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume);
     private sealed record Span(DateTimeOffset Start, DateTimeOffset End);
 
-    private static UnixNanos? ParseTime(string? text) => text is null ? null : UnixNanos.FromDateTimeOffset(
-        DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal));
+    private static UnixNanos? ParseTime(string? text) => text is null ? null : CsvLoader.ParseTimestamp(text, "iso");
 
     private static MarketArchive Open(string path, string revision)
     {
@@ -117,15 +117,26 @@ internal static class SnapshotCommands
 
     private static IEnumerable<Span> Spans(MarketArchive archive, CatalogEntry entry)
     {
-        long tolerance = 0;
+        decimal tolerance = 0;
+        int months = 0;
         if (entry.Kind == "bars" && CandleSeries.Parse(entry.Key).Spec is { IsTimeAggregated: true } spec)
         {
-            tolerance = spec.IntervalNanos;
+            if (spec.Aggregation == SamplingMethod.Month) { months = spec.Step; }
+            else { tolerance = spec.IntervalNanos; }
         }
         long? first = null;
         long last = 0;
         foreach (var segment in archive.Segments(entry.Kind, entry.Key).OrderBy(s => s.Start))
         {
+            if (months > 0 && first.HasValue)
+            {
+                // A calendar step can be 28 to 31 days. Use the actual month of
+                // the previous close, retaining nanoseconds below tick precision.
+                var previous = new UnixNanos(last).ToDateTimeOffset();
+                tolerance = months > (9999 - previous.Year) * 12 + 12 - previous.Month
+                    ? decimal.MaxValue
+                    : (decimal)(previous.AddMonths(months) - previous).Ticks * UnixNanos.NanosPerTick;
+            }
             if (first.HasValue && (decimal)segment.Start - last > tolerance)
             {
                 yield return new(new UnixNanos(first.Value).ToDateTimeOffset(), new UnixNanos(last).ToDateTimeOffset());

@@ -203,7 +203,7 @@ public sealed class RedisBusStream : IAsyncDisposable
                 JsonEncoding,
                 JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), BytexJson.Options));
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
+        catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
         {
             // A message that cannot be written is one message, not a reason to stop publishing the rest.
             Interlocked.Increment(ref _dropped);

@@ -59,6 +59,16 @@ internal static class Program
 
         Option<string> logLevel = new("--log-level") { Description = "Minimum log level (Trace, Debug, Information, Warning, Error)", DefaultValueFactory = _ => "Information" };
         Option<string?> plugins = new("--plugins") { Description = "Directory containing plugin assemblies" };
+        logLevel.Validators.Add(result =>
+        {
+            foreach (var token in result.Tokens)
+            {
+                if (!Enum.GetNames<LogLevel>().Contains(token.Value, StringComparer.OrdinalIgnoreCase))
+                {
+                    result.AddError("Invalid --log-level. Choose " + string.Join(", ", Enum.GetNames<LogLevel>()) + ".");
+                }
+            }
+        });
         root.Options.Add(logLevel);
         root.Options.Add(plugins);
 
@@ -683,7 +693,7 @@ internal static class Program
 
             CatalogEntry[] targets = [.. cat.Entries()
                 .Where(e => onlyKind is null || string.Equals(e.Kind, onlyKind, StringComparison.OrdinalIgnoreCase))
-                .Where(e => onlyKey is null || string.Equals(e.Key, onlyKey, StringComparison.OrdinalIgnoreCase))];
+                .Where(e => onlyKey is null || string.Equals(e.Key, onlyKey, StringComparison.Ordinal))];
 
             if (targets.Length == 0)
             {
@@ -990,7 +1000,7 @@ internal static class Program
 
     private static ILoggerFactory CreateLogging(string level)
     {
-        LogLevel minimum = Enum.TryParse(level, true, out LogLevel parsed) ? parsed : LogLevel.Information;
+        LogLevel minimum = Enum.Parse<LogLevel>(level, ignoreCase: true);
         return LoggerFactory.Create(b => b.SetMinimumLevel(minimum).AddSimpleConsole(o =>
         {
             o.SingleLine = true;

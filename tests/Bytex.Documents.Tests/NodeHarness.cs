@@ -40,6 +40,7 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
     public Cache Store => _engine.TradingRuntime.Cache;
     public ICache Cache => Store;
     public IPortfolio Portfolio => _engine.TradingRuntime.Portfolio;
+    internal Bytex.Core.Engines.OrderPolicy Policy => _engine.TradingRuntime.OrderPolicy;
     public ILogger Log => NullLogger.Instance;
     public StrategyId StrategyId { get; } = new("Doc-001");
     public OrderFactory OrderFactory { get; }

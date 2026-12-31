@@ -965,15 +965,25 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
     }
 
     /// <summary>
-    /// What became of one order. The venue answers by its own numeric id only - there is no read that takes a client
-    /// order id - so an order this node has no venue id for cannot be asked about, and <c>unknownOid</c> is the
-    /// answer for one the venue has forgotten. Measured.
+    /// Prefer the acknowledged venue id, falling back to the submitted client
+    /// order id when the exchange reply never reached the local cache.
     /// </summary>
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
         VenueOrderId? id = venueOrderId ?? (clientOrderId is { } c ? VenueId(c) : null);
 
-        if (id is not { } vid || !long.TryParse(vid.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long oid))
+        object oid;
+        if (id is { } vid && long.TryParse(vid.Value, NumberStyles.None, CultureInfo.InvariantCulture, out long numeric) && numeric > 0)
+        {
+            oid = numeric;
+        }
+        else if (id is null && clientOrderId is { } client)
+        {
+            string cloid = HyperliquidVenue.CloidFor(client);
+            if (Resolve(cloid) != client) { return null; }
+            oid = cloid;
+        }
+        else
         {
             return null;
         }
@@ -987,10 +997,18 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
             },
             ct).ConfigureAwait(false);
 
-        return answer.TryGetProperty(OrderField, out JsonElement wrapped) && wrapped.TryGetProperty(OrderField, out JsonElement o)
-            ? ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
-                wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null)
-            : null;
+        if (!answer.TryGetProperty(OrderField, out JsonElement wrapped) || wrapped.ValueKind != JsonValueKind.Object
+            || !wrapped.TryGetProperty(OrderField, out JsonElement o) || o.ValueKind != JsonValueKind.Object
+            || !long.TryParse(o.Str(Oid), NumberStyles.None, CultureInfo.InvariantCulture, out long returned) || returned <= 0
+            || (oid is long expected && returned != expected)
+            || (oid is string submitted && !submitted.Equals(o.Str(HyperliquidChannels.Cloid), StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var report = ParseOrder(o, wrapped.Str(HyperliquidChannels.Status),
+            wrapped.Has(HyperliquidChannels.StatusTimestamp) ? wrapped.Ms(HyperliquidChannels.StatusTimestamp) : null);
+        return report?.MarketKey == marketKey ? report : null;
     }
 
     /// <summary>

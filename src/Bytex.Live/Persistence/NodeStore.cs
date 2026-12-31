@@ -114,13 +114,11 @@ public sealed class NodeStore : IAsyncDisposable
     public void Append(JournalRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        if (_queue.IsAddingCompleted)
-        {
-            return;
-        }
-
         try
         {
+            // The retained logger can outlive the queue, even during this check.
+            if (_queue.IsAddingCompleted) { return; }
+
             // The tradingRuntime thread must never wait on a disk write, so a journal that cannot keep up loses lines and says so.
             if (_queue.TryAdd((DateOnly.FromDateTime(record.Ts.ToDateTimeUtc()), JsonSerializer.Serialize(record, Lines))))
             {

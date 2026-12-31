@@ -485,4 +485,20 @@ public sealed partial class KucoinFuturesDataClientTests
         Assert.Null(response.Error);
         Assert.Equal(new[] { 0.2m, 0.3m }, response.Data.Cast<FundingRateUpdate>().Select(t => t.Rate));
     }
+
+    [Fact]
+    public async Task Issue3194_An_unsupported_price_basis_cannot_replace_or_unsubscribe_the_last_series()
+    {
+        await using Rig rig = await new Rig(handleRevisedBars: true).ConnectAsync();
+        var bid = _candleSeries with { Spec = _candleSeries.Spec with { PriceType = PriceType.Bid } };
+        await rig.Client.SubscribeAsync(Commands.Bars(_candleSeries), default);
+        await rig.Client.SubscribeAsync(Commands.Bars(bid), default);
+        Assert.Equal(bid, Assert.IsType<SubscribeBars>(Assert.Single(rig.Sink.SubscriptionFailures).Item1).CandleSeries);
+        await rig.Client.UnsubscribeAsync(new UnsubscribeBars(bid, null, Guid.NewGuid(), TestTradingRuntime.Now), default);
+        await rig.Session.SendTextAsync("""
+            {"topic":"/contractMarket/limitCandle:XBTUSDTM_1min","type":"message","subject":"candle.stick","data":
+             {"symbol":"XBTUSDTM","candles":["1699999980","100.1","250.5","400.4","10.2","1598.6451","19"],"time":1699999985000}}
+            """);
+        Assert.Equal(_candleSeries, Assert.IsType<Bar>(await rig.Sink.NextDataAsync()).CandleSeries);
+    }
 }

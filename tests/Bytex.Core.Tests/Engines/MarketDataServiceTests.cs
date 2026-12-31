@@ -1012,4 +1012,137 @@ public class MarketDataServiceTests
         h.Bus.Send(Endpoints.OrderCoordinatorExecute, new object());
         Assert.True(received);
     }
+
+    [Fact]
+    public void Issue2932_A_late_trade_only_contributes_to_windows_still_open()
+    {
+        Harness h = new();
+        var one = Minutes(1, CandleOrigin.Computed);
+        var five = Minutes(5, CandleOrigin.Computed);
+        foreach (var s in new[] { one, five }) { h.Execute(new SubscribeBars(s, null, Guid.NewGuid(), TestOrders.T0)); }
+        h.Client.Push(Trade("100", "1", At(0, 10), "first"));
+        h.Clock.AdvanceAndRun(At(1, 0));
+        h.Client.Push(Trade("90", "3", At(0, 59), "late"));
+        h.Client.Push(Trade("101", "2", At(1, 0), "next"));
+        h.Clock.AdvanceAndRun(At(2, 0));
+        Bar next = h.Cache.Bar(one)!.Value;
+        Assert.Equal((101m, 2m), (next.Open.Value, next.Volume.Value));
+        h.Clock.AdvanceAndRun(At(5, 0));
+        Bar longer = h.Cache.Bar(five)!.Value;
+        Assert.Equal((90m, 6m), (longer.Low.Value, longer.Volume.Value));
+    }
+
+    [Fact]
+    public void Issue2945_Old_timer_cannot_discard_the_restarted_candle()
+    {
+        Harness h = new();
+        List<Bar> bars = [];
+        TimeBarAggregator a = new(TestInstruments.BtcUsdt(), Minutes(1, CandleOrigin.Computed), bars.Add, h.Clock);
+        a.Start();
+        var pending = Assert.Single(h.Clock.AdvanceTime(At(1, 0)));
+        a.Stop();
+        a.Start();
+        a.HandleTradeTick(Trade("101", "2", At(1, 1)));
+        pending.Handle();
+        h.Clock.AdvanceAndRun(At(2, 0));
+        Assert.Equal(0, a.Incomplete);
+        Assert.Equal(2m, Assert.Single(bars).Volume.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Issue2951_Final_history_supersedes_a_cached_revision_in_place(bool afterNext)
+    {
+        Harness h = new();
+        var series = Minutes(1);
+        h.Execute(new SubscribeBars(series, null, Guid.NewGuid(), TestOrders.T0));
+        h.Engine.Process(Close(series, 1) with { IsRevision = true });
+        Assert.True(h.Cache.Bar(series)!.Value.IsRevision);
+        if (afterNext) { h.Engine.Process(Close(series, 2)); }
+        DataResponse response = new(Guid.NewGuid(), h.Client.ClientId, TestIds.Binance, typeof(Bar),
+            [Close(series, 1, "5")], At(4, 0));
+        h.Engine.OnResponse(response);
+        h.Engine.OnResponse(response);
+        var bars = h.Cache.Bars(series);
+        Assert.Equal(afterNext ? 2 : 1, bars.Count);
+        Assert.False(bars[^1].IsRevision);
+        Assert.Equal(5m, bars[^1].Volume.Value);
+    }
+
+    private static OrderBookDepth Frame(int second, string bid) =>
+        new(TestIds.BtcUsdt, [new(Price.Parse(bid), Quantity.Parse("1"))], [],
+            RecordFlags.Snapshot, (ulong)second, At(0, second), At(0, second));
+
+    [Fact]
+    public void Issue2934_Queued_snapshot_belongs_to_the_original_subscription()
+    {
+        Harness h = new();
+        var id = TestIds.BtcUsdt;
+        void Watch(int seconds) => h.Execute(new SubscribeOrderBookSnapshots(id, BookType.L2, 5,
+            TimeSpan.FromSeconds(seconds), null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Client.Push(Frame(0, "90"));
+        var snapshots = h.Record(Topics.BookSnapshots(id));
+        Watch(1);
+        var queued = Assert.Single(h.Clock.AdvanceTime(At(0, 1)));
+        h.Execute(new UnsubscribeOrderBookSnapshots(id, null, Guid.NewGuid(), h.Clock.Timestamp));
+        Watch(5);
+        queued.Handle();
+        Assert.Empty(snapshots.Messages);
+        h.Clock.AdvanceAndRun(At(0, 6));
+        Assert.Single(snapshots.Messages);
+    }
+
+    [Fact]
+    public void Issue3346_Timed_snapshot_only_publishes_the_latest_frame_at_its_deadline()
+    {
+        Harness h = new();
+        var id = TestIds.BtcUsdt;
+        var snapshots = h.Record(Topics.BookSnapshots(id));
+        var depth = h.Record($"data.book.depth.{id.Venue}.{id.Symbol}");
+        h.Execute(new SubscribeOrderBookSnapshots(id, BookType.L2, 5, TimeSpan.FromSeconds(5), null, Guid.NewGuid(), TestOrders.T0));
+        h.Client.Push(Frame(1, "90"));
+        h.Client.Push(Frame(2, "91"));
+        Assert.Empty(snapshots.Messages);
+        Assert.Equal(2, depth.Messages.Count);
+        h.Clock.AdvanceAndRun(At(0, 5));
+        Assert.Equal(91m, Assert.IsType<OrderBook>(Assert.Single(snapshots.Messages)).BestBidPrice!.Value.Value);
+    }
+
+    [Fact]
+    public void Issue3346_Raw_depth_is_independent_of_timed_subscriber_lifetime()
+    {
+        Harness h = new();
+        var id = TestIds.BtcUsdt;
+        var frames = h.Record($"data.book.depth.{id.Venue}.{id.Symbol}");
+        h.Client.Push(Frame(1, "90"));
+        Assert.Single(frames.Messages);
+        h.Execute(new SubscribeOrderBookSnapshots(id, BookType.L2, 5, TimeSpan.FromSeconds(5), null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Client.Push(Frame(2, "91"));
+        Assert.Equal(2, frames.Messages.Count);
+        h.Execute(new UnsubscribeOrderBookSnapshots(id, null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Client.Push(Frame(3, "92"));
+        Assert.Equal(3, frames.Messages.Count);
+    }
+
+    [Fact]
+    public void Issue3346_Late_frames_during_restart_cannot_bypass_the_snapshot_interval()
+    {
+        Harness h = new();
+        var id = TestIds.BtcUsdt;
+        h.Engine.Start();
+        var snapshots = h.Record(Topics.BookSnapshots(id));
+        h.Execute(new SubscribeOrderBookSnapshots(id, BookType.L2, 5, TimeSpan.FromSeconds(5), null, Guid.NewGuid(), h.Clock.Timestamp));
+        h.Client.Push(Frame(1, "90"));
+        h.Engine.Stop();
+        h.Client.Push(Frame(2, "91"));
+        Assert.Empty(snapshots.Messages);
+        h.Clock.AdvanceAndRun(At(0, 3));
+        h.Engine.Start();
+        h.Client.Push(Frame(4, "92"));
+        h.Clock.AdvanceAndRun(At(0, 7));
+        Assert.Empty(snapshots.Messages);
+        h.Clock.AdvanceAndRun(At(0, 8));
+        Assert.Equal(92m, Assert.IsType<OrderBook>(Assert.Single(snapshots.Messages)).BestBidPrice!.Value.Value);
+    }
 }

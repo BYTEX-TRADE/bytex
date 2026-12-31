@@ -164,7 +164,9 @@ public sealed class MessageBus : IMessageBus
 
     public bool IsRegistered(string endpoint) => _endpoints.ContainsKey(endpoint);
 
-    public void Send(string endpoint, object message)
+    public void Send(string endpoint, object message) => Dispatch(endpoint, message, null);
+
+    private void Dispatch(string endpoint, object message, Action<Response>? registration)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (!_endpoints.TryGetValue(endpoint, out Action<object>? handler))
@@ -180,6 +182,12 @@ public sealed class MessageBus : IMessageBus
         }
         catch (Exception e)
         {
+            // The endpoint may have answered and re-used this id before throwing.
+            if (registration is not null && message is Request failed
+                && _pending.TryGetValue(failed.Id, out var current) && ReferenceEquals(current, registration))
+            {
+                _pending.Remove(failed.Id);
+            }
             _log.LogError(e, "Endpoint {Endpoint} threw while processing {MessageType}", endpoint, message.GetType().Name);
             _onHandlerError?.Invoke(e, handler, message);
         }
@@ -189,12 +197,14 @@ public sealed class MessageBus : IMessageBus
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(callback);
-        if (IsRegistered(endpoint) && !_pending.TryAdd(request.Id, callback))
+        // Every request owns a distinct registration even when it reuses a callback.
+        Action<Response> registration = response => callback(response);
+        if (IsRegistered(endpoint) && !_pending.TryAdd(request.Id, registration))
         {
             throw new InvalidOperationException($"Request {request.Id} is already pending.");
         }
 
-        Send(endpoint, request);
+        Dispatch(endpoint, request, registration);
     }
 
     public void Respond(Response response)

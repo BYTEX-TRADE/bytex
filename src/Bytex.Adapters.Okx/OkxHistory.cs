@@ -204,10 +204,15 @@ public static class OkxHistory
         FetchFundingRatesAsync(
             http,
             marketKey,
-            UnixNanos.FromDateTimeOffset(start).ToMilliseconds(),
+            FirstFundingMillisecond(UnixNanos.FromDateTimeOffset(start)),
             end is { } e ? UnixNanos.FromDateTimeOffset(e).ToMilliseconds() : null,
             null,
             ct);
+
+    // Settlements are stamped in whole milliseconds. Round the inclusive
+    // lower bound up so an earlier settlement cannot consume the requested limit.
+    internal static long? FirstFundingMillisecond(UnixNanos? start) =>
+        start is { } s ? s.ToMilliseconds() + (s.Value % UnixNanos.NanosPerMillisecond > 0 ? 1 : 0) : null;
 
     /// <summary>
     /// <inheritdoc cref="FetchFundingRatesAsync(OkxHttp, MarketKey, DateTimeOffset, DateTimeOffset?, CancellationToken)"/>

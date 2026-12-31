@@ -322,7 +322,11 @@ public sealed class LiveClock : IClock, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
         long intervalNanos = checked(interval.Ticks * UnixNanos.NanosPerTick);
 
-        if (start is null && Resumption(name, intervalNanos, stop) is { } resumed)
+        if (start is not null)
+        {
+            lock (_gate) { _resumed.Remove(name); }
+        }
+        else if (Resumption(name, intervalNanos, stop) is { } resumed)
         {
             Schedule(new TimerEntry(name, intervalNanos, resumed, stop, callback ?? _defaultHandler, repeating: true));
             return;

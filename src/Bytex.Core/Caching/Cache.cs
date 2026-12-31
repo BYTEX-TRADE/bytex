@@ -567,7 +567,10 @@ public sealed class Cache : ICache
             }
 
             List<T> live = window.ToList();
-            IEnumerable<T> ordered = live.Concat(group.Reverse()).OrderByDescending(item => item.EventTime.Value);
+            // On equal timestamps a finalized time bar wins over any revision.
+            // Keep the existing live-first order for equally authoritative data.
+            IEnumerable<T> ordered = live.Concat(group.Reverse()).OrderByDescending(item => item.EventTime.Value)
+                .ThenBy(item => item is Bar { IsRevision: true } bar && bar.CandleSeries.Spec.IsTimeAggregated);
             if (preserveMultiplicity?.Invoke(group.Key) == true)
             {
                 // A volume boundary can emit multiple identical bars at once. Match overlap by occurrence.
@@ -1095,7 +1098,8 @@ public sealed class Cache : ICache
         // because "nothing to measure it against" and "flat" are different facts.
         Price? mark = markPrice
             ?? Price(position.MarketKey, position.IsLong ? PriceType.Bid : PriceType.Ask)
-            ?? Price(position.MarketKey, PriceType.Last);
+            ?? Price(position.MarketKey, PriceType.Last)
+            ?? Price(position.MarketKey, PriceType.Mark);
 
         UnixNanos time = position.TsLast;
         if (position.IsOpen)

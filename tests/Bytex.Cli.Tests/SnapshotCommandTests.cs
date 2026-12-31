@@ -113,4 +113,87 @@ public sealed partial class SnapshotCommandTests
         Assert.NotEqual(0, damaged.ExitCode);
         Assert.True(string.IsNullOrWhiteSpace(damaged.StdOut), damaged.AllOutput);
     }
+
+    [Theory]
+    [InlineData("warnng")]
+    [InlineData("99")]
+    [InlineData("Debug,Warning")]
+    public async Task Issue2869_Bad_log_levels_are_rejected_before_running_a_command(string value)
+    {
+        using TempDirectory temp = new();
+        foreach (string[] args in new string[][]
+        {
+            ["version"],
+            ["verify-keys", "--venue", "OKX", "--env-file", temp.Combine("absent")],
+        })
+        {
+            var result = await CliRunner.RunAsync(["--log-level", value, .. args]);
+            Assert.NotEqual(0, result.ExitCode);
+            Assert.Contains("--log-level", result.AllOutput, StringComparison.OrdinalIgnoreCase);
+        }
+        var good = await CliRunner.RunAsync(["--log-level", "warning", "version"]);
+        Assert.True(good.ExitCode == 0, good.AllOutput);
+    }
+
+    [Fact]
+    public async Task Issue2955_Catalog_summary_and_page_keep_the_last_nanosecond()
+    {
+        using TempDirectory temp = new();
+        string source = temp.Combine("data"), path = temp.Combine("snap");
+        var archive = new MarketArchive(source);
+        await archive.WriteBarsAsync(Enumerable.Range(1, 3).Select(i =>
+            Candle(i) with { CreatedTime = UnixNanos.FromSeconds(300).AddNanos(i) }).ToArray());
+        var pin = await ArchiveSnapshot.CreateAsync(source, path);
+        string[] command = ["catalog", "bars", "--path", path, "--series", Series, "--revision", pin];
+        const string bound = "1970-01-01T00:05:00.000000002Z";
+        var page = await CliRunner.RunAsync([.. command, "--start", bound, "--end", bound]);
+        Assert.True(page.ExitCode == 0, page.AllOutput);
+        using var rows = JsonDocument.Parse(page.StdOut);
+        Assert.Equal(102m, Assert.Single(rows.RootElement.EnumerateArray()).GetProperty("close").GetDecimal());
+        var summary = await CliRunner.RunAsync([.. command, "--start", bound, "--end", bound, "--summary"]);
+        Assert.True(summary.ExitCode == 0, summary.AllOutput);
+        using var report = JsonDocument.Parse(summary.StdOut);
+        Assert.Equal(1, report.RootElement.GetProperty("count").GetInt32());
+        Assert.Equal(300000000002L, report.RootElement.GetProperty("firstCreatedTime").GetInt64());
+    }
+
+    [Fact]
+    public async Task Issue2994_Adjacent_calendar_months_have_no_gap_but_missing_April_does()
+    {
+        using TempDirectory temp = new();
+        string source = temp.Combine("source"), target = temp.Combine("target");
+        var archive = new MarketArchive(source);
+        var series = CandleSeries.Parse(Series.Replace("/minute/", "/month/", StringComparison.Ordinal));
+        foreach (int month in new[] { 1, 2, 3, 5, 6 })
+        {
+            var time = UnixNanos.FromDateTimeOffset(new DateTimeOffset(2024, month, 1, 0, 0, 0, TimeSpan.Zero));
+            await archive.WriteBarsAsync([Candle(month) with { CandleSeries = series, EventTime = time, CreatedTime = time }]);
+        }
+        string revision = await ArchiveSnapshot.CreateAsync(source, target);
+        var result = await CliRunner.RunAsync(["catalog", "coverage", "--path", target, "--revision", revision]);
+        Assert.True(result.ExitCode == 0, result.AllOutput);
+        using var json = JsonDocument.Parse(result.StdOut);
+        var spans = Assert.Single(json.RootElement.EnumerateArray()).GetProperty("spans");
+        Assert.Equal(2, spans.GetArrayLength());
+        Assert.Equal(3, spans[0].GetProperty("end").GetDateTimeOffset().Month);
+        Assert.Equal(5, spans[1].GetProperty("start").GetDateTimeOffset().Month);
+    }
+
+    [Fact]
+    public async Task Issue3144_Near_match_cannot_rewrite_another_catalog_key()
+    {
+        using TempDirectory temp = new();
+        var source = temp.Combine("catalog");
+        var archive = new MarketArchive(source);
+        await archive.WriteBarsAsync([Candle(1)]);
+        await archive.WriteBarsAsync([Candle(2)]);
+        string wrong = Series.Replace("BTC", "btc", StringComparison.Ordinal);
+        string[] cmd = ["catalog", "consolidate", "--path", source, "--kind", "bars", "--key"];
+        var rejected = await CliRunner.RunAsync([.. cmd, wrong]);
+        Assert.NotEqual(0, rejected.ExitCode);
+        Assert.Equal(2, Assert.Single(archive.Entries()).FileCount);
+        var merged = await CliRunner.RunAsync([.. cmd, Series]);
+        Assert.True(merged.ExitCode == 0, merged.AllOutput);
+        Assert.Equal(1, Assert.Single(new MarketArchive(source).Entries()).FileCount);
+    }
 }
