@@ -326,6 +326,28 @@ public sealed class BatchTwoActionTests
         Assert.Equal(size == 1, order.GetProperty("working").GetBoolean());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DelayedGridRejectionsDoNotBlockTheNextPriceRange(bool restart)
+    {
+        using var h = Lots();
+        var settings = new { levels = 2, sizePerLevel = 1m, profitPerGrid = 2m };
+        var grid = h.Create("act.grid", settings);
+        h.OnSubmit = o => Submitted(h, o);
+        h.Eval(grid, 1, Fire());
+        if (restart) { grid = h.Restart(grid, "act.grid", settings); }
+
+        foreach (var entry in h.Orders) { Reject(h, grid, entry); }
+        var next = Fire();
+        next["from"] = 80m;
+        next["to"] = 85m;
+        h.Eval(grid, 2, next);
+        h.Eval(grid, 3, next);
+
+        Assert.Equal(new[] { 90m, 100m, 80m, 85m }, h.Orders.Select(o => o.Price!.Value.Value));
+    }
+
     [Fact]
     public void Issue5467_RejectedGridDoesNotResubmitUntilItRearms()
     {

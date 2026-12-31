@@ -1033,6 +1033,7 @@ internal static class ActionNodes
 
         /// <summary>The range the venue would not take, so the same range is not tried again bar after bar.</summary>
         private (decimal From, decimal To)? _refused;
+        private (decimal From, decimal To)? _armedRange;
 
         public GridNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1062,6 +1063,8 @@ internal static class ActionNodes
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {
             armed = _armed,
+            armedFrom = _armedRange?.From,
+            armedTo = _armedRange?.To,
             roundTrips = _roundTrips,
             levels = _levels.Save(),
         });
@@ -1070,10 +1073,13 @@ internal static class ActionNodes
         {
             NodeCheckpoint fields = new(state);
             bool armed = fields.Flag("armed");
+            decimal? from = fields.Number("armedFrom");
+            decimal? to = fields.Number("armedTo");
             int trips = fields.RoundTrips();
             if (state.TryGetProperty("levels", out JsonElement levels)) { _levels.Load(levels); }
             else { _levels.Clear(); }
             _armed = armed;
+            _armedRange = armed && from.HasValue && to.HasValue ? (from.Value, to.Value) : null;
             _roundTrips = trips;
         }
 
@@ -1185,6 +1191,7 @@ internal static class ActionNodes
             }
 
             _armed = true;
+            _armedRange = (low, high);
             _refused = null;
             ctx.Emit("order", $"grid armed: {placed} {(placed == 1 ? "level" : "levels")} from {F(low)} to {F(high)}, {F(size.Value)} each, {F(P.Dec("profitPerGrid", 0.5m))}% per grid",
                 new Dictionary<string, string>(StringComparer.Ordinal)
@@ -1254,10 +1261,9 @@ internal static class ActionNodes
             if (_levels.Count == 0)
             {
                 _armed = false;
-                if (allRefused && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
-                {
-                    _refused = (Math.Min(from, to), Math.Max(from, to));
-                }
+                // The inputs may have moved since these orders were submitted.
+                _refused = allRefused ? _armedRange : null;
+                _armedRange = null;
                 ctx.Emit("skip", "the grid has no levels left");
             }
         }
@@ -1288,6 +1294,7 @@ internal static class ActionNodes
 
             _levels.Clear();
             _armed = false;
+            _armedRange = null;
             Services.Emit(NodeId, "cancel", $"{cancelled} grid {(cancelled == 1 ? "order" : "orders")} cancelled: {why}");
         }
     }
