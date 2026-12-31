@@ -1,0 +1,22 @@
+{
+  "engine": { "runId": "depeg-strategy", "tradingRuntime": { "moduleHostId": "BACKTESTER-001" } },
+  "venues": [
+    { "venue": "BINANCE", "accountType": "cash", "startingBalances": ["10000 USD1"] }
+  ],
+  "data": [
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/USD1USDT/minute/1/last/provider" },
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/USD1USDT/minute/15/last/provider" },
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/USD1USDT/hour/1/last/provider" },
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/USD1USDT/day/1/last/provider" },
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/USD1USDT/week/1/last/provider" },
+    { "catalogPath": "./catalog", "dataKind": "bars", "candleSeries": "bx-candle:v2/BINANCE/USD1USDT/month/1/last/provider" }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Depeg strategy",
+      "payload": { "documentPath": "examples/community/Agozie180-depeg-strategy/strategy.json", "strategyId": "DepegStrategy-001" }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

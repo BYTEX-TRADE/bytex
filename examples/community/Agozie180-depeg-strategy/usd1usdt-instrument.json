@@ -1,0 +1,17 @@
+{
+  "kind": "CurrencyPair",
+  "id": "bx-market:v2/BINANCE/USD1USDT",
+  "rawSymbol": "USD1USDT",
+  "assetClass": "crypto",
+  "instrumentClass": "spot",
+  "quoteCurrency": "USDT",
+  "baseCurrency": "USD1",
+  "pricePrecision": 5,
+  "sizePrecision": 2,
+  "priceIncrement": "0.00001",
+  "sizeIncrement": "0.01",
+  "makerFee": 0.001,
+  "takerFee": 0.001,
+  "eventTime": 0,
+  "createdTime": 0
+}
