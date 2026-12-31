@@ -1495,6 +1495,7 @@ internal static class ActionNodes
         // owns is one it can follow: a document that closes a position usually wants to know at what price it got out.
         private readonly TrackedOrder _order = new();
         private bool _waitingForEntry;
+        private string[]? _openingOrders;
 
         public CloseNode(NodeBuildContext ctx)
             : base(ctx)
@@ -1503,12 +1504,19 @@ internal static class ActionNodes
 
         public void OnOrderEvent(OrderEvent e) => _order.OnOrderEvent(e, Services.Cache);
 
-        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new { order = _order.Save(), waitingForEntry = _waitingForEntry });
+        public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
+        {
+            order = _order.Save(), waitingForEntry = _waitingForEntry, openingOrders = _openingOrders, triggerHigh = TriggerHigh,
+        });
 
         public void LoadState(JsonElement state)
         {
             _order.Load(state.TryGetProperty("order", out var order) ? order : state);
-            _waitingForEntry = state.TryGetProperty("waitingForEntry", out var pending) && pending.ValueKind == JsonValueKind.True;
+            bool waiting = state.TryGetProperty("waitingForEntry", out var pending) && pending.ValueKind == JsonValueKind.True;
+            _openingOrders = state.TryGetProperty("openingOrders", out var orders) ? orders.Deserialize<string[]>() : null;
+            // A legacy wait consumed a trigger but cannot identify the trade to close.
+            _waitingForEntry = waiting && _openingOrders is { Length: > 0 };
+            TriggerHigh = state.TryGetProperty("triggerHigh", out var high) ? high.GetBoolean() : waiting;
         }
 
         public override void Evaluate(EvalContext ctx)
@@ -1518,15 +1526,22 @@ internal static class ActionNodes
             decimal? priorPrice = priorFill ? _order.FillPrice : null;
             bool priorReject = _order.PendingRejected;
             string? priorReason = _order.LastReason;
-            bool requested = Triggered(ctx) || _waitingForEntry;
+            bool trigger = Triggered(ctx);
+            bool requested = trigger || _waitingForEntry;
             if (requested)
             {
                 var positions = Services.Cache.PositionsOpen(marketKey: Ctx.MarketKey, strategyId: Services.StrategyId);
+                // While cancellation is in flight the old trade can close and a new one can open.
+                if (!trigger && _openingOrders is { } entries)
+                {
+                    positions = positions.Where(p => entries.Contains(p.OpeningOrderId.Value, StringComparer.Ordinal)).ToArray();
+                }
                 _waitingForEntry = false;
                 foreach (Position position in positions)
                 {
                     _waitingForEntry |= OpeningOrderStillWorking(position);
                 }
+                _openingOrders = _waitingForEntry ? positions.Select(p => p.OpeningOrderId.Value).ToArray() : null;
 
                 decimal net = positions.Sum(p => p.SignedQuantity);
                 if (!_waitingForEntry && net != 0m)
