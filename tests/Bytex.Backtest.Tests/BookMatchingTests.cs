@@ -334,4 +334,50 @@ public sealed class BookMatchingTests
         Assert.Equal(10m, fill.LastQty.Value);
         Assert.Equal(100.00m, fill.LastPx.Value);
     }
+
+    [Fact]
+    public void A_buy_stop_triggered_by_a_print_past_all_depth_fills_at_the_printed_price()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? stop = null;
+        sim.BookDepth(100, 99m, 101m, 5m, 2)
+            .At(200, s => stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(103m), TriggerType.LastPrice)))
+            .Trade(300, 105m, 1m, AggressorSide.Buyer)
+            .Run();
+
+        Assert.Equal([105m], sim.Fills(stop!).Select(fill => fill.LastPx.Value));
+        Assert.Equal(OrderStatus.Filled, stop!.Status);
+    }
+
+    [Fact]
+    public void A_sell_stop_on_a_quote_built_book_fills_when_a_print_passes_the_only_bid()
+    {
+        using SimHarness sim = SimHarness.Spot(new SimOptions { LiveBook = true });
+        Order? stop = null;
+        sim.Quote(100, 99.90m, 100m, 5m)
+            .At(200, s =>
+            {
+                s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(1m)));
+                stop = s.Submit(s.Orders.StopMarket(sim.Id, OrderSide.Sell, sim.Qty(1m), sim.Px(99.80m), TriggerType.LastPrice));
+            })
+            .Trade(300, 99.70m, 1m, AggressorSide.Seller)
+            .Run();
+
+        Assert.Equal([99.70m], sim.Fills(stop!).Select(fill => fill.LastPx.Value));
+        Assert.Equal(OrderStatus.Filled, stop!.Status);
+    }
+
+    [Fact]
+    public void A_market_to_limit_order_after_a_print_past_all_depth_takes_the_printed_price()
+    {
+        using SimHarness sim = SimHarness.Spot();
+        Order? order = null;
+        sim.BookDepth(100, 99m, 101m, 5m, 2)
+            .Trade(200, 105m, 1m, AggressorSide.Buyer)
+            .At(300, s => order = s.Submit(s.Orders.MarketToLimit(sim.Id, OrderSide.Buy, sim.Qty(1m))))
+            .Trade(400, 105m, 1m, AggressorSide.Buyer)
+            .Run();
+
+        Assert.Equal([105m], sim.Fills(order!).Select(fill => fill.LastPx.Value));
+    }
 }
