@@ -403,6 +403,105 @@ public sealed class WorkedOrderTests
     }
 
     [Fact]
+    public void Worked_quote_quantity_order_completes_when_filled_value_reaches_worked_quantity()
+    {
+        var clock = new Bytex.Core.Timing.TestClock(new UnixNanos(1_700_000_000_000_000_000L));
+        var moduleHost = new ModuleHostId("M-1");
+        var strategy = new StrategyId("S-1");
+        var marketKey = MarketKey.Parse("bx-market:v2/SIM/BTCUSDT");
+        var factory = new OrderFactory(moduleHost, strategy, clock);
+        var scheduleId = new OrderScheduleId("TWAP-1");
+        var root = factory.Market(
+            marketKey,
+            OrderSide.Buy,
+            Quantity.Parse("5000.00"),
+            quoteQuantity: true,
+            orderScheduleId: scheduleId);
+
+        var tracked = new TrackedOrder();
+        tracked.Track(root, index: 1, workedUntil: new UnixNanos(clock.Timestamp.Value + 60_000_000_000L));
+
+        var cache = new Bytex.Core.Caching.Cache();
+        var piece1 = MarketOrder.Create(new OrderParams
+        {
+            ModuleHostId = moduleHost,
+            StrategyId = strategy,
+            MarketKey = marketKey,
+            ClientOrderId = new ClientOrderId("P-1"),
+            Side = OrderSide.Buy,
+            Quantity = Quantity.Parse("0.050"),
+            ExecSpawnId = root.ClientOrderId,
+            InitId = Guid.NewGuid(),
+            CreatedTime = clock.Timestamp,
+        });
+        var piece2 = MarketOrder.Create(new OrderParams
+        {
+            ModuleHostId = moduleHost,
+            StrategyId = strategy,
+            MarketKey = marketKey,
+            ClientOrderId = new ClientOrderId("P-2"),
+            Side = OrderSide.Buy,
+            Quantity = Quantity.Parse("0.050"),
+            ExecSpawnId = root.ClientOrderId,
+            InitId = Guid.NewGuid(),
+            CreatedTime = clock.Timestamp,
+        });
+        cache.AddOrder(piece1);
+        cache.AddOrder(piece2);
+
+        var fill1 = new Bytex.Core.Model.Events.OrderFilled(
+            moduleHost,
+            strategy,
+            piece1.MarketKey,
+            piece1.ClientOrderId,
+            new VenueOrderId("V-1"),
+            new AccountId("A-1"),
+            new TradeId("T-1"),
+            null,
+            OrderSide.Buy,
+            OrderType.Market,
+            Quantity.Parse("0.050"),
+            Price.Parse("50000.00"),
+            Currencies.USDT,
+            Money.Zero(Currencies.USDT),
+            LiquiditySide.Taker,
+            Guid.NewGuid(),
+            clock.Timestamp,
+            clock.Timestamp);
+
+        tracked.OnOrderEvent(fill1, cache);
+        Assert.True(tracked.IsWorking);
+        Assert.False(tracked.PendingFilled);
+
+        var ts2 = new UnixNanos(clock.Timestamp.Value + 1_000_000_000L);
+        var fill2 = new Bytex.Core.Model.Events.OrderFilled(
+            moduleHost,
+            strategy,
+            piece2.MarketKey,
+            piece2.ClientOrderId,
+            new VenueOrderId("V-2"),
+            new AccountId("A-1"),
+            new TradeId("T-2"),
+            null,
+            OrderSide.Buy,
+            OrderType.Market,
+            Quantity.Parse("0.050"),
+            Price.Parse("50000.00"),
+            Currencies.USDT,
+            Money.Zero(Currencies.USDT),
+            LiquiditySide.Taker,
+            Guid.NewGuid(),
+            ts2,
+            ts2);
+
+        tracked.OnOrderEvent(fill2, cache);
+        Assert.False(tracked.IsWorking);
+        Assert.True(tracked.PendingFilled);
+        Assert.Equal(0.10m, tracked.FilledQuantity);
+        Assert.Equal(5000m, tracked.FilledValue);
+    }
+
+    [Fact]
     public void The_catalog_offers_the_work_parameter_with_every_choice_explained()
     {
         Catalog.ParamSpec work = Assert.IsType<Catalog.ParamSpec>(Catalog.NodeCatalog.Default.Find("act.order")!.Param(OrderWork.Param));
