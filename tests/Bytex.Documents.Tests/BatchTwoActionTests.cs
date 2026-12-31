@@ -295,6 +295,24 @@ public sealed class BatchTwoActionTests
     }
 
     [Fact]
+    public void ExitCancelsSubmittedProtectionWhenPositionClosesBeforeAcknowledgement()
+    {
+        using var h = new NodeHarness();
+        h.OnSubmit = order => Submitted(h, order);
+        var position = h.Open(2m, 100m);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 1, new() { ["position"] = position.Id });
+        Assert.Equal(2, h.Orders.Count);
+        Assert.All(h.Orders, order => Assert.Equal(OrderStatus.Submitted, order.Status));
+
+        h.Change(position, -2m, 101m, exit);
+        Assert.Equal(h.Orders, h.Canceled);
+
+        h.Eval(exit, 2);
+        Assert.Equal(h.Orders, h.Canceled);
+    }
+
+    [Fact]
     public void Issue4799_ScaleOutRequiresAnActualOrder()
     {
         using var h = Lots();

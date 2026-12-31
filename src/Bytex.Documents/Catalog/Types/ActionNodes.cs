@@ -356,7 +356,7 @@ internal static class ActionNodes
         return price + direction * delta;
     }
 
-    private static bool CanCancel(Order order) =>
+    internal static bool CanCancel(Order order) =>
         order.Status == OrderStatus.Submitted || (order.IsOpen && order.Status != OrderStatus.PendingCancel);
 
     /// <summary>Tracks one strategy order from submission to a terminal state and turns its events into pulses.</summary>
