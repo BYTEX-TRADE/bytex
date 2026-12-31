@@ -424,3 +424,93 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness index: how much of the travel over the period was sideways rather than directional,
+/// <c>100 * log10(sum(trueRange) / (highestHigh - lowestLow)) / log10(period)</c>. A clean trend, where
+/// the true ranges add up to the whole high-low range, reads 0; a market that keeps covering the same
+/// ground reads towards 100.
+/// </summary>
+/// <remarks>
+/// True range uses the previous close, and the first input's true range is its own high-low range, as
+/// in <see cref="AverageTrueRange"/>. <see cref="Value"/> stays 0 until the window is full: the formula
+/// divides by log10(period), so a value computed over fewer bars would not be on the same scale.
+/// When the whole window is flat (highest high equals lowest low and every true range is zero) the
+/// ratio is 0/0 and <see cref="Value"/> reads the neutral midpoint, 50, the same convention
+/// <see cref="Stochastics"/> uses for a flat window. If the range is zero but the true ranges are not
+/// (closes outside the high-low range), the ratio is unbounded and <see cref="Value"/> reads 100.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    /// <summary>What a completely flat window reads: neither trending nor chopping.</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private readonly int _period;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // log10(period) is the divisor, so a period of one would divide by zero.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        _period = period;
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period => _period;
+
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+        IsInitialized = _trueRanges.IsFull;
+        if (!IsInitialized)
+        {
+            return;
+        }
+
+        decimal range = _highs.Max() - _lows.Min();
+        if (range == 0m)
+        {
+            Value = _trueRanges.Sum == 0m ? NeutralValue : Scales.Percent;
+            return;
+        }
+
+        double ratio = (double)(_trueRanges.Sum / range);
+        decimal value = (decimal)((double)Scales.Percent * Math.Log10(ratio) / Math.Log10(_period));
+        Value = Math.Clamp(value, 0m, Scales.Percent);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
