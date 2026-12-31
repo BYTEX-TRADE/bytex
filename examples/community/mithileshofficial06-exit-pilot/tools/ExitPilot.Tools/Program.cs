@@ -10,5 +10,6 @@ RootCommand root = new("Command-line tools of ExitPilot. Run them from the root 
     Sample.Command(),
     Planner.Command(),
     Guide.Command(),
+    Check.Command(),
 };
 return await root.Parse(args).InvokeAsync();

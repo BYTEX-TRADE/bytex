@@ -26,7 +26,7 @@ public sealed class TransferDesk(string desk) : ISimulationModule
             if (account == transfer.From && transfer.Booked.Add(Out))
             {
                 Book(venue, -transfer.Amount, $"{transfer.Purpose}: to {transfer.To}", now);
-                Book(venue, -shared.TransferFee, $"{transfer.Purpose}: transfer fee", now);
+                Book(venue, -shared.TransferFee, $"{transfer.Purpose}: fee for {transfer.From} to {transfer.To}", now);
             }
             else if (account == Markets.OnTheWay)
             {
@@ -51,7 +51,7 @@ public sealed class TransferDesk(string desk) : ISimulationModule
         if (shared.TakeWriteOff(account, out decimal equity))
         {
             // The exchange closes what is still open there by itself, because nothing is left to back it.
-            Book(venue, -equity, "failed exchange: everything on it is written off", now);
+            Book(venue, -equity, $"failed exchange: everything on {account} is written off", now);
         }
     }
 
