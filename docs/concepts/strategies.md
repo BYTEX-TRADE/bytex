@@ -108,6 +108,8 @@ the CLI and node configuration deserialise JSON straight into it.
 - Data is in the cache before its handler runs; orders and positions reflect a
   fill before `OnOrderFilled` runs.
 - `SubmitOrder` returns immediately; outcomes arrive as events.
+- Order and position events raised while `OnStart` or `OnResume` is still
+  running are delivered once it returns, in the order they were raised.
 - An exception in a handler faults the strategy (state `Faulted`) and is
   logged; the tradingRuntime and other strategies continue.
 - Handlers must not block. Use `RunInBackground(work)` for I/O or heavy
