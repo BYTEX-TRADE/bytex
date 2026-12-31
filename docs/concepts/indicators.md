@@ -14,6 +14,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | EMA | `ExponentialMovingAverage(period)` | `Value` |
 | WMA | `WeightedMovingAverage(period)` | `Value` |
 | DEMA | `DoubleExponentialMovingAverage(period)` | `Value` |
+| KAMA | `KaufmanAdaptiveMovingAverage(period, fastPeriod, slowPeriod)` | `Value`, `EfficiencyRatio`, `SmoothingConstant` |
 | HMA | `HullMovingAverage(period)` | `Value` |
 | VWAP | `VolumeWeightedAveragePrice()` | `Value` (resets daily) |
 | RSI | `RelativeStrengthIndex(period)` | `Value` 0–100 |
@@ -40,6 +41,30 @@ With `excludeCurrent` the Donchian bands cover the `period` bars **before**
 the current one. With the current bar in the window its own high is the upper
 band, so "the close crossed above the upper band" can never be true; a
 breakout rule needs the option on. The default leaves the current bar in.
+
+### Kaufman adaptive moving average
+
+KAMA (Kaufman, 1995) defaults to `period=10`, `fastPeriod=2`, and
+`slowPeriod=30`. All periods must be positive, and `fastPeriod <= slowPeriod`.
+The first `period` inputs each set `Value` to the latest price. Input
+`period + 1` produces the first adaptive value and sets `IsInitialized`.
+
+`EfficiencyRatio` is the absolute change over `period` intervals divided by
+the sum of their absolute changes; a flat window gives zero. The smoothing
+factor is `ER * (2 / (fastPeriod + 1) - 2 / (slowPeriod + 1)) + 2 / (slowPeriod + 1)`.
+`SmoothingConstant` is its square, used in
+`Value += SmoothingConstant * (price - Value)`. Both diagnostics are zero
+during seeding. Volatility is recomputed from the current window without
+retaining rounding residue from evicted prices. Exact integer intermediates
+prevent overflow in price differences and volatility; the ratio and final
+weighted value round to decimal using ties to even. No binary floating-point
+arithmetic is used;
+`Reset()` clears prices, diagnostics, values, and initialization state.
+
+The factory name is `KAMA`, with optional `period`, `fastPeriod`, `slowPeriod`,
+and `priceType` parameters. Quotes use the selected Bid, Ask, or Mid price
+(Last falls back to Mid). Documents use `ind.kama`, which publishes a price
+`value` once initialized and a `ready` flag.
 
 ### Ichimoku: which cloud
 

@@ -63,6 +63,7 @@ public class PeriodValidationTests
         Assert.Contains("AroonOscillator", covered);
         Assert.Contains("RateOfChange", covered);
         Assert.Contains("SimpleMovingAverage", covered);
+        Assert.Contains("KaufmanAdaptiveMovingAverage", covered);
         Assert.Contains("Stochastics", covered);
         Assert.True(covered.Length >= 12, $"only {covered.Length} indicators were swept: {string.Join(", ", covered)}");
     }

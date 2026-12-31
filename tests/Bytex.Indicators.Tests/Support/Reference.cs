@@ -86,6 +86,34 @@ internal static class Reference
         return result;
     }
 
+    /// <summary>Kaufman KAMA, seeded with the last of the first period prices; adaptive from index period.</summary>
+    public static decimal[] Kama(IReadOnlyList<decimal> x, int period = 10, int fastPeriod = 2, int slowPeriod = 30)
+    {
+        decimal[] result = new decimal[x.Count];
+        decimal fast = 2m / (fastPeriod + 1m);
+        decimal slow = 2m / (slowPeriod + 1m);
+        for (int i = 0; i < x.Count; i++)
+        {
+            if (i < period)
+            {
+                result[i] = x[i];
+                continue;
+            }
+
+            decimal volatility = 0m;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                volatility += Math.Abs(x[j] - x[j - 1]);
+            }
+
+            decimal er = volatility == 0m ? 0m : Math.Abs(x[i] - x[i - period]) / volatility;
+            decimal sc = slow + er * (fast - slow);
+            result[i] = result[i - 1] + sc * sc * (x[i] - result[i - 1]);
+        }
+
+        return result;
+    }
+
     /// <summary>Mulloy's DEMA: 2 * EMA - EMA(EMA), both EMAs seeded with their first observation.</summary>
     public static decimal[] Dema(IReadOnlyList<decimal> x, int period)
     {

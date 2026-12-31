@@ -162,6 +162,9 @@ public class ValidatorTests
     }
 
     [Theory]
+    [InlineData("ind.kama", """{"fastPeriod":31}""", """{"fastPeriod":30}""")]
+    [InlineData("ind.kama", """{"slowPeriod":1}""", """{"fastPeriod":1,"slowPeriod":1}""")]
+    [InlineData("ind.kama", """{"period":0}""", """{"period":1}""")]
     [InlineData("ind.linreg", """{"period":1}""", """{"period":2}""")]
     [InlineData("ind.psar", """{"maximum":0.01}""", """{"maximum":0.02}""")]
     [InlineData("ind.psar", """{"step":1}""", """{"step":1,"maximum":1}""")]

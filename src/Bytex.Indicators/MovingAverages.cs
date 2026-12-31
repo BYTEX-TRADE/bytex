@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 
@@ -9,7 +11,12 @@ public abstract class MovingAverage : Indicator
     public const int DefaultPeriod = 20;
 
     protected MovingAverage(string name, int period, PriceType priceType)
-        : base($"{name}({period})", priceType)
+        : this(period, priceType, string.Create(CultureInfo.InvariantCulture, $"{name}({period})"))
+    {
+    }
+
+    protected MovingAverage(int period, PriceType priceType, string name)
+        : base(name, priceType)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
         Period = period;
@@ -152,6 +159,113 @@ public sealed class DoubleExponentialMovingAverage : MovingAverage
         base.Reset();
         _ema1.Reset();
         _ema2.Reset();
+    }
+}
+
+/// <summary>
+/// Kaufman's adaptive moving average (1995). The first Period inputs expose the latest price;
+/// the first adaptive value, and initialization, occur on input Period + 1.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    private static readonly BigInteger _unitScale = (BigInteger)1e28m;
+    private readonly Queue<decimal> _prices = new();
+    private readonly decimal _fastSc;
+    private readonly decimal _slowSc;
+
+    public KaufmanAdaptiveMovingAverage(int period = 10, int fastPeriod = 2, int slowPeriod = 30, PriceType priceType = PriceType.Last)
+        : base(period, priceType, string.Create(CultureInfo.InvariantCulture, $"KAMA({period},{fastPeriod},{slowPeriod})"))
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(fastPeriod, slowPeriod);
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastSc = 2m / (fastPeriod + 1m);
+        _slowSc = 2m / (slowPeriod + 1m);
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public decimal EfficiencyRatio { get; private set; }
+
+    /// <summary>The squared smoothing factor used in the latest adaptive update; zero during seeding.</summary>
+    public decimal SmoothingConstant { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        if (_prices.Count > Period)
+        {
+            _prices.Dequeue();
+        }
+
+        _prices.Enqueue(value);
+        if (_prices.Count <= Period)
+        {
+            Value = value;
+        }
+        else
+        {
+            BigInteger previous = Units(_prices.Peek());
+            BigInteger change = BigInteger.Abs(Units(value) - previous);
+            BigInteger volatility = BigInteger.Zero;
+            foreach (decimal price in _prices)
+            {
+                BigInteger current = Units(price);
+                volatility += BigInteger.Abs(current - previous);
+                previous = current;
+            }
+
+            EfficiencyRatio = volatility.IsZero ? 0m : Divide(change, volatility);
+            decimal sc = EfficiencyRatio * (_fastSc - _slowSc) + _slowSc;
+            SmoothingConstant = sc * sc;
+            // Round the convex combination only once, including subquantum contributions.
+            BigInteger weight = Units(SmoothingConstant);
+            Value = Divide((_unitScale - weight) * Units(Value) + weight * Units(value), _unitScale * _unitScale);
+            IsInitialized = true;
+        }
+
+        HasInputs = true;
+        Count++;
+    }
+
+    private static BigInteger Units(decimal value)
+    {
+        decimal whole = decimal.Truncate(value);
+        return (BigInteger)whole * _unitScale + (BigInteger)((value - whole) * 1e28m);
+    }
+
+    private static decimal Divide(BigInteger numerator, BigInteger denominator)
+    {
+        // Try each decimal scale, rounding ties to even without rounding an intermediate.
+        BigInteger amount = BigInteger.Abs(numerator) * _unitScale;
+        for (int scale = 28; scale >= 0; scale--, denominator *= 10)
+        {
+            BigInteger n = BigInteger.DivRem(amount, denominator, out BigInteger remainder);
+            int half = (2 * remainder).CompareTo(denominator);
+            if (half > 0 || (half == 0 && !n.IsEven))
+            {
+                n++;
+            }
+
+            if (n <= (BigInteger)decimal.MaxValue)
+            {
+                return new decimal(unchecked((int)(uint)(n & uint.MaxValue)), unchecked((int)(uint)((n >> 32) & uint.MaxValue)),
+                    unchecked((int)(uint)(n >> 64)), numerator.Sign < 0, (byte)scale);
+            }
+        }
+
+        throw new OverflowException("The adaptive average cannot be represented as a decimal.");
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _prices.Clear();
+        EfficiencyRatio = 0m;
+        SmoothingConstant = 0m;
     }
 }
 

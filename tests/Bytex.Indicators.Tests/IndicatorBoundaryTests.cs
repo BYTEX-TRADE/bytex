@@ -5,6 +5,51 @@ namespace Bytex.Indicators.Tests;
 
 public class IndicatorBoundaryTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Kama_handles_opposite_extremes_and_an_unrepresentable_volatility(int sign)
+    {
+        KaufmanAdaptiveMovingAverage kama = new(3, 3, 7);
+        foreach (decimal value in new[] { -decimal.MaxValue, decimal.MaxValue, -decimal.MaxValue, decimal.MaxValue })
+        {
+            kama.UpdateRaw(sign * value);
+        }
+
+        Assert.Equal(1m / 3m, kama.EfficiencyRatio);
+        Assert.InRange(kama.Value, decimal.MinValue, decimal.MaxValue);
+        Assert.True(kama.IsInitialized);
+
+        KaufmanAdaptiveMovingAverage one = new(1, 3, 7);
+        one.UpdateRaw(sign * decimal.MaxValue);
+        one.UpdateRaw(-sign * decimal.MaxValue);
+        Assert.Equal(sign * 39614081257132168796771975168m, one.Value);
+        Assert.Equal(1m, one.EfficiencyRatio);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void Kama_rounds_the_final_value_instead_of_discarding_subquantum_changes(int sign)
+    {
+        KaufmanAdaptiveMovingAverage kama = new(1, 3, 7);
+        kama.UpdateRaw(sign * 1e-28m);
+        kama.UpdateRaw(sign * 3e-28m);
+        Assert.Equal(1m, kama.EfficiencyRatio);
+        Assert.Equal(0.25m, kama.SmoothingConstant);
+        Assert.Equal(sign * 2e-28m, kama.Value); // 1.5 quanta rounds to even.
+    }
+
+    [Fact]
+    public void Kama_with_unit_smoothing_reaches_a_tiny_target_exactly()
+    {
+        KaufmanAdaptiveMovingAverage kama = new(1, 1, 1);
+        kama.UpdateRaw(decimal.MaxValue);
+        kama.UpdateRaw(1e-28m);
+        Assert.Equal(1e-28m, kama.Value);
+        Assert.Equal(1m, kama.EfficiencyRatio);
+    }
+
     [Fact]
     public void Vwap_reset_replays_mixed_raw_and_dated_values()
     {
