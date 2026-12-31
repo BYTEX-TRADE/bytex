@@ -229,7 +229,7 @@ internal static class DataNodes
             if (_pendingExitPrice is { } exited)
             {
                 _lastExitPrice = exited;
-                _lastExitIndex = ctx.Index;
+                _lastExitIndex = ctx.AnchorIndex;
                 _lastExitTsNanos = _pendingExitTsNanos ?? Services.Clock.Timestamp.Value;
                 _openedAtIndex = -1;
                 _adds = 0;
@@ -248,7 +248,7 @@ internal static class DataNodes
                 if (_openedAtIndex < 0)
                 {
                     // A position this node never saw open: adopted at start, or restored with the node's state gone.
-                    if (!ctx.Frame.IsWarmup) { _openedAtIndex = ctx.Index; }
+                    if (!ctx.Frame.IsWarmup) { _openedAtIndex = ctx.AnchorIndex; }
                     _adds = Math.Max(_adds, 1);
                 }
 
@@ -259,7 +259,7 @@ internal static class DataNodes
                 ctx.Set("quantity", position.Quantity);
                 ctx.Set("avgEntry", RequireInstrument().MakePrice(entry));
                 ctx.Set("adds", (decimal)_adds);
-                ctx.Set("barsHeld", _openedAtIndex < 0 ? 0m : (decimal)(ctx.Index - _openedAtIndex));
+                ctx.Set("barsHeld", _openedAtIndex < 0 ? 0m : (decimal)Math.Max(0L, ctx.Index - _openedAtIndex));
                 if (entry != 0m && mark is { } last)
                 {
                     decimal move = (last - entry) / entry * Scales.Percent;
@@ -277,7 +277,7 @@ internal static class DataNodes
             if (_lastExitPrice is { } exitPrice)
             {
                 ctx.Set("lastExitPrice", RequireInstrument().MakePrice(exitPrice));
-                ctx.Set("lastExitBarsAgo", (decimal)(ctx.Index - _lastExitIndex));
+                ctx.Set("lastExitBarsAgo", (decimal)Math.Max(0L, ctx.Index - _lastExitIndex));
 
                 // Read from the clock and not from the bar, so a frame started by a tick counts the time that has
                 // actually passed rather than the age of the last bar to close. Never negative: a state restored

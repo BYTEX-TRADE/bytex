@@ -579,10 +579,17 @@ internal static class ConditionNodes
     private sealed class AfterBarsNode : NodeBase, IStatefulNode, IPhaseAware
     {
         private long? _since;
+        private bool _heldSinceClose;
 
-        public void OnPhaseEntered() => _since = null;
+        public void OnPhaseEntered() => Forget();
 
-        public void OnPhaseExited() => _since = null;
+        public void OnPhaseExited() => Forget();
+
+        private void Forget()
+        {
+            _since = null;
+            _heldSinceClose = false;
+        }
 
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(_since);
 
@@ -600,10 +607,13 @@ internal static class ConditionNodes
 
         public override void Evaluate(EvalContext ctx)
         {
-            if (ctx.Bool("since"))
+            bool input = ctx.Bool("since");
+            if (input)
             {
-                _since = ctx.Index;
+                _since = ctx.AnchorFor("since", _heldSinceClose);
             }
+
+            _heldSinceClose = input && (ctx.IsBarClose || _heldSinceClose);
 
             if (_since is null)
             {
@@ -611,7 +621,8 @@ internal static class ConditionNodes
                 return;
             }
 
-            long elapsed = ctx.Index - _since.Value;
+            // Inside the bar it started in, no bar has passed yet.
+            long elapsed = Math.Max(0L, ctx.Index - _since.Value);
             ctx.Set("elapsed", (decimal)elapsed);
             ctx.Set("out", elapsed >= P.Int("bars", 12));
         }

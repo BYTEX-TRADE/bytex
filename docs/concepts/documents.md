@@ -84,7 +84,8 @@ in the same order; three things differ, and all three are deliberate:
   is the comparison worth making; an indicator recomputed per tick would be a
   different indicator under the same name.
 - **The bar index does not advance.** Everything that counts bars - a time stop,
-  a delay, bars held, cancel-after-bars - still counts bars.
+  a delay, bars held, cancel-after-bars - still counts bars, and a count started
+  inside a bar starts at the bar still forming, not at the one before it.
 
 One built-in condition changes meaning when it is asked more often, and it
 carries a parameter for it: `cond.cross` judges a crossing at the bar close
