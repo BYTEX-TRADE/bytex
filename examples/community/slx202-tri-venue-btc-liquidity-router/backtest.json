@@ -1,0 +1,102 @@
+{
+  "engine": {
+    "runId": "tri-venue-btc-liquidity-router",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "loadState": false,
+      "saveState": false
+    }
+  },
+  "start": 1704067200000000000,
+  "end": 1767225600000000000,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "30000 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 103
+    },
+    {
+      "venue": "OKX",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "30000 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.0008,
+        "taker": 0.001
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 104
+    },
+    {
+      "venue": "BYBIT",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "30000 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 105
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/OKX/BTC-USDT/hour/4/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BYBIT/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "Slx202.TriVenue.RouterStrategy",
+      "payload": {
+        "strategyId": "TriRoute-103",
+        "corePerVenue": 0.045,
+        "maxPerVenue": 0.075,
+        "cashFloor": 18000,
+        "clip": 0.005,
+        "zThreshold": 2.5,
+        "windDown": 1767139200000000000,
+        "enableRouting": true
+      }
+    }
+  ]
+}
