@@ -86,6 +86,25 @@ public sealed class BatchTwoSamplingTests
         Assert.Equal(2m, Assert.Single(bars).Volume.Value);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenStampedMinutesContributeToTheWindowTheyCover(bool timerFirst)
+    {
+        TestClock clock = new();
+        List<Bar> bars = [];
+        TimeBarAggregator time = new(TestInstruments.BtcUsdt(), Series(SamplingMethod.Minute, 2), bars.Add, clock);
+        time.Start();
+        time.HandleBar(Provider(1) with { TimestampOnOpen = true, EventTime = Minute(0) });
+        if (timerFirst) { clock.AdvanceAndRun(Minute(2)); }
+        time.HandleBar(Provider(2) with { TimestampOnOpen = true, EventTime = Minute(1) });
+        if (!timerFirst) { clock.AdvanceAndRun(Minute(2)); }
+
+        var candle = Assert.Single(bars);
+        Assert.Equal(Minute(2), candle.EventTime);
+        Assert.Equal((101m, 102m, 2m), (candle.Open.Value, candle.Close.Value, candle.Volume.Value));
+    }
+
     [Fact]
     public void Issue5523_GapBeforeTheClosingProviderBarDoesNotPublishEarly()
     {
