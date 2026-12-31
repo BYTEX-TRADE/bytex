@@ -54,7 +54,9 @@ foreach (BacktestBatchRow row in batch.Best(Currencies.USDT, r => r.ReturnPercen
   run - a candle series keeps its step, its price and its source and changes only
   its instrument - and reach a strategy that carries the instrument itself
   through `InstrumentPaths` and `CandleSeriesPaths`.
-- **Periods** are the run's start and end, with a name to show them under.
+- **Periods** are the run's start and end, with a name to show them under. A
+  data stream whose own `start` is earlier than the run's is warm-up: those rows
+  answer history requests and nothing trades on them.
 - **Sweeps** set a value in a strategy's own payload at a dotted path:
   `parameterOverrides.fast`, or `document.instruments.0.marketKey` where a
   segment that is a number indexes an array. The object a value goes into is
