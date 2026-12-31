@@ -258,6 +258,7 @@ public static class OkxHistory
                 rows++;
                 if (row.Str("instId") != OkxVenue.ToRawSymbol(marketKey)) { continue; }
                 long at = row.Long("fundingTime");
+                if (at <= 0) { continue; }
                 oldest = Math.Min(oldest, at);
                 if (at < from || at >= cursor || !seen.Add(at))
                 {

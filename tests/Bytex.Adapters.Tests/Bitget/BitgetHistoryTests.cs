@@ -440,6 +440,23 @@ public sealed partial class BitgetHistoryTests
     // ----- funding -----
 
     [Fact]
+    public async Task A_zero_funding_time_cannot_end_history_before_the_next_numbered_page()
+    {
+        static string Row(long time) => string.Create(CultureInfo.InvariantCulture,
+            $$"""{"symbol":"BTCUSDT","fundingTime":"{{time}}","fundingRate":"0.0002"}""");
+        var rows = Enumerable.Range(1, BitgetVenue.FundingPage - 1).Reverse().Select(i => Row(FundingAt(i))).Append(Row(0));
+        var routes = new Routes().On("GET", BitgetHistory.FundingHistoryPath, r => StubResponse.Json(BitgetPayloads.Envelope(
+            r.Query("pageNo") == "1" ? $"[{string.Join(',', rows)}]" : $"[{Row(FundingAt(0))}]")));
+        await using LoopbackServer server = new(routes.Handle);
+        using BitgetHttp http = Http(server);
+
+        var rates = await BitgetHistory.FetchFundingRatesAsync(http, _perp, FundingAt(0), null, 1);
+
+        Assert.Equal(FundingAt(0), Assert.Single(rates).EventTime.ToMilliseconds());
+        Assert.Equal(2, server.RequestsTo(BitgetHistory.FundingHistoryPath).Count);
+    }
+
+    [Fact]
     public async Task Funding_comes_back_oldest_first_although_the_venue_answers_newest_first()
     {
         await using LoopbackServer server = Venue(settlementsAtVenue: 5);

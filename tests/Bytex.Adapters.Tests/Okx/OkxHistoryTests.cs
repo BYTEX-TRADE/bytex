@@ -349,6 +349,28 @@ public sealed class OkxHistoryTests
     // ----- funding -----
 
     [Fact]
+    public async Task A_zero_funding_time_cannot_end_history_before_the_oldest_payment()
+    {
+        const long start = 1_699_999_200_000L;
+        const long step = 28_800_000L;
+        static string Row(long time) => string.Create(CultureInfo.InvariantCulture,
+            $$"""{"instId":"BTC-USDT-SWAP","fundingTime":"{{time}}","realizedRate":"0.0002"}""");
+        var rows = Enumerable.Range(1, OkxVenue.FundingPage - 1).Reverse().Select(i => Row(start + i * step)).Append(Row(0));
+        var routes = new Routes().On("GET", FundingPath, r => StubResponse.Json(OkxPayloads.Envelope(
+            r.Query("after") == (start + step).ToString(CultureInfo.InvariantCulture)
+                ? $"[{Row(start)}]" : $"[{string.Join(',', rows)}]")));
+        await using LoopbackServer server = new(routes.Handle);
+        using var http = Http(server, OkxInstrumentType.Swap);
+
+        var rates = await OkxHistory.FetchFundingRatesAsync(http, _swapBars.MarketKey,
+            DateTimeOffset.FromUnixTimeMilliseconds(start), DateTimeOffset.FromUnixTimeMilliseconds(start + OkxVenue.FundingPage * step));
+
+        Assert.Equal(start, rates[0].EventTime.ToMilliseconds());
+        Assert.Equal(OkxVenue.FundingPage, rates.Count);
+        Assert.Equal(2, server.RequestsTo(FundingPath).Count);
+    }
+
+    [Fact]
     public async Task Funding_settlements_come_back_oldest_first_and_carry_what_was_charged()
     {
         // The venue answers newest first; everything that stores history expects oldest first, and so does every

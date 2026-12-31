@@ -234,6 +234,7 @@ public static class BitgetHistory
             {
                 count++;
                 long ms = row.Long("fundingTime");
+                if (ms <= 0) { continue; }
                 oldest = Math.Min(oldest, ms);
                 if ((startMs is { } from && ms < from) || (endMs is { } to && ms > to) || !timestamps.Add(ms))
                 {
