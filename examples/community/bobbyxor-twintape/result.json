@@ -1,0 +1,391 @@
+{
+  "runId": "twintape-recovery",
+  "moduleHostId": "BACKTESTER-001",
+  "runStarted": 1798363880024700500,
+  "runFinished": 1798363880172197900,
+  "backtestStart": 1735689660000000000,
+  "backtestEnd": 1735689961000000000,
+  "elapsedSeconds": 0.1474304,
+  "iterations": 9,
+  "totalEvents": 20,
+  "totalOrders": 4,
+  "totalPositions": 2,
+  "faultedStrategies": [],
+  "currencies": [
+    {
+      "currency": "USDT",
+      "startingBalance": 10000,
+      "endingBalance": 9987.99000000,
+      "realizedPnl": -12.01000000,
+      "unrealizedPnl": 0,
+      "totalPnl": -12.01000000,
+      "totalCommissions": 2.01000000,
+      "returnPercent": -0.12010000,
+      "maxDrawdown": 12.01000000,
+      "maxDrawdownPercent": 0.12010000,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": -6.00500000,
+      "custom": {}
+    },
+    {
+      "currency": "BTC",
+      "startingBalance": 0,
+      "endingBalance": 0.000000,
+      "realizedPnl": 0,
+      "unrealizedPnl": 0,
+      "totalPnl": 0,
+      "totalCommissions": 0,
+      "returnPercent": 0,
+      "maxDrawdown": 0,
+      "maxDrawdownPercent": 0,
+      "sharpeRatio": 0,
+      "sortinoRatio": 0,
+      "profitFactor": 0,
+      "expectancy": 0,
+      "custom": {}
+    }
+  ],
+  "trades": {
+    "totalPositions": 2,
+    "closedPositions": 2,
+    "openPositions": 0,
+    "winners": 0,
+    "losers": 2,
+    "breakeven": 0,
+    "winRate": 0,
+    "averageWinner": 0,
+    "averageLoser": -6.00500000,
+    "largestWinner": 0,
+    "largestLoser": -6.00500000,
+    "averageReturn": -0.0118910891089108910891089109,
+    "averageDurationSeconds": 60,
+    "longPositions": 2,
+    "shortPositions": 0
+  },
+  "equityCurves": {
+    "USDT": [
+      {
+        "timestamp": 1735689660000000000,
+        "equity": 10000
+      },
+      {
+        "timestamp": 1735689661000000000,
+        "equity": 9999.49500000
+      },
+      {
+        "timestamp": 1735689721000000000,
+        "equity": 9993.99500000
+      },
+      {
+        "timestamp": 1735689781000000000,
+        "equity": 9993.99500000
+      },
+      {
+        "timestamp": 1735689841000000000,
+        "equity": 9993.99500000
+      },
+      {
+        "timestamp": 1735689900000000000,
+        "equity": 9993.99500000
+      },
+      {
+        "timestamp": 1735689901000000000,
+        "equity": 9993.49000000
+      },
+      {
+        "timestamp": 1735689960000000000,
+        "equity": 9993.49000000
+      },
+      {
+        "timestamp": 1735689961000000000,
+        "equity": 9987.99000000
+      }
+    ],
+    "BTC": []
+  },
+  "orders": [
+    {
+      "clientOrderId": "O-20250101-000101-001-001-1",
+      "venueOrderId": "V-1",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.010000",
+      "filledQuantity": "0.010000",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 50500.00,
+      "slippage": 0.00,
+      "createdTime": 1735689661000000000,
+      "tsLast": 1735689661000000000,
+      "executedQuoteNotional": "505.00000000 USDT",
+      "quoteCommission": "0.50500000 USDT"
+    },
+    {
+      "clientOrderId": "O-20250101-000201-001-001-2",
+      "venueOrderId": "V-2",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.010000",
+      "filledQuantity": "0.010000",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 50000.00,
+      "slippage": 0.00,
+      "createdTime": 1735689721000000000,
+      "tsLast": 1735689721000000000,
+      "executedQuoteNotional": "500.00000000 USDT",
+      "quoteCommission": "0.50000000 USDT"
+    },
+    {
+      "clientOrderId": "O-20250101-000501-001-001-3",
+      "venueOrderId": "V-3",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "type": "market",
+      "quantity": "0.010000",
+      "filledQuantity": "0.010000",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 50500.00,
+      "slippage": 0.00,
+      "createdTime": 1735689901000000000,
+      "tsLast": 1735689901000000000,
+      "executedQuoteNotional": "505.00000000 USDT",
+      "quoteCommission": "0.50500000 USDT"
+    },
+    {
+      "clientOrderId": "O-20250101-000601-001-001-4",
+      "venueOrderId": "V-4",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "type": "market",
+      "quantity": "0.010000",
+      "filledQuantity": "0.010000",
+      "timeInForce": "gtc",
+      "status": "filled",
+      "avgPx": 50000.00,
+      "slippage": 0.00,
+      "createdTime": 1735689961000000000,
+      "tsLast": 1735689961000000000,
+      "executedQuoteNotional": "500.00000000 USDT",
+      "quoteCommission": "0.50000000 USDT"
+    }
+  ],
+  "fills": [
+    {
+      "tradeId": "T-1",
+      "clientOrderId": "O-20250101-000101-001-001-1",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.010000",
+      "lastPx": "50500.00",
+      "commission": "0.50500000 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735689661000000000
+    },
+    {
+      "tradeId": "T-2",
+      "clientOrderId": "O-20250101-000201-001-001-2",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.010000",
+      "lastPx": "50000.00",
+      "commission": "0.50000000 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735689721000000000
+    },
+    {
+      "tradeId": "T-3",
+      "clientOrderId": "O-20250101-000501-001-001-3",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "buy",
+      "lastQty": "0.010000",
+      "lastPx": "50500.00",
+      "commission": "0.50500000 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735689901000000000
+    },
+    {
+      "tradeId": "T-4",
+      "clientOrderId": "O-20250101-000601-001-001-4",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "side": "sell",
+      "lastQty": "0.010000",
+      "lastPx": "50000.00",
+      "commission": "0.50000000 USDT",
+      "liquiditySide": "taker",
+      "eventTime": 1735689961000000000
+    }
+  ],
+  "positions": [
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-TwinTape-001",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "0.010000",
+      "avgPxOpen": 50500.00,
+      "avgPxClose": 50000.00,
+      "realizedPnl": "-6.00500000 USDT",
+      "realizedReturn": -0.0118910891089108910891089109,
+      "tsOpened": 1735689661000000000,
+      "tsClosed": 1735689721000000000,
+      "duration": "00:01:00",
+      "exitReason": "market"
+    },
+    {
+      "positionId": "bx-market:v2/SIM/BTCUSDT-TwinTape-001-2",
+      "strategyId": "TwinTape-001",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "entrySide": "long",
+      "side": "flat",
+      "quantity": "0.000000",
+      "peakQuantity": "0.010000",
+      "avgPxOpen": 50500.00,
+      "avgPxClose": 50000.00,
+      "realizedPnl": "-6.00500000 USDT",
+      "realizedReturn": -0.0118910891089108910891089109,
+      "tsOpened": 1735689901000000000,
+      "tsClosed": 1735689961000000000,
+      "duration": "00:01:00",
+      "exitReason": "market"
+    }
+  ],
+  "accounts": [
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689660000000000,
+      "currency": "USDT",
+      "total": 5000,
+      "locked": 0,
+      "free": 5000
+    },
+    {
+      "accountId": "REF-001",
+      "timestamp": 1735689660000000000,
+      "currency": "USDT",
+      "total": 5000,
+      "locked": 0,
+      "free": 5000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689661000000000,
+      "currency": "USDT",
+      "total": 5000,
+      "locked": 505.50500000,
+      "free": 4494.49500000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689661000000000,
+      "currency": "USDT",
+      "total": 4494.49500000,
+      "locked": 0,
+      "free": 4494.49500000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689661000000000,
+      "currency": "BTC",
+      "total": 0.010000,
+      "locked": 0,
+      "free": 0.010000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689721000000000,
+      "currency": "USDT",
+      "total": 4993.99500000,
+      "locked": 0,
+      "free": 4993.99500000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689721000000000,
+      "currency": "BTC",
+      "total": 0.000000,
+      "locked": 0,
+      "free": 0.000000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689901000000000,
+      "currency": "USDT",
+      "total": 4993.99500000,
+      "locked": 505.50500000,
+      "free": 4488.49000000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689901000000000,
+      "currency": "BTC",
+      "total": 0.000000,
+      "locked": 0,
+      "free": 0.000000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689901000000000,
+      "currency": "USDT",
+      "total": 4488.49000000,
+      "locked": 0,
+      "free": 4488.49000000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689901000000000,
+      "currency": "BTC",
+      "total": 0.010000,
+      "locked": 0,
+      "free": 0.010000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689961000000000,
+      "currency": "USDT",
+      "total": 4987.99000000,
+      "locked": 0,
+      "free": 4987.99000000
+    },
+    {
+      "accountId": "SIM-001",
+      "timestamp": 1735689961000000000,
+      "currency": "BTC",
+      "total": 0.000000,
+      "locked": 0,
+      "free": 0.000000
+    }
+  ],
+  "funding": [],
+  "liquidations": [],
+  "moduleCharges": [],
+  "simulation": [
+    "bookDepth",
+    "partialFills"
+  ],
+  "applied": [],
+  "marginSources": [
+    "unrecorded"
+  ],
+  "leverages": [],
+  "participation": {
+    "barVolumeShare": 0.10,
+    "boundedFills": 0,
+    "boundedQuantity": 0
+  }
+}

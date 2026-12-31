@@ -1,0 +1,59 @@
+{
+  "engine": {
+    "runId": "twintape-recovery",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "5000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    },
+    {
+      "venue": "REF",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "5000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    },
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/REF/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "TwinTape.Tape",
+      "payload": {
+        "strategyId": "TwinTape-001",
+        "primary": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider",
+        "reference": "bx-candle:v2/REF/BTCUSDT/minute/1/last/provider",
+        "guard": true
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
