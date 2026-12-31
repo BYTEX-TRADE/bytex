@@ -127,6 +127,40 @@ public sealed class BatchTwoActionTests
         Assert.Equal(0.01m, h.Orders[^1].Quantity.Value);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void GridDoesNotRearmBelowTheExitMinimumUntilReset(int lots)
+    {
+        using var h = Lots(minimum: lots);
+        var settings = new { levels = 2, sizePerLevel = lots, profitPerGrid = 2m };
+        var grid = h.Create("act.grid", settings);
+        h.Eval(grid, 1, Fire());
+        Assert.Equal(2, h.Orders.Count);
+        foreach (var entry in h.Orders)
+        {
+            var fill = h.Fill(lots, entry.Price!.Value.Value, new PositionId("grid-long"), order: entry) with
+            {
+                Commission = new Money(0.001m, Currencies.BTC),
+            };
+            entry.Apply(fill);
+            h.Store.UpdateOrder(entry);
+            ((IOrderEventObserver)grid).OnOrderEvent(fill);
+        }
+
+        h.Eval(grid, 2, Fire());
+        h.Eval(grid, 3, Fire());
+        Assert.Equal(2, h.Orders.Count);
+        grid = h.Restart(grid, "act.grid", settings);
+        h.Eval(grid, 4, Fire());
+        Assert.Equal(2, h.Orders.Count);
+
+        h.Eval(grid, 5, new() { ["enable"] = false });
+        h.Eval(grid, 6, Fire());
+        Assert.Equal(4, h.Orders.Count);
+        Assert.All(h.Orders, order => Assert.True(order.IsBuy));
+    }
+
     [Fact]
     public void Issue3948_ProfitCannotRoundBackOntoTheEntryTick()
     {

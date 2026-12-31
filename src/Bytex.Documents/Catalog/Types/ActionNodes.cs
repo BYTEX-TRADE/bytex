@@ -1027,6 +1027,7 @@ internal static class ActionNodes
     {
         private readonly NodeLevels _levels = new();
         private bool _armed;
+        private bool _hasResidual;
         private int _roundTrips;
         private bool _pendingFilled;
         private bool _pendingClosed;
@@ -1062,6 +1063,7 @@ internal static class ActionNodes
         public JsonElement SaveState() => JsonSerializer.SerializeToElement(new
         {
             armed = _armed,
+            hasResidual = _hasResidual,
             roundTrips = _roundTrips,
             levels = _levels.Save(),
         });
@@ -1070,10 +1072,12 @@ internal static class ActionNodes
         {
             NodeCheckpoint fields = new(state);
             bool armed = fields.Flag("armed");
+            bool hasResidual = fields.Flag("hasResidual");
             int trips = fields.RoundTrips();
             if (state.TryGetProperty("levels", out JsonElement levels)) { _levels.Load(levels); }
             else { _levels.Clear(); }
             _armed = armed;
+            _hasResidual = hasResidual;
             _roundTrips = trips;
         }
 
@@ -1090,10 +1094,11 @@ internal static class ActionNodes
                 }
 
                 _refused = null;
+                _hasResidual = false;
             }
             else
             {
-                if (!_armed && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
+                if (!_armed && !_hasResidual && ctx.Dec("from") is { } from && ctx.Dec("to") is { } to)
                 {
                     Arm(ctx, instrument, from, to);
                 }
@@ -1217,8 +1222,10 @@ internal static class ActionNodes
                     }
 
                     Quantity quantity = instrument.MakeQuantity(size);
-                    if (quantity.IsZero)
+                    if (quantity.IsZero || (instrument.MinQuantity is { } minimum && quantity.Value < minimum.Value))
                     {
+                        // Dropping the last level must not start a fresh grid over unsold inventory.
+                        _hasResidual = true;
                         ctx.Emit("skip", $"level {level.Key} has no tradable quantity after commission");
                         dead.Add(level.Key);
                         continue;
