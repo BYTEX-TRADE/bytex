@@ -241,6 +241,12 @@ internal sealed class FakeExecutionClient : ExecutionClientBase
         return base.CancelAllOrdersAsync(command, ct);
     }
 
+    /// <summary>What the venue says about one order asked for by name; null answers nothing.</summary>
+    public Func<ClientOrderId?, VenueOrderId?, OrderStatusReport?>? Lookup { get; set; }
+
+    public override Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct) =>
+        Task.FromResult(Lookup?.Invoke(clientOrderId, venueOrderId));
+
     public override Task<ExecutionMassStatus?> GenerateMassStatusAsync(UnixNanos? since, CancellationToken ct)
     {
         _journal.Add("exec.mass-status");

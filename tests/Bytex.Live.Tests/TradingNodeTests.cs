@@ -742,6 +742,34 @@ public sealed partial class TradingNodeTests
     }
 
     [Fact]
+    public async Task An_order_cancelled_at_the_venue_and_no_longer_listed_is_closed_by_the_next_check()
+    {
+        // A mass status lists what the venue is working, so an order cancelled there while its event was lost is
+        // simply absent from it. The node has to ask for it by name.
+        Rig rig = null!;
+        rig = new Rig(exec => exec.MassStatus = new ExecutionMassStatus(exec.ClientId, exec.AccountId, exec.Venue, [], [], [], UnixNanos.FromSeconds(1_700_000_001), Guid.NewGuid()));
+        await using TradingNode node = rig.Node(Rig.Config() with { ReconciliationInterval = TimeSpan.FromMilliseconds(100) });
+        ProbeStrategy strategy = new(journal: rig.Journal);
+        node.AddStrategy(strategy);
+        await node.StartAsync().WaitAsync(_timeout);
+
+        Order order = await node.Loop.InvokeAsync(() =>
+        {
+            LimitOrder limit = strategy.Orders.Limit(rig.Instrument.Id, OrderSide.Buy, rig.Instrument.MakeQuantity(0.1m), rig.Instrument.MakePrice(20_000m));
+            strategy.Submit(limit);
+            return (Order)limit;
+        }).WaitAsync(_timeout);
+        await WaitUntilAsync(() => order.Status == OrderStatus.Accepted);
+
+        rig.Exec.Lookup = (clientOrderId, venueOrderId) => new OrderStatusReport(rig.Exec.AccountId, rig.Instrument.Id, clientOrderId, venueOrderId!.Value,
+            OrderSide.Buy, OrderType.Limit, TimeInForce.Gtc, OrderStatus.Canceled, order.Quantity, rig.Instrument.MakeQuantity(0m),
+            order.TsLast, order.TsLast, order.TsLast, Guid.NewGuid(), rig.Instrument.MakePrice(20_000m));
+
+        await WaitUntilAsync(() => order.Status == OrderStatus.Canceled);
+        await node.StopAsync().WaitAsync(_timeout);
+    }
+
+    [Fact]
     public async Task A_check_is_skipped_while_an_order_is_in_flight()
     {
         // The venue has been sent an order and has not answered yet. Its report cannot include what it has not
