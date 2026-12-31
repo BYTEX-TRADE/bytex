@@ -506,7 +506,8 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
             Currency currency = Currency.FromCode(KrakenVenue.Current(holding.Name.ToUpperInvariant()));
             decimal quantity = holding.Value.Dec("quantity");
             decimal available = holding.Value.Dec("available");
-            latest[currency] = AccountBalance.Of(new Money(quantity, currency), new Money(Math.Max(0m, quantity - available), currency));
+            decimal locked = Math.Clamp(quantity - available, 0m, Math.Max(0m, quantity));
+            latest[currency] = AccountBalance.Of(new Money(quantity, currency), new Money(locked, currency));
         }
         lock (_gate)
         {

@@ -502,7 +502,7 @@ public class GateFuturesExecutionClient : ExecutionClientBase
             {
                 _balances[currency] = AccountBalance.Of(
                     new Money(total, currency),
-                    new Money(Math.Max(0m, total - available), currency));
+                    new Money(Math.Clamp(total - available, 0m, Math.Max(0m, total)), currency));
                 all = _balances.Values.ToList();
             }
 

@@ -178,6 +178,24 @@ public sealed partial class KrakenRecordedTests
         }
 
         [Fact]
+        public async Task Negative_availability_does_not_create_extra_locked_collateral()
+        {
+            using Fixture f = new(true);
+            await f.Account("""
+                {"feed":"balances_snapshot","flex_futures":{"currencies":{
+                  "USD":{"quantity":60,"available":-20},"ETH":{"quantity":-1,"available":-2}}}}
+                """);
+
+            var balances = (await f.Sink.NextAccountStateAsync()).Balances;
+            var cash = Assert.Single(balances, b => b.Currency.Code == "USD");
+            Assert.Equal(60m, cash.Locked.Amount);
+            Assert.Equal(0m, cash.Free.Amount);
+            var deficit = Assert.Single(balances, b => b.Currency.Code == "ETH");
+            Assert.Equal(0m, deficit.Locked.Amount);
+            Assert.Equal(-1m, deficit.Free.Amount);
+        }
+
+        [Fact]
         public async Task Issue4386_Futures_full_balance_replaces_omitted_assets_and_normalizes_the_alias()
         {
             using Fixture f = new(true);
