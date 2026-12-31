@@ -764,6 +764,24 @@ public sealed partial class GateExecutionClientTests
     }
 
     [Fact]
+    public async Task Spot_limit_orders_use_filled_amount_when_remaining_size_is_missing()
+    {
+        await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();
+        rig.Routes.On("GET", "/api/v4/spot/orders/417", """
+            {"id":"417","currency_pair":"BTC_USDT","type":"limit","side":"sell","status":"open",
+             "amount":"2","price":"83000","filled_total":"41500","filled_amount":"0.5"}
+            """);
+
+        var report = await rig.Client.GenerateOrderStatusReportAsync(rig.Traded.Id, null, new VenueOrderId("417"), CancellationToken.None);
+
+        Assert.NotNull(report);
+        Assert.Equal(0.5m, report.FilledQuantity.Value);
+        Assert.Equal(1.5m, report.LeavesQuantity.Value);
+        Assert.Equal(83_000m, report.AvgPx);
+        Assert.Equal(OrderStatus.PartiallyFilled, report.OrderStatus);
+    }
+
+    [Fact]
     public async Task A_spot_order_report_reads_the_client_id_back_out_of_the_text_field()
     {
         await using Rig rig = await new Rig(GateProductType.Spot).ConnectAsync();

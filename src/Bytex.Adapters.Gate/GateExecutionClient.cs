@@ -688,6 +688,10 @@ public sealed class GateExecutionClient : ExecutionClientBase
         bool quoteBuy = !limit && o.Str("side") == "buy";
         decimal filledBase = o.Dec("filled_amount");
         decimal average = o.Dec("avg_deal_price");
+        if (!quoteBuy && string.IsNullOrWhiteSpace(o.Str("left")) && o.Has("filled_amount"))
+        {
+            remaining = Math.Max(0m, amount - filledBase);
+        }
         if (quoteBuy && filledBase == 0m && filledTotal > 0m)
         {
             // A quote spend by itself cannot establish a base fill.
