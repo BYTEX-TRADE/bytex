@@ -74,6 +74,7 @@ public sealed partial class BinanceExecutionCommandTests
     [InlineData("market-buy", "symbol=BTCUSDT;side=BUY;type=MARKET;quantity=0.5", "reduceOnly;price;timeInForce;workingType")]
     [InlineData("market-reduce-only", "side=SELL;type=MARKET;quantity=0.5;reduceOnly=true", "price")]
     [InlineData("limit-gtc", "type=LIMIT;timeInForce=GTC;price=25000.1", "stopPrice")]
+    [InlineData("limit-fok", "type=LIMIT;timeInForce=FOK;price=25000.1", "stopPrice")]
     [InlineData("limit-post-only", "type=LIMIT;timeInForce=GTX;price=25000.1", "stopPrice")]
     [InlineData("limit-gtd", "type=LIMIT;timeInForce=GTD;goodTillDate=1700003600000", "stopPrice")]
     [InlineData("stop-market", "type=STOP_MARKET;stopPrice=24000;workingType=CONTRACT_PRICE", "price;timeInForce")]
@@ -186,16 +187,26 @@ public sealed partial class BinanceExecutionCommandTests
     }
 
     [Theory]
-    [InlineData(BinanceAccountType.Spot, false)]
-    [InlineData(BinanceAccountType.UsdMFutures, false)]
-    [InlineData(BinanceAccountType.Spot, true)]
-    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order(BinanceAccountType account, bool stop)
+    [InlineData(BinanceAccountType.Spot, OrderType.Market)]
+    [InlineData(BinanceAccountType.Spot, OrderType.StopMarket)]
+    [InlineData(BinanceAccountType.Spot, OrderType.MarketIfTouched)]
+    [InlineData(BinanceAccountType.UsdMFutures, OrderType.Market)]
+    [InlineData(BinanceAccountType.UsdMFutures, OrderType.StopMarket)]
+    [InlineData(BinanceAccountType.UsdMFutures, OrderType.MarketIfTouched)]
+    [InlineData(BinanceAccountType.UsdMFutures, OrderType.TrailingStopMarket)]
+    public async Task Market_fill_or_kill_cannot_be_submitted_as_an_ordinary_market_order(BinanceAccountType account, OrderType type)
     {
         await using BinanceExecRig rig = new(account);
         rig.Routes.On("POST", rig.OrderPath, AckJson);
-        Order order = stop
-            ? rig.Orders.StopMarket(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), rig.Px(27000m), timeInForce: TimeInForce.Fok)
-            : rig.Orders.Market(rig.Instrument.Id, OrderSide.Buy, rig.Qty(0.5m), TimeInForce.Fok);
+        var id = rig.Instrument.Id;
+        Order order = type switch
+        {
+            OrderType.StopMarket => rig.Orders.StopMarket(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(24_000m), timeInForce: TimeInForce.Fok),
+            OrderType.MarketIfTouched => rig.Orders.MarketIfTouched(id, OrderSide.Sell, rig.Qty(0.5m), rig.Px(26_000m), timeInForce: TimeInForce.Fok),
+            OrderType.TrailingStopMarket => rig.Orders.TrailingStopMarket(id, OrderSide.Sell, rig.Qty(0.5m), 150m,
+                TrailingOffsetType.BasisPoints, activationPrice: rig.Px(26_000m), timeInForce: TimeInForce.Fok),
+            _ => rig.Orders.Market(id, OrderSide.Sell, rig.Qty(0.5m), TimeInForce.Fok),
+        };
 
         await rig.SubmitAsync(order);
 
