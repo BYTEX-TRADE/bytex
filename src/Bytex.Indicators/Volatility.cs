@@ -424,3 +424,89 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Vortex indicator: the positive and negative vortex lines of Botes and Siepman.
+/// Each line is the sum of its directional movement over the period divided by the summed
+/// true range over the same transitions. Positive movement is the distance from the current
+/// high to the previous low; negative movement is the distance from the current low to the
+/// previous high. Both are absolute distances, so both lines can rise on a wide bar, and
+/// neither is bounded by one: a gap away from the previous bar makes movement larger than
+/// the true range that contains it.
+/// </summary>
+public sealed class VortexIndicator : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _positiveMovement;
+    private readonly RollingWindow _negativeMovement;
+    private readonly RollingWindow _trueRange;
+    private decimal _lastHigh;
+    private decimal _lastLow;
+    private decimal _lastClose;
+
+    public VortexIndicator(int period = DefaultPeriod)
+        : base($"VORTEX({period})")
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        Period = period;
+        _positiveMovement = new RollingWindow(period);
+        _negativeMovement = new RollingWindow(period);
+        _trueRange = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>VI+: summed positive movement over summed true range.</summary>
+    public decimal Positive { get; private set; }
+
+    /// <summary>VI-: summed negative movement over summed true range.</summary>
+    public decimal Negative { get; private set; }
+
+    /// <summary>Positive minus negative, for callers that want one signed line.</summary>
+    public decimal Value => Positive - Negative;
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        if (!HasInputs)
+        {
+            // Movement is measured between bars, so the first bar only seeds the previous
+            // bar. The lines are defined after Period transitions, on bar Period + 1.
+            _lastHigh = high;
+            _lastLow = low;
+            _lastClose = close;
+            HasInputs = true;
+            return;
+        }
+
+        _positiveMovement.Add(Math.Abs(high - _lastLow));
+        _negativeMovement.Add(Math.Abs(low - _lastHigh));
+        _trueRange.Add(Math.Max(high - low, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose))));
+
+        _lastHigh = high;
+        _lastLow = low;
+        _lastClose = close;
+
+        // A window of perfectly flat bars has no range to divide by. The lines read zero
+        // rather than holding a stale ratio, the same convention ADX uses for a flat bar.
+        decimal range = _trueRange.Sum;
+        Positive = range == 0m ? 0m : _positiveMovement.Sum / range;
+        Negative = range == 0m ? 0m : _negativeMovement.Sum / range;
+        IsInitialized = _trueRange.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _positiveMovement.Clear();
+        _negativeMovement.Clear();
+        _trueRange.Clear();
+        _lastHigh = _lastLow = _lastClose = 0m;
+        Positive = Negative = 0m;
+    }
+}
