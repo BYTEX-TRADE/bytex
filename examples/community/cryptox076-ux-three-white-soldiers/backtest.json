@@ -1,0 +1,44 @@
+{
+  "engine": {
+    "runId": "three-white-soldiers",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": {
+        "logEvents": false
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "1 BTC"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Three white soldiers continuation",
+      "payload": {
+        "documentPath": "./examples/community/cryptox076-ux-three-white-soldiers/strategy.json",
+        "strategyId": "ThreeWhiteSoldiers-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

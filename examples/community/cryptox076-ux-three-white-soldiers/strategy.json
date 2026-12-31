@@ -1,0 +1,801 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cryptox076-ux-three-white-soldiers",
+  "name": "Three white soldiers continuation",
+  "description": "Buys a three white soldiers pattern in an uptrend. Three consecutive hourly bars are bullish, each with a body of at least a minimum percentage, each closing in the upper part of its range, and each closing higher than the one before. The second and third bars open inside the body of the bar before them. The close must be above the 50-period EMA. The stop sits just under the low of the first soldier.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "three-white-soldiers",
+      "candlestick",
+      "continuation"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trend",
+    "author": "cryptox076-ux"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "minBodyPct",
+      "type": "decimal",
+      "label": "Minimum body of each soldier (% of its open)",
+      "value": "0.2",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "maxUpperWick",
+      "type": "decimal",
+      "label": "Maximum upper wick as a share of the bar range",
+      "value": "0.4",
+      "min": "0.05",
+      "max": "1",
+      "step": "0.05"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "label": "Trend EMA period",
+      "value": "50",
+      "min": "5",
+      "max": "400",
+      "step": "1"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.00001",
+      "max": "5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopBufferPct",
+      "type": "decimal",
+      "label": "Stop buffer beyond the pattern low (%)",
+      "value": "0.05",
+      "min": "0",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily realized loss limit (USDT)",
+      "value": "400",
+      "min": "0",
+      "max": "100000",
+      "step": "50"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "b2",
+      "type": "level.prevBar",
+      "params": {
+        "back": 2
+      }
+    },
+    {
+      "id": "b1",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "s1Bull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "s1Body",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "s1BodyOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minBodyPct"
+        }
+      }
+    },
+    {
+      "id": "s1Range",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "s1Wick",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "s1WickRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "s1WickOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxUpperWick"
+        }
+      }
+    },
+    {
+      "id": "s2Bull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "s2Body",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "s2BodyOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minBodyPct"
+        }
+      }
+    },
+    {
+      "id": "s2Range",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "s2Wick",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "s2WickRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "s2WickOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxUpperWick"
+        }
+      }
+    },
+    {
+      "id": "s3Bull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "s3Body",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "s3BodyOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "minBodyPct"
+        }
+      }
+    },
+    {
+      "id": "s3Range",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "s3Wick",
+      "type": "ind.math",
+      "params": {
+        "op": "subtract"
+      }
+    },
+    {
+      "id": "s3WickRatio",
+      "type": "ind.math",
+      "params": {
+        "op": "divide"
+      }
+    },
+    {
+      "id": "s3WickOk",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "maxUpperWick"
+        }
+      }
+    },
+    {
+      "id": "s2HigherClose",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "s3HigherClose",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "s2OpenAbove",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "s2OpenBelow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "s3OpenAbove",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte"
+      }
+    },
+    {
+      "id": "s3OpenBelow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "uptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "g0",
+      "type": "cond.all"
+    },
+    {
+      "id": "g1",
+      "type": "cond.all"
+    },
+    {
+      "id": "g2",
+      "type": "cond.all"
+    },
+    {
+      "id": "g3",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "coolGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "posGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "dailyGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopBufferPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1.0,
+          "to": "breakeven",
+          "value": 0.0
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "b2:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b1:bars"
+    },
+    {
+      "from": "b2:close",
+      "to": "s1Bull:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "s1Bull:b"
+    },
+    {
+      "from": "b2:close",
+      "to": "s1Body:value"
+    },
+    {
+      "from": "b2:open",
+      "to": "s1Body:reference"
+    },
+    {
+      "from": "s1Body:value",
+      "to": "s1BodyOk:a"
+    },
+    {
+      "from": "b2:high",
+      "to": "s1Range:a"
+    },
+    {
+      "from": "b2:low",
+      "to": "s1Range:b"
+    },
+    {
+      "from": "b2:high",
+      "to": "s1Wick:a"
+    },
+    {
+      "from": "b2:close",
+      "to": "s1Wick:b"
+    },
+    {
+      "from": "s1Wick:value",
+      "to": "s1WickRatio:a"
+    },
+    {
+      "from": "s1Range:value",
+      "to": "s1WickRatio:b"
+    },
+    {
+      "from": "s1WickRatio:value",
+      "to": "s1WickOk:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "s2Bull:a"
+    },
+    {
+      "from": "b1:open",
+      "to": "s2Bull:b"
+    },
+    {
+      "from": "b1:close",
+      "to": "s2Body:value"
+    },
+    {
+      "from": "b1:open",
+      "to": "s2Body:reference"
+    },
+    {
+      "from": "s2Body:value",
+      "to": "s2BodyOk:a"
+    },
+    {
+      "from": "b1:high",
+      "to": "s2Range:a"
+    },
+    {
+      "from": "b1:low",
+      "to": "s2Range:b"
+    },
+    {
+      "from": "b1:high",
+      "to": "s2Wick:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "s2Wick:b"
+    },
+    {
+      "from": "s2Wick:value",
+      "to": "s2WickRatio:a"
+    },
+    {
+      "from": "s2Range:value",
+      "to": "s2WickRatio:b"
+    },
+    {
+      "from": "s2WickRatio:value",
+      "to": "s2WickOk:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "s3Bull:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "s3Bull:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "s3Body:value"
+    },
+    {
+      "from": "bars:open",
+      "to": "s3Body:reference"
+    },
+    {
+      "from": "s3Body:value",
+      "to": "s3BodyOk:a"
+    },
+    {
+      "from": "bars:high",
+      "to": "s3Range:a"
+    },
+    {
+      "from": "bars:low",
+      "to": "s3Range:b"
+    },
+    {
+      "from": "bars:high",
+      "to": "s3Wick:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "s3Wick:b"
+    },
+    {
+      "from": "s3Wick:value",
+      "to": "s3WickRatio:a"
+    },
+    {
+      "from": "s3Range:value",
+      "to": "s3WickRatio:b"
+    },
+    {
+      "from": "s3WickRatio:value",
+      "to": "s3WickOk:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "s2HigherClose:a"
+    },
+    {
+      "from": "b2:close",
+      "to": "s2HigherClose:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "s3HigherClose:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "s3HigherClose:b"
+    },
+    {
+      "from": "b1:open",
+      "to": "s2OpenAbove:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "s2OpenAbove:b"
+    },
+    {
+      "from": "b1:open",
+      "to": "s2OpenBelow:a"
+    },
+    {
+      "from": "b2:close",
+      "to": "s2OpenBelow:b"
+    },
+    {
+      "from": "bars:open",
+      "to": "s3OpenAbove:a"
+    },
+    {
+      "from": "b1:open",
+      "to": "s3OpenAbove:b"
+    },
+    {
+      "from": "bars:open",
+      "to": "s3OpenBelow:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "s3OpenBelow:b"
+    },
+    {
+      "from": "bars:bars",
+      "to": "ema:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "ema:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "s1Bull:out",
+      "to": "g0:a"
+    },
+    {
+      "from": "s1BodyOk:out",
+      "to": "g0:b"
+    },
+    {
+      "from": "s1WickOk:out",
+      "to": "g0:c"
+    },
+    {
+      "from": "s2Bull:out",
+      "to": "g0:d"
+    },
+    {
+      "from": "s2BodyOk:out",
+      "to": "g1:a"
+    },
+    {
+      "from": "s2WickOk:out",
+      "to": "g1:b"
+    },
+    {
+      "from": "s3Bull:out",
+      "to": "g1:c"
+    },
+    {
+      "from": "s3BodyOk:out",
+      "to": "g1:d"
+    },
+    {
+      "from": "s3WickOk:out",
+      "to": "g2:a"
+    },
+    {
+      "from": "s2HigherClose:out",
+      "to": "g2:b"
+    },
+    {
+      "from": "s3HigherClose:out",
+      "to": "g2:c"
+    },
+    {
+      "from": "s2OpenAbove:out",
+      "to": "g2:d"
+    },
+    {
+      "from": "s2OpenBelow:out",
+      "to": "g3:a"
+    },
+    {
+      "from": "s3OpenAbove:out",
+      "to": "g3:b"
+    },
+    {
+      "from": "s3OpenBelow:out",
+      "to": "g3:c"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "g3:d"
+    },
+    {
+      "from": "g0:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "g1:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "g2:out",
+      "to": "setup:c"
+    },
+    {
+      "from": "g3:out",
+      "to": "setup:d"
+    },
+    {
+      "from": "setup:out",
+      "to": "coolGate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "coolGate:enable"
+    },
+    {
+      "from": "coolGate:out",
+      "to": "posGate:in"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "posGate:enable"
+    },
+    {
+      "from": "posGate:out",
+      "to": "dailyGate:in"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "dailyGate:enable"
+    },
+    {
+      "from": "dailyGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "b2:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
