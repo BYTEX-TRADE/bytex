@@ -147,7 +147,7 @@ public sealed class MarketArchive
         WriteGroupedAsync(ticks, t => t.MarketKey.Value, t => t.CreatedTime, TradesDir, TradeRow.From, ct);
 
     public Task WriteBarsAsync(IEnumerable<Bar> bars, CancellationToken ct = default) =>
-        WriteGroupedAsync(bars, b => b.CandleSeries.ToString(), b => b.CreatedTime, BarsDir, BarRow.From, ct);
+        WriteGroupedAsync(bars, b => b.CandleSeries.ToString(), b => b.CreatedTime, BarsDir, StoredBarRow.From, ct);
 
     public Task WriteOrderBookDeltasAsync(IEnumerable<OrderBookDelta> deltas, CancellationToken ct = default) =>
         WriteGroupedAsync(deltas, d => d.MarketKey.Value, d => d.CreatedTime, DeltasDir, StoredDeltaRow.From, ct);
@@ -277,7 +277,7 @@ public sealed class MarketArchive
         ReadAsync<TradeRow, TradeTick>(TradesDir, marketKey.Value, start, end, r => r.ToTick(marketKey), t => t.CreatedTime, ct);
 
     public Task<IReadOnlyList<Bar>> BarsAsync(CandleSeries candleSeries, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
-        ReadAsync<BarRow, Bar>(BarsDir, candleSeries.ToString(), start, end, r => r.ToBar(candleSeries), b => b.CreatedTime, ct);
+        ReadAsync<StoredBarRow, Bar>(BarsDir, candleSeries.ToString(), start, end, r => r.ToBar(candleSeries), b => b.CreatedTime, ct);
 
     public Task<IReadOnlyList<OrderBookDelta>> OrderBookDeltasAsync(MarketKey marketKey, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
         ReadAsync<StoredDeltaRow, OrderBookDelta>(DeltasDir, marketKey.Value, start, end, r => r.ToDelta(marketKey), d => d.CreatedTime, ct);
@@ -309,7 +309,7 @@ public sealed class MarketArchive
 
     /// <inheritdoc cref="StreamQuoteTicksAsync"/>
     public IAsyncEnumerable<Bar> StreamBarsAsync(CandleSeries candleSeries, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
-        StreamAsync<BarRow, Bar>(BarsDir, candleSeries.ToString(), start, end, r => r.ToBar(candleSeries), b => b.CreatedTime, ct);
+        StreamAsync<StoredBarRow, Bar>(BarsDir, candleSeries.ToString(), start, end, r => r.ToBar(candleSeries), b => b.CreatedTime, ct);
 
     /// <inheritdoc cref="StreamQuoteTicksAsync"/>
     public IAsyncEnumerable<OrderBookDelta> StreamOrderBookDeltasAsync(MarketKey marketKey, UnixNanos? start = null, UnixNanos? end = null, CancellationToken ct = default) =>
@@ -442,7 +442,7 @@ public sealed class MarketArchive
 
         return kind switch
         {
-            BarsDir => Read<BarRow>(r => r.ToBar(series!.Value)),
+            BarsDir => Read<StoredBarRow>(r => r.ToBar(series!.Value)),
             TradesDir => Read<TradeRow>(r => r.ToTick(marketKey)),
             QuotesDir => Read<QuoteRow>(r => r.ToTick(marketKey)),
             DeltasDir => Read<StoredDeltaRow>(r => r.ToDelta(marketKey)),
@@ -795,7 +795,7 @@ public sealed class MarketArchive
     {
         "quotes" => RewriteAsync<QuoteRow>(prefix, existing, r => r.CreatedTime, ct),
         "trades" => RewriteAsync<TradeRow>(prefix, existing, r => r.CreatedTime, ct),
-        "bars" => RewriteAsync<BarRow>(prefix, existing, r => r.CreatedTime, ct),
+        "bars" => RewriteAsync<StoredBarRow>(prefix, existing, r => r.CreatedTime, ct),
         "book_deltas" => RewriteAsync<StoredDeltaRow>(prefix, existing, r => r.CreatedTime, ct),
         "book_depth" => RewriteAsync<DepthRow>(prefix, existing, r => r.CreatedTime, ct),
         "funding" => RewriteAsync<FundingRow>(prefix, existing, r => r.CreatedTime, ct),
@@ -963,6 +963,27 @@ public sealed class MarketArchive
         public TradeTick ToTick(MarketKey id) => new(id, new Price(Price, PricePrecision), new Quantity(Size, SizePrecision), (AggressorSide)Aggressor, new TradeId(TradeId), new UnixNanos(EventTime), new UnixNanos(CreatedTime));
     }
 
+    // Older Parquet segments have no timestamp convention column and default to close stamps.
+    internal sealed class StoredBarRow
+    {
+        private BarRow _row = new();
+
+        public long EventTime { get => _row.EventTime; set => _row.EventTime = value; }
+        public long CreatedTime { get => _row.CreatedTime; set => _row.CreatedTime = value; }
+        public decimal Open { get => _row.Open; set => _row.Open = value; }
+        public decimal High { get => _row.High; set => _row.High = value; }
+        public decimal Low { get => _row.Low; set => _row.Low = value; }
+        public decimal Close { get => _row.Close; set => _row.Close = value; }
+        public decimal Volume { get => _row.Volume; set => _row.Volume = value; }
+        public byte PricePrecision { get => _row.PricePrecision; set => _row.PricePrecision = value; }
+        public byte SizePrecision { get => _row.SizePrecision; set => _row.SizePrecision = value; }
+        public bool IsRevision { get => _row.IsRevision; set => _row.IsRevision = value; }
+        public bool TimestampOnOpen { get => _row.TimestampOnOpen; set => _row.TimestampOnOpen = value; }
+
+        internal static StoredBarRow From(Bar bar) => new() { _row = BarRow.From(bar) };
+        internal Bar ToBar(CandleSeries series) => _row.ToBar(series);
+    }
+
     public sealed class BarRow
     {
         public long EventTime { get; set; }
@@ -985,6 +1006,8 @@ public sealed class MarketArchive
 
         public bool IsRevision { get; set; }
 
+        internal bool TimestampOnOpen { get; set; }
+
         public static BarRow From(Bar b) => new()
         {
             EventTime = b.EventTime.Value,
@@ -997,9 +1020,13 @@ public sealed class MarketArchive
             PricePrecision = Math.Max(Math.Max(b.Open.Precision, b.Close.Precision), Math.Max(b.High.Precision, b.Low.Precision)),
             SizePrecision = b.Volume.Precision,
             IsRevision = b.IsRevision,
+            TimestampOnOpen = b.TimestampOnOpen,
         };
 
-        public Bar ToBar(CandleSeries candleSeries) => new(candleSeries, new Price(Open, PricePrecision), new Price(High, PricePrecision), new Price(Low, PricePrecision), new Price(Close, PricePrecision), new Quantity(Volume, SizePrecision), new UnixNanos(EventTime), new UnixNanos(CreatedTime), IsRevision);
+        public Bar ToBar(CandleSeries candleSeries) => new(candleSeries, new Price(Open, PricePrecision), new Price(High, PricePrecision), new Price(Low, PricePrecision), new Price(Close, PricePrecision), new Quantity(Volume, SizePrecision), new UnixNanos(EventTime), new UnixNanos(CreatedTime), IsRevision)
+        {
+            TimestampOnOpen = TimestampOnOpen,
+        };
     }
 
     /// <summary>

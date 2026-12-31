@@ -1,9 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Serialization;
+using Bytex.Core.Timing;
 using Bytex.Data.Tests.Support;
+using Parquet.Serialization;
 
 namespace Bytex.Data.Tests;
 
@@ -87,6 +91,54 @@ public sealed class ArchiveIntegrityTests
         }
 
         Assert.Equal(new[] { Sample.Bar(5), first, revision }, await archive.BarsAsync(Sample.BtcMinute));
+    }
+
+    [Fact]
+    public async Task MidnightOpenStampSurvivesAlongsideLegacyBarsAndConsolidation()
+    {
+        var midnight = UnixNanos.FromSeconds(1_704_067_200);
+        var clock = new TestClock(midnight);
+        List<Bar> bars = [];
+        var aggregator = new TimeBarAggregator(TestInstruments.BtcUsdt(), Sample.BtcMinute, bars.Add, clock,
+            timestampOnClose: false);
+        aggregator.Start();
+        aggregator.HandleTradeTick(Sample.Trade(0));
+        foreach (var timer in clock.AdvanceTime(midnight.AddNanos(UnixNanos.NanosPerMinute))) { timer.Handle(); }
+        var opening = Assert.Single(bars);
+        Assert.Equal(midnight, opening.EventTime);
+
+        var store = new MemoryObjectStore();
+        var legacy = Sample.Bar(2 * UnixNanos.NanosPerMinute);
+        var row = MarketArchive.BarRow.From(legacy);
+        // The earlier Parquet schema had no column for the timestamp convention.
+        var old = new
+        {
+            row.EventTime, row.CreatedTime, row.Open, row.High, row.Low, row.Close, row.Volume,
+            row.PricePrecision, row.SizePrecision, row.IsRevision,
+        };
+        string prefix = "bars/" + ObjectKeyCodec.Encode(Sample.BtcMinute.ToString());
+        ArchiveJournal journal = new(store);
+        var segment = await journal.StageAsync(prefix, row.CreatedTime, row.CreatedTime, 1, 0,
+            stream => ParquetSerializer.SerializeAsync(new[] { old }, stream), default);
+        await journal.PublishAsync(prefix, [segment], [], default);
+
+        var archive = new MarketArchive(store);
+        await archive.WriteBarsAsync([opening]);
+        async Task CheckBars()
+        {
+            var restored = await archive.BarsAsync(Sample.BtcMinute);
+            Assert.Equal(new[] { opening, legacy }, restored);
+            Assert.Equal(JsonSerializer.Serialize(opening), JsonSerializer.Serialize(restored[0]));
+            Assert.True(MarketArchive.StoredBarRow.From(restored[0]).TimestampOnOpen);
+            Assert.False(MarketArchive.StoredBarRow.From(restored[1]).TimestampOnOpen);
+            List<Bar> replay = [];
+            await foreach (var bar in archive.StreamBarsAsync(Sample.BtcMinute)) { replay.Add(bar); }
+            Assert.Equal(new[] { opening, legacy }, replay);
+        }
+
+        await CheckBars();
+        Assert.Equal(2, await archive.ConsolidateAsync("bars", Sample.BtcMinute.ToString()));
+        await CheckBars();
     }
 
     [Fact]
