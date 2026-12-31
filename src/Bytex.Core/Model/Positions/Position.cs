@@ -202,6 +202,14 @@ public sealed class Position
         // Retain sub-unit amounts between partial closes. Only the reported balance rounds to currency scale.
         RealizedPnl = new Money(_realized, SettlementCurrency);
         _signedQuantity += change;
+
+        // A base-currency fee can leave a spot holding between two size steps. No order can sell what a close leaves
+        // below one step, so the position is over and those coins stay in the wallet.
+        if (Instrument is CurrencyPair && previous > 0m && change < 0m && Math.Abs(_signedQuantity) < Instrument.SizeIncrement.Value)
+        {
+            _signedQuantity = 0m;
+        }
+
         if (_signedQuantity != 0m && Math.Sign(previous) != Math.Sign(_signedQuantity))
         {
             AvgPxClose = null;
