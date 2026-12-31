@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2.0",
+  "id": "ontechnologyco-keltner-adx-breakout",
+  "name": "Keltner-ADX Volatility Breakout",
+  "description": "Enters long on a confirmed bar-close breakout above the Keltner Channel upper band when ADX confirms trend strength and +DI exceeds -DI, gated by post-loss cooldown and a daily realized loss cap. Sizes positions by risk percentage against the Keltner midline stop, targets 2.5R, trails to breakeven at 1R, and exits stale trades via a time stop.",
+  "metadata": {
+    "template": false,
+    "tags": ["breakout", "keltner", "adx", "volatility", "risk-managed", "community"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    { "name": "keltnerPeriod", "type": "int", "label": "Keltner EMA period", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "keltnerMult", "type": "decimal", "label": "Keltner ATR multiplier", "value": "1.5", "min": "0.5", "max": "5", "step": "0.1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX period", "value": "14", "min": "5", "max": "100", "step": "1" },
+    { "name": "adxMin", "type": "decimal", "label": "Minimum ADX threshold", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "stopAtrMult", "type": "decimal", "label": "Stop buffer below Keltner midline (ATR)", "value": "0.75", "min": "0.1", "max": "5", "step": "0.05" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R multiple)", "value": "2.5", "min": "1", "max": "10", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk per trade (%)", "value": "0.5", "min": "0.1", "max": "5", "step": "0.1" },
+    { "name": "cooldownBars", "type": "int", "label": "Cooldown after losing trade (bars)", "value": "15", "min": "1", "max": "500", "step": "1" },
+    { "name": "dailyLossLimit", "type": "decimal", "label": "Daily realized loss cap (USDT)", "value": "25000", "min": "100", "max": "500000", "step": "100" },
+    { "name": "timeStopBars", "type": "int", "label": "Time stop (bars)", "value": "120", "min": "10", "max": "2000", "step": "10" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "keltner", "type": "ind.keltner", "params": { "period": { "$param": "keltnerPeriod" }, "k": { "$param": "keltnerMult" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": 14 } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "trendStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "adxMin" } } },
+    { "id": "bullishDi", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossLimit" }, "unit": "quote" } },
+    { "id": "signalGate", "type": "cond.all" },
+    { "id": "entryGate", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": { "mode": "riskPercent", "value": { "$param": "riskPct" } },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "atr", "value": { "$param": "stopAtrMult" } } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": "1", "to": "breakeven", "value": "0" },
+        "timeStopBars": { "$param": "timeStopBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "keltner:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "keltner:upper", "to": "breakout:reference" },
+    { "from": "adx:value", "to": "trendStrong:a" },
+    { "from": "adx:plusDi", "to": "bullishDi:a" },
+    { "from": "adx:minusDi", "to": "bullishDi:b" },
+    { "from": "breakout:out", "to": "signalGate:a" },
+    { "from": "trendStrong:out", "to": "signalGate:b" },
+    { "from": "bullishDi:out", "to": "signalGate:c" },
+    { "from": "signalGate:out", "to": "entryGate:a" },
+    { "from": "cooldown:ok", "to": "entryGate:b" },
+    { "from": "dailyLoss:ok", "to": "entryGate:c" },
+    { "from": "entryGate:out", "to": "buy:trigger" },
+    { "from": "keltner:middle", "to": "buy:stop" },
+    { "from": "atr:value", "to": "buy:atr" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "keltner:middle", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "name": "Entry",
+      "nodes": ["breakout", "trendStrong", "bullishDi", "signalGate", "entryGate"],
+      "initial": true
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": {
+    "live": { "allowAiAnnotationConditions": false }
+  }
+}
