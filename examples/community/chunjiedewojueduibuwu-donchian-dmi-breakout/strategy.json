@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "2.0",
+  "id": "community-donchian-dmi-breakout",
+  "name": "Donchian DMI flow breakout",
+  "description": "A long-only range breakout that requires an established positive directional trend and volume-weighted money flow, with ATR-based risk sizing, a capped notional, a daily loss gate, and protective exits.",
+  "metadata": {
+    "template": false,
+    "tags": ["breakout", "donchian", "adx", "mfi", "risk-managed"],
+    "createdWith": "bytex/0.1.0",
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+  ],
+  "candleSeriesDefinitions": [
+    { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+  ],
+  "parameters": [
+    { "name": "lookback", "type": "int", "label": "Breakout range (bars)", "value": "20", "min": "5", "max": "200", "step": "1" },
+    { "name": "adxPeriod", "type": "int", "label": "ADX and DI period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "minAdx", "type": "decimal", "label": "Minimum ADX", "value": "20", "min": "10", "max": "50", "step": "1" },
+    { "name": "mfiPeriod", "type": "int", "label": "MFI period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "minMfi", "type": "decimal", "label": "Minimum MFI", "value": "55", "min": "50", "max": "80", "step": "1" },
+    { "name": "atrPeriod", "type": "int", "label": "ATR period", "value": "14", "min": "2", "max": "100", "step": "1" },
+    { "name": "stopAtr", "type": "decimal", "label": "Initial stop distance (ATR)", "value": "2", "min": "1", "max": "5", "step": "0.25" },
+    { "name": "riskPct", "type": "decimal", "label": "Risk budget per entry (%)", "value": "0.5", "min": "0.1", "max": "2", "step": "0.1" },
+    { "name": "maxNotional", "type": "decimal", "label": "Maximum position notional (USDT)", "value": "10000", "min": "100", "max": "100000", "step": "100" },
+    { "name": "maxBalancePct", "type": "decimal", "label": "Maximum free balance used (%)", "value": "10", "min": "1", "max": "25", "step": "1" },
+    { "name": "targetR", "type": "decimal", "label": "Profit target (R)", "value": "2.5", "min": "1", "max": "5", "step": "0.25" },
+    { "name": "trailAfterR", "type": "decimal", "label": "Start ATR trail after (R)", "value": "1", "min": "0.5", "max": "3", "step": "0.25" },
+    { "name": "trailAtr", "type": "decimal", "label": "Trailing distance (ATR)", "value": "2", "min": "0.5", "max": "5", "step": "0.25" },
+    { "name": "dailyLossPct", "type": "decimal", "label": "Daily realized loss limit (%)", "value": "2", "min": "0.5", "max": "5", "step": "0.5" },
+    { "name": "cooldownBars", "type": "int", "label": "Bars to wait after a loss", "value": "5", "min": "1", "max": "100", "step": "1" },
+    { "name": "maxHoldBars", "type": "int", "label": "Maximum holding time (bars)", "value": "240", "min": "30", "max": "1440", "step": "15" }
+  ],
+  "nodes": [
+    { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+    { "id": "range", "type": "level.range", "params": { "lookback": { "$param": "lookback" }, "excludeCurrent": true } },
+    { "id": "atr", "type": "ind.atr", "params": { "period": { "$param": "atrPeriod" } } },
+    { "id": "adx", "type": "ind.adx", "params": { "period": { "$param": "adxPeriod" } } },
+    { "id": "mfi", "type": "ind.mfi", "params": { "period": { "$param": "mfiPeriod" } } },
+    { "id": "stopDistance", "type": "ind.math", "params": { "op": "multiply", "value": { "$param": "stopAtr" } } },
+    { "id": "stopLevel", "type": "ind.math", "params": { "op": "subtract", "value": "0" } },
+    { "id": "breakout", "type": "cond.cross", "params": { "direction": "above", "confirm": "barClose" } },
+    { "id": "adxStrong", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minAdx" } } },
+    { "id": "diBullish", "type": "cond.compare", "params": { "op": "gt" } },
+    { "id": "moneyFlowPositive", "type": "cond.compare", "params": { "op": "gte", "value": { "$param": "minMfi" } } },
+    { "id": "trendConfirmed", "type": "cond.all" },
+    { "id": "dailyLoss", "type": "risk.dailyLoss", "params": { "limit": { "$param": "dailyLossPct" }, "unit": "percentOfBalance" } },
+    { "id": "cooldown", "type": "risk.cooldown", "params": { "bars": { "$param": "cooldownBars" }, "afterAnyClose": false } },
+    { "id": "riskAllowed", "type": "cond.all" },
+    { "id": "entry", "type": "cond.all" },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": { "$param": "riskPct" },
+          "maxNotional": { "$param": "maxNotional" },
+          "maxPercentOfBalance": { "$param": "maxBalancePct" }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": { "anchor": "level", "offset": { "unit": "price", "value": "0" } },
+        "target": { "unit": "r", "value": { "$param": "targetR" } },
+        "trail": { "enabled": true, "afterR": { "$param": "trailAfterR" }, "to": "atr", "value": { "$param": "trailAtr" } },
+        "anchor": "entry",
+        "timeStopBars": { "$param": "maxHoldBars" }
+      }
+    }
+  ],
+  "edges": [
+    { "from": "bars:bars", "to": "range:bars" },
+    { "from": "bars:bars", "to": "atr:bars" },
+    { "from": "bars:bars", "to": "adx:bars" },
+    { "from": "bars:bars", "to": "mfi:bars" },
+    { "from": "atr:value", "to": "stopDistance:a" },
+    { "from": "bars:close", "to": "stopLevel:a" },
+    { "from": "stopDistance:value", "to": "stopLevel:b" },
+    { "from": "bars:close", "to": "breakout:value" },
+    { "from": "range:high", "to": "breakout:reference" },
+    { "from": "adx:value", "to": "adxStrong:a" },
+    { "from": "adx:plusDi", "to": "diBullish:a" },
+    { "from": "adx:minusDi", "to": "diBullish:b" },
+    { "from": "mfi:value", "to": "moneyFlowPositive:a" },
+    { "from": "adxStrong:out", "to": "trendConfirmed:a" },
+    { "from": "diBullish:out", "to": "trendConfirmed:b" },
+    { "from": "dailyLoss:ok", "to": "riskAllowed:a" },
+    { "from": "cooldown:ok", "to": "riskAllowed:b" },
+    { "from": "breakout:out", "to": "entry:a" },
+    { "from": "trendConfirmed:out", "to": "entry:b" },
+    { "from": "moneyFlowPositive:out", "to": "entry:c" },
+    { "from": "riskAllowed:out", "to": "entry:d" },
+    { "from": "entry:out", "to": "buy:trigger" },
+    { "from": "stopLevel:value", "to": "buy:stop" },
+    { "from": "buy:position", "to": "protect:position" },
+    { "from": "stopLevel:value", "to": "protect:stopLevel" },
+    { "from": "atr:value", "to": "protect:atr" }
+  ],
+  "phases": [
+    { "id": "entry", "name": "Wait for confirmed breakout", "nodes": ["breakout", "adxStrong", "diBullish", "moneyFlowPositive", "trendConfirmed", "riskAllowed", "entry"], "initial": true },
+    { "id": "manage", "name": "Manage open position", "nodes": [] }
+  ],
+  "transitions": [
+    { "from": "entry", "to": "manage", "on": "buy:filled" },
+    { "from": "manage", "to": "entry", "on": "protect:closed" }
+  ],
+  "repeat": { "enabled": true },
+  "modes": { "live": { "allowAiAnnotationConditions": false } }
+}
