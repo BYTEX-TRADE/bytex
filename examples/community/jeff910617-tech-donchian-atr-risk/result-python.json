@@ -1,0 +1,333 @@
+{
+  "data": {
+    "source": "Coinbase Exchange public candles BTC-USD daily",
+    "rows": 2188,
+    "from": "2021-01-01",
+    "to": "2026-12-28"
+  },
+  "main_20bps_per_side": {
+    "final_equity": 118237.47,
+    "total_return_pct": 18.24,
+    "max_drawdown_pct": 5.51,
+    "sharpe_daily_ann": 0.656,
+    "trades": 33,
+    "win_rate_pct": 45.5,
+    "avg_hold_days": 15.4
+  },
+  "double_cost_40bps_per_side": {
+    "final_equity": 115800.94,
+    "total_return_pct": 15.8,
+    "max_drawdown_pct": 5.98,
+    "sharpe_daily_ann": 0.576,
+    "trades": 33,
+    "win_rate_pct": 45.5,
+    "avg_hold_days": 15.4
+  },
+  "buy_hold_from_day100_pct": -18.37,
+  "luck_test": {
+    "runs": 200,
+    "seed": 42,
+    "median_return_pct": 3.77,
+    "p95_return_pct": 17.87,
+    "strategy_percentile": 95.5
+  },
+  "trades": [
+    {
+      "entry_date": "2021-04-14",
+      "exit_date": "2021-04-18",
+      "entry": 63588.22,
+      "exit": 58873.58,
+      "reason": "stop",
+      "pnl": -1051.95,
+      "hold_days": 4
+    },
+    {
+      "entry_date": "2021-07-31",
+      "exit_date": "2021-08-03",
+      "entry": 42233.66,
+      "exit": 37974.31,
+      "reason": "stop",
+      "pnl": -1026.75,
+      "hold_days": 3
+    },
+    {
+      "entry_date": "2021-08-10",
+      "exit_date": "2021-08-31",
+      "entry": 46280.0,
+      "exit": 46996.8,
+      "reason": "sma20",
+      "pnl": 97.08,
+      "hold_days": 21
+    },
+    {
+      "entry_date": "2021-09-06",
+      "exit_date": "2021-09-07",
+      "entry": 51789.17,
+      "exit": 47670.11,
+      "reason": "stop",
+      "pnl": -1027.52,
+      "hold_days": 1
+    },
+    {
+      "entry_date": "2021-10-06",
+      "exit_date": "2021-10-28",
+      "entry": 51499.77,
+      "exit": 58462.73,
+      "reason": "sma20",
+      "pnl": 1243.76,
+      "hold_days": 22
+    },
+    {
+      "entry_date": "2021-11-09",
+      "exit_date": "2021-11-16",
+      "entry": 67554.13,
+      "exit": 61726.75,
+      "reason": "stop",
+      "pnl": -1025.93,
+      "hold_days": 7
+    },
+    {
+      "entry_date": "2022-03-25",
+      "exit_date": "2022-04-07",
+      "entry": 44012.36,
+      "exit": 43166.71,
+      "reason": "sma20",
+      "pnl": -294.78,
+      "hold_days": 13
+    },
+    {
+      "entry_date": "2022-09-13",
+      "exit_date": "2022-09-14",
+      "entry": 22402.58,
+      "exit": 20174.78,
+      "reason": "stop",
+      "pnl": -1342.85,
+      "hold_days": 1
+    },
+    {
+      "entry_date": "2022-11-05",
+      "exit_date": "2022-11-08",
+      "entry": 21149.03,
+      "exit": 19874.21,
+      "reason": "stop",
+      "pnl": -1017.22,
+      "hold_days": 3
+    },
+    {
+      "entry_date": "2023-01-12",
+      "exit_date": "2023-02-07",
+      "entry": 17944.15,
+      "exit": 22763.42,
+      "reason": "sma20",
+      "pnl": 8477.45,
+      "hold_days": 26
+    },
+    {
+      "entry_date": "2023-02-16",
+      "exit_date": "2023-02-24",
+      "entry": 24326.95,
+      "exit": 22823.78,
+      "reason": "stop",
+      "pnl": -1094.95,
+      "hold_days": 8
+    },
+    {
+      "entry_date": "2023-03-15",
+      "exit_date": "2023-04-08",
+      "entry": 24761.61,
+      "exit": 27930.12,
+      "reason": "sma20",
+      "pnl": 1345.38,
+      "hold_days": 24
+    },
+    {
+      "entry_date": "2023-04-11",
+      "exit_date": "2023-04-20",
+      "entry": 29657.7,
+      "exit": 28809.71,
+      "reason": "sma20",
+      "pnl": -548.02,
+      "hold_days": 9
+    },
+    {
+      "entry_date": "2023-06-21",
+      "exit_date": "2023-07-10",
+      "entry": 28320.41,
+      "exit": 30168.26,
+      "reason": "sma20",
+      "pnl": 990.14,
+      "hold_days": 19
+    },
+    {
+      "entry_date": "2023-10-24",
+      "exit_date": "2023-11-22",
+      "entry": 33079.72,
+      "exit": 35755.33,
+      "reason": "sma20",
+      "pnl": 1130.47,
+      "hold_days": 29
+    },
+    {
+      "entry_date": "2023-12-02",
+      "exit_date": "2023-12-18",
+      "entry": 38706.55,
+      "exit": 41349.59,
+      "reason": "sma20",
+      "pnl": 1188.8,
+      "hold_days": 16
+    },
+    {
+      "entry_date": "2024-01-03",
+      "exit_date": "2024-01-12",
+      "entry": 44972.81,
+      "exit": 42115.24,
+      "reason": "stop",
+      "pnl": -1125.07,
+      "hold_days": 9
+    },
+    {
+      "entry_date": "2024-02-08",
+      "exit_date": "2024-03-17",
+      "entry": 44345.94,
+      "exit": 65254.22,
+      "reason": "sma20",
+      "pnl": 8811.83,
+      "hold_days": 38
+    },
+    {
+      "entry_date": "2024-05-16",
+      "exit_date": "2024-06-03",
+      "entry": 66244.68,
+      "exit": 67731.14,
+      "reason": "sma20",
+      "pnl": 265.39,
+      "hold_days": 18
+    },
+    {
+      "entry_date": "2024-07-16",
+      "exit_date": "2024-08-01",
+      "entry": 64757.16,
+      "exit": 64609.61,
+      "reason": "sma20",
+      "pnl": -82.31,
+      "hold_days": 16
+    },
+    {
+      "entry_date": "2024-08-24",
+      "exit_date": "2024-08-27",
+      "entry": 64091.63,
+      "exit": 58684.44,
+      "reason": "stop",
+      "pnl": -1190.86,
+      "hold_days": 3
+    },
+    {
+      "entry_date": "2024-09-19",
+      "exit_date": "2024-10-02",
+      "entry": 61770.38,
+      "exit": 60792.63,
+      "reason": "sma20",
+      "pnl": -291.95,
+      "hold_days": 13
+    },
+    {
+      "entry_date": "2024-10-16",
+      "exit_date": "2024-11-05",
+      "entry": 67056.62,
+      "exit": 67810.15,
+      "reason": "sma20",
+      "pnl": 130.36,
+      "hold_days": 20
+    },
+    {
+      "entry_date": "2024-11-07",
+      "exit_date": "2024-12-11",
+      "entry": 75646.55,
+      "exit": 96660.75,
+      "reason": "sma20",
+      "pnl": 4275.96,
+      "hold_days": 34
+    },
+    {
+      "entry_date": "2024-12-16",
+      "exit_date": "2024-12-20",
+      "entry": 104445.15,
+      "exit": 95527.01,
+      "reason": "stop",
+      "pnl": -1220.76,
+      "hold_days": 4
+    },
+    {
+      "entry_date": "2025-01-18",
+      "exit_date": "2025-02-02",
+      "entry": 104107.0,
+      "exit": 96481.14,
+      "reason": "stop",
+      "pnl": -1216.98,
+      "hold_days": 15
+    },
+    {
+      "entry_date": "2025-04-23",
+      "exit_date": "2025-05-30",
+      "entry": 93486.57,
+      "exit": 105572.58,
+      "reason": "sma20",
+      "pnl": 1947.44,
+      "hold_days": 37
+    },
+    {
+      "entry_date": "2025-07-10",
+      "exit_date": "2025-07-30",
+      "entry": 111282.84,
+      "exit": 117933.39,
+      "reason": "sma20",
+      "pnl": 1722.25,
+      "hold_days": 20
+    },
+    {
+      "entry_date": "2025-08-14",
+      "exit_date": "2025-08-15",
+      "entry": 123365.63,
+      "exit": 117761.36,
+      "reason": "stop",
+      "pnl": -1282.28,
+      "hold_days": 1
+    },
+    {
+      "entry_date": "2025-10-02",
+      "exit_date": "2025-10-10",
+      "entry": 118662.72,
+      "exit": 113742.53,
+      "reason": "stop",
+      "pnl": -1278.19,
+      "hold_days": 8
+    },
+    {
+      "entry_date": "2026-04-18",
+      "exit_date": "2026-05-16",
+      "entry": 77098.01,
+      "exit": 79058.5,
+      "reason": "sma20",
+      "pnl": 372.11,
+      "hold_days": 28
+    },
+    {
+      "entry_date": "2026-08-20",
+      "exit_date": "2026-09-10",
+      "entry": 69300.01,
+      "exit": 78283.98,
+      "reason": "sma20",
+      "pnl": 3633.27,
+      "hold_days": 21
+    },
+    {
+      "entry_date": "2026-09-22",
+      "exit_date": "2026-10-08",
+      "entry": 86594.94,
+      "exit": 81613.9,
+      "reason": "stop",
+      "pnl": -1275.85,
+      "hold_days": 16
+    }
+  ]
+}
