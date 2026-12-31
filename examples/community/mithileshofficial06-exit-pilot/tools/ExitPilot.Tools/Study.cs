@@ -29,13 +29,26 @@ internal sealed class Study
     private readonly Guide _guide;
     private readonly IReadOnlyList<(long Milliseconds, decimal Rate)> _funding;
 
-    private Study(string data)
+    /// <param name="data">Folder with the downloaded files.</param>
+    /// <param name="more">Files that are not in lists/downloads.csv.</param>
+    public Study(string data, IReadOnlyList<(string File, string Url, string Sha256)> more)
     {
-        _minutes = new Minutes(data);
+        List<(string File, string Url, string Sha256)> files = [.. Downloads.Files("main"), .. Downloads.Files("study"), .. more];
+        _minutes = new Minutes(data, files.Where(f => f.File.StartsWith("minute/", StringComparison.Ordinal)));
         _guide = Guide.Load(data);
-        _funding = [.. Downloads.Files("guide").Where(f => f.File.StartsWith("funding/", StringComparison.Ordinal))
-            .Concat(Downloads.Files("main").Where(f => f.File.StartsWith("funding/", StringComparison.Ordinal))).DistinctBy(f => f.File)
+        _funding = [.. Downloads.Files("guide").Concat(files).Where(f => f.File.StartsWith("funding/", StringComparison.Ordinal)).DistinctBy(f => f.File)
             .SelectMany(f => Prices.Funding(Path.Combine(data, f.File))).OrderBy(f => f.Item1)];
+    }
+
+    /// <summary>The last one-minute price of ETH before a moment.</summary>
+    public decimal PriceBefore(long time) => _minutes.Between("spot", time - Hour, time - (time % Minute))[^1].Close;
+
+    /// <summary>Cash for one validator as a share of the ETH's value, and in USDT, decided two hours before the exit.</summary>
+    public (decimal Share, decimal Cash) Cash(long asked, decimal queueDays, decimal? flat = null)
+    {
+        long decided = asked - (asked % Minute) - Before;
+        decimal share = flat ?? _guide.Share(decided, queueDays).Share;
+        return (share, Math.Round(share * Eth * PriceBefore(decided), 2));
     }
 
     public static Command Command()
@@ -46,13 +59,14 @@ internal sealed class Study
         Option<int> first = new("--first") { Description = "Only the first validators of the list", DefaultValueFactory = _ => int.MaxValue };
         Option<string> file = new("--out") { Description = "File for the results", DefaultValueFactory = _ => "reports/study-369.csv" };
         Command command = new("study", "Run 369 real validators one after the other. Needs the download sets main, guide and study.") { data, flat, only, first, file };
-        command.SetAction((parse, ct) => Task.FromResult(new Study(parse.GetValue(data)!).RunAll(parse.GetValue(flat), parse.GetValue(only), parse.GetValue(first), parse.GetValue(file)!, ct)));
+        command.SetAction((parse, ct) => Task.FromResult(new Study(parse.GetValue(data)!, []).RunAll(parse.GetValue(flat), parse.GetValue(only), parse.GetValue(first), parse.GetValue(file)!, ct)));
         return command;
     }
 
     private int RunAll(decimal? flat, int? only, int first, string file, CancellationToken ct)
     {
         string payments = Options.List("payments-369.csv");
+        string line = Options.List("payout-line.csv");
         Dictionary<int, Payment> payouts = Lists.ReadPayments(payments).ToDictionary(p => p.Validator);
         List<string> rows = [];
         List<(Receipt Receipt, decimal Enough)> results = [];
@@ -60,13 +74,11 @@ internal sealed class Study
         foreach (ExitEntry exit in Lists.ReadExits(Options.List("exits-369.csv")).Where(e => only is null || e.Validator == only).Take(first))
         {
             ct.ThrowIfCancellationRequested();
-            long decided = exit.Asked - (exit.Asked % Minute) - Before;
-            decimal share = flat ?? _guide.Share(decided, Guide.Queue(exit.Day)).Share;
-            decimal value = Eth * _minutes.Between("spot", decided - Hour, decided)[^1].Close;
-            Receipt receipt = One(exit, payouts[exit.Validator], payments, Math.Round(share * value, 2));
-            Receipt enough = receipt.Protection == Receipt.Kept ? receipt : One(exit, payouts[exit.Validator], payments, Plenty * value);
+            (decimal share, decimal cash) = Cash(exit.Asked, flat is null ? Guide.Queue(exit.Day) : 0m, flat);
+            Receipt receipt = One([exit], payouts[exit.Validator], payments, line, cash);
+            Receipt enough = receipt.Protection == Receipt.Kept ? receipt : One([exit], payouts[exit.Validator], payments, line, Plenty * receipt.Promised);
             results.Add((receipt, enough.Percent));
-            rows.Add(string.Create(CultureInfo.InvariantCulture, $"{share:0.0000},{share * value:0.00},{receipt.ToCsv()},{enough.Percent:0.0000}"));
+            rows.Add(string.Create(CultureInfo.InvariantCulture, $"{share:0.0000},{cash:0.00},{receipt.ToCsv()},{enough.Percent:0.0000}"));
             if (rows.Count % 25 == 0)
             {
                 Console.WriteLine($"{rows.Count} done after {clock.Elapsed.TotalMinutes.ToString("0.0", CultureInfo.InvariantCulture)} minutes.");
@@ -90,12 +102,18 @@ internal sealed class Study
             $"{name}: {misses.Count(m => m <= 1m)} of {percent.Length} within 1% of the promise, {percent.Min():+0.0;-0.0}% to {percent.Max():+0.0;-0.0}%, middle miss {misses[misses.Length / 2]:0.00}%."));
     }
 
-    // The same accounts, behaviours and rules as in backtest.json, for one validator.
-    private Receipt One(ExitEntry exit, Payment payout, string payments, decimal cash)
+    /// <summary>One backtest with the same accounts, behaviours and rules as in backtest.json, for one owner.</summary>
+    /// <param name="exits">The validators of the owner. The strategy picks one.</param>
+    /// <param name="payout">The payout of the picked one. The run ends four hours later.</param>
+    /// <param name="payments">File with the payments.</param>
+    /// <param name="line">File with the readings of the payout line.</param>
+    /// <param name="cash">Money that backs the short.</param>
+    public Receipt One(IReadOnlyList<ExitEntry> exits, Payment payout, string payments, string line, decimal cash)
     {
+        ExitEntry exit = exits[0];
         string name = $"study-{exit.Validator.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}";
         string list = Path.Combine(Path.GetTempPath(), name + ".csv");
-        Lists.WriteExits(list, [exit]);
+        Lists.WriteExits(list, exits);
         try
         {
             using Errors errors = new();
@@ -161,7 +179,7 @@ internal sealed class Study
                 StrategyId = new StrategyId("ExitPilot-001"),
                 Desk = name,
                 Exits = list,
-                PayoutLine = Options.List("payout-line.csv"),
+                PayoutLine = line,
                 Cash = cash,
             });
             engine.AddStrategy(strategy);
@@ -177,11 +195,11 @@ internal sealed class Study
     }
 
     /// <summary>One-minute candles of any period, read from the monthly and daily files. The last few files stay in memory.</summary>
-    private sealed class Minutes(string folder)
+    private sealed class Minutes(string folder, IEnumerable<(string File, string Url, string Sha256)> known)
     {
         private const int Kept = 8;
 
-        private readonly Dictionary<string, string> _hashes = Downloads.Files("main").Concat(Downloads.Files("study")).ToDictionary(f => f.File, f => f.Sha256, StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _hashes = known.ToDictionary(f => f.File, f => f.Sha256, StringComparer.Ordinal);
         private readonly List<(string File, IReadOnlyList<Candle> Candles)> _files = [];
 
         public IReadOnlyList<Candle> Between(string market, long from, long to)

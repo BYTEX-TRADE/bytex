@@ -30,6 +30,41 @@ internal static class Downloads
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
+    /// <summary>
+    /// Fetches price files that are not in the list, because Binance published them after the list was made.
+    /// Each one is compared with the checksum that Binance publishes next to it. Files that don't exist yet are left out.
+    /// </summary>
+    /// <param name="folder">Folder for the files.</param>
+    /// <param name="files">Name of the file here, and its address below Binance's data folder.</param>
+    /// <param name="ct">Stops the download.</param>
+    public static async Task<IReadOnlyList<(string File, string Url, string Sha256)>> NewerAsync(string folder, IEnumerable<(string File, string Address)> files, CancellationToken ct)
+    {
+        using HttpClient http = new() { Timeout = TimeSpan.FromMinutes(5) };
+        List<(string, string, string)> found = [];
+        foreach ((string file, string address) in files)
+        {
+            string url = "https://data.binance.vision/data/" + address;
+            try
+            {
+                string expected = System.Text.Encoding.ASCII.GetString(await GetAsync(http, url + ".CHECKSUM", ct).ConfigureAwait(false)).Split(' ')[0];
+                string path = Path.Combine(folder, file);
+                if (!File.Exists(path) || Hash(path) != expected)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    await File.WriteAllBytesAsync(path, await GetAsync(http, url, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                }
+
+                found.Add(Hash(path) == expected ? (file, url, expected) : throw new InvalidDataException($"{url} doesn't match its checksum."));
+            }
+            catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Not published yet.
+            }
+        }
+
+        return found;
+    }
+
     private static async Task<int> RunAsync(string set, string folder, CancellationToken ct)
     {
         IReadOnlyList<(string File, string Url, string Sha256)> files = Files(set);
@@ -68,7 +103,7 @@ internal static class Downloads
             {
                 return await http.GetByteArrayAsync(new Uri(url), ct).ConfigureAwait(false);
             }
-            catch (HttpRequestException) when (attempt < Attempts)
+            catch (HttpRequestException e) when (attempt < Attempts && e.StatusCode != System.Net.HttpStatusCode.NotFound)
             {
                 await Task.Delay(TimeSpan.FromSeconds(attempt), ct).ConfigureAwait(false);
             }

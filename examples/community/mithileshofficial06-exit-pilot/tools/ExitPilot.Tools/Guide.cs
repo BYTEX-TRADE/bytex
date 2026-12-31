@@ -17,7 +17,7 @@ internal sealed class Guide
     private const int HoursPerDay = 24;
 
     /// <summary>Days between the exit of a validator and the unlock of its ETH.</summary>
-    private const decimal UnlockDays = 1.14m;
+    public const decimal UnlockDays = 1.14m;
 
     /// <summary>The longest time between the unlock and the payout: one whole round of the payout line.</summary>
     private const decimal RoundDays = 9m;
