@@ -75,11 +75,24 @@ def rebuild():
     files = [(s, m) for s in symbols for m in months(dt.date(2021, 3, 1), END)]
     print(f"{len(symbols)} contracts, {len(files)} months to look for", flush=True)
     turnover = {s: {} for s in symbols}
+    seen = {s: set() for s in symbols}
+
+    def add(s, text):
+        for r in (line.split(",") for line in text if line[:1].isdigit()):
+            day = dt.date(1970, 1, 1) + dt.timedelta(milliseconds=int(r[0]))
+            seen[s].add(day)
+            if float(r[5]) > 0:
+                turnover[s][day] = sum(map(float, r[1:5])) / 4 * float(r[5])
+
     with ThreadPoolExecutor(48) as pool:
         for (s, _), text in zip(files, pool.map(lambda x: archive(f"monthly/klines/{x[0]}/1d/{x[0]}-1d-{x[1]}"), files)):
-            for r in (line.split(",") for line in text if line[:1].isdigit()):
-                if float(r[5]) > 0:
-                    turnover[s][dt.date(1970, 1, 1) + dt.timedelta(milliseconds=int(r[0]))] = sum(map(float, r[1:5])) / 4 * float(r[5])
+            add(s, text)
+        # The monthly files lack a few days that the daily files have.
+        gaps = [(s, d) for s, days in seen.items() if days for i in range((max(days) - min(days)).days)
+                if (d := min(days) + dt.timedelta(days=i)) not in days]
+        for (s, _), text in zip(gaps, pool.map(lambda x: archive(f"daily/klines/{x[0]}/1d/{x[0]}-1d-{x[1]}"), gaps)):
+            add(s, text)
+    print(f"{len(gaps)} days missing from the monthly files")
     ranked, missed = {}, {}
     day = FIRST
     while day <= LAST:

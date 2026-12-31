@@ -44,6 +44,7 @@ await Parallel.ForEachAsync(Enumerable.Range(0, coins.Length), new ParallelOptio
 {
     Coin coin = coins[i];
     string[] candleFiles = await Task.WhenAll(coin.Months().Select(m => Fetch($"monthly/klines/{coin.Symbol}/1h/{coin.Symbol}-1h-{m}", ct)));
+    candleFiles = [.. candleFiles, .. await MissingDays(coin, candleFiles, ct)];
     string[] fundingFiles = await Task.WhenAll(coin.Months().Select(m => Fetch($"monthly/fundingRate/{coin.Symbol}/{coin.Symbol}-fundingRate-{m}", ct)));
     string ratios = await Ratios(coin, ct);
     checksums[i] = Checksum([.. candleFiles, .. fundingFiles, ratios]);
@@ -128,6 +129,17 @@ async Task<string> Fetch(string name, CancellationToken ct)
 {
     string path = $"{Work}/raw/{Path.GetFileName(name)}.csv";
     return File.Exists(path) ? await File.ReadAllTextAsync(path, ct) : await Keep(path, await Download(name, ct), ct);
+}
+
+// The monthly files lack a few days, most of all 26 to 28 February and 1 and 2 April 2022 for about 50 coins. The daily files
+// have them. Days on which the coin did not trade are in neither.
+async Task<string[]> MissingDays(Coin coin, string[] monthly, CancellationToken ct)
+{
+    HashSet<long> present = [.. Rows(monthly).Select(x => Milliseconds(x) / DayMs)];
+    IEnumerable<DateOnly> days = coin.Months().Select(m => Day($"{m}-01")).SelectMany(m => Enumerable.Range(0, DateTime.DaysInMonth(m.Year, m.Month)).Select(m.AddDays));
+    IEnumerable<string> missing = days.Where(d => !present.Contains(d.DayNumber - DateOnly.FromDateTime(DateTime.UnixEpoch).DayNumber)).Select(d => $"{coin.Symbol}-1h-{d:yyyy-MM-dd}");
+    string[] files = await Task.WhenAll(missing.Select(name => Fetch($"daily/klines/{coin.Symbol}/1h/{name}", ct)));
+    return [.. files.Where(x => x.Length > 0)];
 }
 
 // One line per day: the day, the accounts ratio and the top trader ratio, zero for none. Binance has a file for every day with

@@ -13,15 +13,15 @@ had written down, the drawdown, and I changed two things afterwards. The column 
 
 | 1 March 2022 to 30 November 2026, after fees, slippage and funding | All | To 2024 | From 2025 |
 | --- | ---: | ---: | ---: |
-| **Return on 100,000 USDT** | **+126.8%** | +73.8% | **+30.7%** |
-| **Sharpe ratio** (365 days) | **1.25** | 1.51 | **0.94** |
+| **Return on 100,000 USDT** | **+108.4%** | +59.7% | **+30.7%** |
+| **Sharpe ratio** (365 days) | **1.13** | 1.28 | **0.94** |
 | **Largest drawdown**, marked hourly | **16.1%** | 14.0% | **16.1%** |
 | BTC | +38% | +117% | -36% |
 
 The whole-period return is the Engine's. The strategy's other figures come from [audit.py](audit.py), a second calculation that
 shares no code with the strategy and ends within 0.2% of the Engine. The BTC row is the change in its daily close.
 
-Is it luck? Thirty random rankings with the same costs had a median return of -19.3% and a best Sharpe ratio of 0.45. From 2025
+Is it luck? Thirty random rankings with the same costs had a median return of -18.5% and a best Sharpe ratio of 0.58. From 2025
 alone the best of them reached 0.91, close to the strategy's 0.94, so two years prove little. The gap over the whole period is
 large, but most of that period is the data I chose the rule on, and that favors the strategy.
 
@@ -29,7 +29,7 @@ large, but most of that period is the data I chose the rule on, and that favors 
 
 This is a guess, not something I have shown. Every perpetual has a buyer for each seller. When more accounts than usual are long,
 many small buyers may face a few larger sellers. If the small ones came late and use leverage, they leave together when the
-price turns, and until then they often pay funding. Of the 127,000 USDT profit, 45,000 came from funding and 82,000 from prices after costs.
+price turns, and until then they often pay funding. Of the 109,000 USDT profit, 41,000 came from funding and 68,000 from prices after costs.
 
 This covers the accounts ratio only. I included the top trader ratio because it worked up to 2024, not because of this story.
 
@@ -69,19 +69,19 @@ dotnet test -c Release examples/community/astrorehan-crowded-longs/Tests
 ```
 
 **The first command is slow, 15 minutes here.** Binance keeps the ratios in one small file per coin and day, so it asks for about
-164,000 files. It keeps about 400 MB in `artifacts/`, 550 MB after the backtest, and continues where it stopped if you interrupt
-it. It fails if a coin's data does not match the SHA-256 in [data/symbols.csv](data/symbols.csv). The backtest took 90 seconds,
-the audit 40. The audit tells you whether your run equals [result.json](result.json).
+161,000 files. It keeps about 420 MB in `artifacts/`, 570 MB after the backtest, and continues where it stopped if you interrupt
+it. It fails if a coin's data does not match the SHA-256 in [data/symbols.csv](data/symbols.csv). The backtest took two minutes,
+the audit 40 seconds. The audit tells you whether your run equals [result.json](result.json).
 
 | Figure to check | Value |
 | --- | ---: |
-| Ending balance | 226,806.5920932 USDT |
-| Orders | 30,085, none rejected |
-| Closed positions | 1,030 (496 winners), none left open |
-| Fees and slippage | 21,919.45 USDT |
-| Maximum drawdown in the Engine | 15.63% (marked a few times a day, so lower than the hourly 16.1%) |
+| Ending balance | 208,378.63473818 USDT |
+| Orders | 30,066, none rejected |
+| Closed positions | 1,021 (496 winners), none left open |
+| Fees and slippage | 20,087.94 USDT |
+| Maximum drawdown in the Engine | 15.61% (marked a few times a day, so lower than the hourly 16.1%) |
 
-The Engine prints a Sharpe ratio of 0.92. It uses 252 days a year and counts the first 12 months, which only fill the averages.
+The Engine prints a Sharpe ratio of 0.83. It uses 252 days a year and counts the first 12 months, which only fill the averages.
 
 Run on Engine commit `3019939` (1.0.3), Windows 11, SDK 10.0.405. `result.json` is the Engine's report with the long tables
 emptied and one equity point a day; the full file is 110 MB.
@@ -92,24 +92,27 @@ emptied and one equity point a day; the full file is 110 MB.
 which do not allow commercial use. For that reason it is downloaded and not part of this entry. The numbers in `result.json` were
 calculated from it. Binance has no part in this work.
 
-**The list of coins** has the 257 coins that were ever among the first 36, so that the stress test below can rank 36. The strategy itself
+The monthly candle files of about 20 of these coins lack 26 to 28 February and 1 and 2 April 2022. The daily files have those days,
+so `Prepare` adds them. For 16 months of ICP, LIT and JUP the archive has candles but no funding, and the result lacks it too.
+
+**The list of coins** has the 248 coins that were ever among the first 36, so that the stress test below can rank 36. The strategy itself
 finds the first 30 every day. The list can be rebuilt with
 `python examples/community/astrorehan-crowded-longs/check_symbols.py`, which ranks every contract again and took three minutes here. Three
 contracts that would have ranked are left out: gold (PAXG, 180 days), and two coins whose tickers are not in Latin letters (80 and 49
-days). With gold, the audit gives +123.1% instead of +127.2%. I did not run the other two.
+days). With gold, the audit gives +105.1% instead of +108.8%. I did not run the other two.
 
 **The audit** starts from the raw price and funding files and rebuilds every ranking, order, payment and balance. It takes the
-ratios as Prepare stored them, one reading a day, so it does not check that step again. It finds 30,059 of the
-Engine's 30,080 trades on the same coin and day, 30,054 of them at the same price. Nearly all other differences are single lots,
-rounded up in one and down in the other. The five trades at another price close coins that Binance had delisted (FTT, TOMO, FTM,
-EOS, TON). Their data has ended, so the Engine fills them inside the range of the last candle, two better and three worse than the
-last price. In the market you would have to leave before the delisting.
+ratios as Prepare stored them, one reading a day, so it does not check that step again. It finds 30,035 of the
+Engine's 30,060 trades on the same coin and day, 30,029 of them at the same price. Nearly all other differences are single lots,
+rounded up in one and down in the other. The six trades at another price close coins that Binance had delisted (LUNA, FTT, TOMO,
+FTM, EOS, TON). Their data has ended, so the Engine fills them inside the range of the last candle, two better and four worse than
+the last price. In the market you would have to leave before the delisting.
 
 ## Year by year
 
 | | Return | Sharpe | Drawdown |
 | --- | ---: | ---: | ---: |
-| 2022, from March | +20.3% | 1.97 | 4.9% |
+| 2022, from March | +10.6% | 1.07 | 8.7% |
 | 2023 | +23.7% | 1.64 | 8.0% |
 | 2024 | +16.8% | 1.11 | 14.0% |
 | 2025 | +2.3% | 0.23 | 16.1% |
@@ -121,24 +124,24 @@ Every line is a full rerun by `audit.py --stress`.
 
 | | Return | Sharpe | Drawdown | Return from 2025 | Sharpe from 2025 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **As submitted** | **+127.2%** | **1.25** | **16.1%** | **+30.7%** | **0.94** |
-| Fee tripled | +106.6% | 1.11 | 16.8% | +26.0% | 0.83 |
-| Fee and slippage tripled, 0.45% a trade | +70.9% | 0.84 | 18.2% | +17.1% | 0.60 |
-| Orders 1 hour later | +125.7% | 1.24 | 16.0% | +30.2% | 0.93 |
-| Orders 6 hours later | +125.0% | 1.23 | 16.2% | +29.6% | 0.91 |
-| Orders 22 hours later | +120.5% | 1.20 | 16.9% | +30.0% | 0.90 |
-| 10 other settings, each number about 20% lower or higher | +99% to +147% | 1.08 to 1.40 | 14.9% to 18.5% | +17% to +35% | 0.63 to 1.02 |
-| Two slices, one renewed a week, all seven weekdays | +90% to +164% | 0.97 to 1.40 | 14.9% to 20.3% | +17% to +46% | 0.59 to 1.23 |
-| One slice, renewed every 14 days, all 14 starting days | +47% to +288% | 0.54 to 1.75 | 16.1% to 32.9% | -3% to +69% | 0.04 to 1.56 |
-| Equal weights instead of volatility | +205.4% | 1.19 | 25.8% | +91.1% | 1.33 |
-| 50% long and 50% short | +213.5% | 1.25 | 22.3% | +44.5% | 0.94 |
-| BTC and ETH, two of its best coins, never held | +110.6% | 1.10 | 22.2% | +20.2% | 0.66 |
-| Accounts ratio only | +131.7% | 1.19 | 17.4% | +47.6% | 1.21 |
-| Top trader ratio only | +61.6% | 0.89 | 15.3% | +9.2% | 0.39 |
-| Ranked by 7-day funding instead | +91.4% | 0.88 | 21.9% | +34.7% | 0.84 |
-| 30 random rankings, median | -19.3% | -0.35 | | -5.3% | -0.21 |
+| **As submitted** | **+108.8%** | **1.13** | **16.1%** | **+30.7%** | **0.94** |
+| Fee tripled | +89.9% | 0.99 | 16.8% | +26.0% | 0.83 |
+| Fee and slippage tripled, 0.45% a trade | +57.3% | 0.72 | 18.2% | +17.1% | 0.60 |
+| Orders 1 hour later | +107.4% | 1.12 | 16.0% | +30.2% | 0.93 |
+| Orders 6 hours later | +106.2% | 1.10 | 16.2% | +29.6% | 0.91 |
+| Orders 22 hours later | +104.2% | 1.08 | 16.9% | +30.0% | 0.90 |
+| 10 other settings, each number about 20% lower or higher | +83% to +127% | 0.95 to 1.31 | 14.9% to 18.5% | +17% to +35% | 0.63 to 1.02 |
+| Two slices, one renewed a week, all seven weekdays | +73% to +135% | 0.84 to 1.24 | 14.9% to 20.3% | +17% to +46% | 0.59 to 1.23 |
+| One slice, renewed every 14 days, all 14 starting days | +41% to +242% | 0.50 to 1.59 | 16.1% to 32.9% | -3% to +69% | 0.04 to 1.56 |
+| Equal weights instead of volatility | +170.5% | 1.07 | 25.8% | +91.1% | 1.33 |
+| 50% long and 50% short | +177.7% | 1.13 | 22.3% | +44.5% | 0.94 |
+| BTC and ETH, two of its best coins, never held | +89.9% | 0.96 | 22.2% | +20.2% | 0.66 |
+| Accounts ratio only | +120.9% | 1.12 | 17.4% | +47.6% | 1.21 |
+| Top trader ratio only | +57.8% | 0.85 | 15.3% | +9.2% | 0.39 |
+| Ranked by 7-day funding instead | +82.8% | 0.82 | 21.9% | +34.6% | 0.84 |
+| 30 random rankings, median | -18.5% | -0.34 | | -5.3% | -0.21 |
 
-Of 195 coins held, 105 made money. BTC, TRB and ZEC earned the most, 19,200, 14,400 and 14,400 USDT. ENA lost the most, 18,300.
+Of 188 coins held, 100 made money. BTC, XRP and TRB earned the most, 16,700, 13,400 and 13,300 USDT. ENA lost the most, 16,800.
 
 ## How the rule was chosen
 
@@ -159,9 +162,16 @@ After seeing that, I made two changes:
   669% in a day. It was a leveraged stock fund. Ten such contracts had passed my list of names since May 2026, so the universe now
   follows Binance's own classification. **Before this fix, 2025 to November 2026 showed +20.0% and a Sharpe ratio of 0.66.**
 
-I also repaired the input. My first copy of the ratios lacked 6,000 readings, about 5%, that Binance does have, and two coins that
-belonged in the first 30 for 21 days. Together this lowered the whole period from +139.7% to +126.8%, and raised 2025 and 2026 from
-+28.9% to +30.7%.
+I also repaired the input, twice. Both repairs lowered the return of the whole period:
+
+| | All | From 2025 |
+| --- | ---: | ---: |
+| Before | +139.7% | +28.9% |
+| 6,000 ratio readings added that my first copy lacked, and two coins that belonged in the first 30 for 21 days | +126.8% | +30.7% |
+| Five days in February and April 2022 added that Binance's monthly candle files lack | **+108.4%** | **+30.7%** |
+
+The second gap had kept SOL, XRP, LTC and others out of the universe until the summer of 2022, because a coin needs 90 full days of
+turnover. With them, 2022 made 10.6% instead of 20.3%.
 
 With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. That is one month and proves little. It is not in
 `result.json`, because Binance had not yet published its monthly files.
@@ -175,7 +185,7 @@ With the stocks removed, December to the 30th is **-1.1%**, while BTC fell 16%. 
   I also kept the volatility weights, although equal weights earned more. Changing either now would be choosing after seeing the
   result.
 - **It overlaps with funding.** Ranking by funding did about as well after 2024, with a larger drawdown.
-- **It needs many small orders,** 17 a day with a median near 415 USDT at this size, and data that one exchange could stop
+- **It needs many small orders,** 17 a day with a median near 380 USDT at this size, and data that one exchange could stop
   publishing.
 - **It is a backtest only.** The Engine has no live source for the two ratios.
 
