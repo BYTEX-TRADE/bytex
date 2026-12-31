@@ -243,6 +243,19 @@ public sealed class BatchTwoArchiveTests
     }
 
     [Fact]
+    public async Task ArchiveRejectsSideLessLevelDeletesEvenWithAnOrderId()
+    {
+        var archive = new MarketArchive(new MemoryObjectStore());
+        var remove = Sample.Delta(20, 2, BookAction.Delete, side: default, orderId: 42, flags: RecordFlags.None);
+        OrderBook book = new(Sample.Btc, BookType.L2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => book.Apply(remove));
+
+        await archive.WriteOrderBookDeltasAsync([remove]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => archive.OrderBookDeltasAsync(Sample.Btc));
+        Assert.Contains("side 0", Assert.Single(archive.Check()).Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ArchiveRoundTripsSideLessL3DeletesByOrderId()
     {
         var archive = new MarketArchive(new MemoryObjectStore());
