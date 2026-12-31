@@ -1,0 +1,530 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cryptox076-ux-morning-star",
+  "name": "Morning star reversal",
+  "description": "Buys a three-bar morning star. Two bars ago is a long bearish bar. The previous bar is a small-bodied star whose open and close both sit below the midpoint of the first bar's body. The current bar is bullish and closes above the midpoint of the first bar's body but still below the first bar's open. The stop sits just under the star bar's low.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "morning-star",
+      "candlestick",
+      "reversal"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "reversal",
+    "author": "cryptox076-ux"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "firstBodyPct",
+      "type": "decimal",
+      "label": "Minimum body of the first bearish bar (% of its close)",
+      "value": "0.5",
+      "min": "0.1",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "starBodyPct",
+      "type": "decimal",
+      "label": "Maximum body of the star bar (% of its open)",
+      "value": "0.25",
+      "min": "0.01",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.00001",
+      "max": "5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopBufferPct",
+      "type": "decimal",
+      "label": "Stop buffer beyond the pattern low (%)",
+      "value": "0.05",
+      "min": "0",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily realized loss limit (USDT)",
+      "value": "400",
+      "min": "0",
+      "max": "100000",
+      "step": "50"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "b2",
+      "type": "level.prevBar",
+      "params": {
+        "back": 2
+      }
+    },
+    {
+      "id": "b1",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "firstBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "firstBody",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "firstLong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "firstBodyPct"
+        }
+      }
+    },
+    {
+      "id": "starBody",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "starSmallHi",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "starBodyPct"
+        }
+      }
+    },
+    {
+      "id": "starSmallLo",
+      "type": "cond.compare",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "starBodyPct"
+        }
+      }
+    },
+    {
+      "id": "negStar",
+      "type": "ind.math",
+      "params": {
+        "op": "multiply",
+        "value": -1
+      }
+    },
+    {
+      "id": "starBelow",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "starBelow2",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "bullish",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "midSum",
+      "type": "ind.math",
+      "params": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "midpoint",
+      "type": "ind.math",
+      "params": {
+        "op": "divide",
+        "value": 2
+      }
+    },
+    {
+      "id": "recovered",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "notBeyond",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "c1",
+      "type": "cond.all"
+    },
+    {
+      "id": "c2",
+      "type": "cond.all"
+    },
+    {
+      "id": "c3",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "coolGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "posGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "dailyGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopBufferPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1.0,
+          "to": "breakeven",
+          "value": 0.0
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "b2:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b1:bars"
+    },
+    {
+      "from": "b2:close",
+      "to": "firstBear:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "firstBear:b"
+    },
+    {
+      "from": "b2:open",
+      "to": "firstBody:value"
+    },
+    {
+      "from": "b2:close",
+      "to": "firstBody:reference"
+    },
+    {
+      "from": "firstBody:value",
+      "to": "firstLong:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "starBody:value"
+    },
+    {
+      "from": "b1:open",
+      "to": "starBody:reference"
+    },
+    {
+      "from": "starBody:value",
+      "to": "starSmallHi:a"
+    },
+    {
+      "from": "starBody:value",
+      "to": "negStar:a"
+    },
+    {
+      "from": "negStar:value",
+      "to": "starSmallLo:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "starBelow:a"
+    },
+    {
+      "from": "midpoint:value",
+      "to": "starBelow:b"
+    },
+    {
+      "from": "b1:open",
+      "to": "starBelow2:a"
+    },
+    {
+      "from": "midpoint:value",
+      "to": "starBelow2:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "bullish:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "bullish:b"
+    },
+    {
+      "from": "b2:open",
+      "to": "midSum:a"
+    },
+    {
+      "from": "b2:close",
+      "to": "midSum:b"
+    },
+    {
+      "from": "midSum:value",
+      "to": "midpoint:a"
+    },
+    {
+      "from": "bars:close",
+      "to": "recovered:a"
+    },
+    {
+      "from": "midpoint:value",
+      "to": "recovered:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "notBeyond:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "notBeyond:b"
+    },
+    {
+      "from": "firstBear:out",
+      "to": "c1:a"
+    },
+    {
+      "from": "firstLong:out",
+      "to": "c1:b"
+    },
+    {
+      "from": "starSmallHi:out",
+      "to": "c1:c"
+    },
+    {
+      "from": "starSmallLo:out",
+      "to": "c1:d"
+    },
+    {
+      "from": "starBelow:out",
+      "to": "c2:a"
+    },
+    {
+      "from": "starBelow2:out",
+      "to": "c2:b"
+    },
+    {
+      "from": "bullish:out",
+      "to": "c2:c"
+    },
+    {
+      "from": "recovered:out",
+      "to": "c2:d"
+    },
+    {
+      "from": "c1:out",
+      "to": "c3:a"
+    },
+    {
+      "from": "c2:out",
+      "to": "c3:b"
+    },
+    {
+      "from": "notBeyond:out",
+      "to": "c3:c"
+    },
+    {
+      "from": "c3:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "setup:out",
+      "to": "coolGate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "coolGate:enable"
+    },
+    {
+      "from": "coolGate:out",
+      "to": "posGate:in"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "posGate:enable"
+    },
+    {
+      "from": "posGate:out",
+      "to": "dailyGate:in"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "dailyGate:enable"
+    },
+    {
+      "from": "dailyGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "b1:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
