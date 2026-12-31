@@ -15,7 +15,7 @@ namespace Bytex.Adapters.Tests.Databento;
 // the two-digit level suffix - and the one thing no column name says is that **every price is a fixed-point integer
 // of billionths**. Read as a decimal it is wrong by nine orders of magnitude, in the direction that looks like a
 // very cheap instrument rather than like an error.
-public sealed class DatabentoDataClientTests
+public sealed partial class DatabentoDataClientTests
 {
     private static readonly MarketKey _instrument = MarketKey.Parse("bx-market:v2/DATABENTO/ESZ4");
 

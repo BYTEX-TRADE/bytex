@@ -18,7 +18,7 @@ using Bytex.Live.Network;
 
 namespace Bytex.Adapters.Tests.Hyperliquid;
 
-public sealed class HyperliquidRecordedTests
+public sealed partial class HyperliquidRecordedTests
 {
     private static readonly MarketKey _btc = HyperliquidVenue.ToMarketKey("BTC");
     private static readonly StrategyId _strategy = new("Probe-001");

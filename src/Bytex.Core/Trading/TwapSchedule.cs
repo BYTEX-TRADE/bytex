@@ -75,6 +75,16 @@ public sealed class TwapSchedule : OrderSchedule
         base.ResetOwnedState();
     }
 
+    internal override void StopOwnedState()
+    {
+        foreach (ClientOrderId id in _working.Keys.ToArray())
+        {
+            if (Cache.Order(id) is { IsClosed: false } parent) { CancelOrder(parent); }
+            Stop(id, "the schedule stopped");
+        }
+        base.StopOwnedState();
+    }
+
     protected override void OnOrder(Order order)
     {
         if (order.Type is not (OrderType.Market or OrderType.Limit))
@@ -125,9 +135,16 @@ public sealed class TwapSchedule : OrderSchedule
     protected override void OnOrderEvent(OrderEvent e)
     {
         // The instruction was taken back, or it could not be taken at all: nothing more is worked for it.
-        if (_working.ContainsKey(e.ClientOrderId) && Cache.Order(e.ClientOrderId) is { IsClosed: true })
+        if (Cache.Order(e.ClientOrderId) is { IsClosed: true, ExecSpawnId: null } parent)
         {
-            Stop(e.ClientOrderId, "the order it was working is " + Cache.Order(e.ClientOrderId)!.Status.ToString().ToLowerInvariant());
+            Stop(parent.ClientOrderId, "the parent is " + parent.Status.ToString().ToLowerInvariant());
+            if (e is OrderCanceled or OrderExpired)
+            {
+                foreach (Order child in Cache.OrdersForExecSpawn(parent.ClientOrderId).Where(child => !child.IsClosed && child.Status != OrderStatus.PendingCancel).ToArray())
+                {
+                    CancelOrder(child);
+                }
+            }
         }
     }
 
@@ -160,7 +177,7 @@ public sealed class TwapSchedule : OrderSchedule
         }
 
         Order slice = parent.Type == OrderType.Market
-            ? SpawnMarket(parent, quantity, parent.TimeInForce == TimeInForce.Day ? TimeInForce.Gtc : parent.TimeInForce, parent.IsReduceOnly)
+            ? SpawnMarket(parent, quantity, parent.TimeInForce, parent.IsReduceOnly)
             : SpawnLimit(parent, quantity, parent.Price!.Value, parent.TimeInForce, parent.ExpireTime, parent.IsPostOnly, parent.IsReduceOnly);
 
         SubmitOrder(slice, Cache.PositionIdFor(parent.ClientOrderId));
@@ -179,8 +196,8 @@ public sealed class TwapSchedule : OrderSchedule
 
     /// <summary>A time span the order carries for itself, or null when it leaves the pace to the configuration.</summary>
     private static TimeSpan? Span(Order order, string key) =>
-        order.OrderScheduleParams is { } p && p.TryGetValue(key, out string? text) && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan span)
-            ? span
+        order.OrderScheduleParams is { } p && p.TryGetValue(key, out string? text)
+            ? TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan span) ? span : TimeSpan.Zero
             : null;
 
     /// <summary>
@@ -214,7 +231,9 @@ public sealed class TwapSchedule : OrderSchedule
             decimal step = instrument.SizeIncrement.Value;
             if (order.IsQuoteQuantity)
             {
-                step = new decimal(1, 0, 0, false, precision);
+                step = instrument.IsInverse ? instrument.SizeIncrement.Value * instrument.Multiplier.Value :
+                    new decimal(1, 0, 0, false, precision);
+                precision = Math.Max(precision, Price.InferPrecision(step));
             }
 
             decimal minimum = (order.IsQuoteQuantity ? instrument.MinNotional?.Amount : instrument.MinQuantity?.Value) ?? step;
@@ -222,7 +241,7 @@ public sealed class TwapSchedule : OrderSchedule
             decimal lots = decimal.Floor(total / step);
             decimal intervals = decimal.Ceiling(horizon.Ticks / (decimal)interval.Ticks);
             int count = (int)Math.Clamp(Math.Min(intervals, decimal.Floor(lots / minimumLots)), 1m, int.MaxValue);
-            if (count == 1 || total % step != 0m)
+            if (count == 1 || (total % step != 0m && !(order.IsQuoteQuantity && instrument.IsInverse)))
             {
                 return new Slicing(1, order.Quantity, total, step, 0);
             }
@@ -245,6 +264,7 @@ public sealed class TwapSchedule : OrderSchedule
                 _extras--;
             }
 
+            if (_left == 1) { size = Remaining; }
             _left--;
             Remaining -= size;
             return new Quantity(size, Slice.Precision);

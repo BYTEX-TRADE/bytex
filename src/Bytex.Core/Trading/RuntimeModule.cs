@@ -33,6 +33,14 @@ public abstract class RuntimeModule : Component
     private readonly Dictionary<MarketKey, List<IIndicator>> _quoteIndicators = new();
     private readonly Dictionary<MarketKey, List<IIndicator>> _tradeIndicators = new();
     private readonly Dictionary<CandleSeries, List<IIndicator>> _barIndicators = new();
+    private readonly Dictionary<CandleSeries, IndicatorWindow> _indicatorWindows = new();
+
+    private sealed class IndicatorWindow(UnixNanos time)
+    {
+        public UnixNanos Time { get; } = time;
+        public Dictionary<Bar, int> Live { get; } = new();
+        public Dictionary<Bar, int> History { get; } = new();
+    }
     private readonly Dictionary<MarketKey, List<IOrderBookIndicator>> _bookIndicators = new();
     private readonly List<IIndicator> _indicators = new();
     private readonly HashSet<Guid> _pendingRequests = new();
@@ -117,6 +125,7 @@ public abstract class RuntimeModule : Component
         ReleaseStreams();
         _pendingRequests.Clear();
         _startupResponses.Clear();
+        _indicatorWindows.Clear();
 
         foreach (IIndicator indicator in _indicators)
         {
@@ -332,14 +341,7 @@ public abstract class RuntimeModule : Component
 
     public void HandleBar(Bar bar) => Guarded(() =>
     {
-        if (!bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? indicators))
-        {
-            foreach (IIndicator indicator in indicators)
-            {
-                indicator.Update(bar);
-            }
-        }
-
+        UpdateBarIndicators(bar, historyOccurrence: null);
         OnBar(bar);
     });
 
@@ -410,18 +412,44 @@ public abstract class RuntimeModule : Component
         }
     }
 
+    private void UpdateBarIndicators(Bar bar, int? historyOccurrence)
+    {
+        if (bar.IsRevision || !_barIndicators.TryGetValue(bar.CandleSeries, out var indicators)) { return; }
+        if (!_indicatorWindows.TryGetValue(bar.CandleSeries, out var window) || bar.EventTime > window.Time)
+        {
+            window = _indicatorWindows[bar.CandleSeries] = new IndicatorWindow(bar.EventTime);
+        }
+        else if (bar.EventTime < window.Time)
+        {
+            return;
+        }
+
+        // Identical non-time bars can be legitimate siblings of the same volume split.
+        int live = window.Live.GetValueOrDefault(bar), history = window.History.GetValueOrDefault(bar);
+        if (historyOccurrence is { } count)
+        {
+            if (count <= history) { return; }
+            window.History[bar] = count;
+            if (count <= live) { return; }
+        }
+        else
+        {
+            window.Live[bar] = live + 1;
+            if (live + 1 <= history) { return; }
+        }
+        foreach (IIndicator indicator in indicators) { indicator.Update(bar); }
+    }
+
     private void DeliverHistory(DataResponse response)
     {
+        var occurrences = new Dictionary<Bar, int>();
         foreach (IData item in response.Data)
         {
             switch (item)
             {
-                case Bar bar when !bar.IsRevision && _barIndicators.TryGetValue(bar.CandleSeries, out List<IIndicator>? bi):
-                    foreach (IIndicator indicator in bi)
-                    {
-                        indicator.Update(bar);
-                    }
-
+                case Bar bar:
+                    int count = occurrences[bar] = occurrences.GetValueOrDefault(bar) + 1;
+                    UpdateBarIndicators(bar, count);
                     break;
                 case QuoteTick quote when _quoteIndicators.TryGetValue(quote.MarketKey, out List<IIndicator>? qi):
                     foreach (IIndicator indicator in qi)
@@ -814,7 +842,11 @@ public abstract class RuntimeModule : Component
         _ownedTimers.Remove(key);
     }
 
-    private string Scoped(string name) => $"{RuntimeModuleId}:{name}";
+    private string Scoped(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return $"{RuntimeModuleId}:{name}";
+    }
 
     // ----- Background work -----
 

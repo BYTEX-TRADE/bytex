@@ -40,6 +40,8 @@ public record StrategyConfig : RuntimeModuleConfig
 public abstract class Strategy : RuntimeModule
 {
     private readonly Dictionary<ClientOrderId, string> _gtdTimers = new();
+    private readonly Dictionary<ClientOrderId, Quantity> _pendingRemainders = new();
+    private readonly HashSet<ClientOrderId> _ocoCancellations = new();
     private OrderFactory? _orderFactory;
 
     protected Strategy(StrategyConfig? config = null)
@@ -200,7 +202,8 @@ public abstract class Strategy : RuntimeModule
             CancelGtdTimer(e.ClientOrderId);
         }
 
-        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired or OrderRejected or OrderDenied)
+        if (Config.ManageContingentOrders && e is OrderFilled or OrderCanceled or OrderExpired or OrderRejected or OrderDenied
+            or OrderUpdated or OrderModifyRejected or OrderCancelRejected)
         {
             ManageContingencies(e);
         }
@@ -316,6 +319,12 @@ public abstract class Strategy : RuntimeModule
     protected void SubmitOrderList(OrderList list, PositionId? positionId = null, ClientId? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(list);
+        if (list.Orders.Any(o => o.ModuleHostId != ModuleHostId ||
+            (o.StrategyId != StrategyId && o.StrategyId.Value != OrderFactory.StrategyId.Value)))
+        {
+            throw new ArgumentException("All orders in a list must belong to this strategy.", nameof(list));
+        }
+
         foreach (Order order in list.Orders)
         {
             if (!Cache.OrderExists(order.ClientOrderId))
@@ -452,6 +461,8 @@ public abstract class Strategy : RuntimeModule
         }
 
         _gtdTimers.Clear();
+        _pendingRemainders.Clear();
+        _ocoCancellations.Clear();
     }
 
     private void RestoreGtdTimers()
@@ -520,6 +531,32 @@ public abstract class Strategy : RuntimeModule
             return;
         }
 
+        if (e is OrderCancelRejected)
+        {
+            _ocoCancellations.Remove(order.ClientOrderId);
+            return;
+        }
+
+        if (order.IsClosed)
+        {
+            _pendingRemainders.Remove(order.ClientOrderId);
+            if (_ocoCancellations.Remove(order.ClientOrderId) && e is OrderCanceled)
+            {
+                return;
+            }
+        }
+
+        if (e is OrderUpdated or OrderModifyRejected)
+        {
+            if (order.IsOpen && !order.IsPending && _pendingRemainders.Remove(order.ClientOrderId, out Quantity target) &&
+                order.LeavesQuantity > target)
+            {
+                ModifyOrder(order, order.FilledQuantity + target);
+            }
+
+            return;
+        }
+
         switch (order.Contingency)
         {
             case ContingencyType.Oco:
@@ -530,6 +567,11 @@ public abstract class Strategy : RuntimeModule
                         Order? linked = Cache.Order(linkedId);
                         if (linked is { IsClosed: false })
                         {
+                            if (e is OrderFilled)
+                            {
+                                _ocoCancellations.Add(linkedId);
+                            }
+
                             CancelOrder(linked);
                         }
                     }
@@ -554,7 +596,14 @@ public abstract class Strategy : RuntimeModule
                         }
                         else if (linked.LeavesQuantity.Value > order.LeavesQuantity.Value)
                         {
-                            ModifyOrder(linked, linked.FilledQuantity + order.LeavesQuantity);
+                            if (linked.Status == OrderStatus.PendingUpdate)
+                            {
+                                _pendingRemainders[linkedId] = order.LeavesQuantity;
+                            }
+                            else
+                            {
+                                ModifyOrder(linked, linked.FilledQuantity + order.LeavesQuantity);
+                            }
                         }
                     }
                 }

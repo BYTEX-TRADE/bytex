@@ -239,4 +239,51 @@ public sealed class NodeStoreTests : IDisposable
         Assert.Single(records, r => r.Source == "PositionClosed");
         Assert.True(File.Exists(Path.Combine(rig.Node.Store.StateDirectory, "Counter-001.json")));
     }
+
+    [Fact]
+    public async Task Issue5190_Multiple_disposal_calls_preserve_one_journal_entry()
+    {
+        var store = new NodeStore(new NodeStoreConfig { Directory = _directory, JournalDays = 0 });
+        store.Append(new JournalRecord(new Bytex.Core.Model.Primitives.UnixNanos(1), "first"));
+        await store.DisposeAsync();
+        await store.DisposeAsync();
+        Assert.Equal("first", Assert.Single(store.Read()).Kind);
+        Assert.Equal(0, store.Dropped);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Issue5192_Flush_validates_duration_without_adding_it_to_a_date(bool negative)
+    {
+        await using NodeStore store = new(new NodeStoreConfig { Directory = _directory });
+        await store.FlushAsync();
+        if (negative)
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.FlushAsync(TimeSpan.FromTicks(-1)));
+        }
+        else
+        {
+            await store.FlushAsync(TimeSpan.MaxValue).WaitAsync(_timeout);
+            await store.FlushAsync(TimeSpan.Zero).WaitAsync(_timeout);
+        }
+    }
+
+    [Fact]
+    public async Task Issue5403_Unbounded_retention_and_an_absent_journal_are_safe()
+    {
+        var config = new NodeStoreConfig { Directory = _directory, JournalDays = int.MaxValue };
+        await using (NodeStore original = new(config))
+        {
+            original.Append(new JournalRecord(new Bytex.Core.Model.Primitives.UnixNanos(1), "preserve"));
+        }
+        await using NodeStore reopened = new(config);
+        Assert.Equal("preserve", Assert.Single(reopened.Read()).Kind);
+        string moved = Path.Combine(_directory, "retained");
+        Directory.Move(reopened.JournalDirectory, moved);
+        Assert.Empty(reopened.Read());
+        Assert.False(Directory.Exists(reopened.JournalDirectory));
+        Directory.Move(moved, reopened.JournalDirectory);
+        Assert.Equal("preserve", Assert.Single(reopened.Read()).Kind);
+    }
 }

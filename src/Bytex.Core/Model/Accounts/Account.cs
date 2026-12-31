@@ -75,12 +75,14 @@ public abstract class Account
             throw new ArgumentException($"AccountState id {state.AccountId} does not match account {Id}.", nameof(state));
         }
 
+        if (state.AccountType != Type)
+        {
+            throw new ArgumentException($"AccountState type {state.AccountType} does not match {Type}.", nameof(state));
+        }
+
         // Build the snapshot before mutating balances. An ambiguous duplicate cannot partly apply an update.
         var securities = state.Securities?.ToDictionary(row => row.MarketKey);
-        foreach (AccountBalance balance in state.Balances)
-        {
-            _balances[balance.Currency] = balance;
-        }
+        UpdateBalances(state.Balances);
 
         _securities = securities ?? _securities;
         _events.Add(state);
@@ -92,14 +94,15 @@ public abstract class Account
     public void UpdateBalance(AccountBalance balance)
     {
         ArgumentNullException.ThrowIfNull(balance);
-        _balances[balance.Currency] = balance;
+        _balances.Remove(balance.Currency);
+        _balances.Add(balance.Currency, balance);
     }
 
     public void UpdateBalances(IEnumerable<AccountBalance> balances)
     {
         foreach (AccountBalance balance in balances)
         {
-            _balances[balance.Currency] = balance;
+            UpdateBalance(balance);
         }
     }
 

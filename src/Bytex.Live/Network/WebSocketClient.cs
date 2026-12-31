@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
@@ -27,6 +28,9 @@ public sealed record WebSocketClientConfig
     /// <summary>Text to send as an application-level ping; null uses the WebSocket ping frame only.</summary>
     public string? PingMessage { get; init; }
 
+    /// <summary>Optional rolling limit for successful application messages on this client.</summary>
+    internal (int Capacity, TimeSpan Interval)? SendWindow { get; init; }
+
     public int ReceiveBufferSize { get; init; } = 64 * 1024;
 
     public IReadOnlyDictionary<string, string> Headers { get; init; } = new Dictionary<string, string>();
@@ -39,13 +43,10 @@ public sealed class WebSocketClient : IAsyncDisposable
 {
     /// <summary>How long to let a close handshake settle before the socket is dropped.</summary>
     private static readonly TimeSpan CloseSettle = TimeSpan.FromMilliseconds(200);
-
-    /// <summary>How long to wait for the receive loop to notice a cancellation before moving on.</summary>
-    private static readonly TimeSpan DrainSettle = TimeSpan.FromMilliseconds(100);
-
     private readonly WebSocketClientConfig _config;
     private readonly ILogger _log;
     private readonly Channel<(byte[] Payload, WebSocketMessageType Type)> _outbound = Channel.CreateUnbounded<(byte[], WebSocketMessageType)>();
+    private readonly Queue<long>? _completedSends;
     private readonly SemaphoreSlim _connectGate = new(1, 1);
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
@@ -58,12 +59,27 @@ public sealed class WebSocketClient : IAsyncDisposable
     public WebSocketClient(WebSocketClientConfig config, ILogger? logger = null)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(config.ReceiveBufferSize, nameof(config.ReceiveBufferSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(config.MaxReconnectAttempts, nameof(config.MaxReconnectAttempts));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.ReconnectDelay, TimeSpan.Zero, nameof(config.ReconnectDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(config.MaxReconnectDelay, TimeSpan.Zero, nameof(config.MaxReconnectDelay));
+        // Leave room for the reconnect jitter when scheduling the timer.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(config.MaxReconnectDelay, TimeSpan.FromMilliseconds(uint.MaxValue - 251L), nameof(config.MaxReconnectDelay));
+        if (config.SendWindow is { } window)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(window.Capacity, nameof(config.SendWindow));
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(window.Interval, TimeSpan.Zero, nameof(config.SendWindow));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(window.Interval, TimeSpan.FromMilliseconds(uint.MaxValue - 1L), nameof(config.SendWindow));
+            _completedSends = new();
+        }
         _log = logger ?? NullLogger.Instance;
     }
 
     public bool IsConnected => _socket?.State == WebSocketState.Open;
 
     public Uri Url => _config.Url;
+
+    private static string LogUrl(Uri url) => url.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
 
     /// <summary>Invoked for every text message.</summary>
     public Func<string, Task>? OnText { get; set; }
@@ -122,7 +138,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             await socket.ConnectAsync(url, ct).ConfigureAwait(false);
             _socket = socket;
             // Without the query: it may carry a connection token.
-            _log.LogInformation("WebSocket connected to {Url}", url.GetLeftPart(UriPartial.Path));
+            _log.LogInformation("WebSocket connected to {Url}", LogUrl(url));
             if (OnConnected is { } handler)
             {
                 await handler(isReconnect).ConfigureAwait(false);
@@ -161,7 +177,11 @@ public sealed class WebSocketClient : IAsyncDisposable
 
     public void SendText(string text) => _outbound.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text));
 
-    public void SendBinary(byte[] payload) => _outbound.Writer.TryWrite((payload, WebSocketMessageType.Binary));
+    public void SendBinary(byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        _outbound.Writer.TryWrite(((byte[])payload.Clone(), WebSocketMessageType.Binary));
+    }
 
     private Task SendLoopAsync(CancellationToken ct) => DrainAsync(_outbound.Reader, SendFrameAsync, ct);
 
@@ -170,6 +190,23 @@ public sealed class WebSocketClient : IAsyncDisposable
         if (_socket is not { State: WebSocketState.Open } socket) { return false; }
         await socket.SendAsync(payload, type, endOfMessage: true, ct).ConfigureAwait(false);
         return true;
+    }
+
+    // The single sender owns this window across reconnects. A paused writer can
+    // accumulate several batches even when the producer spaces them correctly.
+    private static async ValueTask WaitForSendSlotAsync(Queue<long> completed, int capacity, TimeSpan interval, CancellationToken ct)
+    {
+        while (completed.Count >= capacity)
+        {
+            TimeSpan remaining = interval - Stopwatch.GetElapsedTime(completed.Peek());
+            if (remaining <= TimeSpan.Zero)
+            {
+                completed.Dequeue();
+                continue;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds)), ct).ConfigureAwait(false);
+        }
     }
 
     internal async Task DrainAsync(ChannelReader<(byte[] Payload, WebSocketMessageType Type)> outgoing,
@@ -183,10 +220,17 @@ public sealed class WebSocketClient : IAsyncDisposable
             {
                 ct.ThrowIfCancellationRequested();
                 if (!outgoing.TryPeek(out var frame)) { continue; }
+                if (_completedSends is { } completed && _config.SendWindow is { } window)
+                {
+                    await WaitForSendSlotAsync(completed, window.Capacity, window.Interval, ct).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                }
                 try
                 {
                     if (await send(frame.Payload, frame.Type, ct).ConfigureAwait(false))
                     {
+                        // Charge the completed write, including time spent stalled inside SendAsync.
+                        _completedSends?.Enqueue(Stopwatch.GetTimestamp());
                         outgoing.TryRead(out _);
                         continue;
                     }
@@ -237,8 +281,8 @@ public sealed class WebSocketClient : IAsyncDisposable
             ClientWebSocket? socket = _socket;
             if (socket is null)
             {
-                await Task.Delay(DrainSettle, ct).ConfigureAwait(false);
-                continue;
+                // Reconnect runs inline. No socket here means the attempt budget ran out.
+                return;
             }
 
             try
@@ -283,12 +327,13 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
             catch (Exception e) when (e is WebSocketException or IOException or ObjectDisposedException)
             {
-                _log.LogWarning("WebSocket {Url} disconnected: {Message}", _config.Url, e.Message);
+                if (ct.IsCancellationRequested) { return; }
+                _log.LogWarning("WebSocket {Url} disconnected ({Failure})", LogUrl(_config.Url), e.GetType().Name);
                 if (OnDisconnected is { } onDisconnected)
                 {
                     try
                     {
-                        await onDisconnected(e.Message).ConfigureAwait(false);
+                        await onDisconnected(e.GetType().Name).ConfigureAwait(false);
                     }
                     catch (Exception callbackError)
                     {
@@ -320,7 +365,7 @@ public sealed class WebSocketClient : IAsyncDisposable
                 ? 0
                 : _config.ReconnectDelay.TotalMilliseconds * Math.Pow(2, _reconnectAttempts - 1);
             TimeSpan delay = TimeSpan.FromMilliseconds(Math.Min(backoff, _config.MaxReconnectDelay.TotalMilliseconds) + Random.Shared.Next(0, 250));
-            _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", _config.Url, delay, _reconnectAttempts);
+            _log.LogInformation("Reconnecting to {Url} in {Delay} (attempt {Attempt})", LogUrl(_config.Url), delay, _reconnectAttempts);
             try
             {
                 await Task.Delay(delay, ct).ConfigureAwait(false);
@@ -333,7 +378,7 @@ public sealed class WebSocketClient : IAsyncDisposable
             }
             catch (Exception e)
             {
-                _log.LogWarning("Reconnect attempt {Attempt} failed: {Message}", _reconnectAttempts, e.Message);
+                _log.LogWarning("Reconnect attempt {Attempt} failed ({Failure})", _reconnectAttempts, e.GetType().Name);
             }
         }
     }

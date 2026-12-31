@@ -52,22 +52,21 @@ public sealed class NodeLevel
 
     internal void Load(JsonElement state)
     {
-        Price = Number(state, "price") ?? 0m;
-        Size = Number(state, "size") ?? 0m;
-        RoundTrips = state.TryGetProperty("roundTrips", out JsonElement trips) && trips.ValueKind == JsonValueKind.Number ? trips.GetInt32() : 0;
-        if (state.TryGetProperty("entry", out JsonElement entry) && entry.ValueKind == JsonValueKind.Object)
-        {
-            Entry.Load(entry);
-        }
+        NodeCheckpoint fields = new(state);
+        decimal price = fields.Number("price") ?? 0m;
+        decimal size = fields.Number("size") ?? 0m;
+        int trips = fields.RoundTrips();
+        var nextEntry = new TrackedOrder();
+        var nextExit = new TrackedOrder();
+        if (state.TryGetProperty("entry", out var entry)) { nextEntry.Load(entry); }
+        if (state.TryGetProperty("exit", out var exit)) { nextExit.Load(exit); }
 
-        if (state.TryGetProperty("exit", out JsonElement exit) && exit.ValueKind == JsonValueKind.Object)
-        {
-            Exit.Load(exit);
-        }
+        Price = price;
+        Size = size;
+        RoundTrips = trips;
+        Entry.ReplaceWith(nextEntry);
+        Exit.ReplaceWith(nextExit);
     }
-
-    private static decimal? Number(JsonElement state, string name) =>
-        state.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number ? value.GetDecimal() : null;
 }
 
 /// <summary>
@@ -128,12 +127,14 @@ public sealed class NodeLevels
     }
 
     /// <summary>Hands the event to every level; each ignores what is not its own order.</summary>
-    public void OnOrderEvent(OrderEvent e)
+    public void OnOrderEvent(OrderEvent e) => OnOrderEvent(e, null);
+
+    internal void OnOrderEvent(OrderEvent e, ICache? cache)
     {
         foreach (NodeLevel level in All)
         {
-            level.Entry.OnOrderEvent(e);
-            level.Exit.OnOrderEvent(e);
+            level.Entry.OnOrderEvent(e, cache);
+            level.Exit.OnOrderEvent(e, cache);
         }
     }
 
@@ -153,19 +154,22 @@ public sealed class NodeLevels
     {
         if (state.ValueKind != JsonValueKind.Array)
         {
-            return;
+            throw new InvalidDataException("Expected an array of grid levels.");
+        }
+
+        var next = new Dictionary<string, NodeLevel>(StringComparer.Ordinal);
+        foreach (JsonElement saved in state.EnumerateArray())
+        {
+            string key = new NodeCheckpoint(saved).Identifier("key") ?? throw new InvalidDataException("Missing level key.");
+            var level = new NodeLevel(key);
+            level.Load(saved);
+            if (!next.TryAdd(key, level)) { throw new InvalidDataException($"Duplicate grid level '{key}'."); }
         }
 
         Clear();
-        foreach (JsonElement saved in state.EnumerateArray())
-        {
-            if (saved.ValueKind != JsonValueKind.Object || !saved.TryGetProperty("key", out JsonElement key) || key.ValueKind != JsonValueKind.String)
-            {
-                continue;
-            }
-
-            Ensure(key.GetString()!).Load(saved);
-        }
+        foreach (var pair in next) { _levels.Add(pair.Key, pair.Value); }
+        _order.AddRange(next.Keys);
+        Sort();
     }
 
     // The keys are a grid's level numbers written as text, so they sort as numbers where they are numbers and as
@@ -283,10 +287,19 @@ public sealed class TrackedOrder
         {
             case OrderFilled f:
                 PendingFilled = true;
-                FilledQuantity += f.LastQty.Value;
-                FilledValue += f.LastQty.Value * f.LastPx.Value;
-                FillPrice = FilledValue / FilledQuantity;
-                if (cache?.Order(id) is { IsClosed: true })
+                Order? cached = cache?.Order(id);
+                if (!IsWorked && cached is not null && (Equals(cached.LastEvent, f) || cached.Events.Contains(f)))
+                {
+                    ReadFills(cached);
+                }
+                else
+                {
+                    FilledQuantity += f.LastQty.Value;
+                    FilledValue += f.LastQty.Value * f.LastPx.Value;
+                    FillPrice = FilledValue / FilledQuantity;
+                }
+
+                if (cached is { IsClosed: true })
                 {
                     IsWorking = false;
                 }
@@ -335,6 +348,14 @@ public sealed class TrackedOrder
         }
     }
 
+    private void ReadFills(Order order)
+    {
+        FilledQuantity = order.FilledQuantity.Value;
+        FillPrice = order.AvgPx;
+        FilledValue = (FillPrice ?? 0m) * FilledQuantity;
+        PositionId = order.PositionId ?? PositionId;
+    }
+
     public void Refresh(IStrategyServices services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -346,17 +367,18 @@ public sealed class TrackedOrder
         if (IsWorking)
         {
             Order? order = services.Cache.Order(id);
-            if (order is not null && order.IsClosed)
+            if (order is not null)
             {
-                if (!IsWorked && order.Status == OrderStatus.Filled && FilledQuantity < order.FilledQuantity.Value)
+                if (!IsWorked && FilledQuantity < order.FilledQuantity.Value)
                 {
                     PendingFilled = true;
-                    FillPrice = order.AvgPx;
-                    FilledQuantity = order.FilledQuantity.Value;
-                    FilledValue = (FillPrice ?? 0m) * FilledQuantity;
+                    ReadFills(order);
                 }
 
-                IsWorking = false;
+                if (order.IsClosed)
+                {
+                    IsWorking = false;
+                }
             }
         }
 
@@ -395,38 +417,44 @@ public sealed class TrackedOrder
 
     public void Load(JsonElement state)
     {
-        Id = null;
-        PositionId = null;
-        FillPrice = null;
-        PendingSubmitted = PendingRejected = false;
-        PendingFilled = state.TryGetProperty("pendingFilled", out JsonElement pending) && pending.ValueKind == JsonValueKind.True;
-        LastReason = null;
-        if (state.TryGetProperty("id", out JsonElement id) && id.ValueKind == JsonValueKind.String)
+        NodeCheckpoint fields = new(state);
+        string? id = fields.Identifier("id");
+        bool working = fields.Flag("working");
+        if (working && id is null)
         {
-            Id = new ClientOrderId(id.GetString()!);
+            throw new InvalidDataException("A working order requires a client order id.");
         }
 
-        SubmittedAt = state.TryGetProperty("submittedAt", out JsonElement s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : 0;
-        IsWorking = state.TryGetProperty("working", out JsonElement w) && w.ValueKind == JsonValueKind.True;
-        if (state.TryGetProperty("position", out JsonElement p) && p.ValueKind == JsonValueKind.String)
+        ReplaceWith(new TrackedOrder
         {
-            PositionId = new PositionId(p.GetString()!);
-        }
-
-        if (state.TryGetProperty("fillPrice", out JsonElement fill) && fill.ValueKind == JsonValueKind.Number)
-        {
-            FillPrice = fill.GetDecimal();
-        }
-
-        IsWorked = state.TryGetProperty("worked", out JsonElement worked) && worked.ValueKind == JsonValueKind.True;
-        WorkedQuantity = Number(state, "workedQuantity");
-        FilledQuantity = Number(state, "filledQuantity");
-        FilledValue = Number(state, "filledValue");
-        WorkedUntil = state.TryGetProperty("workedUntil", out JsonElement until) && until.ValueKind == JsonValueKind.Number
-            ? new UnixNanos(until.GetInt64())
-            : null;
+            Id = id is null ? null : new ClientOrderId(id),
+            PositionId = fields.Identifier("position") is { } position ? new PositionId(position) : null,
+            SubmittedAt = fields.Integer("submittedAt") ?? 0,
+            PendingFilled = fields.Flag("pendingFilled"),
+            IsWorking = working,
+            FillPrice = fields.Number("fillPrice"),
+            IsWorked = fields.Flag("worked"),
+            WorkedQuantity = fields.Number("workedQuantity") ?? 0m,
+            FilledQuantity = fields.Number("filledQuantity") ?? 0m,
+            FilledValue = fields.Number("filledValue") ?? 0m,
+            WorkedUntil = fields.Integer("workedUntil") is { } until ? new UnixNanos(until) : null,
+        });
     }
 
-    private static decimal Number(JsonElement state, string name) =>
-        state.TryGetProperty(name, out JsonElement e) && e.ValueKind == JsonValueKind.Number ? e.GetDecimal() : 0m;
+    internal void ReplaceWith(TrackedOrder state)
+    {
+        Id = state.Id;
+        PositionId = state.PositionId;
+        PendingSubmitted = PendingRejected = false;
+        LastReason = null;
+        SubmittedAt = state.SubmittedAt;
+        PendingFilled = state.PendingFilled;
+        IsWorking = state.IsWorking;
+        FillPrice = state.FillPrice;
+        IsWorked = state.IsWorked;
+        WorkedQuantity = state.WorkedQuantity;
+        FilledQuantity = state.FilledQuantity;
+        FilledValue = state.FilledValue;
+        WorkedUntil = state.WorkedUntil;
+    }
 }

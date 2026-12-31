@@ -50,7 +50,7 @@ public sealed record HyperliquidAsset
     public bool IsolatedOnly { get; init; }
 
     /// <summary>The decimal places a PRICE may have on this asset, which is the venue's cap less the size places.</summary>
-    public int PriceDecimals => HyperliquidVenue.MaxPriceDecimals - SizeDecimals;
+    public int PriceDecimals => Math.Max(0, HyperliquidVenue.MaxPriceDecimals - SizeDecimals);
 
     /// <summary>The smallest step a price may take under the decimal rule alone; see <see cref="RoundPrice"/>.</summary>
     public decimal PriceIncrement => Step(PriceDecimals);
@@ -246,7 +246,7 @@ public sealed class HyperliquidInstrumentProvider : InstrumentProviderBase
 
     private static Instrument ToInstrument(HyperliquidAsset asset)
     {
-        byte pricePrecision = (byte)Math.Max(0, asset.PriceDecimals);
+        byte pricePrecision = (byte)asset.PriceDecimals;
         byte sizePrecision = (byte)asset.SizeDecimals;
         Currency quote = Currency.FromCode(HyperliquidVenue.QuoteCurrency, HyperliquidVenue.QuoteCurrencyPrecision);
         Currency baseCurrency = Currency.FromCode(asset.Coin, HyperliquidVenue.QuoteCurrencyPrecision);

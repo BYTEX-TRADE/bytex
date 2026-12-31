@@ -84,14 +84,17 @@ public sealed class Ichimoku : Indicator
 
     public override void Update(Bar bar)
     {
-        _highs.Add(bar.High.Value);
-        _lows.Add(bar.Low.Value);
-        _closes.Add(bar.Close.Value);
+        var highs = _highs.Prepare(bar.High.Value);
+        var lows = _lows.Prepare(bar.Low.Value);
+        var closes = _closes.Prepare(bar.Close.Value);
+        highs.Commit();
+        lows.Commit();
+        closes.Commit();
         HasInputs = true;
 
         ConversionLine = Midpoint(_conversion);
         BaseLine = Midpoint(_base);
-        SpanAAhead = (ConversionLine + BaseLine) / 2m;
+        SpanAAhead = DecimalMath.Midpoint(ConversionLine, BaseLine);
         SpanBAhead = Midpoint(_spanB);
 
         // What is plotted forward is kept until the bar it belongs to arrives, which is the whole of the displacement.
@@ -152,7 +155,7 @@ public sealed class Ichimoku : Indicator
             low = Math.Min(low, _lows[i]);
         }
 
-        return count == 0 ? 0m : (high + low) / 2m;
+        return count == 0 ? 0m : DecimalMath.Midpoint(high, low);
     }
 }
 
@@ -200,17 +203,20 @@ public sealed class Supertrend : Indicator
 
     public override void Update(Bar bar)
     {
-        _atr.Update(bar);
-        HasInputs = true;
-        if (!_atr.IsInitialized)
+        var range = _atr.Preview(bar.High.Value, bar.Low.Value, bar.Close.Value);
+        if (!range.Ready)
         {
+            _atr.Commit(range);
+            HasInputs = true;
             _previousClose = bar.Close.Value;
             return;
         }
 
-        decimal middle = (bar.High.Value + bar.Low.Value) / 2m;
-        decimal basicUpper = middle + (_multiplier * _atr.Value);
-        decimal basicLower = middle - (_multiplier * _atr.Value);
+        decimal middle = DecimalMath.Midpoint(bar.High.Value, bar.Low.Value);
+        decimal basicUpper = middle + _multiplier * range.Value;
+        decimal basicLower = middle - _multiplier * range.Value;
+        _atr.Commit(range);
+        HasInputs = true;
         int previousDirection = Direction;
 
         if (!_hasBands)
