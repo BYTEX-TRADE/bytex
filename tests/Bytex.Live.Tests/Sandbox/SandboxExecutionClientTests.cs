@@ -23,6 +23,28 @@ namespace Bytex.Live.Tests.Sandbox;
 public sealed partial class SandboxExecutionClientTests
 {
     [Fact]
+    public async Task MarkBarAfterQuoteTriggersStopAtExecutableAsk()
+    {
+        using Harness h = new();
+        await h.ConnectAsync();
+        var instrument = h.Instrument;
+        h.Quote(99m, 100m, 35);
+        var stop = h.Strategy.Orders.StopMarket(instrument.Id, OrderSide.Buy, instrument.MakeQuantity(1),
+            instrument.MakePrice(105), TriggerType.MarkPrice);
+        h.Strategy.Submit(stop);
+        Assert.Equal(OrderStatus.Accepted, stop.Status);
+
+        var at = _t0.Add(TimeSpan.FromMinutes(1));
+        h.Clock.SetTime(at);
+        CandleSeries series = new(instrument.Id, new SamplingRule(1, SamplingMethod.Minute, PriceType.Mark));
+        var mark = instrument.MakePrice(107);
+        h.TradingRuntime.MarketDataService.OnData(new Bar(series, mark, mark, mark, mark, instrument.MakeQuantity(0), at, at));
+
+        Assert.Equal(OrderStatus.Filled, stop.Status);
+        Assert.Equal(100m, Assert.Single(stop.Events.OfType<OrderFilled>()).LastPx.Value);
+    }
+
+    [Fact]
     public async Task A_paper_venue_asks_for_the_book_of_an_instrument_it_already_had()
     {
         // The defect: the book was asked for only when an instrument ARRIVED, so an instrument already in the cache

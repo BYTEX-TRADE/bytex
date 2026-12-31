@@ -629,9 +629,14 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 if (_providerCloses.TryGetValue(stream, out var latest) && final.EventTime <= latest) { return; }
                 _providerCloses[stream] = final.EventTime;
             }
+            // A mark close supplies a trigger reference, never a second executable OHLC path.
+            if (stream.Spec.PriceType == PriceType.Mark)
+            {
+                data = new MarkPriceUpdate(stream.MarketKey, final.Close, final.EventTime, final.CreatedTime);
+            }
             // Matching has already consumed ticks inside this interval. A completed OHLC path
             // cannot say which extremes preceded any order placed between those ticks.
-            if (stream.Spec.IsTimeAggregated && _lastTicks.TryGetValue(stream.MarketKey, out var tick)
+            else if (stream.Spec.IsTimeAggregated && _lastTicks.TryGetValue(stream.MarketKey, out var tick)
                 && tick > final.EventTime.AddNanos(-stream.Spec.IntervalNanos)) { return; }
         }
         if (data is Bar close && close.CandleSeries.IsProvider)
