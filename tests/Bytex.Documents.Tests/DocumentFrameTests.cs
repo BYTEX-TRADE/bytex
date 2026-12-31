@@ -1,9 +1,12 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using Bytex.Backtest;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
+using Bytex.Core.Model.Instruments;
+using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
 using Bytex.Core.TradingRuntime;
 using Bytex.Documents.Runtime;
@@ -236,6 +239,117 @@ public partial class DocumentFrameTests
         DocumentStrategy strategy = Run(Sample with { Evaluation = EvaluationModes.Trade }, [tick], [previous], saved).Strategy;
         Assert.Equal(1, strategy.TickFrames);
         Assert.Equal(20, strategy.BarIndex);
+    }
+
+    /// <summary>A document whose first market trades near 2,000 and which buys a second one near 50,000.</summary>
+    private const string TwoMarkets = """
+        {
+          "schemaVersion": "2.0",
+          "id": "size-the-second-market",
+          "name": "Buy the second market",
+          "instruments": [
+            { "ref": "primary", "marketKey": "bx-market:v2/SIM/ETHUSDT" },
+            { "ref": "second", "marketKey": "bx-market:v2/SIM/BTCUSDT" }
+          ],
+          "candleSeriesDefinitions": [
+            { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" },
+            { "ref": "other", "instrument": "second", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" }
+          ],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "btc", "type": "data.bars", "params": { "candleSeries": "other" } },
+            { "id": "zero", "type": "level.pinned", "params": { "price": 1 } },
+            { "id": "up", "type": "cond.compare", "params": { "op": "gt" } },
+            { "id": "size", "type": "risk.sizing", "params": { "sizing": { "mode": "notional", "value": "1000" } } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "onlyWhenFlat": true } }
+          ],
+          "edges": [
+            { "from": "btc:close", "to": "up:a" },
+            { "from": "zero:price", "to": "up:b" },
+            { "from": "up:out", "to": "buy:trigger" },
+            { "from": "size:quantity", "to": "buy:quantity" }
+          ]
+        }
+        """;
+
+    private static CurrencyPair EthUsdt(Quantity? minQuantity = null) => new(new InstrumentSpec
+    {
+        Id = new MarketKey(new Symbol("ETHUSDT"), Fixtures.Sim),
+        AssetClass = AssetClass.Crypto,
+        InstrumentClass = InstrumentClass.Spot,
+        QuoteCurrency = Currencies.USDT,
+        BaseCurrency = Currencies.ETH,
+        PricePrecision = 2,
+        SizePrecision = 6,
+        PriceIncrement = new Price(0.01m, 2),
+        SizeIncrement = new Quantity(0.000001m, 6),
+        MinQuantity = minQuantity,
+    });
+
+    private sealed class BothMarkets : IValidationContext
+    {
+        private readonly Instrument[] _instruments = [Fixtures.BtcUsdt(), EthUsdt(new Quantity(0.1m, 6))];
+
+        public TradingEnvironment TargetEnvironment => TradingEnvironment.Backtest;
+
+        public bool ProvidesInstruments => true;
+
+        public Instrument? Instrument(MarketKey id) => _instruments.FirstOrDefault(i => i.Id == id);
+
+        public (UnixNanos Start, UnixNanos End)? DataRange(CandleSeries candleSeries) => null;
+    }
+
+    [Fact]
+    public void A_position_size_is_held_to_the_minimum_of_the_market_it_sizes()
+    {
+        // 0.02 is an order the second market takes and the first does not.
+        StrategyDocument d = DocumentJson.Deserialize(TwoMarkets.Replace("""{ "mode": "notional", "value": "1000" }""", """{ "mode": "fixed", "value": "0.02" }""", StringComparison.Ordinal));
+
+        ValidationReport report = new DocumentValidator().Validate(d, new BothMarkets());
+
+        Assert.DoesNotContain(report.Findings, f => f.Code == Codes.MinQuantity);
+    }
+
+    [Theory]
+    [InlineData("direct", "0.02")]
+    [InlineData("throughMath", "0.01")]
+    [InlineData("alsoWatched", "0.02")]
+    public void A_position_size_with_nothing_wired_into_it_is_computed_for_the_market_that_takes_it(string wiring, string expected)
+    {
+        // The document's first market trades near 2,000 and the one it buys near 50,000. 1,000 USDT of the second is
+        // 0.02 of it; priced at the first market it would be 0.5, twenty-five times what was asked for.
+        CurrencyPair btc = Fixtures.BtcUsdt();
+        CurrencyPair eth = EthUsdt();
+        string json = wiring switch
+        {
+            // Halved on the way to the order.
+            "throughMath" => TwoMarkets
+                .Replace("""{ "from": "size:quantity", "to": "buy:quantity" }""", """{ "from": "size:quantity", "to": "half:a" }, { "from": "half:value", "to": "buy:quantity" }""", StringComparison.Ordinal)
+                .Replace("""{ "id": "buy",""", """{ "id": "half", "type": "ind.math", "params": { "op": "multiply", "value": "0.5" } }, { "id": "buy",""", StringComparison.Ordinal),
+            // Something else reads the figure as well, which takes nothing with it.
+            "alsoWatched" => TwoMarkets
+                .Replace("""{ "from": "size:quantity", "to": "buy:quantity" }""", """{ "from": "size:quantity", "to": "buy:quantity" }, { "from": "size:quantity", "to": "some:a" }, { "from": "zero:price", "to": "some:b" }""", StringComparison.Ordinal)
+                .Replace("""{ "id": "buy",""", """{ "id": "some", "type": "cond.compare", "params": { "op": "gt" } }, { "id": "buy",""", StringComparison.Ordinal),
+            _ => TwoMarkets,
+        };
+        StrategyDocument d = DocumentJson.Deserialize(json);
+        Bar Flat(CurrencyPair instrument, int minute, decimal price)
+        {
+            UnixNanos time = UnixNanos.FromSeconds(60L * minute);
+            Price at = instrument.MakePrice(price);
+            return new Bar(Fixtures.MinuteBars(instrument), at, at, at, at, instrument.MakeQuantity(10m), time, time);
+        }
+
+        using BacktestEngine engine = Engine();
+        engine.AddInstrument(eth);
+        DocumentStrategy strategy = new(new DocumentStrategyConfig { Document = d });
+        engine.AddStrategy(strategy);
+        engine.AddData(new IData[] { Flat(btc, 1, 50_000m), Flat(eth, 1, 2_000m), Flat(btc, 2, 50_000m), Flat(eth, 2, 2_000m) });
+        engine.Run();
+
+        Order order = Assert.Single(engine.TradingRuntime.Cache.Orders());
+        Assert.Equal(btc.Id, order.MarketKey);
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), order.Quantity.Value);
     }
 
     [Fact]

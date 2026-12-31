@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- A `risk.sizing` node with nothing wired into it now sizes for the market of the order node that takes its quantity. It used the first instrument of the document, so an order for another market was sized at the wrong price.
+
 ## [1.0.3]
 
 ### Node control on macOS
