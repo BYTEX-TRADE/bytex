@@ -655,7 +655,9 @@ public sealed class GateExecutionClient : ExecutionClientBase
 
     // ----- helpers -----
 
-    private Instrument? Find(MarketKey id) => _instruments.Find(id) ?? Services.Cache.Instrument(id);
+    private Instrument? Find(MarketKey id) =>
+        (_instruments.Find(id) ?? Services.Cache.Instrument(id)) is { InstrumentClass: InstrumentClass.Spot } pair
+            && pair.Id.Venue == Venue ? pair : null;
 
     private static Dictionary<string, string> PairQuery(MarketKey id) =>
         new(StringComparer.Ordinal) { ["currency_pair"] = GateVenue.ToRawSymbol(id) };

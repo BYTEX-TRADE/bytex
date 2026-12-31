@@ -160,6 +160,33 @@ public sealed partial class GateRecordedExecutionTests
     }
 
     [Fact]
+    public async Task Spot_reconciliation_cannot_convert_a_cash_fill_with_the_cached_contract_grid()
+    {
+        using Fixture spot = new(GateProductType.Spot);
+        using Fixture derivative = new();
+        await derivative.Instruments.LoadAllAsync(default);
+        spot.Runtime.TradingRuntime.Cache.AddInstrument(derivative.Instruments.Find(_btc)!);
+        int reads = 0;
+        spot.Reply = _ =>
+        {
+            reads++;
+            return """
+                [{"id":"12","order_id":"24","currency_pair":"BTC_USDT","side":"sell",
+                  "price":"83000","amount":"0.000025","create_time_ms":1700000000000}]
+                """;
+        };
+
+        var withoutPair = await spot.Client.GenerateFillReportsAsync(_btc, null, null, null, default);
+        Assert.Empty(withoutPair);
+        Assert.Equal(0, reads);
+
+        await spot.Instruments.LoadAllAsync(default);
+        var fill = Assert.Single(await spot.Client.GenerateFillReportsAsync(_btc, null, null, null, default));
+        Assert.Equal(0.000025m, fill.LastQty.Value);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
     public async Task Spot_cache_entries_cannot_supply_a_contract_or_receive_derivative_leverage()
     {
         using Fixture spot = new(GateProductType.Spot);
