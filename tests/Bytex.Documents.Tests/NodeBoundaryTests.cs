@@ -1,7 +1,9 @@
+using Bytex.Core.Engines;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Data;
 using Bytex.Core.Model.Identifiers;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Timing;
 using Bytex.Documents.Annotations;
 using Bytex.Documents.Runtime;
 
@@ -264,6 +266,34 @@ public class NodeBoundaryTests
         INodeEvaluator node = h.Create(type);
         Observe(node, h.Candle(1439, 6m), h.Candle(1440, 8m));
         Assert.Equal((decimal)expected, h.Eval(node, 1440)[output]);
+    }
+
+    [Theory]
+    [InlineData("level.session", "barsInSession", 2)]
+    [InlineData("level.vwapBands", "vwap", 200)]
+    public void An_open_stamped_midnight_bar_starts_the_new_session(string type, string output, int expected)
+    {
+        using NodeHarness h = new();
+        INodeEvaluator node = h.Create(type);
+        // The last minute of one day and the first two of the next, as computed bars stamped with their open.
+        UnixNanos midnight = UnixNanos.FromSeconds(86_400);
+        UnixNanos start = midnight.AddNanos(-UnixNanos.NanosPerMinute);
+        TestClock clock = new(start);
+        List<Bar> bars = [];
+        TimeBarAggregator aggregator = new(h.Market, Fixtures.MinuteBars(h.Market), bars.Add, clock, timestampOnClose: false);
+        aggregator.Start();
+        foreach ((UnixNanos opened, decimal price) in new[] { (start, 100m), (midnight, 200m), (midnight.AddNanos(UnixNanos.NanosPerMinute), 200m) })
+        {
+            UnixNanos traded = opened.AddNanos(UnixNanos.NanosPerSecond);
+            aggregator.HandleTradeTick(new TradeTick(h.Market.Id, h.Market.MakePrice(price), h.Market.MakeQuantity(1m),
+                AggressorSide.Buyer, new TradeId("t" + opened.Value), traded, traded));
+            foreach (var handler in clock.AdvanceTime(opened.AddNanos(UnixNanos.NanosPerMinute))) { handler.Handle(); }
+        }
+
+        Observe(node, [.. bars]);
+
+        Assert.Equal(midnight, bars[1].EventTime);
+        Assert.Equal((decimal)expected, h.Eval(node, 1)[output]);
     }
 
     [Fact]

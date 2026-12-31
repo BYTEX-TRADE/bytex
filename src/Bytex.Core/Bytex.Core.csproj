@@ -8,6 +8,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Bytex.Backtest" />
     <InternalsVisibleTo Include="Bytex.Indicators" />
+    <InternalsVisibleTo Include="Bytex.Documents" />
     <InternalsVisibleTo Include="Bytex.Adapters.Databento" />
     <InternalsVisibleTo Include="Bytex.Live" />
     <InternalsVisibleTo Include="Bytex.Core.Tests" />

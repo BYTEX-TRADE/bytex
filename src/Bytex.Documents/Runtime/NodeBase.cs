@@ -190,9 +190,10 @@ internal static class BarMath
 
     public static DateTimeOffset Time(Bar bar) => bar.EventTime.ToDateTimeOffset();
 
-    // A close-stamped candle ends immediately before its timestamp for session membership.
+    // A close-stamped candle ends immediately before its timestamp for session membership; an open-stamped one
+    // is already stamped inside its session.
     public static DateTimeOffset SessionTime(Bar bar) =>
-        (bar.CandleSeries.Spec.IsTimeAggregated ? bar.EventTime.AddNanos(-1) : bar.EventTime).ToDateTimeOffset();
+        (bar.CandleSeries.Spec.IsTimeAggregated && !bar.TimestampOnOpen ? bar.EventTime.AddNanos(-1) : bar.EventTime).ToDateTimeOffset();
 }
 
 internal static class Sizing
