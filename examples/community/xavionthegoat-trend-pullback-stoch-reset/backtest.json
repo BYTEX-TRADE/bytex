@@ -1,0 +1,35 @@
+{
+  "engine": {
+    "runId": "trend-pullback-stoch-reset",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT"
+      ]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/minute/60/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "trend-pullback-stoch-reset",
+      "payload": {
+        "documentPath": "./examples/community/xavionthegoat-trend-pullback-stoch-reset/strategy.json",
+        "strategyId": "trend-pullback-stoch-reset-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
