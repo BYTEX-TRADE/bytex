@@ -1,0 +1,58 @@
+{
+  "engine": {
+    "runId": "v2-full-lifecycle-regime-machine",
+    "stopOnRuntimeModuleFault": true,
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "loadState": false,
+      "saveState": false,
+      "orderPolicy": {
+        "lossWatchInterval": "00:00:00",
+        "limits": {
+          "maxDrawdown": "10%",
+          "drawdownBaseline": "sinceHigh",
+          "onLossLimit": "flatten"
+        }
+      }
+    }
+  },
+  "start": 1704067200000000000,
+  "end": 1767225600000000000,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": [
+        "100000 USDT"
+      ],
+      "fees": {
+        "mode": "custom",
+        "maker": 0.001,
+        "taker": 0.001
+      },
+      "barExecution": "ohlcPath",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 0.25,
+      "probSlippage": 1,
+      "fillModelSeed": 103
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "BTC Full-Lifecycle Regime Machine",
+      "payload": {
+        "strategyId": "BtcLifecycle-103",
+        "documentPath": "./examples/community/slx202-v2-full-lifecycle-regime-machine/strategy.json"
+      }
+    }
+  ]
+}

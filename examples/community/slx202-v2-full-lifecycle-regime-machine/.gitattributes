@@ -1,0 +1,2 @@
+* text eol=lf
+result.json -text whitespace=cr-at-eol
