@@ -128,6 +128,9 @@ trading.
   or two seconds after the interval it covers has ended - which is what covers
   an interval with no trade in it, where the venue sends nothing at all. With
   `handleRevisedBars` every update is forwarded as a revision.
+- The venue takes one `ohlc` interval per symbol on a connection, so a second
+  bar length of the same symbol is subscribed over a public connection of its
+  own, and each further one over another.
 - A refused subscription arrives with `method: "subscribe"` whatever was asked,
   so a failure is recognised by its `success` flag and not by the method it
   claims.

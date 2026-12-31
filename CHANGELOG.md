@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Several bar lengths on Kraken spot
+
+- A second bar length of one Kraken spot symbol now receives bars. The venue allows one `ohlc` interval per symbol on a connection and refused the second, which was only logged; each further interval is now subscribed over its own connection.
+
 ## [1.0.3]
 
 ### Node control on macOS
