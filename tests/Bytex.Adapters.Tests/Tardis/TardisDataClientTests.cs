@@ -382,6 +382,65 @@ public sealed partial class TardisDataClientTests : IDisposable
     }
 
     [Theory]
+    [InlineData("PERPETUALS")]
+    [InlineData("futures")]
+    [InlineData("SPOT")]
+    [InlineData("OPTIONS")]
+    [InlineData("COMBOS")]
+    [InlineData("PREDICTIONS")]
+    [InlineData("options_btc")]
+    public async Task Grouped_archives_cannot_be_imported_as_a_single_market(string group)
+    {
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,id,side,price,amount
+            binance-futures,BTCUSDT,1585699200245000,1585699200355684,100,buy,6409.87,0.5
+            binance-futures,ETHUSDT,1585699200490000,1585699200597389,101,sell,133.12,1
+            """;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        using TestTradingRuntime runtime = new();
+        runtime.TradingRuntime.Cache.AddInstrument(Perpetual(group));
+        TardisDataClient client = new(new ClientId("TARDIS"),
+            new TardisDataClientConfig { ApiKey = "test-key", BaseUrl = server.HttpBase + "/v1" }, runtime.Services);
+
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                client.LoadTradesAsync(_perpId, _dayStart, _dayStart.Add(TimeSpan.FromSeconds(1)), null, default));
+            Assert.Empty(server.Requests);
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Fact]
+    public async Task A_single_option_contract_still_loads_its_own_trades()
+    {
+        const string symbol = "BTC-USD-200626-10000-C";
+        const string rows = """
+            exchange,symbol,timestamp,local_timestamp,id,side,price,amount
+            okex-options,BTC-USD-200626-10000-C,1585699200245000,1585699200355684,100,buy,0.0123,1
+            """;
+        await using LoopbackServer server = new(_ => StubResponse.Binary(Gzip(rows)));
+        using TestTradingRuntime runtime = new();
+        var id = new MarketKey(new Symbol(symbol), new Venue("OKX"));
+        runtime.TradingRuntime.Cache.AddInstrument(new OptionContract(new InstrumentSpec
+        {
+            Id = id, RawSymbol = new Symbol(symbol), AssetClass = AssetClass.Crypto, InstrumentClass = InstrumentClass.Option,
+            BaseCurrency = Currencies.BTC, QuoteCurrency = Currencies.USD, SettlementCurrency = Currencies.BTC,
+            PricePrecision = 4, PriceIncrement = new Price(0.0001m, 4), SizePrecision = 0, SizeIncrement = new Quantity(1m, 0),
+        }, "BTC", OptionKind.Call, new Price(10000m, 0), _dayStart, _dayStart.Add(TimeSpan.FromDays(86)), null));
+        TardisDataClient client = new(new ClientId("TARDIS"),
+            new TardisDataClientConfig { ApiKey = "test-key", BaseUrl = server.HttpBase + "/v1" }, runtime.Services);
+
+        try
+        {
+            var trades = await client.LoadTradesAsync(id, _dayStart, _dayStart.Add(TimeSpan.FromSeconds(1)), null, default);
+            Assert.Equal(id, Assert.IsType<TradeTick>(Assert.Single(trades)).MarketKey);
+            Assert.Equal($"/v1/okex-options/trades/2020/04/01/{symbol}.csv.gz", Assert.Single(server.Requests).Path);
+        }
+        finally { client.Dispose(); }
+    }
+
+    [Theory]
     [InlineData("kraken", "BTC/USD", "XBT-USD", "BTC-USD")]
     [InlineData("kraken", "DOGE:USD", "XDG-USD", "DOGE-USD")]
     [InlineData("kraken", "ETH/BTC", "ETH-XBT", "ETH-BTC")]
