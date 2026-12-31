@@ -568,6 +568,7 @@ public sealed class BitgetDataClient : DataClientBase
             ulong orderId = 0;
             AddLevels(book, d, "bids", OrderSide.Buy, instrument, clear, sequence, ts, now, ref orderId);
             AddLevels(book, d, "asks", OrderSide.Sell, instrument, clear, sequence, ts, now, ref orderId);
+            if (book.Count == 0) { continue; }
 
             HandleData(new OrderBookDeltas(
                 instrument.Id,
@@ -577,7 +578,7 @@ public sealed class BitgetDataClient : DataClientBase
                 ts,
                 now));
 
-            TrackTopOfBook(instrument, d, clear, deltas, ts, now);
+            TrackTopOfBook(instrument, book, clear, deltas, ts, now);
         }
     }
 
@@ -600,11 +601,15 @@ public sealed class BitgetDataClient : DataClientBase
 
         foreach (JsonElement level in d.GetProperty(name).EnumerateArray())
         {
+            if (level.ValueKind != JsonValueKind.Array || level.GetArrayLength() < 2) { continue; }
+            var price = instrument.MakePrice(level[0].DecValue());
             decimal size = level[1].DecValue();
+            var quantity = instrument.MakeQuantity(size);
+            if (price.Value <= 0m || (quantity.Value == 0m && (clear || size != 0m))) { continue; }
             book.Add(new OrderBookDelta(
                 instrument.Id,
                 size == 0m ? BookAction.Delete : clear ? BookAction.Add : BookAction.Update,
-                new BookOrder(side, instrument.MakePrice(level[0].DecValue()), instrument.MakeQuantity(size), ++orderId),
+                new BookOrder(side, price, quantity, ++orderId),
                 RecordFlags.None,
                 sequence,
                 ts,
@@ -620,7 +625,7 @@ public sealed class BitgetDataClient : DataClientBase
     /// neither top level and the top of the book is still whatever the last snapshot and every delta since made it.
     /// </para>
     /// </summary>
-    private void TrackTopOfBook(Instrument instrument, JsonElement d, bool clear, bool incremental, UnixNanos ts, UnixNanos now)
+    private void TrackTopOfBook(Instrument instrument, List<OrderBookDelta> book, bool clear, bool incremental, UnixNanos ts, UnixNanos now)
     {
         decimal bid;
         decimal ask;
@@ -637,8 +642,14 @@ public sealed class BitgetDataClient : DataClientBase
 
             Dictionary<decimal, decimal> bids = incremental ? Side(_bids, instrument.Id) : [];
             Dictionary<decimal, decimal> asks = incremental ? Side(_asks, instrument.Id) : [];
-            Apply(bids, d, "bids");
-            Apply(asks, d, "asks");
+            foreach (var delta in book)
+            {
+                if (delta.Action == BookAction.Clear) { continue; }
+                var levels = delta.Order.Side == OrderSide.Buy ? bids : asks;
+                decimal price = delta.Order.Price.Value;
+                if (delta.Action == BookAction.Delete) { levels.Remove(price); }
+                else { levels[price] = delta.Order.Size.Value; }
+            }
             if (bids.Count == 0 || asks.Count == 0)
             {
                 return;
@@ -669,27 +680,6 @@ public sealed class BitgetDataClient : DataClientBase
         }
 
         return levels;
-    }
-
-    private static void Apply(Dictionary<decimal, decimal> levels, JsonElement d, string name)
-    {
-        if (!d.Has(name))
-        {
-            return;
-        }
-
-        foreach (JsonElement level in d.GetProperty(name).EnumerateArray())
-        {
-            decimal price = level[0].DecValue();
-            decimal size = level[1].DecValue();
-            if (size == 0m)
-            {
-                levels.Remove(price);
-                continue;
-            }
-
-            levels[price] = size;
-        }
     }
 
     /// <summary>
