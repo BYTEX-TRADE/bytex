@@ -29,19 +29,28 @@ internal abstract class NodeBase : INodeEvaluator
 
     protected Instrument RequireInstrument() => Instrument ?? throw new InvalidOperationException($"Node {NodeId}: instrument {Ctx.MarketKey} is not in the cache.");
 
-    // A partially filled opening order can still increase the position while it is being closed.
+    // A partially filled opening order can still increase the position while it is being closed. An order worked in
+    // slices opens the position with one of its pieces: the instruction behind that piece is what has more to send.
     protected bool OpeningOrderStillWorking(Position position)
     {
-        if (Services.Cache.Order(position.OpeningOrderId) is not { IsClosed: false } entry || entry.IsReduceOnly)
+        if (Services.Cache.Order(position.OpeningOrderId) is not { IsReduceOnly: false } entry)
         {
             return false;
         }
 
-        if (entry.Status != OrderStatus.PendingCancel)
+        if (entry.ExecSpawnId is { } spawn && Services.Cache.Order(spawn) is { } instruction)
+        {
+            // Cancelling the instruction stops the pace and takes back the pieces already out.
+            entry = instruction;
+        }
+
+        if (!entry.IsClosed && entry.Status != OrderStatus.PendingCancel)
         {
             Services.CancelOrder(entry);
         }
-        return !entry.IsClosed;
+
+        // A piece already on its way to the venue can fill after the instruction is cancelled.
+        return !entry.IsClosed || Services.Cache.OrdersForExecSpawn(entry.ClientOrderId).Any(piece => !piece.IsClosed);
     }
 
     // A secondary market never borrows the primary frame's price. Ignore future and forming bars.

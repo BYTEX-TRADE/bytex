@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- `act.close` and the `risk.exit` time stop now cancel an entry that is still being worked in slices, so the slices left over cannot open the position again after it was closed.
+
 ## [1.0.3]
 
 ### Node control on macOS

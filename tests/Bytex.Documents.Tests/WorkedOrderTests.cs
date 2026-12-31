@@ -284,6 +284,33 @@ public sealed class WorkedOrderTests
         Assert.All(pieces, p => Assert.Equal(instruction.Price, p.Price));
     }
 
+    [Theory]
+    [InlineData("close", "market")]
+    [InlineData("close", "limit")]
+    [InlineData("timeStop", "market")]
+    public void Closing_the_position_takes_back_the_pieces_not_yet_sent(string how, string orderType)
+    {
+        // Five pieces, a minute apart, and the position is closed while some are still to go. The rest of the pace must
+        // not go out afterwards: it would open again the position the document has just closed.
+        string exit = how == "close"
+            ? """{ "id": "later", "type": "flow.timer", "params": { "everyBars": 5 } }, { "id": "close", "type": "act.close" }"""
+            : """{ "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "40" } }, "timeStopBars": 2 } }""";
+        string exitEdges = how == "close"
+            ? """{ "from": "later:tick", "to": "close:trigger" }"""
+            : """{ "from": "buy:position", "to": "protect:position" }""";
+        string document = Document(Twap(), orderType: orderType)
+            .Replace("""{ "id": "fills",""", exit + """, { "id": "fills",""", StringComparison.Ordinal)
+            .Replace("""{ "from": "buy:filled",""", exitEdges + """, { "from": "buy:filled",""", StringComparison.Ordinal);
+
+        using Run run = Backtest(document);
+
+        Order instruction = run.Instructions.First(o => o.OrderScheduleId is not null);
+        Order closing = run.Orders.First(o => o.IsReduceOnly && o.Status == OrderStatus.Filled);
+        Assert.NotEmpty(run.Pieces(instruction));
+        Assert.DoesNotContain(run.Pieces(instruction), p => p.CreatedTime > closing.CreatedTime);
+        Assert.True(instruction.IsClosed, $"the instruction is still {instruction.Status}");
+    }
+
     [Fact]
     public void The_run_log_says_how_the_order_is_being_worked()
     {
