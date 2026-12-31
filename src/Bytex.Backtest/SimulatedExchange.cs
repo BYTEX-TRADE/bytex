@@ -250,6 +250,9 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public AccountId AccountId => new($"{_config.Venue}{AccountIdSuffix}");
 
+    /// <summary>The account the host files this venue's positions under, when it keeps them under its own id.</summary>
+    internal AccountId? HostAccountId { get; init; }
+
     public IReadOnlyDictionary<MarketKey, Instrument> Instruments => _instruments;
 
     public IReadOnlyDictionary<Currency, decimal> Balances => _balances;
@@ -704,7 +707,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
             // The account can net multiple strategies. A close must nevertheless
             // be assigned to each position separately to avoid reversing one of them.
-            var legs = _services.Cache.PositionsOpen(marketKey: marketKey).Where(p => p.AccountId == AccountId).ToList();
+            var legs = _services.Cache.PositionsOpen(marketKey: marketKey).Where(p => p.AccountId == (HostAccountId ?? AccountId)).ToList();
             if (legs.Count > 0 && legs.Sum(p => p.SignedQuantity) == net.SignedQuantity)
             {
                 foreach (var leg in legs)

@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Sandbox liquidation
+
+- Liquidate a paper node's positions under the strategies that hold them, as a backtest does. The venue looked for them under its own account id rather than the sandbox's, so it closed only its net under one strategy, opened an opposite leg in hedging mode, and left a restored position open.
+
 ## [1.0.3]
 
 ### Node control on macOS
