@@ -38,6 +38,29 @@ public class OrderEmulationTests
     private static Order Routed(ExecHarness h) => Assert.Single(h.Client.Received<SubmitOrder>()).Order;
 
     [Fact]
+    public void AQuoteCannotReleaseALastPriceStopThroughACachedRevision()
+    {
+        ExecHarness h = new();
+        var stop = StopMarketOrder.Create(Emulated("held", OrderSide.Buy), Price.Parse("105.00"));
+        h.Submit(stop);
+        CandleSeries series = new(TestIds.BtcUsdt, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last));
+        var at = h.Clock.Timestamp.Add(TimeSpan.FromMinutes(1));
+        h.Clock.SetTime(at);
+        Bar revision = new(series, Price.Parse("100"), Price.Parse("110"), Price.Parse("99"), Price.Parse("109"),
+            Quantity.Parse("5"), at, at, IsRevision: true);
+        h.Cache.AddBar(revision);
+        h.Bus.Publish(Topics.Bars(series), revision);
+        Assert.Empty(h.Client.Commands);
+
+        Quoted(h, "99.00", "100.00");
+        Assert.Empty(h.Client.Commands);
+        Assert.True(stop.IsEmulated);
+
+        Traded(h, "106.00");
+        Assert.Equal(stop.ClientOrderId, Routed(h).ClientOrderId);
+    }
+
+    [Fact]
     public void An_order_triggered_here_is_held_and_the_venue_is_told_nothing()
     {
         ExecHarness h = new();
