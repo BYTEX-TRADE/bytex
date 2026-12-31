@@ -122,7 +122,7 @@ internal abstract class TriggeredNode(NodeBuildContext ctx) : NodeBase(ctx), IPh
 
     public override void Prime(EvalContext frame) => Triggered(frame);
 
-    public void OnPhaseEntered() => _edge.Reset();
+    public virtual void OnPhaseEntered() => _edge.Reset();
 
     public void OnPhaseExited() => _edge.Reset();
 }

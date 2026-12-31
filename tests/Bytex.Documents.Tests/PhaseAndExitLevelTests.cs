@@ -70,6 +70,105 @@ public sealed class PhaseAndExitLevelTests
         Assert.Equal(0, transitions.Count % 2);
     }
 
+    // Three bars in a position and out on a signal, with a protective stop and target too far away to be reached. The
+    // exit node is evaluated before the node that closes, so it learns of each close only after its phase has been left.
+    private const string SignalExitBesideAPhasedRiskExit = """
+        {
+          "schemaVersion": "2.0",
+          "id": "signal-exit-beside-risk-exit",
+          "name": "Leave on a signal, protected meanwhile",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "start", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+            { "id": "buy", "type": "act.order", "params": { "side": "buy", "orderType": "market", "sizing": { "mode": "fixed", "value": 0.05 }, "onlyWhenFlat": true } },
+            { "id": "protect", "type": "risk.exit", "params": { "stop": { "anchor": "percent", "offset": { "value": "40" } }, "trail": { "enabled": false } } },
+            { "id": "later", "type": "flow.timer", "params": { "everyBars": 3 } },
+            { "id": "closer", "type": "act.close" }
+          ],
+          "edges": [
+            { "from": "start:tick", "to": "buy:trigger" },
+            { "from": "buy:position", "to": "protect:position" },
+            { "from": "later:tick", "to": "closer:trigger" }
+          ],
+          "phases": [
+            { "id": "entry", "nodes": [ "start" ], "initial": true },
+            { "id": "manage", "nodes": [ "protect", "later", "closer" ] }
+          ],
+          "transitions": [
+            { "from": "entry", "to": "manage", "on": "buy:filled" },
+            { "from": "manage", "to": "entry", "on": "closer:done" },
+            { "from": "manage", "to": "entry", "on": "protect:closed" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    [Fact]
+    public void A_re_entered_exit_node_does_not_report_the_previous_trade_as_the_close_of_the_new_one()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize(SignalExitBesideAPhasedRiskExit);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 60);
+
+        // Every trade leaves on the signal; the stop and target are never reached, so "closed" has nothing to say.
+        Assert.True(result.Positions.Count > 3, $"expected one trade after another, got {result.Positions.Count} positions");
+        Assert.DoesNotContain(strategy.Decisions, d => d.Kind == "transition" && d.NodeId == "protect:closed");
+    }
+
+    // The same with a bracket: it is placed and watched in the managing phase, and left on a signal.
+    private const string SignalExitBesideAPhasedBracket = """
+        {
+          "schemaVersion": "2.0",
+          "id": "signal-exit-beside-bracket",
+          "name": "Bracket in, leave on a signal",
+          "instruments": [ { "ref": "primary", "marketKey": "bx-market:v2/SIM/BTCUSDT" } ],
+          "candleSeriesDefinitions": [ { "ref": "main", "instrument": "primary", "step": 1, "aggregation": "minute", "priceType": "last", "source": "provider" } ],
+          "parameters": [],
+          "nodes": [
+            { "id": "bars", "type": "data.bars", "params": { "candleSeries": "main" } },
+            { "id": "go", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+            { "id": "start", "type": "flow.timer", "params": { "everyBars": 100, "fireImmediately": true } },
+            { "id": "stopAt", "type": "level.pinned", "params": { "price": 200 } },
+            { "id": "targetAt", "type": "level.pinned", "params": { "price": 10000000 } },
+            { "id": "br", "type": "act.bracket", "params": { "side": "buy", "sizing": { "mode": "fixed", "value": 0.05 } } },
+            { "id": "later", "type": "flow.timer", "params": { "everyBars": 3 } },
+            { "id": "closer", "type": "act.close" }
+          ],
+          "edges": [
+            { "from": "start:tick", "to": "br:trigger" },
+            { "from": "stopAt:price", "to": "br:stop" },
+            { "from": "targetAt:price", "to": "br:target" },
+            { "from": "later:tick", "to": "closer:trigger" }
+          ],
+          "phases": [
+            { "id": "entry", "nodes": [ "go" ], "initial": true },
+            { "id": "manage", "nodes": [ "start", "br", "later", "closer" ] }
+          ],
+          "transitions": [
+            { "from": "entry", "to": "manage", "on": "go:tick" },
+            { "from": "manage", "to": "entry", "on": "closer:done" },
+            { "from": "manage", "to": "entry", "on": "br:closed" }
+          ],
+          "repeat": { "enabled": true }
+        }
+        """;
+
+    [Fact]
+    public void A_re_entered_bracket_does_not_report_the_previous_trade_as_the_close_of_the_new_one()
+    {
+        StrategyDocument doc = DocumentJson.Deserialize(SignalExitBesideAPhasedBracket);
+        Assert.True(new DocumentValidator().Validate(doc).IsValid);
+
+        (BacktestResult result, DocumentStrategy strategy) = Fixtures.RunBacktest(doc, bars: 60);
+
+        Assert.True(result.Positions.Count > 3, $"expected one trade after another, got {result.Positions.Count} positions");
+        Assert.DoesNotContain(strategy.Decisions, d => d.Kind == "transition" && d.NodeId == "br:closed");
+    }
+
     private static string ExitDocument(string side, string stop, string target, string stopLevel, string targetLevel) => $$"""
         {
           "schemaVersion": "2.0",

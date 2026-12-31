@@ -578,10 +578,17 @@ internal static class ActionNodes
     {
         private readonly TrackedOrder _entry = new();
         private bool _pendingClosed;
+        private bool _closedWhileAway;
 
         public BracketNode(NodeBuildContext ctx)
             : base(ctx)
         {
+        }
+
+        public override void OnPhaseEntered()
+        {
+            base.OnPhaseEntered();
+            _closedWhileAway = _pendingClosed;
         }
 
         public void OnOrderEvent(OrderEvent e) => _entry.OnOrderEvent(e, Services.Cache);
@@ -686,6 +693,9 @@ internal static class ActionNodes
                         list.First.SetSizingReferencePrice(sizingReference);
                     }
 
+                    // A trade that ended after this node's phase was left has no "closed" to report once a new one is
+                    // placed: a document that takes "closed" to mean this trade is over would leave it at once.
+                    _pendingClosed &= !_closedWhileAway;
                     _entry.Track(list.First, ctx.Index);
                     ctx.Emit("order", $"{side} bracket {quantity.Value}: stop {F(stopValue)}, target {F(targetValue)}",
                         new Dictionary<string, string>(StringComparer.Ordinal) { ["listId"] = list.Id.Value, ["quantity"] = F(quantity.Value.Value) });
@@ -704,6 +714,7 @@ internal static class ActionNodes
             _entry.PendingSubmitted = false;
             _entry.PendingFilled = false;
             _pendingClosed = false;
+            _closedWhileAway = false;
         }
     }
 

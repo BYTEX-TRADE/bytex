@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Strategy documents
+
+- A `risk.exit` or `act.bracket` in a phase no longer pulses `closed` for the previous trade when it is re-entered and takes on a new one, which made a document leave its managing phase as soon as it came back to it.
+
 ## [1.0.3]
 
 ### Node control on macOS
