@@ -210,7 +210,7 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             FeeModel = FeeModel.From(config.Fees),
             LatencyModel = config.Latency == TimeSpan.Zero ? LatencyModel.Zero : LatencyModel.Uniform(config.Latency),
         };
-        _exchange = new SimulatedExchange(venueConfig, services);
+        _exchange = new SimulatedExchange(venueConfig, services) { HostAccountId = AccountId };
         _inner = new BacktestExecutionClient(_exchange, services);
         _restore = config.Restore;
         _config = config;
