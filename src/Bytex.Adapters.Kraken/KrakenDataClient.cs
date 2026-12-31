@@ -85,6 +85,12 @@ public sealed class KrakenDataClient : DataClientBase
     private WebSocketClient? _ws;
     private CancellationTokenSource? _closer;
 
+    // The venue takes one ohlc interval per symbol on a connection. The first stays with everything else, on lane
+    // zero; each further interval of the same symbol is carried on a connection of its own.
+    private readonly Dictionary<string, (MarketKey Market, int Lane)> _candleLanes = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, WebSocketClient> _candleSockets = new();
+    private readonly HashSet<WebSocketClient> _opened = new();
+
     private sealed record Candle(long CloseNanos, decimal Open, decimal High, decimal Low, decimal Close, decimal Volume);
 
     /// <summary>
@@ -125,47 +131,89 @@ public sealed class KrakenDataClient : DataClientBase
             HandleInstrument(instrument);
         }
 
-        _ws = new WebSocketClient(new WebSocketClientConfig
+        _ws = CreateSocket(lane: 0);
+        await _ws.ConnectAsync(ct).ConfigureAwait(false);
+
+        int[] lanes;
+        lock (_gate)
+        {
+            lanes = _candleLanes.Values.Select(l => l.Lane).Where(l => l > 0).Distinct().ToArray();
+        }
+
+        try
+        {
+            foreach (int lane in lanes)
+            {
+                await OpenCandleSocketAsync(lane, parameters: null, ct).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Half connected is not connected: nothing is left open behind a connect that failed.
+            await CloseSocketsAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        _closer = new CancellationTokenSource();
+        _ = CloseCandlesLoopAsync(_closer.Token);
+        NotifyConnected();
+    }
+
+    /// <summary>A connection that carries the subscriptions of one lane and asks for them again whenever it opens.</summary>
+    private WebSocketClient CreateSocket(int lane)
+    {
+        WebSocketClient socket = new(new WebSocketClientConfig
         {
             Url = new Uri(KrakenVenue.WsBase(_config) + KrakenVenue.WsVersion),
             PingMessage = KrakenStream.PingMessage,
         }, Log)
         {
             OnText = HandleMessageAsync,
-            OnConnected = isReconnect =>
-            {
-                // Nothing survives a reconnection here: the venue holds no subscriptions for a connection it
-                // has lost, so a client that did not ask again would sit on an open socket receiving nothing.
-                List<object> again;
-                lock (_gate)
-                {
-                    again = _subscriptions.Values.ToList();
-                }
-
-                foreach (object parameters in again)
-                {
-                    _ws?.SendText(KrakenStream.Subscribe(parameters));
-                }
-
-                if (isReconnect)
-                {
-                    NotifyConnected();
-                }
-
-                return Task.CompletedTask;
-            },
-            OnDisconnected = reason =>
-            {
-                lock (_gate) { _books.Clear(); _forming.Clear(); }
-                NotifyDisconnected(reason);
-                return Task.CompletedTask;
-            },
         };
 
-        await _ws.ConnectAsync(ct).ConfigureAwait(false);
-        _closer = new CancellationTokenSource();
-        _ = CloseCandlesLoopAsync(_closer.Token);
-        NotifyConnected();
+        socket.OnConnected = isReconnect =>
+        {
+            // Nothing survives a reconnection here: the venue holds no subscriptions for a connection it
+            // has lost, so a client that did not ask again would sit on an open socket receiving nothing.
+            List<object> again;
+            lock (_gate)
+            {
+                _opened.Add(socket);
+                again = _subscriptions.Where(s => LaneOf(s.Key) == lane).Select(s => s.Value).ToList();
+            }
+
+            foreach (object parameters in again)
+            {
+                socket.SendText(KrakenStream.Subscribe(parameters));
+            }
+
+            if (isReconnect && lane == 0)
+            {
+                NotifyConnected();
+            }
+
+            return Task.CompletedTask;
+        };
+        socket.OnDisconnected = reason =>
+        {
+            lock (_gate)
+            {
+                if (lane == 0) { _books.Clear(); }
+
+                // A candle whose connection is gone must not be closed by the clock as though it were complete.
+                foreach (CandleSeries series in _forming.Keys
+                    .Where(c => LaneOf(Key(KrakenStream.OhlcChannel, c.MarketKey, KrakenVenue.Interval(c.Spec))) == lane)
+                    .ToList())
+                {
+                    _forming.Remove(series);
+                }
+            }
+
+            if (lane == 0) { NotifyDisconnected(reason); }
+            return Task.CompletedTask;
+        };
+
+        return socket;
     }
 
     public override async Task DisconnectAsync(CancellationToken ct)
@@ -173,20 +221,33 @@ public sealed class KrakenDataClient : DataClientBase
         _closer?.Cancel();
         lock (_gate) { _forming.Clear(); }
         _closer = null;
-        if (_ws is not null)
-        {
-            await _ws.DisposeAsync().ConfigureAwait(false);
-            _ws = null;
-        }
-
+        await CloseSocketsAsync().ConfigureAwait(false);
         NotifyDisconnected("disconnect requested");
     }
 
     protected override void OnDispose()
     {
         _closer?.Cancel();
-        _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        CloseSocketsAsync().GetAwaiter().GetResult();
         _http.Dispose();
+    }
+
+    private async Task CloseSocketsAsync()
+    {
+        List<WebSocketClient> sockets;
+        lock (_gate)
+        {
+            sockets = _candleSockets.Values.ToList();
+            if (_ws is not null) { sockets.Insert(0, _ws); }
+            _ws = null;
+            _candleSockets.Clear();
+            _opened.Clear();
+        }
+
+        foreach (WebSocketClient socket in sockets)
+        {
+            await socket.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     public override async Task SubscribeAsync(SubscribeCommand command, CancellationToken ct)
@@ -252,12 +313,12 @@ public sealed class KrakenDataClient : DataClientBase
                         _candleBars[CandleKey(Raw(b.CandleSeries.MarketKey), interval)] = b.CandleSeries;
                     }
 
-                    Add(Key(KrakenStream.OhlcChannel, b.CandleSeries.MarketKey, interval), new
+                    await SubscribeCandlesAsync(Key(KrakenStream.OhlcChannel, b.CandleSeries.MarketKey, interval), b.CandleSeries.MarketKey, new
                     {
                         channel = KrakenStream.OhlcChannel,
                         symbol = new[] { Raw(b.CandleSeries.MarketKey) },
                         interval,
-                    });
+                    }, ct).ConfigureAwait(false);
 
                     break;
                 }
@@ -288,12 +349,17 @@ public sealed class KrakenDataClient : DataClientBase
         }
 
         object? parameters;
+        WebSocketClient? socket;
         lock (_gate)
         {
             if (!_subscriptions.Remove(key, out parameters))
             {
                 return Task.CompletedTask;
             }
+
+            int lane = LaneOf(key);
+            socket = lane == 0 ? _ws : _candleSockets.GetValueOrDefault(lane);
+            _candleLanes.Remove(key);
 
             if (command is UnsubscribeBars ub)
             {
@@ -307,7 +373,7 @@ public sealed class KrakenDataClient : DataClientBase
             }
         }
 
-        _ws?.SendText(KrakenStream.Subscribe(parameters, subscribe: false));
+        socket?.SendText(KrakenStream.Subscribe(parameters, subscribe: false));
         return Task.CompletedTask;
     }
 
@@ -328,6 +394,69 @@ public sealed class KrakenDataClient : DataClientBase
         if (added)
         {
             _ws?.SendText(KrakenStream.Subscribe(parameters));
+        }
+    }
+
+    private int LaneOf(string key) => _candleLanes.TryGetValue(key, out var candles) ? candles.Lane : 0;
+
+    private async Task SubscribeCandlesAsync(string key, MarketKey market, object parameters, CancellationToken ct)
+    {
+        int lane = 0;
+        lock (_gate)
+        {
+            if (!_subscriptions.TryAdd(key, parameters)) { return; }
+            HashSet<int> taken = _candleLanes.Values.Where(l => l.Market == market).Select(l => l.Lane).ToHashSet();
+            while (taken.Contains(lane)) { lane++; }
+            _candleLanes[key] = (market, lane);
+        }
+
+        if (lane == 0)
+        {
+            _ws?.SendText(KrakenStream.Subscribe(parameters));
+            return;
+        }
+
+        WebSocketClient? main = _ws;
+        try
+        {
+            await OpenCandleSocketAsync(lane, parameters, ct).ConfigureAwait(false);
+        }
+        catch when (!ReferenceEquals(main, _ws))
+        {
+            // Disconnected while the connection was opening. The subscription is kept for ConnectAsync.
+        }
+        catch
+        {
+            lock (_gate) { _subscriptions.Remove(key); _candleLanes.Remove(key); }
+            throw;
+        }
+    }
+
+    private async Task OpenCandleSocketAsync(int lane, object? parameters, CancellationToken ct)
+    {
+        WebSocketClient? socket;
+        bool opened;
+        lock (_gate)
+        {
+            // Before the client is connected there is nothing to open: ConnectAsync does it.
+            if (_ws is null) { return; }
+            if (!_candleSockets.TryGetValue(lane, out socket))
+            {
+                socket = _candleSockets[lane] = CreateSocket(lane);
+            }
+
+            opened = _opened.Contains(socket);
+        }
+
+        // A connection that has not opened yet asks for all it carries as it does. One that has opened reconnects
+        // by itself and asks again when it does; calling ConnectAsync on it would cancel that.
+        if (!opened)
+        {
+            await socket.ConnectAsync(ct).ConfigureAwait(false);
+        }
+        else if (parameters is not null && socket.IsConnected)
+        {
+            socket.SendText(KrakenStream.Subscribe(parameters));
         }
     }
 
