@@ -532,12 +532,15 @@ internal static class RiskNodes
 
             List<Order> exits = Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
                 .Where(o => o.IsReduceOnly && (o.Tags.Count == 0 || o.Tags.Contains("node:" + NodeId, StringComparer.Ordinal))).ToList();
-            if (_stopOrder is not { } savedStop || Services.Cache.Order(savedStop) is not { IsOpen: true })
+            bool StillWorking(ClientOrderId? id) => id is { } saved &&
+                Services.Cache.Order(saved) is { IsOpen: true } or { Status: OrderStatus.Submitted };
+
+            if (!StillWorking(_stopOrder))
             {
                 _stopOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:stop", StringComparer.Ordinal) || o.Type is OrderType.StopMarket or OrderType.StopLimit)?.ClientOrderId;
             }
 
-            if (_target is not null && (_targetOrder is not { } savedTarget || Services.Cache.Order(savedTarget) is not { IsOpen: true }))
+            if (_target is not null && !StillWorking(_targetOrder))
             {
                 _targetOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:target", StringComparer.Ordinal) || o.Type == OrderType.Limit)?.ClientOrderId;
             }

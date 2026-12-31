@@ -111,6 +111,26 @@ public sealed class BatchTwoActionTests
     }
 
     [Fact]
+    public void ResumeKeepsSubmittedProtectionUntilAcknowledgement()
+    {
+        using var h = Lots();
+        var position = h.Open(2m, 100m);
+        h.OnSubmit = o => Submitted(h, o);
+        var exit = h.Create("risk.exit");
+        h.Eval(exit, 0, new() { ["position"] = position.Id });
+        Assert.Equal(2, h.Orders.Count);
+
+        var restored = h.Restart(exit, "risk.exit");
+        h.Eval(restored, 1, new() { ["position"] = position.Id });
+        Assert.Equal(2, h.Orders.Count);
+
+        foreach (var order in h.Orders) { Batch1NodeServices.Accept(h, order); }
+        h.Change(position, 1m, 100m, restored);
+        Assert.Equal(h.Orders, h.Modified.Select(change => change.Order));
+        Assert.All(h.Modified, change => Assert.Equal(3m, change.Quantity?.Value));
+    }
+
+    [Fact]
     public void Issue4021_SubmittedOrdersConsumeRiskCapacity()
     {
         using var h = Lots();
