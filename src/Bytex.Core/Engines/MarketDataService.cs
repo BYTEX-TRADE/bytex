@@ -583,18 +583,22 @@ public sealed class MarketDataService : Component, IDataClientSink
                 break;
 
             case OrderBookDelta delta:
-                if (!ValidateSequence(Topics.BookDeltas(delta.MarketKey), delta.EventTime)) { return; }
+                string deltaTopic = Topics.BookDeltas(delta.MarketKey);
+                if (!ValidateSequence(deltaTopic, delta.EventTime, record: false)) { return; }
                 ApplyDelta(delta);
-                _bus.Publish(Topics.BookDeltas(delta.MarketKey), new OrderBookDeltas(delta.MarketKey, [delta], delta.Flags, delta.Sequence, delta.EventTime, delta.CreatedTime));
+                RecordTimestamp(deltaTopic, delta.EventTime);
+                _bus.Publish(deltaTopic, new OrderBookDeltas(delta.MarketKey, [delta], delta.Flags, delta.Sequence, delta.EventTime, delta.CreatedTime));
                 break;
 
             case OrderBookDeltas deltas:
-                if (!ValidateSequence(Topics.BookDeltas(deltas.MarketKey), deltas.EventTime)) { return; }
+                string batchTopic = Topics.BookDeltas(deltas.MarketKey);
+                if (!ValidateSequence(batchTopic, deltas.EventTime, record: false)) { return; }
                 OrderBook updated = _cache.GetOrCreateOrderBook(deltas.MarketKey, _bookTypes.GetValueOrDefault(deltas.MarketKey, BookType.L2));
                 updated.Apply(deltas);
+                RecordTimestamp(batchTopic, deltas.EventTime);
                 _cache.OwnOrders.Observe(updated);
 
-                _bus.Publish(Topics.BookDeltas(deltas.MarketKey), deltas);
+                _bus.Publish(batchTopic, deltas);
                 break;
 
             case OrderBookDepth depth:
@@ -722,7 +726,12 @@ public sealed class MarketDataService : Component, IDataClientSink
 
     private bool RevisionsAllowed(CandleSeries candleSeries) => _subscriptions.ContainsKey(Topics.Bars(candleSeries));
 
-    private bool ValidateSequence(string key, UnixNanos eventTime)
+    private void RecordTimestamp(string key, UnixNanos eventTime)
+    {
+        if (_config.ValidateDataSequence) { _lastTimestamps[key] = eventTime; }
+    }
+
+    private bool ValidateSequence(string key, UnixNanos eventTime, bool record = true)
     {
         if (!_config.ValidateDataSequence)
         {
@@ -735,7 +744,7 @@ public sealed class MarketDataService : Component, IDataClientSink
             return false;
         }
 
-        _lastTimestamps[key] = eventTime;
+        if (record) { RecordTimestamp(key, eventTime); }
         return true;
     }
 
