@@ -582,6 +582,15 @@ public sealed class BybitDataClient : DataClientBase
                 case RequestFundingRates rf:
                     SendResponse(rf, typeof(FundingRateUpdate), await FetchFundingRatesAsync(rf, ct).ConfigureAwait(false));
                     break;
+                case RequestInstruments ris:
+                    await _instruments.LoadAllAsync(ct, _config.InstrumentProvider.Filters).ConfigureAwait(false);
+                    foreach (Instrument listed in _instruments.GetAll())
+                    {
+                        HandleInstrument(listed);
+                    }
+
+                    SendResponse(ris, typeof(Instrument), []);
+                    break;
                 case RequestInstrument ri:
                     await _instruments.LoadAsync(ri.MarketKey, ct).ConfigureAwait(false);
                     if (_instruments.Find(ri.MarketKey) is { } inst)
