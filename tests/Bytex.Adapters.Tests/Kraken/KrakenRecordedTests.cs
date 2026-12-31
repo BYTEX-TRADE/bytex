@@ -374,6 +374,30 @@ public sealed partial class KrakenRecordedTests
         Assert.Equal(row.TsAccepted.AddNanos(UnixNanos.NanosPerSecond), row.TsLast);
     }
 
+    [Theory]
+    [InlineData("mark", TriggerType.MarkPrice)]
+    [InlineData("last", TriggerType.LastPrice)]
+    [InlineData("spot", TriggerType.IndexPrice)]
+    public async Task Kraken_futures_restores_the_trigger_reference_of_resting_stops(string signal, TriggerType expected)
+    {
+        using Fixture f = new(true);
+        await f.Instruments.LoadAllAsync(CancellationToken.None);
+        f.Reply = (_, _) => $$"""
+            {"result":"success","openOrders":[{
+              "order_id":"179f9af8-e45e-469d-b3e9-2fd4675cb7d0","symbol":"PF_XBTUSD","side":"sell",
+              "orderType":"stop","stopPrice":49000,"triggerSignal":"{{signal}}","reduceOnly":true,
+              "unfilledSize":0.1,"filledSize":0,"status":"untouched",
+              "receivedTime":"2026-09-25T18:00:00.000Z","lastUpdateTime":"2026-09-25T18:00:00.000Z"
+            }],"serverTime":"2026-09-25T18:00:02.000Z"}
+            """;
+
+        var row = Assert.Single(await f.Client.GenerateOrderStatusReportsAsync(_perp, null, null, true, CancellationToken.None));
+        Assert.Equal(expected, row.TriggerType);
+        Assert.Equal(OrderType.StopMarket, row.OrderType);
+        Assert.Equal(49000m, row.TriggerPrice!.Value.Value);
+        Assert.True(row.ReduceOnly);
+    }
+
     [Fact]
     public async Task A_futures_snapshot_does_not_hide_older_resting_orders()
     {

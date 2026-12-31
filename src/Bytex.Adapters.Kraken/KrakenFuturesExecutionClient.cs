@@ -850,6 +850,13 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 Guid.NewGuid(),
                 Price: o.Dec("limitPrice") > 0m ? instrument.MakePrice(o.Dec("limitPrice")) : null,
                 TriggerPrice: o.Dec("stopPrice") > 0m ? instrument.MakePrice(o.Dec("stopPrice")) : null,
+                TriggerType: o.Str("triggerSignal") switch
+                {
+                    "mark" => TriggerType.MarkPrice,
+                    "last" => TriggerType.LastPrice,
+                    "spot" => TriggerType.IndexPrice,
+                    _ => TriggerType.Default,
+                },
                 PostOnly: o.Str("orderType") == KrakenFuturesOrders.PostOnly,
                 ReduceOnly: o.Bool("reduceOnly")));
         }
