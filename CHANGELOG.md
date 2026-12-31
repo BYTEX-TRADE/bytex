@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Kraken spot subscriptions in bursts
+
+- The Kraken spot data client now sends at most 40 control messages in any second. The venue takes 50 subscriptions at once and refuses the rest with "Exceeded msg rate", which was only logged, so those instruments never delivered data.
+
 ## [1.0.3]
 
 ### Node control on macOS

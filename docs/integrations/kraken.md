@@ -131,6 +131,10 @@ trading.
 - A refused subscription arrives with `method: "subscribe"` whatever was asked,
   so a failure is recognised by its `success` flag and not by the method it
   claims.
+- The public socket takes 50 subscribe messages at once and answers the rest
+  "Exceeded msg rate", so the data client sends at most 40 in any second. A
+  large set of subscriptions takes a few seconds to be asked for, at start and
+  again after a reconnection.
 - Historical: `RequestBars` and `RequestTradeTicks`. A public trade row's time
   is in **fractional seconds**; read as whole seconds, trades within one second
   would share a timestamp and lose their order.
