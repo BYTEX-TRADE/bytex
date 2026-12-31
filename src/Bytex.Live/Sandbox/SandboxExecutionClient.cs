@@ -634,7 +634,8 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
             if (stream.Spec.IsTimeAggregated && _lastTicks.TryGetValue(stream.MarketKey, out var tick)
                 && tick > final.EventTime.AddNanos(-stream.Spec.IntervalNanos)) { return; }
         }
-        if (data is Bar close && close.CandleSeries.IsProvider)
+        // Mark candles can trigger orders but supply no executable price for a recovery close.
+        if (data is Bar close && close.CandleSeries.IsProvider && close.CandleSeries.Spec.PriceType != PriceType.Mark)
         {
             MarketKey market = close.CandleSeries.MarketKey;
             if (!_cleanupBars.TryGetValue(market, out var previous) || close.EventTime > previous.EventTime)
@@ -685,7 +686,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
                 break;
             case Bar bar:
                 _exchange.ProcessBar(bar);
-                _cleanupTouches[bar.CandleSeries.MarketKey] = ("bar", bar.EventTime.Value);
+                if (bar.CandleSeries.Spec.PriceType != PriceType.Mark)
+                {
+                    _cleanupTouches[bar.CandleSeries.MarketKey] = ("bar", bar.EventTime.Value);
+                }
                 break;
         }
         SaveChangedCheckpoint();
