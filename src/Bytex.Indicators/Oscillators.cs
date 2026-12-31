@@ -298,3 +298,72 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Triple exponential average oscillator (TRIX): the 1-bar percentage rate of change of a
+/// triple-smoothed exponential moving average (Hutson, 1983).
+/// </summary>
+public sealed class Trix : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 15;
+
+    private readonly ExponentialMovingAverage _ema1;
+    private readonly ExponentialMovingAverage _ema2;
+    private readonly ExponentialMovingAverage _ema3;
+    private decimal _previousEma3;
+
+    public Trix(int period = DefaultPeriod, PriceType priceType = PriceType.Last)
+        : base($"TRIX({period})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 1);
+        _ema1 = new ExponentialMovingAverage(period);
+        _ema2 = new ExponentialMovingAverage(period);
+        _ema3 = new ExponentialMovingAverage(period);
+    }
+
+    public int Period => _ema1.Period;
+
+    /// <summary>1-bar percentage rate of change of the triple-smoothed EMA.</summary>
+    public decimal Value { get; private set; }
+
+    public override void UpdateRaw(decimal value)
+    {
+        _ema1.UpdateRaw(value);
+        _ema2.UpdateRaw(_ema1.Value);
+        _ema3.UpdateRaw(_ema2.Value);
+        decimal current = _ema3.Value;
+
+        if (!HasInputs)
+        {
+            _previousEma3 = current;
+            HasInputs = true;
+            return;
+        }
+
+        decimal previous = _previousEma3;
+        _previousEma3 = current;
+
+        // A zero previous triple-EMA leaves the percentage change undefined; neither throw nor invent a value.
+        if (_ema3.IsInitialized && previous != 0m)
+        {
+            Value = (current - previous) / previous * Scales.Percent;
+            IsInitialized = true;
+        }
+        else
+        {
+            Value = 0m;
+            IsInitialized = false;
+        }
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _ema1.Reset();
+        _ema2.Reset();
+        _ema3.Reset();
+        _previousEma3 = 0m;
+        Value = 0m;
+    }
+}
