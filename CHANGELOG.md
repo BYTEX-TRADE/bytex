@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Execution and safeguards
+
+- On KuCoin spot, withdraw a stop order whose replacement got no clear answer before placing the previous stop again, so moving a stop cannot leave two at the venue. See [#6178](https://github.com/BYTEX-TRADE/bytex/issues/6178).
+
 ## [1.0.3]
 
 ### Node control on macOS

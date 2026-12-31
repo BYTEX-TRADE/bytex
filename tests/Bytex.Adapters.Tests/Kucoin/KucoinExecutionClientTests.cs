@@ -714,6 +714,79 @@ public sealed partial class KucoinExecutionClientTests
         Assert.Contains("placed again", rejected.Reason, StringComparison.Ordinal);
     }
 
+    /// <summary>The stop orders a venue would hold: taken and withdrawn by client id, whatever it answers.</summary>
+    private static System.Collections.Concurrent.ConcurrentDictionary<string, string> HoldStops(Rig rig, StopMarketOrder stop, Func<string, StubResponse?> answerInstead)
+    {
+        System.Collections.Concurrent.ConcurrentDictionary<string, string> held = new(StringComparer.Ordinal) { [stop.ClientOrderId.Value] = "49000.0" };
+        rig.Routes.On("POST", "/api/v1/stop-order", r =>
+        {
+            using JsonDocument body = JsonDocument.Parse(r.Body);
+            string clientOid = body.RootElement.GetProperty("clientOid").GetString()!;
+            string trigger = body.RootElement.GetProperty("stopPrice").GetString()!;
+            bool known = !held.TryAdd(clientOid, trigger);
+            return answerInstead(trigger)
+                ?? (known ? StubResponse.Error(400, KucoinPayloads.Error("400100", "clientOid duplicated")) : StubResponse.Json(KucoinPayloads.Envelope("{\"orderId\":\"venue-" + clientOid + "\"}")));
+        });
+        rig.Routes.On("DELETE", "/api/v1/stop-order/cancelOrderByClientOid", r => held.TryRemove(r.Query("clientOid")!, out _)
+            ? StubResponse.Json(KucoinPayloads.Envelope("{\"cancelledOrderId\":\"x\",\"clientOid\":\"x\"}"))
+            : StubResponse.Error(400, KucoinPayloads.Error("400100", "order not exist")));
+        return held;
+    }
+
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(1)]
+    public async Task A_new_stop_the_venue_took_without_saying_so_is_withdrawn_before_the_previous_one_goes_back(int lostAnswers)
+    {
+        // The venue books the new stop and the answer is lost on the way: always, or once, so that the retry of the
+        // request is refused for a client id the venue already has.
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = await PlacedStopAsync(rig);
+        int lost = 0;
+        var held = HoldStops(rig, stop, trigger => trigger == "49400.0" && Interlocked.Increment(ref lost) <= lostAnswers ? StubResponse.Error(502, "Bad Gateway") : null);
+
+        await MoveStopAsync(rig, stop, 49_400m);
+
+        KeyValuePair<string, string> left = Assert.Single(held);
+        Assert.Equal((stop.ClientOrderId.Value + "-r2", "49000.0"), (left.Key, left.Value));
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Equal(new VenueOrderId("venue-" + left.Key), rejected.VenueOrderId);
+    }
+
+    [Theory]
+    [InlineData(502, "Bad Gateway")]
+    [InlineData(429, """{"code":"429000","msg":"Too many requests"}""")]
+    public async Task When_the_venue_does_not_settle_the_new_stop_no_second_one_is_placed_and_a_later_cancel_reaches_it(int status, string answer)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        StopMarketOrder stop = await PlacedStopAsync(rig);
+        string replacement = stop.ClientOrderId.Value + "-r1";
+        bool down = true;
+        var held = HoldStops(rig, stop, trigger => trigger == "49400.0" ? StubResponse.Error(502, "Bad Gateway") : null);
+        rig.Routes.On("DELETE", "/api/v1/stop-order/cancelOrderByClientOid", r =>
+        {
+            if (down && r.Query("clientOid") == replacement)
+            {
+                return StubResponse.Error(status, answer);
+            }
+
+            held.TryRemove(r.Query("clientOid")!, out _);
+            return StubResponse.Json(KucoinPayloads.Envelope("{\"cancelledOrderId\":\"x\",\"clientOid\":\"x\"}"));
+        });
+
+        await MoveStopAsync(rig, stop, 49_400m);
+
+        Assert.Equal([replacement], held.Keys);
+        Assert.IsType<OrderPendingUpdate>(await rig.Sink.NextOrderEventAsync());
+        OrderModifyRejected rejected = await rig.Sink.NextOrderEventAsync<OrderModifyRejected>();
+        Assert.Contains("did not say whether it holds the new stop", rejected.Reason, StringComparison.Ordinal);
+
+        down = false;
+        await rig.Client.CancelOrderAsync(new CancelOrder(rig.TradingRuntime.Services.ModuleHostId, Rig.Strategy, stop.MarketKey, stop.ClientOrderId, null, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+        Assert.Empty(held);
+    }
+
     [Fact]
     public async Task When_neither_the_new_stop_nor_the_previous_one_can_be_placed_the_order_is_reported_cancelled()
     {
