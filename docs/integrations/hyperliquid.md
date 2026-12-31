@@ -290,6 +290,15 @@ again whether they changed or not. It matches by the order's own numeric id, so
 an order that has not been given one cannot be amended - the client says so
 rather than cancelling and replacing behind the caller's back.
 
+### A TP/SL on a whole position
+
+One set on the position rather than on a quantity, for example in the venue's
+own app, rests with a `sz` and `origSz` of `0.0`: the venue takes the size from
+the position when it triggers. It is left out of the order reports, since there
+is no quantity to hold it with here. This node therefore does not see it as a
+resting order, and what it closes shows up in the position at the next
+reconciliation.
+
 ### Nonces
 
 Measured: a repeated nonce is refused with `Invalid nonce: duplicate nonce N`.

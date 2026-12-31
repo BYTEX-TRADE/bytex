@@ -117,6 +117,34 @@ public sealed partial class HyperliquidExecutionClientTests
     }
 
     [Fact]
+    public async Task A_resting_position_tpsl_does_not_become_a_zero_sized_report_that_breaks_reconciliation()
+    {
+        // A TP/SL set on a whole position rests with "sz" and "origSz" of "0.0": the venue sizes it from the
+        // position when it triggers. The field values are as frontendOpenOrders answers them.
+        await using var rig = await new Rig().ConnectAsync();
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(rig.Btc);
+        string open = JsonSerializer.Serialize(new object[]
+        {
+            RecoveryRow("Limit", 900000001L),
+            new
+            {
+                coin = "BTC", oid = 900000002L, orderType = "Stop Market", isPositionTpsl = true, isTrigger = true,
+                reduceOnly = true, sz = "0.0", origSz = "0.0", side = "A", tif = (string?)null,
+                limitPx = "56710.0", triggerPx = "51555.0", timestamp = 1780000000000L,
+            },
+        });
+        var answer = rig.Server.Handler;
+        rig.Server.Handler = request => request.Body.Contains(HyperliquidReads.FrontendOpenOrders, StringComparison.Ordinal)
+            ? StubResponse.Json(open)
+            : answer(request);
+
+        ExecutionMassStatus status = (await rig.Client.GenerateMassStatusAsync(null, default))!;
+
+        Assert.Equal("900000001", Assert.Single(status.OrderReports).VenueOrderId.Value);
+        Assert.Null(Record.Exception(() => rig.TradingRuntime.TradingRuntime.OrderCoordinator.ReconcileMassStatus(status)));
+    }
+
+    [Fact]
     public async Task Issue3614_BatchTwo_OnlyACompleteAccountSnapshotCanFlattenCachedPositions()
     {
         await using var rig = await new Rig().ConnectAsync();

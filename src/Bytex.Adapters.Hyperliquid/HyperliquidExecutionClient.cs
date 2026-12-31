@@ -1208,6 +1208,12 @@ public sealed class HyperliquidExecutionClient : ExecutionClientBase
         bool isMarket = o.Str(OrderTypeField).Contains("Market", StringComparison.OrdinalIgnoreCase);
         decimal size = o.Dec(HyperliquidChannels.Size);
         decimal original = o.Has(OriginalSize) ? o.Dec(OriginalSize) : size;
+        // A TP/SL on a whole position rests with no size: the venue takes it from the position when it triggers.
+        // It cannot be held as an order here; what it closes shows up in the position at the next reconciliation.
+        if (original <= 0m)
+        {
+            return null;
+        }
 
         bool takeProfit = o.Str(OrderTypeField).Contains("Take Profit", StringComparison.OrdinalIgnoreCase);
         OrderType type = (isTrigger || takeProfit, isMarket) switch
