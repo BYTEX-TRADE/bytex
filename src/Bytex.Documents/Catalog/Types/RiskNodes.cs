@@ -517,6 +517,12 @@ internal static class RiskNodes
             {
                 _timeStopSent = false;
                 _closingAfterRefusal = false;
+                _trailing = false;
+                _openedAt = ctx.Index;
+                _entry = position.AvgPxOpen;
+                _targetOrder = null;
+                _stopOrder = null;
+                Levels(instrument, position);
             }
             if (_closingAfterRefusal)
             {
@@ -530,20 +536,27 @@ internal static class RiskNodes
                 _entry = position.AvgPxOpen;
             }
 
-            List<Order> exits = Services.Cache.OrdersOpen(marketKey: instrument.Id, strategyId: Services.StrategyId)
-                .Where(o => o.IsReduceOnly && (o.Tags.Count == 0 || o.Tags.Contains("node:" + NodeId, StringComparer.Ordinal))).ToList();
-            bool StillWorking(ClientOrderId? id) => id is { } saved &&
-                Services.Cache.Order(saved) is { IsOpen: true } or { Status: OrderStatus.Submitted };
+            OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
+            var exits = Services.Cache.OrdersForPosition(position.Id)
+                .Where(o => (o.IsOpen || o.Status == OrderStatus.Submitted) && o.IsReduceOnly && o.Side == exitSide
+                    && o.StrategyId == Services.StrategyId && o.MarketKey == instrument.Id && o.AccountId == position.AccountId
+                    && (o.PositionId ?? Services.Cache.PositionIdFor(o.ClientOrderId)) == position.Id
+                    && (o.Tags.Count == 0 || o.Tags.Contains("node:" + NodeId, StringComparer.Ordinal)))
+                .ToArray();
 
-            if (!StillWorking(_stopOrder))
+            ClientOrderId? WorkingExit(ClientOrderId? saved, bool stop)
             {
-                _stopOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:stop", StringComparer.Ordinal) || o.Type is OrderType.StopMarket or OrderType.StopLimit)?.ClientOrderId;
+                bool Matches(Order order) => stop
+                    ? !order.Tags.Contains("exit:target", StringComparer.Ordinal) &&
+                        (order.Type is OrderType.StopMarket or OrderType.StopLimit ||
+                            (order.Type == OrderType.Market && order.Tags.Contains("exit:stop", StringComparer.Ordinal)))
+                    : order.Type == OrderType.Limit && !order.Tags.Contains("exit:stop", StringComparer.Ordinal);
+
+                return (exits.FirstOrDefault(o => o.ClientOrderId == saved && Matches(o)) ?? exits.FirstOrDefault(Matches))?.ClientOrderId;
             }
 
-            if (_target is not null && !StillWorking(_targetOrder))
-            {
-                _targetOrder = exits.FirstOrDefault(o => o.Tags.Contains("exit:target", StringComparer.Ordinal) || o.Type == OrderType.Limit)?.ClientOrderId;
-            }
+            _stopOrder = WorkingExit(_stopOrder, stop: true);
+            _targetOrder = _target is null ? null : WorkingExit(_targetOrder, stop: false);
 
             if (_stopOrder is { } stopId && Services.Cache.Order(stopId)?.TriggerPrice is { } trigger)
             {
@@ -560,7 +573,6 @@ internal static class RiskNodes
                 _risk = Math.Abs(_entry - stopPrice);
             }
 
-            OrderSide exitSide = position.IsLong ? OrderSide.Sell : OrderSide.Buy;
             bool replaced = false;
             if (_stopOrder is null && _stop is null)
             {

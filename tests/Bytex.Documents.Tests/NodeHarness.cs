@@ -53,7 +53,10 @@ internal sealed class NodeHarness : IStrategyServices, IDisposable
 
     public void SubmitOrder(Order order)
     {
-        Store.AddOrder(order);
+        // A single-leg host routes a reduction to its sole open position.
+        PositionId? leg = order.IsReduceOnly && Cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId) is [var position]
+            ? position.Id : null;
+        Store.AddOrder(order, leg);
         Orders.Add(order);
         OnSubmit?.Invoke(order);
     }
