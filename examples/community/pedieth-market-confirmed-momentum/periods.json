@@ -1,0 +1,235 @@
+[
+  {
+    "engine": {
+      "runId": "mcm-tuning",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Market-confirmed ETH momentum",
+        "payload": {
+          "documentPath": "examples/community/pedieth-market-confirmed-momentum/strategy.json",
+          "strategyId": "MCM-001"
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "outputDirectory": "./reports",
+    "end": "2024-01-01T00:00:00Z"
+  },
+  {
+    "engine": {
+      "runId": "mcm-holdout",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Market-confirmed ETH momentum",
+        "payload": {
+          "documentPath": "examples/community/pedieth-market-confirmed-momentum/strategy.json",
+          "strategyId": "MCM-001"
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "outputDirectory": "./reports",
+    "start": "2024-01-01T00:00:00Z"
+  },
+  {
+    "engine": {
+      "runId": "mcm-control-full",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Market-confirmed ETH momentum",
+        "payload": {
+          "documentPath": "examples/community/pedieth-market-confirmed-momentum/strategy.json",
+          "strategyId": "MCM-001",
+          "parameterOverrides": {
+            "btcFloor": -100
+          }
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "outputDirectory": "./reports"
+  },
+  {
+    "engine": {
+      "runId": "mcm-control-tuning",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Market-confirmed ETH momentum",
+        "payload": {
+          "documentPath": "examples/community/pedieth-market-confirmed-momentum/strategy.json",
+          "strategyId": "MCM-001",
+          "parameterOverrides": {
+            "btcFloor": -100
+          }
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "outputDirectory": "./reports",
+    "end": "2024-01-01T00:00:00Z"
+  },
+  {
+    "engine": {
+      "runId": "mcm-control-holdout",
+      "tradingRuntime": {
+        "moduleHostId": "BACKTESTER-001"
+      }
+    },
+    "venues": [
+      {
+        "venue": "BINANCE",
+        "accountType": "cash",
+        "startingBalances": [
+          "100000 USDT"
+        ],
+        "probSlippage": 1,
+        "fillModelSeed": 7,
+        "barExecution": "ohlcPath"
+      }
+    ],
+    "data": [
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/day/1/last/provider"
+      },
+      {
+        "catalogPath": "./mcm-data/catalog",
+        "dataKind": "bars",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/day/1/last/provider"
+      }
+    ],
+    "strategies": [
+      {
+        "providerId": "bytex.document",
+        "name": "Market-confirmed ETH momentum",
+        "payload": {
+          "documentPath": "examples/community/pedieth-market-confirmed-momentum/strategy.json",
+          "strategyId": "MCM-001",
+          "parameterOverrides": {
+            "btcFloor": -100
+          }
+        }
+      }
+    ],
+    "closePositionsAtEnd": true,
+    "outputDirectory": "./reports",
+    "start": "2024-01-01T00:00:00Z"
+  }
+]
