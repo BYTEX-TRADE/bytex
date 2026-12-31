@@ -38,7 +38,7 @@ That bitcoin rose steeply in 2017 and lost most of it in 2018 is known to everyb
 
 ### The result
 
-The rules above are in commit `c422099` of the pull request. The test ran after that, once. Then [the Engine changed](#the-engine-changed-after-the-test), and the strategy with it. These are the same loans with the version in this folder:
+The rules above are in commit `c422099` of the pull request, word for word except for the two medians in them, which stood at 1.37 and 1.43. The test ran after that, once. Then [the Engine changed](#the-engine-changed-after-the-test), and the strategy with it. These are the same loans with the version in this folder:
 
 | Group | Setting | Runs | Liquidated | Below zero | Mean | Median | Worst tenth | File |
 |---|---|---|---|---|---|---|---|---|
