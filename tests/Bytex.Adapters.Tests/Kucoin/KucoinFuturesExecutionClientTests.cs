@@ -633,6 +633,28 @@ public sealed partial class KucoinFuturesExecutionClientTests
     }
 
     [Fact]
+    public async Task Active_stop_reports_preserve_the_venue_trigger_state()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Routes.On("GET", "/api/v1/orders", KucoinPayloads.Envelope("""
+            {"items":[
+              {"id":"S1","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84100","size":10,
+               "stop":"up","stopPrice":"84000","stopTriggered":true,"isActive":true},
+              {"id":"S2","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84100","size":10,
+               "stop":"up","stopPrice":"84000","stopTriggered":false,"isActive":true},
+              {"id":"S3","symbol":"XBTUSDTM","type":"limit","side":"buy","price":"84100","size":10,
+               "stop":"up","stopPrice":"84000","stopTriggered":true,"isActive":true,"dealSize":2}]}
+            """));
+
+        var reports = await rig.Client.GenerateOrderStatusReportsAsync(rig.Contract.Id, null, null, true, CancellationToken.None);
+        var states = reports.ToDictionary(r => r.VenueOrderId.Value, r => r.OrderStatus, StringComparer.Ordinal);
+
+        Assert.Equal(OrderStatus.Triggered, states["S1"]);
+        Assert.Equal(OrderStatus.Accepted, states["S2"]);
+        Assert.Equal(OrderStatus.PartiallyFilled, states["S3"]);
+    }
+
+    [Fact]
     public async Task An_order_read_back_over_rest_reports_its_sizes_in_base_currency()
     {
         await using Rig rig = await new Rig().ConnectAsync();
