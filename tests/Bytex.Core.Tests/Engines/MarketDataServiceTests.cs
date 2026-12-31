@@ -78,6 +78,31 @@ public class MarketDataServiceTests
         new(series, Price.Parse("100"), Price.Parse("100"), Price.Parse("100"), Price.Parse("100"),
             Quantity.Parse(volume), At(minute, 0), At(minute, 0));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectedBookInputDoesNotAdvanceTheAcceptedTimestamp(bool batch)
+    {
+        Harness h = new(new MarketDataServiceConfig { ValidateDataSequence = true });
+        var market = TestIds.BtcUsdt;
+        var published = h.Record(Topics.BookDeltas(market));
+        OrderBookDelta Bid(int minute, string price, OrderSide side = OrderSide.Buy) =>
+            new(market, BookAction.Add, new BookOrder(side, Price.Parse(price), Quantity.Parse("1"), 1),
+                RecordFlags.Last, (ulong)minute, At(minute, 0), At(minute, 0));
+        h.Engine.Process(Bid(1, "99"));
+        var bad = Bid(3, "105", (OrderSide)99);
+        IData rejected = batch
+            ? new OrderBookDeltas(market, [bad], bad.Flags, bad.Sequence, bad.EventTime, bad.CreatedTime)
+            : bad;
+        Assert.Throws<ArgumentOutOfRangeException>(() => h.Engine.Process(rejected));
+
+        h.Engine.Process(Bid(2, "100"));
+        h.Engine.Process(Bid(1, "110"));
+
+        Assert.Equal(100m, h.Cache.OrderBook(market)!.BestBidPrice!.Value.Value);
+        Assert.Equal([At(1, 0), At(2, 0)], published.Of<OrderBookDeltas>().Select(d => d.EventTime));
+    }
+
     [Fact]
     public void History_merges_by_time_without_shadowing_live_data_or_depleting_the_queue()
     {
