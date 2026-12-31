@@ -277,6 +277,46 @@ public sealed partial class SandboxExecutionClientTests
         }
 
         [Fact]
+        public async Task A_durable_venue_expires_a_retained_order_only_once_the_host_has_reconciled()
+        {
+            using Checkpoint root = new();
+            UnixNanos expiry = _t0.Add(TimeSpan.FromSeconds(60));
+            ClientOrderId id;
+            using (Harness first = new())
+            {
+                root.Attach(first);
+                await first.ConnectAsync();
+                first.Client.OnHostReconciled();
+                first.Quote(99, 100, 1);
+                var order = first.Strategy.Orders.Limit(first.Instrument.Id, OrderSide.Buy, first.Instrument.MakeQuantity(.5m),
+                    first.Instrument.MakePrice(90m), TimeInForce.Gtd, expiry);
+                first.Strategy.Submit(order);
+                id = order.ClientOrderId;
+            }
+
+            using Harness second = new();
+            root.Attach(second);
+            second.Clock.SetTime(expiry.Add(TimeSpan.FromSeconds(10)));
+            await second.ConnectAsync();
+            Order retained = second.TradingRuntime.Cache.Order(id)!;
+
+            void Run()
+            {
+                foreach (var timer in second.Clock.AdvanceTime(second.Clock.Timestamp.Add(TimeSpan.FromSeconds(5)), setTime: false))
+                {
+                    second.Clock.SetTime(timer.Event.EventTime);
+                    timer.Handle();
+                }
+            }
+
+            Run();
+            Assert.Equal(OrderStatus.Accepted, retained.Status);
+            second.Client.OnHostReconciled();
+            Run();
+            Assert.Equal(OrderStatus.Expired, retained.Status);
+        }
+
+        [Fact]
         public async Task Issue4339_AnAbsentNativeNetRowCanRepresentTwoOffsettingHostLegs()
         {
             using Checkpoint root = new();

@@ -145,6 +145,7 @@ public sealed partial class SandboxExecutionClient
         if (_durable is null) { return; }
         if (_durabilityFailed) { throw new IOException("Sandbox durable owner requires a fresh recovery generation."); }
         HandOverRestoredOrders(); _durableReady = true; SaveCheckpoint();
+        ScheduleCommands();
     }
     private void SaveCheckpoint()
     {

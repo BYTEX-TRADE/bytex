@@ -694,11 +694,13 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
         SaveChangedCheckpoint();
     }
 
+    private static readonly TimeSpan ExpiryGrace = TimeSpan.FromSeconds(1);
+
     // The venue's next due time is a command in flight or an order's expiry, so it is waited for without latency too.
     private void ScheduleCommands()
     {
         // A recovery leaves the retained orders alone until they are dealt with. Only a delayed command needs the clock then.
-        if (!IsConnected || (RecoveryCloseOnly && _config.Latency == TimeSpan.Zero)
+        if (!IsConnected || (_durable != null && !_durableReady) || (RecoveryCloseOnly && _config.Latency == TimeSpan.Zero)
             || _exchange.NextDueTime is not { } due || _scheduled == due)
         {
             return;
@@ -706,7 +708,10 @@ public sealed partial class SandboxExecutionClient : ExecutionClientBase, IMatch
 
         _scheduled = due;
         long generation = ++_timerGeneration;
-        Services.Clock.SetTimeAlert(_dueTimer, due, _ =>
+        // Without latency only expiries are waited for. A bar closing at the expiry arrives a moment after it and still
+        // has to reach the order first, as it does in a backtest.
+        UnixNanos at = _config.Latency == TimeSpan.Zero ? due.Add(ExpiryGrace) : due;
+        Services.Clock.SetTimeAlert(_dueTimer, at, _ =>
         {
             if (generation != _timerGeneration || !IsConnected) { return; }
             _scheduled = null;

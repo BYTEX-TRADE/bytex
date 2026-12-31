@@ -6,7 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Sandbox order expiry
 
-- Expire GTD and DAY orders on the clock in a paper node with no simulated latency. They stayed open until the next market data, which on a quiet instrument could be long after their expiry.
+- Expire GTD and DAY orders on the clock in a paper node with no simulated latency, one second after their expiry so that a bar closing at that moment can still fill them. They stayed open until the next market data, which on a quiet instrument could be long after their expiry.
 
 ## [1.0.3]
 
