@@ -1862,7 +1862,8 @@ public sealed class OrderPolicy : Component
         {
             booked = Math.Abs(Holding(instrument, clientId));
         }
-        decimal cap = SpotSellable.Base(instrument, booked, order.IsSell ? CashBase(instrument, clientId, owner) : null);
+        bool sizeFromWallet = order.IsSell && !BalancePredatesLastFill(instrument, owner ?? AccountFor(instrument.Id.Venue, clientId));
+        decimal cap = SpotSellable.Base(instrument, booked, sizeFromWallet ? CashBase(instrument, clientId, owner) : null);
         if (order.Quantity.Value <= cap)
         {
             return null;
@@ -1885,6 +1886,12 @@ public sealed class OrderPolicy : Component
 
         return null;
     }
+
+    // A live venue reports a fill and the balance it changed separately, and the fill often arrives first. A balance
+    // recorded before the last fill cannot say what that fill left in the wallet.
+    private bool BalancePredatesLastFill(Instrument instrument, Account? account) => account is not null &&
+        _cache.PositionsOpen(marketKey: instrument.Id).Any(position =>
+            position.AccountId == account.Id && position.TsLast > account.LastEvent.EventTime);
 
     private decimal? CashBase(Instrument instrument, ClientId? clientId, CashAccount? owner = null) =>
         instrument.BaseCurrency is { } baseCurrency
