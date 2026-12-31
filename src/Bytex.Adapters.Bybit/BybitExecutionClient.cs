@@ -905,7 +905,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 Dictionary<string, string> q = new(market, StringComparer.Ordinal) { ["category"] = Category };
                 await foreach (var p in RowsAsync("/v5/position/list", q, ct).ConfigureAwait(false))
                 {
-                    decimal size = p.Dec("size");
+                    if (!decimal.TryParse(p.Str("size"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size)) { continue; }
                     MarketKey id = BybitVenue.ToMarketKey(p.Str("symbol"), _config.ProductType);
                     if (target.HasValue && id != target.Value) { continue; }
                     if (Find(id) is not { } instrument) { continue; }

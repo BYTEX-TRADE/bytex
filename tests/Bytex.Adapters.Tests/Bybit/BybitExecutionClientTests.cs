@@ -578,6 +578,22 @@ public sealed partial class BybitExecutionClientTests
     }
 
     [Fact]
+    public async Task A_missing_position_quantity_is_not_a_flat_bybit_position()
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        rig.Routes.On("GET", "/v5/position/list", BybitPayloads.Envelope("""
+            {"list":[{"symbol":"BTCUSDT","side":"Sell","avgPrice":"25001.0","updatedTime":"1672282722500"},
+                     {"symbol":"BTCUSDT","side":"","size":"0","updatedTime":"1672282722600"}],"nextPageCursor":""}
+            """));
+
+        var reports = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        PositionStatusReport closed = Assert.Single(reports);
+        Assert.Equal(1_672_282_722_600L, closed.TsLast.ToMilliseconds());
+        Assert.Equal(PositionSide.Flat, closed.PositionSide);
+    }
+
+    [Fact]
     public async Task Spot_reports_no_positions_without_calling_the_venue()
     {
         await using BybitExecRig rig = new(BybitProductType.Spot);

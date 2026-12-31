@@ -1159,6 +1159,22 @@ public sealed partial class BitgetExecutionClientTests
     }
 
     [Fact]
+    public async Task A_missing_position_quantity_is_not_a_flat_bitget_position()
+    {
+        await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();
+        rig.Routes.On("GET", FuturesPositions, BitgetPayloads.Envelope("""
+            [{"symbol":"BTCUSDT","holdSide":"short","openPriceAvg":"50000","uTime":"1790358274900"},
+             {"symbol":"ETHUSDT","holdSide":"long","total":"0","uTime":"1790358274900"}]
+            """));
+
+        var reports = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        PositionStatusReport closed = Assert.Single(reports);
+        Assert.Equal("ETHUSDT-PERP", closed.MarketKey.Symbol.Value);
+        Assert.Equal(PositionSide.Flat, closed.PositionSide);
+    }
+
+    [Fact]
     public async Task Positions_come_back_with_the_side_the_venue_names_rather_than_a_sign()
     {
         await using Rig rig = await new Rig(BitgetProductType.UsdtFutures).ConnectAsync();

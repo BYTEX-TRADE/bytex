@@ -965,7 +965,7 @@ public sealed class KrakenFuturesExecutionClient : ExecutionClientBase
                 continue;
             }
 
-            decimal size = p.Dec("size");
+            if (!decimal.TryParse(p.Str("size"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal size)) { continue; }
             bool isLong = p.Str("side") == "long";
             reports.Add(new PositionStatusReport(
                 AccountId,

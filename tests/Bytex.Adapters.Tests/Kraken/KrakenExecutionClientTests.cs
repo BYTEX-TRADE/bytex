@@ -1033,6 +1033,23 @@ public sealed partial class KrakenExecutionClientTests
     }
 
     [Fact]
+    public async Task A_missing_position_quantity_is_not_a_flat_kraken_contract()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openpositions", """
+            {"result":"success","openPositions":[
+             {"side":"long","symbol":"PF_XBTUSD","price":50000,"fillTime":"2026-09-25T18:00:01.000Z"},
+             {"side":"long","symbol":"PF_XBTUSD","size":0.0006,"price":50000,"fillTime":"2026-09-25T18:00:02.000Z"}]}
+            """);
+
+        var reports = await rig.Client.GeneratePositionStatusReportsAsync(null, null, null, CancellationToken.None);
+
+        PositionStatusReport open = Assert.Single(reports);
+        Assert.Equal(PositionSide.Long, open.PositionSide);
+        Assert.Equal(0.0006m, open.Quantity.Value);
+    }
+
+    [Fact]
     public async Task This_family_holds_positions_and_reports_them()
     {
         await using FuturesRig rig = await new FuturesRig().ConnectAsync();
