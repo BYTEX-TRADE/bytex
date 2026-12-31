@@ -186,7 +186,11 @@ on every one of its 30 contracts.
 
 Time in force: GTC, IOC, FOK; GTD on futures. `reduceOnly` on futures.
 Modifications use `PUT` on the family's own order path on futures and
-cancel-replace on spot (limit orders only). Cancel-all uses the venue's
+cancel-replace on spot (limit orders only). The spot replacement has a new venue
+order ID, so a spot cancel that the venue answers with "unknown order" for the
+venue ID it carries is repeated by client order ID, which the replacement keeps,
+before it is reported as refused.
+Cancel-all uses the venue's
 endpoint. That the coin-margined family serves the modify endpoint at all was
 established the only way an unauthenticated caller can: a `PUT` to it, and a
 read of its `orderAmendment`, are refused for the key rather than for the

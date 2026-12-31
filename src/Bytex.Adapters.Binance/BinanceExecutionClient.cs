@@ -1040,8 +1040,20 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
-            Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(command.MarketKey), [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(command.ClientOrderId) };
-            using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+            string symbol = BinanceVenue.ToRawSymbol(command.MarketKey);
+            Dictionary<string, string> q = new() { ["symbol"] = symbol, [command.VenueOrderId.HasValue ? "orderId" : "origClientOrderId"] = command.VenueOrderId?.Value ?? VenueOid(command.ClientOrderId) };
+            try
+            {
+                using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, q, 1, ct).ConfigureAwait(false);
+            }
+            // A spot cancel-replace moves the order to a new venue ID and keeps the client order ID, so "unknown order"
+            // for the ID this command carries does not say the order is gone. Ask by client order ID before refusing.
+            catch (VenueHttpException e) when (!_futures && command.VenueOrderId.HasValue && ErrorCode(e) == -2011)
+            {
+                Dictionary<string, string> byClientId = new() { ["symbol"] = symbol, ["origClientOrderId"] = VenueOid(command.ClientOrderId) };
+                using JsonDocument doc = await _http.DeleteSignedAsync(OrderPath, byClientId, 1, ct).ConfigureAwait(false);
+            }
+
             // The cancel confirmation arrives on the user stream.
         }
         catch (OperationCanceledException)
@@ -1419,6 +1431,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         "NEW_INSURANCE" or "NEW_ADL" => OrderStatus.Accepted,
         _ => OrderStatus.Accepted,
     };
+
+    private static int? ErrorCode(VenueHttpException e)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(e.Body);
+            return doc.RootElement.TryGetProperty("code", out JsonElement code) && code.TryGetInt32(out int value) ? value : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     private static string ErrorMessage(VenueHttpException e)
     {
