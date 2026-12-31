@@ -298,3 +298,66 @@ public sealed class OnBalanceVolume : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Stochastic RSI: the stochastic calculation applied to Wilder RSI readings.
+/// The value says where the current RSI sits inside its own rolling range,
+/// so it reaches the extremes long before RSI itself does.
+/// </summary>
+public sealed class StochasticRelativeStrengthIndex : Indicator
+{
+    /// <summary>The RSI period this indicator is conventionally used with.</summary>
+    public const int DefaultRsiPeriod = 14;
+
+    /// <summary>The rolling RSI range this indicator is conventionally used with.</summary>
+    public const int DefaultRangePeriod = 14;
+
+    /// <summary>Value when every RSI in the window is equal: the current reading is neither at a high nor at a low, so it reads as the middle.</summary>
+    private const decimal NeutralValue = 50m;
+
+    private readonly RelativeStrengthIndex _rsi;
+    private readonly RollingWindow _rsiWindow;
+
+    public StochasticRelativeStrengthIndex(int rsiPeriod = DefaultRsiPeriod, int rangePeriod = DefaultRangePeriod, PriceType priceType = PriceType.Last)
+        : base($"STOCHRSI({rsiPeriod},{rangePeriod})", priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rsiPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rangePeriod, 1);
+        _rsi = new RelativeStrengthIndex(rsiPeriod, priceType);
+        _rsiWindow = new RollingWindow(rangePeriod);
+    }
+
+    /// <summary>Unsmoothed value in the range 0–100.</summary>
+    public decimal Value { get; private set; }
+
+    /// <summary>The underlying Wilder RSI reading, once it exists.</summary>
+    public decimal RsiValue => _rsi.Value;
+
+    public override void UpdateRaw(decimal value)
+    {
+        _rsi.UpdateRaw(value);
+        HasInputs = true;
+
+        // Only initialized RSI readings enter the range: a value that is still
+        // settling would move both ends of the window it is measured against.
+        if (!_rsi.IsInitialized)
+        {
+            return;
+        }
+
+        _rsiWindow.Add(_rsi.Value);
+        decimal highest = _rsiWindow.Max();
+        decimal lowest = _rsiWindow.Min();
+        decimal range = highest - lowest;
+        Value = range == 0m ? NeutralValue : (_rsi.Value - lowest) / range * Scales.Percent;
+        IsInitialized = _rsiWindow.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _rsi.Reset();
+        _rsiWindow.Clear();
+        Value = 0m;
+    }
+}
