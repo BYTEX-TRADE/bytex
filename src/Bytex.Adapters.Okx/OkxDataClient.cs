@@ -726,19 +726,13 @@ public sealed class OkxDataClient : DataClientBase
 
             UnixNanos close = OkxHistory.Close(k[0].LongValue(), candleSeries.Spec);
 
-            // As in history: on a derivative the volume field is a number of contracts and the base-currency figure
-            // is the one beside it.
-            decimal volume = instrument.InstrumentClass == InstrumentClass.Spot || k.GetArrayLength() <= 6
-                ? k[5].DecValue()
-                : k[6].DecValue();
-
             Bar bar = new(
                 candleSeries,
                 instrument.MakePrice(k[1].DecValue()),
                 instrument.MakePrice(k[2].DecValue()),
                 instrument.MakePrice(k[3].DecValue()),
                 instrument.MakePrice(k[4].DecValue()),
-                instrument.MakeQuantity(volume),
+                OkxHistory.BaseVolume(k, instrument),
                 close,
                 Clock.Timestamp);
 
