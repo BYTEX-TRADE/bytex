@@ -898,6 +898,15 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
                 OnCanceled(order, ts);
                 return;
             }
+            // A deferred DAY slice belongs to the session of its instruction. Sending it
+            // after the bell must not buy another session of execution time.
+            if (order.TimeInForce == TimeInForce.Day && order.ExecSpawnId is { } root &&
+                _services.Cache.Order(root) is { TimeInForce: TimeInForce.Day } parent &&
+                _config.Session.HasEnded(parent.CreatedTime, ts))
+            {
+                OnExpired(order, ts);
+                return;
+            }
             if (!_engines.TryGetValue(order.MarketKey, out OrderMatchingEngine? engine))
             {
                 OnRejected(order, $"instrument {order.MarketKey} not registered with simulated venue {Venue}", ts);

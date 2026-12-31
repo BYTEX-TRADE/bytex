@@ -2,6 +2,7 @@ using Bytex.Backtest.Tests.Support;
 using Bytex.Core.Model;
 using Bytex.Core.Model.Orders;
 using Bytex.Core.Model.Primitives;
+using Bytex.Core.Trading;
 
 namespace Bytex.Backtest.Tests;
 
@@ -19,6 +20,33 @@ public sealed class TradingSessionTests
     private static SimOptions Session(TradingSession session) => new() { Session = session };
 
     private static long AtHour(double hours) => (long)(hours * 3_600_000);
+
+    [Fact]
+    public void Deferred_DAY_limit_slices_cannot_start_a_fresh_session_after_the_parent_expires()
+    {
+        using var sim = SimHarness.Perp(Session(TradingSession.EndingAt(_eveningClose)));
+        var schedule = new TwapSchedule(new TwapScheduleConfig
+        {
+            Horizon = TimeSpan.FromSeconds(4), Interval = TimeSpan.FromSeconds(1),
+        });
+        sim.Engine.AddOrderSchedule(schedule);
+        long close = AtHour(21);
+        LimitOrder? parent = null, fresh = null;
+        sim.Quote(close - 2000, 99m, 100m)
+            .At(close - 1500, s => parent = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(4m),
+                sim.Px(90m), TimeInForce.Day, orderScheduleId: schedule.OrderScheduleId)))
+            .Quote(close + 600, 89m, 90m)
+            .At(close + 2000, s => fresh = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy,
+                sim.Qty(1m), sim.Px(90m), TimeInForce.Day)))
+            .Quote(close + 3000, 89m, 90m).Run();
+
+        var slices = sim.Engine.Cache.OrdersForExecSpawn(parent!.ClientOrderId);
+        Assert.NotEmpty(slices);
+        Assert.All(slices, slice => Assert.Equal(TimeInForce.Day, slice.TimeInForce));
+        Assert.Equal(0m, slices.Sum(slice => slice.FilledQuantity.Value));
+        Assert.DoesNotContain(slices, slice => slice.IsOpen);
+        Assert.Equal(OrderStatus.Filled, fresh!.Status);
+    }
 
     // ----- the type itself -----
 
