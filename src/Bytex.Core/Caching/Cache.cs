@@ -433,15 +433,15 @@ public sealed class Cache : ICache
             return;
         }
 
-        OwnOrders.ClearThrough(tick.MarketKey, tick.Price.Value);
+        OwnOrders.ClearThrough(tick.MarketKey, tick.Price.Value, tick.EventTime);
         if (tick.Aggressor != AggressorSide.Seller)
         {
-            OwnOrders.Consume(tick.MarketKey, OrderSide.Sell, tick.Price.Value, tick.Size.Value);
+            OwnOrders.Consume(tick.MarketKey, OrderSide.Sell, tick.Price.Value, tick.Size.Value, tick.EventTime);
         }
 
         if (tick.Aggressor != AggressorSide.Buyer)
         {
-            OwnOrders.Consume(tick.MarketKey, OrderSide.Buy, tick.Price.Value, tick.Size.Value);
+            OwnOrders.Consume(tick.MarketKey, OrderSide.Buy, tick.Price.Value, tick.Size.Value, tick.EventTime);
         }
     }
 
