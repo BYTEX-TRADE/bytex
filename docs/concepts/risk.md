@@ -269,7 +269,9 @@ which is why `Flatten` exists, and why it has to be asked for.
 Exposure is what the portfolio carries on the venue plus what the order being
 judged would add; a submitted order list is judged order by order against what
 the ones before it in the same list would already have added, so a list cannot
-walk past the limit one small order at a time.
+walk past the limit one small order at a time. The reduce-only legs of a linked
+OCO or OUO pair are alternatives for one exit, so together they claim the
+position once rather than once each.
 
 `OrderPolicy.LossLimitDeniedCount` and `OrderPolicy.ExposureLimitDeniedCount`
 count what each limit stopped, and every denial is an `OrderDenied` event whose

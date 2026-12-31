@@ -623,6 +623,13 @@ public sealed class OrderPolicy : Component
             contracts /= instrument.Multiplier.Value * (instrument.IsInverse ? 1m : price.Value);
         }
 
+        // The legs of a linked reduce-only pair are alternatives for one exit: a fill on one cancels or shrinks the other.
+        if (order.IsReduceOnly && !order.IsQuoteQuantity)
+        {
+            contracts = Math.Max(0m, contracts - ClaimedByAlternative(order, command.OrderList.Orders));
+            if (contracts == 0m) { return null; }
+        }
+
         // Independent reductions consume the same starting inventory. Only the excess opens the other side.
         var key = (order.MarketKey, order.Side);
         decimal used = pending.Reductions.GetValueOrDefault(key);
@@ -638,6 +645,15 @@ public sealed class OrderPolicy : Component
         pending.Reversal = new ReversingLeg(Math.Min(contracts, totalOpening), totalOpening, used <= Math.Abs(held));
         return null;
     }
+
+    private static decimal ClaimedByAlternative(Order order, IReadOnlyList<Order> orders) =>
+        orders.TakeWhile(leg => leg.ClientOrderId != order.ClientOrderId)
+            .Where(leg => leg.IsReduceOnly && !leg.IsQuoteQuantity && leg.Side == order.Side && leg.MarketKey == order.MarketKey &&
+                order.Contingency is ContingencyType.Oco or ContingencyType.Ouo && leg.Contingency == order.Contingency &&
+                order.LinkedOrderIds.Contains(leg.ClientOrderId) && leg.LinkedOrderIds.Contains(order.ClientOrderId))
+            .Select(leg => leg.Quantity.Value)
+            .DefaultIfEmpty(0m)
+            .Max();
 
     private void HandleModifyOrder(ModifyOrder command)
     {
