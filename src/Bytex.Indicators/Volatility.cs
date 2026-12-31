@@ -424,3 +424,96 @@ public sealed class AroonOscillator : Indicator
         AroonUp = AroonDown = 0m;
     }
 }
+
+/// <summary>
+/// Choppiness Index (CHOP): how much of the window's price travel was wasted going sideways.
+/// <c>100 * log10(sum of true ranges / (highest high - lowest low)) / log10(period)</c>, so a
+/// window that trends in a straight line reads 0 and one that retraces its whole range on every
+/// bar reads 100.
+/// </summary>
+/// <remarks>
+/// True range uses the previous close, and the high-low range on the first input, as in
+/// <see cref="AverageTrueRange"/>. When the whole window is flat (highest high equals lowest
+/// low) the ratio is 0/0; the value reads 100, the limit of ever-smaller oscillations inside a
+/// shrinking range and the reading a perfectly sideways market earns. Before the window fills,
+/// the value is the same formula over the bars seen so far (the denominator counts those bars),
+/// and <see cref="Indicator.IsInitialized"/> flips when the window is full. A single bar reads 0.
+/// </remarks>
+public sealed class ChoppinessIndex : Indicator
+{
+    /// <summary>The period this indicator is conventionally used with.</summary>
+    public const int DefaultPeriod = 14;
+
+    private readonly RollingWindow _trueRanges;
+    private readonly RollingWindow _highs;
+    private readonly RollingWindow _lows;
+    private decimal _lastClose;
+
+    public ChoppinessIndex(int period = DefaultPeriod)
+        : base($"CHOP({period})")
+    {
+        // log10(period) is the denominator, so a period of one would divide by zero.
+        ArgumentOutOfRangeException.ThrowIfLessThan(period, 2);
+        Period = period;
+        _trueRanges = new RollingWindow(period);
+        _highs = new RollingWindow(period);
+        _lows = new RollingWindow(period);
+    }
+
+    public int Period { get; }
+
+    /// <summary>The index, 0 (trending) to 100 (sideways).</summary>
+    public decimal Value { get; private set; }
+
+    public override void Update(Bar bar) => Update(bar.High.Value, bar.Low.Value, bar.Close.Value);
+
+    public override void UpdateRaw(decimal value) => Update(value, value, value);
+
+    public void Update(decimal high, decimal low, decimal close)
+    {
+        decimal trueRange = high - low;
+        if (HasInputs)
+        {
+            trueRange = Math.Max(trueRange, Math.Max(Math.Abs(high - _lastClose), Math.Abs(low - _lastClose)));
+        }
+
+        _lastClose = close;
+        HasInputs = true;
+        _trueRanges.Add(trueRange);
+        _highs.Add(high);
+        _lows.Add(low);
+
+        int count = _highs.Count;
+        decimal range = _highs.Max() - _lows.Min();
+        if (count < 2)
+        {
+            Value = 0m;
+        }
+        else if (range == 0m)
+        {
+            // Flat window: see the remarks. 100 is the continuous limit, not an error value.
+            Value = Scales.Percent;
+        }
+        else
+        {
+            decimal ratio = _trueRanges.Sum / range;
+            // With consistent bars the ratio lies in [1, count]. A gap into the window can push
+            // the oldest true range past the window's own range, and inconsistent bars (a close
+            // outside its high-low) can push it below one; saturate rather than read past 0-100.
+            ratio = Math.Clamp(ratio, 1m, count);
+            Value = Scales.Percent * DecimalMath.Log10(ratio) / DecimalMath.Log10(count);
+        }
+
+        IsInitialized = _highs.IsFull;
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        _trueRanges.Clear();
+        _highs.Clear();
+        _lows.Clear();
+        _lastClose = 0m;
+        Value = 0m;
+    }
+}
