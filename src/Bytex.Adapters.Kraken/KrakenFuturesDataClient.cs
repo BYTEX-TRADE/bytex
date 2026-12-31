@@ -259,7 +259,8 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             UnsubscribeFundingRates f => (KrakenFuturesStream.TickerFeed, Raw(f.MarketKey)),
             UnsubscribeTradeTicks t => (KrakenFuturesStream.TradeFeed, Raw(t.MarketKey)),
             UnsubscribeOrderBookDeltas d => (KrakenFuturesStream.BookFeed, Raw(d.MarketKey)),
-            UnsubscribeBars b => (KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
+            UnsubscribeBars b when b.CandleSeries.IsProvider && b.CandleSeries.Spec.PriceType == PriceType.Last =>
+                (KrakenFuturesStream.CandleFeed(b.CandleSeries.Spec), Raw(b.CandleSeries.MarketKey)),
             _ => null,
         };
 

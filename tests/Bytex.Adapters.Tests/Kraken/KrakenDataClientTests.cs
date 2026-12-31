@@ -368,6 +368,35 @@ public sealed partial class KrakenDataClientTests
         Assert.Equal(AggressorSide.Buyer, trades[1].Aggressor);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Releasing_a_refused_bid_series_keeps_the_live_trade_candles(bool futures)
+    {
+        if (futures)
+        {
+            await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+            await Check(rig.Client, _futuresBars, rig.NextRequestAsync, "event");
+        }
+        else
+        {
+            await using SpotRig rig = await new SpotRig().ConnectAsync();
+            await Check(rig.Client, _spotBars, rig.NextRequestAsync, "method");
+        }
+
+        static async Task Check(IDataClient client, CandleSeries series, Func<Task<JsonElement>> next, string operation)
+        {
+            await client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+            Assert.Equal("subscribe", (await next()).Str(operation));
+            var bid = new CandleSeries(series.MarketKey, new SamplingRule(1, SamplingMethod.Minute, PriceType.Bid));
+            await client.SubscribeAsync(Commands.Bars(bid), CancellationToken.None);
+            await client.UnsubscribeAsync(new UnsubscribeBars(bid, null, Guid.NewGuid(), TestTradingRuntime.Now), CancellationToken.None);
+            await client.SubscribeAsync(Commands.Trades(series.MarketKey), CancellationToken.None);
+
+            Assert.Equal("subscribe", (await next()).Str(operation));
+        }
+    }
+
     [Fact]
     public async Task Unsubscribing_tells_the_venue_and_stops_the_data()
     {
