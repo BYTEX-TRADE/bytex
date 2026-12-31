@@ -398,6 +398,23 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
     private readonly Dictionary<ClientOrderId, SubmitOrderList> _scheduledEntries = new();
 
+    private bool ClosesWithinPosition(SubmitOrder command)
+    {
+        Order order = command.Order;
+        if (!order.IsReduceOnly || order.IsQuoteQuantity)
+        {
+            return false;
+        }
+
+        // Without an id, only netting says which position the order closes: the strategy's one on this market.
+        Position? closing = command.PositionId is { } id ? _cache.Position(id)
+            : ResolveOms(order.StrategyId, command.ClientId, order.MarketKey.Venue) == OmsType.Netting
+                && _cache.PositionsOpen(marketKey: order.MarketKey, strategyId: order.StrategyId) is [var only] ? only : null;
+        // An unnamed close goes to the routed client, so that client's account must be the one holding the position.
+        return closing is { IsOpen: true } && closing.IsOppositeSide(order.Side) && order.Quantity <= closing.Quantity &&
+            (command.PositionId is not null || ClientFor(command.ClientId, order.MarketKey.Venue)?.AccountId == closing.AccountId);
+    }
+
     private void HandleSubmitOrder(SubmitOrder command)
     {
         Order order = command.Order;
@@ -406,9 +423,7 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             _cache.AddOrder(order, command.PositionId);
         }
 
-        if (_shuttingDown && (!order.IsReduceOnly || command.PositionId is not { } closingId ||
-            _cache.Position(closingId) is not { IsOpen: true } closing || !closing.IsOppositeSide(order.Side) ||
-            order.IsQuoteQuantity || order.Quantity > closing.Quantity))
+        if (_shuttingDown && !ClosesWithinPosition(command))
         {
             Deny(order, "NODE_STOPPING");
             return;
