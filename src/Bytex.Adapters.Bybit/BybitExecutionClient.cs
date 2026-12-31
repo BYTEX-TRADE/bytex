@@ -787,8 +787,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         decimal price = o.Dec("price");
         decimal trigger = o.Dec("triggerPrice");
         decimal avg = o.Dec("avgPrice");
+        OrderStatus status = MapStatus(o.Str("orderStatus"));
+        string cancel = o.Str("cancelType");
+        string reason = status == OrderStatus.Canceled && cancel is not ("" or "UNKNOWN") ? cancel : o.Str("rejectReason");
         return new OrderStatusReport(AccountId, marketKey, string.IsNullOrEmpty(linkId) ? null : new ClientOrderId(linkId), new VenueOrderId(o.Str("orderId")),
-            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), o.Str("side"), o.Long("triggerDirection")), MapTif(o.Str("timeInForce")), MapStatus(o.Str("orderStatus")),
+            o.Str("side") == "Buy" ? OrderSide.Buy : OrderSide.Sell, MapOrderType(o.Str("orderType"), o.Str("stopOrderType"), o.Str("side"), o.Long("triggerDirection")), MapTif(o.Str("timeInForce")), status,
             instrument.MakeQuantity(o.Dec("qty")), instrument.MakeQuantity(o.Dec("cumExecQty")), o.Ms("createdTime"), o.Ms("updatedTime"), Clock.Timestamp, Guid.NewGuid(),
             price > 0m ? instrument.MakePrice(price) : null, trigger > 0m ? instrument.MakePrice(trigger) : null,
             o.Str("triggerBy") switch
@@ -798,7 +801,8 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                 "LastPrice" => TriggerType.LastPrice,
                 _ => TriggerType.Default,
             }, null, TrailingOffsetType.Price, null,
-            avg > 0m ? avg : null, o.Str("timeInForce") == "PostOnly", o.Bool("reduceOnly"), null, null, ContingencyType.None, o.Str("rejectReason"));
+            avg > 0m ? avg : null, o.Str("timeInForce") == "PostOnly", o.Bool("reduceOnly"), null, null, ContingencyType.None,
+            reason is "" or "EC_NoError" ? null : reason);
     }
 
     private async IAsyncEnumerable<JsonElement> RowsAsync(string path, Dictionary<string, string> query,
