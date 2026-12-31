@@ -58,6 +58,8 @@ public sealed record SimOptions
     /// <summary>Bypass the pre-trade risk engine so that venue-side rejections can be observed.</summary>
     public bool BypassRisk { get; init; }
 
+    internal IReadOnlyDictionary<MarketKey, decimal> MaxNotionalPerOrder { get; init; } = new Dictionary<MarketKey, decimal>();
+
     /// <summary>What the account may lose, carry and have going at once. Nothing is enforced unless this is set.</summary>
     public RiskLimits? Limits { get; init; }
 
@@ -102,6 +104,7 @@ public sealed class SimHarness : IDisposable
                 OrderPolicy = new OrderPolicyConfig
                 {
                     Bypass = options.BypassRisk,
+                    MaxNotionalPerOrder = options.MaxNotionalPerOrder,
                     Limits = options.Limits ?? new RiskLimits(),
                     LossWatchInterval = options.LossWatchInterval,
                 },
