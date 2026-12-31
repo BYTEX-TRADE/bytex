@@ -117,6 +117,65 @@ public sealed partial class HyperliquidExecutionClientTests
         Assert.Equal(0m, report.LeavesQuantity.Value);
     }
 
+    private const string ClosedReduction = """
+        {"order":{"coin":"BTC","oid":42,"side":"A","orderType":"Stop Market","isTrigger":true,
+          "triggerPx":"80500","origSz":"1","sz":"0","reduceOnly":true,"timestamp":1780000000000},
+          "status":"filled","statusTimestamp":1780000000100}
+        """;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_resting_or_recovered_reduction_counts_each_matching_trade_once(bool submit)
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = request => StubResponse.Json(request.Path == HyperliquidVenue.ExchangePath
+            ? """{"status":"ok","response":{"type":"order","data":{"statuses":[{"resting":{"oid":42}}]}}}"""
+            : JsonSerializer.Deserialize<JsonElement>(request.Body).GetProperty("type").GetString() switch
+            {
+                "orderStatus" => """{"status":"order","order":""" + ClosedReduction + "}",
+                "historicalOrders" => "[" + ClosedReduction + "]",
+                "userFillsByTime" => """
+                    [{"coin":"BTC","oid":42,"tid":7,"side":"A","px":"80100","sz":"0.1","time":1780000000040},
+                     {"coin":"BTC","oid":42,"tid":7,"side":"A","px":"80100","sz":"0.1","time":1780000000040},
+                     {"coin":"BTC","oid":42,"tid":8,"side":"A","px":"80000","sz":"0.2","time":1780000000100},
+                     {"coin":"SOL","oid":42,"tid":9,"side":"A","px":"150","sz":"0.4","time":1780000000100},
+                     {"coin":"BTC","oid":43,"tid":10,"side":"A","px":"80100","sz":"0.5","time":1780000000100}]
+                    """,
+                _ => "[]",
+            });
+
+        ClientOrderId? clientId = null;
+        if (submit)
+        {
+            var order = rig.Track(rig.Orders.StopMarket(rig.Btc.Id, OrderSide.Sell, rig.Btc.MakeQuantity(1m),
+                rig.Btc.MakePrice(80500m), reduceOnly: true));
+            await rig.SubmitAsync(order);
+            clientId = order.ClientOrderId;
+        }
+
+        var single = await rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, clientId, submit ? null : new VenueOrderId("42"), default);
+        Assert.NotNull(single);
+        var history = await rig.Client.GenerateOrderStatusReportsAsync(null, null, null, false, default);
+        foreach (var report in new[] { single, Assert.Single(history) })
+        {
+            Assert.Equal(OrderStatus.Filled, report.OrderStatus);
+            Assert.Equal(0.3m, report.FilledQuantity.Value);
+            Assert.Equal(0m, report.LeavesQuantity.Value);
+        }
+    }
+
+    [Fact]
+    public async Task Missing_execution_history_cannot_confirm_the_requested_reduction()
+    {
+        await using Rig rig = await new Rig().ConnectAsync();
+        rig.Server.Handler = request => StubResponse.Json(request.Body.Contains("orderStatus", StringComparison.Ordinal)
+            ? """{"status":"order","order":""" + ClosedReduction + "}" : "[]");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            rig.Client.GenerateOrderStatusReportAsync(rig.Btc.Id, null, new VenueOrderId("42"), default));
+    }
+
     [Fact]
     public async Task Issue3476_BatchTwo_RecoveryRecognizesFrontendMarket()
     {
