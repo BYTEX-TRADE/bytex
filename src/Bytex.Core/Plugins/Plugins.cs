@@ -293,7 +293,9 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
 
     internal static Type? ResolveType(string name)
     {
-        Type? type = Type.GetType(name, throwOnError: false);
+        // A plugin's types live in its own load context, which only a resolver over the loaded assemblies can see.
+        Type? type = Type.GetType(name, throwOnError: false) ??
+            Type.GetType(name, FindLoadedAssembly, typeResolver: null, throwOnError: false);
         if (type is not null)
         {
             return type;
@@ -316,6 +318,9 @@ public sealed class ImportableStrategyProvider : IStrategyProvider
 
         return null;
     }
+
+    private static Assembly? FindLoadedAssembly(AssemblyName wanted) =>
+        AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(assembly => AssemblyName.ReferenceMatchesDefinition(wanted, assembly.GetName()));
 }
 
 public sealed class ImportableRuntimeModuleProvider : IRuntimeModuleProvider
