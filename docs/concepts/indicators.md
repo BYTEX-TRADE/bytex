@@ -3,8 +3,9 @@
 `Bytex.Indicators` provides decimal-based indicators that update from bars,
 quotes, trades, or raw values. Each exposes `IsInitialized` (enough input
 received), `HasInputs`, `Reset()`, and its values. A period below one is
-refused by the constructor, and `IsInitialized` means the value is the one the
-textbook defines - an indicator built from other averages waits for those to
+refused by the constructor (the STC cycle is the one exception: it must be at
+least two, because a one-bar window is always flat), and `IsInitialized`
+means the value is the one the textbook defines - an indicator built from other averages waits for those to
 fill rather than reporting a value that is still settling. ADX is seeded the
 way Wilder defined it, so its first value is on bar 2N-1.
 
@@ -20,6 +21,7 @@ way Wilder defined it, so its first value is on bar 2N-1.
 | MACD | `MovingAverageConvergenceDivergence(fast, slow, signal)` | `Value`, `Signal`, `Histogram` |
 | ROC | `RateOfChange(period)` | `Value` (%) |
 | Stochastics | `Stochastics(k, d)` | `ValueK`, `ValueD` |
+| STC | `SchaffTrendCycle(cycle, fast, slow, smoothing)` | `Value` 0–100, `Macd` |
 | OBV | `OnBalanceVolume()` | `Value` |
 | ATR | `AverageTrueRange(period)` | `Value` |
 | Bollinger | `BollingerBands(period, k)` | `Upper`, `Middle`, `Lower`, `Width` |
@@ -96,9 +98,9 @@ zero.
 do and may withdraw, and the side with more of it is not the side that wins.
 
 **A strategy document cannot use it yet.** A document's indicator nodes are fed
-bars, and a document has no book input; the other seven are all available as
+bars, and a document has no book input; the other eight are all available as
 nodes (`ind.cci`, `ind.mfi`, `ind.cmo`, `ind.linreg`, `ind.supertrend`,
-`ind.psar`, `ind.ichimoku`).
+`ind.psar`, `ind.ichimoku`, `ind.stc`).
 
 ## Using them in a strategy
 
