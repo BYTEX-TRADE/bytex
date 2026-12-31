@@ -9,6 +9,10 @@
     <InternalsVisibleTo Include="Bytex.Backtest" />
     <InternalsVisibleTo Include="Bytex.Indicators" />
     <InternalsVisibleTo Include="Bytex.Adapters.Databento" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Bitget" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Gate" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Kucoin" />
+    <InternalsVisibleTo Include="Bytex.Adapters.Okx" />
     <InternalsVisibleTo Include="Bytex.Live" />
     <InternalsVisibleTo Include="Bytex.Core.Tests" />
   </ItemGroup>

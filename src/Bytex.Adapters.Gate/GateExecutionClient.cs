@@ -382,7 +382,14 @@ public sealed class GateExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (order.IsReduceOnly || (order.Type == OrderType.Market && order.TimeInForce == TimeInForce.Fok))
+        if (order.IsReduceOnly &&
+            CashReduction.Error(Services.Cache, AccountId, order, command.PositionId, order.Quantity.Value, "Gate") is { } reason)
+        {
+            RefuseSize(order, reason);
+            return;
+        }
+
+        if (order.Type == OrderType.Market && order.TimeInForce == TimeInForce.Fok)
         {
             RefuseSize(order, "Gate spot cannot honor this execution constraint.");
             return;
@@ -476,6 +483,14 @@ public sealed class GateExecutionClient : ExecutionClientBase
         if (command.Price is null && command.Quantity is null)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, "Gate needs a price or a quantity to amend an order to", Clock.Timestamp);
+            return;
+        }
+
+        if (Services.Cache.Order(command.ClientOrderId) is { IsReduceOnly: true } order &&
+            CashReduction.Error(Services.Cache, AccountId, order, order.PositionId,
+                (command.Quantity ?? order.Quantity).Value - order.FilledQuantity.Value, "Gate") is { } reason)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
             return;
         }
 

@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Cash spot exits
+
+- Accept verified reduce-only exits on Gate, KuCoin and Bitget spot again. A reduce-only sell that the strategy's long position covers, after other working sells, is sent as an ordinary base-quantity sell, as on OKX cash Spot. Unverifiable or excessive reductions are still refused locally, including amendments.
+
 ## [1.0.3]
 
 ### Node control on macOS

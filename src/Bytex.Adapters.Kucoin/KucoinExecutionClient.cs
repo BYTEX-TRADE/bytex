@@ -343,9 +343,10 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
             return;
         }
 
-        if (order.IsReduceOnly)
+        if (order.IsReduceOnly &&
+            CashReduction.Error(Services.Cache, AccountId, order, command.PositionId, order.Quantity.Value, "KuCoin") is { } reason)
         {
-            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, "KuCoin spot cannot enforce reduce-only orders.", Clock.Timestamp);
+            GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, reason, Clock.Timestamp);
             return;
         }
 
@@ -538,6 +539,14 @@ public sealed class KucoinExecutionClient : ExecutionClientBase
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId,
                 "No KuCoin order terms supplied to amend.", Clock.Timestamp);
+            return;
+        }
+
+        if (Services.Cache.Order(command.ClientOrderId) is { IsReduceOnly: true } order &&
+            CashReduction.Error(Services.Cache, AccountId, order, order.PositionId,
+                (command.Quantity ?? order.Quantity).Value - order.FilledQuantity.Value, "KuCoin") is { } reason)
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, command.VenueOrderId, reason, Clock.Timestamp);
             return;
         }
 
