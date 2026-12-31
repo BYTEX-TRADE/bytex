@@ -1,0 +1,40 @@
+{
+  "engine": {
+    "runId": "squeeze-release-volume-confirmation",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "environment": "backtest",
+      "loadState": false,
+      "saveState": false,
+      "orderCoordinator": { "logEvents": false }
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT", "0 BTC"],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "../catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/minute/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Squeeze release with volume confirmation",
+      "payload": {
+        "documentPath": "./strategy.json",
+        "strategyId": "SqueezeRelease-001",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "../reports"
+}
