@@ -1,0 +1,53 @@
+{
+  "engine": {
+    "runId": "turn-of-month",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001",
+      "orderPolicy": {
+        "limits": {
+          "maxExposure": "50%",
+          "maxOpenPositions": 1
+        }
+      }
+    }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "omsType": "netting",
+      "accountType": "cash",
+      "startingBalances": [
+        "10000 USDT"
+      ],
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/turn-of-month/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.importable",
+      "name": "NGAmar.TurnOfMonth.TurnOfMonth",
+      "payload": {
+        "strategyId": "TurnOfMonth-001",
+        "marketKey": "bx-market:v2/BINANCE/BTCUSDT",
+        "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider",
+        "windowShiftDays": 0,
+        "holdDays": 4,
+        "entryGraceHours": 8,
+        "atrPeriod": 84,
+        "baselineAtrPeriod": 540,
+        "maxVolatilityRatio": 1.5,
+        "stopAtrMultiple": 5,
+        "riskPerTrade": 0.01,
+        "maxPositionShare": 0.4
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>NGAmar.TurnOfMonth</AssemblyName>
+    <RootNamespace>NGAmar.TurnOfMonth</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- The host supplies the engine assemblies, so only the plugin itself is copied to the output. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Bytex.Core\Bytex.Core.csproj" Private="false" />
+    <ProjectReference Include="..\..\..\src\Bytex.Indicators\Bytex.Indicators.csproj" Private="false" />
+  </ItemGroup>
+
+</Project>
