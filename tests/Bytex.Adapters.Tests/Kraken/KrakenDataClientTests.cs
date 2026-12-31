@@ -403,6 +403,25 @@ public sealed partial class KrakenDataClientTests
     }
 
     [Fact]
+    public async Task Zero_futures_ticker_times_do_not_date_a_live_funding_rate_at_the_epoch()
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        await rig.Client.SubscribeAsync(
+            new Core.Model.Commands.SubscribeFundingRates(_perp, null, Guid.NewGuid(), TestTradingRuntime.Now),
+            CancellationToken.None);
+        await rig.NextRequestAsync();
+
+        await rig.Session.SendTextAsync("""
+            {"feed":"ticker","product_id":"PF_XBTUSD","time":0,"relative_funding_rate":-0.0001,"next_funding_rate_time":0}
+            """);
+
+        FundingRateUpdate rate = Assert.IsType<FundingRateUpdate>(await rig.Sink.NextDataAsync());
+        Assert.Equal(-0.0001m, rate.Rate);
+        Assert.Null(rate.NextFundingTime);
+        Assert.Equal(TestTradingRuntime.Now, rate.EventTime);
+    }
+
+    [Fact]
     public async Task One_ticker_subscription_answers_the_quote_the_mark_price_and_the_funding_rate()
     {
         // The venue puts four kinds of data on one feed, so asking for any of them asks for the same feed once -

@@ -419,7 +419,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             return;
         }
 
-        UnixNanos ts = d.Ms("time");
+        UnixNanos ts = d.Long("time") > 0 ? d.Ms("time") : Clock.Timestamp;
         if (d.Dec("bid") > 0m && d.Dec("ask") > 0m && d.Dec("bid_size") > 0m && d.Dec("ask_size") > 0m)
         {
             HandleData(new QuoteTick(
@@ -447,7 +447,7 @@ public sealed class KrakenFuturesDataClient : DataClientBase
             HandleData(new FundingRateUpdate(
                 instrument.Id,
                 d.Dec("relative_funding_rate"),
-                d.Has("next_funding_rate_time") ? d.Ms("next_funding_rate_time") : null,
+                d.Long("next_funding_rate_time") > 0 ? d.Ms("next_funding_rate_time") : null,
                 ts,
                 Clock.Timestamp));
         }
