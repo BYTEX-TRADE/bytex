@@ -16,7 +16,7 @@ public class BuiltinIndicatorFactoryTests
         string[] documented =
         [
             "SMA", "EMA", "WMA", "DEMA", "HMA", "VWAP", "RSI", "MACD", "ROC", "STOCH", "OBV", "ATR", "BB", "KC", "DC", "ADX", "AROON",
-            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "BOOKIMB",
+            "ICHIMOKU", "SUPERTREND", "PSAR", "CCI", "MFI", "CMO", "LINREG", "TRIX", "BOOKIMB",
         ];
 
         Assert.Equal(documented.Order(StringComparer.Ordinal), _factory.Names.Order(StringComparer.Ordinal));
@@ -60,6 +60,17 @@ public class BuiltinIndicatorFactoryTests
         Assert.Equal(expectedName, indicator.Name);
         Assert.False(indicator.HasInputs);
         Assert.False(indicator.IsInitialized);
+    }
+
+    [Fact]
+    public void Trix_is_built_with_its_default_or_the_given_period()
+    {
+        Trix defaults = Assert.IsType<Trix>(_factory.Create("trix", new Dictionary<string, string>()));
+        Trix custom = Assert.IsType<Trix>(_factory.Create("TRIX", Parameters("period=3")));
+
+        Assert.Equal("TRIX(15)", defaults.Name);
+        Assert.Equal("TRIX(3)", custom.Name);
+        Assert.Equal(3, custom.Period);
     }
 
     [Theory]
