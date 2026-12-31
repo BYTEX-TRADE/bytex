@@ -56,6 +56,51 @@ public partial class DocumentFrameTests
             Assert.Single(ready.Result.Fills);
         }
 
+        [Theory]
+        [InlineData("cross")]
+        [InlineData("inBand")]
+        [InlineData("engulfing")]
+        [InlineData("divergence")]
+        [InlineData("any")]
+        [InlineData("all")]
+        public void AConditionWithNothingToReadYetCannotBeNegatedIntoAnEntry(string condition)
+        {
+            using NodeHarness h = new();
+            var nodes = new List<NodeDef> { Node("rsi", "ind.rsi", new { period = 3 }), Node("inverse", "cond.not") };
+            var edges = new List<EdgeDef> { Wire("bars:bars", "rsi:bars"), Wire("cmp:out", "inverse:in"), Wire("inverse:out", "buy:trigger") };
+            switch (condition)
+            {
+                case "cross":
+                    nodes.Add(Node("cmp", "cond.cross"));
+                    edges.AddRange([Wire("rsi:value", "cmp:value"), Wire("rsi:value", "cmp:reference")]);
+                    break;
+                case "inBand":
+                    nodes.Add(Node("cmp", "cond.inBand"));
+                    edges.AddRange([Wire("rsi:value", "cmp:value"), Wire("rsi:value", "cmp:lower"), Wire("rsi:value", "cmp:upper")]);
+                    break;
+                case "engulfing":
+                    nodes.Add(Node("cmp", "cond.pattern.engulfing"));
+                    edges.Add(Wire("bars:bars", "cmp:bars"));
+                    break;
+                case "divergence":
+                    nodes.Add(Node("cmp", "cond.pattern.divergence", new { lookback = 3 }));
+                    edges.AddRange([Wire("rsi:value", "cmp:price"), Wire("rsi:value", "cmp:oscillator")]);
+                    break;
+                default:
+                    nodes.Add(Node("low", "cond.compare", new { op = "lt", value = 30 }));
+                    nodes.Add(Node("cmp", "cond." + condition));
+                    edges.AddRange([Wire("rsi:value", "low:a"), Wire("low:out", "cmp:a")]);
+                    break;
+            }
+
+            var cold = Run(Document([.. nodes], [.. edges]), [h.Candle(1, 100)]);
+            Assert.Null(cold.Strategy.LastValues["cmp:out"]);
+            Assert.Null(cold.Strategy.LastValues["inverse:out"]);
+            Assert.Empty(cold.Result.Fills);
+            // The monitor goes on showing a cold condition as not met.
+            Assert.False(Assert.Single(cold.Strategy.LastFrame!.Conditions, c => c.NodeId == "cmp").Output);
+        }
+
         [Fact]
         public void Issue3586_AHistoryAboveTheTransportPageSizeMeetsTheLookback()
         {
