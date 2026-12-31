@@ -18,6 +18,7 @@ public sealed class BuiltinIndicatorFactory : IIndicatorFactory
         ["HMA"] = p => new HullMovingAverage(Int(p, "period", MovingAverage.DefaultPeriod), PriceTypeOf(p)),
         ["VWAP"] = _ => new VolumeWeightedAveragePrice(),
         ["RSI"] = p => new RelativeStrengthIndex(Int(p, "period", RelativeStrengthIndex.DefaultPeriod), PriceTypeOf(p)),
+        ["STOCHRSI"] = p => new StochasticRsi(Int(p, "rsiPeriod", StochasticRsi.DefaultRsiPeriod), Int(p, "lookbackPeriod", StochasticRsi.DefaultLookbackPeriod), PriceTypeOf(p)),
         ["MACD"] = p => new MovingAverageConvergenceDivergence(Int(p, "fast", MovingAverageConvergenceDivergence.DefaultFastPeriod), Int(p, "slow", MovingAverageConvergenceDivergence.DefaultSlowPeriod), Int(p, "signal", MovingAverageConvergenceDivergence.DefaultSignalPeriod), PriceTypeOf(p)),
         ["ROC"] = p => new RateOfChange(Int(p, "period", RateOfChange.DefaultPeriod), PriceTypeOf(p)),
         ["STOCH"] = p => new Stochastics(Int(p, "k", Stochastics.DefaultKPeriod), Int(p, "d", Stochastics.DefaultDPeriod)),
