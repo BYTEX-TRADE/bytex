@@ -542,7 +542,7 @@ internal static class ConditionNodes
             long barNanos = ctx.Bar.CandleSeries.Spec.IsTimeAggregated ? ctx.Bar.CandleSeries.Spec.IntervalNanos : 0L;
             // A time bar traded up to its stamp, so the one stamped at the start traded before the session, unless the
             // session was already running then: a whole-day session has no first bar to leave out.
-            bool beforeStart = barNanos > 0 && ctx.IsBarClose && now == start && !Within(start.Add(TimeSpan.FromMinutes(-1)));
+            bool beforeStart = barNanos > 0 && ctx.IsBarClose && now == start && start != end && !Within(start.Add(TimeSpan.FromMinutes(-1)));
             bool inside = Within(now) && !beforeStart;
             DateOnly day = DateOnly.FromDateTime((t - start.ToTimeSpan()).UtcDateTime);
             if (_day != day)
