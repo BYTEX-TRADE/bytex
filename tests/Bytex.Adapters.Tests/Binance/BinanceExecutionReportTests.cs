@@ -238,6 +238,26 @@ public sealed class BinanceExecutionReportTests
         BinanceExecRig.AssertParameters(Assert.Single(rig.Server.Requests), "symbol=BTCUSDT;orderId=25851813", "startTime;endTime");
     }
 
+    [Theory]
+    [InlineData(BinanceAccountType.Spot, "/api/v3/myTrades")]
+    [InlineData(BinanceAccountType.UsdMFutures, "/fapi/v1/userTrades")]
+    public async Task Fill_reports_filter_out_rows_for_other_symbols(BinanceAccountType accountType, string path)
+    {
+        await using BinanceExecRig rig = new(accountType);
+        rig.Routes.On("GET", path, """
+            [
+              {"symbol":"ETHUSDT","id":101,"orderId":25851813,"price":"3000.0","qty":"0.100","commission":"0.01","commissionAsset":"USDT","time":1569514978010,"isBuyer":true,"isMaker":true},
+              {"symbol":"BTCUSDT","id":102,"orderId":25851813,"price":"7819.0","qty":"0.002","commission":"0.07","commissionAsset":"USDT","time":1569514978020,"isBuyer":false,"isMaker":false},
+              {"id":103,"orderId":25851813,"price":"7820.0","qty":"0.001","commission":"0.03","commissionAsset":"USDT","time":1569514978030,"isBuyer":true,"isMaker":true}
+            ]
+            """);
+
+        IReadOnlyList<FillReport> fills = await rig.Client.GenerateFillReportsAsync(rig.Instrument.Id, new VenueOrderId("25851813"), null, null, CancellationToken.None).WaitAsync(Wait.Timeout);
+
+        Assert.Equal(["102", "103"], [.. fills.Select(f => f.TradeId.Value)]);
+        Assert.All(fills, f => Assert.Equal(rig.Instrument.Id, f.MarketKey));
+    }
+
     [Fact]
     public async Task Futures_positions_report_side_from_the_sign_of_positionAmt_and_skip_flat_rows()
     {
