@@ -141,7 +141,9 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("trades", symbol, start, end, ct).ConfigureAwait(false))
         {
-            if (Undefined(row, "price") || Price(row, "price") <= 0m || Dec(Field(row, "size")) <= 0m)
+            if (Undefined(row, "price")) { continue; }
+            decimal price = Price(row, "price");
+            if (!ValidTickPrice(instrument, price) || Dec(Field(row, "size")) <= 0m)
             {
                 continue;
             }
@@ -149,7 +151,7 @@ public sealed class DatabentoDataClient : DataClientBase
             UnixNanos ts = Nanos(row, "ts_recv");
             trades.Add(new TradeTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "price")),
+                instrument.MakePrice(price),
                 instrument.MakeQuantity(Dec(Field(row, "size"))),
                 Side(row.TryGetValue("side", out string? side) ? side : null),
                 new TradeId(row.TryGetValue("sequence", out string? sequence) && sequence.Length > 0 ? sequence : ts.Value.ToString(CultureInfo.InvariantCulture)),
@@ -174,8 +176,10 @@ public sealed class DatabentoDataClient : DataClientBase
 
         await foreach (IReadOnlyDictionary<string, string> row in RowsAsync("mbp-1", symbol, start, end, ct).ConfigureAwait(false))
         {
-            if (Undefined(row, "bid_px_00") || Undefined(row, "ask_px_00")
-                || Price(row, "bid_px_00") <= 0m || Price(row, "ask_px_00") <= 0m
+            if (Undefined(row, "bid_px_00") || Undefined(row, "ask_px_00")) { continue; }
+            decimal bid = Price(row, "bid_px_00");
+            decimal ask = Price(row, "ask_px_00");
+            if (!ValidTickPrice(instrument, bid) || !ValidTickPrice(instrument, ask)
                 || Dec(Field(row, "bid_sz_00")) <= 0m || Dec(Field(row, "ask_sz_00")) <= 0m)
             {
                 continue;
@@ -183,8 +187,8 @@ public sealed class DatabentoDataClient : DataClientBase
 
             quotes.Add(new QuoteTick(
                 instrument.Id,
-                instrument.MakePrice(Price(row, "bid_px_00")),
-                instrument.MakePrice(Price(row, "ask_px_00")),
+                instrument.MakePrice(bid),
+                instrument.MakePrice(ask),
                 instrument.MakeQuantity(Dec(Field(row, "bid_sz_00"))),
                 instrument.MakeQuantity(Dec(Field(row, "ask_sz_00"))),
                 Nanos(row, "ts_event"),
@@ -395,6 +399,10 @@ public sealed class DatabentoDataClient : DataClientBase
     /// <summary>A price, out of the fixed-point integer this vendor writes: every unit is a billionth.</summary>
     private static decimal Price(IReadOnlyDictionary<string, string> row, string column) =>
         Dec(Field(row, column)) / PriceScale;
+
+    // Calendar spreads can trade through zero when the instrument permits negative prices.
+    private static bool ValidTickPrice(Instrument instrument, decimal price) =>
+        price > 0m || (instrument.MinPrice is { Value: < 0m } floor && price >= floor.Value);
 
     private static bool Undefined(IReadOnlyDictionary<string, string> row, string column) =>
         row.TryGetValue(column, out string? value) && (string.IsNullOrWhiteSpace(value) || value == "9223372036854775807");
