@@ -548,27 +548,6 @@ public sealed class OkxDataClient : DataClientBase
         {
             bool snapshot = shallow || string.Equals(action, BookSnapshot, StringComparison.Ordinal);
             long current = d.Long("seqId");
-            if (!shallow)
-            {
-                lock (_gate)
-                {
-                    if (!_publicTopics.Contains((ChannelBooks, instId))) { return; }
-                    // Sequence resets can be legitimate. Only the predecessor proves continuity.
-                    if (!snapshot && (!d.Has("prevSeqId") || !_deepSequences.TryGetValue(instId, out long previous)
-                        || d.Long("prevSeqId") != previous))
-                    {
-                        _deepSequences.Remove(instId);
-                        if (_awaitingSnapshot.Add(instId))
-                        {
-                            Send(ChannelBooks, instId, subscribe: false);
-                            Send(ChannelBooks, instId, subscribe: true);
-                        }
-                        return;
-                    }
-                    _awaitingSnapshot.Remove(instId);
-                    _deepSequences[instId] = current;
-                }
-            }
             ulong sequence = current > 0 ? (ulong)current : (ulong)Interlocked.Increment(ref _bookSequence);
             List<OrderBookDelta> deltas = [];
             ulong orderId = 0;
@@ -600,6 +579,29 @@ public sealed class OkxDataClient : DataClientBase
                         sequence,
                         ts,
                         Clock.Timestamp));
+                }
+            }
+
+            // An unreadable level must leave the previous sequence available for a corrected update.
+            if (!shallow)
+            {
+                lock (_gate)
+                {
+                    if (!_publicTopics.Contains((ChannelBooks, instId))) { return; }
+                    // Sequence resets can be legitimate. Only the predecessor proves continuity.
+                    if (!snapshot && (!d.Has("prevSeqId") || !_deepSequences.TryGetValue(instId, out long previous)
+                        || d.Long("prevSeqId") != previous))
+                    {
+                        _deepSequences.Remove(instId);
+                        if (_awaitingSnapshot.Add(instId))
+                        {
+                            Send(ChannelBooks, instId, subscribe: false);
+                            Send(ChannelBooks, instId, subscribe: true);
+                        }
+                        return;
+                    }
+                    _awaitingSnapshot.Remove(instId);
+                    _deepSequences[instId] = current;
                 }
             }
 

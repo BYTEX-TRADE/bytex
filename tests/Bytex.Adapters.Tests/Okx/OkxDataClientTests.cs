@@ -318,6 +318,28 @@ public sealed partial class OkxDataClientTests
     }
 
     [Fact]
+    public async Task An_unreadable_depth_update_does_not_consume_its_sequence()
+    {
+        await using Rig rig = new();
+        await rig.ConnectAsync();
+        await rig.Client.SubscribeAsync(Commands.Book(_pair), CancellationToken.None);
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksSnapshot);
+        Assert.True(Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync()).IsSnapshot);
+
+        await rig.Public.SendTextAsync("""
+            {"arg":{"channel":"books","instId":"BTC-USDT"},"action":"update",
+             "data":[{"bids":[["83800.8"]],"asks":[],"ts":"1790358602306","seqId":81625399057,"prevSeqId":81625399056}]}
+            """);
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksUpdate);
+        await rig.Public.SendTextAsync(OkxPayloads.SpotBooksSnapshot);
+
+        var update = Assert.IsType<OrderBookDeltas>(await rig.Sink.NextDataAsync());
+        Assert.False(update.IsSnapshot);
+        Assert.Equal(81_625_399_057UL, update.Sequence);
+        Assert.Contains(update.Deltas, d => d.Action == BookAction.Delete);
+    }
+
+    [Fact]
     public async Task A_change_to_the_deep_book_is_an_update_and_a_level_at_zero_is_a_deletion()
     {
         // The venue says which a message is, so nothing here has to guess. A level at size zero has gone, and
