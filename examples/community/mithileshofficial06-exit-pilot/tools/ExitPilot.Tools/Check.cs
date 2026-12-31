@@ -350,7 +350,7 @@ internal sealed class Check
     /// <summary>The last exit that leaves an exchange pays for the way home of the money there.</summary>
     private void LastOneOut(long time)
     {
-        foreach (Exit exit in _byDay.Values.Where(e => e is { Started: true, Finished: false } && e.Sold == Eth && Markets.Exchanges.All(m => e.On(m).Held == 0m)))
+        foreach (Exit exit in _byDay.Values.Where(e => e is { Started: true, Finished: false, Sold: > 0m } && e.Sold == e.ToSell && Markets.Exchanges.All(m => e.On(m).Held == 0m)))
         {
             exit.Finished = true;
             foreach ((string name, Exchange exchange) in _exchanges.Where(e => e.Value.Failed is null && e.Value.WayHome is null && e.Value.Quantity == 0m))
@@ -398,7 +398,7 @@ internal sealed class Check
         Payment payout = payments.First(p => p.Time >= exit.Entry.Unlock && p.Eth >= Eth / 2m);
         Time("paid_utc", payout.Time);
         Expect(exit.AskedAt == exit.Entry.Asked, $"{exit.Entry.Day}: the promise was not made in the second of the exit.");
-        Expect(exit is { EntryFee: 0m, Queued: Eth, Returned: Eth, Sold: Eth }, $"{exit.Entry.Day}: the 32 ETH did not go into the queue and come back completely.");
+        Expect(exit is { EntryFee: 0m, Queued: Eth } && exit.Returned == Math.Min(Eth, payout.Eth) && exit.Sold == exit.ToSell, $"{exit.Entry.Day}: the ETH did not go into the queue and come back completely.");
         Expect(exit.Block == payout.Block && exit.PaidAt >= payout.Time, $"{exit.Entry.Day}: the ETH came back before Ethereum paid.");
         Expect(exit.SoldAt >= payout.Time + SaleDelay, $"{exit.Entry.Day}: the ETH was sold too early.");
     }
@@ -532,6 +532,9 @@ internal sealed class Check
         public decimal Queued { get; set; }
 
         public decimal Returned { get; set; }
+
+        /// <summary>What came back, in the steps of 0.0001 ETH that the market trades.</summary>
+        public decimal ToSell => Math.Round(Returned, 4, MidpointRounding.ToZero);
 
         public long Block { get; set; }
 
