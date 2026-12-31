@@ -1674,17 +1674,24 @@ internal sealed class OrderMatchingEngine
         }
 
         Take(pool, fill.Value);
+        bool refreshed = false;
         if (!done && liquiditySide == LiquiditySide.Maker && order.DisplayQuantity is { } display && display.Value > 0m)
         {
             decimal left = _displayLeft.GetValueOrDefault(order.ClientOrderId, display.Value) - fill.Value;
             if (left <= 0m)
             {
                 RejoinQueue(order);
+                refreshed = true;
             }
             else
             {
                 _displayLeft[order.ClientOrderId] = left;
             }
+        }
+
+        if (!done && !refreshed && liquiditySide == LiquiditySide.Maker && RestingPrice(order) == price)
+        {
+            _queue.ReachedFront(order.ClientOrderId);
         }
 
         _host.OnFilled(order, fill, _instrument.MakePrice(price), liquiditySide, _now, fillReferencePrice);
