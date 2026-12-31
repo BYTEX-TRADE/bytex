@@ -837,7 +837,9 @@ public sealed class KrakenInstrumentProvider : InstrumentProviderBase
         // The venue publishes the size step as a number of decimal places rather than as an increment, and its
         // socket's instrument channel publishes the increment - 1e-8 against lot_decimals 8 on BTC/USD, which is how
         // this reading was confirmed rather than assumed.
-        (byte pricePrecision, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pair_decimals"));
+        (byte declared, _) = VenuePrecision.FromDeclaredPlaces(item.Long("pair_decimals"));
+        byte pricePrecision = Math.Max(declared, Json.Precision(tick));
+        if (pricePrecision > Price.MaxPrecision) { return null; }
         (byte sizePrecision, decimal step) = VenuePrecision.FromDeclaredPlaces(item.Long("lot_decimals"));
         Currency baseCurrency = Currency.FromCode(wire[..slash], 8);
         Currency quote = Currency.FromCode(wire[(slash + 1)..], 8);
