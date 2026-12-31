@@ -1,0 +1,45 @@
+{
+  "engine": {
+    "runId": "eth-breakout-2025",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" },
+    "stopOnRuntimeModuleFault": true
+  },
+  "start": "2025-01-01T00:00:00Z",
+  "end": "2025-12-31T23:59:59.999999Z",
+  "closePositionsAtEnd": false,
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "omsType": "netting",
+      "startingBalances": ["10000 USDT"],
+      "fees": { "mode": "custom", "maker": 0.001, "taker": 0.001 },
+      "barExecution": "ohlcPath",
+      "fillSizing": "availableSize",
+      "barVolumeShare": 0.01,
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "fillModelSeed": 2025,
+      "latency": "00:00:00"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./data/eth-breakout-2025/catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/ETHUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "ETH volume-confirmed Keltner breakout",
+      "payload": {
+        "strategyId": "EthBreakout-001",
+        "documentPath": "./examples/community/kifahiwul531-crypto-eth-breakout/strategy.json",
+        "parameterOverrides": {}
+      }
+    }
+  ],
+  "outputDirectory": "./data/eth-breakout-2025/reports"
+}
