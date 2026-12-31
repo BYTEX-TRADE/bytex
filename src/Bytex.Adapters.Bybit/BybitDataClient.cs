@@ -490,8 +490,13 @@ public sealed class BybitDataClient : DataClientBase
                 continue;
             }
 
-            Bar bar = new(candleSeries, instrument.MakePrice(k.Dec("open")), instrument.MakePrice(k.Dec("high")), instrument.MakePrice(k.Dec("low")), instrument.MakePrice(k.Dec("close")),
-                instrument.MakeQuantity(k.Dec("volume")), UnixNanos.FromMilliseconds(k.Long("end") + 1), Clock.Timestamp, IsRevision: !confirmed);
+            decimal open = k.Dec("open"), high = k.Dec("high"), low = k.Dec("low"), close = k.Dec("close");
+            if (!decimal.TryParse(k.Str("volume"), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal volume)
+                || volume < 0m || low <= 0m || low > Math.Min(open, close) || high < Math.Max(open, close)) { continue; }
+
+            Bar bar = new(candleSeries, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low), instrument.MakePrice(close),
+                instrument.MakeQuantity(volume), UnixNanos.FromMilliseconds(k.Long("end") + 1), Clock.Timestamp, IsRevision: !confirmed);
+            if (bar.Low.Value <= 0m) { continue; }
             lock (_subscriptions)
             {
                 if (!_klineTopics.ContainsKey(topic)) { return; }

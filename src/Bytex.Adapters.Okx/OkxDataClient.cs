@@ -730,19 +730,14 @@ public sealed class OkxDataClient : DataClientBase
 
             // As in history: on a derivative the volume field is a number of contracts and the base-currency figure
             // is the one beside it.
-            decimal volume = instrument.InstrumentClass == InstrumentClass.Spot || k.GetArrayLength() <= 6
-                ? k[5].DecValue()
-                : k[6].DecValue();
+            int volumeIndex = instrument.InstrumentClass == InstrumentClass.Spot || k.GetArrayLength() <= 6 ? 5 : 6;
+            decimal open = k[1].DecValue(), high = k[2].DecValue(), low = k[3].DecValue(), lastPrice = k[4].DecValue();
+            if (!decimal.TryParse(k[volumeIndex].ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out decimal volume)
+                || volume < 0m || low <= 0m || low > Math.Min(open, lastPrice) || high < Math.Max(open, lastPrice)) { continue; }
 
-            Bar bar = new(
-                candleSeries,
-                instrument.MakePrice(k[1].DecValue()),
-                instrument.MakePrice(k[2].DecValue()),
-                instrument.MakePrice(k[3].DecValue()),
-                instrument.MakePrice(k[4].DecValue()),
-                instrument.MakeQuantity(volume),
-                close,
-                Clock.Timestamp);
+            Bar bar = new(candleSeries, instrument.MakePrice(open), instrument.MakePrice(high), instrument.MakePrice(low),
+                instrument.MakePrice(lastPrice), instrument.MakeQuantity(volume), close, Clock.Timestamp);
+            if (bar.Low.Value <= 0m) { continue; }
 
             lock (_gate)
             {

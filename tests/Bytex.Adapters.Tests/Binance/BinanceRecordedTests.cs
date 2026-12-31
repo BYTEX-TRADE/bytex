@@ -186,6 +186,10 @@ public sealed partial class BinanceRecordedTests
         CandleSeries series = new(f.Key, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
         await f.Feed.SubscribeAsync(Commands.Bars(series), default);
         string closed = BinancePayloads.KlineClosed;
+        await f.Market(closed.Replace("25030.00", "25001.00", StringComparison.Ordinal));
+        await f.Market(closed.Replace("18.75000", "-1", StringComparison.Ordinal));
+        Assert.Empty(f.Data.TakeData());
+
         await f.Market(closed);
         await f.Market(closed);
         await f.Market(closed.Replace("1672515780000", "1672515840000", StringComparison.Ordinal)
@@ -193,6 +197,11 @@ public sealed partial class BinanceRecordedTests
 
         Assert.Equal([1672515840000L, 1672515900000L],
             f.Data.TakeData().OfType<Bar>().Select(b => b.EventTime.ToMilliseconds()));
+
+        await f.Feed.UnsubscribeAsync(new UnsubscribeBars(series, null, Guid.NewGuid(), _now), default);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), default);
+        await f.Market(closed);
+        Assert.Equal(1672515840000L, Assert.IsType<Bar>(Assert.Single(f.Data.TakeData())).EventTime.ToMilliseconds());
     }
 
     [Fact]

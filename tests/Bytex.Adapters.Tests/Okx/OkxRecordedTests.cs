@@ -154,15 +154,25 @@ public sealed partial class OkxRecordedTests
     {
         using Fixture f = new();
         await f.Feed.Instruments.LoadAllAsync(default);
-        await f.Feed.SubscribeAsync(Commands.Bars(Series(SamplingMethod.Minute)), default);
+        var series = Series(SamplingMethod.Minute);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), default);
         const string closed = """
             {"arg":{"channel":"candle1m","instId":"BTC-USDT"},"data":[["120000","100","110","90","101","1","1","1","1"]]}
             """;
+        await f.Market(closed.Replace("\"110\"", "\"99\"", StringComparison.Ordinal));
+        await f.Market(closed.Replace("\"101\",\"1\"", "\"101\",\"-1\"", StringComparison.Ordinal));
+        Assert.Empty(f.Data.TakeData());
+
         await f.Market(closed);
         await f.Market(closed);
         await f.Market(closed.Replace("120000", "180000", StringComparison.Ordinal));
 
         Assert.Equal([180000L, 240000L], f.Data.TakeData().OfType<Bar>().Select(b => b.EventTime.ToMilliseconds()));
+
+        await f.Feed.UnsubscribeAsync(new UnsubscribeBars(series, null, Guid.NewGuid(), _now), default);
+        await f.Feed.SubscribeAsync(Commands.Bars(series), default);
+        await f.Market(closed);
+        Assert.Equal(180000L, Assert.IsType<Bar>(Assert.Single(f.Data.TakeData())).EventTime.ToMilliseconds());
     }
 
     [Fact]
