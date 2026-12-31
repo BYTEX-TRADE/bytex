@@ -219,6 +219,21 @@ public sealed class BinanceExecutionReportTests
     }
 
     [Fact]
+    public async Task Spot_mass_status_excludes_a_dated_future_from_the_shared_cache()
+    {
+        await using BinanceExecRig rig = new(BinanceAccountType.Spot);
+        rig.TradingRuntime.TradingRuntime.Cache.AddInstrument(BinanceExecRig.DatedFuture());
+        rig.Routes.On("GET", "/api/v3/openOrders", "[" + OrderRow() + "," + OrderRow(symbol: "BTCUSDT_250926") + "]")
+            .On("GET", "/api/v3/myTrades", "[]");
+
+        var status = await rig.Client.GenerateMassStatusAsync(null, default);
+
+        Assert.NotNull(status);
+        Assert.Equal(rig.Instrument.Id, Assert.Single(status.OrderReports).MarketKey);
+        Assert.Equal("BTCUSDT", Assert.Single(rig.Server.RequestsTo("/api/v3/myTrades")).Query("symbol"));
+    }
+
+    [Fact]
     public async Task Futures_fills_use_the_userTrades_field_names()
     {
         await using BinanceExecRig rig = new(BinanceAccountType.UsdMFutures);

@@ -622,11 +622,19 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     // ----- Commands -----
 
+    private bool Handles(Instrument instrument) => instrument.Id.Venue == Venue && (_futures
+        ? instrument is CryptoPerpetual or CryptoFuture && instrument.IsInverse == (_config.AccountType == BinanceAccountType.CoinMFutures)
+        : instrument.InstrumentClass == InstrumentClass.Spot);
+
+    // An adopted order can be canceled before its instrument loads. A known different product is never a match.
+    private bool DifferentProduct(MarketKey key) => key.Venue != Venue
+        || ((_instruments.Find(key) ?? Services.Cache.Instrument(key)) is { } instrument && !Handles(instrument));
+
     public override async Task SubmitOrderAsync(SubmitOrder command, CancellationToken ct)
     {
         Order order = command.Order;
         Instrument? instrument = _instruments.Find(order.MarketKey) ?? Services.Cache.Instrument(order.MarketKey);
-        if (instrument is null)
+        if (instrument is null || !Handles(instrument))
         {
             GenerateOrderRejected(order.StrategyId, order.MarketKey, order.ClientOrderId, $"instrument {order.MarketKey} unknown to Binance client", Clock.Timestamp);
             return;
@@ -886,6 +894,12 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
         VenueOrderId? venueId = command.VenueOrderId ?? order.VenueOrderId;
         Instrument? instrument = _instruments.Find(order.MarketKey) ?? Services.Cache.Instrument(order.MarketKey);
+        if (order.MarketKey != command.MarketKey || (instrument is not null && !Handles(instrument)))
+        {
+            GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "The order does not match this Binance market.", Clock.Timestamp);
+            return;
+        }
         if (instrument is null || order.Type != OrderType.Limit)
         {
             GenerateOrderModifyRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, "only limit orders can be modified", Clock.Timestamp);
@@ -1036,7 +1050,14 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task CancelOrderAsync(CancelOrder command, CancellationToken ct)
     {
-        VenueOrderId? venueId = command.VenueOrderId ?? Services.Cache.Order(command.ClientOrderId)?.VenueOrderId;
+        Order? order = Services.Cache.Order(command.ClientOrderId);
+        VenueOrderId? venueId = command.VenueOrderId ?? order?.VenueOrderId;
+        if ((order is not null && order.MarketKey != command.MarketKey) || DifferentProduct(command.MarketKey))
+        {
+            GenerateOrderCancelRejected(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId,
+                "The order does not match this Binance market.", Clock.Timestamp);
+            return;
+        }
         GenerateOrderPendingCancel(command.StrategyId, command.MarketKey, command.ClientOrderId, venueId, Clock.Timestamp);
         try
         {
@@ -1062,6 +1083,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task CancelAllOrdersAsync(CancelAllOrders command, CancellationToken ct)
     {
+        if (DifferentProduct(command.MarketKey)) { return; }
         if (command.OrderSide is not null)
         {
             await base.CancelAllOrdersAsync(command, ct).ConfigureAwait(false);
@@ -1093,9 +1115,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         foreach (MarketKey marketKey in markets)
         {
             Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
-            if (instrument is null || (_futures
-                ? instrument is not (CryptoPerpetual or CryptoFuture) || instrument.IsInverse != (_config.AccountType == BinanceAccountType.CoinMFutures)
-                : instrument.InstrumentClass != InstrumentClass.Spot)) { continue; }
+            if (instrument is null || !Handles(instrument)) { continue; }
             fills.AddRange(await GenerateFillReportsAsync(marketKey, null, since, null, ct).ConfigureAwait(false));
         }
 
@@ -1104,6 +1124,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task<OrderStatusReport?> GenerateOrderStatusReportAsync(MarketKey marketKey, ClientOrderId? clientOrderId, VenueOrderId? venueOrderId, CancellationToken ct)
     {
+        if (DifferentProduct(marketKey)) { return null; }
         Dictionary<string, string> q = new() { ["symbol"] = BinanceVenue.ToRawSymbol(marketKey) };
         if (venueOrderId is { } v)
         {
@@ -1139,6 +1160,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
 
     public override async Task<IReadOnlyList<OrderStatusReport>> GenerateOrderStatusReportsAsync(MarketKey? marketKey, UnixNanos? start, UnixNanos? end, bool openOnly, CancellationToken ct)
     {
+        if (marketKey is { } market && DifferentProduct(market)) { return []; }
         List<OrderStatusReport> reports = new();
         Dictionary<string, string> q = new();
         if (marketKey is { } id)
@@ -1195,7 +1217,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         string raw = o.Str("symbol");
         MarketKey marketKey = BinanceVenue.ToMarketKey(raw, _config.AccountType);
         Instrument? instrument = _instruments.Find(marketKey) ?? Services.Cache.Instrument(marketKey);
-        if (instrument is null)
+        if (instrument is null || !Handles(instrument))
         {
             return null;
         }
@@ -1270,7 +1292,7 @@ public sealed class BinanceExecutionClient : ExecutionClientBase
         }
 
         Instrument? instrument = _instruments.Find(marketKey.Value) ?? Services.Cache.Instrument(marketKey.Value);
-        if (instrument is null)
+        if (instrument is null || !Handles(instrument))
         {
             return [];
         }
