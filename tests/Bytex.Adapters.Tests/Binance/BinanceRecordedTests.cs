@@ -179,6 +179,30 @@ public sealed partial class BinanceRecordedTests
         Assert.Empty(f.Calls);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Binance_history_preserves_a_candle_high_below_the_next_current_order_tick(bool anchored)
+    {
+        using Fixture f = new(Usd);
+        Assert.Equal(0.1m, f.Instrument.PriceIncrement.Value);
+        // BTCUSDT 2020-04-01 00:01 UTC, before the tick changed from 0.01 to 0.1.
+        f.Reply = _ => """
+            [[1585699260000,"6417.23","6418.28","6410.24","6415.50","115.233",1585699319999,
+              "739144.57435",375,"58.623","376060.00033","0"]]
+            """;
+        CandleSeries series = new(f.Key, new SamplingRule(1, SamplingMethod.Minute, PriceType.Last), CandleOrigin.Provider);
+        UnixNanos? start = anchored ? UnixNanos.FromMilliseconds(1585699260001) : null;
+        var bars = await BinanceHistory.FetchBarsAsync(f.Http, f.Instrument, series, start,
+            UnixNanos.FromMilliseconds(1585699319999), 1, UnixNanos.FromMilliseconds(1585699380000));
+
+        var bar = Assert.Single(bars);
+        Assert.Equal(6418.28m, bar.High.Value);
+        Assert.Equal(6417.23m, bar.Open.Value);
+        Assert.Equal(6410.24m, bar.Low.Value);
+        Assert.Equal(6415.50m, bar.Close.Value);
+    }
+
     [Fact]
     public async Task The_unfinished_newest_bar_does_not_consume_the_requested_count()
     {

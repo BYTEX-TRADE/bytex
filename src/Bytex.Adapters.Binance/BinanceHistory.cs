@@ -104,8 +104,7 @@ public static class BinanceHistory
                     lastOpen = Math.Max(lastOpen, open);
                     UnixNanos closed = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
                     if (open < cursor || open > to || closed > now || closed < start!.Value || !seen.Add(open)) { continue; }
-                    bars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()),
-                        instrument.MakePrice(k[4].DecValue()), instrument.MakeQuantity(k[5].DecValue()), closed, closed));
+                    bars.Add(Kline(k, closed));
                 }
 
                 if (read == 0 || read < want || lastOpen < cursor)
@@ -138,8 +137,7 @@ public static class BinanceHistory
                 UnixNanos close = UnixNanos.FromMilliseconds(k[6].GetInt64() + 1);
                 long open = k[0].GetInt64();
                 if (open > to || close > now || !seen.Add(open)) { continue; }
-                pageBars.Add(new Bar(candleSeries, instrument.MakePrice(k[1].DecValue()), instrument.MakePrice(k[2].DecValue()), instrument.MakePrice(k[3].DecValue()), instrument.MakePrice(k[4].DecValue()),
-                    instrument.MakeQuantity(k[5].DecValue()), close, close));
+                pageBars.Add(Kline(k, close));
             }
 
             if (doc.RootElement.GetArrayLength() == 0)
@@ -159,6 +157,17 @@ public static class BinanceHistory
         }
 
         return BarWindow.Capped(BarWindow.Closed(bars, candleSeries, start, end, now), start, count);
+
+        // A historical trade can predate a tick change. Today's order grid must not move a candle's extrema.
+        Bar Kline(JsonElement row, UnixNanos close) =>
+            new(candleSeries, Observed(row[1]), Observed(row[2]), Observed(row[3]), Observed(row[4]),
+                instrument.MakeQuantity(row[5].DecValue()), close, close);
+
+        Price Observed(JsonElement field)
+        {
+            decimal value = field.DecValue();
+            return new Price(value, Math.Max(instrument.PricePrecision, Math.Min(Price.MaxPrecision, value.Scale)));
+        }
     }
     /// <summary>
     /// Every funding rate charged between <paramref name="start"/> and <paramref name="end"/>, oldest first.
