@@ -75,13 +75,14 @@ public sealed class TradingRuntime : IDisposable
 
         Services = new TradingRuntimeServices(clock, Cache, MessageBus, LoggerFactory, config.ModuleHostId, config.Environment);
 
-        if (config.LoadState && cacheDatabase is not null)
+        // A requested flush does not depend on reading the store: a node that skips the load still writes to it.
+        if (cacheDatabase is not null)
         {
             if (config.Cache.FlushOnStart)
             {
                 Cache.Flush();
             }
-            else
+            else if (config.LoadState)
             {
                 Cache.LoadFromDatabase();
             }

@@ -164,6 +164,22 @@ public class CachePersistenceTests
         public byte[]? Get(string key) => Blobs.GetValueOrDefault(key);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Flush_on_start_flushes_whether_or_not_state_is_loaded(bool loadState)
+    {
+        FakeDatabase db = new();
+        using Bytex.Core.TradingRuntime.TradingRuntime runtime = new(new Bytex.Core.TradingRuntime.TradingRuntimeConfig
+        {
+            ModuleHostId = TestIds.ModuleHost,
+            LoadState = loadState,
+            Cache = new CacheConfig { Persist = true, FlushOnStart = true },
+        }, new Bytex.Core.Timing.TestClock(TestOrders.T0), cacheDatabase: db);
+
+        Assert.Equal("Flush", Assert.Single(db.Calls, call => call == "Flush"));
+    }
+
     [Fact]
     public void Writes_go_through_to_the_database_when_persistence_is_on()
     {

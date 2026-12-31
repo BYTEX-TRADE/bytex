@@ -22,7 +22,7 @@ public sealed record CacheConfig
     /// <summary>When true, order and position state is written through to the configured <see cref="ICacheDatabase"/>.</summary>
     public bool Persist { get; init; }
 
-    /// <summary>Flush the database on engine reset.</summary>
+    /// <summary>Flush the database when the runtime is constructed, instead of loading state from it.</summary>
     public bool FlushOnStart { get; init; }
 }
 
