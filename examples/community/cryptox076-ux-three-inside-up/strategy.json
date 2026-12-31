@@ -1,0 +1,424 @@
+{
+  "schemaVersion": "2.0",
+  "id": "cryptox076-ux-three-inside-up",
+  "name": "Three inside up reversal",
+  "description": "Buys a confirmed three inside up reversal. Two bars ago is a bearish bar with a substantial body. The previous bar is bullish and its whole body lies strictly inside the first bar's body. The current bar is bullish and closes above the open of the first bearish bar. The stop sits just under the low of the first bar.",
+  "metadata": {
+    "template": false,
+    "tags": [
+      "community",
+      "three-inside-up",
+      "harami",
+      "candlestick",
+      "reversal"
+    ],
+    "difficulty": "intermediate",
+    "runMode": "constant",
+    "marketRegime": "reversal",
+    "author": "cryptox076-ux"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "hour",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "firstBodyPct",
+      "type": "decimal",
+      "label": "Minimum body of the first bearish bar (% of its close)",
+      "value": "0.4",
+      "min": "0.05",
+      "max": "5",
+      "step": "0.05"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "label": "Trade size (BTC)",
+      "value": "0.05",
+      "min": "0.00001",
+      "max": "5",
+      "step": "0.01"
+    },
+    {
+      "name": "stopBufferPct",
+      "type": "decimal",
+      "label": "Stop buffer beyond the pattern low (%)",
+      "value": "0.05",
+      "min": "0",
+      "max": "2",
+      "step": "0.01"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R multiple)",
+      "value": "2",
+      "min": "0.5",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "timeStopBars",
+      "type": "int",
+      "label": "Time stop (bars)",
+      "value": "48",
+      "min": "0",
+      "max": "500",
+      "step": "1"
+    },
+    {
+      "name": "cooldownBars",
+      "type": "int",
+      "label": "Cooldown after a losing trade (bars)",
+      "value": "12",
+      "min": "1",
+      "max": "200",
+      "step": "1"
+    },
+    {
+      "name": "dailyLossLimit",
+      "type": "decimal",
+      "label": "Daily realized loss limit (USDT)",
+      "value": "400",
+      "min": "0",
+      "max": "100000",
+      "step": "50"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "b2",
+      "type": "level.prevBar",
+      "params": {
+        "back": 2
+      }
+    },
+    {
+      "id": "b1",
+      "type": "level.prevBar",
+      "params": {
+        "back": 1
+      }
+    },
+    {
+      "id": "firstBody",
+      "type": "ind.distance",
+      "params": {
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "firstBear",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "firstLong",
+      "type": "cond.compare",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "firstBodyPct"
+        }
+      }
+    },
+    {
+      "id": "secondBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "secondBottomInside",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "secondTopInside",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt"
+      }
+    },
+    {
+      "id": "thirdBull",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "thirdConfirms",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "g0",
+      "type": "cond.all"
+    },
+    {
+      "id": "g1",
+      "type": "cond.all"
+    },
+    {
+      "id": "setup",
+      "type": "cond.all"
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": {
+          "$param": "cooldownBars"
+        }
+      }
+    },
+    {
+      "id": "dailyLoss",
+      "type": "risk.dailyLoss",
+      "params": {
+        "limit": {
+          "$param": "dailyLossLimit"
+        },
+        "unit": "quote"
+      }
+    },
+    {
+      "id": "maxPos",
+      "type": "risk.maxPositions",
+      "params": {
+        "max": 1,
+        "thisInstrumentOnly": true
+      }
+    },
+    {
+      "id": "coolGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "posGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "dailyGate",
+      "type": "flow.gate"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "onlyWhenFlat": true,
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        }
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "percent",
+            "value": {
+              "$param": "stopBufferPct"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": 1.0,
+          "to": "breakeven",
+          "value": 0.0
+        },
+        "timeStopBars": {
+          "$param": "timeStopBars"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "b2:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "b1:bars"
+    },
+    {
+      "from": "b2:open",
+      "to": "firstBody:value"
+    },
+    {
+      "from": "b2:close",
+      "to": "firstBody:reference"
+    },
+    {
+      "from": "b2:close",
+      "to": "firstBear:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "firstBear:b"
+    },
+    {
+      "from": "firstBody:value",
+      "to": "firstLong:a"
+    },
+    {
+      "from": "b1:close",
+      "to": "secondBull:a"
+    },
+    {
+      "from": "b1:open",
+      "to": "secondBull:b"
+    },
+    {
+      "from": "b1:open",
+      "to": "secondBottomInside:a"
+    },
+    {
+      "from": "b2:close",
+      "to": "secondBottomInside:b"
+    },
+    {
+      "from": "b1:close",
+      "to": "secondTopInside:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "secondTopInside:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "thirdBull:a"
+    },
+    {
+      "from": "bars:open",
+      "to": "thirdBull:b"
+    },
+    {
+      "from": "bars:close",
+      "to": "thirdConfirms:a"
+    },
+    {
+      "from": "b2:open",
+      "to": "thirdConfirms:b"
+    },
+    {
+      "from": "firstBear:out",
+      "to": "g0:a"
+    },
+    {
+      "from": "firstLong:out",
+      "to": "g0:b"
+    },
+    {
+      "from": "secondBull:out",
+      "to": "g0:c"
+    },
+    {
+      "from": "secondBottomInside:out",
+      "to": "g0:d"
+    },
+    {
+      "from": "secondTopInside:out",
+      "to": "g1:a"
+    },
+    {
+      "from": "thirdBull:out",
+      "to": "g1:b"
+    },
+    {
+      "from": "thirdConfirms:out",
+      "to": "g1:c"
+    },
+    {
+      "from": "g0:out",
+      "to": "setup:a"
+    },
+    {
+      "from": "g1:out",
+      "to": "setup:b"
+    },
+    {
+      "from": "setup:out",
+      "to": "coolGate:in"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "coolGate:enable"
+    },
+    {
+      "from": "coolGate:out",
+      "to": "posGate:in"
+    },
+    {
+      "from": "maxPos:ok",
+      "to": "posGate:enable"
+    },
+    {
+      "from": "posGate:out",
+      "to": "dailyGate:in"
+    },
+    {
+      "from": "dailyLoss:ok",
+      "to": "dailyGate:enable"
+    },
+    {
+      "from": "dailyGate:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "b2:low",
+      "to": "protect:stopLevel"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
