@@ -1,0 +1,41 @@
+{
+  "engine": {
+    "runId": "midpoint-repair",
+    "tradingRuntime": {
+      "moduleHostId": "BACKTESTER-001"
+    }
+  },
+  "venues": [
+    {
+      "venue": "SIM",
+      "accountType": "cash",
+      "startingBalances": [
+        "100000 USDT",
+        "0 BTC"
+      ],
+      "fillModelSeed": 42,
+      "probFillOnLimit": 1,
+      "probSlippage": 0,
+      "latency": "00:00:00",
+      "barExecution": "ohlcPath"
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./midpoint-catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/SIM/BTCUSDT/hour/1/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Midpoint repair",
+      "payload": {
+        "documentPath": "examples/community/seggy90-midpoint-repair/strategy.json",
+        "strategyId": "MidpointRepair-001"
+      }
+    }
+  ],
+  "outputDirectory": "./midpoint-reports"
+}
