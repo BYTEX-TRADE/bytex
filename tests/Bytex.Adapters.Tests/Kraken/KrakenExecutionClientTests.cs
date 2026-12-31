@@ -244,6 +244,51 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Equal("a-short-lived-token", parameters.GetProperty("token").GetString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_socket_token_is_asked_for_again_instead_of_leaving_the_private_stream_unsubscribed(bool onReconnect)
+    {
+        // Without a token nothing is subscribed, so no order event can arrive. The socket itself stays open on pings
+        // alone, so nothing else would ever prompt a second request.
+        await using SpotRig rig = new();
+        int requests = 0;
+        int refused = onReconnect ? 2 : 1;
+        rig.Routes.On("POST", "/0/private/GetWebSocketsToken", _ => Interlocked.Increment(ref requests) == refused
+            ? StubResponse.Json("""{"error":["EService:Unavailable"]}""")
+            : StubResponse.Json(KrakenPayloads.WebSocketsToken));
+        await rig.ConnectAsync();
+        WsSession session = rig.Session;
+        if (onReconnect)
+        {
+            await session.ReceiveTextAsync(Wait.Timeout);
+            session.Drop();
+            session = await rig.Server.NextSessionAsync();
+        }
+
+        Assert.False(rig.Client.IsConnected);
+        using JsonDocument subscription = JsonDocument.Parse(await session.ReceiveTextAsync(Wait.Timeout));
+        JsonElement parameters = subscription.RootElement.GetProperty("params");
+
+        Assert.Equal("executions", parameters.GetProperty("channel").GetString());
+        Assert.Equal("a-short-lived-token", parameters.GetProperty("token").GetString());
+        Assert.True(SpinWait.SpinUntil(() => rig.Client.IsConnected, Wait.Timeout));
+    }
+
+    [Fact]
+    public async Task Disconnecting_stops_asking_for_a_socket_token()
+    {
+        await using SpotRig rig = new();
+        rig.Routes.On("POST", "/0/private/GetWebSocketsToken", """{"error":["EService:Unavailable"]}""");
+        await rig.ConnectAsync();
+
+        await rig.Client.DisconnectAsync(CancellationToken.None).WaitAsync(Wait.Timeout);
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+
+        Assert.Single(rig.Server.RequestsTo("/0/private/GetWebSocketsToken"));
+        Assert.False(rig.Client.IsConnected);
+    }
+
     [Fact]
     public async Task A_spot_account_is_a_cash_account_and_no_leverage_is_sent_anywhere()
     {

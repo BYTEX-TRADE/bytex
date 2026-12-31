@@ -132,6 +132,8 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
     private IReadOnlyDictionary<string, string> _assetCodes = new Dictionary<string, string>(StringComparer.Ordinal);
     private WebSocketClient? _ws;
     private string? _token;
+    private readonly object _scopeGate = new();
+    private CancellationTokenSource? _scope;
 
     public KrakenExecutionClient(ClientId clientId, KrakenExecutionClientConfig config, TradingRuntimeServices services)
         : base(
@@ -189,7 +191,12 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
         await PublishAccountStateAsync(ct).ConfigureAwait(false);
         await OpenPrivateSocketAsync(ct).ConfigureAwait(false);
-        NotifyConnected();
+
+        // Without a token nothing is subscribed yet; the retry reports the connection once it has one.
+        if (_token is { Length: > 0 })
+        {
+            NotifyConnected();
+        }
     }
 
     private async Task OpenPrivateSocketAsync(CancellationToken ct)
@@ -204,6 +211,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
             OnText = HandleMessageAsync,
             OnConnected = async isReconnect =>
             {
+                CancellationToken connection = StartSubscriptionScope();
                 if (isReconnect)
                 {
                     // A token is good for one connection and expires; a reconnection that reused the old one would
@@ -211,14 +219,27 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
                     _token = await TokenAsync(CancellationToken.None).ConfigureAwait(false);
                 }
 
-                Subscribe();
-                if (isReconnect)
+                lock (_scopeGate)
                 {
-                    NotifyConnected();
+                    // Disconnected while the token was being asked for.
+                    if (connection.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    if (!Subscribe())
+                    {
+                        _ = RetrySubscribeAsync(connection);
+                    }
+                    else if (isReconnect)
+                    {
+                        NotifyConnected();
+                    }
                 }
             },
             OnDisconnected = reason =>
             {
+                EndSubscriptionScope();
                 NotifyDisconnected(reason);
                 return Task.CompletedTask;
             },
@@ -229,15 +250,68 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         await _ws.ConnectAsync(ct).ConfigureAwait(false);
     }
 
-    private void Subscribe()
+    private bool Subscribe()
     {
         if (_token is not { Length: > 0 } token)
         {
-            return;
+            return false;
         }
 
         _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.ExecutionsChannel, token, snap_orders = true }));
         _ws?.SendText(KrakenStream.Subscribe(new { channel = KrakenSpot.BalancesChannel, token }));
+        return true;
+    }
+
+    /// <summary>
+    /// Asks for a token again until one is issued or the socket goes. Pings keep a socket that subscribed to nothing
+    /// open, so there may be no reconnection to try again on.
+    /// </summary>
+    private async Task RetrySubscribeAsync(CancellationToken connection)
+    {
+        TimeSpan delay = TimeSpan.FromSeconds(1);
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(delay, connection).ConfigureAwait(false);
+                string? token = await TokenAsync(connection).ConfigureAwait(false);
+                lock (_scopeGate)
+                {
+                    connection.ThrowIfCancellationRequested();
+                    _token = token;
+                    if (Subscribe())
+                    {
+                        NotifyConnected();
+                        return;
+                    }
+                }
+
+                delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private CancellationToken StartSubscriptionScope()
+    {
+        lock (_scopeGate)
+        {
+            EndSubscriptionScope();
+            _scope = new CancellationTokenSource();
+            return _scope.Token;
+        }
+    }
+
+    private void EndSubscriptionScope()
+    {
+        lock (_scopeGate)
+        {
+            _scope?.Cancel();
+            _scope?.Dispose();
+            _scope = null;
+        }
     }
 
     private async Task<string?> TokenAsync(CancellationToken ct)
@@ -245,9 +319,15 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
         try
         {
             JsonElement data = await _http.PostSignedAsync(KrakenSpot.WebSocketsTokenPath, null, ct).ConfigureAwait(false);
-            return data.Str("token");
+            if (data.Str("token") is { Length: > 0 } token)
+            {
+                return token;
+            }
+
+            Log.LogError("Kraken spot issued an empty socket token, so no order events will arrive");
+            return null;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!ct.IsCancellationRequested)
         {
             Log.LogError(e, "Kraken spot would not issue a socket token, so no order events will arrive");
             return null;
@@ -256,6 +336,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     public override async Task DisconnectAsync(CancellationToken ct)
     {
+        EndSubscriptionScope();
         if (_ws is not null)
         {
             await _ws.DisposeAsync().ConfigureAwait(false);
@@ -267,6 +348,7 @@ public sealed class KrakenExecutionClient : ExecutionClientBase
 
     protected override void OnDispose()
     {
+        EndSubscriptionScope();
         _ws?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _http.Dispose();
     }
