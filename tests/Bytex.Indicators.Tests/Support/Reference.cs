@@ -382,4 +382,52 @@ internal static class Reference
 
         return (low + high) / 2m;
     }
+
+    /// <summary>
+    /// Naive textbook Choppiness Index recomputed from scratch at every index:
+    /// 100 * log10(sum(TR, N) / (max(High, N) - min(Low, N))) / log10(N).
+    /// </summary>
+    public static decimal?[] ChoppinessIndex(IReadOnlyList<Ohlcv> bars, int period)
+    {
+        decimal?[] result = new decimal?[bars.Count];
+        decimal[] tr = new decimal[bars.Count];
+        for (int i = 0; i < bars.Count; i++)
+        {
+            tr[i] = i == 0
+                ? bars[i].High - bars[i].Low
+                : Math.Max(bars[i].High - bars[i].Low,
+                    Math.Max(Math.Abs(bars[i].High - bars[i - 1].Close), Math.Abs(bars[i].Low - bars[i - 1].Close)));
+
+            if (i < period - 1)
+            {
+                continue;
+            }
+
+            decimal sumTr = 0m;
+            decimal high = decimal.MinValue;
+            decimal low = decimal.MaxValue;
+            for (int j = i - period + 1; j <= i; j++)
+            {
+                sumTr += tr[j];
+                high = Math.Max(high, bars[j].High);
+                low = Math.Min(low, bars[j].Low);
+            }
+
+            decimal range = high - low;
+            if (range <= 0m)
+            {
+                result[i] = 100m;
+            }
+            else if (sumTr <= range)
+            {
+                result[i] = 0m;
+            }
+            else
+            {
+                result[i] = (decimal)(100.0 * Math.Log10((double)(sumTr / range)) / Math.Log10(period));
+            }
+        }
+
+        return result;
+    }
 }

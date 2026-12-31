@@ -339,4 +339,66 @@ public static class DecimalMath
 
         return x;
     }
+
+    // ln(2) to 29 decimal digits (OEIS A002162), rounded for System.Decimal.
+    private const decimal Ln2 = 0.6931471805599453094172321215m;
+
+    // ln(10) to 29 decimal digits (OEIS A002392), rounded for System.Decimal.
+    private const decimal Ln10 = 2.3025850929940456840179914547m;
+
+    /// <summary>
+    /// Natural logarithm computed entirely in <see cref="decimal"/> arithmetic.
+    /// Reduces the argument into [sqrt(0.5), sqrt(2)] by powers of two, then sums the
+    /// rapidly converging <c>atanh</c> series so backtests never depend on <c>double</c>.
+    /// </summary>
+    public static decimal Ln(decimal value)
+    {
+        if (value <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "Logarithm is only defined for positive values.");
+        }
+
+        if (value == 1m)
+        {
+            return 0m;
+        }
+
+        int k = 0;
+        decimal m = value;
+        const decimal upper = 1.4142135623730950488016887242m; // sqrt(2)
+        const decimal lower = 0.7071067811865475244008443621m; // sqrt(0.5)
+        while (m > upper)
+        {
+            m /= 2m;
+            k++;
+        }
+
+        while (m < lower)
+        {
+            m *= 2m;
+            k--;
+        }
+
+        decimal z = (m - 1m) / (m + 1m);
+        decimal z2 = z * z;
+        decimal term = z;
+        decimal sum = term;
+        for (int n = 1; n <= 40; n++)
+        {
+            term *= z2;
+            decimal delta = term / (2 * n + 1);
+            decimal next = sum + delta;
+            if (next == sum)
+            {
+                break;
+            }
+
+            sum = next;
+        }
+
+        return (2m * sum) + (k * Ln2);
+    }
+
+    /// <summary>Base-10 logarithm computed entirely in <see cref="decimal"/> arithmetic.</summary>
+    public static decimal Log10(decimal value) => value == 1m ? 0m : Ln(value) / Ln10;
 }
