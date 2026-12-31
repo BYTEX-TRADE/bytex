@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.3]
+
+### Node control on macOS
+
+- Count Unix control socket paths in UTF-8 bytes and reserve space for the terminating byte. Generated channel names now shorten at the macOS boundary, including the 104-byte path that prevented CLI clients from connecting.
+- Reject oversized explicit socket paths before binding or connecting. On macOS, keep the full path within 103 UTF-8 bytes. Windows continues to use named pipes.
+
 ## [1.0.2]
 
 ### Execution and safeguards

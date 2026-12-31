@@ -104,35 +104,47 @@ public static class ControlTransport
 
     public static bool UseNamedPipes => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
-    /// <summary>
-    /// A Unix domain socket address is a path with a hard limit of about a hundred characters, and a temporary directory
-    /// on macOS already spends half of it. A name that does not fit is replaced by a short digest of itself, so both
-    /// ends still agree on the address and a node is never refused for the length of its own name.
-    /// </summary>
-    private const int MaxSocketPath = 104;
+    // sun_path includes the trailing zero byte for filesystem sockets. Keep the
+    // existing shortening threshold for long generated Linux channel names so
+    // a client and server on different patch versions still choose the same path.
+    private const int LegacyNameLimit = 104;
 
+    public static string SocketPath(string name) =>
+        SocketPath(name, Path.GetTempPath(), OperatingSystem.IsLinux() ? 108 : 104);
 
-    public static string SocketPath(string name)
+    internal static string SocketPath(string name, string directory, int capacity)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (name.Contains('\0'))
+        {
+            throw new ArgumentException("Control channel names cannot contain a null byte.", nameof(name));
+        }
+
+        int maxBytes = capacity - 1;
         if (Path.IsPathRooted(name))
         {
+            // An explicit path is part of the caller's private directory contract.
+            if (Encoding.UTF8.GetByteCount(name) > maxBytes)
+            {
+                throw new ArgumentException($"A control socket path can use at most {maxBytes} UTF-8 bytes.", nameof(name));
+            }
+
             return name;
         }
 
-        string path = Path.Combine(Path.GetTempPath(), $"bytex-{name}.sock");
-        if (path.Length <= MaxSocketPath)
+        string path = Path.Combine(directory, $"bytex-{name}.sock");
+        if (path.Length <= LegacyNameLimit && Encoding.UTF8.GetByteCount(path) <= maxBytes)
         {
             return path;
         }
 
         string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
-        string shortened = Path.Combine(Path.GetTempPath(), $"bytex-{digest}.sock");
-        return shortened.Length <= MaxSocketPath
+        string shortened = Path.Combine(directory, $"bytex-{digest}.sock");
+        return Encoding.UTF8.GetByteCount(shortened) <= maxBytes
             ? shortened
             : throw new InvalidOperationException(
-                $"A control channel needs a socket path of at most {MaxSocketPath} characters and the temporary directory alone " +
-                $"leaves no room ({Path.GetTempPath()}). Set TMPDIR to a shorter directory, or pass an absolute path as the channel name.");
+                $"A control socket path can use at most {maxBytes} UTF-8 bytes. The temporary directory " +
+                $"leaves no room ({directory}). Set TMPDIR to a shorter directory, or pass an absolute path as the channel name.");
     }
 
     public static async Task<Stream> AcceptAsync(string name, CancellationToken ct)

@@ -17,7 +17,7 @@ Write a strategy in C# or describe it as a graph of typed nodes. Replay it
 against historical data, try it with live prices and simulated fills, or
 connect it to an exchange account.
 
-**Engine 1.0.2** implements the V2 SDK and strategy document format.
+**Engine 1.0.3** implements the V2 SDK and strategy document format.
 See the [migration guide](https://github.com/BYTEX-TRADE/bytex/blob/main/docs/migration-v2.md) for existing projects and
 the [compatibility policy](https://github.com/BYTEX-TRADE/bytex/blob/main/docs/versioning.md) for the public API.
 Venue adapters remain beta. Check each venue and account mode independently
