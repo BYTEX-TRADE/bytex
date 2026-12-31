@@ -357,6 +357,34 @@ public sealed class ExposureControlRegressionTests
     }
 
     [Fact]
+    public void TradableNetSpotQuantityCanCloseAfterFractionalBaseFees()
+    {
+        var risk = SpotRisk();
+        var instrument = TestInstruments.BtcUsdt();
+        var entry = TestOrders.Market("entry", Btc, OrderSide.Buy, "1.000");
+        PositionId id = new("spot-fees");
+        OrderFilled Partial(string trade) =>
+            TestEvents.Filled(entry, trade, "0.500", "100.00", positionId: id)
+                with { Commission = new Money(0.0005m, Currencies.BTC) };
+        var held = new Position(instrument, Partial("first"));
+        Assert.Equal(0.4995m, held.Quantity.Value);
+        held.Apply(Partial("second"));
+        Assert.Equal(0.999m, held.SignedQuantity);
+        risk.Cache.AddPosition(held);
+        risk.Cache.AddAccount(new CashAccount(TestEvents.CashState(TestIds.BinanceAccount,
+            (Currencies.BTC, 0.999m, 0m))));
+
+        var close = new OrderFactory(TestIds.ModuleHost, TestIds.Strategy, risk.Clock)
+            .Market(Btc, OrderSide.Sell, held.Quantity, reduceOnly: true);
+        risk.Engine.Execute(new SubmitOrder(close.ModuleHostId, close.StrategyId, close, held.Id, null, null,
+            Guid.NewGuid(), risk.Clock.Timestamp));
+
+        Assert.Empty(risk.Denied);
+        Assert.Single(risk.Forwarded);
+        Assert.Equal(Quantity.Parse("0.999"), close.Quantity);
+    }
+
+    [Fact]
     public void Issue5906_BaseCurrencyCommissionLeavesOnlyDeliverableSpotQuantity()
     {
         PositionId id = new("net-of-fee");

@@ -85,6 +85,22 @@ public class PositionTests
         Assert.True(position.IsShort);
     }
 
+    [Theory]
+    [InlineData(OrderSide.Buy, "1.0005", "2.0005")]
+    [InlineData(OrderSide.Sell, "0.9995", "1.9995")]
+    public void A_follow_up_fill_preserves_the_gross_precision_of_a_split_reversal(OrderSide side, string opening, string total)
+    {
+        CurrencyPair spot = new(BtcUsdtSpec() with { SizePrecision = 3, SizeIncrement = Quantity.Parse("0.001") });
+        // The opening leg delivers exactly one unit after its share of the base fee.
+        Position position = new(spot, Fill(spot, side, opening, "100.00", "flip-O", Money.Parse("0.0005 BTC")));
+        Assert.Equal(Quantity.Parse("1.000"), position.Quantity);
+
+        position.Apply(Fill(spot, side, "1.000", "101.00", "next"));
+
+        Assert.Equal(Quantity.Parse("2.000"), position.Quantity);
+        Assert.Equal(Quantity.Parse(total), side == OrderSide.Buy ? position.BuyQuantity : position.SellQuantity);
+    }
+
     [Fact]
     public void Adding_to_a_long_moves_the_average_entry_price_by_size()
     {
