@@ -1238,13 +1238,11 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
             return;
         }
 
-        // Netting: a fill that is larger than the open position flips it; split into close and open fills.
-        if (oms == OmsType.Netting && position is { IsOpen: true } && position.IsOppositeSide(fill.OrderSide) && fill.LastQty > position.Quantity)
+        if (oms == OmsType.Netting && position is { IsOpen: true } && position.IsOppositeSide(fill.OrderSide) &&
+            ClosingLeg(position, fill) is { } closing)
         {
-            Quantity closeQty = position.Quantity;
+            var (closeQty, closeCommission) = closing;
             Quantity openQty = fill.LastQty - closeQty;
-            decimal closeFraction = closeQty.Value / fill.LastQty.Value;
-            Money closeCommission = new(fill.Commission.Amount * closeFraction, fill.Commission.Currency);
             Money openCommission = fill.Commission - closeCommission;
 
             OrderFilled closeFill = fill with { LastQty = closeQty, Commission = closeCommission, PositionId = positionId, TradeId = new TradeId(fill.TradeId.Value + SplitCloseSuffix), EventId = Guid.NewGuid() };
@@ -1267,6 +1265,26 @@ public sealed class OrderCoordinator : Component, IExecutionClientSink
 
         ApplyFill(order, instrument, fill with { PositionId = positionId }, position,
             flip: oms == OmsType.Netting && order.PositionId is { } previous && previous != positionId);
+    }
+
+    private static (Quantity Quantity, Money Commission)? ClosingLeg(Position position, OrderFilled fill)
+    {
+        // Size the split in delivered units, then recover the gross fill needed to close exactly.
+        decimal direction = fill.IsBuy ? 1m : -1m;
+        decimal delivered = fill.LastQty.Value - direction * position.BaseFeeQuantity(fill.Commission);
+        decimal held = position.Quantity.Value;
+        if (delivered <= held) { return null; }
+
+        Money fee = new(fill.Commission.Amount * (held / delivered), fill.Commission.Currency);
+        decimal gross = held + direction * position.BaseFeeQuantity(fee);
+        if (gross <= 0m || gross >= fill.LastQty.Value || Quantity.FromDecimal(gross).Value != gross)
+        {
+            // Rounding the fee to a currency unit can consume a very small leg.
+            fee = fill.LastQty.Value > held ? Money.Zero(fee.Currency) : fill.Commission;
+            gross = held + direction * position.BaseFeeQuantity(fee);
+            if (gross <= 0m || gross >= fill.LastQty.Value || Quantity.FromDecimal(gross).Value != gross) { return null; }
+        }
+        return (gross == held ? position.Quantity : Quantity.FromDecimal(gross), fee);
     }
 
     private bool ApplyFill(Order order, Instrument instrument, OrderFilled fill, Position? position, bool flip = false,

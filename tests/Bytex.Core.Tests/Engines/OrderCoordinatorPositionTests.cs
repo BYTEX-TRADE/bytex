@@ -146,6 +146,40 @@ public class OrderCoordinatorPositionTests
         Assert.Equal(2, h.Cache.PositionsTotalCount());
     }
 
+    [Theory]
+    [InlineData(OrderSide.Sell, "1.500", "-0.510")]
+    [InlineData(OrderSide.Buy, "1.500", "0.490")]
+    [InlineData(OrderSide.Sell, "1.000", "-0.010")]
+    [InlineData(OrderSide.Buy, "1.010", "0")]
+    [InlineData(OrderSide.Buy, "1.005", "-0.005")]
+    public void SpotNettingSplitsOnDeliveredQuantityAndPreservesGrossExecution(OrderSide side, string size, string expected)
+    {
+        ExecHarness h = new();
+        h.FillMarket("O-1", side == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy, "1.000", "100.00");
+        MarketOrder order = h.SubmitAndAccept(TestOrders.Market("O-2", TestIds.BtcUsdt, side, size));
+        h.PositionEvents.Messages.Clear();
+        var fill = TestEvents.Filled(order, "T-2", size, "110.00") with { Commission = Money.Parse("0.010 BTC") };
+        h.Engine.Process(fill);
+
+        decimal remaining = decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture);
+        if (remaining == 0m)
+        {
+            Assert.Equal(["PositionClosed"], h.PositionEvents.TypeNames);
+            Assert.Empty(h.Cache.PositionsOpen());
+        }
+        else
+        {
+            bool flipped = side == OrderSide.Buy ? remaining > 0m : remaining < 0m;
+            var position = Assert.Single(h.Cache.PositionsOpen());
+            Assert.Equal(flipped ? SecondNettingId : FirstNettingId, position.Id);
+            Assert.Equal(remaining, position.SignedQuantity);
+            if (flipped) { Assert.Equal(["PositionClosed", "PositionOpened"], h.PositionEvents.TypeNames); }
+        }
+        Assert.Equal(OrderStatus.Filled, order.Status);
+        Assert.Equal(fill.LastQty.Value, order.FilledQuantity.Value);
+        Assert.Equal(fill.Commission.Amount, order.Events.OfType<OrderFilled>().Sum(e => e.Commission.Amount));
+    }
+
     [Fact]
     public void Netting_fill_larger_than_the_position_closes_it_and_opens_the_opposite_side_under_a_new_id()
     {
