@@ -163,7 +163,8 @@ order, and it expires here if its own `GTD` time passes first. When the market
 reaches the trigger, the order is `Released` and the venue is told about a
 market order (from a stop-market or a market-if-touched) or a limit order at the
 price it was holding (from a stop-limit or a limit-if-touched) - something every
-venue can hold.
+venue can hold. A released market order goes out as `Gtc` when the held order
+was `Gtd`, `Day`, `AtTheOpen` or `AtTheClose`.
 
 The released order keeps the id its owner submitted, and its history says what
 happened to it: `OrderInitialized`, `OrderEmulated`, `OrderReleased`, then the
