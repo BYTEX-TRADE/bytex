@@ -1,4 +1,9 @@
 using System.CommandLine;
+using ExitPilot.Tools;
 
-RootCommand root = new("Command-line tools of ExitPilot. No commands yet.");
-return root.Parse(args).Invoke();
+RootCommand root = new("Command-line tools of ExitPilot. Run them from the root of the Bytex repository.")
+{
+    Downloads.Command(),
+    Catalogs.Command(),
+};
+return await root.Parse(args).InvokeAsync();
