@@ -1,0 +1,265 @@
+{
+  "schemaVersion": "2.0",
+  "id": "macd-thrust",
+  "name": "MACD thrust with trend and strength filters",
+  "description": "Long-only BTCUSDT 1h: enter when the MACD line crosses above its signal line while EMA(20) is above EMA(50) and ADX(14) is above the adxMin parameter (25 as shipped). ATR-based stop, 2.5R target, breakeven trail after 1R, 120-bar time stop, 12-bar cooldown after a loss.",
+  "metadata": {
+    "tags": [
+      "trend",
+      "momentum",
+      "macd"
+    ],
+    "difficulty": "intermediate",
+    "marketRegime": "trending"
+  },
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/BINANCE/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 60,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "adxMin",
+      "type": "decimal",
+      "label": "Minimum ADX",
+      "value": "25",
+      "min": "0",
+      "max": "60",
+      "step": "1"
+    },
+    {
+      "name": "stopAtr",
+      "type": "decimal",
+      "label": "Stop distance (ATR)",
+      "value": "2.5",
+      "min": "0.5",
+      "max": "5",
+      "step": "0.1"
+    },
+    {
+      "name": "targetR",
+      "type": "decimal",
+      "label": "Target (R)",
+      "value": "2.5",
+      "min": "1",
+      "max": "6",
+      "step": "0.1"
+    },
+    {
+      "name": "sizePct",
+      "type": "decimal",
+      "label": "Position size (% of balance)",
+      "value": "25",
+      "min": "1",
+      "max": "100",
+      "step": "1"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "macd",
+      "type": "ind.macd",
+      "params": {
+        "fast": 12,
+        "slow": 26,
+        "signal": 9
+      }
+    },
+    {
+      "id": "emaFast",
+      "type": "ind.ema",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "emaSlow",
+      "type": "ind.ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "adx",
+      "type": "ind.adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "atr",
+      "type": "ind.atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "thrust",
+      "type": "cond.cross",
+      "params": {
+        "direction": "above"
+      }
+    },
+    {
+      "id": "trend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "strength",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt",
+        "value": {
+          "$param": "adxMin"
+        }
+      }
+    },
+    {
+      "id": "cooldown",
+      "type": "risk.cooldown",
+      "params": {
+        "bars": 12
+      }
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "percentOfBalance",
+          "value": {
+            "$param": "sizePct"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "guard",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "entry",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": {
+            "$param": "targetR"
+          }
+        },
+        "trail": {
+          "enabled": true,
+          "afterR": "1",
+          "to": "breakeven"
+        },
+        "timeStopBars": 120
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "macd:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaFast:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "emaSlow:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "macd:value",
+      "to": "thrust:value"
+    },
+    {
+      "from": "macd:signal",
+      "to": "thrust:reference"
+    },
+    {
+      "from": "emaFast:value",
+      "to": "trend:a"
+    },
+    {
+      "from": "emaSlow:value",
+      "to": "trend:b"
+    },
+    {
+      "from": "adx:value",
+      "to": "strength:a"
+    },
+    {
+      "from": "thrust:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "trend:out",
+      "to": "entry:b"
+    },
+    {
+      "from": "strength:out",
+      "to": "entry:c"
+    },
+    {
+      "from": "cooldown:ok",
+      "to": "entry:d"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "guard:position"
+    },
+    {
+      "from": "atr:value",
+      "to": "guard:atr"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
