@@ -1,0 +1,31 @@
+{
+  "engine": {
+    "runId": "aroon-regression-freshness",
+    "tradingRuntime": { "moduleHostId": "BACKTESTER-001" }
+  },
+  "venues": [
+    {
+      "venue": "BINANCE",
+      "accountType": "cash",
+      "startingBalances": ["100000 USDT"]
+    }
+  ],
+  "data": [
+    {
+      "catalogPath": "./catalog",
+      "dataKind": "bars",
+      "candleSeries": "bx-candle:v2/BINANCE/BTCUSDT/hour/4/last/provider"
+    }
+  ],
+  "strategies": [
+    {
+      "providerId": "bytex.document",
+      "name": "Aroon regression freshness",
+      "payload": {
+        "documentPath": "examples/community/hoanganhdepzai1566-jpg-aroon-regression-freshness/strategy.json",
+        "strategyId": "AroonRegressionFreshness-001"
+      }
+    }
+  ],
+  "outputDirectory": "./reports"
+}
