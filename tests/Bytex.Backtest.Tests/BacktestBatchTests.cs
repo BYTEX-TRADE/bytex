@@ -117,6 +117,25 @@ public sealed class BacktestBatchTests : IDisposable
     }
 
     [Fact]
+    public async Task SweptCandleSeriesKeepsTheMarketSelectedForEachRun()
+    {
+        await WriteCatalogAsync();
+        var template = Scripted.MinuteBars(_spot);
+        var batch = OverInstruments(_spot.Id, _eth.Id) with
+        {
+            Sweeps = [new BacktestSweep { Path = "candleSeries", Values = [template.ToString()] }],
+        };
+
+        var result = await Node().RunBatchAsync(batch);
+
+        Assert.Equal(2, result.Completed);
+        var eth = Assert.Single(result.Runs, r => r.Instrument == _eth.Id);
+        Assert.NotEmpty(eth.Result!.Fills);
+        Assert.All(eth.Result.Fills, fill => Assert.Equal(_eth.Id, fill.MarketKey));
+        Assert.Equal(Scripted.MinuteBars(_eth).ToString(), eth.Parameters["candleSeries"]);
+    }
+
+    [Fact]
     public void An_instrument_reaches_the_data_and_the_strategy_that_carries_it()
     {
         IReadOnlyList<(BacktestRunConfig Run, BacktestBatchRun Description)> planned = BacktestBatchPlanner.Expand(OverInstruments(_eth.Id));

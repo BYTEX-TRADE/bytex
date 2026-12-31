@@ -329,9 +329,13 @@ public static class BacktestBatchPlanner
                     Dictionary<string, string> parameters = new(StringComparer.Ordinal);
                     foreach ((int strategy, string path, string value) in combination)
                     {
-                        run = WithStrategyValue(run, strategy, path, value);
+                        // The sweep selects the sampling rule, while the instrument axis owns the market.
+                        string applied = instrument is { } selected && strategy == batch.InstrumentStrategy
+                            && batch.CandleSeriesPaths.Contains(path, StringComparer.Ordinal)
+                            ? BindSeries(value, path, selected) : value;
+                        run = WithStrategyValue(run, strategy, path, applied);
                         string key = qualify ? string.Create(CultureInfo.InvariantCulture, $"[{strategy}].{path}") : path;
-                        if (!parameters.TryAdd(key, value))
+                        if (!parameters.TryAdd(key, applied))
                         {
                             throw new InvalidOperationException($"A sweep assigns '{key}' more than once.");
                         }
@@ -436,16 +440,16 @@ public static class BacktestBatchPlanner
             StrategyDefinition definition = Strategy(run, batch.InstrumentStrategy, path);
             string text = GetText(definition.Payload, path)
                 ?? throw new InvalidOperationException($"'{path}' does not name a bar type in this strategy's payload.");
-            if (!CandleSeries.TryParse(text, out CandleSeries candleSeries))
-            {
-                throw new InvalidOperationException($"'{path}' reads '{text}', which is not a bar type.");
-            }
-
-            run = WithStrategyValue(run, batch.InstrumentStrategy, path, (candleSeries with { MarketKey = instrument }).ToString());
+            run = WithStrategyValue(run, batch.InstrumentStrategy, path, BindSeries(text, path, instrument));
         }
 
         return run;
     }
+
+    private static string BindSeries(string text, string path, MarketKey instrument) =>
+        CandleSeries.TryParse(text, out CandleSeries candleSeries)
+            ? (candleSeries with { MarketKey = instrument }).ToString()
+            : throw new InvalidOperationException($"'{path}' reads '{text}', which is not a bar type.");
 
     private static StrategyDefinition Strategy(BacktestRunConfig run, int strategy, string path) =>
         strategy >= 0 && strategy < run.Strategies.Count
