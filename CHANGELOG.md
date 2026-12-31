@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Bybit accounts
+
+- A Bybit spot execution client now reports the account `BYBIT-SPOT`. It used to share `BYBIT-UNIFIED` with the contract clients, so a node running both kept whichever account type was reported first: contract orders could be denied for missing base coins, and spot sales of coins not held could pass the local check. Contract and option clients keep `BYBIT-UNIFIED`. Update anything that refers to the spot account by its old id. Nodes with a persisted cache: spot orders and positions stored under `BYBIT-UNIFIED` are not moved to the new id, so cancel open spot orders and close open spot positions before upgrading, and clear the stored `BYBIT-UNIFIED` cash account before adding a contract client to the same database.
+
 ## [1.0.3]
 
 ### Node control on macOS

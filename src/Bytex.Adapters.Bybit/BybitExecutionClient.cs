@@ -28,7 +28,10 @@ public sealed class BybitExecutionClient : ExecutionClientBase
     private WebSocketClient? _ws;
 
     public BybitExecutionClient(ClientId clientId, BybitExecutionClientConfig config, TradingRuntimeServices services)
-        : base(clientId, BybitVenue.Venue, new AccountId($"{BybitVenue.Venue}-UNIFIED"), config.ProductType == BybitProductType.Spot ? AccountType.Cash : AccountType.Margin, null, OmsType.Netting, services)
+        // One node may hold a spot client and a contract client. The first is a cash account and the second a margin
+        // account, so they need ids of their own: an account keeps the kind it was first reported as.
+        : base(clientId, BybitVenue.Venue, new AccountId($"{BybitVenue.Venue}-{(config.ProductType == BybitProductType.Spot ? "SPOT" : "UNIFIED")}"),
+            config.ProductType == BybitProductType.Spot ? AccountType.Cash : AccountType.Margin, null, OmsType.Netting, services)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
         (_apiKey, _apiSecret) = BybitVenue.Credentials(config);

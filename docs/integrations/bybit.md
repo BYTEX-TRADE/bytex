@@ -12,6 +12,11 @@ Uses the V5 API with a unified account.
 | `inverse` | `inverse` (coin-margined perpetuals and dated futures) | `bx-market:v2/BYBIT/BTCUSD-PERP`, `bx-market:v2/BYBIT/BTCUSDZ26` | margin |
 | `option` | `option` (USDT-settled options) | `bx-market:v2/BYBIT/BTC-25JUN27-106000-P-USDT` | margin |
 
+A spot client reports the account `BYBIT-SPOT` and a client for any other
+product reports `BYBIT-UNIFIED`, so a node can run a spot client beside a
+contract client and each order is checked against the right kind of account.
+Both read the same unified wallet at the venue.
+
 **Inverse contracts** are quoted in USD, sized in the venue's own USD contracts
 and settled in the base coin, so profit, margin and fees all come out in the
 base currency and go through one over the price. The instrument carries
