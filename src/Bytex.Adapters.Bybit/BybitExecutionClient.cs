@@ -898,6 +898,7 @@ public sealed class BybitExecutionClient : ExecutionClientBase
 
         List<PositionStatusReport> reports = new();
         HashSet<MarketKey> reported = [];
+        HashSet<MarketKey> unresolved = [];
         async Task ReadAsync(MarketKey? target)
         {
             foreach (var market in Markets(target))
@@ -911,7 +912,11 @@ public sealed class BybitExecutionClient : ExecutionClientBase
                     if (Find(id) is not { } instrument) { continue; }
 
                     string direction = p.Str("side");
-                    if (size != 0m && direction is not ("Buy" or "Sell")) { continue; }
+                    if (size != 0m && direction is not ("Buy" or "Sell"))
+                    {
+                        unresolved.Add(id);
+                        continue;
+                    }
                     reported.Add(id);
                     PositionSide side = size == 0m ? PositionSide.Flat :
                         direction == "Buy" ? PositionSide.Long : PositionSide.Short;
@@ -922,14 +927,22 @@ public sealed class BybitExecutionClient : ExecutionClientBase
         }
 
         await ReadAsync(marketKey).ConfigureAwait(false);
+        // A symbol read can resolve an unknown direction or confirm a flat position omitted from the listing.
+        var retry = new HashSet<MarketKey>(unresolved);
         if (!marketKey.HasValue)
         {
-            // A settle-coin listing omits flat positions. Only an explicit symbol
-            // response can distinguish a venue close from an absent report.
-            foreach (var held in Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey).Distinct())
-            {
-                if (!reported.Contains(held) && Find(held) is not null) { await ReadAsync(held).ConfigureAwait(false); }
-            }
+            retry.UnionWith(Services.Cache.PositionsOpen(Venue).Select(p => p.MarketKey));
+        }
+        retry.ExceptWith(reported);
+        foreach (var id in retry)
+        {
+            if (Find(id) is not null) { await ReadAsync(id).ConfigureAwait(false); }
+        }
+
+        unresolved.ExceptWith(reported);
+        if (unresolved.Count > 0)
+        {
+            throw new InvalidDataException($"Bybit returned a nonzero position with unknown side for {unresolved.First()}.");
         }
 
         return reports;

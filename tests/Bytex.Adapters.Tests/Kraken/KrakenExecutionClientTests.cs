@@ -1032,6 +1032,34 @@ public sealed partial class KrakenExecutionClientTests
         Assert.Contains(state.Balances, b => b.Currency.Code == "USD" && b.Locked.Amount == 1_000m);
     }
 
+    [Theory]
+    [InlineData("", "0.4")]
+    [InlineData("short", "0.2")]
+    [InlineData("", "0")]
+    public async Task Futures_mass_status_requires_a_direction_for_nonzero_positions(string side, string size)
+    {
+        await using FuturesRig rig = await new FuturesRig().ConnectAsync();
+        rig.Routes.On("GET", "/derivatives/api/v3/openorders", """{"result":"success","openOrders":[]}""")
+            .On("GET", "/derivatives/api/v3/fills", """{"result":"success","fills":[]}""")
+            .On("GET", "/derivatives/api/v3/openpositions", $$"""
+                {"result":"success","openPositions":[
+                    {"symbol":"PF_XBTUSD","side":"{{side}}","size":{{size}},"price":50000,"fillTime":"2023-10-01T10:01:02Z"}]}
+                """);
+
+        if (size == "0.4")
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => rig.Client.GenerateMassStatusAsync(null, default));
+            Assert.Contains("PF_XBTUSD", error.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        var status = await rig.Client.GenerateMassStatusAsync(null, default);
+        Assert.NotNull(status);
+        var position = Assert.Single(status.PositionReports);
+        Assert.Equal(size == "0" ? PositionSide.Flat : PositionSide.Short, position.PositionSide);
+        Assert.Equal(size == "0" ? 0m : -0.2m, position.SignedQuantity);
+    }
+
     [Fact]
     public async Task Unspecified_position_side_cannot_create_a_short()
     {

@@ -577,6 +577,39 @@ public sealed partial class BybitExecutionClientTests
         Assert.Equal(25_001m, position.AvgPxOpen);
     }
 
+    [Theory]
+    [InlineData("", "0.4")]
+    [InlineData("Sell", "0.2")]
+    [InlineData("", "0")]
+    public async Task Mass_status_rechecks_an_unknown_position_by_symbol(string side, string size)
+    {
+        await using BybitExecRig rig = new(BybitProductType.Linear);
+        string empty = BybitPayloads.Envelope("""{"list":[]}""");
+        rig.Routes.On("GET", "/v5/order/realtime", empty)
+            .On("GET", "/v5/execution/list", empty)
+            .On("GET", "/v5/position/list", r => StubResponse.Json(BybitPayloads.Envelope(r.Query("symbol") == "BTCUSDT"
+                ? $$"""{"list":[{"symbol":"BTCUSDT","side":"{{side}}","size":"{{size}}"}]}"""
+                : """{"list":[{"symbol":"BTCUSDT","side":"","size":"0.4"}]}""")));
+
+        if (size == "0.4")
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => rig.Client.GenerateMassStatusAsync(null, default));
+            Assert.Contains("BTCUSDT", error.Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            var status = await rig.Client.GenerateMassStatusAsync(null, default);
+            Assert.NotNull(status);
+            var position = Assert.Single(status.PositionReports);
+            Assert.Equal(size == "0" ? PositionSide.Flat : PositionSide.Short, position.PositionSide);
+            Assert.Equal(size == "0" ? 0m : -0.2m, position.SignedQuantity);
+        }
+
+        var requests = rig.Server.RequestsTo("/v5/position/list");
+        Assert.Equal(2, requests.Count);
+        Assert.Equal("BTCUSDT", requests[1].Query("symbol"));
+    }
+
     [Fact]
     public async Task Unspecified_position_side_cannot_create_a_short()
     {
