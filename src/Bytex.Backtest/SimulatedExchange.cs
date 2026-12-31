@@ -213,9 +213,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             }
         }
 
-        _config = config;
         _services = services;
-        _fillModel = config.FillModel ?? new FillModel();
+        // Config exposes this venue's stream. Resetting the supplied model cannot rewind a running venue.
+        _fillModel = config.FillModel?.ForVenue() ?? new FillModel();
+        _config = config.FillModel is null ? config : config with { FillModel = _fillModel };
         _feeModel = config.FeeModel ?? new MakerTakerFeeModel();
         _latency = config.LatencyModel ?? LatencyModel.Zero;
         _log = services.Logging.CreateLogger<SimulatedExchange>();

@@ -41,6 +41,9 @@ public sealed class FillModel
     /// </summary>
     public void Reset() => _random = new Random(_seed);
 
+    // Copy only the immutable settings. Every venue starts at the seed, regardless of prior draws or resets.
+    internal FillModel ForVenue() => new(ProbFillOnLimit, ProbFillOnStop, ProbSlippage, _seed);
+
     public decimal ProbFillOnLimit { get; }
 
     public decimal ProbFillOnStop { get; }

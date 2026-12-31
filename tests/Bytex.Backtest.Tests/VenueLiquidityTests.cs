@@ -130,8 +130,9 @@ public sealed class VenueLiquidityTests
     public void One_print_on_trade_only_data_rolls_the_touch_probability_once()
     {
         const int seed = 0;
-        var rolls = new FillModel(probFillOnLimit: .5m, seed: seed);
-        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = rolls });
+        var model = new FillModel(probFillOnLimit: .5m, seed: seed);
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = model });
+        FillModel rolls = sim.Exchange.Config.FillModel!;
         Order? order = null;
         sim.Trade(1000, 100m, 1m)
             .At(1400, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m))))

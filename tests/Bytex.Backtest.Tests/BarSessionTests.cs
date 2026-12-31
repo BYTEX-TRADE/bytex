@@ -159,8 +159,9 @@ public sealed class BarSessionTests
     public void A_flat_candle_provides_one_touch_to_a_resting_order(BarExecutionMode mode)
     {
         const int seed = 0;
-        var rolls = new FillModel(probFillOnLimit: .5m, seed: seed);
-        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = rolls, BarExecution = mode });
+        var model = new FillModel(probFillOnLimit: .5m, seed: seed);
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = model, BarExecution = mode });
+        FillModel rolls = sim.Exchange.Config.FillModel!;
         Order? order = null;
         sim.Quote(1000, 100m, 100.1m)
             .At(1400, s => order = s.Submit(s.Orders.Limit(sim.Id, OrderSide.Buy, sim.Qty(1m), sim.Px(99m))))

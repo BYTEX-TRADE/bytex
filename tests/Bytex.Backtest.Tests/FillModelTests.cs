@@ -188,6 +188,64 @@ public sealed class FillModelTests
     }
 
     [Fact]
+    public void Interleaved_venues_start_from_the_seed_and_reset_independently()
+    {
+        FillModel template = new(probSlippage: 0.5m, seed: 11);
+        _ = template.IsSlipped();
+        SimOptions options = new() { FillModel = template };
+        using SimHarness first = SimHarness.Spot(options);
+        using SimHarness second = SimHarness.Spot(options);
+        static void RunHalf(SimHarness sim)
+        {
+            sim.Quote(1000, 100m, 100.10m);
+            for (int i = 0; i < 24; i++)
+            {
+                sim.At(1100 + i, s => s.Submit(s.Orders.Market(sim.Id, OrderSide.Buy, sim.Qty(0.01m))));
+            }
+
+            sim.Quote(2000, 100m, 100.10m);
+            sim.Engine.Run(end: Scripted.Ms(1111), streaming: true);
+            Assert.Equal(12, sim.Events.OfType<OrderFilled>().Count());
+        }
+
+        static decimal[] Finish(SimHarness sim) =>
+            [.. sim.Run().Events.OfType<OrderFilled>().Select(f => f.LastPx.Value)];
+
+        FillModel reference = new(probSlippage: 0.5m, seed: 11);
+        decimal[] expected = [.. Enumerable.Range(0, 24).Select(_ => reference.IsSlipped() ? 100.11m : 100.10m)];
+        Assert.Contains(100.10m, expected);
+        Assert.Contains(100.11m, expected);
+        RunHalf(first);
+        RunHalf(second);
+        template.Reset();
+        Assert.Equal(expected, Finish(first));
+
+        // Replay the first venue while the second is still halfway through its stream.
+        first.Engine.Reset();
+        first.ClearRecordedEvents();
+        Assert.Equal(expected, Finish(first));
+        Assert.Equal(expected, Finish(second));
+    }
+
+    [Fact]
+    public void Venue_draws_and_resets_leave_the_supplied_fill_model_untouched()
+    {
+        static (bool Limit, bool Stop, bool Slip)[] Draw(FillModel model, int count) =>
+            [.. Enumerable.Range(0, count).Select(_ => (model.IsLimitFilled(), model.IsStopFilled(), model.IsSlipped()))];
+
+        FillModel template = new(0.3m, 0.6m, 0.5m, seed: 13);
+        var expected = Draw(new FillModel(0.3m, 0.6m, 0.5m, seed: 13), 32);
+        Assert.Equal(expected[..8], Draw(template, 8));
+        using SimHarness sim = SimHarness.Spot(new SimOptions { FillModel = template });
+        FillModel local = sim.Exchange.Config.FillModel!;
+
+        Assert.Equal(expected[..16], Draw(local, 16));
+        sim.Exchange.Reset();
+        Assert.Equal(expected, Draw(local, 32));
+        Assert.Equal(expected[8..], Draw(template, 24));
+    }
+
+    [Fact]
     public void Two_venues_built_with_the_same_seed_slip_exactly_the_same_orders()
     {
         static List<decimal> FillPrices()
