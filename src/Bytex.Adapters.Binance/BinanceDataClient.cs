@@ -506,7 +506,13 @@ public sealed class BinanceDataClient : DataClientBase
             return;
         }
 
-        HandleData(new Bar(candleSeries, instrument.MakePrice(k.Dec("o")), instrument.MakePrice(k.Dec("h")), instrument.MakePrice(k.Dec("l")), instrument.MakePrice(k.Dec("c")),
+        var open = instrument.MakePrice(k.Dec("o"));
+        var high = instrument.MakePrice(k.Dec("h"));
+        var low = instrument.MakePrice(k.Dec("l"));
+        var close = instrument.MakePrice(k.Dec("c"));
+        if (low.Value <= 0m || low.Value > Math.Min(open.Value, close.Value) || high.Value < Math.Max(open.Value, close.Value)) { return; }
+
+        HandleData(new Bar(candleSeries, open, high, low, close,
             instrument.MakeQuantity(k.Dec("v")), UnixNanos.FromMilliseconds(k.Long("T") + 1), Clock.Timestamp, IsRevision: !closed));
     }
 

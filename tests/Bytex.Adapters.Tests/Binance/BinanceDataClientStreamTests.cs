@@ -297,6 +297,24 @@ public sealed partial class BinanceDataClientStreamTests
     }
 
     [Fact]
+    public async Task Invalid_kline_ranges_do_not_reach_the_live_bar_series()
+    {
+        await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot, handleRevisedBars: true);
+        CandleSeries series = CandleSeries.Parse("bx-candle:v2/BINANCE/BTCUSDT/minute/1/last/provider");
+        await rig.Client.SubscribeAsync(Commands.Bars(series), CancellationToken.None);
+
+        await rig.Session.SendTextAsync(BinancePayloads.KlineOpen.Replace("25020.00", "25001.00", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(BinancePayloads.KlineClosed.Replace("24990.00", "25001.00", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(BinancePayloads.KlineClosed.Replace("24990.00", "0", StringComparison.Ordinal));
+        await rig.Session.SendTextAsync(BinancePayloads.KlineClosed);
+
+        Bar bar = Assert.IsType<Bar>(await rig.Sink.NextDataAsync());
+        Assert.False(bar.IsRevision);
+        Assert.Equal(24_990m, bar.Low.Value);
+        Assert.Equal(25_030m, bar.High.Value);
+    }
+
+    [Fact]
     public async Task Only_the_closed_kline_becomes_a_bar_and_it_is_stamped_with_the_close_of_its_interval()
     {
         await using Rig rig = await Rig.ConnectAsync(BinanceAccountType.Spot);
