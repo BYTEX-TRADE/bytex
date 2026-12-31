@@ -7,7 +7,7 @@
 | Bybit spot, linear, inverse and options | `BYBIT` | yes | yes | [bybit.md](bybit.md) |
 | Gate spot, perpetual and delivery futures | `GATE` | yes | yes | [gate.md](gate.md) |
 | Hyperliquid perpetuals | `HYPERLIQUID` | yes | yes | [hyperliquid.md](hyperliquid.md) |
-| Kraken spot and futures | `KRAKEN` | yes | yes | [kraken.md](kraken.md) |
+| Kraken spot and futures | `KRAKEN` | yes | yes | [kraken.md](kraken.md) · [BTC/USD sandbox](../../examples/configs/sandbox-kraken-ema-cross.json) |
 | KuCoin spot and futures | `KUCOIN` | yes | yes | [kucoin.md](kucoin.md) |
 | OKX spot, perpetual swaps and dated futures | `OKX` | yes | yes | [okx.md](okx.md) |
 | Databento historical data | `DATABENTO` | historical only | — | [databento.md](databento.md) |
