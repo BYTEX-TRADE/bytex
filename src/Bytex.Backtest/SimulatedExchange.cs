@@ -162,6 +162,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private readonly Dictionary<MarketKey, OrderMatchingEngine> _engines = new();
     private readonly Dictionary<Currency, decimal> _balances = new();
     private readonly Dictionary<ClientOrderId, Dictionary<Currency, decimal>> _reserved = new();
+    private readonly Dictionary<ClientOrderId, Stack<Dictionary<Currency, decimal>>> _fokHolds = new();
     private readonly Dictionary<Currency, decimal> _locked = new();
     private readonly Dictionary<MarketKey, VenuePosition> _positions = new();
     private readonly Dictionary<MarketKey, List<VenuePosition>> _hedges = new();
@@ -315,6 +316,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         _forcedCloses.Clear();
         _owners.Clear();
         _reserved.Clear();
+        _fokHolds.Clear();
         _locked.Clear();
         _announcedChildren.Clear();
         _pendingChildren.Clear();
@@ -1248,6 +1250,36 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
     public void OnCancelRejected(Order order, string reason, UnixNanos ts) => Client.RaiseCancelRejected(order, reason, ts);
 
+    bool IMatchingEngineHost.TryReserveFok(Order order, IEnumerable<(Quantity Size, Price Price)> fills)
+    {
+        if (_config.AccountType != AccountType.Cash || _feeModel is not (FixedFeeModel or FixedQuoteFeeModel))
+        {
+            return true;
+        }
+
+        // Work backwards so each hold covers every remaining fill. Proceeds can pay
+        // later fees, but a later fill cannot fund an earlier one.
+        Stack<Dictionary<Currency, decimal>> holds = new();
+        foreach (var (size, price) in fills.Reverse())
+        {
+            var required = Requirement(order, size, price, null, converted: true, creditProceeds: true);
+            if (required is null) { continue; }
+            holds.TryPeek(out var later);
+            foreach (var (currency, amount) in required)
+            {
+                required[currency] = Math.Max(0m, amount + (later?.GetValueOrDefault(currency) ?? 0m));
+            }
+            holds.Push(required);
+        }
+        if (holds.TryPeek(out var total))
+        {
+            if (total.Any(pair => pair.Value > AvailableTo(order, pair.Key))) { return false; }
+            _fokHolds[order.ClientOrderId] = holds;
+            Reserve(order);
+        }
+        return true;
+    }
+
     bool IMatchingEngineHost.CanFundFill(Order order, Quantity quantity, Price price, LiquiditySide side)
     {
         if (_config.AccountType != AccountType.Cash || order.FilledQuantity.IsZero ||
@@ -1280,6 +1312,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
         ApplyFillToAccount(instrument, order, lastQty, lastPx, commission);
         if (remaining > 0m)
         {
+            _fokHolds.GetValueOrDefault(order.ClientOrderId)?.TryPop(out _);
             Reserve(order, new Quantity(remaining, Math.Max(order.LeavesQuantity.Precision, lastQty.Precision)), converted: true);
         }
         else
@@ -1442,7 +1475,8 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// required - a reduce-only order, an order that would close rather than open, or a buy with no price to judge it
     /// by.
     /// </summary>
-    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted)
+    private Dictionary<Currency, decimal>? Requirement(Order order, Quantity? quantity, Price? price, Price? triggerPrice, bool converted,
+        bool creditProceeds = false)
     {
         if (order.IsReduceOnly)
         {
@@ -1499,7 +1533,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
             decimal proceeds = commission.Currency.Equals(received)
                 ? qty.Value * instrument.Multiplier.Value * (order.IsBuy ? 1m : commissionPx)
                 : 0m;
-            if (commission.Amount > proceeds)
+            if (creditProceeds || commission.Amount > proceeds)
             {
                 required[commission.Currency] = required.GetValueOrDefault(commission.Currency) + commission.Amount - proceeds;
             }
@@ -1610,6 +1644,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     private decimal SharedHold(Order order, Currency currency) =>
         SharedExit(order) is { } other ? _reserved.GetValueOrDefault(other.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m : 0m;
 
+    private decimal AvailableTo(Order order, Currency currency) =>
+        Free(currency) + Math.Max(SharedHold(order, currency),
+            _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m);
+
     private string? Unaffordable(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool? converted = null)
     {
         Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted ?? order.QuantityInBase);
@@ -1620,8 +1658,7 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
 
         foreach ((Currency currency, decimal amount) in required)
         {
-            decimal available = Free(currency) + Math.Max(SharedHold(order, currency),
-                _reserved.GetValueOrDefault(order.ClientOrderId)?.GetValueOrDefault(currency) ?? 0m);
+            decimal available = AvailableTo(order, currency);
             if (available >= amount)
             {
                 continue;
@@ -1640,8 +1677,10 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     /// <summary>Holds what the order needs until it fills or closes, so a second order cannot spend the same balance.</summary>
     private bool Reserve(Order order, Quantity? quantity = null, Price? price = null, Price? triggerPrice = null, bool converted = false)
     {
-        bool changed = Release(order);
-        Dictionary<Currency, decimal>? required = Requirement(order, quantity, price, triggerPrice, converted);
+        bool changed = ReleaseHold(order);
+        Dictionary<Currency, decimal>? required = _fokHolds.GetValueOrDefault(order.ClientOrderId)?.TryPeek(out var planned) == true
+            ? planned
+            : Requirement(order, quantity, price, triggerPrice, converted);
         if (required is null || required.Count == 0)
         {
             return changed;
@@ -1657,6 +1696,12 @@ public sealed partial class SimulatedExchange : IMatchingEngineHost
     }
 
     private bool Release(Order order)
+    {
+        _fokHolds.Remove(order.ClientOrderId);
+        return ReleaseHold(order);
+    }
+
+    private bool ReleaseHold(Order order)
     {
         if (!_reserved.Remove(order.ClientOrderId, out Dictionary<Currency, decimal>? required))
         {
