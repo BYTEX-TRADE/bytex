@@ -2,7 +2,7 @@
 
 Follows the trend of 30 Binance perpetuals at once, long and short. Each coin is compared only with its own past: it is bought when its price is higher than 30, 60 and 90 days ago, and shorted when it is lower than all three.
 
-**What to expect.** Many small losses, a few large wins, and deep drawdowns. It made +49.8% in 2021-2022 and +60.5% in 2023-2026, but lost 45% from its peak in 2021 and 27% in 2025, and had not recovered either loss when the test ended. The weekly returns are too uneven to call this a proven edge (t = 0.95 and 1.14).
+**What to expect.** Many small losses, a few large wins, and deep drawdowns. It made +49.8% in 2021-2022 and +60.5% in 2023-2026, but lost 45% from its peak in 2021 and 27% in 2025, and had not recovered either loss when the test ended. The weekly returns are too uneven to call this a proven edge (t = 0.95 and 1.14). Engine 1.0.1 and later assume much costlier fills, and there it makes +16.0% and +2.1% (see below).
 
 **The idea.** Prices that have risen for months have tended to keep rising, and the same for falls. Moskowitz, Ooi and Pedersen described this for futures in "Time series momentum" (2012). The idea is theirs; the three votes, the exit and the sizing here are the author's own round numbers.
 
@@ -49,7 +49,21 @@ By year: 2021 +41.7%, 2022 +5.7%, 2023 +10.6%, 2024 +25.6%, 2025 +3.2%, 2026 +11
 
 **This is not an out-of-sample test.** The rule, its numbers and a prediction were written down before the first run, each period was run once, and no other setting was tried. But the author had already used these coins and dates for two other strategies and knew how the market had moved.
 
-> The summary in `result.json` shows +71.6% and a drawdown of 25.2% because the engine's P&L leaves funding out (issue #64). `endingBalance` includes it. `verify.py` adds funding back and prints the strategy's figures above.
+> The summary in `result.json` shows +71.6% and a drawdown of 25.2% because the P&L of engines before 1.0.1 leaves funding out (issue #64). `endingBalance` includes it. `verify.py` adds funding back where it is missing and prints the strategy's figures above.
+
+### On engine 1.0.1 and later
+
+The figures above come from engine commit `a0e400c`, which fills at the last close. Since 1.0.1 the engine fills a market order sent on a candle close halfway from that close to the candle's high (buy) or low (sell). On daily candles that is a large cost on every trade. Same code, data and settings on 1.0.3:
+
+| | 2021-2022 | 2023-2026 |
+|---|---|---|
+| **Strategy** | **+16.0%** (115,998.73 USDT) | **+2.1%** (102,076.27 USDT) |
+| **Largest daily drawdown** | **56.0%** (2021-05-07 to 2022-11-11) | **37.5%** (2024-12-09 to 2025-11-11) |
+| From price / funding / fees, USDT | +48,852 / -32,015 / -839 | +13,169 / -9,526 / -1,566 |
+| Worst week | -26.4% | -16.5% |
+| Positions, share won | 471, 30% | 875, 32% |
+
+The truth depends on how close to the daily close the orders can really be filled, which daily candles cannot show.
 
 ## Limits
 
@@ -60,7 +74,7 @@ By year: 2021 +41.7%, 2022 +5.7%, 2023 +10.6%, 2024 +25.6%, 2025 +3.2%, 2026 +11
 
 ## Run it
 
-Engine commit `a0e400c` (0.11.0), .NET SDK 10.0.405. Run from the repository root. The data comes from Binance's public endpoints and needs no key; each fetch takes about three minutes. If one is cut off, run it again. Keep it outside `examples/`, where the test suite would read it.
+Engine commit `a0e400c` (0.11.0) for the main figures, 1.0.3 for the second table; .NET SDK 10.0.405. Run from the repository root. The data comes from Binance's public endpoints and needs no key; each fetch takes about three minutes. If one is cut off, run it again. Keep it outside `examples/`, where the test suite would read it.
 
 ```sh
 DIR=examples/community/owaisahmad870-trend-vote-basket
@@ -75,9 +89,9 @@ python $DIR/verify.py reports/trend-vote-basket-2021/result.json
 
 The last line of each check is a checksum of the result without its three wall-clock fields:
 
-| Period | Data fetched | Checksum |
-|---|---|---|
-| 2023-2026 | 42279 bars, 139793 funding rates | `e09ff731e52bb1da4455c6b0f97580b44666c1497c81335bc2124f8bb9f1a66a` |
-| 2021-2022 | 24690 bars, 73920 funding rates | `f975d7f12933cfd311afa35fd788000612e0a2c3d52e2665bdf45e9e402a14a0` |
+| Period | Data fetched | Checksum on `a0e400c` | Checksum on 1.0.3 |
+|---|---|---|---|
+| 2023-2026 | 42279 bars, 139793 funding rates | `e09ff731e52bb1da4455c6b0f97580b44666c1497c81335bc2124f8bb9f1a66a` | `f21fe68a7d6b7571f63dd0abcfbf9781e2d34818b23216bff482ba6872383898` |
+| 2021-2022 | 24690 bars, 73920 funding rates | `f975d7f12933cfd311afa35fd788000612e0a2c3d52e2665bdf45e9e402a14a0` | `59bb02a412f968a158b57dd4bac79947618057a04311a3d7995fa74479a4b828` |
 
-The committed `result.json`, for 2023-2026, drops the long lists (`equityCurves`, `orders`, `fills`, `positions`, `accounts`, `funding`) and leaves everything else as the engine wrote it. The 2021-2022 run is covered by its checksum. The settings are in the configuration: `voteDays`, `moveDays` and `dailyRisk`.
+The committed `result.json`, for 2023-2026 on `a0e400c`, leaves the long lists empty (`equityCurves`, `orders`, `fills`, `positions`, `accounts`, `funding`) and keeps everything else as the engine wrote it. The 2021-2022 run is covered by its checksum. The settings are in the configuration: `voteDays`, `moveDays` and `dailyRisk`.
