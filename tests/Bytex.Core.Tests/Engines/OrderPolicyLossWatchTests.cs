@@ -130,6 +130,33 @@ public class OrderPolicyLossWatchTests
         h.Bus.Publish(Topics.Quotes(TestIds.BtcUsdt), quote);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Book_only_prices_trigger_the_open_loss_watch_without_an_order(bool snapshot)
+    {
+        RiskHarness h = Harness(new RiskLimits { MaxLossPerPeriod = RiskLimit.Of(Thousand) });
+        OpenLong(h);
+        MarketDataService data = new(h.Bus, h.Cache);
+        UnixNanos now = h.Clock.Timestamp;
+        Price bid = Price.Parse("49000.00");
+        Quantity size = Quantity.Parse("2.000");
+        if (snapshot)
+        {
+            data.Process(new OrderBookDepth(TestIds.BtcUsdt, [new BookLevel(bid, size)], [],
+                RecordFlags.Snapshot, 1, now, now));
+        }
+        else
+        {
+            data.Process(new OrderBookDelta(TestIds.BtcUsdt, BookAction.Update,
+                new BookOrder(OrderSide.Buy, bid, size, 1), RecordFlags.Last, 1, now, now));
+        }
+
+        Assert.Equal(-1000m, h.Portfolio.UnrealizedPnl(TestIds.BtcUsdt)?.Amount);
+        Assert.Equal(TradingState.Reducing, h.Engine.TradingState);
+        Assert.Equal(1, h.Engine.LossLimitStoppedCount);
+    }
+
     [Fact]
     public void Mark_only_loss_triggers_reducing_without_a_quote_or_trade()
     {
