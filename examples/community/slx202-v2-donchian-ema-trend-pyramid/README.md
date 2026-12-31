@@ -22,7 +22,7 @@ The [Engine run](result.json) earned **3,688.16621471 USDT** after 508.43397529 
 
 Only trades already moving in the strategy's favor qualify for larger size. This selection explains why the six full pyramids look much better than the starter group. The first table is the more relevant comparison for the value of allowing adds.
 
-**Account reconciliation.** The USDT row ends at 103,688.16621471, a 3.68816621471% return. Maximum drawdown at sampled closes was 1,666.37540013 USDT. The run closed 14 winners and 15 losers with nothing left open. Of 122 orders, 103 filled and 19 unneeded stops were canceled. No strategy fault, denial, rejection or volume-capped fill occurred.
+**Account reconciliation.** The USDT row ends at 103,688.16621471, a 3.68816621471% return. Maximum drawdown at sampled closes was 1,666.37540013 USDT. The run closed 14 winners and 15 losers with nothing left open. Of 122 orders, 103 filled and 19 unneeded stops were canceled. Engine 1.0.3 canceled each of those stops at the position close, one bar earlier than in 1.0.1. The report now counts 677 events, down from 679, with the same fills and equity curve. No strategy fault, denial, rejection or volume-capped fill occurred.
 
 There were 29 starters, 16 first adds and 6 second adds. Of the 52 sales, 23 were partial reductions. Ten positions ended at a stop and 19 by market close. All were takers. Fees were 252.11868755 USDT on buys, 203.73121832 USDT on market sales and 52.58406942 USDT on stop sales. The account was flat at 2025-01-01 00:00 UTC. The 17 positions closed through that boundary earned 2,084.17999579 USDT. The following 12 earned 1,603.98621892 USDT.
 
@@ -57,7 +57,7 @@ Use all closes from 2024-01-01 04:00 through 2026-01-01 00:00 UTC inclusive. The
 
 ## Reproduce the run
 
-Use the repository root with this submission present, **BYTEX Engine 1.0.1** at [`0cc833d`](https://github.com/BYTEX-TRADE/bytex/commit/0cc833dadc17d5e616a2109f1c7f184541184ab8) (`0cc833dadc17d5e616a2109f1c7f184541184ab8`), the .NET 10 SDK and Python 3.10+ with the standard library. Run the blocks in one Bash session, with `python` on PATH, assertions enabled and fresh `catalog` and `reports` paths. The raw market data stay outside Git.
+Use the repository root with this submission present, **BYTEX Engine 1.0.3** at [`3019939`](https://github.com/BYTEX-TRADE/bytex/commit/3019939dab7045b6fc9102ba1a93f1e6407f760e) (`3019939dab7045b6fc9102ba1a93f1e6407f760e`), the .NET 10 SDK and Python 3.10+ with the standard library. Run the blocks in one Bash session, with `python` on PATH, assertions enabled and fresh `catalog` and `reports` paths. The raw market data stay outside Git.
 
 ### 1. Verify the public candles and import the catalog
 
@@ -153,7 +153,7 @@ dotnet test tests/Bytex.Cli.Tests/Bytex.Cli.Tests.csproj --no-restore --nologo -
 
 ### 3. Compare the evidence
 
-Both local runs matched byte for byte after removing only the three timing lines. The SHA-256 of those bytes with Windows line endings was `d042e1018d04e4d046ff47dcb03b68a8fc50fb0736e93d49aa5f3d81438f1f3d`. The first assertion below makes the same strict comparison. A separate comparison tolerates Git checkout line endings for the submitted file. The original [result.json](result.json) retains all three fields.
+Both local runs matched byte for byte after removing only the three timing lines. The SHA-256 of those bytes with Windows line endings was `0549fdbc8db2467aaef3d70751ec7608060ce226a21721c87659f5324efc8541`. The first assertion below makes the same strict comparison. A separate comparison tolerates Git checkout line endings for the submitted file. The original [result.json](result.json) retains all three fields.
 
 ```bash
 python - "$example" "$tmp" <<'PY'
@@ -177,7 +177,7 @@ assert first == strip_time(tmp / "repeat" / leaf)
 print("Timing fields removed, original line endings", hashlib.sha256(first).hexdigest())
 lf = first.replace(b"\r\n", b"\n")
 assert lf == strip_time(example / "result.json").replace(b"\r\n", b"\n")
-assert hashlib.sha256(lf).hexdigest() == "0c71acc7a2834e830830bbb7745bb4aff27e2c5cc906f5082821ab3d5e095a22"
+assert hashlib.sha256(lf).hexdigest() == "35b3bf58e212e69c49628e8fef429bd9143db0b52b80cddd7ccf694f1df8305f"
 r = json.loads(first, parse_float=D)
 c = next(x for x in r["currencies"] if x["currency"] == "USDT")
 assert not r["faultedStrategies"] and not r["trades"]["openPositions"]

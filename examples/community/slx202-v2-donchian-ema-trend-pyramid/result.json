@@ -1,13 +1,13 @@
 {
   "runId": "slx202-v2-donchian-ema-trend-pyramid",
   "moduleHostId": "BACKTESTER-001",
-  "runStarted": 1798197061529249300,
-  "runFinished": 1798197063908042800,
+  "runStarted": 1798725931363330100,
+  "runFinished": 1798725932580758500,
   "backtestStart": 1704081600000000000,
   "backtestEnd": 1767225600000000000,
-  "elapsedSeconds": 2.3786802,
+  "elapsedSeconds": 1.2173626,
   "iterations": 4386,
-  "totalEvents": 679,
+  "totalEvents": 677,
   "totalOrders": 122,
   "totalPositions": 29,
   "faultedStrategies": [],
@@ -17687,7 +17687,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1707364800000000000,
-      "tsLast": 1707753600000000000,
+      "tsLast": 1707739200000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -17779,7 +17779,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1707782400000000000,
-      "tsLast": 1708084800000000000,
+      "tsLast": 1708070400000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -17946,7 +17946,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1709827200000000000,
-      "tsLast": 1710129600000000000,
+      "tsLast": 1710115200000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18150,7 +18150,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1715817600000000000,
-      "tsLast": 1716350400000000000,
+      "tsLast": 1716336000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18262,7 +18262,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1717545600000000000,
-      "tsLast": 1717718400000000000,
+      "tsLast": 1717704000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18336,7 +18336,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1721016000000000000,
-      "tsLast": 1721750400000000000,
+      "tsLast": 1721736000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18426,7 +18426,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1722067200000000000,
-      "tsLast": 1722355200000000000,
+      "tsLast": 1722340800000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18538,7 +18538,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1727222400000000000,
-      "tsLast": 1727726400000000000,
+      "tsLast": 1727712000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18612,7 +18612,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1728878400000000000,
-      "tsLast": 1729180800000000000,
+      "tsLast": 1729166400000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18797,7 +18797,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1730174400000000000,
-      "tsLast": 1730318400000000000,
+      "tsLast": 1730304000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18871,7 +18871,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1730865600000000000,
-      "tsLast": 1731470400000000000,
+      "tsLast": 1731456000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -18981,7 +18981,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1731830400000000000,
-      "tsLast": 1732478400000000000,
+      "tsLast": 1732464000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19151,7 +19151,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1745035200000000000,
-      "tsLast": 1745668800000000000,
+      "tsLast": 1745654400000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19225,7 +19225,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1746676800000000000,
-      "tsLast": 1747123200000000000,
+      "tsLast": 1747108800000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19297,7 +19297,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1747166400000000000,
-      "tsLast": 1747310400000000000,
+      "tsLast": 1747296000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19391,7 +19391,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1747886400000000000,
-      "tsLast": 1748059200000000000,
+      "tsLast": 1748044800000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19447,7 +19447,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1752091200000000000,
-      "tsLast": 1752566400000000000,
+      "tsLast": 1752552000000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19594,7 +19594,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1754798400000000000,
-      "tsLast": 1754956800000000000,
+      "tsLast": 1754942400000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
@@ -19727,7 +19727,7 @@
       "status": "canceled",
       "slippage": 0,
       "createdTime": 1755892800000000000,
-      "tsLast": 1756152000000000000,
+      "tsLast": 1756137600000000000,
       "executedQuoteNotional": "0.00000000 USDT",
       "quoteCommission": "0.00000000 USDT"
     },
