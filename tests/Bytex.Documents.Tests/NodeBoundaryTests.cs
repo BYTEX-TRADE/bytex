@@ -106,6 +106,61 @@ public class NodeBoundaryTests
         Assert.Equal(true, h.Eval(node, 3, new() { ["value"] = 3m, ["reference"] = 2m })["out"]);
     }
 
+    [Theory]
+    [InlineData("either", true, true)]
+    [InlineData("below", true, false)]
+    [InlineData("above", false, true)]
+    public void A_flat_candle_clears_above_but_preserves_the_last_valid_sign(string direction, bool down, bool up)
+    {
+        using NodeHarness h = new();
+        var ratio = h.Create("ind.math", new { op = "divide" }, inputs: ["a", "b"]);
+        var cross = h.Create("cond.cross", new { direction });
+        IReadOnlyDictionary<string, object?> Sample(int minute, decimal open, decimal close)
+        {
+            var candle = h.Candle(minute, close, open: open);
+            var body = h.Eval(ratio, minute, new()
+            {
+                ["a"] = candle.Close.Value - candle.Open.Value,
+                ["b"] = candle.High.Value - candle.Low.Value,
+            }, candle);
+            return h.Eval(cross, minute, new() { ["value"] = body.GetValueOrDefault("value"), ["reference"] = 0m }, candle);
+        }
+
+        var positive = Sample(1, 99m, 100m);
+        Assert.Equal(true, positive["above"]);
+        Assert.Equal(false, positive["out"]);
+
+        var gap = Sample(2, 100m, 100m);
+        Assert.Equal(false, gap["out"]);
+        Assert.Equal(false, gap["above"]);
+        Assert.Equal(false, h.Eval(cross, 2, trade: Trade(h, 3))["above"]);
+
+        var negative = Sample(3, 100m, 99m);
+        Assert.Equal(false, negative["above"]);
+        Assert.Equal(down, negative["out"]);
+        var rebound = Sample(4, 99m, 101m);
+        Assert.Equal(true, rebound["above"]);
+        Assert.Equal(up, rebound["out"]);
+    }
+
+    [Fact]
+    public void An_instant_cross_keeps_its_direction_across_a_missing_reference_and_restart()
+    {
+        using NodeHarness h = new();
+        var settings = new { direction = "below", confirm = "instant" };
+        var cross = h.Create("cond.cross", settings);
+        var first = h.Eval(cross, 1, new() { ["value"] = 3m, ["reference"] = 2m }, trade: Trade(h, 1));
+        Assert.Equal(true, first["above"]);
+
+        var gap = h.Eval(cross, 1, new() { ["value"] = 1m }, trade: Trade(h, 2));
+        Assert.Equal(false, gap["out"]);
+        Assert.Equal(false, gap["above"]);
+        cross = h.Restart(cross, "cond.cross", settings);
+        var next = h.Eval(cross, 1, new() { ["value"] = 1m, ["reference"] = 2m }, trade: Trade(h, 3));
+        Assert.Equal(true, next["out"]);
+        Assert.Equal(false, next["above"]);
+    }
+
     [Fact]
     public void Equality_is_still_not_above_on_the_next_tick()
     {

@@ -264,7 +264,10 @@ internal static class ConditionNodes
 
             if (ctx.Dec("value") is not { } v || ctx.Dec("reference") is not { } r)
             {
+                // Clear the current output, but keep the last observed sign for the next comparison.
+                _above = false;
                 ctx.Set("out", false);
+                ctx.Set("above", _above);
                 return;
             }
 
