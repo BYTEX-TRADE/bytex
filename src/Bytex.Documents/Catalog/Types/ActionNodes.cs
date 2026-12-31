@@ -1741,7 +1741,7 @@ internal static class ActionNodes
                     {
                         MarketOrder order = Services.OrderFactory.Market(instrument.Id, position.IsLong ? OrderSide.Sell : OrderSide.Buy, quantity, reduceOnly: true, tags: ["node:" + NodeId]);
                         _order.Track(order, ctx.Index);
-                        Services.SubmitOrder(order);
+                        Services.SubmitOrder(order, position.Id);
                         submitted = true;
                         ctx.Emit("scaleOut", $"reducing by {F(quantity.Value)}");
                     }
