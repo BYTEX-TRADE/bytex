@@ -391,7 +391,7 @@ public sealed class KucoinDataClient : DataClientBase
             UnixNanos sample = Clock.Timestamp;
             if (await KucoinHistory.SpotSeedAsync(_http, candleSeries, sample, ct).ConfigureAwait(false) is not { } row) { return; }
 
-            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, sample);
+            long forming = KucoinHistory.OpenSeconds(candleSeries.Spec, KucoinProductType.Spot, sample);
             decimal close = row[2].DecValue();
             Candle seed = row[0].LongValue() == forming
                 ? new Candle(forming, row[1].DecValue(), row[3].DecValue(), row[4].DecValue(), close, row[5].DecValue())
