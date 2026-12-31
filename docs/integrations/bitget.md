@@ -71,6 +71,13 @@ request — `productType` on REST, `instType` on the socket — not by an addres
 The websocket keep-alive is the plain text `ping`, answered with plain text `pong` — not
 JSON.
 
+### Paper trading on live spot prices
+
+Use the sandbox execution client with the Bitget data client for paper trading:
+`examples/configs/sandbox-bitget-ema-cross.json` is that node for BTC/USDT spot, ready to
+run with `bytex run --config`. It reads public market data only, so it needs no key, and
+the sandbox venue fills against the live book on a simulated cash account.
+
 ### Demo trading
 
 The mechanism is an **`S` prefix on the product type, on the same hosts**:
