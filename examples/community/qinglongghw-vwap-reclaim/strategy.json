@@ -1,0 +1,382 @@
+{
+  "candleSeriesDefinitions": [
+    {
+      "aggregation": "minute",
+      "instrument": "primary",
+      "priceType": "last",
+      "ref": "main",
+      "source": "provider",
+      "step": 1
+    }
+  ],
+  "description": "Long-only pullback entry: buy when the close reclaims the daily VWAP from below, but only while Supertrend points up, ADX shows a real (not exhausted) trend, +DI leads -DI, and RSI is not overbought. Risk-sized at 0.75% per trade with a Supertrend-anchored stop, 2.2R target, breakeven trail after 1R and a 240-bar time stop.",
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "vwap:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "supertrend:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "adx:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "atr:bars"
+    },
+    {
+      "from": "bars:close",
+      "to": "reclaim:value"
+    },
+    {
+      "from": "vwap:value",
+      "to": "reclaim:reference"
+    },
+    {
+      "from": "supertrend:direction",
+      "to": "trendUp:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxStrong:a"
+    },
+    {
+      "from": "adx:value",
+      "to": "adxNotExhausted:a"
+    },
+    {
+      "from": "adx:plusDi",
+      "to": "diLeads:a"
+    },
+    {
+      "from": "adx:minusDi",
+      "to": "diLeads:b"
+    },
+    {
+      "from": "rsi:value",
+      "to": "rsiOk:a"
+    },
+    {
+      "from": "entry:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "supertrend:value",
+      "to": "buy:stop"
+    },
+    {
+      "from": "atr:value",
+      "to": "buy:atr"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    },
+    {
+      "from": "supertrend:value",
+      "to": "protect:stopLevel"
+    },
+    {
+      "from": "atr:value",
+      "to": "protect:atr"
+    },
+    {
+      "from": "reclaim:out",
+      "to": "gateA:a"
+    },
+    {
+      "from": "trendUp:out",
+      "to": "gateA:b"
+    },
+    {
+      "from": "diLeads:out",
+      "to": "gateA:c"
+    },
+    {
+      "from": "rsiOk:out",
+      "to": "gateA:d"
+    },
+    {
+      "from": "adxStrong:out",
+      "to": "gateB:a"
+    },
+    {
+      "from": "adxNotExhausted:out",
+      "to": "gateB:b"
+    },
+    {
+      "from": "gateA:out",
+      "to": "entry:a"
+    },
+    {
+      "from": "gateB:out",
+      "to": "entry:b"
+    }
+  ],
+  "id": "qinglongghw-vwap-reclaim",
+  "instruments": [
+    {
+      "marketKey": "bx-market:v2/SIM/BTCUSDT",
+      "ref": "primary"
+    }
+  ],
+  "metadata": {
+    "createdWith": "bytex/1.0.1",
+    "difficulty": "moderate",
+    "marketRegime": "trending",
+    "runMode": "constant",
+    "tags": [
+      "vwap",
+      "pullback",
+      "trend-filter",
+      "community"
+    ]
+  },
+  "modes": {
+    "live": {
+      "allowAiAnnotationConditions": false
+    }
+  },
+  "name": "VWAP reclaim with trend gate",
+  "nodes": [
+    {
+      "id": "bars",
+      "params": {
+        "candleSeries": "main"
+      },
+      "type": "data.bars"
+    },
+    {
+      "id": "vwap",
+      "type": "ind.vwap"
+    },
+    {
+      "id": "supertrend",
+      "params": {
+        "multiplier": 3,
+        "period": 10
+      },
+      "type": "ind.supertrend"
+    },
+    {
+      "id": "adx",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.adx"
+    },
+    {
+      "id": "rsi",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.rsi"
+    },
+    {
+      "id": "atr",
+      "params": {
+        "period": 14
+      },
+      "type": "ind.atr"
+    },
+    {
+      "id": "reclaim",
+      "params": {
+        "confirm": "barClose",
+        "direction": "above"
+      },
+      "type": "cond.cross"
+    },
+    {
+      "id": "trendUp",
+      "params": {
+        "op": "gt",
+        "value": "0"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "adxStrong",
+      "params": {
+        "op": "gte",
+        "value": {
+          "$param": "adxMin"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "adxNotExhausted",
+      "params": {
+        "op": "lte",
+        "value": {
+          "$param": "adxMax"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "diLeads",
+      "params": {
+        "op": "gt"
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "rsiOk",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "rsiCap"
+        }
+      },
+      "type": "cond.compare"
+    },
+    {
+      "id": "gateA",
+      "type": "cond.all"
+    },
+    {
+      "id": "gateB",
+      "type": "cond.all"
+    },
+    {
+      "id": "entry",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "params": {
+        "onlyWhenFlat": true,
+        "orderType": "market",
+        "side": "buy",
+        "sizing": {
+          "mode": "riskPercent",
+          "value": {
+            "$param": "riskPct"
+          }
+        }
+      },
+      "type": "act.order"
+    },
+    {
+      "id": "protect",
+      "params": {
+        "stop": {
+          "anchor": "level",
+          "offset": {
+            "unit": "atr",
+            "value": {
+              "$param": "stopAtr"
+            }
+          }
+        },
+        "target": {
+          "unit": "r",
+          "value": "2.2"
+        },
+        "timeStopBars": 240,
+        "trail": {
+          "afterR": "1",
+          "enabled": true,
+          "to": "breakeven",
+          "value": "0"
+        }
+      },
+      "type": "risk.exit"
+    }
+  ],
+  "parameters": [
+    {
+      "label": "Minimum ADX (trend present)",
+      "max": "40",
+      "min": "5",
+      "name": "adxMin",
+      "step": "1",
+      "type": "decimal",
+      "value": "18"
+    },
+    {
+      "label": "Maximum ADX (not exhausted)",
+      "max": "80",
+      "min": "25",
+      "name": "adxMax",
+      "step": "1",
+      "type": "decimal",
+      "value": "45"
+    },
+    {
+      "label": "RSI cap",
+      "max": "90",
+      "min": "50",
+      "name": "rsiCap",
+      "step": "1",
+      "type": "decimal",
+      "value": "68"
+    },
+    {
+      "label": "Risk per trade (%)",
+      "max": "5",
+      "min": "0.1",
+      "name": "riskPct",
+      "step": "0.05",
+      "type": "decimal",
+      "value": "0.75"
+    },
+    {
+      "label": "Stop buffer under Supertrend (ATR)",
+      "max": "3",
+      "min": "0.1",
+      "name": "stopAtr",
+      "step": "0.1",
+      "type": "decimal",
+      "value": "0.5"
+    }
+  ],
+  "phases": [
+    {
+      "id": "entry",
+      "initial": true,
+      "name": "Entry",
+      "nodes": [
+        "reclaim",
+        "trendUp",
+        "adxStrong",
+        "adxNotExhausted",
+        "diLeads",
+        "rsiOk",
+        "gateA",
+        "gateB",
+        "entry"
+      ]
+    },
+    {
+      "id": "manage",
+      "name": "In position",
+      "nodes": []
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  },
+  "schemaVersion": "2.0",
+  "transitions": [
+    {
+      "from": "entry",
+      "on": "buy:filled",
+      "to": "manage"
+    },
+    {
+      "from": "manage",
+      "on": "protect:closed",
+      "to": "entry"
+    }
+  ]
+}
