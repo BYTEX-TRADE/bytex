@@ -542,6 +542,21 @@ internal sealed class OrderMatchingEngine
         }
     }
 
+    /// <summary>
+    /// Whether a print went past every level an order would take. The book then says nothing about what is on offer,
+    /// so the order takes the touch the print dragged there, as it does on a venue without a book.
+    /// </summary>
+    private bool PrintedPastBook(Order order)
+    {
+        if (_book is null || (order.IsBuy ? _sweptAskBelow : _sweptBidAbove) is not { } printed)
+        {
+            return false;
+        }
+
+        IEnumerable<BookLevel> levels = order.IsBuy ? _book.Asks() : _book.Bids();
+        return levels.Any() && levels.All(level => order.IsBuy ? level.Price.Value < printed : level.Price.Value > printed);
+    }
+
     /// <summary>Where the size an order can take at this moment comes from, if anywhere.</summary>
     private enum Liquidity
     {
@@ -1353,7 +1368,7 @@ internal sealed class OrderMatchingEngine
         // at the extreme the path reached would be a price no real fill could have had.
         decimal price = _continuousMove && triggeredAt is { } touched ? touched : opposite.Value;
         if (order.Type == OrderType.MarketToLimit && _book is not null && (_liveBook || !_fromBar) &&
-            _fillSizing != FillSizing.WholeFills)
+            _fillSizing != FillSizing.WholeFills && !PrintedPastBook(order))
         {
             var top = Reachable(order, null).FirstOrDefault(level => !_instrument.MakeQuantity(level.Size).IsZero);
             if (top.Size == 0m)
@@ -1404,7 +1419,8 @@ internal sealed class OrderMatchingEngine
     /// </summary>
     private void Take(Order order, decimal touchPrice, decimal? limit, decimal adjustment = 0m, bool maker = false)
     {
-        bool useBook = _book is not null && _fillSizing != FillSizing.WholeFills && (_liveBook || !_fromBar);
+        bool useBook = _book is not null && _fillSizing != FillSizing.WholeFills && (_liveBook || !_fromBar) &&
+            (maker || !PrintedPastBook(order));
         if (!useBook)
         {
             if (_closingBar is { } bar && order.Type == OrderType.Market && limit is null && touchPrice == bar.Close.Value)

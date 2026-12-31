@@ -224,7 +224,10 @@ wrote it, it was dropped, and they passed on the venue's default.
   it, and a print exactly at its price is a touch.
 - With trade ticks and no quotes, both sides of the book follow the last
   print. Beside real quotes, a print outside the spread drags the side it went
-  through until the venue quotes again.
+  through until the venue quotes again. Where a print goes past every level of
+  the book on that side, nothing is known to be on offer there, so an order that
+  takes fills at the printed price, up to the size last quoted at the touch, as
+  it would without a book.
 - Stops trigger on the bid/ask (or last price for `TriggerType.LastPrice`),
   then behave as market or limit orders. Trailing stops update their trigger
   as the market moves in their favour.
